@@ -1,0 +1,27 @@
+# Cloudflare Workers + D1 Configuration Template
+# Copy this file to worker/wrangler.toml and replace YOUR_D1_DATABASE_ID
+# (worker/wrangler.toml is gitignored so your personal database ID stays private)
+
+name = "zhenguo-journal-api"
+main = "src/index.js"
+compatibility_date = "2026-05-01"
+
+# Bind the Worker directly to your existing Cloudflare custom domain
+routes = [
+  { pattern = "zhenguowang.dpdns.org/api/journal/*", zone_name = "zhenguowang.dpdns.org" }
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zhenguo-journal-db"
+database_id = "YOUR_D1_DATABASE_ID"
+
+[vars]
+RUNTIME_MODE = "cloudflare-d1"
+PBKDF2_ITERATIONS = "100000"
+
+# Set the following four secrets via CLI (NEVER write them in this file):
+#   npx wrangler secret put JOURNAL_USERNAME
+#   npx wrangler secret put JOURNAL_PASSWORD_SALT
+#   npx wrangler secret put JOURNAL_PASSWORD_HASH
+#   npx wrangler secret put SESSION_SECRET

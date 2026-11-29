@@ -1,0 +1,19 @@
+{
+  "name": "海洋书房 · 每日反思手札",
+  "short_name": "反思手札",
+  "description": "私人格志反思、习惯打卡、读书心得与个人知识沉淀空间",
+  "start_url": "/journal/",
+  "scope": "/journal/",
+  "display": "standalone",
+  "background_color": "#0b141c",
+  "theme_color": "#23506b",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,540 @@
+#!/usr/bin/env node
+/**
+ * Local full-stack development & verification server.
+ * Serves the static website from repo root AND routes /api/journal/* directly
+ * into the production Cloudflare Worker (worker/src/index.js) backed by Node.js 24
+ * built-in node:sqlite implementing the exact Cloudflare D1 API.
+ *
+ * Usage:
+ *   node worker/dev-server.mjs [--port 8788] [--db .local-dev/journal.sqlite] [--seed-demo]
+ */
+
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import worker, { derivePasswordHash } from "./src/index.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, "..");
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".txt": "text/plain; charset=utf-8"
+};
+
+/**
+ * Adapter wrapping Node.js built-in DatabaseSync to match Cloudflare D1 binding API.
+ */
+export function createLocalD1(dbPath) {
+  const dir = path.dirname(dbPath);
+  if (dbPath !== ":memory:" && !fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const db = new DatabaseSync(dbPath);
+  db.exec("PRAGMA foreign_keys = ON;");
+
+  const schemaSql = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
+  db.exec(schemaSql);
+
+  return {
+    _raw: db,
+    prepare(sql) {
+      const stmt = db.prepare(sql);
+      let boundParams = [];
+      const handle = {
+        bind(...params) {
+          boundParams = params;
+          return handle;
+        },
+        async first() {
+          const row = stmt.get(...boundParams);
+          return row === undefined ? null : { ...row };
+        },
+        async all() {
+          const rows = stmt.all(...boundParams).map((r) => ({ ...r }));
+          return { results: rows, success: true };
+        },
+        async run() {
+          const info = stmt.run(...boundParams);
+          return {
+            success: true,
+            meta: {
+              changes: Number(info.changes || 0),
+              last_row_id: Number(info.lastInsertRowid || 0)
+            }
+          };
+        }
+      };
+      return handle;
+    },
+    close() {
+      db.close();
+    }
+  };
+}
+
+function loadDevVars() {
+  const varsPath = path.join(__dirname, ".dev.vars");
+  const env = {};
+  if (!fs.existsSync(varsPath)) return env;
+  const lines = fs.readFileSync(varsPath, "utf8").split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) continue;
+    const k = trimmed.slice(0, eq).trim();
+    const v = trimmed.slice(eq + 1).trim();
+    if (k) env[k] = v;
+  }
+  return env;
+}
+
+function formatOffsetDate(daysAgo) {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export async function seedDemoData(d1) {
+  const existing = await d1.prepare("SELECT COUNT(*) as cnt FROM entries").first();
+  if (existing && Number(existing.cnt) > 0) return;
+
+  const now = new Date().toISOString();
+  const demoHabits = [
+    { id: "habit_research", name: "深度科研", icon: "◈", color: "#2f6f8f", sort_order: 1 },
+    { id: "habit_reading", name: "阅读沉淀", icon: "▤", color: "#3d7a8a", sort_order: 2 },
+    { id: "habit_exercise", name: "运动锻炼", icon: "◉", color: "#4e8fa6", sort_order: 3 },
+    { id: "habit_sleep", name: "早睡休整", icon: "◐", color: "#23506b", sort_order: 4 },
+    { id: "habit_reflect", name: "每日反思", icon: "✦", color: "#5fa8c7", sort_order: 5 }
+  ];
+  for (const h of demoHabits) {
+    await d1
+      .prepare("INSERT OR IGNORE INTO habits (id, name, icon, color, sort_order, archived, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)")
+      .bind(h.id, h.name, h.icon, h.color, h.sort_order, now)
+      .run();
+  }
+
+  const demoEntries = [
+    {
+      id: "entry_demo_0",
+      entryDate: formatOffsetDate(0),
+      templateType: "daily",
+      title: "把残差边界诊断跑通，傍晚打了一场畅快的羽毛球",
+      mood: 5,
+      energy: 4,
+      tags: ["科研", "FDU-BTR", "羽毛球"],
+      isStarred: 1,
+      grids: [
+        { id: "g1", prompt: "今日微光 · 关键推进", content: "完成了北太平洋海表 pCO2 冬季外推误差的敏感性消融实验，发现物理先验项在高纬冬季显著降低了系统偏差。" },
+        { id: "g2", prompt: "核心新知 · 能力增量", content: "学会了用分区域 SHAP 归因拆解季节循环残差，把黑箱指标翻译成了海洋混合层深度与溶解度机制的清晰解释。" },
+        { id: "g3", prompt: "卡点觉察 · 根因反思", content: "上午调图例配色花了将近 1.5 小时，陷入局部细节打磨。下次应先定核心科学结论草图，再统一精修所有子图风格。" },
+        { id: "g4", prompt: "情绪与精力注记", content: "下午 4 点精力轻微下滑，果断去球馆打了 1 小时双打，出汗后思维重新变得通透轻盈。" },
+        { id: "g5", prompt: "阅读 / 文献一得", content: "重读 Drucker《卓有成效的管理者》第二章：记录时间流向不是为了自我责备，而是为了看见真正产出贡献的整块时间。" },
+        { id: "g6", prompt: "明日锚点 · MIT", content: "1. 整理实验对比表并起草 Discussion 第一段\n2. 保持 23:15 前放下手机" }
+      ],
+      bookMeta: null
+    },
+    {
+      id: "entry_demo_1",
+      entryDate: formatOffsetDate(1),
+      templateType: "reading",
+      title: "深度工作 · 科研专注力笔记",
+      mood: 4,
+      energy: 4,
+      tags: ["读书心得", "深度工作", "时间管理"],
+      isStarred: 1,
+      bookMeta: {
+        bookTitle: "深度工作 (Deep Work)",
+        author: "Cal Newport",
+        status: "finished",
+        rating: 5,
+        progress: "100%",
+        quote: "高质量的工作产出 = 投入的时间 × 专注的强度。"
+      },
+      grids: [
+        { id: "r1", prompt: "核心命题与全书框架", content: "在碎片化注意力时代，稀缺且不可替代的能力不是持续在线回复消息，而是能长时间进入无干扰认知深潜的状态。" },
+        { id: "r2", prompt: "触动我的金句与片段", content: "不要等待灵感到来才开始深度工作，而是用固定的节奏和仪式感把深度工作锚定在日程表里。" },
+        { id: "r3", prompt: "与我科研或生活的联结", content: "论文推导与模型重构最怕每 15 分钟看一次微信。把每天上午 9:00–11:30 设为无打扰深水区，效率远胜零碎工作一整天。" },
+        { id: "r4", prompt: "转化为一条可执行行动", content: "每周至少守住 4 个 90 分钟的「深海模式」科研时段，手机放视线之外，完成后用打卡胶囊奖励自己。" }
+      ]
+    },
+    {
+      id: "entry_demo_2",
+      entryDate: formatOffsetDate(2),
+      templateType: "research",
+      title: "Argo 剖面质量控制与区域误差复盘",
+      mood: 4,
+      energy: 3,
+      tags: ["科研", "GEOXYGEN", "数据质量"],
+      isStarred: 0,
+      bookMeta: null,
+      grids: [
+        { id: "rs1", prompt: "问题与科学假设", content: "检验南大洋冬季浮标稀疏区插值不确定性是否主要由垂向梯度突变引发。" },
+        { id: "rs2", prompt: "实验与代码进展", content: "新增空间分块交叉验证脚本，运行时间从 42 分钟优化到 6 分钟。" },
+        { id: "rs3", prompt: "报错与避坑方案", content: "发现 NetCDF 缺测掩码在广播时未对齐维度，导致均值轻微漂移；以后所有矩阵聚合前必须显式断言 shape 与 mask。" },
+        { id: "rs4", prompt: "下一步行动", content: "补充 2000–2024 年际趋势稳定性检验图。" }
+      ]
+    },
+    {
+      id: "entry_demo_3",
+      entryDate: formatOffsetDate(4),
+      templateType: "daily",
+      title: "雨夜慢跑与阶段复盘",
+      mood: 4,
+      energy: 4,
+      tags: ["运动", "反思", "心境"],
+      isStarred: 0,
+      bookMeta: null,
+      grids: [
+        { id: "g1", prompt: "今日微光 · 关键推进", content: "顺利完成组会汇报，导师对残差物理解释框架给出了很积极的反馈。" },
+        { id: "g3", prompt: "卡点觉察 · 根因反思", content: "面对审稿或质疑时容易急于辩解，其实先复述对方核心关切再回应，沟通效果会好很多。" },
+        { id: "g6", prompt: "明日锚点 · MIT", content: "把组会讨论的三条修改意见拆成可执行任务清单。" }
+      ]
+    },
+    {
+      id: "entry_demo_4",
+      entryDate: formatOffsetDate(7),
+      templateType: "reading",
+      title: "原则 · 把教训写成系统",
+      mood: 5,
+      energy: 5,
+      tags: ["读书心得", "原则", "复盘"],
+      isStarred: 1,
+      bookMeta: {
+        bookTitle: "原则 (Principles)",
+        author: "Ray Dalio",
+        status: "deep",
+        rating: 4,
+        progress: "二刷精读",
+        quote: "痛苦 + 反思 = 进步。"
+      },
+      grids: [
+        { id: "r1", prompt: "核心命题与全书框架", content: "绝大多数人会重复掉进同一个坑，因为他们只体验了挫折的情绪，而没有把教训抽象成下次可调用的原则。" },
+        { id: "r3", prompt: "与我科研或生活的联结", content: "这正是建立个人反思子页面的初心：写日记只是起点，把反思提炼成「知识与原则卡片」才是能力复利。" },
+        { id: "r4", prompt: "转化为一条可执行行动", content: "每次周复盘至少从本周格志里提炼 1 张长期有效的个人原则卡。" }
+      ]
+    },
+    {
+      id: "entry_demo_5",
+      entryDate: formatOffsetDate(11),
+      templateType: "daily",
+      title: "清理冗杂任务，重拾节奏",
+      mood: 3,
+      energy: 3,
+      tags: ["节奏", "情绪觉察"],
+      isStarred: 0,
+      bookMeta: null,
+      grids: [
+        { id: "g1", prompt: "今日微光 · 关键推进", content: "把积压一周的 5 封邮件和参考文献库整理完毕，桌面和大脑都清清爽爽。" },
+        { id: "g4", prompt: "情绪与精力注记", content: "前两天略微疲惫，允许自己降低预期、早睡一晚后状态明显恢复。不要把休息当成懒惰。" }
+      ]
+    },
+    {
+      id: "entry_demo_6",
+      entryDate: formatOffsetDate(16),
+      templateType: "review",
+      title: "十一月中旬阶段小结",
+      mood: 5,
+      energy: 4,
+      tags: ["周复盘", "成长"],
+      isStarred: 1,
+      bookMeta: null,
+      grids: [
+        { id: "rv1", prompt: "本阶段最值得骄傲的突破", content: "保持了每周 3 次以上运动与几乎每天的简短反思，情绪稳定性显著提升。" },
+        { id: "rv2", prompt: "重复出现的模式与盲区", content: "周三前后容易因为睡眠压缩导致下午效率下降，早睡是所有高产出的前置杠杆。" },
+        { id: "rv3", prompt: "下阶段核心聚焦", content: "围绕海表 pCO2 论文主线收束，减少非核心枝节消耗。" }
+      ]
+    }
+  ];
+
+  for (const e of demoEntries) {
+    const wc = (e.title + " " + e.grids.map((g) => g.content).join(" ")).replace(/\s+/g, "").length;
+    await d1
+      .prepare(
+        `INSERT OR IGNORE INTO entries
+         (id, entry_date, template_type, title, mood, energy, tags_json, grids_json, book_meta_json, is_starred, word_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        e.id,
+        e.entryDate,
+        e.templateType,
+        e.title,
+        e.mood,
+        e.energy,
+        JSON.stringify(e.tags),
+        JSON.stringify(e.grids),
+        e.bookMeta ? JSON.stringify(e.bookMeta) : null,
+        e.isStarred,
+        wc,
+        now,
+        now
+      )
+      .run();
+  }
+
+  // Seed 28 days of realistic habit check-ins for rich visualization
+  for (let d = 0; d < 28; d++) {
+    const dateStr = formatOffsetDate(d);
+    if (d % 6 !== 3) {
+      await d1.prepare("INSERT OR IGNORE INTO habit_logs (habit_id, log_date, completed, note, updated_at) VALUES ('habit_research', ?, 1, '', ?)").bind(dateStr, now).run();
+    }
+    if (d % 2 === 0 || d < 5) {
+      await d1.prepare("INSERT OR IGNORE INTO habit_logs (habit_id, log_date, completed, note, updated_at) VALUES ('habit_reading', ?, 1, '', ?)").bind(dateStr, now).run();
+    }
+    if (d % 3 === 0 || d === 1) {
+      await d1.prepare("INSERT OR IGNORE INTO habit_logs (habit_id, log_date, completed, note, updated_at) VALUES ('habit_exercise', ?, 1, '', ?)").bind(dateStr, now).run();
+    }
+    if (d % 4 !== 2) {
+      await d1.prepare("INSERT OR IGNORE INTO habit_logs (habit_id, log_date, completed, note, updated_at) VALUES ('habit_sleep', ?, 1, '', ?)").bind(dateStr, now).run();
+    }
+    if (d < 8 || d % 3 !== 1) {
+      await d1.prepare("INSERT OR IGNORE INTO habit_logs (habit_id, log_date, completed, note, updated_at) VALUES ('habit_reflect', ?, 1, '', ?)").bind(dateStr, now).run();
+    }
+  }
+
+  const demoInsights = [
+    {
+      id: "insight_demo_1",
+      title: "先定核心科学结论草图，再精修图表视觉细节",
+      content: "绘图与实验可视化时，严禁在验证假设阶段陷入配色和排版微调。先把关键数字和物理逻辑跑稳，最后留出统一时间做出版级精修，可节省 60% 以上无效切换成本。",
+      category: "research",
+      mastery: "practicing",
+      sourceEntryId: "entry_demo_0",
+      sourceDate: formatOffsetDate(0),
+      sourceLabel: "每日反思 · 卡点觉察",
+      tags: ["科研效率", "可视化"],
+      isPinned: 1,
+      reviewCount: 3
+    },
+    {
+      id: "insight_demo_2",
+      title: "每天守住上午 90 分钟「深海无干扰时段」",
+      content: "真正的认知突破来自连续无打断的深度工作。上午精力最高时关闭即时消息提醒，只推进当天最困难的一块硬骨头（论文推导或核心建模）。",
+      category: "mental_model",
+      mastery: "mastered",
+      sourceEntryId: "entry_demo_1",
+      sourceDate: formatOffsetDate(1),
+      sourceLabel: "《深度工作》读书心得",
+      tags: ["深度工作", "专注力"],
+      isPinned: 1,
+      reviewCount: 7
+    },
+    {
+      id: "insight_demo_3",
+      title: "多维海洋网格聚合前必须显式断言 shape 与缺测 mask",
+      content: "处理 NetCDF / Argo 海洋四维数据时，静默广播错位比程序崩溃更危险。在所有加权均值与插值函数入口加入维度与掩码契约断言。",
+      category: "engineering",
+      mastery: "practicing",
+      sourceEntryId: "entry_demo_2",
+      sourceDate: formatOffsetDate(2),
+      sourceLabel: "科研复盘 · 避坑方案",
+      tags: ["Python", "数据质控"],
+      isPinned: 0,
+      reviewCount: 2
+    },
+    {
+      id: "insight_demo_4",
+      title: "先复述核心关切，再展开回应与讨论",
+      content: "无论是组会讨论还是回复审稿人意见，先确认自己准确理解了对方的核心担忧，情绪防御会瞬间降低，讨论质量大幅提升。",
+      category: "principle",
+      mastery: "seed",
+      sourceEntryId: "entry_demo_3",
+      sourceDate: formatOffsetDate(4),
+      sourceLabel: "每日反思 · 沟通觉察",
+      tags: ["沟通", "个人原则"],
+      isPinned: 0,
+      reviewCount: 1
+    }
+  ];
+
+  for (const ins of demoInsights) {
+    await d1
+      .prepare(
+        `INSERT OR IGNORE INTO insights
+         (id, title, content, category, mastery, source_entry_id, source_date, source_label, tags_json, is_pinned, review_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        ins.id,
+        ins.title,
+        ins.content,
+        ins.category,
+        ins.mastery,
+        ins.sourceEntryId,
+        ins.sourceDate,
+        ins.sourceLabel,
+        JSON.stringify(ins.tags),
+        ins.isPinned,
+        ins.reviewCount,
+        now,
+        now
+      )
+      .run();
+  }
+}
+
+function resolveStaticPath(urlPathname) {
+  let cleanPath = decodeURIComponent(urlPathname.split("?")[0]);
+  if (cleanPath.endsWith("/")) cleanPath += "index.html";
+  const resolved = path.resolve(ROOT_DIR, "." + cleanPath);
+  if (!resolved.startsWith(ROOT_DIR)) return null;
+  // Block direct static serving of sensitive worker files
+  const rel = path.relative(ROOT_DIR, resolved).replace(/\\/g, "/");
+  if (rel.startsWith("worker/") || rel.startsWith(".local-dev/") || rel.startsWith(".git/")) return null;
+  if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
+    const idx = path.join(resolved, "index.html");
+    return fs.existsSync(idx) ? idx : null;
+  }
+  return fs.existsSync(resolved) ? resolved : null;
+}
+
+export async function startLocalServer(options = {}) {
+  const port = Number(options.port ?? 8788);
+  const host = options.host || "127.0.0.1";
+  const dbPath = options.dbPath || path.join(ROOT_DIR, ".local-dev", "journal.sqlite");
+  const d1 = createLocalD1(dbPath);
+
+  const fileVars = loadDevVars();
+  let username = options.username || process.env.JOURNAL_USERNAME || fileVars.JOURNAL_USERNAME || "layne";
+  let salt = options.salt || process.env.JOURNAL_PASSWORD_SALT || fileVars.JOURNAL_PASSWORD_SALT;
+  let hash = options.hash || process.env.JOURNAL_PASSWORD_HASH || fileVars.JOURNAL_PASSWORD_HASH;
+  let sessionSecret = options.sessionSecret || process.env.SESSION_SECRET || fileVars.SESSION_SECRET;
+  let demoPassword = options.password || null;
+
+  if (!salt || !hash) {
+    demoPassword = demoPassword || "OceanReflect2026!";
+    salt = crypto.randomBytes(16).toString("hex");
+    hash = await derivePasswordHash(demoPassword, salt, 100000);
+  }
+  if (!sessionSecret) {
+    sessionSecret = crypto.randomBytes(32).toString("hex");
+  }
+
+  if (options.seedDemo) {
+    await seedDemoData(d1);
+  }
+
+  const env = {
+    DB: d1,
+    JOURNAL_USERNAME: username,
+    JOURNAL_PASSWORD_SALT: salt,
+    JOURNAL_PASSWORD_HASH: hash,
+    SESSION_SECRET: sessionSecret,
+    PBKDF2_ITERATIONS: "100000",
+    RUNTIME_MODE: "local-sqlite"
+  };
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const reqUrl = new URL(req.url, `http://${req.headers.host || `${host}:${port}`}`);
+
+      if (reqUrl.pathname.startsWith("/api/journal")) {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const bodyBuffer = chunks.length ? Buffer.concat(chunks) : undefined;
+
+        const headers = new Headers();
+        for (const [k, v] of Object.entries(req.headers)) {
+          if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(", ") : v);
+        }
+        if (!headers.has("x-real-ip") && req.socket.remoteAddress) {
+          headers.set("x-real-ip", req.socket.remoteAddress);
+        }
+
+        const webReq = new Request(reqUrl.toString(), {
+          method: req.method,
+          headers,
+          body: ["GET", "HEAD"].includes(req.method.toUpperCase()) ? undefined : bodyBuffer
+        });
+
+        const webRes = await worker.fetch(webReq, env);
+        const outHeaders = {};
+        webRes.headers.forEach((value, key) => {
+          outHeaders[key] = value;
+        });
+        // Preserve Set-Cookie cleanly
+        const setCookie = webRes.headers.getSetCookie ? webRes.headers.getSetCookie() : null;
+        if (setCookie && setCookie.length) outHeaders["set-cookie"] = setCookie;
+
+        res.writeHead(webRes.status, outHeaders);
+        const buf = Buffer.from(await webRes.arrayBuffer());
+        res.end(buf);
+        return;
+      }
+
+      const filePath = resolveStaticPath(reqUrl.pathname);
+      if (!filePath) {
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Not Found");
+        return;
+      }
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+      fs.createReadStream(filePath).pipe(res);
+    } catch (err) {
+      console.error("[local-dev-server]", err);
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: "Local server error" }));
+    }
+  });
+
+  await new Promise((resolve) => server.listen(port, host, resolve));
+  const actualPort = server.address().port;
+
+  return {
+    server,
+    d1,
+    env,
+    port: actualPort,
+    baseUrl: `http://${host}:${actualPort}`,
+    credentials: { username, demoPassword },
+    async close() {
+      await new Promise((resolve) => server.close(resolve));
+      d1.close();
+    }
+  };
+}
+
+// Direct CLI launch
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const argv = process.argv.slice(2);
+  let port = 8788;
+  let seedDemo = false;
+  let dbPath = null;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--port" && argv[i + 1]) port = Number(argv[++i]);
+    else if (argv[i] === "--seed-demo") seedDemo = true;
+    else if (argv[i] === "--db" && argv[i + 1]) dbPath = path.resolve(argv[++i]);
+  }
+  startLocalServer({ port, seedDemo, dbPath }).then((ctx) => {
+    console.log(`\nLocal Journal Full-Stack Dev Server running at:`);
+    console.log(`  Homepage: ${ctx.baseUrl}/`);
+    console.log(`  Journal:  ${ctx.baseUrl}/journal/`);
+    console.log(`  Username: ${ctx.credentials.username}`);
+    if (ctx.credentials.demoPassword) {
+      console.log(`  Temp Dev Password: ${ctx.credentials.demoPassword} (no worker/.dev.vars found)`);
+    } else {
+      console.log(`  Password loaded securely from worker/.dev.vars`);
+    }
+    console.log("");
+  });
+}

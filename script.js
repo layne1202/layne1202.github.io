@@ -139,7 +139,8 @@
       "contact.motto": "Efficiency is doing things right; effectiveness is doing the right things. -Peter F. Drucker",
       "feedback.question": "Was this homepage useful?",
       "feedback.yes": "Yes",
-      "feedback.thanks": "Thank you!"
+      "feedback.thanks": "Thank you!",
+      "tool.journal": "Journal"
     },
     zh: {
       "nav.about": "简介",
@@ -280,7 +281,8 @@
       "contact.motto": "Efficiency is doing things right; effectiveness is doing the right things. -Peter F. Drucker",
       "feedback.question": "这个主页有帮助吗？",
       "feedback.yes": "有",
-      "feedback.thanks": "感谢反馈。"
+      "feedback.thanks": "感谢反馈。",
+      "tool.journal": "反思手札"
     }
   };
 
@@ -486,6 +488,7 @@
   }
 
   function setDarkMode(enabled) {
+    document.documentElement.classList.remove("dark-mode-init");
     document.body.classList.toggle("dark-mode", enabled);
     if (darkToggle) {
       darkToggle.setAttribute("aria-pressed", String(enabled));

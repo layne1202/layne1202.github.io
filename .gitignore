@@ -1,3 +1,15 @@
 .python-packages/
 .npm-cache/
 .playwright-cli/
+.local-dev/
+.wrangler/
+worker/.wrangler/
+worker/.dev.vars
+worker/wrangler.toml
+.env
+.env.*
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+node_modules/

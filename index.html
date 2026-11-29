@@ -29,13 +29,26 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&family=Saira+Extra+Condensed:wght@500;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20260519o">
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem("homepage-dark-mode") === "1") {
+            document.documentElement.classList.add("dark-mode-init");
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="styles.css?v=20261130f">
   </head>
   <body id="page-top">
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="scroll-progress" aria-hidden="true"><span></span></div>
     <canvas class="ambient-particles" aria-hidden="true"></canvas>
     <div class="quick-actions" aria-label="Page tools">
+      <a class="tool-button tool-journal-link" href="journal/" aria-label="Private Reflection Sanctuary" title="Private Reflection Sanctuary / 反思手札">
+        <svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.1 5.6L20 11l-5.9 2.4L12 19l-2.1-5.6L4 11l5.9-2.4z"/></svg>
+        <span data-i18n="tool.journal">Journal</span>
+      </a>
       <button class="tool-button" type="button" data-dark-toggle aria-pressed="false">Dark</button>
     </div>
     <div class="language-switcher" aria-label="Language switcher">
@@ -550,11 +563,15 @@
     <button class="back-to-top" type="button" aria-label="Back to top">Top</button>
 
     <footer class="site-footer">
-      <div class="section-content">
+      <div class="section-content footer-row">
         <p>© <span id="year">2026</span> Zhenguo Wang. Built as a static academic homepage.</p>
+        <a class="footer-private-link" href="journal/" aria-label="Private Reflection Journal" title="反思手札（私人登录）">
+          <svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.1 5.6L20 11l-5.9 2.4L12 19l-2.1-5.6L4 11l5.9-2.4z"/></svg>
+          <span data-i18n="tool.journal">Journal</span>
+        </a>
       </div>
     </footer>
 
-    <script src="script.js?v=20260519o"></script>
+    <script src="script.js?v=20261130f"></script></script>
   </body>
 </html>
