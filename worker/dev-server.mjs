@@ -163,6 +163,7 @@ export async function seedDemoData(d1) {
       bookMeta: {
         bookTitle: "深度工作 (Deep Work)",
         author: "Cal Newport",
+        category: "thinking",
         status: "finished",
         rating: 5,
         progress: "100%",
@@ -173,6 +174,21 @@ export async function seedDemoData(d1) {
         { id: "r2", prompt: "触动我的金句与片段", content: "不要等待灵感到来才开始深度工作，而是用固定的节奏和仪式感把深度工作锚定在日程表里。" },
         { id: "r3", prompt: "与我科研或生活的联结", content: "论文推导与模型重构最怕每 15 分钟看一次微信。把每天上午 9:00–11:30 设为无打扰深水区，效率远胜零碎工作一整天。" },
         { id: "r4", prompt: "转化为一条可执行行动", content: "每周至少守住 4 个 90 分钟的「深海模式」科研时段，手机放视线之外，完成后用打卡胶囊奖励自己。" }
+      ]
+    },
+    {
+      id: "entry_demo_1b",
+      entryDate: formatOffsetDate(1),
+      templateType: "daily",
+      title: "冬季消融方案定稿与慢节奏收尾",
+      mood: 4,
+      energy: 4,
+      tags: ["科研", "FDU-BTR"],
+      isStarred: 0,
+      bookMeta: null,
+      grids: [
+        { id: "g1", prompt: "今日微光 · 关键推进", content: "把高纬冬季先验约束的梯度公式推导完毕，并参考 [[先定核心科学结论草图，再精修图表视觉细节]] 列好了实验验证表。" },
+        { id: "g6", prompt: "明日锚点 · MIT", content: "1. 跑完北太平洋冬季消融实验并核对偏差\n2. 用分区域 SHAP 拆解季节残差机理\n3. 傍晚去球馆打一场双打恢复心力" }
       ]
     },
     {
@@ -220,6 +236,7 @@ export async function seedDemoData(d1) {
       bookMeta: {
         bookTitle: "原则 (Principles)",
         author: "Ray Dalio",
+        category: "thinking",
         status: "deep",
         rating: 4,
         progress: "二刷精读",
@@ -229,6 +246,52 @@ export async function seedDemoData(d1) {
         { id: "r1", prompt: "核心命题与全书框架", content: "绝大多数人会重复掉进同一个坑，因为他们只体验了挫折的情绪，而没有把教训抽象成下次可调用的原则。" },
         { id: "r3", prompt: "与我科研或生活的联结", content: "这正是建立个人反思子页面的初心：写日记只是起点，把反思提炼成「知识与原则卡片」才是能力复利。" },
         { id: "r4", prompt: "转化为一条可执行行动", content: "每次周复盘至少从本周格志里提炼 1 张长期有效的个人原则卡。" }
+      ]
+    },
+    {
+      id: "entry_demo_4b",
+      entryDate: formatOffsetDate(5),
+      templateType: "reading",
+      title: "第二篇心得：戒断碎片化信息流",
+      mood: 4,
+      energy: 5,
+      tags: ["读书心得", "深度工作"],
+      isStarred: 0,
+      bookMeta: {
+        bookTitle: "深度工作 (Deep Work)",
+        author: "Cal Newport",
+        category: "thinking",
+        status: "finished",
+        rating: 5,
+        progress: "第 3 章",
+        quote: "你关注什么，你的世界就是什么。"
+      },
+      grids: [
+        { id: "r1", prompt: "核心命题与全书框架", content: "把注意力当作最稀缺的科研燃料：减少无意识切换窗口，比盲目延长工时更有效。" },
+        { id: "r4", prompt: "转化为一条可执行行动", content: "实验跑数等待间隙不刷信息流，改用纸笔草拟下一节讨论提纲。" }
+      ]
+    },
+    {
+      id: "entry_demo_4c",
+      entryDate: formatOffsetDate(9),
+      templateType: "reading",
+      title: "Global Carbon Budget 2024 海洋碳汇综述精读",
+      mood: 4,
+      energy: 4,
+      tags: ["科研", "海洋碳汇", "综述"],
+      isStarred: 1,
+      bookMeta: {
+        bookTitle: "Global Carbon Budget 2024 (Ocean Sink)",
+        author: "Friedlingstein et al.",
+        category: "research",
+        status: "deep",
+        rating: 5,
+        progress: "ESSD 2025 · 精读完成",
+        quote: "Observation-based pCO2 products and GOBMs still diverge primarily in the Southern Ocean winter."
+      },
+      grids: [
+        { id: "r1", prompt: "核心命题与全书框架", content: "系统梳理了观测反演产品与生物地球化学模式在南大洋冬季碳通量分歧的关键机制来源。" },
+        { id: "r3", prompt: "与我科研或生活的联结", content: "直接支撑 FDU-BTR 论文引言与讨论部分对高纬冬季不确定性边界的物理阐释。" }
       ]
     },
     {
@@ -389,6 +452,46 @@ export async function seedDemoData(d1) {
       )
       .run();
   }
+
+  // Seed demo red-ink margin annotation & two time capsules (1 unlocked today, 1 future-sealed)
+  await d1
+    .prepare("INSERT OR IGNORE INTO annotations (id, entry_id, content, created_at) VALUES (?, ?, ?, ?)")
+    .bind("ann_demo_1", "entry_demo_3", "几日后回头看：先复述对方关切再回应，确实让后续讨论顺畅了太多，这一条值得放进长期原则。", now)
+    .run();
+
+  const futureDate = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 45);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  })();
+
+  await d1
+    .prepare(
+      "INSERT OR IGNORE INTO time_capsules (id, title, body, unlock_date, sealed_at, opened_at, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)"
+    )
+    .bind(
+      "cap_demo_unlocked",
+      "写给月末安静下来的自己",
+      "如果此刻你正打开这封信，先替自己泡一杯热茶。一个月前你还在为冬季外推残差焦虑，希望现在的你已经把核心图景梳理清澈，也依然守住了每周运动与早睡的节奏。慢慢走，反而快。",
+      formatOffsetDate(0),
+      formatOffsetDate(28),
+      now
+    )
+    .run();
+
+  await d1
+    .prepare(
+      "INSERT OR IGNORE INTO time_capsules (id, title, body, unlock_date, sealed_at, opened_at, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)"
+    )
+    .bind(
+      "cap_demo_locked",
+      "给 45 天后论文收官时的自己",
+      "秘密正文：当你启封这一天，愿初稿已稳稳落笔，也愿你没有为了赶工而丢掉看夕阳与打球的好心情。",
+      futureDate,
+      formatOffsetDate(0),
+      now
+    )
+    .run();
 }
 
 function resolveStaticPath(urlPathname) {

@@ -263,6 +263,69 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     assert.equal(impData.imported.entries, 2);
   });
 
+  await t.test("supports red-ink annotations, server-sealed time capsules, metadata validation, and scholar letter", async () => {
+    const annRes = await api("/api/journal/annotations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ entryId: "entry_test_1", content: "三个月后回头看，这一步非常关键。" })
+    });
+    assert.equal(annRes.status, 201);
+    const annData = await annRes.json();
+    assert.equal(annData.annotation.content, "三个月后回头看，这一步非常关键。");
+
+    // Future sealed capsule must redact body and refuse early open
+    const lockedCapRes = await api("/api/journal/capsules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ title: "给未来", body: "绝密未来内容", unlockDate: "2099-12-31" })
+    });
+    assert.equal(lockedCapRes.status, 201);
+    const lockedCap = (await lockedCapRes.json()).capsule;
+    assert.equal(lockedCap.isLocked, true);
+    assert.equal(lockedCap.body, "");
+
+    const earlyOpen = await api(`/api/journal/capsules/${encodeURIComponent(lockedCap.id)}/open`, {
+      method: "POST",
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(earlyOpen.status, 403);
+
+    // Past/today unlocked capsule can be unsealed
+    const openCapRes = await api("/api/journal/capsules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ title: "今日启封", body: "欢迎回到此刻", unlockDate: "2020-01-01" })
+    });
+    assert.equal(openCapRes.status, 201);
+    const openCap = (await openCapRes.json()).capsule;
+    assert.equal(openCap.isLocked, false);
+    assert.equal(openCap.body, "欢迎回到此刻");
+
+    const unsealRes = await api(`/api/journal/capsules/${encodeURIComponent(openCap.id)}/open`, {
+      method: "POST",
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(unsealRes.status, 200);
+    assert.ok((await unsealRes.json()).capsule.openedAt);
+
+    // Metadata endpoint validates invalid inputs safely (SSRF protection)
+    const badMeta = await api("/api/journal/metadata?q=http://127.0.0.1:8080/secret", {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(badMeta.status, 400);
+
+    // Scholar letter synthesizes cleanly from D1 records
+    const letterRes = await api("/api/journal/scholar-letter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ days: 7 })
+    });
+    assert.equal(letterRes.status, 200);
+    const letterData = await letterRes.json();
+    assert.equal(letterData.ok, true);
+    assert.match(letterData.letter, /展信安好/);
+  });
+
   await t.test("logout clears session cookie cleanly", async () => {
     const logout = await api("/api/journal/auth/logout", {
       method: "POST",

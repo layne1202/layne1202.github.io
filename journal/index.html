@@ -1,55 +1,202 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-time-phase="afternoon">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
     <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
-    <meta name="theme-color" content="#1e4b66">
+    <meta name="theme-color" content="#F6F1EA">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="反思手札">
-    <title>反思手札 | Private Reflection Sanctuary</title>
+    <title>午后书房 · 反思手札 | Warm Study Sanctuary</title>
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="manifest" href="manifest.json">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Noto+Serif+SC:wght@500;600&family=Open+Sans:wght@400;600;700&family=Saira+Extra+Condensed:wght@500;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
     <script>
       (function () {
         try {
-          if (localStorage.getItem("homepage-dark-mode") === "1") {
+          var override = localStorage.getItem("study-light-override");
+          var phase = override;
+          if (!phase || ["morning", "afternoon", "dusk", "night"].indexOf(phase) === -1) {
+            var now = new Date();
+            var mins = now.getHours() * 60 + now.getMinutes();
+            if (mins >= 360 && mins < 690) phase = "morning";
+            else if (mins >= 690 && mins < 1050) phase = "afternoon";
+            else if (mins >= 1050 && mins < 1170) phase = "dusk";
+            else phase = "night";
+          }
+          document.documentElement.setAttribute("data-time-phase", phase);
+          if (phase === "night") {
             document.documentElement.classList.add("dark-mode-init");
           }
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="journal.css?v=20261130f">
+    <link rel="stylesheet" href="journal.css?v=20261130m">
   </head>
-  <body>
+  <body data-time-phase="afternoon">
     <a class="skip-link" href="#workspace-main">跳至主要内容</a>
+
+    <!-- ======================== TIME-ADAPTIVE STUDY ATMOSPHERE STAGE ======================== -->
+    <div class="study-atmosphere" aria-hidden="true">
+      <!-- Subtle Procedural Xuan-Paper & Linen Texture -->
+      <div class="study-paper-grain"></div>
+
+      <!-- 45° Diagonal Sunbeam / Dusk Glow / Morning Diffuse Rays -->
+      <div class="study-sunbeam"></div>
+      <div class="study-sunbeam-shafts"></div>
+
+      <!-- Night Mode Retro Brass Desk Lamp & Conical Warm Gaussian Spotlight -->
+      <div class="study-desk-lamp">
+        <div class="lamp-cone-halo"></div>
+        <div class="lamp-desk-pool"></div>
+        <svg class="lamp-silhouette" viewBox="0 0 220 190" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <!-- Minimalist Vintage Study Desk Lamp Arm & Brass Shade -->
+          <path d="M214 6 C188 18, 166 36, 150 64" stroke="rgba(214, 174, 114, 0.36)" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M150 64 L132 76" stroke="rgba(214, 174, 114, 0.45)" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="150" cy="64" r="3.2" fill="rgba(214, 174, 114, 0.48)"/>
+          <path d="M98 78 C110 58, 140 58, 156 80 L166 100 C138 111, 108 106, 86 95 Z" fill="url(#lampShadeGrad)" stroke="rgba(232, 192, 128, 0.38)" stroke-width="1.2"/>
+          <ellipse cx="126" cy="99" rx="34" ry="8" fill="url(#lampBulbGlow)"/>
+          <circle cx="126" cy="96" r="6.5" fill="#FFE7B3" opacity="0.92"/>
+          <defs>
+            <linearGradient id="lampShadeGrad" x1="100" y1="62" x2="154" y2="104" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#3B2C20"/>
+              <stop offset="55%" stop-color="#281E17"/>
+              <stop offset="100%" stop-color="#4A3522"/>
+            </linearGradient>
+            <radialGradient id="lampBulbGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#FFF0C8" stop-opacity="0.95"/>
+              <stop offset="55%" stop-color="#F6B959" stop-opacity="0.45"/>
+              <stop offset="100%" stop-color="#F6B959" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+        </svg>
+      </div>
+
+      <!-- Architectural Arched Scenery Window (Breezy Courtyard & Sunlit Foliage) -->
+      <div class="study-arch-window">
+        <div class="arch-window-outer-glow"></div>
+        <div class="arch-window-frame">
+          <div class="arch-scenery-layer">
+            <svg class="arch-scenery-svg" viewBox="0 0 360 540" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="windowSkyGrad" x1="0" y1="0" x2="0.2" y2="1">
+                  <stop offset="0%" class="sky-stop-top"/>
+                  <stop offset="52%" class="sky-stop-mid"/>
+                  <stop offset="100%" class="sky-stop-bot"/>
+                </linearGradient>
+                <radialGradient id="windowSunOrb" cx="70%" cy="26%" r="44%">
+                  <stop offset="0%" class="orb-stop-core"/>
+                  <stop offset="48%" class="orb-stop-mid"/>
+                  <stop offset="100%" class="orb-stop-edge"/>
+                </radialGradient>
+                <linearGradient id="hillFarGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" class="hill-far-top"/>
+                  <stop offset="100%" class="hill-far-bot"/>
+                </linearGradient>
+                <linearGradient id="hillNearGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" class="hill-near-top"/>
+                  <stop offset="100%" class="hill-near-bot"/>
+                </linearGradient>
+              </defs>
+
+              <!-- Sky & Celestial Glow -->
+              <rect width="360" height="540" fill="url(#windowSkyGrad)"/>
+              <circle cx="246" cy="146" r="145" fill="url(#windowSunOrb)" class="window-celestial-glow"/>
+
+              <!-- Night Stars & Crescent (Only visible in night phase) -->
+              <g class="window-night-stars">
+                <circle cx="94" cy="96" r="1.4"/>
+                <circle cx="148" cy="68" r="1.1"/>
+                <circle cx="204" cy="84" r="1.6"/>
+                <circle cx="272" cy="108" r="1.2"/>
+                <circle cx="122" cy="158" r="1"/>
+                <circle cx="176" cy="134" r="1.3"/>
+                <circle cx="294" cy="168" r="1"/>
+                <path class="window-crescent" d="M238 114 A22 22 0 1 0 264 140 A17 17 0 1 1 238 114 Z"/>
+              </g>
+
+              <!-- Drifting Soft Clouds -->
+              <g class="window-clouds">
+                <path d="M-20 185 Q45 162 110 178 T230 174 T380 182 L380 218 L-20 218 Z" opacity="0.28"/>
+                <path d="M10 245 Q95 224 178 238 T370 232 L370 265 L10 265 Z" opacity="0.2"/>
+              </g>
+
+              <!-- Distant Courtyard Hills & Garden Pavilion Silhouette -->
+              <path d="M-10 385 Q95 330 205 362 T375 344 L375 545 L-10 545 Z" fill="url(#hillFarGrad)"/>
+              <path d="M-10 432 Q125 388 238 416 T375 398 L375 545 L-10 545 Z" fill="url(#hillNearGrad)"/>
+
+              <!-- Gentle Courtyard Cypress / Garden Tree Silhouettes -->
+              <g class="window-garden-trees">
+                <ellipse cx="64" cy="396" rx="34" ry="52" opacity="0.34"/>
+                <ellipse cx="96" cy="410" rx="28" ry="38" opacity="0.26"/>
+                <ellipse cx="308" cy="382" rx="44" ry="62" opacity="0.32"/>
+              </g>
+
+              <!-- Foreground Swaying Olive / Bamboo Branches in the Breeze -->
+              <g class="window-foliage-left">
+                <path d="M-14 148 Q56 172 112 224" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                <path d="M36 164 Q74 146 108 158" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                <ellipse cx="48" cy="144" rx="18" ry="6.5" transform="rotate(-24 48 144)"/>
+                <ellipse cx="78" cy="149" rx="19" ry="6.5" transform="rotate(-12 78 149)"/>
+                <ellipse cx="102" cy="164" rx="16" ry="5.5" transform="rotate(14 102 164)"/>
+                <ellipse cx="66" cy="190" rx="20" ry="6.8" transform="rotate(30 66 190)"/>
+                <ellipse cx="98" cy="212" rx="18" ry="6" transform="rotate(36 98 212)"/>
+                <ellipse cx="122" cy="232" rx="15" ry="5.2" transform="rotate(28 122 232)"/>
+                <ellipse cx="26" cy="176" rx="16" ry="5.5" transform="rotate(18 26 176)"/>
+              </g>
+
+              <g class="window-foliage-right">
+                <path d="M376 92 Q296 138 232 214" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+                <path d="M322 128 Q274 122 238 148" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                <path d="M292 158 Q266 196 246 242" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                <ellipse cx="322" cy="108" rx="21" ry="7" transform="rotate(24 322 108)"/>
+                <ellipse cx="286" cy="128" rx="20" ry="6.8" transform="rotate(12 286 128)"/>
+                <ellipse cx="250" cy="146" rx="18" ry="6" transform="rotate(-18 250 146)"/>
+                <ellipse cx="304" cy="166" rx="22" ry="7" transform="rotate(-30 304 166)"/>
+                <ellipse cx="268" cy="184" rx="19" ry="6.4" transform="rotate(-38 268 184)"/>
+                <ellipse cx="238" cy="214" rx="17" ry="5.8" transform="rotate(-46 238 214)"/>
+                <ellipse cx="258" cy="236" rx="15" ry="5" transform="rotate(-24 258 236)"/>
+                <ellipse cx="338" cy="146" rx="18" ry="6" transform="rotate(-16 338 146)"/>
+              </g>
+            </svg>
+          </div>
+          <!-- Minimalist Wood Mullion Grid & Sunbeam Cast -->
+          <div class="arch-mullion-v"></div>
+          <div class="arch-mullion-h arch-mullion-h1"></div>
+          <div class="arch-mullion-h arch-mullion-h2"></div>
+          <div class="arch-weather-fx" id="arch-weather-fx" data-weather="clear"></div>
+          <div class="arch-glass-sheen"></div>
+        </div>
+        <div class="arch-window-sill"></div>
+      </div>
+    </div>
 
     <!-- ======================== AUTH / LOGIN GATE ======================== -->
     <section id="auth-gate" class="auth-gate" aria-label="私人登录验证">
-      <div class="auth-backdrop" aria-hidden="true"></div>
       <div class="auth-top-bar">
         <a class="ghost-pill" href="../">
           <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
           <span>返回学术主页</span>
         </a>
-        <button class="ghost-pill" type="button" data-theme-toggle aria-pressed="false">
-          <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z"/></svg>
-          <span data-theme-short>深色</span>
+        <button class="ghost-pill lamp-pill-btn" type="button" data-theme-toggle aria-pressed="false" title="切换日间暖阳 / 深夜台灯">
+          <span class="lamp-ico-slot" aria-hidden="true"></span>
+          <span data-theme-short>午后暖阳</span>
         </button>
       </div>
 
       <div class="auth-card">
         <div class="auth-emblem">
-          <div class="ocean-compass" aria-hidden="true"><span></span></div>
+          <div class="study-seal-emblem" aria-hidden="true">
+            <span>书</span>
+          </div>
         </div>
-        <p class="auth-eyebrow">PRIVATE REFLECTION SANCTUARY</p>
-        <h1 class="auth-title">海洋书房 · 反思手札</h1>
-        <p class="auth-subtitle">日拱一卒，化思为知。仅限本人加密访问。</p>
+        <p class="auth-eyebrow">WARM STUDY SANCTUARY</p>
+        <h1 class="auth-title">午后书房 · 反思手札</h1>
+        <p class="auth-subtitle">一室暖光，数行墨迹，化日常为沉淀。</p>
 
         <div id="auth-status-banner" class="auth-banner" hidden></div>
 
@@ -93,88 +240,97 @@
             </label>
           </div>
           <button id="login-submit" class="btn-primary btn-full" type="submit">
-            进入私人反思空间
+            推门进入书房
           </button>
         </form>
 
-        <svg class="auth-wave" viewBox="0 0 360 28" aria-hidden="true">
-          <path d="M2 16 C 58 2, 110 26, 178 14 S 298 2, 358 14"></path>
-        </svg>
+        <div class="auth-rule" aria-hidden="true"><span>✦</span></div>
         <p class="auth-footnote">
-          PBKDF2-SHA256 加密鉴权 · HttpOnly 会话 · 防爆破保护
+          PBKDF2-SHA256 加密鉴权 · HttpOnly 同站会话 · 防爆破保护
         </p>
       </div>
     </section>
 
     <!-- ======================== MAIN WORKSPACE APP ======================== -->
     <div id="app-shell" class="app-shell" hidden>
-      <!-- Desktop Sidebar (macOS Vibrancy Ocean Sidebar) -->
-      <aside class="journal-sidebar" aria-label="反思空间导航">
-        <a class="sidebar-brand" href="../" title="返回 Zhenguo Wang 学术主页">
+      <!-- Slim Floating Study Dock (Desktop Left Navigation) -->
+      <aside class="journal-sidebar study-dock" aria-label="书房悬浮导航">
+        <a class="dock-brand" href="../" title="返回 Zhenguo Wang 学术主页">
           <span class="sidebar-avatar">
             <img src="../assets/wzg.png" alt="Zhenguo Wang">
           </span>
-          <div class="sidebar-brand-text">
-            <div class="sidebar-title">反思手札</div>
-            <div class="sidebar-user" id="sidebar-username">@layne · 海洋书房</div>
-          </div>
+          <span class="sr-only" id="sidebar-username">@layne · 午后书房</span>
         </a>
 
-        <div class="sidebar-search-wrap">
-          <button class="sidebar-cmd-btn" type="button" data-open-cmd>
-            <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-            <span>快速搜索与命令</span>
-            <kbd>⌘K</kbd>
-          </button>
-        </div>
+        <div class="dock-divider" aria-hidden="true"></div>
 
-        <nav class="sidebar-nav" aria-label="主视图切换">
-          <button class="nav-item is-active" type="button" data-view="today">
-            <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
-            <span class="nav-label">今日格志</span>
+        <nav class="sidebar-nav dock-nav" aria-label="主视图切换">
+          <button class="nav-item is-active" type="button" data-view="today" title="今日格志">
+            <span class="nav-ico-wrap">
+              <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 016.5 3H19v18H6.5A2.5 2.5 0 014 18.5v-13z"/><path d="M8 8h7M8 12h5"/></svg>
+            </span>
+            <span class="nav-label">手札</span>
             <span class="nav-badge" id="nav-badge-today">今日</span>
           </button>
-          <button class="nav-item" type="button" data-view="review">
-            <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h10M7 13h6"/></svg>
-            <span class="nav-label">时光回顾</span>
+          <button class="nav-item" type="button" data-view="review" title="时光回顾">
+            <span class="nav-ico-wrap">
+              <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h10M7 13h6"/></svg>
+            </span>
+            <span class="nav-label">回顾</span>
             <span class="nav-badge" id="nav-badge-review">0</span>
           </button>
-          <button class="nav-item" type="button" data-view="vault">
-            <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
-            <span class="nav-label">读书与沉淀</span>
+          <button class="nav-item" type="button" data-view="vault" title="读书书架与认知沉淀">
+            <span class="nav-ico-wrap">
+              <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
+            </span>
+            <span class="nav-label">书架</span>
             <span class="nav-badge" id="nav-badge-vault">0</span>
           </button>
-          <button class="nav-item" type="button" data-view="stats">
-            <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 15v-4M12 15V7M17 15v-6"/></svg>
-            <span class="nav-label">成长统计</span>
+          <button class="nav-item" type="button" data-view="stats" title="反思足迹与统计">
+            <span class="nav-ico-wrap">
+              <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 15v-4M12 15V7M17 15v-6"/></svg>
+            </span>
+            <span class="nav-label">足迹</span>
             <span class="nav-badge" id="nav-badge-streak">0天</span>
           </button>
         </nav>
 
-        <div class="sidebar-cta">
-          <button class="btn-quick-sidebar" type="button" data-open-quick-capture>
-            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
-            <span>闪念速记</span>
+        <div class="dock-divider" aria-hidden="true"></div>
+
+        <div class="dock-actions">
+          <button class="dock-action-btn dock-quick-btn" type="button" data-open-quick-capture title="闪念速记 (3秒归档)">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 113 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <span class="dock-micro-label">速记</span>
+          </button>
+          <button class="dock-action-btn" type="button" data-open-cmd title="快速搜索与命令 (⌘K)">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            <span class="dock-micro-label">⌘K</span>
           </button>
         </div>
 
-        <div class="sidebar-footer">
-          <button class="sidebar-util" type="button" data-open-settings>
-            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-            <span>温柔提醒与备份</span>
+        <div class="sidebar-footer dock-footer">
+          <button class="dock-util-btn" type="button" id="dock-more-btn" aria-expanded="false" aria-controls="dock-more-menu" title="书房收纳与设置">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>
           </button>
-          <button class="sidebar-util" type="button" data-theme-toggle aria-pressed="false">
-            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z"/></svg>
-            <span data-theme-label>切换深色模式</span>
-          </button>
-          <a class="sidebar-util" href="../">
-            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-            <span>返回学术主页</span>
-          </a>
-          <button class="sidebar-util sidebar-logout" type="button" data-logout>
-            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
-            <span>安全登出</span>
-          </button>
+          <div id="dock-more-menu" class="dock-more-popover" hidden>
+            <button class="dock-pop-item" type="button" data-open-settings>
+              <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <span>温柔提醒与备份</span>
+            </button>
+            <button class="dock-pop-item" type="button" data-theme-toggle aria-pressed="false">
+              <span class="lamp-ico-slot" aria-hidden="true"></span>
+              <span data-theme-label>切换深夜台灯</span>
+            </button>
+            <a class="dock-pop-item" href="../">
+              <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+              <span>返回学术主页</span>
+            </a>
+            <div class="dock-pop-sep" aria-hidden="true"></div>
+            <button class="dock-pop-item is-danger" type="button" data-logout>
+              <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+              <span>安全登出</span>
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -185,7 +341,7 @@
             <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
           </a>
           <span class="mobile-dot" id="mobile-sync-dot" title="已与云端同步"></span>
-          <span class="mobile-brand" id="mobile-view-title">今日格志</span>
+          <span class="mobile-brand" id="mobile-view-title">今日手札</span>
         </div>
         <div class="mobile-header-actions">
           <button class="icon-btn" type="button" data-open-cmd aria-label="搜索与命令">
@@ -194,8 +350,11 @@
           <button class="icon-btn" type="button" data-open-settings aria-label="提醒与备份">
             <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           </button>
-          <button class="icon-btn" type="button" data-theme-toggle aria-label="切换深浅色">
-            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z"/></svg>
+          <button class="icon-btn" type="button" data-desk-popover-trigger aria-label="书房音景与深潜计时" title="书房器物">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M9 7h6l-1 10H10L9 7z"/><path d="M7 20h10"/><path d="M12 17v3"/></svg>
+          </button>
+          <button class="icon-btn lamp-mobile-btn" type="button" data-light-popover-trigger aria-label="昼夜光照与台灯切换" title="昼夜光照与台灯">
+            <span class="lamp-ico-slot" aria-hidden="true"></span>
           </button>
           <button class="icon-btn" type="button" data-logout aria-label="安全登出">
             <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
@@ -203,20 +362,170 @@
         </div>
       </header>
 
+      <!-- Top-Right Ambient Light, Study Desk Tools & Privacy Veil Controls -->
+      <div class="ambient-light-dock" id="ambient-light-dock">
+        <div class="study-corner-pills">
+          <button
+            class="corner-tool-btn"
+            id="privacy-veil-btn"
+            type="button"
+            title="一键拉下防窥宣纸帘幕 (⌘. 或双击 Esc)"
+            aria-label="开启防窥帘幕"
+          >
+            <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
+          </button>
+
+          <button
+            class="corner-tool-btn study-desk-trigger"
+            id="study-desk-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="study-desk-popover"
+            title="书房器物：三轨氛围音景 · 一炷香深潜计时 · 窗外实景天气"
+          >
+            <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M9 7h6l-1 10H10L9 7z"/><path d="M7 20h10"/><path d="M12 17v3"/></svg>
+            <span class="desk-badge-text" id="desk-timer-badge" hidden>25:00</span>
+          </button>
+
+          <button
+            class="ambient-lamp-trigger"
+            id="ambient-lamp-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="ambient-light-popover"
+            title="调节书房昼夜光影与复古台灯"
+          >
+            <span class="lamp-flame-icon" id="ambient-lamp-icon" aria-hidden="true"></span>
+            <span class="ambient-phase-text" id="ambient-phase-label">午后暖阳</span>
+            <span class="ambient-auto-dot" id="ambient-auto-badge" title="随昼夜自动调光">自动</span>
+          </button>
+        </div>
+
+        <!-- Study Desk Studio Popover (Soundscape Mixer + Incense Timer + Real Weather) -->
+        <div id="study-desk-popover" class="study-desk-popover" hidden>
+          <div class="desk-pop-section">
+            <div class="ambient-pop-head">
+              <span>一炷香 · 深潜计时</span>
+              <small id="incense-status-text">择一柱香专注当下</small>
+            </div>
+            <div class="incense-presets" id="incense-presets">
+              <button class="filter-pill is-active" type="button" data-incense-min="25">25 分</button>
+              <button class="filter-pill" type="button" data-incense-min="45">45 分</button>
+              <button class="filter-pill" type="button" data-incense-min="90">90 分</button>
+              <button class="btn-primary btn-sm" type="button" id="incense-toggle-btn">点香</button>
+            </div>
+            <div class="incense-track-wrap" id="incense-track-wrap">
+              <div class="incense-track">
+                <div class="incense-fill" id="incense-fill"></div>
+                <span class="incense-ember" id="incense-ember"></span>
+              </div>
+              <span class="incense-clock" id="incense-clock">25:00</span>
+            </div>
+          </div>
+
+          <div class="desk-pop-section">
+            <div class="ambient-pop-head">
+              <span>三轨氛围音景</span>
+              <button class="text-btn" type="button" id="soundscape-mute-btn">全部静音</button>
+            </div>
+            <div class="mixer-list">
+              <label class="mixer-row">
+                <span>窗外细雨</span>
+                <input type="range" min="0" max="100" value="0" data-sound-track="rain" aria-label="窗外细雨音量">
+              </label>
+              <label class="mixer-row">
+                <span>暖炉柴火</span>
+                <input type="range" min="0" max="100" value="0" data-sound-track="hearth" aria-label="暖炉柴火音量">
+              </label>
+              <label class="mixer-row">
+                <span>深夜微风</span>
+                <input type="range" min="0" max="100" value="0" data-sound-track="breeze" aria-label="深夜微风音量">
+              </label>
+            </div>
+          </div>
+
+          <div class="desk-pop-section">
+            <div class="ambient-pop-head">
+              <span>窗外实景天气联动</span>
+              <small id="weather-live-badge">未开启</small>
+            </div>
+            <div class="weather-controls-row">
+              <label class="checkbox-label">
+                <input type="checkbox" id="weather-sync-toggle">
+                <span>同步窗外雨晴</span>
+              </label>
+              <select id="weather-city-select" aria-label="选择所在城市">
+                <option value="上海|31.2304|121.4737">上海</option>
+                <option value="北京|39.9042|116.4074">北京</option>
+                <option value="杭州|30.2741|120.1551">杭州</option>
+                <option value="深圳|22.5431|114.0579">深圳</option>
+                <option value="成都|30.5728|104.0668">成都</option>
+                <option value="东京|35.6762|139.6503">东京</option>
+                <option value="伦敦|51.5074|-0.1278">伦敦</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="ambient-light-popover" class="ambient-light-popover" role="menu" hidden>
+          <div class="ambient-pop-head">
+            <span>书房昼夜光影</span>
+            <small id="ambient-clock-readout">13:18</small>
+          </div>
+          <div class="ambient-mode-list">
+            <button class="ambient-mode-item is-active" type="button" data-light-mode="auto">
+              <span class="mode-swatch swatch-auto"></span>
+              <span class="mode-info">
+                <strong>随天光自动</strong>
+                <small>依当下时刻平滑演进</small>
+              </span>
+            </button>
+            <button class="ambient-mode-item" type="button" data-light-mode="morning">
+              <span class="mode-swatch swatch-morning"></span>
+              <span class="mode-info">
+                <strong>清晨微光</strong>
+                <small>06:00–11:30 · 清朗斜射</small>
+              </span>
+            </button>
+            <button class="ambient-mode-item" type="button" data-light-mode="afternoon">
+              <span class="mode-swatch swatch-afternoon"></span>
+              <span class="mode-info">
+                <strong>午后暖阳</strong>
+                <small>11:30–17:30 · 45° 金黄日光</small>
+              </span>
+            </button>
+            <button class="ambient-mode-item" type="button" data-light-mode="dusk">
+              <span class="mode-swatch swatch-dusk"></span>
+              <span class="mode-info">
+                <strong>黄昏琥珀</strong>
+                <small>17:30–19:30 · 焦糖余晖</small>
+              </span>
+            </button>
+            <button class="ambient-mode-item" type="button" data-light-mode="night">
+              <span class="mode-swatch swatch-night"></span>
+              <span class="mode-info">
+                <strong>深夜台灯</strong>
+                <small>19:30–06:00 · 复古暖黄聚光</small>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Zen Focus Floating Bar (Visible only in Zen Mode) -->
       <div id="zen-bar" class="zen-bar" hidden>
         <div class="zen-bar-left">
           <span class="zen-dot" aria-hidden="true"></span>
-          <span id="zen-context-label">禅意专注写作</span>
+          <span id="zen-context-label">书房静心写作</span>
         </div>
         <div class="zen-bar-right">
           <button class="btn-ghost-sm zen-pill" type="button" id="zen-timer-btn" title="开启 3 分钟静心计时">
             <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
             <span id="zen-timer-label">3 分钟静思</span>
           </button>
-          <button class="btn-ghost-sm zen-pill" type="button" id="ocean-sound-btn" aria-pressed="false" title="播放或暂停柔和海浪白噪音">
+          <button class="btn-ghost-sm zen-pill" type="button" id="ocean-sound-btn" aria-pressed="false" title="播放或暂停柔和环境白噪音">
             <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0"/><path d="M2 17c2-2 4-2 6 0s4 2 6 0 4-2 6 0" opacity="0.55"/></svg>
-            <span id="ocean-sound-label">海浪声</span>
+            <span id="ocean-sound-label">窗外风声</span>
           </button>
           <button class="btn-ghost-sm zen-pill" type="button" id="zen-exit-btn">退出专注</button>
         </div>
@@ -224,31 +533,52 @@
 
       <!-- Main Workspace -->
       <main id="workspace-main" class="workspace-main">
-        <!-- ========== VIEW 1: TODAY (GRID DIARY WORKSPACE) ========== -->
+        <!-- ========== VIEW 1: TODAY (WARM STUDY JOURNAL WORKSPACE) ========== -->
         <section id="view-today" class="workspace-view is-active" aria-label="今日格志">
-          <!-- Serene Minimal Companion Header (Single-Row Breathing Header) -->
+          <!-- Serene Literary Companion Header -->
           <div class="companion-bar">
             <div class="companion-main">
               <div class="companion-greeting-row">
-                <span class="companion-kicker" id="companion-time-label">晚间沉思时刻</span>
+                <span class="companion-kicker" id="companion-time-label">午后暖阳 · AFTERNOON STUDY</span>
                 <span class="sync-pill" id="sync-status-pill">已同步</span>
               </div>
-              <h2 class="companion-greeting" id="companion-greeting">你好，今晚也给思绪留一处温柔的港湾。</h2>
-              <p class="companion-whisper" id="companion-whisper">不必面面俱到，写下今天最触动你的一个格子即可。</p>
+              <h2 class="companion-greeting" id="companion-greeting">午后日光正好，慢下来落墨几行思绪。</h2>
+              <p class="companion-whisper" id="companion-whisper">不必面面俱到，写下今天最触动你的一个片段即可。</p>
             </div>
-            <div class="companion-echo" id="memory-echo-box">
+            <div class="companion-echo desk-dual-slip" id="memory-echo-box">
               <div class="echo-head">
-                <span class="echo-label" id="echo-label">往日回响</span>
-                <div class="echo-actions">
+                <div class="slip-mode-tabs" role="tablist" aria-label="案头双面笺切换">
+                  <button class="slip-tab is-active" type="button" data-slip-tab="wisdom">今日一箴</button>
+                  <button class="slip-tab" type="button" data-slip-tab="echo">往日回响</button>
+                </div>
+                <div class="echo-actions" id="slip-wisdom-actions">
+                  <button class="text-btn" type="button" id="wisdom-next-btn" title="换一条人生建议">换一签</button>
+                  <button class="text-btn" type="button" id="wisdom-save-insight-btn" title="存入个人原则库">入原则</button>
+                  <button class="text-btn" type="button" id="wisdom-add-toggle-btn" title="添加一条私藏箴言">+私藏</button>
+                </div>
+                <div class="echo-actions" id="slip-echo-actions" hidden>
                   <button class="text-btn" type="button" id="echo-refresh-btn">换一条</button>
                   <button class="text-btn" type="button" id="echo-open-btn" hidden>回顾</button>
                 </div>
               </div>
-              <p class="echo-content" id="echo-content">当你开始记录，这里会温柔浮现过去的心得与原则。</p>
+              <div class="slip-body-wisdom" id="slip-body-wisdom">
+                <span class="wisdom-seal-tag" id="wisdom-tag">定力</span>
+                <p class="echo-content slip-wisdom-text" id="wisdom-text">静中藏争，稳中藏急，忙中藏亡；遇事缓三秒，事缓则圆。</p>
+              </div>
+              <div class="slip-body-echo" id="slip-body-echo" hidden>
+                <div class="echo-label" id="echo-label">往日回响</div>
+                <p class="echo-content" id="echo-content">当你开始记录，这里会温柔浮现过去的心得与原则。</p>
+              </div>
+              <form class="wisdom-add-form" id="wisdom-add-form" hidden>
+                <input id="wisdom-custom-tag" type="text" maxlength="6" placeholder="类别" value="私藏">
+                <input id="wisdom-custom-input" type="text" maxlength="80" placeholder="写下一句私藏人生建议……" required>
+                <button class="btn-primary btn-sm" type="submit">收录</button>
+                <button class="text-btn" type="button" id="wisdom-add-cancel">取消</button>
+              </form>
             </div>
           </div>
 
-          <!-- Gentle Blank-Day / Reminder Callout -->
+          <!-- Gentle Blank-Day / Reminder / Time-Capsule Callout -->
           <div id="gentle-callout" class="gentle-callout" hidden>
             <span id="gentle-callout-text"></span>
             <div class="gentle-callout-actions">
@@ -257,7 +587,7 @@
             </div>
           </div>
 
-          <!-- Compact Date & Segmented Template Bar -->
+          <!-- Compact Date & Paper-Tab Template Bar -->
           <div class="date-toolbar">
             <div class="date-nav">
               <button class="btn-icon-soft" type="button" id="date-prev-btn" aria-label="前一天">
@@ -274,7 +604,7 @@
             </div>
             <div class="toolbar-right-group">
               <div class="template-tabs" role="tablist" aria-label="记录模板选择">
-                <button class="tpl-pill is-active" type="button" data-template="daily">每日格志</button>
+                <button class="tpl-pill is-active" type="button" data-template="daily">每日手札</button>
                 <button class="tpl-pill" type="button" data-template="research">科研复盘</button>
                 <button class="tpl-pill" type="button" data-template="reading">读书心得</button>
                 <button class="tpl-pill" type="button" data-template="review">阶段复盘</button>
@@ -288,27 +618,27 @@
           <!-- Same-day multi-entry tabs (ONLY visible when selected date has 2+ entries) -->
           <div id="day-entries-strip" class="day-entries-strip" hidden></div>
 
-          <!-- Ultra-Slim Single-Row Habit Strip with Mini Activity Ring -->
-          <div class="habit-strip-slim">
+          <!-- Woodblock Seal / Brass Stamp Habit Desk Tray -->
+          <div class="habit-strip-slim habit-seal-tray">
             <span class="habit-slim-label">
               <svg class="habit-ring" viewBox="0 0 24 24" aria-hidden="true">
                 <circle class="habit-ring-bg" cx="12" cy="12" r="9"/>
                 <circle id="habit-ring-fg" class="habit-ring-fg" cx="12" cy="12" r="9"/>
               </svg>
-              <span>打卡 <b id="habit-ratio-badge">0/5</b></span>
+              <span>日课印章 <b id="habit-ratio-badge">0/5</b></span>
             </span>
-            <div class="habit-pills" id="habit-pills-container"></div>
-            <button class="text-btn habit-manage-link" type="button" id="open-habit-manager-btn">管理</button>
+            <div class="habit-pills habit-stamps" id="habit-pills-container"></div>
+            <button class="text-btn habit-manage-link" type="button" id="open-habit-manager-btn">整理印章</button>
           </div>
 
-          <!-- Streamlined Editor Meta Bar (Progressive Disclosure for Mood / Energy / Tags) -->
+          <!-- Streamlined Paper Header Strip (Entry Title + Progressive Disclosure Meta) -->
           <div class="editor-meta-card">
             <div class="meta-top-row">
               <input
                 id="entry-title-input"
                 class="entry-title-input"
                 type="text"
-                placeholder="给今天起一个轻盈的小标题（可选）"
+                placeholder="为今日手札题一句轻盈的小序（可选）"
                 maxlength="200"
               >
               <div class="meta-quick-btns">
@@ -320,14 +650,14 @@
                   aria-controls="meta-details-drawer"
                   title="展开或收起心情、精力与标签设置"
                 >
-                  <span id="meta-summary-text">状态与标签</span>
+                  <span id="meta-summary-text">心境与签条</span>
                   <svg class="sf-ico sf-ico-sm chevron-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
                 </button>
                 <button
                   id="zen-enter-btn"
                   class="btn-icon-soft"
                   type="button"
-                  title="禅意专注写作模式 (⌘⇧F)"
+                  title="书房专注写作模式 (⌘⇧F)"
                   aria-label="进入专注写作模式"
                 >
                   <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
@@ -355,7 +685,16 @@
 
             <!-- Book Metadata Block (visible only in Reading Note mode) -->
             <div id="book-meta-panel" class="book-meta-panel" hidden>
-              <div class="book-meta-grid">
+              <div class="metadata-fetch-row">
+                <input
+                  id="metadata-lookup-input"
+                  type="text"
+                  placeholder="粘贴 DOI / arXiv ID / ISBN（如 10.1038/... 或 2401.12345）一键填表"
+                  maxlength="140"
+                >
+                <button class="btn-ghost-sm" type="button" id="metadata-lookup-btn">自动抓取元数据</button>
+              </div>
+              <div class="book-meta-grid book-meta-grid-5">
                 <div class="field-compact">
                   <label for="book-title-input">书名 / 论文标题</label>
                   <input id="book-title-input" type="text" placeholder="例如：深度工作 / 某篇重要综述">
@@ -365,15 +704,27 @@
                   <input id="book-author-input" type="text" placeholder="例如：Cal Newport">
                 </div>
                 <div class="field-compact">
+                  <label for="book-category-select">书架分类</label>
+                  <select id="book-category-select">
+                    <option value="thinking">思维方法</option>
+                    <option value="research">科研文献</option>
+                    <option value="humanities">人文社科</option>
+                    <option value="biography">传记文学</option>
+                    <option value="tech">工程技术</option>
+                    <option value="life">修身生活</option>
+                  </select>
+                </div>
+                <div class="field-compact">
                   <label for="book-status-select">阅读状态</label>
                   <select id="book-status-select">
-                    <option value="reading">在读中</option>
+                    <option value="want">想读待看</option>
+                    <option value="reading" selected>在读中</option>
                     <option value="finished">已读完</option>
                     <option value="deep">二刷精读</option>
                   </select>
                 </div>
                 <div class="field-compact">
-                  <label for="book-progress-input">进度 / 页码</label>
+                  <label for="book-progress-input">章节 / 进度</label>
                   <input id="book-progress-input" type="text" placeholder="如：第 3 章 / 100%">
                 </div>
               </div>
@@ -393,11 +744,11 @@
               </div>
             </div>
 
-            <!-- Collapsible Drawer: Mood, Energy & Tags (Quiet by default, 1 click to open) -->
+            <!-- Collapsible Drawer: Mood, Energy & Tags -->
             <div id="meta-details-drawer" class="meta-details-drawer" hidden>
               <div class="meta-signals-row">
                 <div class="signal-group">
-                  <span class="meta-mini-label">今日心情</span>
+                  <span class="meta-mini-label">今日心境</span>
                   <div class="mood-selector" id="mood-selector" role="radiogroup" aria-label="今日心情">
                     <button type="button" data-mood="1" title="略显低沉">低沉</button>
                     <button type="button" data-mood="2" title="平淡安静">平淡</button>
@@ -425,7 +776,7 @@
                   id="entry-tag-input"
                   class="tag-input"
                   type="text"
-                  placeholder="+ 输入标签后回车"
+                  placeholder="+ 输入书签标签后回车"
                   maxlength="24"
                 >
                 <div class="quick-tags" id="quick-tag-suggestions">
@@ -439,18 +790,33 @@
             </div>
           </div>
 
-          <!-- Grid Diary Cards Container -->
-          <div id="grid-diary-board" class="grid-diary-board" aria-label="格志书写网格"></div>
+          <!-- Yesterday's MIT Hand-off Slip (Compact Collapsible Bar Above Card 01) -->
+          <div id="yesterday-mit-strip" class="yesterday-mit-strip is-collapsed" hidden>
+            <div class="mit-strip-head">
+              <button class="mit-toggle-trigger" type="button" id="mit-expand-btn" aria-expanded="false">
+                <span class="mit-strip-kicker" id="yesterday-mit-kicker">昨日锚点续接 · MIT</span>
+                <span class="mit-summary-preview" id="yesterday-mit-summary"></span>
+              </button>
+              <div class="mit-head-actions">
+                <button class="text-btn" type="button" id="mit-toggle-label">展开勾选</button>
+                <button class="text-btn" type="button" id="mit-dismiss-btn">暂收</button>
+              </div>
+            </div>
+            <div id="yesterday-mit-list" class="mit-checklist" hidden></div>
+          </div>
+
+          <!-- Asymmetric Editorial Flow 6-Grid Board -->
+          <div id="grid-diary-board" class="grid-diary-board" aria-label="流式手札书写区"></div>
 
           <!-- Feather-Light Footer Row -->
           <div class="editor-footer-bar">
             <div class="editor-footer-left">
-              <button class="btn-ghost-sm" type="button" id="add-grid-card-btn">+ 添加格子</button>
-              <span class="editor-word-stat" id="editor-word-stat">0 字 · 写下一句即刻落锚</span>
+              <button class="btn-ghost-sm" type="button" id="add-grid-card-btn">+ 增补便笺</button>
+              <span class="editor-word-stat" id="editor-word-stat">0 字 · 落笔一句即刻落锚</span>
             </div>
             <div class="editor-footer-right">
-              <button class="btn-ghost-sm" type="button" id="preview-current-card-btn">卡片预览</button>
-              <button class="btn-primary" type="button" id="save-entry-btn">保存记录</button>
+              <button class="btn-ghost-sm" type="button" id="preview-current-card-btn">纸笺预览</button>
+              <button class="btn-primary" type="button" id="save-entry-btn">保存手札</button>
             </div>
           </div>
         </section>
@@ -460,13 +826,15 @@
           <div class="view-header">
             <div>
               <p class="view-kicker">REFLECTION ARCHIVE</p>
-              <h2 class="view-title">时光卡片墙</h2>
+              <h2 class="view-title">时光手札墙</h2>
             </div>
             <div class="view-header-actions">
               <div class="range-switch" id="review-mode-switch" role="tablist" aria-label="回顾视图模式">
                 <button class="is-active" type="button" data-review-mode="cards">卡片墙</button>
                 <button type="button" data-review-mode="calendar">月历视图</button>
+                <button type="button" data-review-mode="capsules">时光慢递</button>
               </div>
+              <button class="btn-ghost-sm" type="button" data-open-chronicle>刊印月刊</button>
               <button class="btn-ghost-sm" type="button" id="random-review-btn">
                 <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
                 <span>随机漫步</span>
@@ -484,7 +852,7 @@
             </div>
             <div class="filter-pills" id="review-type-filters">
               <button class="filter-pill is-active" type="button" data-filter-type="all">全部</button>
-              <button class="filter-pill" type="button" data-filter-type="daily">每日格志</button>
+              <button class="filter-pill" type="button" data-filter-type="daily">每日手札</button>
               <button class="filter-pill" type="button" data-filter-type="research">科研复盘</button>
               <button class="filter-pill" type="button" data-filter-type="reading">读书心得</button>
               <button class="filter-pill" type="button" data-filter-type="review">阶段复盘</button>
@@ -518,22 +886,35 @@
             </div>
             <div id="calendar-days-grid" class="calendar-days-grid"></div>
           </div>
+
+          <!-- Time Capsule Letters Panel (时光慢递 · 朱砂火漆封缄) -->
+          <div id="review-capsules-panel" class="capsules-panel" hidden>
+            <div class="capsules-head">
+              <div>
+                <h3>时光慢递 · 致未来自己的一封信</h3>
+                <p class="stats-panel-sub">以朱砂火漆封缄写给未来某日的信件，未到启封日期前由服务端严格锁存。</p>
+              </div>
+              <button class="btn-primary btn-sm" type="button" id="new-capsule-btn">+ 封缄一封新信</button>
+            </div>
+            <div id="capsules-grid" class="capsules-grid"></div>
+          </div>
         </section>
 
         <!-- ========== VIEW 3: READING SHELF & KNOWLEDGE VAULT ========== -->
         <section id="view-vault" class="workspace-view" aria-label="读书与知识沉淀" hidden>
           <div class="view-header">
             <div>
-              <p class="view-kicker">KNOWLEDGE &amp; CAPABILITY VAULT</p>
+              <p class="view-kicker">STUDY BOOKSHELF &amp; PRINCIPLES</p>
               <h2 class="view-title">读书书架与认知沉淀</h2>
             </div>
             <div class="view-header-actions">
-              <button class="btn-ghost-sm" type="button" id="open-flashcards-btn">
+              <button class="btn-ghost-sm" type="button" id="open-flashcards-btn" data-vault-action="insights">
                 <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/></svg>
                 <span>温故练习</span>
               </button>
-              <button class="btn-ghost-sm" type="button" id="new-reading-shortcut-btn">+ 记读书心得</button>
-              <button class="btn-primary btn-sm" type="button" id="new-insight-btn">+ 新建知识卡</button>
+              <button class="btn-primary btn-sm" type="button" id="new-insight-btn" data-vault-action="insights">+ 新建知识卡</button>
+              <button class="btn-ghost-sm" type="button" id="new-reading-shortcut-btn" data-vault-action="books" hidden>+ 记读书心得</button>
+              <button class="btn-primary btn-sm" type="button" id="toggle-add-book-btn" data-vault-action="books" hidden>+ 上架新书</button>
             </div>
           </div>
 
@@ -550,7 +931,7 @@
 
           <!-- Sub-panel A: Knowledge & Principles Vault -->
           <div id="vault-panel-insights" class="vault-panel">
-            <p class="vault-subtitle">把每日反思提炼为长期可复用的原则卡片 · 初识 → 实践中 → 已内化</p>
+            <p class="vault-subtitle">把每日手札提炼为长期可复用的原则卡片 · 初识 → 实践中 → 已内化</p>
             <div class="filter-bar compact-filter">
               <div class="filter-pills" id="insight-category-filters">
                 <button class="filter-pill is-active" type="button" data-ins-cat="all">全部</button>
@@ -571,9 +952,79 @@
             <div id="insights-grid" class="insights-grid"></div>
           </div>
 
-          <!-- Sub-panel B: Reading Shelf -->
+          <!-- Sub-panel B: Categorized Reading Shelf -->
           <div id="vault-panel-books" class="vault-panel" hidden>
-            <div id="bookshelf-grid" class="bookshelf-grid"></div>
+            <p class="vault-subtitle">按书目与分类整洁归架 · 点击任意一本书即可浏览名下所有心得并随时续写</p>
+            <div class="filter-bar">
+              <div class="search-box">
+                <input id="book-search-input" type="search" placeholder="检索书名、作者或摘录金句……">
+              </div>
+              <div class="compact-filter">
+                <div class="filter-pills" id="book-category-filters">
+                  <button class="filter-pill is-active" type="button" data-book-cat="all">全部书架</button>
+                  <button class="filter-pill" type="button" data-book-cat="research">科研文献</button>
+                  <button class="filter-pill" type="button" data-book-cat="thinking">思维方法</button>
+                  <button class="filter-pill" type="button" data-book-cat="humanities">人文社科</button>
+                  <button class="filter-pill" type="button" data-book-cat="biography">传记文学</button>
+                  <button class="filter-pill" type="button" data-book-cat="tech">工程技术</button>
+                  <button class="filter-pill" type="button" data-book-cat="life">修身生活</button>
+                </div>
+                <select id="book-status-filter" aria-label="按阅读状态筛选">
+                  <option value="all">全部状态</option>
+                  <option value="reading">在读中</option>
+                  <option value="finished">已读完</option>
+                  <option value="deep">二刷精读</option>
+                  <option value="want">想读待看</option>
+                </select>
+              </div>
+            </div>
+
+            <form id="shelf-add-book-form" class="shelf-add-book-form" hidden>
+              <div class="metadata-fetch-row">
+                <input id="shelf-meta-input" type="text" placeholder="可选：粘贴 DOI / arXiv / ISBN 自动抓取书名与作者" maxlength="140">
+                <button class="btn-ghost-sm" type="button" id="shelf-meta-btn">抓取元数据</button>
+              </div>
+              <div class="book-meta-grid book-meta-grid-5">
+                <div class="field-compact">
+                  <label for="shelf-book-title">书名 / 文献标题</label>
+                  <input id="shelf-book-title" type="text" required placeholder="输入书名或论文标题">
+                </div>
+                <div class="field-compact">
+                  <label for="shelf-book-author">作者</label>
+                  <input id="shelf-book-author" type="text" placeholder="作者姓名">
+                </div>
+                <div class="field-compact">
+                  <label for="shelf-book-category">归属书架分类</label>
+                  <select id="shelf-book-category">
+                    <option value="thinking">思维方法</option>
+                    <option value="research">科研文献</option>
+                    <option value="humanities">人文社科</option>
+                    <option value="biography">传记文学</option>
+                    <option value="tech">工程技术</option>
+                    <option value="life">修身生活</option>
+                  </select>
+                </div>
+                <div class="field-compact">
+                  <label for="shelf-book-status">阅读状态</label>
+                  <select id="shelf-book-status">
+                    <option value="want">想读待看</option>
+                    <option value="reading" selected>在读中</option>
+                    <option value="finished">已读完</option>
+                    <option value="deep">二刷精读</option>
+                  </select>
+                </div>
+                <div class="field-compact">
+                  <label for="shelf-book-progress">进度 / 出处</label>
+                  <input id="shelf-book-progress" type="text" placeholder="如：第 1 章 / Nature 2025">
+                </div>
+              </div>
+              <div class="modal-footer-end" style="display:flex;gap:0.5rem;">
+                <button class="btn-ghost-sm" type="button" id="cancel-add-book-btn">取消</button>
+                <button class="btn-primary btn-sm" type="submit">收入书架</button>
+              </div>
+            </form>
+
+            <div id="bookshelf-grid" class="bookshelf-sections"></div>
           </div>
         </section>
 
@@ -581,10 +1032,13 @@
         <section id="view-stats" class="workspace-view" aria-label="成长统计可视化" hidden>
           <div class="view-header">
             <div>
-              <p class="view-kicker">GROWTH TELEMETRY</p>
-              <h2 class="view-title">反思足迹与统计洞察</h2>
+              <p class="view-kicker">GROWTH CHRONICLE</p>
+              <h2 class="view-title">书房足迹与节律洞察</h2>
             </div>
-            <button class="btn-ghost-sm" type="button" data-open-settings>导出数据归档</button>
+            <div class="view-header-actions">
+              <button class="btn-primary btn-sm" type="button" data-open-chronicle>刊印书房月刊 (PDF)</button>
+              <button class="btn-ghost-sm" type="button" data-open-settings>导出数据归档</button>
+            </div>
           </div>
 
           <div class="kpi-grid" id="stats-kpi-grid"></div>
@@ -594,11 +1048,37 @@
             <ul id="auto-insights-list" class="auto-insights-list"></ul>
           </div>
 
+          <!-- Mood × Habit Correlation Compass & Weekly Scholar Letter -->
+          <div class="stats-two-col">
+            <div class="stats-panel" id="correlation-compass-panel">
+              <div class="stats-panel-head">
+                <div>
+                  <h3>习惯 × 心境相关性罗盘</h3>
+                  <p class="stats-panel-sub">基于你的真实记录计算每项日课对心情与精力的平均抬升</p>
+                </div>
+              </div>
+              <div id="correlation-compass-list" class="correlation-list"></div>
+            </div>
+
+            <div class="stats-panel scholar-letter-panel" id="scholar-letter-panel">
+              <div class="stats-panel-head">
+                <div>
+                  <h3>周日书童来信 · 私密复盘</h3>
+                  <p class="stats-panel-sub">仅在你主动点击时梳理近 7 天手札，默认全程私有合成零外传</p>
+                </div>
+                <button class="btn-ghost-sm" type="button" id="generate-scholar-letter-btn">请书童展信</button>
+              </div>
+              <div id="scholar-letter-body" class="scholar-letter-body">
+                <p class="scholar-placeholder">点击右上角「请书童展信」，为你提炼近 7 天最亮的一束微光、一处节律提醒，以及留给下周的一个深度问题。</p>
+              </div>
+            </div>
+          </div>
+
           <div class="stats-panel">
             <div class="stats-panel-head">
               <div>
-                <h3>年度海洋打卡热力图</h3>
-                <p class="stats-panel-sub">点击有色海格可直接弹窗回顾当日心得，点击空白格可快速补记</p>
+                <h3>年度手札打卡热力图</h3>
+                <p class="stats-panel-sub">点击暖色印格可直接回顾当日心得，点击留白格可快速补记</p>
               </div>
               <div class="heatmap-legend" aria-label="活跃度图例">
                 <span>留白</span>
@@ -628,7 +1108,7 @@
             <div class="stats-panel">
               <div class="stats-panel-head">
                 <div>
-                  <h3>心情与精力趋势</h3>
+                  <h3>心境与精力趋势</h3>
                   <p class="stats-panel-sub">觉察内在节律与能量起伏</p>
                 </div>
                 <div class="range-switch" id="trend-range-switch">
@@ -642,7 +1122,7 @@
             <div class="stats-panel">
               <div class="stats-panel-head">
                 <div>
-                  <h3>近 30 天习惯坚持率</h3>
+                  <h3>近 30 天日课坚持率</h3>
                   <p class="stats-panel-sub">复利来自柔和而稳定的日常</p>
                 </div>
               </div>
@@ -675,34 +1155,28 @@
         </section>
       </main>
 
-      <!-- Floating Quick Capture Button (Mobile only) -->
-      <button
-        class="fab-quick"
-        type="button"
-        data-open-quick-capture
-        aria-label="闪念速记"
-        title="3 秒闪念速记"
-      >
-        <svg class="sf-ico sf-ico-lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
-      </button>
-
-      <!-- Mobile Bottom Navigation -->
+      <!-- Mobile Bottom Navigation (Symmetric 5-Slot Study Dock with Center Quick Capture Seal) -->
       <nav class="mobile-bottom-nav" aria-label="移动端主导航">
         <button class="bottom-tab is-active" type="button" data-view="today">
-          <svg class="sf-ico tab-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
-          <span>今日</span>
+          <svg class="sf-ico tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 016.5 3H19v18H6.5A2.5 2.5 0 014 18.5v-13z"/><path d="M8 8h7M8 12h5"/></svg>
+          <span>手札</span>
         </button>
         <button class="bottom-tab" type="button" data-view="review">
           <svg class="sf-ico tab-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h10M7 13h6"/></svg>
           <span>回顾</span>
         </button>
+        <button class="bottom-tab bottom-tab-quick" type="button" data-open-quick-capture aria-label="闪念速记" title="3 秒闪念速记">
+          <span class="bottom-quick-seal" aria-hidden="true">
+            <svg class="sf-ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 113 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          </span>
+        </button>
         <button class="bottom-tab" type="button" data-view="vault">
           <svg class="sf-ico tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
-          <span>沉淀</span>
+          <span>书架</span>
         </button>
         <button class="bottom-tab" type="button" data-view="stats">
           <svg class="sf-ico tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 15v-4M12 15V7M17 15v-6"/></svg>
-          <span>统计</span>
+          <span>足迹</span>
         </button>
       </nav>
     </div>
@@ -713,7 +1187,7 @@
       <article class="modal-dialog modal-lg">
         <header class="modal-header">
           <div>
-            <div class="modal-kicker" id="entry-modal-meta">2026-11-30 · 每日格志</div>
+            <div class="modal-kicker" id="entry-modal-meta">2026-11-30 · 每日手札</div>
             <h3 class="modal-title" id="entry-modal-title">反思回顾</h3>
           </div>
           <button class="modal-close-btn" type="button" data-close-modal="entry-modal" aria-label="关闭弹窗">
@@ -801,6 +1275,7 @@
             </label>
             <button class="btn-ghost-sm" type="button" id="insight-review-bump-btn" hidden>今日温故 (+1)</button>
           </div>
+          <div id="insight-backlinks-box" class="backlinks-box" hidden></div>
           <div class="modal-footer modal-footer-between flush-footer">
             <div class="modal-action-group">
               <button class="btn-danger-ghost" type="button" id="insight-delete-btn" hidden>删除卡片</button>
@@ -831,7 +1306,7 @@
         <form id="quick-capture-form" class="modal-body modal-form">
           <div class="field-row-2">
             <div class="field-group">
-              <label for="quick-prompt-select">归入今日格子</label>
+              <label for="quick-prompt-select">归入今日纸笺</label>
               <select id="quick-prompt-select">
                 <option value="今日微光 · 关键推进">今日微光 · 关键推进</option>
                 <option value="核心新知 · 能力增量">核心新知 · 能力增量</option>
@@ -847,8 +1322,14 @@
             </div>
           </div>
           <div class="field-group">
-            <label for="quick-text-input">此刻的想法、收获或摘录</label>
-            <textarea id="quick-text-input" rows="4" required placeholder="随手记下一句话，自动附上当前时间归档到今日格志……"></textarea>
+            <div class="voice-label-row">
+              <label for="quick-text-input">此刻的想法、收获或摘录</label>
+              <button class="text-btn voice-btn" type="button" id="voice-capture-btn" title="浏览器语音低语速记">
+                <span class="voice-dot" aria-hidden="true"></span>
+                <span id="voice-capture-label">语音低语</span>
+              </button>
+            </div>
+            <textarea id="quick-text-input" rows="4" required placeholder="随手记下一句话或点击「语音低语」，自动附上当前时间归档到今日手札……"></textarea>
           </div>
           <div class="modal-footer modal-footer-end flush-footer">
             <button class="btn-ghost-sm" type="button" data-close-modal="quick-modal">取消</button>
@@ -864,8 +1345,8 @@
       <div class="modal-dialog modal-sm">
         <header class="modal-header">
           <div>
-            <div class="modal-kicker">DAILY RHYTHM</div>
-            <h3 class="modal-title" id="habit-modal-title">管理每日习惯</h3>
+            <div class="modal-kicker">DAILY SEALS</div>
+            <h3 class="modal-title" id="habit-modal-title">管理日课印章</h3>
           </div>
           <button class="modal-close-btn" type="button" data-close-modal="habit-modal" aria-label="关闭">
             <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -875,8 +1356,8 @@
           <div id="habit-manager-list" class="habit-manager-list"></div>
           <form id="habit-add-form" class="habit-add-form">
             <input id="habit-new-icon" type="text" value="✦" maxlength="4" aria-label="符号" class="habit-icon-input">
-            <input id="habit-new-name" type="text" required maxlength="24" placeholder="新增习惯名称（如：冥想 10 分钟）">
-            <button class="btn-primary btn-sm" type="submit">添加</button>
+            <input id="habit-new-name" type="text" required maxlength="24" placeholder="新增日课印章（如：冥想 10 分钟）">
+            <button class="btn-primary btn-sm" type="submit">刻印</button>
           </form>
         </div>
       </div>
@@ -949,7 +1430,7 @@
       <div class="modal-dialog cmd-dialog">
         <div class="cmd-input-row">
           <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-          <input id="cmd-input" type="text" placeholder="搜索反思、书目、知识卡，或输入命令……" autocomplete="off" spellcheck="false">
+          <input id="cmd-input" type="text" placeholder="搜索手札、书目、知识卡，或输入命令……" autocomplete="off" spellcheck="false">
           <kbd class="cmd-esc-hint">ESC</kbd>
         </div>
         <div id="cmd-results" class="cmd-results" role="listbox"></div>
@@ -999,8 +1480,8 @@
       <div class="modal-dialog modal-md">
         <header class="modal-header">
           <div>
-            <div class="modal-kicker">EDITORIAL CARD STUDIO</div>
-            <h3 class="modal-title" id="poster-modal-title">导出精美极简卡片</h3>
+            <div class="modal-kicker">EDITORIAL PAPER STUDIO</div>
+            <h3 class="modal-title" id="poster-modal-title">导出精美手札卡片</h3>
           </div>
           <button class="modal-close-btn" type="button" data-close-modal="poster-modal" aria-label="关闭">
             <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -1008,9 +1489,9 @@
         </header>
         <div class="modal-body poster-modal-body">
           <div class="poster-theme-pills" id="poster-theme-pills">
-            <button class="filter-pill is-active" type="button" data-poster-theme="porcelain">冰海瓷白</button>
-            <button class="filter-pill" type="button" data-poster-theme="midnight">午夜深海</button>
-            <button class="filter-pill" type="button" data-poster-theme="paper">宣纸暖调</button>
+            <button class="filter-pill is-active" type="button" data-poster-theme="paper">午后宣纸</button>
+            <button class="filter-pill" type="button" data-poster-theme="midnight">胡桃夜灯</button>
+            <button class="filter-pill" type="button" data-poster-theme="porcelain">晨雾素笺</button>
           </div>
           <div class="poster-canvas-wrap">
             <canvas id="poster-canvas" width="1080" height="1350"></canvas>
@@ -1023,15 +1504,144 @@
       </div>
     </div>
 
+    <!-- ======================== MODAL 9: TIME CAPSULE LETTER COMPOSER / READER ======================== -->
+    <div id="capsule-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="capsule-modal-title" hidden>
+      <div class="modal-backdrop" data-close-modal="capsule-modal"></div>
+      <div class="modal-dialog modal-md">
+        <header class="modal-header">
+          <div>
+            <div class="modal-kicker" id="capsule-modal-kicker">TIME CAPSULE · 时光慢递</div>
+            <h3 class="modal-title" id="capsule-modal-title">封缄一封给未来的信</h3>
+          </div>
+          <button class="modal-close-btn" type="button" data-close-modal="capsule-modal" aria-label="关闭">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </header>
+        <form id="capsule-form" class="modal-body modal-form">
+          <div class="field-row-2">
+            <div class="field-group">
+              <label for="capsule-title-input">信笺标题</label>
+              <input id="capsule-title-input" type="text" maxlength="120" placeholder="如：给三个月后答辩完的自己" required>
+            </div>
+            <div class="field-group">
+              <label for="capsule-date-input">启封日期</label>
+              <input id="capsule-date-input" type="date" required>
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="capsule-body-input">信件正文（封缄后到期前不可偷看）</label>
+            <textarea id="capsule-body-input" rows="7" required placeholder="写给未来的自己：此刻你在意什么、正在攻克什么、希望那时的自己守住什么……"></textarea>
+          </div>
+          <div class="modal-footer modal-footer-end flush-footer">
+            <button class="btn-ghost-sm" type="button" data-close-modal="capsule-modal">取消</button>
+            <button class="btn-primary btn-sm" type="submit">朱砂火漆封缄</button>
+          </div>
+        </form>
+        <div id="capsule-reader-view" class="modal-body" hidden></div>
+      </div>
+    </div>
+
+    <!-- ======================== MODAL 10: EDITORIAL CHRONICLE (MONTHLY/ANNUAL ZINE PRINT) ======================== -->
+    <div id="chronicle-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="chronicle-modal-title" hidden>
+      <div class="modal-backdrop" data-close-modal="chronicle-modal"></div>
+      <div class="modal-dialog modal-lg chronicle-dialog">
+        <header class="modal-header no-print">
+          <div>
+            <div class="modal-kicker">EDITORIAL CHRONICLE</div>
+            <h3 class="modal-title" id="chronicle-modal-title">书房刊物排版预览</h3>
+          </div>
+          <div class="modal-action-group">
+            <select id="chronicle-period-select" class="chronicle-select" aria-label="选择刊期"></select>
+            <button class="btn-primary btn-sm" type="button" id="chronicle-print-btn">打印 / 导出 PDF</button>
+            <button class="modal-close-btn" type="button" data-close-modal="chronicle-modal" aria-label="关闭">
+              <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </header>
+        <div class="modal-body chronicle-sheet" id="chronicle-preview-body"></div>
+      </div>
+    </div>
+
+    <!-- ======================== MODAL 11: BOOK DOSSIER (NOTES PER BOOK) ======================== -->
+    <div id="book-dossier-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="dossier-book-title" hidden>
+      <div class="modal-backdrop" data-close-modal="book-dossier-modal"></div>
+      <div class="modal-dialog modal-lg">
+        <header class="modal-header">
+          <div>
+            <div class="modal-kicker" id="dossier-book-kicker">READING DOSSIER · 思维方法</div>
+            <h3 class="modal-title" id="dossier-book-title">书名</h3>
+          </div>
+          <div class="modal-action-group">
+            <button class="btn-primary btn-sm" type="button" id="dossier-toggle-composer-btn">+ 续写心得</button>
+            <button class="modal-close-btn" type="button" data-close-modal="book-dossier-modal" aria-label="关闭">
+              <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </header>
+        <div class="modal-body dossier-body">
+          <div id="dossier-book-header" class="dossier-book-header"></div>
+
+          <!-- Inline Composer: Collapsed by default when reading, auto-expanded when clicking "+ 写心得" -->
+          <form id="dossier-note-form" class="dossier-note-form" hidden>
+            <div class="dossier-form-head">
+              <h4>+ 为本书续写一篇心得</h4>
+              <button class="text-btn" type="button" id="dossier-open-full-editor-btn">在今日四格大编辑器展开写 →</button>
+            </div>
+            <div class="field-row-2">
+              <div class="field-group">
+                <label for="dossier-note-title">章节 / 心得小标题</label>
+                <input id="dossier-note-title" type="text" maxlength="120" placeholder="如：第 4 章 · 把深度工作变成固定仪式">
+              </div>
+              <div class="field-group">
+                <label for="dossier-note-progress">当前进度 / 页码（可选）</label>
+                <input id="dossier-note-progress" type="text" maxlength="50" placeholder="如：P.128 / 65%">
+              </div>
+            </div>
+            <div class="field-group">
+              <label for="dossier-note-content">心得与思考（支持 Markdown 与 [[双向链接]]）</label>
+              <textarea id="dossier-note-content" rows="4" required placeholder="写下读完这一节最触动你的思考、与科研/生活的联结，或一条可执行行动……"></textarea>
+            </div>
+            <div class="field-group">
+              <label for="dossier-note-quote">本节金句摘录（可选）</label>
+              <input id="dossier-note-quote" type="text" maxlength="500" placeholder="摘录一句值得反复回味的原话……">
+            </div>
+            <div class="modal-footer-end" style="display:flex;gap:0.5rem;">
+              <button class="btn-primary btn-sm" type="submit" id="dossier-note-submit-btn">保存至本书心得</button>
+            </div>
+          </form>
+
+          <!-- Chronological Reading Notes List for This Book -->
+          <div class="dossier-notes-section">
+            <h4 class="dossier-section-title" id="dossier-notes-heading">本书历次心得 (0)</h4>
+            <div id="dossier-notes-list" class="dossier-notes-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Floating Slash Quick-Insert Popover -->
     <div id="slash-menu" class="slash-menu" role="menu" hidden></div>
+
+    <!-- Floating [[ Wiki-Link Bidirectional Reference Popover -->
+    <div id="wikilink-menu" class="slash-menu wikilink-menu" role="menu" hidden></div>
 
     <!-- Floating Interactive Chart Glass Tooltip -->
     <div id="chart-float-tip" class="chart-float-tip" hidden></div>
 
+    <!-- One-Click Frosted Rice-Paper Privacy Veil (⌘. or Double Esc) -->
+    <div id="privacy-veil" class="privacy-veil" role="dialog" aria-modal="true" aria-label="防窥宣纸帘幕" hidden>
+      <div class="privacy-veil-inner">
+        <p class="privacy-veil-kicker">WARM STUDY SANCTUARY</p>
+        <div class="privacy-veil-clock" id="privacy-veil-clock">14:00</div>
+        <p class="privacy-veil-quote" id="privacy-veil-quote">静中藏争，稳中藏急，忙中藏亡；遇事缓三秒，事缓则圆。</p>
+        <span class="privacy-veil-hint">轻触任意处或按 Esc 掀开帘幕返回书房</span>
+      </div>
+    </div>
+
     <!-- Gentle Toast Notification -->
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="journal.js?v=20261130g"></script>
+    <script src="wisdom-bank.js?v=20261130m"></script>
+    <script src="journal.js?v=20261130m"></script>
   </body>
 </html>

@@ -76,3 +76,24 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   locked_until INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS annotations (
+  id TEXT PRIMARY KEY,
+  entry_id TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_annotations_entry ON annotations(entry_id, created_at);
+
+CREATE TABLE IF NOT EXISTS time_capsules (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  unlock_date TEXT NOT NULL,
+  sealed_at TEXT NOT NULL,
+  opened_at TEXT DEFAULT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_capsules_unlock ON time_capsules(unlock_date ASC);

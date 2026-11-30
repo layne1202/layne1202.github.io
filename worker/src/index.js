@@ -25,7 +25,15 @@ const DEFAULT_PREFERENCES = {
   reminderMessage: "夜色渐深，花三分钟记录今日的微光与思考，让这一天温柔落锚。",
   defaultTemplate: "daily",
   customDailyPrompts: null,
-  goalWordsPerDay: 120
+  goalWordsPerDay: 120,
+  weatherEnabled: false,
+  weatherCity: "上海",
+  weatherLat: 31.2304,
+  weatherLon: 121.4737,
+  customWisdom: [],
+  mitDoneByDate: {},
+  bookCatalog: [],
+  scholarAiEnabled: false
 };
 
 const VALID_TEMPLATES = new Set(["daily", "research", "reading", "review"]);
@@ -315,16 +323,19 @@ function sanitizeGrids(grids) {
   return out;
 }
 
+const VALID_BOOK_CATEGORIES = new Set(["research", "thinking", "humanities", "biography", "tech", "life"]);
+
 function sanitizeBookMeta(meta) {
   if (!meta || typeof meta !== "object") return null;
   const bookTitle = sanitizeString(meta.bookTitle || "", 200);
   const author = sanitizeString(meta.author || "", 120);
-  const status = ["reading", "finished", "deep"].includes(meta.status) ? meta.status : "reading";
+  const category = VALID_BOOK_CATEGORIES.has(meta.category) ? meta.category : "thinking";
+  const status = ["want", "reading", "finished", "deep"].includes(meta.status) ? meta.status : "reading";
   const rating = Math.max(0, Math.min(5, Number(meta.rating) || 0));
   const progress = sanitizeString(meta.progress || "", 60);
   const quote = sanitizeString(meta.quote || "", 2000);
   if (!bookTitle && !author && !quote && !rating) return null;
-  return { bookTitle, author, status, rating, progress, quote };
+  return { bookTitle, author, category, status, rating, progress, quote };
 }
 
 function computeWordCount(title, grids, bookMeta) {
@@ -543,13 +554,76 @@ async function handleLogin(request, env) {
   );
 }
 
+let extendedSchemaReady = false;
+
+async function ensureExtendedTables(db) {
+  if (extendedSchemaReady) return;
+  try {
+    await db.prepare(
+      `CREATE TABLE IF NOT EXISTS annotations (
+        id TEXT PRIMARY KEY,
+        entry_id TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`
+    ).run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_annotations_entry ON annotations(entry_id, created_at)").run();
+    await db.prepare(
+      `CREATE TABLE IF NOT EXISTS time_capsules (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL,
+        unlock_date TEXT NOT NULL,
+        sealed_at TEXT NOT NULL,
+        opened_at TEXT DEFAULT NULL,
+        created_at TEXT NOT NULL
+      )`
+    ).run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_capsules_unlock ON time_capsules(unlock_date ASC)").run();
+    extendedSchemaReady = true;
+  } catch (err) {
+    console.error("[ensureExtendedTables]", err);
+  }
+}
+
+function getBeijingToday() {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function hydrateAnnotation(row) {
+  return {
+    id: row.id,
+    entryId: row.entry_id,
+    content: row.content,
+    createdAt: row.created_at
+  };
+}
+
+function hydrateCapsule(row, todayStr) {
+  const isUnlocked = row.unlock_date <= todayStr;
+  return {
+    id: row.id,
+    title: row.title || "致未来自己的一封信",
+    body: isUnlocked ? row.body : "",
+    unlockDate: row.unlock_date,
+    sealedAt: row.sealed_at,
+    openedAt: row.opened_at || null,
+    isLocked: !isUnlocked,
+    createdAt: row.created_at
+  };
+}
+
 async function handleBootstrap(env) {
   await ensureSeedHabits(env.DB);
-  const [entriesRes, habitsRes, logsRes, insightsRes, preferences] = await Promise.all([
+  await ensureExtendedTables(env.DB);
+  const todayStr = getBeijingToday();
+  const [entriesRes, habitsRes, logsRes, insightsRes, annotationsRes, capsulesRes, preferences] = await Promise.all([
     env.DB.prepare("SELECT * FROM entries ORDER BY entry_date DESC, updated_at DESC").all(),
     env.DB.prepare("SELECT * FROM habits ORDER BY sort_order ASC, created_at ASC").all(),
     env.DB.prepare("SELECT habit_id, log_date, completed, note, updated_at FROM habit_logs ORDER BY log_date DESC").all(),
     env.DB.prepare("SELECT * FROM insights ORDER BY is_pinned DESC, updated_at DESC").all(),
+    env.DB.prepare("SELECT * FROM annotations ORDER BY created_at ASC").all(),
+    env.DB.prepare("SELECT * FROM time_capsules ORDER BY unlock_date ASC, created_at DESC").all(),
     loadPreferences(env.DB)
   ]);
 
@@ -564,6 +638,8 @@ async function handleBootstrap(env) {
       updatedAt: row.updated_at
     })),
     insights: (insightsRes.results || []).map(hydrateInsight),
+    annotations: (annotationsRes.results || []).map(hydrateAnnotation),
+    capsules: (capsulesRes.results || []).map((row) => hydrateCapsule(row, todayStr)),
     preferences,
     serverTime: new Date().toISOString()
   });
@@ -940,6 +1016,276 @@ async function handleUpdateInsight(request, env, id) {
   return jsonResponse({ ok: true, insight: hydrateInsight(saved) });
 }
 
+async function handleCreateAnnotation(request, env) {
+  await ensureExtendedTables(env.DB);
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+  const entryId = sanitizeString(parsed.data.entryId || "", 80);
+  const content = sanitizeString(parsed.data.content || "", 2000);
+  if (!entryId || !content) {
+    return jsonResponse({ error: "眉批内容不能为空。" }, 400);
+  }
+  const id = generateId("ann");
+  const now = new Date().toISOString();
+  await env.DB
+    .prepare("INSERT INTO annotations (id, entry_id, content, created_at) VALUES (?, ?, ?, ?)")
+    .bind(id, entryId, content, now)
+    .run();
+  return jsonResponse({ ok: true, annotation: { id, entryId, content, createdAt: now } }, 201);
+}
+
+async function handleCreateCapsule(request, env) {
+  await ensureExtendedTables(env.DB);
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+  const title = sanitizeString(parsed.data.title || "致未来自己的一封信", 160);
+  const body = sanitizeString(parsed.data.body || "", 15000);
+  const unlockDate = parsed.data.unlockDate;
+  if (!body) return jsonResponse({ error: "信件正文不能为空。" }, 400);
+  if (!isValidDateString(unlockDate)) return jsonResponse({ error: "请选择有效的启封日期 (YYYY-MM-DD)。" }, 400);
+
+  const id = generateId("cap");
+  const now = new Date().toISOString();
+  const todayStr = getBeijingToday();
+  await env.DB
+    .prepare(
+      "INSERT INTO time_capsules (id, title, body, unlock_date, sealed_at, opened_at, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)"
+    )
+    .bind(id, title, body, unlockDate, todayStr, now)
+    .run();
+  const row = await env.DB.prepare("SELECT * FROM time_capsules WHERE id = ?").bind(id).first();
+  return jsonResponse({ ok: true, capsule: hydrateCapsule(row, todayStr) }, 201);
+}
+
+async function handleOpenCapsule(env, id) {
+  await ensureExtendedTables(env.DB);
+  const row = await env.DB.prepare("SELECT * FROM time_capsules WHERE id = ?").bind(id).first();
+  if (!row) return jsonResponse({ error: "慢递信件不存在。" }, 404);
+  const todayStr = getBeijingToday();
+  if (row.unlock_date > todayStr) {
+    return jsonResponse({ error: `此信已朱砂封缄，将于 ${row.unlock_date} 开启。` }, 403);
+  }
+  const now = new Date().toISOString();
+  if (!row.opened_at) {
+    await env.DB.prepare("UPDATE time_capsules SET opened_at = ? WHERE id = ?").bind(now, id).run();
+    row.opened_at = now;
+  }
+  return jsonResponse({ ok: true, capsule: hydrateCapsule(row, todayStr) });
+}
+
+async function handleMetadataLookup(request) {
+  const url = new URL(request.url);
+  const raw = sanitizeString(url.searchParams.get("q") || "", 160)
+    .replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")
+    .replace(/^doi:\s*/i, "")
+    .replace(/^arxiv:\s*/i, "")
+    .replace(/^https?:\/\/arxiv\.org\/(abs|pdf)\//i, "")
+    .replace(/\.pdf$/i, "")
+    .trim();
+
+  if (!raw) return jsonResponse({ error: "请输入 DOI、arXiv 编号或 ISBN。" }, 400);
+
+  // 1. DOI pattern (e.g. 10.1038/s41586-021-03819-2)
+  if (/^10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+$/.test(raw)) {
+    try {
+      const resp = await fetch(`https://api.crossref.org/works/${encodeURIComponent(raw)}`, {
+        headers: { "User-Agent": "WarmStudyJournal/1.0 (mailto:research@zhenguowang.dpdns.org)" },
+        signal: AbortSignal.timeout(7000)
+      });
+      if (!resp.ok) return jsonResponse({ error: "未在 Crossref 找到该 DOI 对应文献。" }, 404);
+      const data = await resp.json();
+      const msg = data?.message || {};
+      const title = Array.isArray(msg.title) ? msg.title[0] : msg.title || "";
+      const authors = Array.isArray(msg.author)
+        ? msg.author.slice(0, 4).map((a) => [a.given, a.family].filter(Boolean).join(" ")).join(", ") +
+          (msg.author.length > 4 ? " et al." : "")
+        : "";
+      const year = msg.published?.["date-parts"]?.[0]?.[0] || msg["published-print"]?.["date-parts"]?.[0]?.[0] || "";
+      const venue = Array.isArray(msg["container-title"]) ? msg["container-title"][0] : "";
+      return jsonResponse({
+        ok: true,
+        sourceType: "doi",
+        meta: {
+          bookTitle: sanitizeString(title, 180),
+          author: sanitizeString(authors, 120),
+          progress: sanitizeString([venue, year].filter(Boolean).join(" · "), 60),
+          quote: `DOI: ${raw}`
+        }
+      });
+    } catch {
+      return jsonResponse({ error: "查询 Crossref 超时，请稍后重试。" }, 502);
+    }
+  }
+
+  // 2. arXiv ID pattern (e.g. 2401.12345 or 2401.12345v2)
+  if (/^\d{4}\.\d{4,5}(v\d+)?$/i.test(raw)) {
+    try {
+      const resp = await fetch(`https://export.arxiv.org/api/query?id_list=${encodeURIComponent(raw)}`, {
+        signal: AbortSignal.timeout(7000)
+      });
+      if (!resp.ok) return jsonResponse({ error: "未在 arXiv 找到该编号。" }, 404);
+      const xml = await resp.text();
+      const entryBlock = xml.split("<entry>")[1] || "";
+      if (!entryBlock) return jsonResponse({ error: "未找到对应的 arXiv 论文条目。" }, 404);
+      const titleMatch = entryBlock.match(/<title>([\s\S]*?)<\/title>/i);
+      const pubMatch = entryBlock.match(/<published>(\d{4})/i);
+      const authorMatches = [...entryBlock.matchAll(/<name>([\s\S]*?)<\/name>/gi)].map((m) => m[1].trim());
+      const title = (titleMatch?.[1] || "").replace(/\s+/g, " ").trim();
+      const authors = authorMatches.slice(0, 4).join(", ") + (authorMatches.length > 4 ? " et al." : "");
+      return jsonResponse({
+        ok: true,
+        sourceType: "arxiv",
+        meta: {
+          bookTitle: sanitizeString(title, 180),
+          author: sanitizeString(authors, 120),
+          progress: `arXiv:${raw}${pubMatch ? ` · ${pubMatch[1]}` : ""}`,
+          quote: `https://arxiv.org/abs/${raw}`
+        }
+      });
+    } catch {
+      return jsonResponse({ error: "查询 arXiv 超时，请稍后重试。" }, 502);
+    }
+  }
+
+  // 3. ISBN-10 / ISBN-13
+  const cleanIsbn = raw.replace(/[-\s]/g, "");
+  if (/^(\d{9}[\dXx]|\d{13})$/.test(cleanIsbn)) {
+    try {
+      const resp = await fetch(
+        `https://openlibrary.org/api/books?bibkeys=ISBN:${encodeURIComponent(cleanIsbn)}&format=json&jscmd=data`,
+        { signal: AbortSignal.timeout(7000) }
+      );
+      if (!resp.ok) return jsonResponse({ error: "未在 OpenLibrary 找到该 ISBN 书籍。" }, 404);
+      const json = await resp.json();
+      const book = json?.[`ISBN:${cleanIsbn}`];
+      if (!book) return jsonResponse({ error: "暂未检索到该 ISBN 的公开书目信息。" }, 404);
+      const authors = Array.isArray(book.authors) ? book.authors.map((a) => a.name).slice(0, 3).join(", ") : "";
+      const pages = book.number_of_pages ? `${book.number_of_pages} 页` : "";
+      const pub = book.publish_date || "";
+      return jsonResponse({
+        ok: true,
+        sourceType: "isbn",
+        meta: {
+          bookTitle: sanitizeString(book.title || "", 180),
+          author: sanitizeString(authors, 120),
+          progress: sanitizeString([pub, pages].filter(Boolean).join(" · "), 60),
+          quote: `ISBN ${cleanIsbn}`
+        }
+      });
+    } catch {
+      return jsonResponse({ error: "查询书目元数据超时，请稍后重试。" }, 502);
+    }
+  }
+
+  return jsonResponse({ error: "格式未识别：请粘贴标准 DOI（如 10.1038/...）、arXiv 编号（如 2401.12345）或 ISBN。" }, 400);
+}
+
+async function handleScholarLetter(request, env) {
+  await ensureExtendedTables(env.DB);
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+
+  const todayStr = getBeijingToday();
+  const daysBack = Math.min(30, Math.max(7, Number(parsed.data.days) || 7));
+  const startDate = new Date(Date.now() + 8 * 3600 * 1000 - (daysBack - 1) * 86400 * 1000).toISOString().slice(0, 10);
+
+  const [entriesRes, habitsRes, logsRes, insightsRes] = await Promise.all([
+    env.DB.prepare("SELECT * FROM entries WHERE entry_date >= ? ORDER BY entry_date DESC").bind(startDate).all(),
+    env.DB.prepare("SELECT * FROM habits WHERE archived = 0 ORDER BY sort_order ASC").all(),
+    env.DB.prepare("SELECT * FROM habit_logs WHERE log_date >= ? AND completed = 1").bind(startDate).all(),
+    env.DB.prepare("SELECT * FROM insights ORDER BY updated_at DESC LIMIT 8").all()
+  ]);
+
+  const entries = (entriesRes.results || []).map(hydrateEntry);
+  const habits = (habitsRes.results || []).map(hydrateHabit);
+  const logs = logsRes.results || [];
+  const insights = (insightsRes.results || []).map(hydrateInsight);
+
+  // Optional Cloudflare Workers AI if bound and opted in
+  const useCloudAi = Boolean(parsed.data.useAi && env.AI);
+  if (useCloudAi && entries.length > 0) {
+    try {
+      const digest = entries
+        .slice(0, 10)
+        .map((e) => `[${e.entryDate}] ${e.title}: ${(e.grids || []).map((g) => `${g.prompt}:${g.content}`).join(" | ").slice(0, 280)}`)
+        .join("\n");
+      const aiRes = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+        messages: [
+          {
+            role: "system",
+            content: "你是一位温润克制的书房书童。请用约220字优雅中文写一封周日短笺：1) 点出本周最亮眼的一处进展；2) 指出一个温和的卡点或节律提醒；3) 提出一个值得下周深思的苏格拉底式问题。不要说教，不要浮夸。"
+          },
+          { role: "user", content: `近 ${daysBack} 天手札摘录：\n${digest}` }
+        ]
+      });
+      if (aiRes?.response) {
+        return jsonResponse({
+          ok: true,
+          mode: "cloudflare-ai",
+          period: `${startDate} ~ ${todayStr}`,
+          letter: String(aiRes.response).trim()
+        });
+      }
+    } catch (err) {
+      console.error("[scholar-letter-ai-fallback]", err);
+    }
+  }
+
+  // Zero-cost 100% private structured literary synthesis from real D1 records
+  const totalWords = entries.reduce((sum, e) => sum + (e.wordCount || 0), 0);
+  const moods = entries.map((e) => e.mood).filter((v) => v > 0);
+  const avgMood = moods.length ? (moods.reduce((a, b) => a + b, 0) / moods.length).toFixed(1) : null;
+  const tagCounts = new Map();
+  let brightest = "";
+  let blocker = "";
+  for (const e of entries) {
+    (e.tags || []).forEach((t) => tagCounts.set(t, (tagCounts.get(t) || 0) + 1));
+    for (const g of e.grids || []) {
+      const txt = (g.content || "").trim();
+      if (!txt) continue;
+      if (!brightest && /微光|推进|突破|核心/.test(g.prompt || "")) brightest = `「${txt.slice(0, 56)}${txt.length > 56 ? "…" : ""}」`;
+      if (!blocker && /卡点|报错|盲区|反思/.test(g.prompt || "")) blocker = `「${txt.slice(0, 56)}${txt.length > 56 ? "…" : ""}」`;
+    }
+  }
+  const topHabitCounts = new Map();
+  logs.forEach((l) => topHabitCounts.set(l.habit_id, (topHabitCounts.get(l.habit_id) || 0) + 1));
+  const bestHabit = habits
+    .map((h) => ({ name: h.name, cnt: topHabitCounts.get(h.id) || 0 }))
+    .sort((a, b) => b.cnt - a.cnt)[0];
+  const topTags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t]) => `#${t}`).join("、");
+
+  const paragraphs = [];
+  paragraphs.push(`展信安好（${startDate} — ${todayStr}）：`);
+  if (!entries.length) {
+    paragraphs.push(`过去 ${daysBack} 天案头尚且留白。留白不是停滞，而是重新蓄力的间隙；今晚不妨只写下「今日微光」里的一句话，让节奏重新流动起来。`);
+  } else {
+    paragraphs.push(
+      `这 ${daysBack} 天里，你在书房落笔 ${entries.length} 篇手札、共 ${totalWords} 字，完成日课钤印 ${logs.length} 次${avgMood ? `，心境均值稳在 ${avgMood}/5` : ""}${topTags ? `，思绪最常流连于 ${topTags}` : ""}。`
+    );
+    if (brightest) {
+      paragraphs.push(`一、本周最亮的一束微光：你写下的 ${brightest}，说明你正把注意力稳稳锚定在真正产生成果的主线上。`);
+    }
+    if (blocker) {
+      paragraphs.push(`二、一处值得温柔留意的节律：回头看你记录的 ${blocker}——下周遇到类似时刻，不妨先停顿三秒，把「局部打磨」与「关键结论」拆开处理。`);
+    } else if (bestHabit && bestHabit.cnt > 0) {
+      paragraphs.push(`二、最稳固的日常护城河：「${bestHabit.name}」共钤印 ${bestHabit.cnt} 次，它是托住你本周状态的一根定海神针。`);
+    }
+  }
+
+  const question = insights.length
+    ? `三、留给下周的一个问题：在你的原则库里，「${insights[0].title}」已写下多日——下周哪一个具体场景，可以让你把这条原则真真正正践行一次？`
+    : "三、留给下周的一个问题：如果下周只允许你全力攻克一件「做成它，其余琐事便迎刃而解」的事，那会是哪一件？";
+  paragraphs.push(question);
+  paragraphs.push("—— 午后书房 · 书童谨上");
+
+  return jsonResponse({
+    ok: true,
+    mode: "local-synthesis",
+    period: `${startDate} ~ ${todayStr}`,
+    letter: paragraphs.join("\n\n")
+  });
+}
+
 async function handleSavePreferences(request, env) {
   const parsed = await readJsonBody(request);
   if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
@@ -1154,6 +1500,38 @@ async function handleImport(request, env) {
     }
   }
 
+  if (Array.isArray(data.annotations)) {
+    await ensureExtendedTables(env.DB);
+    for (const ann of data.annotations.slice(0, 10000)) {
+      if (!ann || !ann.id || !ann.entryId || !ann.content) continue;
+      await env.DB
+        .prepare("INSERT OR REPLACE INTO annotations (id, entry_id, content, created_at) VALUES (?, ?, ?, ?)")
+        .bind(sanitizeString(ann.id, 80), sanitizeString(ann.entryId, 80), sanitizeString(ann.content, 2000), ann.createdAt || now)
+        .run();
+    }
+  }
+
+  if (Array.isArray(data.capsules)) {
+    await ensureExtendedTables(env.DB);
+    for (const cap of data.capsules.slice(0, 1000)) {
+      if (!cap || !cap.id || !cap.body || !isValidDateString(cap.unlockDate)) continue;
+      await env.DB
+        .prepare(
+          "INSERT OR REPLACE INTO time_capsules (id, title, body, unlock_date, sealed_at, opened_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        )
+        .bind(
+          sanitizeString(cap.id, 80),
+          sanitizeString(cap.title || "", 160),
+          sanitizeString(cap.body, 15000),
+          cap.unlockDate,
+          isValidDateString(cap.sealedAt) ? cap.sealedAt : getBeijingToday(),
+          cap.openedAt || null,
+          cap.createdAt || now
+        )
+        .run();
+    }
+  }
+
   return jsonResponse({
     ok: true,
     imported: { entries: importedEntries, insights: importedInsights, habits: importedHabits }
@@ -1302,6 +1680,44 @@ export default {
 
       if (path === "/api/journal/preferences" && method === "PUT") {
         return withCors(await handleSavePreferences(request, env));
+      }
+
+      if (path === "/api/journal/annotations" && method === "POST") {
+        return withCors(await handleCreateAnnotation(request, env));
+      }
+
+      const annMatch = path.match(/^\/api\/journal\/annotations\/([^/]+)$/);
+      if (annMatch && method === "DELETE") {
+        await ensureExtendedTables(env.DB);
+        const annId = decodeURIComponent(annMatch[1]);
+        await env.DB.prepare("DELETE FROM annotations WHERE id = ?").bind(annId).run();
+        return withCors(jsonResponse({ ok: true, id: annId }));
+      }
+
+      if (path === "/api/journal/capsules" && method === "POST") {
+        return withCors(await handleCreateCapsule(request, env));
+      }
+
+      const capOpenMatch = path.match(/^\/api\/journal\/capsules\/([^/]+)\/open$/);
+      if (capOpenMatch && method === "POST") {
+        const capId = decodeURIComponent(capOpenMatch[1]);
+        return withCors(await handleOpenCapsule(env, capId));
+      }
+
+      const capMatch = path.match(/^\/api\/journal\/capsules\/([^/]+)$/);
+      if (capMatch && method === "DELETE") {
+        await ensureExtendedTables(env.DB);
+        const capId = decodeURIComponent(capMatch[1]);
+        await env.DB.prepare("DELETE FROM time_capsules WHERE id = ?").bind(capId).run();
+        return withCors(jsonResponse({ ok: true, id: capId }));
+      }
+
+      if (path === "/api/journal/metadata" && method === "GET") {
+        return withCors(await handleMetadataLookup(request));
+      }
+
+      if (path === "/api/journal/scholar-letter" && method === "POST") {
+        return withCors(await handleScholarLetter(request, env));
       }
 
       if (path === "/api/journal/export" && method === "GET") {
