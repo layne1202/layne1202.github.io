@@ -220,9 +220,37 @@
     return document.getElementById(id);
   }
 
+  // Strictly compute Beijing Time (UTC+8, no DST) directly from Unix epoch so browser/proxy timezone spoofing never shifts time
+  function getStudyClockNow(date = new Date()) {
+    const bj = new Date(date.getTime() + 8 * 3600 * 1000);
+    const year = bj.getUTCFullYear();
+    const month = bj.getUTCMonth() + 1;
+    const day = bj.getUTCDate();
+    const hour = bj.getUTCHours();
+    const minute = bj.getUTCMinutes();
+    const second = bj.getUTCSeconds();
+    const mo = String(month).padStart(2, "0");
+    const da = String(day).padStart(2, "0");
+    const hh = String(hour).padStart(2, "0");
+    const mm = String(minute).padStart(2, "0");
+    const ss = String(second).padStart(2, "0");
+    return {
+      year,
+      month,
+      day,
+      dateStr: `${year}-${mo}-${da}`,
+      hour,
+      minute,
+      second,
+      mins: hour * 60 + minute,
+      hhmm: `${hh}:${mm}`,
+      hhmmss: `${hh}:${mm}:${ss}`,
+      timeZone: "Asia/Shanghai (UTC+8)"
+    };
+  }
+
   function getTodayStr() {
-    const d = new Date();
-    return formatDate(d);
+    return getStudyClockNow().dateStr;
   }
 
   function formatDate(d) {
@@ -430,77 +458,6 @@
     }
   };
 
-  function resolveStudyTimeZone() {
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      // Privacy browsers / hardened WebViews often spoof timezone to UTC (making 00:00 Beijing show as 16:00)
-      if (tz && !/^(UTC|Etc\/UTC|GMT|Etc\/GMT)$/i.test(tz)) return tz;
-    } catch {
-      // fallback below
-    }
-    return "Asia/Shanghai";
-  }
-
-  function getStudyClockNow(date = new Date()) {
-    const timeZone = resolveStudyTimeZone();
-    try {
-      const parts = new Intl.DateTimeFormat("en-GB", {
-        timeZone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false
-      }).formatToParts(date);
-      const map = {};
-      for (const p of parts) map[p.type] = p.value;
-      const hour = Number(map.hour) % 24;
-      const minute = Number(map.minute) || 0;
-      const second = Number(map.second) || 0;
-      const hh = String(hour).padStart(2, "0");
-      const mm = String(minute).padStart(2, "0");
-      const ss = String(second).padStart(2, "0");
-      return {
-        year: Number(map.year),
-        month: Number(map.month),
-        day: Number(map.day),
-        dateStr: `${map.year}-${map.month}-${map.day}`,
-        hour,
-        minute,
-        second,
-        mins: hour * 60 + minute,
-        hhmm: `${hh}:${mm}`,
-        hhmmss: `${hh}:${mm}:${ss}`,
-        timeZone
-      };
-    } catch {
-      const hour = date.getHours();
-      const minute = date.getMinutes();
-      const second = date.getSeconds();
-      const hh = String(hour).padStart(2, "0");
-      const mm = String(minute).padStart(2, "0");
-      const ss = String(second).padStart(2, "0");
-      const y = date.getFullYear();
-      const mo = String(date.getMonth() + 1).padStart(2, "0");
-      const da = String(date.getDate()).padStart(2, "0");
-      return {
-        year: y,
-        month: date.getMonth() + 1,
-        day: date.getDate(),
-        dateStr: `${y}-${mo}-${da}`,
-        hour,
-        minute,
-        second,
-        mins: hour * 60 + minute,
-        hhmm: `${hh}:${mm}`,
-        hhmmss: `${hh}:${mm}:${ss}`,
-        timeZone: "local"
-      };
-    }
-  }
-
   function getAutoTimePhase(date = new Date()) {
     const { mins } = getStudyClockNow(date);
     if (mins >= 360 && mins < 690) return "morning";      // 06:00 - 11:30
@@ -515,13 +472,13 @@
     const autoMeta = PHASE_META[autoPhase] || PHASE_META.afternoon;
     const clockEl = $("ambient-clock-readout");
     if (clockEl) {
-      const modeTag = state.lightMode === "auto" ? "实时" : "手动";
-      clockEl.textContent = `${now.hhmmss} · ${modeTag}`;
-      clockEl.title = `当前时区：${now.timeZone}（${now.dateStr} ${now.hhmmss}）`;
+      const suffix = state.lightMode === "auto" ? "北京时间" : "北京时间 · 手动";
+      clockEl.textContent = `${now.hhmmss} · ${suffix}`;
+      clockEl.title = `当前基准：北京时间 UTC+8（${now.dateStr} ${now.hhmmss}）`;
     }
     const autoDesc = $("ambient-auto-desc");
     if (autoDesc) {
-      autoDesc.textContent = `当前 ${now.hhmm} · 自动匹配「${autoMeta.label}」`;
+      autoDesc.textContent = `北京时间 ${now.hhmm} · 自动匹配「${autoMeta.label}」`;
     }
   }
 
@@ -1080,8 +1037,8 @@
       if (hasToday) return;
 
       const [rh, rm] = String(state.preferences.reminderTime || "22:00").split(":").map(Number);
-      const now = new Date();
-      if (now.getHours() > rh || (now.getHours() === rh && now.getMinutes() >= rm)) {
+      const now = getStudyClockNow();
+      if (now.hour > rh || (now.hour === rh && now.minute >= rm)) {
         state.reminderShownDate = today;
         const msg = state.preferences.reminderMessage || "到今天的温柔复盘时间啦，写下一两句今日锚点吧。";
         showGentleCallout(`◔ ${msg}`, "开始记录今日", () => {
@@ -1587,8 +1544,7 @@
       clearLocalDraft(saved.entryDate, saved.templateType);
       setDirtyState(false, false);
 
-      const now = new Date();
-      const hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      const hm = getStudyClockNow().hhmm;
       if (syncPill) syncPill.textContent = `已同步 · ${hm}`;
 
       // Reflect auto-checked habit locally too
@@ -3769,7 +3725,7 @@
 
   /* ======================== SLASH COMMANDS (/) ======================== */
   const SLASH_COMMANDS = [
-    { key: "/time", label: "当前时间", insert: () => { const d = new Date(); return `[${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}] `; } },
+    { key: "/time", label: "当前时间", insert: () => `[${getStudyClockNow().hhmm}] ` },
     { key: "/todo", label: "行动清单", insert: () => "- [ ] " },
     { key: "/quote", label: "引用摘录", insert: () => "> " },
     { key: "/mit", label: "今日关键", insert: () => "**今日最关键**：" },
@@ -4743,8 +4699,7 @@
     const tag = $("quick-tag-input").value.trim();
     if (!text) return;
 
-    const now = new Date();
-    const timeLabel = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const timeLabel = getStudyClockNow().hhmm;
     const today = getTodayStr();
 
     const res = await apiFetch("/entries/quick", {

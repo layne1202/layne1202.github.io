@@ -19,21 +19,14 @@
       (function () {
         try {
           var rawOverride = localStorage.getItem("study-light-override");
-          var tz = "Asia/Shanghai";
-          try {
-            var localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-            if (localTz && !/^(UTC|Etc\/UTC|GMT|Etc\/GMT)$/i.test(localTz)) tz = localTz;
-          } catch (e) {}
-          var parts = new Intl.DateTimeFormat("en-GB", {
-            timeZone: tz,
-            year: "numeric", month: "2-digit", day: "2-digit",
-            hour: "2-digit", minute: "2-digit", hour12: false
-          }).formatToParts(new Date());
-          var map = {};
-          parts.forEach(function (p) { map[p.type] = p.value; });
-          var todayStr = map.year + "-" + map.month + "-" + map.day;
-          var hour = Number(map.hour) % 24;
-          var minute = Number(map.minute) || 0;
+          // Strictly compute Beijing Time (UTC+8) from Unix epoch so proxy/browser timezone spoofing never shifts hours
+          var bj = new Date(Date.now() + 8 * 3600 * 1000);
+          var todayStr =
+            bj.getUTCFullYear() + "-" +
+            String(bj.getUTCMonth() + 1).padStart(2, "0") + "-" +
+            String(bj.getUTCDate()).padStart(2, "0");
+          var hour = bj.getUTCHours();
+          var minute = bj.getUTCMinutes();
           var phase = null;
           if (rawOverride) {
             try {
@@ -57,7 +50,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="journal.css?v=20261201b">
+    <link rel="stylesheet" href="journal.css?v=20261201c">
   </head>
   <body data-time-phase="afternoon">
     <a class="skip-link" href="#workspace-main">跳至主要内容</a>
@@ -1975,8 +1968,8 @@
     <!-- Gentle Toast Notification -->
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="wisdom-bank.js?v=20261201b"></script>
-    <script src="journal.js?v=20261201b"></script>
-    <script src="diary.js?v=20261201b"></script>
+    <script src="wisdom-bank.js?v=20261201c"></script>
+    <script src="journal.js?v=20261201c"></script>
+    <script src="diary.js?v=20261201c"></script>
   </body>
 </html>
