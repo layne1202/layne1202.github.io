@@ -175,6 +175,7 @@
     autoSaveTimer: null,
 
     // Filters & modal cursors
+    diaries: [],
     reviewFilterType: "all",
     reviewSearch: "",
     reviewTag: "",
@@ -429,12 +430,99 @@
     }
   };
 
+  function resolveStudyTimeZone() {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      // Privacy browsers / hardened WebViews often spoof timezone to UTC (making 00:00 Beijing show as 16:00)
+      if (tz && !/^(UTC|Etc\/UTC|GMT|Etc\/GMT)$/i.test(tz)) return tz;
+    } catch {
+      // fallback below
+    }
+    return "Asia/Shanghai";
+  }
+
+  function getStudyClockNow(date = new Date()) {
+    const timeZone = resolveStudyTimeZone();
+    try {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false
+      }).formatToParts(date);
+      const map = {};
+      for (const p of parts) map[p.type] = p.value;
+      const hour = Number(map.hour) % 24;
+      const minute = Number(map.minute) || 0;
+      const second = Number(map.second) || 0;
+      const hh = String(hour).padStart(2, "0");
+      const mm = String(minute).padStart(2, "0");
+      const ss = String(second).padStart(2, "0");
+      return {
+        year: Number(map.year),
+        month: Number(map.month),
+        day: Number(map.day),
+        dateStr: `${map.year}-${map.month}-${map.day}`,
+        hour,
+        minute,
+        second,
+        mins: hour * 60 + minute,
+        hhmm: `${hh}:${mm}`,
+        hhmmss: `${hh}:${mm}:${ss}`,
+        timeZone
+      };
+    } catch {
+      const hour = date.getHours();
+      const minute = date.getMinutes();
+      const second = date.getSeconds();
+      const hh = String(hour).padStart(2, "0");
+      const mm = String(minute).padStart(2, "0");
+      const ss = String(second).padStart(2, "0");
+      const y = date.getFullYear();
+      const mo = String(date.getMonth() + 1).padStart(2, "0");
+      const da = String(date.getDate()).padStart(2, "0");
+      return {
+        year: y,
+        month: date.getMonth() + 1,
+        day: date.getDate(),
+        dateStr: `${y}-${mo}-${da}`,
+        hour,
+        minute,
+        second,
+        mins: hour * 60 + minute,
+        hhmm: `${hh}:${mm}`,
+        hhmmss: `${hh}:${mm}:${ss}`,
+        timeZone: "local"
+      };
+    }
+  }
+
   function getAutoTimePhase(date = new Date()) {
-    const mins = date.getHours() * 60 + date.getMinutes();
+    const { mins } = getStudyClockNow(date);
     if (mins >= 360 && mins < 690) return "morning";      // 06:00 - 11:30
     if (mins >= 690 && mins < 1050) return "afternoon";   // 11:30 - 17:30
     if (mins >= 1050 && mins < 1170) return "dusk";       // 17:30 - 19:30
     return "night";                                       // 19:30 - 06:00
+  }
+
+  function updateAmbientClockReadout() {
+    const now = getStudyClockNow();
+    const autoPhase = getAutoTimePhase();
+    const autoMeta = PHASE_META[autoPhase] || PHASE_META.afternoon;
+    const clockEl = $("ambient-clock-readout");
+    if (clockEl) {
+      const modeTag = state.lightMode === "auto" ? "实时" : "手动";
+      clockEl.textContent = `${now.hhmmss} · ${modeTag}`;
+      clockEl.title = `当前时区：${now.timeZone}（${now.dateStr} ${now.hhmmss}）`;
+    }
+    const autoDesc = $("ambient-auto-desc");
+    if (autoDesc) {
+      autoDesc.textContent = `当前 ${now.hhmm} · 自动匹配「${autoMeta.label}」`;
+    }
   }
 
   function applyAmbientLight(mode = "auto", options = {}) {
@@ -460,11 +548,7 @@
     if (phaseLabel) phaseLabel.textContent = meta.label;
     const autoBadge = $("ambient-auto-badge");
     if (autoBadge) autoBadge.hidden = nextMode !== "auto";
-    const clockEl = $("ambient-clock-readout");
-    if (clockEl) {
-      const now = new Date();
-      clockEl.textContent = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    }
+    updateAmbientClockReadout();
 
     document.querySelectorAll("[data-light-mode]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.lightMode === nextMode);
@@ -490,8 +574,14 @@
 
     if (persist) {
       try {
-        if (nextMode === "auto") localStorage.removeItem(LIGHT_OVERRIDE_KEY);
-        else localStorage.setItem(LIGHT_OVERRIDE_KEY, nextMode);
+        if (nextMode === "auto") {
+          localStorage.removeItem(LIGHT_OVERRIDE_KEY);
+        } else {
+          localStorage.setItem(
+            LIGHT_OVERRIDE_KEY,
+            JSON.stringify({ mode: nextMode, date: getStudyClockNow().dateStr })
+          );
+        }
         localStorage.setItem(DARK_STORAGE_KEY, isNight ? "1" : "0");
       } catch {
         // ignore
@@ -506,7 +596,7 @@
           ? `已开启随天光自动调光 · 当前：${meta.label}`
           : isNight
           ? "已点亮深夜复古台灯 · 暖黄聚光已开启"
-          : `已切换至「${meta.label}」光影`;
+          : `已切换至「${meta.label}」光影（今日手动定格）`;
       showToast(msg, 1800);
     }
   }
@@ -519,13 +609,53 @@
     let savedMode = "auto";
     try {
       const raw = localStorage.getItem(LIGHT_OVERRIDE_KEY);
-      if (raw && ["morning", "afternoon", "dusk", "night"].includes(raw)) {
-        savedMode = raw;
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && ["morning", "afternoon", "dusk", "night"].includes(parsed.mode) && parsed.date === getStudyClockNow().dateStr) {
+            savedMode = parsed.mode;
+          } else {
+            localStorage.removeItem(LIGHT_OVERRIDE_KEY);
+          }
+        } catch {
+          // Legacy bare string from older version: clear so auto-time resumes cleanly
+          localStorage.removeItem(LIGHT_OVERRIDE_KEY);
+        }
       }
     } catch {
       savedMode = "auto";
     }
     applyAmbientLight(savedMode, { persist: false, silent: true });
+
+    let liveClockTimer = null;
+    const stopLiveClock = () => {
+      if (liveClockTimer) {
+        window.clearInterval(liveClockTimer);
+        liveClockTimer = null;
+      }
+    };
+    const startLiveClock = () => {
+      stopLiveClock();
+      updateAmbientClockReadout();
+      liveClockTimer = window.setInterval(() => {
+        const pop = $("ambient-light-popover");
+        if (!pop || pop.hidden) {
+          stopLiveClock();
+          return;
+        }
+        updateAmbientClockReadout();
+      }, 1000);
+    };
+
+    const syncClockAndAutoPhase = () => {
+      updateAmbientClockReadout();
+      if (state.lightMode === "auto") {
+        const autoPhase = getAutoTimePhase();
+        if (autoPhase !== state.lightPhase) {
+          applyAmbientLight("auto", { persist: false, silent: true });
+        }
+      }
+    };
 
     // Legacy quick toggle buttons switch cleanly between Afternoon Warmth & Night Desk Lamp
     document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
@@ -548,11 +678,8 @@
       const nextOpen = pop.hidden;
       pop.hidden = !nextOpen;
       if (btn) btn.setAttribute("aria-expanded", String(nextOpen));
-      const clockEl = $("ambient-clock-readout");
-      if (clockEl && nextOpen) {
-        const now = new Date();
-        clockEl.textContent = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-      }
+      if (nextOpen) startLiveClock();
+      else stopLiveClock();
     };
 
     const lampBtn = $("ambient-lamp-btn");
@@ -566,19 +693,18 @@
         applyAmbientLight(btn.dataset.lightMode, { persist: true, silent: false });
         const pop = $("ambient-light-popover");
         if (pop) pop.hidden = true;
+        stopLiveClock();
         if (lampBtn) lampBtn.setAttribute("aria-expanded", "false");
       });
     });
 
-    // Refresh time-adaptive ambient light every minute when in Auto mode
-    window.setInterval(() => {
-      if (state.lightMode === "auto") {
-        const autoPhase = getAutoTimePhase();
-        if (autoPhase !== state.lightPhase) {
-          applyAmbientLight("auto", { persist: false, silent: true });
-        }
-      }
-    }, 60 * 1000);
+    // Keep clock & auto time-phase continuously synced (every 15s + on tab wake / focus)
+    window.setInterval(syncClockAndAutoPhase, 15 * 1000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") syncClockAndAutoPhase();
+    });
+    window.addEventListener("focus", syncClockAndAutoPhase);
+    window.addEventListener("pageshow", syncClockAndAutoPhase);
   }
 
   /* ======================== AUTHENTICATION ======================== */
@@ -718,6 +844,7 @@
     state.insights = res.data.insights || [];
     state.annotations = res.data.annotations || [];
     state.capsules = res.data.capsules || [];
+    state.diaries = res.data.diaries || [];
     state.preferences = { ...state.preferences, ...(res.data.preferences || {}) };
 
     showAppShell();
@@ -728,6 +855,9 @@
     renderAllAuxiliaryViews();
     checkGentleCallouts();
     syncWeatherFromPreferences();
+    if (window.StudyDiary && typeof window.StudyDiary.onBootstrap === "function") {
+      window.StudyDiary.onBootstrap();
+    }
     startGentleReminderLoop();
     window.requestAnimationFrame(syncAllSliders);
   }
@@ -2933,6 +3063,7 @@
   /* ======================== NAVIGATION & MODALS ======================== */
   const VIEW_TITLES = {
     today: "今日手札",
+    diary: "案头日记",
     review: "时光回顾",
     vault: "读书与沉淀",
     stats: "成长统计"
@@ -2948,10 +3079,18 @@
       sec.classList.toggle("is-active", active);
     });
     document.querySelectorAll("[data-view]").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.view === viewName);
+      const isBottomWrite = btn.classList.contains("bottom-tab") && btn.dataset.view === "today";
+      const active = btn.dataset.view === viewName || (isBottomWrite && viewName === "diary");
+      btn.classList.toggle("is-active", active);
+    });
+    document.querySelectorAll("[data-mobile-write-tab]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.mobileWriteTab === viewName);
     });
     $("mobile-view-title").textContent = VIEW_TITLES[viewName];
 
+    if (viewName === "diary" && window.StudyDiary && typeof window.StudyDiary.onEnterView === "function") {
+      window.StudyDiary.onEnterView();
+    }
     if (viewName === "review") {
       renderReviewWall();
       if (state.reviewMode === "calendar") renderMonthCalendar();
@@ -4094,9 +4233,8 @@
     veil.hidden = !nextOpen;
     if (nextOpen) {
       const tick = () => {
-        const now = new Date();
         const el = $("privacy-veil-clock");
-        if (el) el.textContent = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+        if (el) el.textContent = getStudyClockNow().hhmm;
       };
       tick();
       renderDailyWisdom();
@@ -5609,7 +5747,7 @@
           hideSlashMenu();
           return;
         }
-        const order = ["book-dossier-modal", "chronicle-modal", "capsule-modal", "cmd-modal", "poster-modal", "flashcard-modal", "insight-modal", "quick-modal", "habit-modal", "settings-modal", "entry-modal"];
+        const order = ["diary-photo-modal", "diary-lock-modal", "diary-burn-modal", "diary-book-modal", "book-dossier-modal", "chronicle-modal", "capsule-modal", "cmd-modal", "poster-modal", "flashcard-modal", "insight-modal", "quick-modal", "habit-modal", "settings-modal", "entry-modal"];
         let closedAny = false;
         for (const id of order) {
           if ($(id) && !$(id).hidden) {
@@ -5642,6 +5780,44 @@
     });
   }
 
+  /* ======================== DIARY MODULE BRIDGE ======================== */
+  function appendToTodayGlimmer(text) {
+    const clean = String(text || "").trim();
+    if (!clean) return;
+    const todayStr = getTodayStr();
+    switchView("today");
+    if (state.selectedDate !== todayStr) {
+      loadDateIntoEditor(todayStr);
+    }
+    if (!state.editor.grids || !state.editor.grids.length) return;
+    const prev = (state.editor.grids[0].content || "").trim();
+    state.editor.grids[0].content = prev ? `${prev}\n${clean}` : clean;
+    renderGridEditor();
+    markEditorDirty();
+    showToast("已摘录至今日六格「01 今日微光」，别忘了保存手札", 2200);
+  }
+
+  function getCurrentWeatherText() {
+    const label = $("weather-status-label")?.textContent?.trim() || "";
+    if (!label || /未开启|刷新中|加载/.test(label)) return "";
+    return label;
+  }
+
+  window.StudyDiaryBridge = {
+    state,
+    apiFetch,
+    showToast,
+    getStudyClockNow,
+    getTodayStr,
+    switchView,
+    openModal,
+    closeModal,
+    openInsightModal,
+    appendToTodayGlimmer,
+    getCurrentWeatherText,
+    syncAllSliders
+  };
+
   /* ======================== INIT ======================== */
   const exportMdLink = $("export-md-link");
   const exportJsonLink = $("export-json-link");
@@ -5650,5 +5826,8 @@
   initTheme();
   initSpecularSheen();
   bindEvents();
+  if (window.StudyDiary && typeof window.StudyDiary.init === "function") {
+    window.StudyDiary.init();
+  }
   checkSessionOnBoot().then(() => window.requestAnimationFrame(syncAllSliders));
 })();

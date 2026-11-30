@@ -150,3 +150,29 @@ CREATE TABLE IF NOT EXISTS site_events (
 CREATE INDEX IF NOT EXISTS idx_site_events_date ON site_events(event_date DESC);
 CREATE INDEX IF NOT EXISTS idx_site_events_type ON site_events(event_type, target_key);
 CREATE INDEX IF NOT EXISTS idx_site_events_session ON site_events(session_id);
+
+-- Freeform Literary Diary (with Polaroid WebP Photos, Mood Tapestry & Optional Client-Side E2EE Lock)
+CREATE TABLE IF NOT EXISTS diaries (
+  id TEXT PRIMARY KEY,
+  diary_date TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  paper_style TEXT NOT NULL DEFAULT 'xuan',
+  mood_color TEXT NOT NULL DEFAULT 'tianqing',
+  mood_label TEXT NOT NULL DEFAULT '澄明',
+  weather TEXT NOT NULL DEFAULT '',
+  location TEXT NOT NULL DEFAULT '',
+  bgm TEXT NOT NULL DEFAULT '',
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  photos_json TEXT NOT NULL DEFAULT '[]',
+  is_three_line INTEGER NOT NULL DEFAULT 0,
+  is_starred INTEGER NOT NULL DEFAULT 0,
+  is_locked INTEGER NOT NULL DEFAULT 0,
+  encrypted_json TEXT DEFAULT NULL,
+  word_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_diaries_date ON diaries(diary_date DESC, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_diaries_mood ON diaries(mood_color);

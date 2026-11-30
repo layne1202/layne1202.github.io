@@ -18,11 +18,33 @@
     <script>
       (function () {
         try {
-          var override = localStorage.getItem("study-light-override");
-          var phase = override;
+          var rawOverride = localStorage.getItem("study-light-override");
+          var tz = "Asia/Shanghai";
+          try {
+            var localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            if (localTz && !/^(UTC|Etc\/UTC|GMT|Etc\/GMT)$/i.test(localTz)) tz = localTz;
+          } catch (e) {}
+          var parts = new Intl.DateTimeFormat("en-GB", {
+            timeZone: tz,
+            year: "numeric", month: "2-digit", day: "2-digit",
+            hour: "2-digit", minute: "2-digit", hour12: false
+          }).formatToParts(new Date());
+          var map = {};
+          parts.forEach(function (p) { map[p.type] = p.value; });
+          var todayStr = map.year + "-" + map.month + "-" + map.day;
+          var hour = Number(map.hour) % 24;
+          var minute = Number(map.minute) || 0;
+          var phase = null;
+          if (rawOverride) {
+            try {
+              var parsed = JSON.parse(rawOverride);
+              if (parsed && parsed.mode && parsed.date === todayStr) phase = parsed.mode;
+            } catch (e) {
+              if (["morning", "afternoon", "dusk", "night"].indexOf(rawOverride) !== -1) phase = rawOverride;
+            }
+          }
           if (!phase || ["morning", "afternoon", "dusk", "night"].indexOf(phase) === -1) {
-            var now = new Date();
-            var mins = now.getHours() * 60 + now.getMinutes();
+            var mins = hour * 60 + minute;
             if (mins >= 360 && mins < 690) phase = "morning";
             else if (mins >= 690 && mins < 1050) phase = "afternoon";
             else if (mins >= 1050 && mins < 1170) phase = "dusk";
@@ -35,7 +57,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="journal.css?v=20261130m">
+    <link rel="stylesheet" href="journal.css?v=20261201b">
   </head>
   <body data-time-phase="afternoon">
     <a class="skip-link" href="#workspace-main">跳至主要内容</a>
@@ -272,6 +294,13 @@
             <span class="nav-label">手札</span>
             <span class="nav-badge" id="nav-badge-today">今日</span>
           </button>
+          <button class="nav-item" type="button" data-view="diary" title="自由日记 · 案头随笔长卷">
+            <span class="nav-ico-wrap">
+              <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h11a2 2 0 012 2v14l-3.5-2-3.5 2-3.5-2L5 20V6a2 2 0 011-2z"/><path d="M9 9h6M9 13h4"/></svg>
+            </span>
+            <span class="nav-label">日记</span>
+            <span class="nav-badge" id="nav-badge-diary">0</span>
+          </button>
           <button class="nav-item" type="button" data-view="review" title="时光回顾">
             <span class="nav-ico-wrap">
               <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h10M7 13h6"/></svg>
@@ -470,14 +499,14 @@
         <div id="ambient-light-popover" class="ambient-light-popover" role="menu" hidden>
           <div class="ambient-pop-head">
             <span>书房昼夜光影</span>
-            <small id="ambient-clock-readout">13:18</small>
+            <small id="ambient-clock-readout">--:--:--</small>
           </div>
           <div class="ambient-mode-list">
             <button class="ambient-mode-item is-active" type="button" data-light-mode="auto">
               <span class="mode-swatch swatch-auto"></span>
               <span class="mode-info">
                 <strong>随天光自动</strong>
-                <small>依当下时刻平滑演进</small>
+                <small id="ambient-auto-desc">依当下时刻平滑演进</small>
               </span>
             </button>
             <button class="ambient-mode-item" type="button" data-light-mode="morning">
@@ -535,6 +564,11 @@
       <main id="workspace-main" class="workspace-main">
         <!-- ========== VIEW 1: TODAY (WARM STUDY JOURNAL WORKSPACE) ========== -->
         <section id="view-today" class="workspace-view is-active" aria-label="今日格志">
+          <!-- Mobile Quick Mode Ribbon (1-Tap Switch Between 6-Grid Reflection & Freeform Diary) -->
+          <div class="mobile-write-ribbon" role="tablist" aria-label="写作模式切换">
+            <button type="button" class="mobile-write-pill is-active" data-mobile-write-tab="today" data-view="today">六格手札</button>
+            <button type="button" class="mobile-write-pill" data-mobile-write-tab="diary" data-view="diary">自由日记</button>
+          </div>
           <!-- Serene Literary Companion Header -->
           <div class="companion-bar">
             <div class="companion-main">
@@ -818,6 +852,208 @@
               <button class="btn-ghost-sm" type="button" id="preview-current-card-btn">纸笺预览</button>
               <button class="btn-primary" type="button" id="save-entry-btn">保存手札</button>
             </div>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 1.5: FREEFORM LITERARY DIARY (案头日记) ========== -->
+        <section id="view-diary" class="workspace-view" aria-label="案头自由日记" hidden>
+          <div class="mobile-write-ribbon" role="tablist" aria-label="写作模式切换">
+            <button type="button" class="mobile-write-pill" data-mobile-write-tab="today" data-view="today">六格手札</button>
+            <button type="button" class="mobile-write-pill is-active" data-mobile-write-tab="diary" data-view="diary">自由日记</button>
+          </div>
+
+          <header class="view-header diary-view-header">
+            <div>
+              <p class="view-kicker">FREEFORM LITERARY DIARY · 案头随笔</p>
+              <h2 class="view-title">案头日记 <span class="diary-lunar-badge" id="diary-header-lunar">丙午年</span></h2>
+            </div>
+            <div class="view-header-actions diary-header-actions">
+              <div class="range-switch" id="diary-subtab-switch" role="tablist" aria-label="日记视图切换">
+                <button class="is-active" type="button" data-diary-subtab="write">展纸书写</button>
+                <button type="button" data-diary-subtab="archive">往日长卷</button>
+              </div>
+              <button class="btn-ghost-sm diary-ritual-btn" type="button" id="diary-open-burn-btn" title="纯前端树洞焚毁纸，写完即焚不留痕">
+                <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2 3.2 5 5.3 5 9.5A5 5 0 117 12.5c0-2 1-3.8 2-5.2.3 1.4 1.3 2.2 2.2 2.2.8 0 1.4-.9.8-6.5z"/></svg>
+                <span>焚纸树洞</span>
+              </button>
+              <button class="btn-ghost-sm diary-ritual-btn" type="button" id="diary-open-book-btn" title="排版并导出精装电子日记书 PDF">
+                <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v17H6.5A2.5 2.5 0 014 17.5v-12z"/><path d="M4 17.5A2.5 2.5 0 016.5 15H20"/></svg>
+                <span>印日记书</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- Sub-View A: Write Canvas -->
+          <div id="diary-sub-write" class="diary-subview">
+            <!-- On-This-Day Vintage Postcard -->
+            <div id="diary-onthisday-card" class="diary-postcard" hidden></div>
+
+            <!-- Date Switcher & Same-Day Multi-Entry Strip -->
+            <div class="diary-day-bar">
+              <div class="diary-date-nav">
+                <button class="icon-btn-sm" type="button" id="diary-prev-day" aria-label="前一天" title="前一天">‹</button>
+                <input id="diary-date-input" class="diary-date-input" type="date" aria-label="选择日记日期">
+                <button class="icon-btn-sm" type="button" id="diary-next-day" aria-label="后一天" title="后一天">›</button>
+                <button class="btn-ghost-xs" type="button" id="diary-today-btn">今日</button>
+              </div>
+              <div class="diary-day-entries" id="diary-day-entries" aria-label="当日日记篇目"></div>
+            </div>
+
+            <!-- Tactile Rice-Paper Writing Sheet -->
+            <article class="diary-paper-sheet" id="diary-paper-sheet" data-paper="xuan" data-mood="tianqing">
+              <div class="diary-watercolor-wash" aria-hidden="true"></div>
+
+              <!-- Editorial Ritual Toolbar -->
+              <div class="diary-toolbar">
+                <div class="diary-tool-group" role="group" aria-label="纸纹样式">
+                  <button type="button" class="diary-chip-btn is-active" data-paper-style="xuan" title="素白宣纸">素宣</button>
+                  <button type="button" class="diary-chip-btn" data-paper-style="lined" title="暖褐横格信笺">信笺</button>
+                  <button type="button" class="diary-chip-btn" data-paper-style="grid" title="复古方格稿纸">方格</button>
+                </div>
+
+                <div class="diary-tool-sep" aria-hidden="true"></div>
+
+                <div class="diary-tool-group">
+                  <button type="button" class="diary-chip-btn" id="diary-threeline-toggle" aria-pressed="false" title="今日三行防断档模式">三行速写</button>
+                  <button type="button" class="diary-chip-btn" id="diary-typewriter-toggle" aria-pressed="false" title="打字机居中聚焦模式">打字机聚焦</button>
+                  <button type="button" class="diary-chip-btn" id="diary-insert-now-btn" title="插入当前时间地标（正文输入 /now 也可触发）">落此时刻</button>
+                </div>
+
+                <div class="diary-tool-sep" aria-hidden="true"></div>
+
+                <div class="diary-tool-group">
+                  <label class="diary-chip-btn diary-upload-label" title="添加拍立得照片（自动压缩 WebP 并清除定位隐私，最多 4 张）">
+                    <input id="diary-photo-input" type="file" accept="image/*" multiple hidden>
+                    <span>拍立得</span>
+                    <em id="diary-photo-count" class="diary-mini-count">0/4</em>
+                  </label>
+                  <button type="button" class="diary-chip-btn" id="diary-lock-btn" aria-pressed="false" title="使用浏览器端 AES-GCM 零知识火漆加锁">
+                    <span id="diary-lock-label">火漆加锁</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Sensory Letterhead: Lunar + Mood Pigment Swatches + Weather/Location/BGM -->
+              <div class="diary-letterhead">
+                <div class="diary-mood-row">
+                  <span class="diary-letter-date" id="diary-letter-date">2026 年 12 月 1 日 · 丙午年十月廿三</span>
+                  <div class="diary-swatches" id="diary-mood-swatches" role="radiogroup" aria-label="当日心境色票"></div>
+                </div>
+                <div class="diary-sensory-row">
+                  <label class="diary-sensory-pill">
+                    <span class="sensory-ico" aria-hidden="true">☁</span>
+                    <input id="diary-weather-input" type="text" maxlength="60" placeholder="此刻天气（如 晴 · 17°C）">
+                  </label>
+                  <label class="diary-sensory-pill">
+                    <span class="sensory-ico" aria-hidden="true">◎</span>
+                    <input id="diary-location-input" type="text" maxlength="80" placeholder="所在地点（如 复旦江湾 · 书房）">
+                  </label>
+                  <label class="diary-sensory-pill diary-sensory-bgm">
+                    <span class="sensory-ico" aria-hidden="true">♪</span>
+                    <input id="diary-bgm-input" type="text" maxlength="120" placeholder="此刻 BGM / 手边饮品（如 坂本龙一 · 热乌龙）">
+                  </label>
+                </div>
+              </div>
+
+              <!-- Locked Overlay (shown when viewing an E2EE locked diary before PIN unlock) -->
+              <div id="diary-locked-curtain" class="diary-locked-curtain" hidden>
+                <div class="diary-wax-seal" aria-hidden="true">密</div>
+                <h3>此篇日记已火漆封缄</h3>
+                <p>正文与照片均已在浏览器端采用 AES-256-GCM 零知识加密，云端数据库不存任何明文。</p>
+                <button class="btn-primary btn-sm" type="button" id="diary-curtain-unlock-btn">输入二级 PIN 启封阅读</button>
+              </div>
+
+              <!-- Borderless Literary Writing Body -->
+              <div id="diary-editor-body" class="diary-editor-body">
+                <input id="diary-title-input" class="diary-title-input" type="text" maxlength="200" placeholder="给今天起个温柔的标题，也可留白直接落墨……">
+
+                <!-- 3-Line Quick Mode -->
+                <div id="diary-threeline-box" class="diary-threeline-box" hidden>
+                  <div class="threeline-row">
+                    <span class="threeline-num">①</span>
+                    <div class="threeline-field">
+                      <label for="diary-tl-1">今日最真实的一个画面</label>
+                      <input id="diary-tl-1" type="text" maxlength="400" placeholder="窗外的一片晚霞、球馆里的挥拍、或桌上冒热气的茶……">
+                    </div>
+                  </div>
+                  <div class="threeline-row">
+                    <span class="threeline-num">②</span>
+                    <div class="threeline-field">
+                      <label for="diary-tl-2">一件微小却不错的事</label>
+                      <input id="diary-tl-2" type="text" maxlength="400" placeholder="跑通了一段代码、好好吃了顿饭，或早睡半小时……">
+                    </div>
+                  </div>
+                  <div class="threeline-row">
+                    <span class="threeline-num">③</span>
+                    <div class="threeline-field">
+                      <label for="diary-tl-3">此刻心里的一句真心话</label>
+                      <input id="diary-tl-3" type="text" maxlength="400" placeholder="不对任何人表演，只写给此刻自己的真实感受……">
+                    </div>
+                  </div>
+                  <div class="threeline-hint">
+                    <span>30 秒记录即可守护不断档；随时可点「三行速写」展开为自由长卷。</span>
+                  </div>
+                </div>
+
+                <!-- Freeform Long-Form Textarea -->
+                <div id="diary-freeform-wrap" class="diary-freeform-wrap">
+                  <textarea id="diary-content-input" class="diary-content-input" rows="12" placeholder="不必按任何框架，想到什么就写什么……&#10;&#10;小提示：输入 /now 按空格可立刻落下一枚此刻时间印记，贴上照片会变成微倾拍立得贴纸。"></textarea>
+                </div>
+
+                <!-- Polaroid Tape Photo Strip -->
+                <div id="diary-polaroid-strip" class="diary-polaroid-strip" hidden></div>
+
+                <!-- Compact Tags Input -->
+                <div class="diary-tags-row">
+                  <span class="diary-tags-label"># 标签</span>
+                  <input id="diary-tags-input" class="diary-tags-input" type="text" maxlength="160" placeholder="生活, 晚霞, 散步（逗号分隔）">
+                </div>
+              </div>
+
+              <!-- Bottom Status & Cross-Study Actions -->
+              <footer class="diary-sheet-footer">
+                <div class="diary-footer-left">
+                  <span id="diary-word-count" class="diary-meta-pill">0 字</span>
+                  <span id="diary-draft-status" class="diary-draft-status">准备落墨</span>
+                  <button type="button" class="diary-link-btn" id="diary-star-btn" aria-pressed="false" title="珍藏这篇日记">☆ 珍藏</button>
+                  <button type="button" class="diary-link-btn" id="diary-to-insight-btn" title="把选中片段或本篇精华提炼为知识卡">→ 知识卡</button>
+                  <button type="button" class="diary-link-btn" id="diary-to-glimmer-btn" title="把选中片段或摘要同步到今日六格「01 今日微光」">→ 今日微光</button>
+                </div>
+                <div class="diary-footer-right">
+                  <button type="button" class="btn-ghost-xs diary-del-btn" id="diary-delete-btn" hidden>删除</button>
+                  <button type="button" class="btn-primary btn-sm" id="diary-save-btn">落墨封存</button>
+                </div>
+              </footer>
+            </article>
+          </div>
+
+          <!-- Sub-View B: Archive + 365-Day Mood Climate Tapestry + Polaroid Wall -->
+          <div id="diary-sub-archive" class="diary-subview" hidden>
+            <!-- Mood Climate Tapestry Card -->
+            <section class="diary-tapestry-card">
+              <div class="tapestry-head">
+                <div>
+                  <h3>心情气候挂毯 · Mood Tapestry</h3>
+                  <p id="diary-tapestry-summary">每一枚微光色块，都是一天真实的心绪天气。</p>
+                </div>
+                <div class="tapestry-legend" id="diary-tapestry-legend"></div>
+              </div>
+              <div id="diary-tapestry-grid" class="tapestry-grid" role="grid" aria-label="年度心情色卡挂毯"></div>
+            </section>
+
+            <!-- Archive Filter Bar -->
+            <div class="diary-archive-bar">
+              <input id="diary-archive-search" class="diary-archive-search" type="search" placeholder="搜索日记标题、正文、地点、BGM 或标签……">
+              <div class="diary-filter-pills" id="diary-archive-filters"></div>
+              <div class="range-switch diary-archive-mode" id="diary-archive-mode-switch" role="tablist">
+                <button class="is-active" type="button" data-diary-archive-mode="list">长卷列表</button>
+                <button type="button" data-diary-archive-mode="photos">拍立得墙</button>
+              </div>
+            </div>
+
+            <!-- Diary List or Polaroid Gallery -->
+            <div id="diary-archive-list" class="diary-archive-list"></div>
+            <div id="diary-polaroid-wall" class="diary-polaroid-wall" hidden></div>
           </div>
         </section>
 
@@ -1638,10 +1874,109 @@
       </div>
     </div>
 
+    <!-- ======================== MODAL 12: BURN-AFTER-WRITING (树洞焚毁纸) ======================== -->
+    <div id="diary-burn-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="burn-modal-title" hidden>
+      <div class="modal-backdrop" data-close-modal="diary-burn-modal"></div>
+      <div class="modal-dialog modal-md burn-dialog">
+        <header class="modal-header burn-header">
+          <div>
+            <div class="modal-kicker">ZERO-TRACE CATHARSIS · 写完即焚</div>
+            <h3 class="modal-title" id="burn-modal-title">深夜树洞焚毁纸</h3>
+          </div>
+          <button class="modal-close-btn" type="button" data-close-modal="diary-burn-modal" aria-label="关闭">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </header>
+        <div class="modal-body burn-body">
+          <div class="burn-assurance">纯浏览器内存运行 · 绝不上传服务器 · 不入库 · 焚后彻底无痕</div>
+          <div class="burn-stage" id="burn-stage">
+            <textarea id="burn-textarea" class="burn-textarea" rows="8" placeholder="把不想留底的委屈、烦躁、疲惫或杂念统统倒在这里……写完交付火焰，让它化作青烟散去。"></textarea>
+            <canvas id="burn-canvas" class="burn-canvas" hidden></canvas>
+            <div id="burn-afterglow" class="burn-afterglow" hidden>
+              <p class="burn-afterglow-text" id="burn-afterglow-text">情绪已随火星青烟散去，此刻的案头重新变得轻盈安静。</p>
+              <button class="btn-ghost-sm" type="button" id="burn-again-btn">再铺一张新纸</button>
+            </div>
+          </div>
+          <div class="burn-actions">
+            <span id="burn-count" class="burn-count">0 字</span>
+            <button class="btn-burn" type="button" id="burn-ignite-btn">🔥 交付火焰 · 焚毁此页</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================== MODAL 13: DIARY E2EE WAX-SEAL PIN LOCK ======================== -->
+    <div id="diary-lock-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="diary-lock-title" hidden>
+      <div class="modal-backdrop" data-close-modal="diary-lock-modal"></div>
+      <div class="modal-dialog modal-sm">
+        <header class="modal-header">
+          <div>
+            <div class="modal-kicker">ZERO-KNOWLEDGE AES-256-GCM</div>
+            <h3 class="modal-title" id="diary-lock-title">火漆加密封缄</h3>
+          </div>
+          <button class="modal-close-btn" type="button" data-close-modal="diary-lock-modal" aria-label="关闭">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </header>
+        <form id="diary-lock-form" class="modal-body">
+          <p id="diary-lock-desc" class="lock-desc">输入你的二级私密口令（至少 4 位），日记正文与照片将在本机加密后存入云端。请牢记此口令，服务端无法找回。</p>
+          <div class="field-group">
+            <label for="diary-pin-input">私密火漆口令 (PIN)</label>
+            <input id="diary-pin-input" type="password" minlength="4" maxlength="64" required autocomplete="off" placeholder="输入 4 位以上口令……">
+          </div>
+          <div class="field-group" id="diary-pin-confirm-wrap">
+            <label for="diary-pin-confirm">确认私密口令</label>
+            <input id="diary-pin-confirm" type="password" minlength="4" maxlength="64" autocomplete="off" placeholder="再次输入以防输错……">
+          </div>
+          <p id="diary-lock-error" class="lock-error" hidden></p>
+          <div class="modal-footer-end" style="display:flex;gap:0.5rem;justify-content:flex-end;">
+            <button class="btn-ghost-sm" type="button" data-close-modal="diary-lock-modal">取消</button>
+            <button class="btn-primary btn-sm" type="submit" id="diary-lock-submit">确认封缄</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================== MODAL 14: PRINTABLE LITERARY DIARY BOOK ======================== -->
+    <div id="diary-book-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="diary-book-title" hidden>
+      <div class="modal-backdrop" data-close-modal="diary-book-modal"></div>
+      <div class="modal-dialog modal-lg chronicle-dialog">
+        <header class="modal-header">
+          <div>
+            <div class="modal-kicker">BOUND LITERARY EDITION · 精装日记书</div>
+            <h3 class="modal-title" id="diary-book-title">案头日记 · 岁时手卷排版</h3>
+          </div>
+          <div class="modal-action-group">
+            <select id="diary-book-period" class="chronicle-select" aria-label="选择日记书时间段"></select>
+            <button class="btn-primary btn-sm" type="button" id="diary-book-print-btn">打印 / 导出精装 PDF</button>
+            <button class="modal-close-btn" type="button" data-close-modal="diary-book-modal" aria-label="关闭">
+              <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </header>
+        <div class="modal-body diary-book-sheet" id="diary-book-preview"></div>
+      </div>
+    </div>
+
+    <!-- ======================== MODAL 15: POLAROID PHOTO LIGHTBOX ======================== -->
+    <div id="diary-photo-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="diary-photo-caption" hidden>
+      <div class="modal-backdrop" data-close-modal="diary-photo-modal"></div>
+      <div class="modal-dialog modal-md polaroid-lightbox-dialog">
+        <button class="modal-close-btn polaroid-lb-close" type="button" data-close-modal="diary-photo-modal" aria-label="关闭">
+          <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+        <figure class="polaroid-lb-frame">
+          <img id="diary-photo-img" src="" alt="拍立得照片大图">
+          <figcaption id="diary-photo-caption"></figcaption>
+        </figure>
+      </div>
+    </div>
+
     <!-- Gentle Toast Notification -->
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="wisdom-bank.js?v=20261130m"></script>
-    <script src="journal.js?v=20261130m"></script>
+    <script src="wisdom-bank.js?v=20261201b"></script>
+    <script src="journal.js?v=20261201b"></script>
+    <script src="diary.js?v=20261201b"></script>
   </body>
 </html>

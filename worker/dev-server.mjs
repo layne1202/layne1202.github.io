@@ -45,6 +45,10 @@ export function createLocalD1(dbPath) {
   }
   const db = new DatabaseSync(dbPath);
   db.exec("PRAGMA foreign_keys = ON;");
+  if (dbPath !== ":memory:") {
+    db.exec("PRAGMA journal_mode = WAL;");
+    db.exec("PRAGMA synchronous = NORMAL;");
+  }
 
   const schemaSql = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
   db.exec(schemaSql);
@@ -600,6 +604,161 @@ export async function seedDemoData(d1) {
             .run();
         }
       }
+    }
+  }
+
+  // Seed demo freeform diaries (including Polaroid, 3-line, Last-Year-Today, and E2EE locked diary PIN: 1234)
+  const existingDiaries = await d1.prepare("SELECT COUNT(*) as cnt FROM diaries").first();
+  if (!existingDiaries || Number(existingDiaries.cnt) === 0) {
+    const sampleSvg =
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 420'>" +
+      "<defs><linearGradient id='sky' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stop-color='#274863'/><stop offset='52%' stop-color='#c98a5b'/><stop offset='100%' stop-color='#f3d3a1'/></linearGradient></defs>" +
+      "<rect width='600' height='420' fill='url(#sky)'/>" +
+      "<circle cx='420' cy='180' r='44' fill='#fff3d4' opacity='0.88'/>" +
+      "<path d='M0 280 Q150 250 300 278 T600 264 L600 420 L0 420 Z' fill='#21394a' opacity='0.85'/>" +
+      "<path d='M0 325 Q180 305 360 330 T600 318 L600 420 L0 420 Z' fill='#152634'/>" +
+      "<path d='M90 318 Q280 296 470 318' stroke='#ffe6b8' stroke-width='2' fill='none' opacity='0.45'/>" +
+      "</svg>";
+    const demoPolaroid = `data:image/svg+xml;base64,${Buffer.from(sampleSvg, "utf8").toString("base64")}`;
+
+    // Real PBKDF2-SHA256 + AES-256-GCM encrypted demo diary (PIN: 1234)
+    const salt = crypto.randomBytes(16);
+    const iv = crypto.randomBytes(12);
+    const key = crypto.pbkdf2Sync("1234", salt, 120000, 32, "sha256");
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const secretPayload = JSON.stringify({
+      title: "写给深夜自己的真心话（测试 PIN：1234）",
+      content: "这篇日记在浏览器端完成 AES-256-GCM 零知识加密后再存入 D1。\n\n有时候科研推进慢下来并不代表停滞，只是像深海温跃层下面的水流，表面平静，底下正在缓慢蓄势。",
+      weather: "晴夜 · 12°C",
+      location: "复旦江湾 · 书桌台灯下",
+      bgm: "坂本龙一 - Merry Christmas Mr. Lawrence · 热麦茶",
+      tags: ["私密", "深夜"],
+      photos: []
+    });
+    const encBuf = Buffer.concat([cipher.update(secretPayload, "utf8"), cipher.final(), cipher.getAuthTag()]);
+    const encBlob = JSON.stringify({
+      v: 1,
+      salt: salt.toString("base64"),
+      iv: iv.toString("base64"),
+      ct: encBuf.toString("base64")
+    });
+
+    const demoDiaries = [
+      {
+        id: "dry_demo_today",
+        date: formatOffsetDate(0),
+        title: "江湾的傍晚晚霞，与跑通实验后的轻松感",
+        content:
+          "〔10:18 · 复旦江湾 · 晴〕\n上午把北太平洋冬季残差诊断脚本理顺了。泡了一杯热乌龙，阳光斜斜落在书桌上，突然觉得科研最迷人的时刻并不是发论文那天，而是某一个曲线终于和物理直觉严丝合缝对上的瞬间。\n\n〔18:45 · 球馆归来〕\n傍晚和师弟们打了两局痛快的双打，走出体育馆时天边正好浮起橘粉色的晚霞。风很清冽，脚步也轻快起来。晚上少刷手机，早点歇息。",
+        paperStyle: "lined",
+        moodColor: "tianqing",
+        moodLabel: "澄明",
+        weather: "晴 · 17°C",
+        location: "复旦江湾 · 书房",
+        bgm: "坂本龙一 - Aqua · 桂花乌龙",
+        tags: ["生活", "科研微光", "晚霞"],
+        photos: [{ id: "ph_demo_1", dataUrl: demoPolaroid, caption: "傍晚出球馆时天边的橘粉晚霞", angle: -1.8 }],
+        isThreeLine: 0,
+        isStarred: 1,
+        isLocked: 0,
+        enc: null,
+        wc: 162
+      },
+      {
+        id: "dry_demo_3line",
+        date: formatOffsetDate(1),
+        title: "今日三行 · 慢一点也没关系",
+        content:
+          "① 画面：午后图书馆窗外的银杏叶被风卷起，在玻璃前打了个旋。\n② 好事：帮师妹排查出一个困扰她两天的坐标投影偏移小 Bug，收到一杯热美式。\n③ 真心话：不必急着把所有宏大目标塞进一周，守住每天三小时高质量推进就很好。",
+        paperStyle: "xuan",
+        moodColor: "ehuang",
+        moodLabel: "明朗",
+        weather: "多云 · 16°C",
+        location: "江湾图书馆",
+        bgm: "久石让 - Summer · 美式",
+        tags: ["三行日记"],
+        photos: [],
+        isThreeLine: 1,
+        isStarred: 0,
+        isLocked: 0,
+        enc: null,
+        wc: 108
+      },
+      {
+        id: "dry_demo_recent",
+        date: formatOffsetDate(5),
+        title: "雨夜读书与一场安静的散步",
+        content:
+          "晚饭后下起了细雨，撑伞沿着校园小路慢慢走了一圈。雨滴敲在伞面上的节奏很像书房里的白噪音。\n\n回来翻了几页《卓有成效的管理者》，重新提醒自己：把精力投向真正能产生复利的事，而不是被琐碎消息牵着走。",
+        paperStyle: "grid",
+        moodColor: "songyan",
+        moodLabel: "沉静",
+        weather: "小雨 · 14°C",
+        location: "上海 · 校园小路",
+        bgm: "雨声白噪音 · 普洱",
+        tags: ["散步", "阅读"],
+        photos: [],
+        isThreeLine: 0,
+        isStarred: 0,
+        isLocked: 0,
+        enc: null,
+        wc: 102
+      },
+      {
+        id: "dry_demo_locked",
+        date: formatOffsetDate(2),
+        title: "",
+        content: "",
+        paperStyle: "xuan",
+        moodColor: "jianghong",
+        moodLabel: "炽热",
+        weather: "",
+        location: "",
+        bgm: "",
+        tags: [],
+        photos: [],
+        isThreeLine: 0,
+        isStarred: 1,
+        isLocked: 1,
+        enc: encBlob,
+        wc: 84
+      },
+      {
+        id: "dry_demo_lastyear",
+        date: formatOffsetDate(365),
+        title: "去年今日 · 刚立下新课题时的忐忑与期待",
+        content:
+          "翻出一年前的这一天：那会儿刚开始搭建全球海洋溶解氧与碳汇耦合的底层管线，满屏都是缺失值和未对齐的网格。写给一年后的自己：希望回头看今天时，那些曾让你皱眉的难题，已经化成了你手里最得心应手的工具。",
+        paperStyle: "lined",
+        moodColor: "nuanzhe",
+        moodLabel: "踏实",
+        weather: "微风 · 15°C",
+        location: "上海 · 复旦",
+        bgm: "Bill Evans - Peace Piece",
+        tags: ["里程碑", "那年今日"],
+        photos: [],
+        isThreeLine: 0,
+        isStarred: 1,
+        isLocked: 0,
+        enc: null,
+        wc: 104
+      }
+    ];
+
+    for (const d of demoDiaries) {
+      await d1
+        .prepare(
+          `INSERT OR IGNORE INTO diaries
+           (id, diary_date, title, content, paper_style, mood_color, mood_label, weather, location, bgm,
+            tags_json, photos_json, is_three_line, is_starred, is_locked, encrypted_json, word_count, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          d.id, d.date, d.title, d.content, d.paperStyle, d.moodColor, d.moodLabel,
+          d.weather, d.location, d.bgm, JSON.stringify(d.tags), JSON.stringify(d.photos),
+          d.isThreeLine, d.isStarred, d.isLocked, d.enc, d.wc, now, now
+        )
+        .run();
     }
   }
 }

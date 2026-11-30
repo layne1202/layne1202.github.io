@@ -496,6 +496,64 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     assert.equal((await clearRes.json()).deletedVisits, 1);
   });
 
+  await t.test("supports freeform diaries CRUD, Polaroid WebP validation, and zero-knowledge E2EE wax-seal lock", async () => {
+    const sampleImg = "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
+    // Create plaintext diary with Polaroid photo
+    const createRes = await api("/api/journal/diaries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({
+        diaryDate: "2026-12-01",
+        title: "初冬江湾晚霞",
+        content: "〔18:30 · 江湾〕\n打完球走出体育馆看到一片橘粉色云霞。",
+        paperStyle: "lined",
+        moodColor: "tianqing",
+        moodLabel: "澄明",
+        weather: "晴 · 16°C",
+        location: "复旦江湾",
+        bgm: "坂本龙一 - Aqua",
+        tags: ["生活", "晚霞"],
+        photos: [{ id: "ph_1", dataUrl: sampleImg, caption: "晚霞", angle: -1.5 }]
+      })
+    });
+    assert.equal(createRes.status, 201);
+    const created = (await createRes.json()).diary;
+    assert.equal(created.title, "初冬江湾晚霞");
+    assert.equal(created.photos.length, 1);
+    assert.equal(created.isLocked, false);
+
+    // Lock diary via E2EE payload -> server must wipe plaintext & store ciphertext only
+    const lockRes = await api(`/api/journal/diaries/${encodeURIComponent(created.id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({
+        isLocked: true,
+        wordCount: 28,
+        encryptedBlob: { v: 1, salt: "c2FsdA==", iv: "aXY=", ct: "Y2lwaGVydGV4dA==" }
+      })
+    });
+    assert.equal(lockRes.status, 200);
+    const locked = (await lockRes.json()).diary;
+    assert.equal(locked.isLocked, true);
+    assert.equal(locked.title, "");
+    assert.equal(locked.content, "");
+    assert.equal(locked.photos.length, 0);
+    assert.equal(locked.encryptedBlob.ct, "Y2lwaGVydGV4dA==");
+
+    // Bootstrap includes diaries array
+    const bootRes = await api("/api/journal/bootstrap", { headers: { Cookie: sessionCookie } });
+    const boot = await bootRes.json();
+    assert.ok(Array.isArray(boot.diaries));
+    assert.ok(boot.diaries.some((d) => d.id === created.id && d.isLocked === true));
+
+    // Delete diary cleanly
+    const delRes = await api(`/api/journal/diaries/${encodeURIComponent(created.id)}`, {
+      method: "DELETE",
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(delRes.status, 200);
+  });
+
   await t.test("logout clears session cookie cleanly", async () => {
     const logout = await api("/api/journal/auth/logout", {
       method: "POST",

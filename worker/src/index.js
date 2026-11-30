@@ -613,17 +613,297 @@ function hydrateCapsule(row, todayStr) {
   };
 }
 
+let diarySchemaReady = false;
+
+const VALID_DIARY_PAPERS = new Set(["xuan", "lined", "grid"]);
+const VALID_MOOD_COLORS = new Set(["tianqing", "ehuang", "nuanzhe", "songyan", "muhui", "jianghong"]);
+const MOOD_COLOR_DEFAULTS = {
+  tianqing: "澄明",
+  ehuang: "明朗",
+  nuanzhe: "踏实",
+  songyan: "沉静",
+  muhui: "微倦",
+  jianghong: "炽热"
+};
+
+async function ensureDiaryTable(db) {
+  if (diarySchemaReady) return;
+  try {
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS diaries (
+          id TEXT PRIMARY KEY,
+          diary_date TEXT NOT NULL,
+          title TEXT NOT NULL DEFAULT '',
+          content TEXT NOT NULL DEFAULT '',
+          paper_style TEXT NOT NULL DEFAULT 'xuan',
+          mood_color TEXT NOT NULL DEFAULT 'tianqing',
+          mood_label TEXT NOT NULL DEFAULT '澄明',
+          weather TEXT NOT NULL DEFAULT '',
+          location TEXT NOT NULL DEFAULT '',
+          bgm TEXT NOT NULL DEFAULT '',
+          tags_json TEXT NOT NULL DEFAULT '[]',
+          photos_json TEXT NOT NULL DEFAULT '[]',
+          is_three_line INTEGER NOT NULL DEFAULT 0,
+          is_starred INTEGER NOT NULL DEFAULT 0,
+          is_locked INTEGER NOT NULL DEFAULT 0,
+          encrypted_json TEXT DEFAULT NULL,
+          word_count INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )`
+      )
+      .run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_diaries_date ON diaries(diary_date DESC, created_at DESC)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_diaries_mood ON diaries(mood_color)").run();
+    diarySchemaReady = true;
+  } catch (err) {
+    console.error("[ensureDiaryTable]", err);
+  }
+}
+
+function sanitizeDiaryPhotos(photos) {
+  if (!Array.isArray(photos)) return [];
+  const out = [];
+  for (const p of photos.slice(0, 4)) {
+    if (!p || typeof p !== "object") continue;
+    const dataUrl = typeof p.dataUrl === "string" ? p.dataUrl.trim() : "";
+    if (!dataUrl || dataUrl.length > 380000) continue;
+    if (!/^data:image\/(webp|jpeg|jpg|png|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) continue;
+    const rawAngle = Number(p.angle);
+    const angle = Number.isFinite(rawAngle) ? Math.max(-4.5, Math.min(4.5, Math.round(rawAngle * 10) / 10)) : 0;
+    out.push({
+      id: sanitizeString(p.id || generateId("ph"), 64) || generateId("ph"),
+      dataUrl,
+      caption: sanitizeString(p.caption || "", 120),
+      angle
+    });
+  }
+  return out;
+}
+
+function sanitizeEncryptedBlob(blob) {
+  if (!blob || typeof blob !== "object") return null;
+  const salt = sanitizeString(blob.salt || "", 128);
+  const iv = sanitizeString(blob.iv || "", 64);
+  const ct = typeof blob.ct === "string" ? blob.ct.trim() : "";
+  if (!salt || !iv || !ct || ct.length > 1800000) return null;
+  return { v: 1, salt, iv, ct };
+}
+
+function countPlainDiaryWords(title, content) {
+  const combined = `${title || ""} ${content || ""}`.replace(/\s+/g, "");
+  return combined.length;
+}
+
+function hydrateDiary(row) {
+  const isLocked = Boolean(row.is_locked);
+  return {
+    id: row.id,
+    diaryDate: row.diary_date,
+    title: isLocked ? "" : row.title || "",
+    content: isLocked ? "" : row.content || "",
+    paperStyle: VALID_DIARY_PAPERS.has(row.paper_style) ? row.paper_style : "xuan",
+    moodColor: VALID_MOOD_COLORS.has(row.mood_color) ? row.mood_color : "tianqing",
+    moodLabel: row.mood_label || MOOD_COLOR_DEFAULTS[row.mood_color] || "澄明",
+    weather: isLocked ? "" : row.weather || "",
+    location: isLocked ? "" : row.location || "",
+    bgm: isLocked ? "" : row.bgm || "",
+    tags: isLocked ? [] : parseJsonSafe(row.tags_json, []),
+    photos: isLocked ? [] : parseJsonSafe(row.photos_json, []),
+    isThreeLine: Boolean(row.is_three_line),
+    isStarred: Boolean(row.is_starred),
+    isLocked,
+    encryptedBlob: isLocked ? parseJsonSafe(row.encrypted_json, null) : null,
+    wordCount: Number(row.word_count || 0),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+async function handleCreateDiary(request, env) {
+  await ensureDiaryTable(env.DB);
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+  const b = parsed.data || {};
+  const diaryDate = isValidDateString(b.diaryDate) ? b.diaryDate : getBeijingToday();
+  const paperStyle = VALID_DIARY_PAPERS.has(b.paperStyle) ? b.paperStyle : "xuan";
+  const moodColor = VALID_MOOD_COLORS.has(b.moodColor) ? b.moodColor : "tianqing";
+  const moodLabel = sanitizeString(b.moodLabel || MOOD_COLOR_DEFAULTS[moodColor] || "澄明", 20);
+  const isThreeLine = b.isThreeLine ? 1 : 0;
+  const isStarred = b.isStarred ? 1 : 0;
+  const isLocked = b.isLocked ? 1 : 0;
+
+  let title = "";
+  let content = "";
+  let weather = "";
+  let location = "";
+  let bgm = "";
+  let tags = [];
+  let photos = [];
+  let encryptedBlob = null;
+  let wordCount = 0;
+
+  if (isLocked) {
+    encryptedBlob = sanitizeEncryptedBlob(b.encryptedBlob);
+    if (!encryptedBlob) {
+      return jsonResponse({ error: "加锁日记缺少有效的端到端密文载荷。" }, 400);
+    }
+    wordCount = Math.max(0, Math.min(500000, Number(b.wordCount) || 0));
+  } else {
+    title = sanitizeString(b.title || "", 200);
+    content = typeof b.content === "string" ? b.content.slice(0, 120000) : "";
+    weather = sanitizeString(b.weather || "", 60);
+    location = sanitizeString(b.location || "", 80);
+    bgm = sanitizeString(b.bgm || "", 120);
+    tags = sanitizeTags(b.tags);
+    photos = sanitizeDiaryPhotos(b.photos);
+    if (!title && !content.trim() && !photos.length) {
+      return jsonResponse({ error: "请先写下几行日记或贴上一张照片再保存。" }, 400);
+    }
+    wordCount = countPlainDiaryWords(title, content);
+  }
+
+  const id = generateId("dry");
+  const now = new Date().toISOString();
+  await env.DB
+    .prepare(
+      `INSERT INTO diaries
+       (id, diary_date, title, content, paper_style, mood_color, mood_label, weather, location, bgm,
+        tags_json, photos_json, is_three_line, is_starred, is_locked, encrypted_json, word_count, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      id,
+      diaryDate,
+      title,
+      content,
+      paperStyle,
+      moodColor,
+      moodLabel,
+      weather,
+      location,
+      bgm,
+      JSON.stringify(tags),
+      JSON.stringify(photos),
+      isThreeLine,
+      isStarred,
+      isLocked,
+      encryptedBlob ? JSON.stringify(encryptedBlob) : null,
+      wordCount,
+      now,
+      now
+    )
+    .run();
+
+  const row = await env.DB.prepare("SELECT * FROM diaries WHERE id = ?").bind(id).first();
+  return jsonResponse({ diary: hydrateDiary(row) }, 201);
+}
+
+async function handleUpdateDiary(request, env, diaryId) {
+  await ensureDiaryTable(env.DB);
+  const existing = await env.DB.prepare("SELECT * FROM diaries WHERE id = ?").bind(diaryId).first();
+  if (!existing) return jsonResponse({ error: "日记记录不存在" }, 404);
+
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+  const b = parsed.data || {};
+
+  const diaryDate = isValidDateString(b.diaryDate) ? b.diaryDate : existing.diary_date;
+  const paperStyle = VALID_DIARY_PAPERS.has(b.paperStyle) ? b.paperStyle : existing.paper_style;
+  const moodColor = VALID_MOOD_COLORS.has(b.moodColor) ? b.moodColor : existing.mood_color;
+  const moodLabel = b.moodLabel !== undefined
+    ? sanitizeString(b.moodLabel || MOOD_COLOR_DEFAULTS[moodColor] || "澄明", 20)
+    : existing.mood_label;
+  const isThreeLine = b.isThreeLine !== undefined ? (b.isThreeLine ? 1 : 0) : existing.is_three_line;
+  const isStarred = b.isStarred !== undefined ? (b.isStarred ? 1 : 0) : existing.is_starred;
+  const isLocked = b.isLocked !== undefined ? (b.isLocked ? 1 : 0) : existing.is_locked;
+
+  let title = existing.title;
+  let content = existing.content;
+  let weather = existing.weather;
+  let location = existing.location;
+  let bgm = existing.bgm;
+  let tagsJson = existing.tags_json;
+  let photosJson = existing.photos_json;
+  let encryptedJson = existing.encrypted_json;
+  let wordCount = Number(existing.word_count || 0);
+
+  if (isLocked) {
+    const nextBlob = b.encryptedBlob !== undefined ? sanitizeEncryptedBlob(b.encryptedBlob) : parseJsonSafe(existing.encrypted_json, null);
+    if (!nextBlob) return jsonResponse({ error: "加锁日记缺少有效的端到端密文载荷。" }, 400);
+    // Wipe plaintext fields on lock
+    title = "";
+    content = "";
+    weather = "";
+    location = "";
+    bgm = "";
+    tagsJson = "[]";
+    photosJson = "[]";
+    encryptedJson = JSON.stringify(nextBlob);
+    if (b.wordCount !== undefined) {
+      wordCount = Math.max(0, Math.min(500000, Number(b.wordCount) || 0));
+    }
+  } else {
+    title = b.title !== undefined ? sanitizeString(b.title, 200) : existing.title;
+    content = b.content !== undefined && typeof b.content === "string" ? b.content.slice(0, 120000) : existing.content;
+    weather = b.weather !== undefined ? sanitizeString(b.weather, 60) : existing.weather;
+    location = b.location !== undefined ? sanitizeString(b.location, 80) : existing.location;
+    bgm = b.bgm !== undefined ? sanitizeString(b.bgm, 120) : existing.bgm;
+    tagsJson = b.tags !== undefined ? JSON.stringify(sanitizeTags(b.tags)) : existing.tags_json;
+    photosJson = b.photos !== undefined ? JSON.stringify(sanitizeDiaryPhotos(b.photos)) : existing.photos_json;
+    encryptedJson = null;
+    wordCount = countPlainDiaryWords(title, content);
+  }
+
+  const now = new Date().toISOString();
+  await env.DB
+    .prepare(
+      `UPDATE diaries
+       SET diary_date = ?, title = ?, content = ?, paper_style = ?, mood_color = ?, mood_label = ?,
+           weather = ?, location = ?, bgm = ?, tags_json = ?, photos_json = ?,
+           is_three_line = ?, is_starred = ?, is_locked = ?, encrypted_json = ?, word_count = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .bind(
+      diaryDate,
+      title,
+      content,
+      paperStyle,
+      moodColor,
+      moodLabel,
+      weather,
+      location,
+      bgm,
+      tagsJson,
+      photosJson,
+      isThreeLine,
+      isStarred,
+      isLocked,
+      encryptedJson,
+      wordCount,
+      now,
+      diaryId
+    )
+    .run();
+
+  const row = await env.DB.prepare("SELECT * FROM diaries WHERE id = ?").bind(diaryId).first();
+  return jsonResponse({ diary: hydrateDiary(row) });
+}
+
 async function handleBootstrap(env) {
   await ensureSeedHabits(env.DB);
   await ensureExtendedTables(env.DB);
+  await ensureDiaryTable(env.DB);
   const todayStr = getBeijingToday();
-  const [entriesRes, habitsRes, logsRes, insightsRes, annotationsRes, capsulesRes, preferences] = await Promise.all([
+  const [entriesRes, habitsRes, logsRes, insightsRes, annotationsRes, capsulesRes, diariesRes, preferences] = await Promise.all([
     env.DB.prepare("SELECT * FROM entries ORDER BY entry_date DESC, updated_at DESC").all(),
     env.DB.prepare("SELECT * FROM habits ORDER BY sort_order ASC, created_at ASC").all(),
     env.DB.prepare("SELECT habit_id, log_date, completed, note, updated_at FROM habit_logs ORDER BY log_date DESC").all(),
     env.DB.prepare("SELECT * FROM insights ORDER BY is_pinned DESC, updated_at DESC").all(),
     env.DB.prepare("SELECT * FROM annotations ORDER BY created_at ASC").all(),
     env.DB.prepare("SELECT * FROM time_capsules ORDER BY unlock_date ASC, created_at DESC").all(),
+    env.DB.prepare("SELECT * FROM diaries ORDER BY diary_date DESC, created_at DESC").all(),
     loadPreferences(env.DB)
   ]);
 
@@ -640,6 +920,7 @@ async function handleBootstrap(env) {
     insights: (insightsRes.results || []).map(hydrateInsight),
     annotations: (annotationsRes.results || []).map(hydrateAnnotation),
     capsules: (capsulesRes.results || []).map((row) => hydrateCapsule(row, todayStr)),
+    diaries: (diariesRes.results || []).map(hydrateDiary),
     preferences,
     serverTime: new Date().toISOString()
   });
@@ -1373,7 +1654,25 @@ async function handleExport(request, env) {
   const dateStamp = new Date().toISOString().slice(0, 10);
 
   if (format === "markdown" || format === "md") {
-    const md = buildMarkdownExport(payload.entries, payload.habits, payload.habitLogs, payload.insights);
+    let md = buildMarkdownExport(payload.entries, payload.habits, payload.habitLogs, payload.insights);
+    if (Array.isArray(payload.diaries) && payload.diaries.length) {
+      const dLines = ["", "## 三、自由日记随笔", ""];
+      for (const d of payload.diaries) {
+        if (d.isLocked) {
+          dLines.push(`### ${d.diaryDate} · [私密火漆加密日记]`, "", "> 此篇日记已采用客户端端到端加密，请在书房内解锁查看。", "", "---", "");
+          continue;
+        }
+        dLines.push(`### ${d.diaryDate}${d.title ? ` — ${d.title}` : ""}`);
+        const dMeta = [d.moodLabel ? `心境：${d.moodLabel}` : "", d.weather, d.location, d.bgm ? `BGM：${d.bgm}` : ""].filter(Boolean);
+        if (dMeta.length) dLines.push(`> ${dMeta.join(" · ")}`, "");
+        if (d.content) dLines.push(d.content.trim(), "");
+        if (Array.isArray(d.photos) && d.photos.length) {
+          dLines.push(`*附拍立得照片 ${d.photos.length} 张*`, "");
+        }
+        dLines.push("---", "");
+      }
+      md += "\n" + dLines.join("\n");
+    }
     return new Response(md, {
       status: 200,
       headers: securityHeaders({
@@ -1532,9 +1831,54 @@ async function handleImport(request, env) {
     }
   }
 
+  let importedDiaries = 0;
+  if (Array.isArray(data.diaries)) {
+    await ensureDiaryTable(env.DB);
+    for (const d of data.diaries.slice(0, 5000)) {
+      if (!d || !d.id || !isValidDateString(d.diaryDate)) continue;
+      const isLocked = d.isLocked ? 1 : 0;
+      const encBlob = isLocked ? sanitizeEncryptedBlob(d.encryptedBlob) : null;
+      if (isLocked && !encBlob) continue;
+      const photos = isLocked ? [] : sanitizeDiaryPhotos(d.photos);
+      const title = isLocked ? "" : sanitizeString(d.title || "", 200);
+      const content = isLocked ? "" : (typeof d.content === "string" ? d.content.slice(0, 120000) : "");
+      const wordCount = isLocked ? Number(d.wordCount || 0) : countPlainDiaryWords(title, content);
+      await env.DB
+        .prepare(
+          `INSERT OR REPLACE INTO diaries
+           (id, diary_date, title, content, paper_style, mood_color, mood_label, weather, location, bgm,
+            tags_json, photos_json, is_three_line, is_starred, is_locked, encrypted_json, word_count, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          sanitizeString(d.id, 80),
+          d.diaryDate,
+          title,
+          content,
+          VALID_DIARY_PAPERS.has(d.paperStyle) ? d.paperStyle : "xuan",
+          VALID_MOOD_COLORS.has(d.moodColor) ? d.moodColor : "tianqing",
+          sanitizeString(d.moodLabel || "澄明", 20),
+          isLocked ? "" : sanitizeString(d.weather || "", 60),
+          isLocked ? "" : sanitizeString(d.location || "", 80),
+          isLocked ? "" : sanitizeString(d.bgm || "", 120),
+          isLocked ? "[]" : JSON.stringify(sanitizeTags(d.tags)),
+          JSON.stringify(photos),
+          d.isThreeLine ? 1 : 0,
+          d.isStarred ? 1 : 0,
+          isLocked,
+          encBlob ? JSON.stringify(encBlob) : null,
+          wordCount,
+          d.createdAt || now,
+          d.updatedAt || now
+        )
+        .run();
+      importedDiaries++;
+    }
+  }
+
   return jsonResponse({
     ok: true,
-    imported: { entries: importedEntries, insights: importedInsights, habits: importedHabits }
+    imported: { entries: importedEntries, insights: importedInsights, habits: importedHabits, diaries: importedDiaries }
   });
 }
 
@@ -2626,6 +2970,27 @@ export default {
 
       if (path === "/api/journal/scholar-letter" && method === "POST") {
         return withCors(await handleScholarLetter(request, env));
+      }
+
+      if (path === "/api/journal/diaries" && method === "GET") {
+        await ensureDiaryTable(env.DB);
+        const res = await env.DB.prepare("SELECT * FROM diaries ORDER BY diary_date DESC, created_at DESC").all();
+        return withCors(jsonResponse({ diaries: (res.results || []).map(hydrateDiary) }));
+      }
+
+      if (path === "/api/journal/diaries" && method === "POST") {
+        return withCors(await handleCreateDiary(request, env));
+      }
+
+      const diaryMatch = path.match(/^\/api\/journal\/diaries\/([^/]+)$/);
+      if (diaryMatch) {
+        const diaryId = decodeURIComponent(diaryMatch[1]);
+        if (method === "PUT") return withCors(await handleUpdateDiary(request, env, diaryId));
+        if (method === "DELETE") {
+          await ensureDiaryTable(env.DB);
+          await env.DB.prepare("DELETE FROM diaries WHERE id = ?").bind(diaryId).run();
+          return withCors(jsonResponse({ ok: true, id: diaryId }));
+        }
       }
 
       if (path === "/api/journal/analytics" && method === "GET") {
