@@ -492,6 +492,116 @@ export async function seedDemoData(d1) {
       now
     )
     .run();
+
+  // Seed realistic ocean-academic homepage analytics demo records (idempotent)
+  const existingVisits = await d1.prepare("SELECT COUNT(*) as cnt FROM site_visits").first();
+  if (!existingVisits || Number(existingVisits.cnt) === 0) {
+    const demoProfiles = [
+      { country: "CN", region: "Shanghai", city: "Shanghai", lat: 31.23, lon: 121.47, org: "Fudan University (CERNET)", ref: "scholar.google.com", src: "paper", lang: "zh", device: "desktop", os: "Windows", browser: "Chrome", tz: "Asia/Shanghai", weight: 16 },
+      { country: "CN", region: "Beijing", city: "Beijing", lat: 39.9, lon: 116.4, org: "Chinese Academy of Sciences (CSTNET)", ref: "doi.org", src: "paper", lang: "zh", device: "desktop", os: "macOS", browser: "Chrome", tz: "Asia/Shanghai", weight: 11 },
+      { country: "CN", region: "Shandong", city: "Qingdao", lat: 36.07, lon: 120.38, org: "Ocean University of China (CERNET)", ref: "researchgate.net", src: "", lang: "zh", device: "desktop", os: "Windows", browser: "Edge", tz: "Asia/Shanghai", weight: 8 },
+      { country: "US", region: "Massachusetts", city: "Woods Hole", lat: 41.52, lon: -70.67, org: "Woods Hole Oceanographic Institution", ref: "doi.org", src: "paper", lang: "en", device: "desktop", os: "macOS", browser: "Safari", tz: "America/New_York", weight: 9 },
+      { country: "US", region: "California", city: "San Diego", lat: 32.87, lon: -117.25, org: "University of California San Diego (Scripps)", ref: "scholar.google.com", src: "egu2026", lang: "en", device: "desktop", os: "macOS", browser: "Chrome", tz: "America/Los_Angeles", weight: 8 },
+      { country: "DE", region: "Schleswig-Holstein", city: "Kiel", lat: 54.32, lon: 10.14, org: "GEOMAR Helmholtz Centre for Ocean Research", ref: "doi.org", src: "paper", lang: "en", device: "desktop", os: "Linux", browser: "Firefox", tz: "Europe/Berlin", weight: 7 },
+      { country: "CH", region: "Zurich", city: "Zurich", lat: 47.37, lon: 8.54, org: "ETH Zurich", ref: "github.com", src: "cv", lang: "en", device: "desktop", os: "macOS", browser: "Chrome", tz: "Europe/Zurich", weight: 6 },
+      { country: "GB", region: "England", city: "Southampton", lat: 50.9, lon: -1.4, org: "National Oceanography Centre", ref: "scholar.google.com", src: "", lang: "en", device: "desktop", os: "Windows", browser: "Chrome", tz: "Europe/London", weight: 6 },
+      { country: "FR", region: "Brittany", city: "Brest", lat: 48.39, lon: -4.49, org: "IFREMER Research Network", ref: "doi.org", src: "paper", lang: "en", device: "desktop", os: "Linux", browser: "Firefox", tz: "Europe/Paris", weight: 5 },
+      { country: "NO", region: "Vestland", city: "Bergen", lat: 60.39, lon: 5.32, org: "University of Bergen", ref: "egu.eu", src: "egu2026", lang: "en", device: "desktop", os: "macOS", browser: "Safari", tz: "Europe/Oslo", weight: 5 },
+      { country: "JP", region: "Tokyo", city: "Tokyo", lat: 35.68, lon: 139.69, org: "University of Tokyo (AORI)", ref: "scholar.google.com", src: "", lang: "en", device: "mobile", os: "iOS", browser: "Safari", tz: "Asia/Tokyo", weight: 6 },
+      { country: "AU", region: "Tasmania", city: "Hobart", lat: -42.88, lon: 147.33, org: "CSIRO Oceans and Atmosphere", ref: "doi.org", src: "paper", lang: "en", device: "desktop", os: "Windows", browser: "Edge", tz: "Australia/Hobart", weight: 5 },
+      { country: "SG", region: "Central", city: "Singapore", lat: 1.35, lon: 103.82, org: "National University of Singapore", ref: "", src: "email", lang: "en", device: "mobile", os: "iOS", browser: "Safari", tz: "Asia/Singapore", weight: 4 },
+      { country: "CN", region: "Fujian", city: "Xiamen", lat: 24.48, lon: 118.09, org: "Xiamen University (MEL)", ref: "", src: "cv", lang: "zh", device: "mobile", os: "Android", browser: "WeChat", tz: "Asia/Shanghai", weight: 6 },
+      { country: "CA", region: "British Columbia", city: "Vancouver", lat: 49.28, lon: -123.12, org: "University of British Columbia", ref: "github.com", src: "", lang: "en", device: "desktop", os: "macOS", browser: "Chrome", tz: "America/Vancouver", weight: 4 },
+      { country: "NL", region: "North Holland", city: "Amsterdam", lat: 52.37, lon: 4.9, org: "NIOZ Royal Netherlands Institute for Sea Research", ref: "researchgate.net", src: "", lang: "en", device: "tablet", os: "iOS", browser: "Safari", tz: "Europe/Amsterdam", weight: 4 }
+    ];
+    const sectionLadder = ["about", "education", "research", "news", "publications", "projects", "skills", "awards", "activities", "interests", "contact"];
+    const depthLadder = [12, 22, 34, 45, 58, 68, 76, 84, 90, 95, 100];
+    const demoEventsPool = [
+      { type: "pub_doi", key: "essd-2026-geoxygen", label: "GEOXYGEN (ESSD 2026) · DOI" },
+      { type: "pub_dataset", key: "zenodo-19703198", label: "GEOXYGEN Dataset (Zenodo)" },
+      { type: "pub_copy", key: "essd-2026-geoxygen", label: "GEOXYGEN (ESSD 2026) · Copy" },
+      { type: "pub_doi", key: "rs-2024-do", label: "Remote Sensing (2024) · DOI" },
+      { type: "email_copy", key: "zgwang24@m.fudan.edu.cn", label: "Copy Email" },
+      { type: "social_click", key: "google-scholar", label: "Google Scholar" },
+      { type: "social_click", key: "researchgate", label: "ResearchGate" },
+      { type: "lightbox", key: "geoxygen-global-do", label: "GEOXYGEN Global DO Figure" }
+    ];
+
+    let idx = 0;
+    for (let dayOffset = 29; dayOffset >= 0; dayOffset--) {
+      const visitDate = formatOffsetDate(dayOffset);
+      const countToday = 2 + ((dayOffset * 7 + 3) % 5); // 2..6 visits/day (~115 visits over 30d)
+      for (let k = 0; k < countToday; k++) {
+        idx += 1;
+        const p = demoProfiles[(idx * 5 + dayOffset * 3) % demoProfiles.length];
+        const visitHour = (9 + ((idx * 3 + k * 4) % 15)) % 24;
+        const sesId = `ses_demo_${idx}`;
+        const vHash = `vh_demo_${String((idx % 68) + 1).padStart(3, "0")}`;
+        const isNew = idx <= 68 ? 1 : 0;
+        const secIdx = Math.min(sectionLadder.length - 1, 2 + ((idx + k * 2) % 9));
+        const durSec = 28 + ((idx * 37) % 240);
+        const theme = idx % 4 === 0 ? "dark" : "light";
+        const ts = `${visitDate}T${String(visitHour).padStart(2, "0")}:${String((idx * 13) % 59).padStart(2, "0")}:12.000Z`;
+        await d1
+          .prepare(
+            `INSERT OR IGNORE INTO site_visits
+             (id, session_id, visit_date, visit_hour, visitor_hash, is_new_visitor, path, referrer_host, source_tag,
+              country, region, city, lat, lon, timezone, org, device, os, browser, lang, theme,
+              max_section, max_depth, duration_sec, is_demo, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, '/', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+          )
+          .bind(
+            `vis_demo_${idx}`,
+            sesId,
+            visitDate,
+            visitHour,
+            vHash,
+            isNew,
+            idx % 5 === 0 ? "" : p.ref,
+            idx % 3 === 0 ? p.src : "",
+            p.country,
+            p.region,
+            p.city,
+            p.lat,
+            p.lon,
+            p.tz,
+            p.org,
+            p.device,
+            p.os,
+            p.browser,
+            p.lang,
+            theme,
+            sectionLadder[secIdx],
+            depthLadder[secIdx],
+            durSec,
+            ts,
+            ts
+          )
+          .run();
+
+        // Attach 0..2 realistic academic events to ~55% of sessions
+        if (idx % 2 === 0 || idx % 5 === 0) {
+          const ev = demoEventsPool[idx % demoEventsPool.length];
+          await d1
+            .prepare(
+              `INSERT OR IGNORE INTO site_events (id, session_id, event_date, visitor_hash, event_type, target_key, target_label, country, is_demo, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+            )
+            .bind(`evt_demo_${idx}_a`, sesId, visitDate, vHash, ev.type, ev.key, ev.label, p.country, ts)
+            .run();
+        }
+        if (idx % 6 === 0) {
+          await d1
+            .prepare(
+              `INSERT OR IGNORE INTO site_events (id, session_id, event_date, visitor_hash, event_type, target_key, target_label, country, is_demo, created_at)
+               VALUES (?, ?, ?, ?, 'feedback_yes', 'homepage_useful', 'Homepage Useful (Yes)', ?, 1, ?)`
+            )
+            .bind(`evt_demo_${idx}_fb`, sesId, visitDate, vHash, p.country, ts)
+            .run();
+        }
+      }
+    }
+  }
 }
 
 function resolveStaticPath(urlPathname) {
@@ -549,7 +659,7 @@ export async function startLocalServer(options = {}) {
     try {
       const reqUrl = new URL(req.url, `http://${req.headers.host || `${host}:${port}`}`);
 
-      if (reqUrl.pathname.startsWith("/api/journal")) {
+      if (reqUrl.pathname.startsWith("/api/journal") || reqUrl.pathname.startsWith("/api/site")) {
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
         const bodyBuffer = chunks.length ? Buffer.concat(chunks) : undefined;
@@ -632,6 +742,7 @@ if (isMain) {
     console.log(`\nLocal Journal Full-Stack Dev Server running at:`);
     console.log(`  Homepage: ${ctx.baseUrl}/`);
     console.log(`  Journal:  ${ctx.baseUrl}/journal/`);
+    console.log(`  Stats:    ${ctx.baseUrl}/stats/`);
     console.log(`  Username: ${ctx.credentials.username}`);
     if (ctx.credentials.demoPassword) {
       console.log(`  Temp Dev Password: ${ctx.credentials.demoPassword} (no worker/.dev.vars found)`);

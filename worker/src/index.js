@@ -1538,6 +1538,904 @@ async function handleImport(request, env) {
   });
 }
 
+/* ============================================================================
+ * First-Party Privacy-Friendly Homepage Analytics (Cloudflare Edge + D1)
+ * ============================================================================ */
+
+const DEFAULT_ANALYTICS_CONFIG = {
+  showPublicCounter: true,
+  showPublicMap: true,
+  trackOrg: true,
+  retentionDays: 365
+};
+
+const VALID_SITE_EVENT_TYPES = new Set([
+  "pub_doi",
+  "pub_dataset",
+  "pub_copy",
+  "email_copy",
+  "social_click",
+  "feedback_yes",
+  "lightbox",
+  "lang_switch",
+  "theme_toggle",
+  "outbound"
+]);
+
+const HOMEPAGE_SECTIONS = [
+  "about",
+  "education",
+  "research",
+  "news",
+  "publications",
+  "projects",
+  "skills",
+  "awards",
+  "activities",
+  "interests",
+  "contact"
+];
+
+const BOT_UA_PATTERN =
+  /bot\b|crawler|spider|slurp|ahrefs|semrush|mj12bot|dotbot|bytespider|gptbot|claudebot|ccbot|petalbot|yandexbot|baiduspider|sogou|360spider|bingpreview|facebookexternalhit|twitterbot|telegrambot|whatsapp|curl\/|wget\/|python-requests|python-urllib|scrapy|uptime|pingdom|datadog|statuscake|monitor/i;
+
+const ACADEMIC_ORG_PATTERN =
+  /university|universit|institute|academy|college|school|cernet|cstnet|edu\b|research|ocean|marine|noaa|nasa|whoi|scripps|geomar|eth\b|max planck|cnrs|ifremer|csiro|fudan|tsinghua|peking|zhejiang|nanjing|shanghai jiao|xiamen|qingdao|cas\b|observatory|laboratory|lab\b|national center|met office|ecmwf|jamstec/i;
+
+const collectRateMap = new Map();
+let analyticsSchemaReady = false;
+
+function checkCollectRateLimit(key, limit = 60, windowMs = 60000) {
+  const now = Date.now();
+  if (collectRateMap.size > 2000) {
+    for (const [k, v] of collectRateMap.entries()) {
+      if (now - v.start > windowMs) collectRateMap.delete(k);
+    }
+  }
+  const bucket = collectRateMap.get(key);
+  if (!bucket || now - bucket.start > windowMs) {
+    collectRateMap.set(key, { start: now, count: 1 });
+    return true;
+  }
+  bucket.count += 1;
+  return bucket.count <= limit;
+}
+
+async function ensureAnalyticsTables(db) {
+  if (analyticsSchemaReady) return;
+  try {
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS site_visits (
+          id TEXT PRIMARY KEY,
+          session_id TEXT NOT NULL,
+          visit_date TEXT NOT NULL,
+          visit_hour INTEGER NOT NULL DEFAULT 0,
+          visitor_hash TEXT NOT NULL,
+          is_new_visitor INTEGER NOT NULL DEFAULT 1,
+          path TEXT NOT NULL DEFAULT '/',
+          referrer_host TEXT NOT NULL DEFAULT '',
+          source_tag TEXT NOT NULL DEFAULT '',
+          country TEXT NOT NULL DEFAULT 'XX',
+          region TEXT NOT NULL DEFAULT '',
+          city TEXT NOT NULL DEFAULT '',
+          lat REAL DEFAULT NULL,
+          lon REAL DEFAULT NULL,
+          timezone TEXT NOT NULL DEFAULT '',
+          org TEXT NOT NULL DEFAULT '',
+          device TEXT NOT NULL DEFAULT 'desktop',
+          os TEXT NOT NULL DEFAULT 'Other',
+          browser TEXT NOT NULL DEFAULT 'Other',
+          lang TEXT NOT NULL DEFAULT 'en',
+          theme TEXT NOT NULL DEFAULT 'light',
+          max_section TEXT NOT NULL DEFAULT 'about',
+          max_depth INTEGER NOT NULL DEFAULT 10,
+          duration_sec INTEGER NOT NULL DEFAULT 0,
+          is_demo INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )`
+      )
+      .run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_visits_date ON site_visits(visit_date DESC)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_visits_session ON site_visits(session_id)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_visits_visitor ON site_visits(visitor_hash, visit_date)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_visits_country ON site_visits(country)").run();
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS site_events (
+          id TEXT PRIMARY KEY,
+          session_id TEXT NOT NULL,
+          event_date TEXT NOT NULL,
+          visitor_hash TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          target_key TEXT NOT NULL DEFAULT '',
+          target_label TEXT NOT NULL DEFAULT '',
+          country TEXT NOT NULL DEFAULT 'XX',
+          is_demo INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        )`
+      )
+      .run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_events_date ON site_events(event_date DESC)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_events_type ON site_events(event_type, target_key)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_events_session ON site_events(session_id)").run();
+    analyticsSchemaReady = true;
+  } catch (err) {
+    console.error("[ensureAnalyticsTables]", err);
+  }
+}
+
+async function loadAnalyticsConfig(db) {
+  try {
+    const row = await db.prepare("SELECT value_json FROM preferences WHERE key = 'siteAnalyticsConfig'").first();
+    const parsed = row ? parseJsonSafe(row.value_json, {}) : {};
+    return {
+      showPublicCounter: parsed.showPublicCounter !== undefined ? Boolean(parsed.showPublicCounter) : DEFAULT_ANALYTICS_CONFIG.showPublicCounter,
+      showPublicMap: parsed.showPublicMap !== undefined ? Boolean(parsed.showPublicMap) : DEFAULT_ANALYTICS_CONFIG.showPublicMap,
+      trackOrg: parsed.trackOrg !== undefined ? Boolean(parsed.trackOrg) : DEFAULT_ANALYTICS_CONFIG.trackOrg,
+      retentionDays: Math.max(30, Math.min(1825, Number(parsed.retentionDays) || DEFAULT_ANALYTICS_CONFIG.retentionDays))
+    };
+  } catch {
+    return { ...DEFAULT_ANALYTICS_CONFIG };
+  }
+}
+
+function getBeijingDateParts() {
+  const shifted = new Date(Date.now() + 8 * 3600 * 1000);
+  return {
+    date: shifted.toISOString().slice(0, 10),
+    hour: shifted.getUTCHours()
+  };
+}
+
+function shiftBeijingDate(daysAgo) {
+  const shifted = new Date(Date.now() + 8 * 3600 * 1000 - daysAgo * 86400 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+function parseUserAgent(ua) {
+  const s = String(ua || "");
+  let device = "desktop";
+  if (/ipad|tablet|playbook|silk|(android(?!.*mobi))/i.test(s)) device = "tablet";
+  else if (/mobi|iphone|ipod|android|blackberry|iemobile|opera mini/i.test(s)) device = "mobile";
+
+  let os = "Other";
+  if (/iphone|ipad|ipod/i.test(s)) os = "iOS";
+  else if (/android/i.test(s)) os = "Android";
+  else if (/windows/i.test(s)) os = "Windows";
+  else if (/mac os x|macintosh/i.test(s)) os = "macOS";
+  else if (/linux|x11/i.test(s)) os = "Linux";
+
+  let browser = "Other";
+  if (/micromessenger/i.test(s)) browser = "WeChat";
+  else if (/edg\//i.test(s)) browser = "Edge";
+  else if (/firefox|fxios/i.test(s)) browser = "Firefox";
+  else if (/chrome|crios/i.test(s) && !/edg\//i.test(s)) browser = "Chrome";
+  else if (/safari/i.test(s) && !/chrome|crios|android/i.test(s)) browser = "Safari";
+
+  return { device, os, browser };
+}
+
+function sanitizeReferrerHost(referrer) {
+  const raw = sanitizeString(referrer || "", 500);
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    if (!host || host === "zhenguowang.dpdns.org" || host === "localhost" || host === "127.0.0.1") {
+      return "";
+    }
+    return host.slice(0, 120);
+  } catch {
+    return "";
+  }
+}
+
+function sanitizeSourceTag(raw) {
+  return sanitizeString(raw || "", 40)
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, "");
+}
+
+function sanitizeSessionId(raw) {
+  return sanitizeString(raw || "", 64).replace(/[^a-zA-Z0-9_-]/g, "");
+}
+
+function extractGeoContext(request, env, config) {
+  const cf = request.cf || null;
+  const isLocal = env.RUNTIME_MODE === "local-sqlite";
+  let country = "XX";
+  let region = "";
+  let city = "";
+  let lat = null;
+  let lon = null;
+  let timezone = "";
+  let org = "";
+
+  if (cf && typeof cf === "object") {
+    country = sanitizeString(String(cf.country || "XX").toUpperCase(), 8) || "XX";
+    region = sanitizeString(String(cf.region || ""), 80);
+    city = sanitizeString(String(cf.city || ""), 80);
+    const nLat = Number(cf.latitude);
+    const nLon = Number(cf.longitude);
+    if (Number.isFinite(nLat) && Number.isFinite(nLon) && (nLat !== 0 || nLon !== 0)) {
+      lat = Math.round(nLat * 100) / 100;
+      lon = Math.round(nLon * 100) / 100;
+    }
+    timezone = sanitizeString(String(cf.timezone || ""), 60);
+    if (config.trackOrg && cf.asOrganization) {
+      org = sanitizeString(String(cf.asOrganization), 120);
+    }
+  } else if (isLocal) {
+    // Allow deterministic local testing via headers only in local-sqlite mode
+    const hCountry = request.headers.get("x-test-country");
+    const hCity = request.headers.get("x-test-city");
+    const hOrg = request.headers.get("x-test-org");
+    const hLat = request.headers.get("x-test-lat");
+    const hLon = request.headers.get("x-test-lon");
+    country = sanitizeString((hCountry || "CN").toUpperCase(), 8) || "CN";
+    region = sanitizeString(request.headers.get("x-test-region") || "Shanghai", 80);
+    city = sanitizeString(hCity || "Shanghai", 80);
+    const nLat = hLat !== null ? Number(hLat) : 31.23;
+    const nLon = hLon !== null ? Number(hLon) : 121.47;
+    if (Number.isFinite(nLat) && Number.isFinite(nLon)) {
+      lat = Math.round(nLat * 100) / 100;
+      lon = Math.round(nLon * 100) / 100;
+    }
+    timezone = "Asia/Shanghai";
+    org = config.trackOrg ? sanitizeString(hOrg || "Fudan University (Local Dev)", 120) : "";
+  }
+
+  return { country, region, city, lat, lon, timezone, org };
+}
+
+async function computeVisitorHash(ip, ua, env) {
+  const salt = env.SESSION_SECRET || "zhenguo-site-analytics-salt-v1";
+  const sig = await signHmac(`${ip}|${String(ua || "").slice(0, 180)}`, salt);
+  return bytesToHex(sig).slice(0, 24);
+}
+
+async function handleSiteCollect(request, env) {
+  await ensureAnalyticsTables(env.DB);
+  const ua = request.headers.get("user-agent") || "";
+  if (BOT_UA_PATTERN.test(ua)) {
+    return jsonResponse({ ok: true, skipped: "bot" }, 202);
+  }
+
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+  const body = parsed.data || {};
+  const isLocal = env.RUNTIME_MODE === "local-sqlite";
+  const forceCollect = isLocal && Boolean(body.forceCollect);
+
+  // Exclude authenticated owner automatically so personal previews never pollute stats
+  if (!forceCollect && isServerConfigured(env)) {
+    const ownerSession = await checkAuth(request, env);
+    if (ownerSession) {
+      return jsonResponse({ ok: true, skipped: "owner" }, 202);
+    }
+  }
+
+  const ip = getClientIp(request);
+  const visitorHash = await computeVisitorHash(ip, ua, env);
+  if (!checkCollectRateLimit(visitorHash, 90, 60000)) {
+    return jsonResponse({ ok: true, skipped: "rate_limited" }, 429);
+  }
+
+  const type = sanitizeString(body.type || "pageview", 24);
+  const sessionId = sanitizeSessionId(body.sessionId) || generateId("ses");
+  const { date: visitDate, hour: visitHour } = getBeijingDateParts();
+  const now = new Date().toISOString();
+  const config = await loadAnalyticsConfig(env.DB);
+  const geo = extractGeoContext(request, env, config);
+
+  if (type === "pageview") {
+    const existingSession = await env.DB
+      .prepare("SELECT id FROM site_visits WHERE session_id = ? LIMIT 1")
+      .bind(sessionId)
+      .first();
+    if (existingSession) {
+      return jsonResponse({ ok: true, deduped: true, sessionId });
+    }
+
+    const priorVisitor = await env.DB
+      .prepare("SELECT id FROM site_visits WHERE visitor_hash = ? LIMIT 1")
+      .bind(visitorHash)
+      .first();
+    const isNewVisitor = priorVisitor ? 0 : 1;
+
+    const uaInfo = parseUserAgent(ua);
+    const pathClean = sanitizeString(body.path || "/", 120) || "/";
+    const referrerHost = sanitizeReferrerHost(body.referrer);
+    const sourceTag = sanitizeSourceTag(body.sourceTag);
+    const lang = body.lang === "zh" ? "zh" : "en";
+    const theme = body.theme === "dark" ? "dark" : "light";
+
+    await env.DB
+      .prepare(
+        `INSERT INTO site_visits
+         (id, session_id, visit_date, visit_hour, visitor_hash, is_new_visitor, path, referrer_host, source_tag,
+          country, region, city, lat, lon, timezone, org, device, os, browser, lang, theme,
+          max_section, max_depth, duration_sec, is_demo, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'about', 10, 0, 0, ?, ?)`
+      )
+      .bind(
+        generateId("vis"),
+        sessionId,
+        visitDate,
+        visitHour,
+        visitorHash,
+        isNewVisitor,
+        pathClean,
+        referrerHost,
+        sourceTag,
+        geo.country,
+        geo.region,
+        geo.city,
+        geo.lat,
+        geo.lon,
+        geo.timezone,
+        geo.org,
+        uaInfo.device,
+        uaInfo.os,
+        uaInfo.browser,
+        lang,
+        theme,
+        now,
+        now
+      )
+      .run();
+
+    return jsonResponse({ ok: true, sessionId, isNewVisitor: Boolean(isNewVisitor) }, 201);
+  }
+
+  if (type === "engagement") {
+    const existing = await env.DB
+      .prepare("SELECT id, max_section, max_depth, duration_sec FROM site_visits WHERE session_id = ? LIMIT 1")
+      .bind(sessionId)
+      .first();
+    if (!existing) return jsonResponse({ ok: true, skipped: "no_session" });
+
+    const reqSection = sanitizeString(body.maxSection || "", 32);
+    const oldIdx = HOMEPAGE_SECTIONS.indexOf(existing.max_section || "about");
+    const newIdx = HOMEPAGE_SECTIONS.indexOf(reqSection);
+    const bestSection = newIdx > oldIdx ? reqSection : existing.max_section || "about";
+    const bestDepth = Math.max(Number(existing.max_depth) || 0, Math.max(0, Math.min(100, Math.round(Number(body.maxDepth) || 0))));
+    const bestDuration = Math.max(
+      Number(existing.duration_sec) || 0,
+      Math.max(0, Math.min(7200, Math.round(Number(body.durationSec) || 0)))
+    );
+    const lang = body.lang === "zh" ? "zh" : body.lang === "en" ? "en" : null;
+    const theme = body.theme === "dark" ? "dark" : body.theme === "light" ? "light" : null;
+
+    await env.DB
+      .prepare(
+        `UPDATE site_visits
+         SET max_section = ?, max_depth = ?, duration_sec = ?,
+             lang = COALESCE(?, lang), theme = COALESCE(?, theme), updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(bestSection, bestDepth, bestDuration, lang, theme, now, existing.id)
+      .run();
+
+    return jsonResponse({ ok: true, updated: true });
+  }
+
+  if (type === "event") {
+    const eventType = sanitizeString(body.eventType || "", 32);
+    if (!VALID_SITE_EVENT_TYPES.has(eventType)) {
+      return jsonResponse({ error: "不支持的事件类型" }, 400);
+    }
+    const targetKey = sanitizeString(body.targetKey || "", 120);
+    const targetLabel = sanitizeString(body.targetLabel || targetKey, 160);
+
+    // Deduplicate feedback_yes per session
+    if (eventType === "feedback_yes") {
+      const dup = await env.DB
+        .prepare("SELECT id FROM site_events WHERE session_id = ? AND event_type = 'feedback_yes' LIMIT 1")
+        .bind(sessionId)
+        .first();
+      if (dup) {
+        const cntRow = await env.DB
+          .prepare("SELECT COUNT(*) as cnt FROM site_events WHERE event_type = 'feedback_yes'")
+          .first();
+        return jsonResponse({ ok: true, deduped: true, feedbackYes: Number(cntRow?.cnt || 0) });
+      }
+    }
+
+    await env.DB
+      .prepare(
+        `INSERT INTO site_events (id, session_id, event_date, visitor_hash, event_type, target_key, target_label, country, is_demo, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
+      )
+      .bind(generateId("evt"), sessionId, visitDate, visitorHash, eventType, targetKey, targetLabel, geo.country, now)
+      .run();
+
+    if (eventType === "feedback_yes") {
+      const cntRow = await env.DB
+        .prepare("SELECT COUNT(*) as cnt FROM site_events WHERE event_type = 'feedback_yes'")
+        .first();
+      return jsonResponse({ ok: true, feedbackYes: Number(cntRow?.cnt || 0) }, 201);
+    }
+
+    return jsonResponse({ ok: true }, 201);
+  }
+
+  return jsonResponse({ error: "无效的上报类型" }, 400);
+}
+
+async function handleSiteSummary(env) {
+  await ensureAnalyticsTables(env.DB);
+  const config = await loadAnalyticsConfig(env.DB);
+  const { date: today } = getBeijingDateParts();
+
+  const [totalsRow, todayRow, countriesRow, citiesRow, feedbackRow, pointsRes] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) as pv, COUNT(DISTINCT visitor_hash) as uv FROM site_visits").first(),
+    env.DB.prepare("SELECT COUNT(*) as pv FROM site_visits WHERE visit_date = ?").bind(today).first(),
+    env.DB.prepare("SELECT COUNT(DISTINCT country) as cnt FROM site_visits WHERE country != '' AND country != 'XX'").first(),
+    env.DB.prepare("SELECT COUNT(DISTINCT city || '|' || country) as cnt FROM site_visits WHERE city != ''").first(),
+    env.DB.prepare("SELECT COUNT(*) as cnt FROM site_events WHERE event_type = 'feedback_yes'").first(),
+    config.showPublicMap
+      ? env.DB
+          .prepare(
+            `SELECT country, city, ROUND(AVG(lat), 2) as lat, ROUND(AVG(lon), 2) as lon, COUNT(*) as visits
+             FROM site_visits
+             WHERE lat IS NOT NULL AND lon IS NOT NULL
+             GROUP BY country, city
+             ORDER BY visits DESC
+             LIMIT 120`
+          )
+          .all()
+      : Promise.resolve({ results: [] })
+  ]);
+
+  return jsonResponse(
+    {
+      config: {
+        showPublicCounter: config.showPublicCounter,
+        showPublicMap: config.showPublicMap
+      },
+      totals: {
+        pv: Number(totalsRow?.pv || 0),
+        uv: Number(totalsRow?.uv || 0),
+        todayPv: Number(todayRow?.pv || 0),
+        countriesCount: Number(countriesRow?.cnt || 0),
+        citiesCount: Number(citiesRow?.cnt || 0),
+        feedbackYes: Number(feedbackRow?.cnt || 0)
+      },
+      points: (pointsRes.results || []).map((r) => ({
+        country: r.country || "XX",
+        city: r.city || r.country || "",
+        lat: Number(r.lat),
+        lon: Number(r.lon),
+        visits: Number(r.visits || 0)
+      }))
+    },
+    200,
+    { "Cache-Control": "public, max-age=60" }
+  );
+}
+
+async function handleAnalyticsDashboard(request, env) {
+  await ensureAnalyticsTables(env.DB);
+  const config = await loadAnalyticsConfig(env.DB);
+  const url = new URL(request.url);
+  const rawRange = (url.searchParams.get("range") || "30d").toLowerCase();
+  const rangeDays = rawRange === "7d" ? 7 : rawRange === "90d" ? 90 : rawRange === "all" ? null : 30;
+  const rangeKey = rangeDays === 7 ? "7d" : rangeDays === 90 ? "90d" : rangeDays === null ? "all" : "30d";
+  const { date: today } = getBeijingDateParts();
+  const sinceDate = rangeDays ? shiftBeijingDate(rangeDays - 1) : "1970-01-01";
+
+  const [allTimeRow, todayRow, visitsRes, eventsRes] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) as pv, COUNT(DISTINCT visitor_hash) as uv FROM site_visits").first(),
+    env.DB
+      .prepare("SELECT COUNT(*) as pv, COUNT(DISTINCT visitor_hash) as uv FROM site_visits WHERE visit_date = ?")
+      .bind(today)
+      .first(),
+    env.DB
+      .prepare("SELECT * FROM site_visits WHERE visit_date >= ? ORDER BY created_at DESC LIMIT 10000")
+      .bind(sinceDate)
+      .all(),
+    env.DB
+      .prepare("SELECT * FROM site_events WHERE event_date >= ? ORDER BY created_at DESC LIMIT 10000")
+      .bind(sinceDate)
+      .all()
+  ]);
+
+  const visits = visitsRes.results || [];
+  const events = eventsRes.results || [];
+
+  const pv = visits.length;
+  const uvSet = new Set();
+  const newVisitorSet = new Set();
+  const countrySet = new Set();
+  const citySet = new Set();
+  let totalDuration = 0;
+  let durationCount = 0;
+  let totalDepth = 0;
+
+  const dailyMap = new Map();
+  const hourly = new Array(24).fill(0);
+  const countryMap = new Map();
+  const cityMap = new Map();
+  const pointMap = new Map();
+  const orgMap = new Map();
+  const refMap = new Map();
+  const srcMap = new Map();
+  const deviceMap = new Map();
+  const osMap = new Map();
+  const browserMap = new Map();
+  const langMap = new Map();
+  const themeMap = new Map();
+  const sectionReach = new Array(HOMEPAGE_SECTIONS.length).fill(0);
+
+  for (const v of visits) {
+    uvSet.add(v.visitor_hash);
+    if (Number(v.is_new_visitor) === 1) newVisitorSet.add(v.visitor_hash);
+    const c = v.country && v.country !== "XX" ? v.country : "XX";
+    if (c !== "XX") countrySet.add(c);
+    if (v.city) citySet.add(`${v.city}|${c}`);
+
+    const dur = Number(v.duration_sec || 0);
+    if (dur > 0) {
+      totalDuration += dur;
+      durationCount += 1;
+    }
+    totalDepth += Number(v.max_depth || 10);
+
+    // Daily series
+    if (!dailyMap.has(v.visit_date)) {
+      dailyMap.set(v.visit_date, { pv: 0, uvSet: new Set() });
+    }
+    const dm = dailyMap.get(v.visit_date);
+    dm.pv += 1;
+    dm.uvSet.add(v.visitor_hash);
+
+    // Hourly (UTC+8)
+    const hr = Math.max(0, Math.min(23, Number(v.visit_hour) || 0));
+    hourly[hr] += 1;
+
+    // Country
+    if (!countryMap.has(c)) countryMap.set(c, { country: c, visits: 0, uvSet: new Set() });
+    const cm = countryMap.get(c);
+    cm.visits += 1;
+    cm.uvSet.add(v.visitor_hash);
+
+    // City
+    const cityLabel = v.city || (c !== "XX" ? c : "Unknown");
+    const cityKey = `${cityLabel}|${c}`;
+    if (!cityMap.has(cityKey)) cityMap.set(cityKey, { city: cityLabel, country: c, visits: 0, uvSet: new Set() });
+    const ctm = cityMap.get(cityKey);
+    ctm.visits += 1;
+    ctm.uvSet.add(v.visitor_hash);
+
+    // Map point
+    if (v.lat !== null && v.lon !== null && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lon))) {
+      if (!pointMap.has(cityKey)) {
+        pointMap.set(cityKey, {
+          country: c,
+          city: cityLabel,
+          lat: Number(v.lat),
+          lon: Number(v.lon),
+          visits: 0,
+          uvSet: new Set(),
+          orgs: new Map()
+        });
+      }
+      const pm = pointMap.get(cityKey);
+      pm.visits += 1;
+      pm.uvSet.add(v.visitor_hash);
+      if (v.org) pm.orgs.set(v.org, (pm.orgs.get(v.org) || 0) + 1);
+    }
+
+    // Org
+    if (v.org) {
+      if (!orgMap.has(v.org)) {
+        orgMap.set(v.org, {
+          org: v.org,
+          country: c,
+          visits: 0,
+          uvSet: new Set(),
+          isAcademic: ACADEMIC_ORG_PATTERN.test(v.org)
+        });
+      }
+      const om = orgMap.get(v.org);
+      om.visits += 1;
+      om.uvSet.add(v.visitor_hash);
+    }
+
+    // Referrer
+    const refKey = v.referrer_host || "direct";
+    refMap.set(refKey, (refMap.get(refKey) || 0) + 1);
+
+    // Source tag (?src=)
+    if (v.source_tag) {
+      if (!srcMap.has(v.source_tag)) srcMap.set(v.source_tag, { source: v.source_tag, visits: 0, uvSet: new Set() });
+      const sm = srcMap.get(v.source_tag);
+      sm.visits += 1;
+      sm.uvSet.add(v.visitor_hash);
+    }
+
+    // Tech breakdown
+    deviceMap.set(v.device || "desktop", (deviceMap.get(v.device || "desktop") || 0) + 1);
+    osMap.set(v.os || "Other", (osMap.get(v.os || "Other") || 0) + 1);
+    browserMap.set(v.browser || "Other", (browserMap.get(v.browser || "Other") || 0) + 1);
+    langMap.set(v.lang || "en", (langMap.get(v.lang || "en") || 0) + 1);
+    themeMap.set(v.theme || "light", (themeMap.get(v.theme || "light") || 0) + 1);
+
+    // Section funnel (reaching index k implies reaching 0..k)
+    const sIdx = Math.max(0, HOMEPAGE_SECTIONS.indexOf(v.max_section || "about"));
+    for (let i = 0; i <= sIdx; i++) sectionReach[i] += 1;
+  }
+
+  // Build continuous daily series
+  const dailySeries = [];
+  if (rangeDays) {
+    for (let i = rangeDays - 1; i >= 0; i--) {
+      const d = shiftBeijingDate(i);
+      const entry = dailyMap.get(d);
+      dailySeries.push({ date: d, pv: entry ? entry.pv : 0, uv: entry ? entry.uvSet.size : 0 });
+    }
+  } else {
+    const sortedDates = Array.from(dailyMap.keys()).sort();
+    for (const d of sortedDates) {
+      const entry = dailyMap.get(d);
+      dailySeries.push({ date: d, pv: entry.pv, uv: entry.uvSet.size });
+    }
+  }
+
+  // Events aggregation & session lookup
+  const eventsByType = {};
+  const eventItemMap = new Map();
+  const eventsBySession = new Map();
+  let feedbackYes = 0;
+
+  for (const ev of events) {
+    eventsByType[ev.event_type] = (eventsByType[ev.event_type] || 0) + 1;
+    if (ev.event_type === "feedback_yes") feedbackYes += 1;
+    const itemKey = `${ev.event_type}|${ev.target_key}`;
+    if (!eventItemMap.has(itemKey)) {
+      eventItemMap.set(itemKey, {
+        eventType: ev.event_type,
+        targetKey: ev.target_key,
+        targetLabel: ev.target_label || ev.target_key,
+        count: 0
+      });
+    }
+    eventItemMap.get(itemKey).count += 1;
+
+    if (!eventsBySession.has(ev.session_id)) eventsBySession.set(ev.session_id, []);
+    const arr = eventsBySession.get(ev.session_id);
+    if (arr.length < 8) {
+      arr.push({ type: ev.event_type, label: ev.target_label || ev.target_key });
+    }
+  }
+
+  const mapCounts = (m) =>
+    Array.from(m.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count);
+
+  const uv = uvSet.size;
+  const recentVisits = visits.slice(0, 60).map((v) => ({
+    id: v.id,
+    visitDate: v.visit_date,
+    createdAt: v.created_at,
+    country: v.country,
+    region: v.region,
+    city: v.city,
+    org: v.org,
+    referrerHost: v.referrer_host,
+    sourceTag: v.source_tag,
+    device: v.device,
+    os: v.os,
+    browser: v.browser,
+    lang: v.lang,
+    theme: v.theme,
+    maxSection: v.max_section,
+    maxDepth: Number(v.max_depth || 0),
+    durationSec: Number(v.duration_sec || 0),
+    isNewVisitor: Boolean(v.is_new_visitor),
+    isDemo: Boolean(v.is_demo),
+    events: eventsBySession.get(v.session_id) || []
+  }));
+
+  return jsonResponse({
+    config,
+    range: rangeKey,
+    sinceDate,
+    kpis: {
+      pv,
+      uv,
+      todayPv: Number(todayRow?.pv || 0),
+      todayUv: Number(todayRow?.uv || 0),
+      totalAllTimePv: Number(allTimeRow?.pv || 0),
+      totalAllTimeUv: Number(allTimeRow?.uv || 0),
+      newVisitorRate: uv > 0 ? Math.round((newVisitorSet.size / uv) * 100) : 0,
+      countriesCount: countrySet.size,
+      citiesCount: citySet.size,
+      avgDurationSec: durationCount > 0 ? Math.round(totalDuration / durationCount) : 0,
+      avgDepth: pv > 0 ? Math.round(totalDepth / pv) : 0,
+      totalEvents: events.length,
+      feedbackYes
+    },
+    dailySeries,
+    hourlyDistribution: hourly,
+    mapPoints: Array.from(pointMap.values())
+      .map((p) => ({
+        country: p.country,
+        city: p.city,
+        lat: p.lat,
+        lon: p.lon,
+        visits: p.visits,
+        uv: p.uvSet.size,
+        topOrgs: Array.from(p.orgs.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([name]) => name)
+      }))
+      .sort((a, b) => b.visits - a.visits)
+      .slice(0, 150),
+    topCountries: Array.from(countryMap.values())
+      .map((x) => ({ country: x.country, visits: x.visits, uv: x.uvSet.size }))
+      .sort((a, b) => b.visits - a.visits)
+      .slice(0, 20),
+    topCities: Array.from(cityMap.values())
+      .map((x) => ({ city: x.city, country: x.country, visits: x.visits, uv: x.uvSet.size }))
+      .sort((a, b) => b.visits - a.visits)
+      .slice(0, 20),
+    topOrgs: Array.from(orgMap.values())
+      .map((x) => ({ org: x.org, country: x.country, visits: x.visits, uv: x.uvSet.size, isAcademic: x.isAcademic }))
+      .sort((a, b) => b.visits - a.visits)
+      .slice(0, 20),
+    topReferrers: Array.from(refMap.entries())
+      .map(([host, count]) => ({ host, visits: count }))
+      .sort((a, b) => b.visits - a.visits)
+      .slice(0, 15),
+    topSources: Array.from(srcMap.values())
+      .map((x) => ({ source: x.source, visits: x.visits, uv: x.uvSet.size }))
+      .sort((a, b) => b.visits - a.visits)
+      .slice(0, 15),
+    academicEvents: {
+      byType: eventsByType,
+      topItems: Array.from(eventItemMap.values())
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 25)
+    },
+    sectionFunnel: HOMEPAGE_SECTIONS.map((sec, idx) => ({
+      section: sec,
+      visits: sectionReach[idx],
+      rate: pv > 0 ? Math.round((sectionReach[idx] / pv) * 100) : 0
+    })),
+    techBreakdown: {
+      devices: mapCounts(deviceMap),
+      os: mapCounts(osMap),
+      browsers: mapCounts(browserMap),
+      langs: mapCounts(langMap),
+      themes: mapCounts(themeMap)
+    },
+    recentVisits
+  });
+}
+
+async function handleAnalyticsConfigSave(request, env) {
+  await ensureAnalyticsTables(env.DB);
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+  const current = await loadAnalyticsConfig(env.DB);
+  const body = parsed.data || {};
+  const next = {
+    showPublicCounter: body.showPublicCounter !== undefined ? Boolean(body.showPublicCounter) : current.showPublicCounter,
+    showPublicMap: body.showPublicMap !== undefined ? Boolean(body.showPublicMap) : current.showPublicMap,
+    trackOrg: body.trackOrg !== undefined ? Boolean(body.trackOrg) : current.trackOrg,
+    retentionDays: body.retentionDays !== undefined
+      ? Math.max(30, Math.min(1825, Number(body.retentionDays) || 365))
+      : current.retentionDays
+  };
+  await env.DB
+    .prepare(
+      `INSERT INTO preferences (key, value_json, updated_at)
+       VALUES ('siteAnalyticsConfig', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
+    )
+    .bind(JSON.stringify(next), new Date().toISOString())
+    .run();
+
+  return jsonResponse({ ok: true, config: next });
+}
+
+function csvCell(val) {
+  const s = String(val ?? "");
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+async function handleAnalyticsExport(request, env) {
+  await ensureAnalyticsTables(env.DB);
+  const url = new URL(request.url);
+  const format = (url.searchParams.get("format") || "json").toLowerCase();
+  const [visitsRes, eventsRes] = await Promise.all([
+    env.DB.prepare("SELECT * FROM site_visits ORDER BY created_at DESC LIMIT 20000").all(),
+    env.DB.prepare("SELECT * FROM site_events ORDER BY created_at DESC LIMIT 20000").all()
+  ]);
+  const visits = visitsRes.results || [];
+  const events = eventsRes.results || [];
+  const stamp = getBeijingDateParts().date;
+
+  if (format === "csv") {
+    const header = [
+      "visit_date",
+      "created_at",
+      "country",
+      "region",
+      "city",
+      "org",
+      "referrer_host",
+      "source_tag",
+      "device",
+      "os",
+      "browser",
+      "lang",
+      "theme",
+      "max_section",
+      "max_depth",
+      "duration_sec",
+      "is_new_visitor"
+    ];
+    const lines = [header.join(",")];
+    for (const v of visits) {
+      lines.push(header.map((k) => csvCell(v[k])).join(","));
+    }
+    return new Response("\uFEFF" + lines.join("\r\n"), {
+      status: 200,
+      headers: securityHeaders({
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="homepage-visits-${stamp}.csv"`
+      })
+    });
+  }
+
+  return new Response(
+    JSON.stringify({ exportedAt: new Date().toISOString(), visits, events }, null, 2),
+    {
+      status: 200,
+      headers: securityHeaders({
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="homepage-analytics-${stamp}.json"`
+      })
+    }
+  );
+}
+
+async function handleAnalyticsClear(request, env) {
+  await ensureAnalyticsTables(env.DB);
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+  const body = parsed.data || {};
+  if (!body.confirm) {
+    return jsonResponse({ error: "请确认后再执行清理操作。" }, 400);
+  }
+  const scope = sanitizeString(body.scope || "demo", 16);
+  const { date: today } = getBeijingDateParts();
+
+  if (scope === "demo") {
+    const r1 = await env.DB.prepare("DELETE FROM site_visits WHERE is_demo = 1").run();
+    const r2 = await env.DB.prepare("DELETE FROM site_events WHERE is_demo = 1").run();
+    return jsonResponse({ ok: true, scope, deletedVisits: r1.meta?.changes || 0, deletedEvents: r2.meta?.changes || 0 });
+  }
+  if (scope === "today") {
+    const r1 = await env.DB.prepare("DELETE FROM site_visits WHERE visit_date = ?").bind(today).run();
+    const r2 = await env.DB.prepare("DELETE FROM site_events WHERE event_date = ?").bind(today).run();
+    return jsonResponse({ ok: true, scope, deletedVisits: r1.meta?.changes || 0, deletedEvents: r2.meta?.changes || 0 });
+  }
+  if (scope === "all") {
+    const r1 = await env.DB.prepare("DELETE FROM site_visits").run();
+    const r2 = await env.DB.prepare("DELETE FROM site_events").run();
+    return jsonResponse({ ok: true, scope, deletedVisits: r1.meta?.changes || 0, deletedEvents: r2.meta?.changes || 0 });
+  }
+  return jsonResponse({ error: "不支持的清理范围" }, 400);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1562,7 +2460,8 @@ export default {
       });
     }
 
-    if (!path.startsWith("/api/journal")) {
+    const isSitePath = path.startsWith("/api/site") || path.startsWith("/api/journal/site");
+    if (!path.startsWith("/api/journal") && !isSitePath) {
       return withCors(jsonResponse({ error: "Not Found" }, 404));
     }
 
@@ -1571,6 +2470,15 @@ export default {
     }
 
     try {
+      // Public first-party homepage analytics endpoints (no auth cookie required)
+      if ((path === "/api/site/collect" || path === "/api/journal/site/collect") && method === "POST") {
+        return withCors(await handleSiteCollect(request, env));
+      }
+
+      if ((path === "/api/site/summary" || path === "/api/journal/site/summary") && method === "GET") {
+        return withCors(await handleSiteSummary(env));
+      }
+
       if (path === "/api/journal/health" && method === "GET") {
         const session = isServerConfigured(env) ? await checkAuth(request, env) : null;
         return withCors(
@@ -1718,6 +2626,22 @@ export default {
 
       if (path === "/api/journal/scholar-letter" && method === "POST") {
         return withCors(await handleScholarLetter(request, env));
+      }
+
+      if (path === "/api/journal/analytics" && method === "GET") {
+        return withCors(await handleAnalyticsDashboard(request, env));
+      }
+
+      if (path === "/api/journal/analytics/config" && method === "PUT") {
+        return withCors(await handleAnalyticsConfigSave(request, env));
+      }
+
+      if (path === "/api/journal/analytics/export" && method === "GET") {
+        return withCors(await handleAnalyticsExport(request, env));
+      }
+
+      if (path === "/api/journal/analytics/clear" && method === "POST") {
+        return withCors(await handleAnalyticsClear(request, env));
       }
 
       if (path === "/api/journal/export" && method === "GET") {

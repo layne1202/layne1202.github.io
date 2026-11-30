@@ -140,7 +140,11 @@
       "feedback.question": "Was this homepage useful?",
       "feedback.yes": "Yes",
       "feedback.thanks": "Thank you!",
-      "tool.journal": "Journal"
+      "footprint.title": "Global Visitor Footprint",
+      "footprint.home": "Shanghai · Fudan",
+      "footprint.visitors": "Visitors",
+      "tool.journal": "Journal",
+      "tool.stats": "Stats"
     },
     zh: {
       "nav.about": "简介",
@@ -282,7 +286,11 @@
       "feedback.question": "这个主页有帮助吗？",
       "feedback.yes": "有",
       "feedback.thanks": "感谢反馈。",
-      "tool.journal": "反思手札"
+      "footprint.title": "全球来访足迹",
+      "footprint.home": "上海 · 复旦",
+      "footprint.visitors": "访客坐标",
+      "tool.journal": "反思手札",
+      "tool.stats": "访客"
     }
   };
 
@@ -339,6 +347,7 @@
     } catch (error) {
       // Ignore storage failures; the page remains usable.
     }
+    window.dispatchEvent(new CustomEvent("homepage:langchange", { detail: { lang } }));
   }
 
   if (year) {
@@ -821,4 +830,333 @@
     },
     { passive: false }
   );
+})();
+
+/* First-Party Privacy-Friendly Homepage Telemetry & Tier 3 Visitor Footprint */
+(function () {
+  const IS_LOCAL_HOST = ["127.0.0.1", "localhost"].includes(window.location.hostname);
+  const SITE_API_BASE = IS_LOCAL_HOST
+    ? "/api/site"
+    : "https://journal-api.zhenguowang.dpdns.org/api/site";
+  const IGNORE_KEY = "site-analytics-ignore";
+  const SESSION_KEY = "site-analytics-session-id";
+  const SECTION_ORDER = [
+    "about", "education", "research", "news", "publications",
+    "projects", "skills", "awards", "activities", "interests", "contact"
+  ];
+
+  function currentLang() {
+    return document.documentElement.lang === "zh-CN" ? "zh" : "en";
+  }
+
+  function currentTheme() {
+    return document.body.classList.contains("dark-mode") ? "dark" : "light";
+  }
+
+  function getOrCreateSessionId() {
+    try {
+      let id = sessionStorage.getItem(SESSION_KEY);
+      if (!id) {
+        id = "s_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+        sessionStorage.setItem(SESSION_KEY, id);
+      }
+      return id;
+    } catch (_) {
+      return "s_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+    }
+  }
+
+  // Handle ?me=1 / ?me=0 owner ignore toggle and ?src= / ?utm_source= attribution tag
+  let sourceTag = "";
+  try {
+    const url = new URL(window.location.href);
+    let urlChanged = false;
+    const meParam = url.searchParams.get("me");
+    if (meParam === "1" || meParam === "true") {
+      localStorage.setItem(IGNORE_KEY, "1");
+      url.searchParams.delete("me");
+      urlChanged = true;
+    } else if (meParam === "0" || meParam === "false") {
+      localStorage.removeItem(IGNORE_KEY);
+      url.searchParams.delete("me");
+      urlChanged = true;
+    }
+
+    const rawSrc = url.searchParams.get("src") || url.searchParams.get("utm_source") || "";
+    if (rawSrc) {
+      sourceTag = rawSrc.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 40);
+      url.searchParams.delete("src");
+      url.searchParams.delete("utm_source");
+      urlChanged = true;
+    }
+    if (urlChanged) {
+      const cleanUrl = url.pathname + (url.searchParams.toString() ? "?" + url.searchParams.toString() : "") + url.hash;
+      history.replaceState(null, "", cleanUrl);
+    }
+  } catch (_) {}
+
+  let isIgnoredBrowser = false;
+  try {
+    isIgnoredBrowser = localStorage.getItem(IGNORE_KEY) === "1";
+  } catch (_) {}
+
+  const sessionId = getOrCreateSessionId();
+  let lastSummary = null;
+
+  function postCollect(payload, useBeacon) {
+    if (isIgnoredBrowser) return Promise.resolve(null);
+    const bodyText = JSON.stringify({ ...payload, sessionId });
+    const endpoint = SITE_API_BASE + "/collect";
+
+    if (useBeacon && typeof navigator.sendBeacon === "function") {
+      try {
+        const blob = new Blob([bodyText], { type: "text/plain;charset=UTF-8" });
+        navigator.sendBeacon(endpoint, blob);
+        return Promise.resolve(null);
+      } catch (_) {}
+    }
+
+    return fetch(endpoint, {
+      method: "POST",
+      credentials: "include",
+      keepalive: true,
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: bodyText
+    })
+      .then((r) => (r.ok ? r.json().catch(() => null) : null))
+      .catch(() => null);
+  }
+
+  // 1. Send initial pageview (non-blocking)
+  postCollect(
+    {
+      type: "pageview",
+      path: window.location.pathname || "/",
+      referrer: document.referrer || "",
+      sourceTag,
+      lang: currentLang(),
+      theme: currentTheme()
+    },
+    false
+  );
+
+  // 2. Track active reading duration & deepest scrolled section
+  let maxSectionIndex = 0;
+  let maxDepth = 10;
+  let visibleSince = document.visibilityState === "visible" ? Date.now() : null;
+  let accumulatedMs = 0;
+  let lastReportedDuration = 0;
+  let lastReportedSectionIdx = 0;
+
+  function computeActiveSec() {
+    let total = accumulatedMs;
+    if (visibleSince !== null) total += Date.now() - visibleSince;
+    return Math.min(7200, Math.round(total / 1000));
+  }
+
+  function updateDepth() {
+    const docH = document.documentElement.scrollHeight - window.innerHeight;
+    if (docH > 0) {
+      const pct = Math.min(100, Math.max(10, Math.round(((window.scrollY + window.innerHeight * 0.35) / (docH + window.innerHeight * 0.35)) * 100)));
+      if (pct > maxDepth) maxDepth = pct;
+    }
+  }
+
+  window.addEventListener("scroll", updateDepth, { passive: true });
+  updateDepth();
+
+  if ("IntersectionObserver" in window) {
+    const secObs = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          const idx = SECTION_ORDER.indexOf(entry.target.id);
+          if (idx > maxSectionIndex) maxSectionIndex = idx;
+        });
+      },
+      { threshold: 0.2 }
+    );
+    document.querySelectorAll(".resume-section[id]").forEach((s) => secObs.observe(s));
+  }
+
+  function flushEngagement(useBeacon) {
+    const durationSec = computeActiveSec();
+    if (durationSec <= lastReportedDuration && maxSectionIndex <= lastReportedSectionIdx) return;
+    lastReportedDuration = durationSec;
+    lastReportedSectionIdx = maxSectionIndex;
+    postCollect(
+      {
+        type: "engagement",
+        maxSection: SECTION_ORDER[maxSectionIndex] || "about",
+        maxDepth,
+        durationSec,
+        lang: currentLang(),
+        theme: currentTheme()
+      },
+      useBeacon
+    );
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") {
+      if (visibleSince !== null) {
+        accumulatedMs += Date.now() - visibleSince;
+        visibleSince = null;
+      }
+      flushEngagement(true);
+    } else {
+      visibleSince = Date.now();
+    }
+  });
+  window.addEventListener("pagehide", function () {
+    if (visibleSince !== null) {
+      accumulatedMs += Date.now() - visibleSince;
+      visibleSince = null;
+    }
+    flushEngagement(true);
+  });
+
+  // 3. Track high-value academic interaction events
+  function inferPubLabel(el) {
+    const pub = el.closest(".publication, .timeline-item");
+    if (!pub) return "Publication";
+    const text = (pub.textContent || "").replace(/\s+/g, " ").trim();
+    if (/GEOXYGEN/i.test(text)) return "GEOXYGEN (ESSD 2026)";
+    if (/Remote Sensing/i.test(text)) return "Remote Sensing (2024)";
+    if (/Sustainable Development/i.test(text)) return "SDG Report 2025";
+    return text.slice(0, 64);
+  }
+
+  document.addEventListener("click", function (event) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+
+    const emailBtn = target.closest("[data-copy-email]");
+    if (emailBtn) {
+      postCollect({ type: "event", eventType: "email_copy", targetKey: "email", targetLabel: "Copy Email" }, false);
+      return;
+    }
+
+    const citeBtn = target.closest("[data-copy-citation]");
+    if (citeBtn) {
+      const label = inferPubLabel(citeBtn);
+      postCollect({ type: "event", eventType: "pub_copy", targetKey: label.toLowerCase().replace(/[^a-z0-9]+/g, "-"), targetLabel: label + " · Copy" }, false);
+      return;
+    }
+
+    const fbBtn = target.closest("[data-feedback-yes]");
+    if (fbBtn) {
+      fbBtn.classList.add("is-sent");
+      postCollect({ type: "event", eventType: "feedback_yes", targetKey: "homepage_useful", targetLabel: "Homepage Useful (Yes)" }, false)
+        .then((res) => {
+          if (res && typeof res.feedbackYes === "number") {
+            updateFeedbackCount(res.feedbackYes);
+          }
+        });
+      return;
+    }
+
+    const socialLink = target.closest(".social-row a[href]");
+    if (socialLink) {
+      const name = socialLink.getAttribute("aria-label") || socialLink.hostname || "Social";
+      postCollect({ type: "event", eventType: "social_click", targetKey: name.toLowerCase().replace(/\s+/g, "-"), targetLabel: name }, true);
+      return;
+    }
+
+    const lightboxBtn = target.closest("[data-lightbox-item]");
+    if (lightboxBtn) {
+      const cap = (lightboxBtn.getAttribute("data-caption") || "Figure").slice(0, 80);
+      postCollect({ type: "event", eventType: "lightbox", targetKey: cap.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48), targetLabel: cap }, false);
+      return;
+    }
+
+    const extLink = target.closest("a[href^='http']");
+    if (extLink) {
+      const href = extLink.getAttribute("href") || "";
+      if (/zenodo\.org/i.test(href) || extLink.dataset.i18n === "link.dataset") {
+        const label = inferPubLabel(extLink);
+        postCollect({ type: "event", eventType: "pub_dataset", targetKey: href.slice(-36), targetLabel: label + " · Dataset" }, true);
+      } else if (/doi\.org/i.test(href) || extLink.dataset.i18n === "link.doi") {
+        const label = inferPubLabel(extLink);
+        postCollect({ type: "event", eventType: "pub_doi", targetKey: href.slice(-36), targetLabel: label + " · DOI" }, true);
+      } else if (!/zhenguowang\.dpdns\.org/i.test(href)) {
+        const linkText = (extLink.textContent || extLink.hostname || "Link").trim().slice(0, 80);
+        postCollect({ type: "event", eventType: "outbound", targetKey: extLink.hostname || "outbound", targetLabel: linkText }, true);
+      }
+    }
+  });
+
+  // 4. Render Public Footer Counter + Tier 3 Ocean Dot-Matrix Visitor Footprint
+  function formatNumber(n) {
+    return Number(n || 0).toLocaleString("en-US");
+  }
+
+  function updateFeedbackCount(count) {
+    if (lastSummary && lastSummary.totals) {
+      lastSummary.totals.feedbackYes = Number(count);
+    }
+    const el = document.querySelector("[data-feedback-count]");
+    if (!el) return;
+    if (Number(count) > 0) {
+      el.textContent = currentLang() === "zh" ? `${formatNumber(count)} 人觉得有帮助` : `${formatNumber(count)} helpful`;
+      el.hidden = false;
+    }
+  }
+
+  function renderPublicSummary(summary) {
+    if (!summary || !summary.totals) return;
+    lastSummary = summary;
+    const lang = currentLang();
+    const cfg = summary.config || {};
+    const t = summary.totals;
+
+    if (t.feedbackYes > 0) updateFeedbackCount(t.feedbackYes);
+
+    const footerEl = document.querySelector("[data-site-stats]");
+    if (footerEl) {
+      if (cfg.showPublicCounter !== false && t.pv > 0) {
+        footerEl.textContent = lang === "zh"
+          ? `${formatNumber(t.pv)} 次访问 · ${formatNumber(t.countriesCount)} 个国家/地区`
+          : `${formatNumber(t.pv)} visits · ${formatNumber(t.countriesCount)} ${t.countriesCount === 1 ? "country" : "countries"}`;
+        footerEl.hidden = false;
+      } else {
+        footerEl.hidden = true;
+      }
+    }
+
+    const footprintCard = document.querySelector("[data-visitor-footprint]");
+    const metricsEl = document.querySelector("[data-footprint-metrics]");
+    const mapContainer = document.querySelector("[data-footprint-map]");
+    if (footprintCard && mapContainer) {
+      if (cfg.showPublicMap !== false) {
+        footprintCard.hidden = false;
+        if (metricsEl) {
+          metricsEl.textContent = lang === "zh"
+            ? `累计 ${formatNumber(t.pv)} 次访问 · ${formatNumber(t.uv)} 位访客 · 覆盖 ${formatNumber(t.countriesCount)} 个国家/地区、${formatNumber(t.citiesCount)} 座城市`
+            : `${formatNumber(t.pv)} visits · ${formatNumber(t.uv)} visitors across ${formatNumber(t.countriesCount)} ${t.countriesCount === 1 ? "country" : "countries"} & ${formatNumber(t.citiesCount)} cities`;
+        }
+        if (window.VisitorMap && typeof window.VisitorMap.render === "function") {
+          window.VisitorMap.render(mapContainer, {
+            points: summary.points || [],
+            lang,
+            mode: "public",
+            showHome: true
+          });
+        }
+      } else {
+        footprintCard.hidden = true;
+      }
+    }
+  }
+
+  window.addEventListener("homepage:langchange", function () {
+    if (lastSummary) renderPublicSummary(lastSummary);
+  });
+
+  fetch(SITE_API_BASE + "/summary", { method: "GET" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (data) renderPublicSummary(data);
+    })
+    .catch(() => {});
 })();

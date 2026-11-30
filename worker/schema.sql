@@ -97,3 +97,56 @@ CREATE TABLE IF NOT EXISTS time_capsules (
 );
 
 CREATE INDEX IF NOT EXISTS idx_capsules_unlock ON time_capsules(unlock_date ASC);
+
+-- First-Party Privacy-Friendly Homepage Analytics (Cloudflare Edge + D1)
+CREATE TABLE IF NOT EXISTS site_visits (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  visit_date TEXT NOT NULL,
+  visit_hour INTEGER NOT NULL DEFAULT 0,
+  visitor_hash TEXT NOT NULL,
+  is_new_visitor INTEGER NOT NULL DEFAULT 1,
+  path TEXT NOT NULL DEFAULT '/',
+  referrer_host TEXT NOT NULL DEFAULT '',
+  source_tag TEXT NOT NULL DEFAULT '',
+  country TEXT NOT NULL DEFAULT 'XX',
+  region TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT '',
+  lat REAL DEFAULT NULL,
+  lon REAL DEFAULT NULL,
+  timezone TEXT NOT NULL DEFAULT '',
+  org TEXT NOT NULL DEFAULT '',
+  device TEXT NOT NULL DEFAULT 'desktop',
+  os TEXT NOT NULL DEFAULT 'Other',
+  browser TEXT NOT NULL DEFAULT 'Other',
+  lang TEXT NOT NULL DEFAULT 'en',
+  theme TEXT NOT NULL DEFAULT 'light',
+  max_section TEXT NOT NULL DEFAULT 'about',
+  max_depth INTEGER NOT NULL DEFAULT 10,
+  duration_sec INTEGER NOT NULL DEFAULT 0,
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_site_visits_date ON site_visits(visit_date DESC);
+CREATE INDEX IF NOT EXISTS idx_site_visits_session ON site_visits(session_id);
+CREATE INDEX IF NOT EXISTS idx_site_visits_visitor ON site_visits(visitor_hash, visit_date);
+CREATE INDEX IF NOT EXISTS idx_site_visits_country ON site_visits(country);
+
+CREATE TABLE IF NOT EXISTS site_events (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  event_date TEXT NOT NULL,
+  visitor_hash TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  target_key TEXT NOT NULL DEFAULT '',
+  target_label TEXT NOT NULL DEFAULT '',
+  country TEXT NOT NULL DEFAULT 'XX',
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_site_events_date ON site_events(event_date DESC);
+CREATE INDEX IF NOT EXISTS idx_site_events_type ON site_events(event_type, target_key);
+CREATE INDEX IF NOT EXISTS idx_site_events_session ON site_events(session_id);

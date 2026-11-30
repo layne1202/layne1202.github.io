@@ -38,7 +38,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="styles.css?v=20261130f">
+    <link rel="stylesheet" href="styles.css?v=20261130g">
   </head>
   <body id="page-top">
     <a class="skip-link" href="#main">Skip to content</a>
@@ -539,6 +539,20 @@
           <div class="feedback-box" aria-live="polite">
             <span data-i18n="feedback.question">Was this homepage useful?</span>
             <button type="button" class="feedback-button" data-feedback-yes data-i18n="feedback.yes">Yes</button>
+            <span class="feedback-count" data-feedback-count hidden></span>
+          </div>
+          <div class="visitor-footprint" data-visitor-footprint hidden>
+            <div class="footprint-head">
+              <div>
+                <h3 class="footprint-title" data-i18n="footprint.title">Global Visitor Footprint</h3>
+                <p class="footprint-metrics" data-footprint-metrics></p>
+              </div>
+              <div class="footprint-legend" aria-hidden="true">
+                <span class="legend-chip"><i class="legend-dot is-home"></i><span data-i18n="footprint.home">Shanghai · Fudan</span></span>
+                <span class="legend-chip"><i class="legend-dot is-visitor"></i><span data-i18n="footprint.visitors">Visitors</span></span>
+              </div>
+            </div>
+            <div class="footprint-map" data-footprint-map></div>
           </div>
         </div>
       </section>
@@ -565,13 +579,21 @@
     <footer class="site-footer">
       <div class="section-content footer-row">
         <p>© <span id="year">2026</span> Zhenguo Wang. Built as a static academic homepage.</p>
-        <a class="footer-private-link" href="journal/" aria-label="Private Reflection Journal" title="反思手札（私人登录）">
-          <svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.1 5.6L20 11l-5.9 2.4L12 19l-2.1-5.6L4 11l5.9-2.4z"/></svg>
-          <span data-i18n="tool.journal">Journal</span>
-        </a>
+        <span class="footer-stats" data-site-stats hidden></span>
+        <div class="footer-private-group">
+          <a class="footer-private-link" href="journal/" aria-label="Private Reflection Journal" title="反思手札（私人登录）">
+            <svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.1 5.6L20 11l-5.9 2.4L12 19l-2.1-5.6L4 11l5.9-2.4z"/></svg>
+            <span data-i18n="tool.journal">Journal</span>
+          </a>
+          <a class="footer-private-link" href="stats/" aria-label="Private Site Telemetry" title="主页访客罗盘（私人登录）">
+            <svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l3.5-4.5 3 2.5L19 7"/></svg>
+            <span data-i18n="tool.stats">Stats</span>
+          </a>
+        </div>
       </div>
     </footer>
 
-    <script src="script.js?v=20261130f"></script></script>
+    <script src="assets/visitor-map.js?v=20261130g"></script>
+    <script src="script.js?v=20261130g"></script>
   </body>
 </html>

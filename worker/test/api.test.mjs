@@ -326,6 +326,176 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     assert.match(letterData.letter, /展信安好/);
   });
 
+  await t.test("first-party homepage analytics collects visits/events, excludes bots & owners, and protects dashboard", async () => {
+    // Unauthenticated analytics dashboard must be blocked
+    const unauthDash = await api("/api/journal/analytics?range=30d");
+    assert.equal(unauthDash.status, 401);
+
+    // Bot user agent is ignored
+    const botRes = await api("/api/site/collect", {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain;charset=UTF-8",
+        "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+      },
+      body: JSON.stringify({ type: "pageview", sessionId: "ses_bot_1" })
+    });
+    assert.equal(botRes.status, 202);
+    assert.equal((await botRes.json()).skipped, "bot");
+
+    // Authenticated site owner is automatically excluded
+    const ownerRes = await api("/api/site/collect", {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain;charset=UTF-8",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0",
+        Cookie: sessionCookie
+      },
+      body: JSON.stringify({ type: "pageview", sessionId: "ses_owner_1" })
+    });
+    assert.equal(ownerRes.status, 202);
+    assert.equal((await ownerRes.json()).skipped, "owner");
+
+    // Legitimate external visitor pageview + engagement + academic events
+    const visitorHeaders = {
+      "Content-Type": "text/plain;charset=UTF-8",
+      "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36",
+      "x-real-ip": "203.0.113.42",
+      "x-test-country": "DE",
+      "x-test-region": "Schleswig-Holstein",
+      "x-test-city": "Kiel",
+      "x-test-lat": "54.32",
+      "x-test-lon": "10.14",
+      "x-test-org": "GEOMAR Helmholtz Centre for Ocean Research"
+    };
+
+    const pvRes = await api("/api/site/collect", {
+      method: "POST",
+      headers: visitorHeaders,
+      body: JSON.stringify({
+        type: "pageview",
+        sessionId: "ses_geomar_1",
+        path: "/",
+        referrer: "https://scholar.google.com/citations?user=sPnBKkMAAAAJ",
+        sourceTag: "egu2026",
+        lang: "en",
+        theme: "dark"
+      })
+    });
+    assert.equal(pvRes.status, 201);
+    assert.equal((await pvRes.json()).isNewVisitor, true);
+
+    const engRes = await api("/api/site/collect", {
+      method: "POST",
+      headers: visitorHeaders,
+      body: JSON.stringify({
+        type: "engagement",
+        sessionId: "ses_geomar_1",
+        maxSection: "publications",
+        maxDepth: 68,
+        durationSec: 145
+      })
+    });
+    assert.equal(engRes.status, 200);
+
+    const doiRes = await api("/api/site/collect", {
+      method: "POST",
+      headers: visitorHeaders,
+      body: JSON.stringify({
+        type: "event",
+        sessionId: "ses_geomar_1",
+        eventType: "pub_doi",
+        targetKey: "essd-2026",
+        targetLabel: "GEOXYGEN (ESSD 2026) · DOI"
+      })
+    });
+    assert.equal(doiRes.status, 201);
+
+    // Feedback Yes deduplicates within the same session
+    const fb1 = await api("/api/site/collect", {
+      method: "POST",
+      headers: visitorHeaders,
+      body: JSON.stringify({
+        type: "event",
+        sessionId: "ses_geomar_1",
+        eventType: "feedback_yes",
+        targetKey: "homepage_useful",
+        targetLabel: "Homepage Useful (Yes)"
+      })
+    });
+    assert.equal(fb1.status, 201);
+    assert.equal((await fb1.json()).feedbackYes, 1);
+
+    const fb2 = await api("/api/site/collect", {
+      method: "POST",
+      headers: visitorHeaders,
+      body: JSON.stringify({
+        type: "event",
+        sessionId: "ses_geomar_1",
+        eventType: "feedback_yes",
+        targetKey: "homepage_useful",
+        targetLabel: "Homepage Useful (Yes)"
+      })
+    });
+    assert.equal(fb2.status, 200);
+    assert.equal((await fb2.json()).deduped, true);
+
+    // Public summary returns anonymized aggregates & city points (zero private fields)
+    const sumRes = await api("/api/site/summary");
+    assert.equal(sumRes.status, 200);
+    const sumData = await sumRes.json();
+    assert.equal(sumData.totals.pv, 1);
+    assert.equal(sumData.totals.uv, 1);
+    assert.equal(sumData.totals.countriesCount, 1);
+    assert.equal(sumData.totals.feedbackYes, 1);
+    assert.equal(sumData.points.length, 1);
+    assert.equal(sumData.points[0].city, "Kiel");
+    assert.equal(sumData.points[0].org, undefined);
+
+    // Authenticated dashboard returns full telemetry intelligence
+    const dashRes = await api("/api/journal/analytics?range=30d", {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(dashRes.status, 200);
+    const dash = await dashRes.json();
+    assert.equal(dash.kpis.pv, 1);
+    assert.equal(dash.kpis.avgDurationSec, 145);
+    assert.equal(dash.topOrgs[0].org, "GEOMAR Helmholtz Centre for Ocean Research");
+    assert.equal(dash.topOrgs[0].isAcademic, true);
+    assert.equal(dash.topSources[0].source, "egu2026");
+    assert.equal(dash.topReferrers[0].host, "scholar.google.com");
+    assert.equal(dash.academicEvents.byType.pub_doi, 1);
+    assert.equal(dash.recentVisits[0].events.length, 2);
+
+    // Config toggle hides public map points cleanly
+    const cfgRes = await api("/api/journal/analytics/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ showPublicMap: false, showPublicCounter: true })
+    });
+    assert.equal(cfgRes.status, 200);
+    const sumHidden = await (await api("/api/site/summary")).json();
+    assert.equal(sumHidden.config.showPublicMap, false);
+    assert.equal(sumHidden.points.length, 0);
+
+    // CSV export includes UTF-8 BOM & recorded org
+    const csvRes = await api("/api/journal/analytics/export?format=csv", {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(csvRes.status, 200);
+    const csvText = await csvRes.text();
+    assert.match(csvText, /GEOMAR Helmholtz Centre/);
+
+    // Clear all analytics cleanly
+    const clearRes = await api("/api/journal/analytics/clear", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ confirm: true, scope: "all" })
+    });
+    assert.equal(clearRes.status, 200);
+    assert.equal((await clearRes.json()).deletedVisits, 1);
+  });
+
   await t.test("logout clears session cookie cleanly", async () => {
     const logout = await api("/api/journal/auth/logout", {
       method: "POST",

@@ -1269,6 +1269,231 @@ address {
   color: #fff;
 }
 
+.feedback-button.is-sent {
+  background: var(--accent);
+  color: #fff;
+}
+
+.feedback-count {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--accent);
+  padding-left: 0.15rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Tier 3 Global Visitor Footprint Card (Ocean Cartography Dot-Matrix) */
+.visitor-footprint {
+  margin-top: 1.85rem;
+  max-width: 48rem;
+  padding: 1.15rem 1.3rem 1rem;
+  border: 1px solid rgba(47, 111, 143, 0.16);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(246, 250, 252, 0.92), rgba(255, 255, 255, 0.84));
+  box-shadow: 0 12px 32px -14px rgba(24, 54, 76, 0.12);
+}
+
+.footprint-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.footprint-title {
+  margin: 0;
+  font-family: "Saira Extra Condensed", "Open Sans", sans-serif;
+  font-size: 1.48rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--sidebar);
+  line-height: 1.1;
+}
+
+.footprint-metrics {
+  margin: 0.2rem 0 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.footprint-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.legend-dot.is-home {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.2);
+}
+
+.legend-dot.is-visitor {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(47, 111, 143, 0.2);
+}
+
+.footprint-map {
+  position: relative;
+  width: 100%;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 45%, rgba(217, 237, 244, 0.32), rgba(244, 248, 250, 0.55) 75%);
+  border: 1px solid rgba(47, 111, 143, 0.1);
+  overflow: hidden;
+}
+
+.vmap-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 900 / 420;
+}
+
+.vmap-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.vmap-graticule {
+  fill: none;
+  stroke: rgba(47, 111, 143, 0.11);
+  stroke-width: 0.7;
+}
+
+.vmap-equator {
+  stroke: rgba(47, 111, 143, 0.22);
+  stroke-width: 0.85;
+  stroke-dasharray: 4 5;
+}
+
+.vmap-land-dots {
+  fill: none;
+  stroke: rgba(47, 111, 143, 0.44);
+  stroke-width: 3.7;
+  stroke-linecap: round;
+}
+
+.vmap-home-ring {
+  fill: rgba(217, 119, 6, 0.14);
+  stroke: rgba(217, 119, 6, 0.65);
+  stroke-width: 1.1;
+}
+
+.vmap-home-dot {
+  fill: #d97706;
+}
+
+.vmap-beacon {
+  cursor: pointer;
+  outline: none;
+}
+
+.vmap-halo {
+  fill: rgba(47, 111, 143, 0.22);
+  transition: fill 180ms ease;
+}
+
+.vmap-beacon.is-top .vmap-halo {
+  animation: vmap-pulse 3.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.vmap-core {
+  fill: var(--accent);
+  stroke: rgba(255, 255, 255, 0.9);
+  stroke-width: 1.1;
+  transition: transform 160ms ease, fill 160ms ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.vmap-beacon:hover .vmap-core,
+.vmap-beacon:focus .vmap-core {
+  fill: #1b4158;
+  transform: scale(1.28);
+}
+
+.vmap-beacon:hover .vmap-halo,
+.vmap-beacon:focus .vmap-halo {
+  fill: rgba(47, 111, 143, 0.38);
+}
+
+.vmap-tooltip {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  z-index: 6;
+  padding: 0.42rem 0.68rem;
+  border-radius: 8px;
+  background: rgba(21, 41, 56, 0.94);
+  color: #f1f6f9;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(7, 17, 31, 0.26);
+  backdrop-filter: blur(8px);
+}
+
+.vmap-tip-title {
+  font-weight: 700;
+}
+
+.vmap-tip-meta {
+  color: #a9d6e8;
+  font-size: 0.73rem;
+}
+
+@keyframes vmap-pulse {
+  0%, 100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.28;
+    transform: scale(1.32);
+  }
+}
+
+.footer-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  opacity: 0.82;
+}
+
+.footer-stats::before {
+  content: "·";
+  opacity: 0.55;
+  margin-right: 0.22rem;
+}
+
+.footer-private-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
 .current-line {
   display: block;
   width: min(100%, 42rem);
@@ -1799,6 +2024,73 @@ body.dark-mode .feedback-button {
   color: #e8f1f6;
 }
 
+body.dark-mode .feedback-button.is-sent {
+  background: #38bdf8;
+  color: #0b141c;
+}
+
+body.dark-mode .feedback-count {
+  color: #7dd3fc;
+}
+
+body.dark-mode .visitor-footprint {
+  border-color: rgba(125, 211, 252, 0.16);
+  background: linear-gradient(180deg, rgba(16, 30, 42, 0.88), rgba(11, 20, 28, 0.92));
+  box-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.5);
+}
+
+body.dark-mode .footprint-title {
+  color: #e2eef5;
+}
+
+body.dark-mode .footprint-map {
+  background: radial-gradient(ellipse at 50% 45%, rgba(28, 63, 86, 0.38), rgba(8, 16, 24, 0.72) 78%);
+  border-color: rgba(125, 211, 252, 0.14);
+}
+
+body.dark-mode .vmap-graticule {
+  stroke: rgba(125, 211, 252, 0.11);
+}
+
+body.dark-mode .vmap-equator {
+  stroke: rgba(125, 211, 252, 0.24);
+}
+
+body.dark-mode .vmap-land-dots {
+  stroke: rgba(125, 211, 252, 0.44);
+}
+
+body.dark-mode .vmap-halo {
+  fill: rgba(56, 189, 248, 0.28);
+}
+
+body.dark-mode .vmap-core {
+  fill: #38bdf8;
+  stroke: rgba(11, 20, 28, 0.92);
+}
+
+body.dark-mode .vmap-beacon:hover .vmap-core,
+body.dark-mode .vmap-beacon:focus .vmap-core {
+  fill: #bae6fd;
+}
+
+body.dark-mode .vmap-home-dot {
+  fill: #fbbf24;
+}
+
+body.dark-mode .vmap-home-ring {
+  fill: rgba(251, 191, 36, 0.18);
+  stroke: rgba(251, 191, 36, 0.7);
+}
+
+body.dark-mode .legend-dot.is-home {
+  background: #fbbf24;
+}
+
+body.dark-mode .legend-dot.is-visitor {
+  background: #38bdf8;
+}
+
 body.dark-mode .useful-panel a {
   color: #e8f1f6;
 }
@@ -1996,8 +2288,13 @@ body.dark-mode .ambient-particles {
 
   .feedback-box {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     width: 100%;
+  }
+
+  .footer-stats::before {
+    display: none;
   }
 }
 
@@ -2031,6 +2328,9 @@ body.dark-mode .ambient-particles {
   .social-row,
   .photo-strip,
   .feedback-box,
+  .visitor-footprint,
+  .footer-stats,
+  .footer-private-group,
   .footer-private-link {
     display: none !important;
   }

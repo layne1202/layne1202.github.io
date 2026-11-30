@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+    <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+    <title>主页访客罗盘 · Ocean Telemetry | Zhenguo Wang</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem("homepage-dark-mode") === "1") {
+            document.documentElement.classList.add("dark-mode");
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="stats.css?v=20261130g">
+  </head>
+  <body>
+    <div class="telemetry-bg" aria-hidden="true"></div>
+
+    <!-- Auth Gate (reuses exact /journal/ credentials & HttpOnly cookie) -->
+    <main id="auth-gate" class="auth-gate">
+      <section class="auth-card">
+        <div class="auth-crest" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3.5-4.5 3 2.5L19 7"/></svg>
+        </div>
+        <p class="auth-eyebrow">FIRST-PARTY OCEAN TELEMETRY</p>
+        <h1>主页访客罗盘</h1>
+        <p class="auth-sub">与「午后书房」共用同一私密会话密钥，零第三方追踪。</p>
+
+        <form id="login-form" class="auth-form" autocomplete="on">
+          <label class="field">
+            <span>用户名</span>
+            <input id="login-username" name="username" type="text" autocomplete="username" required placeholder="输入站长账号">
+          </label>
+          <label class="field">
+            <span>密码</span>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="输入私密密码">
+          </label>
+          <label class="check-row">
+            <input id="login-remember" type="checkbox" checked>
+            <span>保持 14 天登录状态</span>
+          </label>
+          <p id="login-error" class="auth-error" hidden></p>
+          <button id="login-submit" class="btn btn-primary btn-block" type="submit">验证进入观测台</button>
+        </form>
+
+        <div class="auth-links">
+          <a href="../">← 返回学术主页</a>
+          <a href="../journal/">前往午后书房 →</a>
+        </div>
+      </section>
+    </main>
+
+    <!-- Authenticated Telemetry Console -->
+    <div id="dashboard-shell" class="dashboard-shell" hidden>
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand-mark">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <div>
+              <strong>主页访客罗盘</strong>
+              <small>zhenguowang.dpdns.org · First-Party D1</small>
+            </div>
+          </div>
+          <nav class="topbar-nav" aria-label="站点导航">
+            <a class="nav-pill" href="../">← 主页</a>
+            <a class="nav-pill" href="../journal/">午后书房</a>
+          </nav>
+        </div>
+
+        <div class="topbar-right">
+          <div class="range-group" role="tablist" aria-label="统计时间范围">
+            <button type="button" class="range-btn" data-range="7d">7 天</button>
+            <button type="button" class="range-btn is-active" data-range="30d">30 天</button>
+            <button type="button" class="range-btn" data-range="90d">90 天</button>
+            <button type="button" class="range-btn" data-range="all">全部</button>
+          </div>
+          <button id="btn-refresh" type="button" class="icon-btn" title="刷新数据" aria-label="刷新数据">↻</button>
+          <button id="btn-theme" type="button" class="icon-btn" title="切换深浅模式" aria-label="切换深浅模式">◐</button>
+          <button id="btn-logout" type="button" class="btn btn-ghost btn-sm">退出</button>
+        </div>
+      </header>
+
+      <main class="dash-main">
+        <!-- KPI Strip -->
+        <section class="kpi-grid" aria-label="核心指标">
+          <article class="kpi-card">
+            <span class="kpi-label">区间浏览量 (PV)</span>
+            <strong id="kpi-pv" class="kpi-value">--</strong>
+            <span id="kpi-pv-sub" class="kpi-sub">今日 -- · 累计 --</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">独立访客 (UV)</span>
+            <strong id="kpi-uv" class="kpi-value">--</strong>
+            <span id="kpi-uv-sub" class="kpi-sub">新访客占比 --%</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">地理覆盖</span>
+            <strong id="kpi-geo" class="kpi-value">--</strong>
+            <span id="kpi-geo-sub" class="kpi-sub">-- 座城市</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">阅读深度 &amp; 停留</span>
+            <strong id="kpi-dur" class="kpi-value">--</strong>
+            <span id="kpi-dur-sub" class="kpi-sub">平均滚动深度 --%</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">学术互动 &amp; 认可</span>
+            <strong id="kpi-events" class="kpi-value">--</strong>
+            <span id="kpi-events-sub" class="kpi-sub">-- 位访客觉得有帮助</span>
+          </article>
+        </section>
+
+        <!-- Row 1: Global Map + Trend Chart -->
+        <section class="panel-grid grid-map-trend">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>全球访客观测图</h2>
+                <p class="panel-desc">点亮城市按访问量缩放；点击任意光点可按国家筛选下方明细。</p>
+              </div>
+              <div class="panel-actions">
+                <span id="map-filter-chip" class="filter-chip" hidden>
+                  <span id="map-filter-label"></span>
+                  <button id="map-filter-clear" type="button" aria-label="清除筛选">×</button>
+                </span>
+              </div>
+            </div>
+            <div id="dash-map" class="dash-map"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>访问趋势与活跃时段</h2>
+                <p class="panel-desc">实线为浏览量 (PV)，虚线为独立访客 (UV)</p>
+              </div>
+            </div>
+            <div id="trend-chart" class="trend-chart"></div>
+            <div class="sub-block">
+              <div class="sub-head">
+                <span>24 小时访问节律（北京时间 UTC+8）</span>
+                <span id="peak-hour-label" class="muted-note"></span>
+              </div>
+              <div id="hourly-bars" class="hourly-bars" aria-label="24小时分布"></div>
+              <div class="hourly-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div>
+            </div>
+          </article>
+        </section>
+
+        <!-- Row 2: Geography + Academic ASN Orgs + Referrers & ?src= Builder -->
+        <section class="panel-grid grid-3">
+          <article class="panel">
+            <div class="panel-head">
+              <h2>来访地区排行</h2>
+              <div class="mini-tabs" role="tablist">
+                <button type="button" class="mini-tab is-active" data-geo-tab="countries">国家/地区</button>
+                <button type="button" class="mini-tab" data-geo-tab="cities">城市</button>
+              </div>
+            </div>
+            <div id="geo-rank-list" class="rank-list"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>科研与网络机构 (ASN)</h2>
+                <p class="panel-desc">基于 Cloudflare 边缘网络归属自动识别高校与科研院所</p>
+              </div>
+            </div>
+            <div id="org-rank-list" class="rank-list"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>来源域名与渠道追踪</h2>
+                <p class="panel-desc">Referrer 来源与自定义 <code>?src=</code> 渠道标签</p>
+              </div>
+            </div>
+            <div id="source-tags-wrap" class="source-tags-wrap"></div>
+            <div id="referrer-rank-list" class="rank-list"></div>
+            <div class="utm-builder">
+              <label class="utm-label" for="src-tag-input">渠道追踪链接生成器（访问后自动隐藏 URL 参数）</label>
+              <div class="utm-row">
+                <input id="src-tag-input" type="text" placeholder="如 cv / email / egu2026 / paper" value="cv" maxlength="40">
+                <button id="btn-copy-src" type="button" class="btn btn-primary btn-sm">复制链接</button>
+              </div>
+              <div class="utm-presets">
+                <button type="button" class="preset-pill" data-src-preset="cv">简历 cv</button>
+                <button type="button" class="preset-pill" data-src-preset="email">邮件签名</button>
+                <button type="button" class="preset-pill" data-src-preset="paper">论文主页</button>
+                <button type="button" class="preset-pill" data-src-preset="egu2026">会议海报</button>
+              </div>
+              <code id="src-preview-url" class="src-preview">https://zhenguowang.dpdns.org/?src=cv</code>
+            </div>
+          </article>
+        </section>
+
+        <!-- Row 3: Academic Impact & Reading Funnel + Tech -->
+        <section class="panel-grid grid-2">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>学术互动转化榜</h2>
+                <p class="panel-desc">论文 DOI / Zenodo 数据集 / 引用复制 / 邮箱复制 / 学术主页外链</p>
+              </div>
+            </div>
+            <div id="event-summary-chips" class="event-chips"></div>
+            <div id="event-rank-list" class="rank-list"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>主页阅读深度漏斗 &amp; 终端环境</h2>
+                <p class="panel-desc">访客滚动到达各个主页板块的比例与设备/语言偏好</p>
+              </div>
+            </div>
+            <div id="funnel-list" class="funnel-list"></div>
+            <div id="tech-strips" class="tech-strips"></div>
+          </article>
+        </section>
+
+        <!-- Row 4: Recent Visits Feed -->
+        <section class="panel">
+          <div class="panel-head panel-head-wrap">
+            <div>
+              <h2>最近来访明细（最新 60 条）</h2>
+              <p class="panel-desc">不存储任何明文 IP，仅展示匿名会话的地理、机构、渠道与学术互动轨迹。</p>
+            </div>
+            <div class="table-tools">
+              <input id="visit-search" type="search" placeholder="搜索城市 / 机构 / 来源 / 渠道…">
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="visits-table">
+              <thead>
+                <tr>
+                  <th>时间 (UTC+8)</th>
+                  <th>地区 / 城市</th>
+                  <th>网络机构 (ASN)</th>
+                  <th>来源 / 渠道</th>
+                  <th>终端 / 语言</th>
+                  <th>深度 / 停留</th>
+                  <th>触发互动</th>
+                </tr>
+              </thead>
+              <tbody id="visits-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Row 5: Owner Controls & Privacy Governance -->
+        <section class="panel controls-panel">
+          <div class="panel-head">
+            <div>
+              <h2>站长隐私治理与主页展示开关</h2>
+              <p class="panel-desc">配置实时同步至 Cloudflare D1，公开主页即刻响应。</p>
+            </div>
+          </div>
+
+          <div class="controls-grid">
+            <div class="control-group">
+              <h3>公开主页展示</h3>
+              <label class="toggle-item">
+                <input id="cfg-public-counter" type="checkbox">
+                <span><strong>页脚极简访问计数</strong><small>在主页页脚显示累计访问次数与国家数</small></span>
+              </label>
+              <label class="toggle-item">
+                <input id="cfg-public-map" type="checkbox">
+                <span><strong>Contact 下方全球访客点阵地图（档位 3）</strong><small>匿名展示已来访城市光点，自动适配深浅主题</small></span>
+              </label>
+              <label class="toggle-item">
+                <input id="cfg-track-org" type="checkbox">
+                <span><strong>记录 Cloudflare ASN 网络机构名</strong><small>帮助识别高校与科研院所同行来访</small></span>
+              </label>
+            </div>
+
+            <div class="control-group">
+              <h3>本机防自刷</h3>
+              <p id="ignore-status-text" class="control-note"></p>
+              <div class="control-btn-row">
+                <button id="btn-toggle-ignore" type="button" class="btn btn-secondary btn-sm">切换本机屏蔽</button>
+              </div>
+              <p class="control-hint">提示：你在本浏览器保持登录状态时，服务端也会自动跳过你的访问；快捷链接 <code>https://zhenguowang.dpdns.org/?me=1</code> 可在任意设备一键屏蔽自身访问。</p>
+            </div>
+
+            <div class="control-group">
+              <h3>数据导出与维护</h3>
+              <div class="control-btn-row">
+                <button id="btn-export-csv" type="button" class="btn btn-secondary btn-sm">导出 CSV (Excel)</button>
+                <button id="btn-export-json" type="button" class="btn btn-secondary btn-sm">导出 JSON</button>
+              </div>
+              <div class="control-btn-row" style="margin-top: 0.6rem;">
+                <button id="btn-clear-demo" type="button" class="btn btn-ghost btn-sm">清理演示数据</button>
+                <button id="btn-clear-today" type="button" class="btn btn-ghost btn-sm">清理今日数据</button>
+                <button id="btn-clear-all" type="button" class="btn btn-danger btn-sm">清空全部</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="../assets/visitor-map.js?v=20261130g"></script>
+    <script src="stats.js?v=20261130g"></script>
+  </body>
+</html>
