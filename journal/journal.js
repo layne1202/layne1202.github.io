@@ -1,7 +1,10 @@
 (function () {
   "use strict";
 
-  const API_BASE = "/api/journal";
+  const IS_LOCAL_HOST = ["127.0.0.1", "localhost"].includes(window.location.hostname);
+  const API_BASE = IS_LOCAL_HOST
+    ? "/api/journal"
+    : "https://journal-api.zhenguowang.dpdns.org/api/journal";
   const DARK_STORAGE_KEY = "homepage-dark-mode";
   const DRAFT_PREFIX = "journal-draft-v1:";
 
@@ -310,7 +313,7 @@
 
   async function apiFetch(pathname, options = {}) {
     const opts = {
-      credentials: "same-origin",
+      credentials: IS_LOCAL_HOST ? "same-origin" : "include",
       headers: {
         ...(options.body ? { "Content-Type": "application/json" } : {}),
         ...(options.headers || {})
@@ -3689,6 +3692,10 @@
   }
 
   /* ======================== INIT ======================== */
+  const exportMdLink = $("export-md-link");
+  const exportJsonLink = $("export-json-link");
+  if (exportMdLink) exportMdLink.href = `${API_BASE}/export?format=markdown`;
+  if (exportJsonLink) exportJsonLink.href = `${API_BASE}/export?format=json`;
   initTheme();
   initSpecularSheen();
   bindEvents();

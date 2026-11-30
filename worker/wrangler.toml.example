@@ -6,8 +6,10 @@ name = "zhenguo-journal-api"
 main = "src/index.js"
 compatibility_date = "2026-05-01"
 
-# Bind the Worker directly to your existing Cloudflare custom domain
+# Bind the Worker to a dedicated custom API subdomain (zero disruption to GitHub Pages root DNS)
+# plus same-origin route if Cloudflare Proxy is enabled on the apex domain.
 routes = [
+  { pattern = "journal-api.zhenguowang.dpdns.org", custom_domain = true },
   { pattern = "zhenguowang.dpdns.org/api/journal/*", zone_name = "zhenguowang.dpdns.org" }
 ]
 
@@ -19,9 +21,7 @@ database_id = "YOUR_D1_DATABASE_ID"
 [vars]
 RUNTIME_MODE = "cloudflare-d1"
 PBKDF2_ITERATIONS = "100000"
+ALLOWED_ORIGIN = "https://zhenguowang.dpdns.org"
 
 # Set the following four secrets via CLI (NEVER write them in this file):
-#   npx wrangler secret put JOURNAL_USERNAME
-#   npx wrangler secret put JOURNAL_PASSWORD_SALT
-#   npx wrangler secret put JOURNAL_PASSWORD_HASH
-#   npx wrangler secret put SESSION_SECRET
+#   node worker/scripts/set-cloudflare-secrets.mjs

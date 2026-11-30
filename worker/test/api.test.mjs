@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startLocalServer } from "../dev-server.mjs";
+import worker from "../src/index.js";
 
 function extractCookie(setCookieHeader) {
   if (!setCookieHeader) return "";
@@ -269,5 +270,40 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     });
     assert.equal(logout.status, 200);
     assert.match(logout.headers.get("set-cookie") || "", /Max-Age=0/);
+  });
+
+  await t.test("strict single-origin CORS allows configured origin and blocks untrusted origins", async () => {
+    const env = { ALLOWED_ORIGIN: "https://zhenguowang.dpdns.org", RUNTIME_MODE: "cloudflare-d1" };
+    const allowedPreflight = await worker.fetch(
+      new Request("https://journal-api.zhenguowang.dpdns.org/api/journal/health", {
+        method: "OPTIONS",
+        headers: { Origin: "https://zhenguowang.dpdns.org" }
+      }),
+      env
+    );
+    assert.equal(allowedPreflight.status, 204);
+    assert.equal(allowedPreflight.headers.get("access-control-allow-origin"), "https://zhenguowang.dpdns.org");
+    assert.equal(allowedPreflight.headers.get("access-control-allow-credentials"), "true");
+
+    const blockedPreflight = await worker.fetch(
+      new Request("https://journal-api.zhenguowang.dpdns.org/api/journal/health", {
+        method: "OPTIONS",
+        headers: { Origin: "https://evil-attacker.example" }
+      }),
+      env
+    );
+    assert.equal(blockedPreflight.status, 403);
+    assert.equal(blockedPreflight.headers.get("access-control-allow-origin"), null);
+
+    const allowedGet = await worker.fetch(
+      new Request("https://journal-api.zhenguowang.dpdns.org/api/journal/health", {
+        method: "GET",
+        headers: { Origin: "https://zhenguowang.dpdns.org" }
+      }),
+      env
+    );
+    assert.equal(allowedGet.status, 200);
+    assert.equal(allowedGet.headers.get("access-control-allow-origin"), "https://zhenguowang.dpdns.org");
+    assert.equal(allowedGet.headers.get("access-control-allow-credentials"), "true");
   });
 });

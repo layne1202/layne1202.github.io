@@ -45,29 +45,24 @@ npx.cmd wrangler d1 create zhenguo-journal-db
 npx.cmd wrangler d1 execute zhenguo-journal-db --remote --file=./schema.sql
 ```
 
-### 步骤 3：本地生成强密码哈希与会话密钥
-回到项目根目录执行密码生成脚本（全程在本地运行，不联网）：
+### 步骤 3 & 4：一键本地安全写入 Cloudflare Workers Secrets 并发布后端
+回到项目根目录，直接运行一键交互式加密脚本（密码全程在本地内存完成 10 万次 PBKDF2-SHA256 派生，绝不写入任何本地文件或 Git 历史）：
 ```powershell
 cd ..
-node "worker/scripts/hash-password.mjs"
+node "worker/scripts/set-cloudflare-secrets.mjs"
 ```
-按提示输入你专属的**用户名**与**强密码（建议 ≥ 12 位）**，终端将生成以下 4 项配置值：
+按提示输入你专属的**用户名**与**强密码（建议 ≥ 12 位）**，脚本会自动写入以下 4 项 Cloudflare Workers Secrets：
 - `JOURNAL_USERNAME`
 - `JOURNAL_PASSWORD_SALT`
 - `JOURNAL_PASSWORD_HASH`（10 万次 PBKDF2-SHA256 派生）
 - `SESSION_SECRET`（256-bit 随机签名密钥）
 
-### 步骤 4：写入 Cloudflare Workers Secrets 并发布后端
+若尚未发布或修改了后端代码，可执行：
 ```powershell
 cd worker
-npx.cmd wrangler secret put JOURNAL_USERNAME
-npx.cmd wrangler secret put JOURNAL_PASSWORD_SALT
-npx.cmd wrangler secret put JOURNAL_PASSWORD_HASH
-npx.cmd wrangler secret put SESSION_SECRET
-
 npx.cmd wrangler deploy
 ```
-部署完成后，Cloudflare 会自动接管同域路由 `https://zhenguowang.dpdns.org/api/journal/*`。
+部署完成后，Cloudflare 会自动接管专属同站 API 子域名 `https://journal-api.zhenguowang.dpdns.org/api/journal/*`（仅严格放行 `https://zhenguowang.dpdns.org` 单一来源，不改动 GitHub Pages 根域名 DNS）。
 
 ### 步骤 5：推送前端静态代码到 GitHub Pages
 确认仓库干净且无任何私密文件被追踪：

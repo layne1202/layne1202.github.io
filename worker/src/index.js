@@ -198,24 +198,40 @@ function parseCookies(cookieHeader) {
   return map;
 }
 
-function buildSessionCookie(token, maxAgeSeconds, isHttps) {
+function corsHeaders(request, env) {
+  const origin = request?.headers?.get("origin");
+  if (!origin) return {};
+  const allowed = env?.ALLOWED_ORIGIN || "";
+  if (allowed && origin === allowed) {
+    return {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+      "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Vary": "Origin"
+    };
+  }
+  return {};
+}
+
+function buildSessionCookie(token, maxAgeSeconds, isHttps, crossSubdomain = false) {
   const attrs = [
     `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Strict",
+    crossSubdomain ? "SameSite=Lax" : "SameSite=Strict",
     `Max-Age=${maxAgeSeconds}`
   ];
   if (isHttps) attrs.push("Secure");
   return attrs.join("; ");
 }
 
-function buildClearCookie(isHttps) {
+function buildClearCookie(isHttps, crossSubdomain = false) {
   const attrs = [
     `${SESSION_COOKIE}=`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Strict",
+    crossSubdomain ? "SameSite=Lax" : "SameSite=Strict",
     "Max-Age=0"
   ];
   if (isHttps) attrs.push("Secure");
@@ -513,7 +529,8 @@ async function handleLogin(request, env) {
 
   const ttl = remember ? REMEMBER_SESSION_SECONDS : SHORT_SESSION_SECONDS;
   const { token, expiresAt } = await createSessionToken(env.JOURNAL_USERNAME.trim(), env.SESSION_SECRET, ttl);
-  const cookie = buildSessionCookie(token, ttl, isRequestHttps(request));
+  const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
+  const cookie = buildSessionCookie(token, ttl, isRequestHttps(request), crossSubdomain);
 
   return jsonResponse(
     {
@@ -1148,132 +1165,157 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const method = request.method.toUpperCase();
+    const extraCors = corsHeaders(request, env);
+
+    function withCors(resp) {
+      if (!Object.keys(extraCors).length) return resp;
+      const merged = new Headers(resp.headers);
+      for (const [k, v] of Object.entries(extraCors)) merged.set(k, v);
+      return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: merged });
+    }
+
+    if (method === "OPTIONS") {
+      if (!Object.keys(extraCors).length) {
+        return new Response(null, { status: 403, headers: securityHeaders() });
+      }
+      return new Response(null, {
+        status: 204,
+        headers: securityHeaders({ ...extraCors, "Access-Control-Max-Age": "86400" })
+      });
+    }
 
     if (!path.startsWith("/api/journal")) {
-      return jsonResponse({ error: "Not Found" }, 404);
+      return withCors(jsonResponse({ error: "Not Found" }, 404));
     }
 
     if (!checkSameOrigin(request, env)) {
-      return jsonResponse({ error: "Origin not allowed" }, 403);
+      return withCors(jsonResponse({ error: "Origin not allowed" }, 403));
     }
 
     try {
       if (path === "/api/journal/health" && method === "GET") {
         const session = isServerConfigured(env) ? await checkAuth(request, env) : null;
-        return jsonResponse({
-          ok: true,
-          configured: isServerConfigured(env),
-          authenticated: Boolean(session),
-          runtime: env.RUNTIME_MODE || "cloudflare-d1"
-        });
+        return withCors(
+          jsonResponse({
+            ok: true,
+            configured: isServerConfigured(env),
+            authenticated: Boolean(session),
+            runtime: env.RUNTIME_MODE || "cloudflare-d1"
+          })
+        );
       }
 
       if (path === "/api/journal/auth/login" && method === "POST") {
-        return await handleLogin(request, env);
+        return withCors(await handleLogin(request, env));
       }
 
       if (path === "/api/journal/auth/logout" && method === "POST") {
-        return jsonResponse(
-          { ok: true },
-          200,
-          { "Set-Cookie": buildClearCookie(isRequestHttps(request)) }
+        const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
+        return withCors(
+          jsonResponse(
+            { ok: true },
+            200,
+            { "Set-Cookie": buildClearCookie(isRequestHttps(request), crossSubdomain) }
+          )
         );
       }
 
       // All endpoints below require a valid authenticated session
       if (!isServerConfigured(env)) {
-        return jsonResponse({ error: "服务尚未完成密钥配置" }, 503);
+        return withCors(jsonResponse({ error: "服务尚未完成密钥配置" }, 503));
       }
 
       const session = await checkAuth(request, env);
       if (!session) {
-        return jsonResponse({ error: "未登录或登录已过期，请重新验证身份。" }, 401);
+        return withCors(jsonResponse({ error: "未登录或登录已过期，请重新验证身份。" }, 401));
       }
 
       if (path === "/api/journal/auth/me" && method === "GET") {
-        return jsonResponse({
-          authenticated: true,
-          user: { username: session.sub },
-          expiresAt: session.exp * 1000
-        });
+        return withCors(
+          jsonResponse({
+            authenticated: true,
+            user: { username: session.sub },
+            expiresAt: session.exp * 1000
+          })
+        );
       }
 
       if (path === "/api/journal/bootstrap" && method === "GET") {
-        return await handleBootstrap(env);
+        return withCors(await handleBootstrap(env));
       }
 
       if (path === "/api/journal/entries" && method === "GET") {
         const res = await env.DB.prepare("SELECT * FROM entries ORDER BY entry_date DESC, updated_at DESC").all();
-        return jsonResponse({ entries: (res.results || []).map(hydrateEntry) });
+        return withCors(jsonResponse({ entries: (res.results || []).map(hydrateEntry) }));
       }
 
       if (path === "/api/journal/entries" && method === "POST") {
-        return await handleCreateEntry(request, env);
+        return withCors(await handleCreateEntry(request, env));
       }
 
       if (path === "/api/journal/entries/quick" && method === "POST") {
-        return await handleQuickCapture(request, env);
+        return withCors(await handleQuickCapture(request, env));
       }
 
       const entryMatch = path.match(/^\/api\/journal\/entries\/([^/]+)$/);
       if (entryMatch) {
         const entryId = decodeURIComponent(entryMatch[1]);
-        if (method === "PUT") return await handleUpdateEntry(request, env, entryId);
+        if (method === "PUT") return withCors(await handleUpdateEntry(request, env, entryId));
         if (method === "DELETE") {
           await env.DB.prepare("DELETE FROM entries WHERE id = ?").bind(entryId).run();
-          return jsonResponse({ ok: true, id: entryId });
+          return withCors(jsonResponse({ ok: true, id: entryId }));
         }
       }
 
       if (path === "/api/journal/habits" && method === "POST") {
-        return await handleCreateHabit(request, env);
+        return withCors(await handleCreateHabit(request, env));
       }
 
       const habitMatch = path.match(/^\/api\/journal\/habits\/([^/]+)$/);
       if (habitMatch) {
         const habitId = decodeURIComponent(habitMatch[1]);
-        if (method === "PUT") return await handleUpdateHabit(request, env, habitId);
+        if (method === "PUT") return withCors(await handleUpdateHabit(request, env, habitId));
         if (method === "DELETE") {
           await env.DB.prepare("DELETE FROM habits WHERE id = ?").bind(habitId).run();
           await env.DB.prepare("DELETE FROM habit_logs WHERE habit_id = ?").bind(habitId).run();
-          return jsonResponse({ ok: true, id: habitId });
+          return withCors(jsonResponse({ ok: true, id: habitId }));
         }
       }
 
       if (path === "/api/journal/habit-logs/toggle" && method === "POST") {
-        return await handleToggleHabitLog(request, env);
+        return withCors(await handleToggleHabitLog(request, env));
       }
 
       if (path === "/api/journal/insights" && method === "POST") {
-        return await handleCreateInsight(request, env);
+        return withCors(await handleCreateInsight(request, env));
       }
 
       const insightMatch = path.match(/^\/api\/journal\/insights\/([^/]+)$/);
       if (insightMatch) {
         const insightId = decodeURIComponent(insightMatch[1]);
-        if (method === "PUT") return await handleUpdateInsight(request, env, insightId);
+        if (method === "PUT") return withCors(await handleUpdateInsight(request, env, insightId));
         if (method === "DELETE") {
           await env.DB.prepare("DELETE FROM insights WHERE id = ?").bind(insightId).run();
-          return jsonResponse({ ok: true, id: insightId });
+          return withCors(jsonResponse({ ok: true, id: insightId }));
         }
       }
 
       if (path === "/api/journal/preferences" && method === "PUT") {
-        return await handleSavePreferences(request, env);
+        return withCors(await handleSavePreferences(request, env));
       }
 
       if (path === "/api/journal/export" && method === "GET") {
-        return await handleExport(request, env);
+        return withCors(await handleExport(request, env));
       }
 
       if (path === "/api/journal/import" && method === "POST") {
-        return await handleImport(request, env);
+        return withCors(await handleImport(request, env));
       }
 
-      return jsonResponse({ error: "API 路由不存在" }, 404);
+      return withCors(jsonResponse({ error: "API 路由不存在" }, 404));
     } catch (error) {
       console.error("[journal-worker-error]", error);
-      return jsonResponse({ error: "服务器内部错误，请稍后重试。" }, 500);
+      return withCors(jsonResponse({ error: "服务器内部错误，请稍后重试。" }, 500));
     }
   }
 };

@@ -926,8 +926,8 @@
             <h4>数据主权与离线备份</h4>
             <p class="settings-desc">所有反思记录、读书心得、打卡与知识卡片完全属于你，可随时一键导出保存或恢复。</p>
             <div class="settings-btn-row">
-              <a class="btn-ghost-sm" href="/api/journal/export?format=markdown" download>导出 Markdown 归档</a>
-              <a class="btn-ghost-sm" href="/api/journal/export?format=json" download>导出 JSON 完整备份</a>
+              <a class="btn-ghost-sm" id="export-md-link" href="/api/journal/export?format=markdown" download>导出 Markdown 归档</a>
+              <a class="btn-ghost-sm" id="export-json-link" href="/api/journal/export?format=json" download>导出 JSON 完整备份</a>
               <label class="btn-ghost-sm import-label">
                 导入 JSON 备份
                 <input id="import-json-input" type="file" accept="application/json,.json" hidden>
@@ -1032,6 +1032,6 @@
     <!-- Gentle Toast Notification -->
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="journal.js?v=20261130f"></script>
+    <script src="journal.js?v=20261130g"></script>
   </body>
 </html>
