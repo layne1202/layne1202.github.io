@@ -1749,8 +1749,51 @@ body[data-window-fit="hidden"] .study-arch-window {
   }
 }
 
+/* ==================== ZERO-FLASH SESSION BOOT VEIL ==================== */
+.study-boot-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  transition: opacity 240ms ease, visibility 240ms ease;
+}
+
+.study-boot-veil.is-resolved {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boot-seal-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.72rem;
+}
+
+.boot-seal-pulse {
+  animation: boot-seal-breathe 1.6s ease-in-out infinite;
+}
+
+.boot-seal-caption {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 0.84rem;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  opacity: 0.78;
+}
+
+@keyframes boot-seal-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.82; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
 /* ==================== REDUCED MOTION GRACEFUL DEGRADATION ==================== */
 @media (prefers-reduced-motion: reduce) {
+  .boot-seal-pulse,
   .study-gobo-overlay,
   .incense-atelier-stage.is-burning #incense-ember-halo,
   .whisper-lantern,

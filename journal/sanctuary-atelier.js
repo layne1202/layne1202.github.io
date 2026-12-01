@@ -293,7 +293,7 @@
     const inkDock = $("floating-ink-dock");
     if (!inkDock) return;
 
-    const authScreen = $("auth-screen");
+    const authScreen = $("auth-gate");
     const isAuthOpen = Boolean(authScreen && !authScreen.hidden);
     const isWritingView = !isAuthOpen && (view === "today" || view === "diary");
     if (!isWritingView || window.innerWidth <= 960) {
@@ -317,7 +317,7 @@
   function updateAdaptiveLayout() {
     const vw = window.innerWidth || 1280;
     const vh = window.innerHeight || 800;
-    const authScreen = $("auth-screen");
+    const authScreen = $("auth-gate");
     const isAuthOpen = Boolean(authScreen && !authScreen.hidden);
     document.body.classList.toggle("is-auth-visible", isAuthOpen);
 
@@ -371,7 +371,7 @@
       if (main) ro.observe(main);
     }
 
-    const authScreen = $("auth-screen");
+    const authScreen = $("auth-gate");
     if (authScreen) {
       const mo = new MutationObserver(schedule);
       mo.observe(authScreen, { attributes: true, attributeFilter: ["hidden"] });

@@ -678,27 +678,93 @@
     banner.textContent = message;
   }
 
+  const SESSION_HINT_KEY = "study-session-hint";
+
+  function setSessionHint(active) {
+    try {
+      if (active) localStorage.setItem(SESSION_HINT_KEY, "1");
+      else localStorage.removeItem(SESSION_HINT_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function hasSessionHint() {
+    try {
+      return localStorage.getItem(SESSION_HINT_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  function dismissBootVeil() {
+    const veil = $("study-boot-veil");
+    if (!veil || veil.hidden) return;
+    veil.classList.add("is-resolved");
+    window.setTimeout(() => {
+      veil.hidden = true;
+    }, 240);
+  }
+
   function showAuthGate() {
     state.authenticated = false;
     state.user = null;
     $("auth-gate").hidden = false;
     $("app-shell").hidden = true;
+    dismissBootVeil();
     const pwdInput = $("login-password");
     if (pwdInput) pwdInput.value = "";
+    if (window.StudyAtelier && typeof window.StudyAtelier.updateAdaptiveLayout === "function") {
+      window.requestAnimationFrame(() => window.StudyAtelier.updateAdaptiveLayout());
+    }
   }
 
   function showAppShell() {
     $("auth-gate").hidden = true;
     $("app-shell").hidden = false;
+    dismissBootVeil();
     if (state.user) {
       $("sidebar-username").textContent = `@${state.user.username} · 午后书房`;
+    }
+    if (window.StudyAtelier && typeof window.StudyAtelier.updateAdaptiveLayout === "function") {
+      window.requestAnimationFrame(() => window.StudyAtelier.updateAdaptiveLayout());
     }
   }
 
   async function checkSessionOnBoot() {
+    const hadHint = hasSessionHint();
     try {
+      // Fast 1-RTT parallel path when device remembers an active session: zero login-gate flash!
+      if (hadHint) {
+        const [me, boot] = await Promise.all([apiFetch("/auth/me"), apiFetch("/bootstrap")]);
+        if (me.ok && me.data?.authenticated && boot.ok && boot.data) {
+          state.authenticated = true;
+          state.user = me.data.user;
+          setSessionHint(true);
+          applyBootstrapPayload(boot.data);
+          return;
+        }
+        if (me.status === 401 || boot.status === 401) {
+          setSessionHint(false);
+          showAuthGate();
+          showAuthBanner("上次登录凭证已过期，请重新验证身份进入书房。", true);
+          return;
+        }
+        if (me.status === 404 || boot.status === 404) {
+          setSessionHint(false);
+          showAuthGate();
+          showAuthBanner(
+            "私人反思空间服务端尚未连接，请稍后重试或完成私有后端绑定后登录。",
+            true
+          );
+          return;
+        }
+      }
+
+      // Fresh device or cleared local hint: single health probe (still enters directly if HttpOnly cookie is valid)
       const health = await apiFetch("/health");
       if (health.status === 404) {
+        setSessionHint(false);
         showAuthGate();
         showAuthBanner(
           "私人反思空间服务端尚未连接，请稍后重试或完成私有后端绑定后登录。",
@@ -707,16 +773,18 @@
         return;
       }
       if (health.ok && health.data && !health.data.configured) {
+        setSessionHint(false);
         showAuthGate();
         showAuthBanner("服务端已连通，但尚未完成账号安全密钥配置。", true);
         return;
       }
       if (health.ok && health.data && health.data.authenticated) {
-        const me = await apiFetch("/auth/me");
-        if (me.ok && me.data?.authenticated) {
+        const [me, boot] = await Promise.all([apiFetch("/auth/me"), apiFetch("/bootstrap")]);
+        if (me.ok && me.data?.authenticated && boot.ok && boot.data) {
           state.authenticated = true;
           state.user = me.data.user;
-          await bootstrapWorkspace();
+          setSessionHint(true);
+          applyBootstrapPayload(boot.data);
           return;
         }
       }
@@ -725,6 +793,7 @@
       showAuthBanner("无法连接到反思后端服务，请检查网络或 Cloudflare Worker 路由配置。", true);
       return;
     }
+    setSessionHint(false);
     showAuthGate();
   }
 
@@ -759,6 +828,7 @@
       }
       state.authenticated = true;
       state.user = res.data.user;
+      setSessionHint(true);
       if (window.StudyAtelier && typeof window.StudyAtelier.playDoorTransition === "function") {
         window.StudyAtelier.playDoorTransition(() => bootstrapWorkspace());
       } else {
@@ -779,6 +849,7 @@
     } catch {
       // ignore
     }
+    setSessionHint(false);
     state.entries = [];
     state.habits = [];
     state.habitLogs = [];
@@ -789,24 +860,15 @@
   }
 
   /* ======================== BOOTSTRAP & SYNC ======================== */
-  async function bootstrapWorkspace() {
-    const res = await apiFetch("/bootstrap");
-    if (!res.ok) {
-      if (res.status === 401) {
-        showAuthGate();
-        return;
-      }
-      showToast(res.data?.error || "加载数据失败");
-      return;
-    }
-    state.entries = res.data.entries || [];
-    state.habits = res.data.habits || [];
-    state.habitLogs = res.data.habitLogs || [];
-    state.insights = res.data.insights || [];
-    state.annotations = res.data.annotations || [];
-    state.capsules = res.data.capsules || [];
-    state.diaries = res.data.diaries || [];
-    state.preferences = { ...state.preferences, ...(res.data.preferences || {}) };
+  function applyBootstrapPayload(data) {
+    state.entries = data.entries || [];
+    state.habits = data.habits || [];
+    state.habitLogs = data.habitLogs || [];
+    state.insights = data.insights || [];
+    state.annotations = data.annotations || [];
+    state.capsules = data.capsules || [];
+    state.diaries = data.diaries || [];
+    state.preferences = { ...state.preferences, ...(data.preferences || {}) };
 
     showAppShell();
     updateCompanionHeader();
@@ -824,6 +886,21 @@
     }
     startGentleReminderLoop();
     window.requestAnimationFrame(syncAllSliders);
+  }
+
+  async function bootstrapWorkspace() {
+    const res = await apiFetch("/bootstrap");
+    if (!res.ok) {
+      if (res.status === 401) {
+        setSessionHint(false);
+        showAuthGate();
+        showAuthBanner("上次登录凭证已过期，请重新验证身份进入书房。", true);
+        return;
+      }
+      showToast(res.data?.error || "加载数据失败");
+      return;
+    }
+    applyBootstrapPayload(res.data || {});
   }
 
   function setDirtyState(dirty, scheduleSync = true) {
@@ -1537,6 +1614,7 @@
 
       if (!res.ok) {
         if (res.status === 401) {
+          setSessionHint(false);
           showAuthGate();
           showAuthBanner("会话已过期，请重新登录。");
           return;

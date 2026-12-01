@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261201f">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261201g">
   </head>
   <body data-time-phase="afternoon">
     <!-- Hidden SVG Filter Library: Xuan-Paper Fiber Noise & Dry-Brush Cinnabar Seal -->
@@ -242,7 +242,15 @@
     </div>
 
     <!-- ======================== AUTH / LOGIN GATE ======================== -->
-    <section id="auth-gate" class="auth-gate" aria-label="私人登录验证">
+    <!-- Serene Zero-Flash Session Boot Veil (Shown briefly while verifying HttpOnly cookie; auth-gate never flashes for valid sessions) -->
+    <div id="study-boot-veil" class="study-boot-veil" aria-hidden="true">
+      <div class="boot-seal-wrap">
+        <div class="study-seal-emblem boot-seal-pulse"><span>书</span></div>
+        <p class="boot-seal-caption">正在轻启书房……</p>
+      </div>
+    </div>
+
+    <section id="auth-gate" class="auth-gate" aria-label="私人登录验证" hidden>
       <div class="auth-top-bar">
         <a class="ghost-pill" href="../">
           <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
@@ -2242,8 +2250,8 @@
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261201d"></script>
+    <script src="journal.js?v=20261201g"></script>
     <script src="diary.js?v=20261201d"></script>
-    <script src="sanctuary-atelier.js?v=20261201f"></script>
+    <script src="sanctuary-atelier.js?v=20261201g"></script>
   </body>
 </html>
