@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261201i">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261201j">
   </head>
   <body data-time-phase="afternoon">
     <!-- Hidden SVG Filter Library: Xuan-Paper Fiber Noise & Dry-Brush Cinnabar Seal -->
@@ -209,12 +209,13 @@
               </g>
             </svg>
           </div>
-          <!-- Minimalist Wood Mullion Grid & Sunbeam Cast -->
+          <!-- Full-Bleed Photorealistic Painterly Atmospheric & Glass Optics Canvas -->
+          <canvas id="bokeh-window-canvas" class="bokeh-window-canvas" aria-hidden="true"></canvas>
+          <!-- Sculpted Beveled Walnut Mullion Grid & Antique Brass Casement Latch -->
           <div class="arch-mullion-v"></div>
           <div class="arch-mullion-h arch-mullion-h1"></div>
           <div class="arch-mullion-h arch-mullion-h2"></div>
-          <!-- L0 Bokeh Atmospheric Window Viewport Canvas (Rain Drops / Birds / Amber Clouds / Snow) -->
-          <canvas id="bokeh-window-canvas" class="bokeh-window-canvas" aria-hidden="true"></canvas>
+          <div class="arch-brass-latch" aria-hidden="true"></div>
           <div class="arch-weather-fx" id="arch-weather-fx" data-weather="clear"></div>
           <div class="arch-glass-sheen"></div>
         </div>
@@ -597,13 +598,25 @@
 
           <div class="desk-pop-section">
             <div class="ambient-pop-head">
-              <span>窗外实景天气联动</span>
+              <span>窗外景致与轻声</span>
               <small id="weather-live-badge">未开启</small>
+            </div>
+            <div class="desk-weather-scene-row">
+              <div class="desk-weather-pills" role="group" aria-label="选择窗外天象">
+                <button type="button" class="sill-tab is-active" data-window-weather="clear">晴</button>
+                <button type="button" class="sill-tab" data-window-weather="cloudy">雾</button>
+                <button type="button" class="sill-tab" data-window-weather="rain">雨</button>
+                <button type="button" class="sill-tab" data-window-weather="snow">雪</button>
+              </div>
+              <button type="button" class="sill-sound-btn" id="desk-window-sound-btn" aria-pressed="false" title="开启或静默窗外轻声境">
+                <span class="sill-sound-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span id="desk-window-sound-label">窗外轻声</span>
+              </button>
             </div>
             <div class="weather-controls-row">
               <label class="checkbox-label">
                 <input type="checkbox" id="weather-sync-toggle">
-                <span>同步窗外雨晴</span>
+                <span>同步实景雨晴</span>
               </label>
               <select id="weather-city-select" aria-label="选择所在城市">
                 <option value="上海|31.2304|121.4737">上海</option>
@@ -661,6 +674,20 @@
             </button>
           </div>
         </div>
+      </div>
+
+      <!-- Minimalist Windowsill Micro-Bar (Visible only below full arched window on wide desktop, zero overlap) -->
+      <div id="window-sill-dock" class="window-sill-dock" aria-label="窗外天象与轻声">
+        <div class="sill-weather-tabs" role="group" aria-label="切换窗外天象">
+          <button type="button" class="sill-tab is-active" data-window-weather="clear" title="晴朗微风">晴</button>
+          <button type="button" class="sill-tab" data-window-weather="cloudy" title="微阴薄雾">雾</button>
+          <button type="button" class="sill-tab" data-window-weather="rain" title="窗外细雨（附轻雨声）">雨</button>
+          <button type="button" class="sill-tab" data-window-weather="snow" title="岁寒微雪（附雪夜静声）">雪</button>
+        </div>
+        <button type="button" class="sill-sound-btn" id="window-sound-toggle" aria-pressed="false" title="开启或静默窗外轻声境">
+          <span class="sill-sound-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="window-sound-label">窗声</span>
+        </button>
       </div>
 
       <!-- Zen Focus Floating Bar (Visible only in Zen Mode) -->
@@ -2282,8 +2309,8 @@
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261201g"></script>
+    <script src="journal.js?v=20261201j"></script>
     <script src="diary.js?v=20261201d"></script>
-    <script src="sanctuary-atelier.js?v=20261201i"></script>
+    <script src="sanctuary-atelier.js?v=20261201j"></script>
   </body>
 </html>

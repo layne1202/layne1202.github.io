@@ -27,8 +27,119 @@
   }
 
   /* ============================================================================
-     STAGE 1: L0 BOKEH WINDOW VIEWPORT & NIGHT DUST MOTES (60fps Light Canvas)
+     STAGE 1: PHOTOREALISTIC PAINTERLY ATMOSPHERIC WINDOW & WIPEABLE GLASS OPTICS
      ============================================================================ */
+  const WINDOW_WEATHER_KEY = "study-window-weather";
+  const WEATHER_LABELS = {
+    clear: { name: "晴朗微风", sound: "轻风" },
+    cloudy: { name: "微阴薄雾", sound: "微雾" },
+    rain: { name: "细雨轻落", sound: "轻雨" },
+    snow: { name: "岁寒飞雪", sound: "静雪" }
+  };
+
+  function getCurrentWindowWeather() {
+    return $("arch-weather-fx")?.getAttribute("data-weather") || "clear";
+  }
+
+  function syncWindowWeatherUi(weather) {
+    const w = weather || getCurrentWindowWeather();
+    document.querySelectorAll("[data-window-weather]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.windowWeather === w);
+    });
+    syncWindowAudioUi();
+  }
+
+  function syncWindowAudioUi() {
+    const soundscape = bridge()?.studySoundscape;
+    const playing = Boolean(soundscape?.windowAudio?.enabled);
+    const w = getCurrentWindowWeather();
+    const soundLabel = WEATHER_LABELS[w]?.sound || "轻声";
+
+    const sillBtn = $("window-sound-toggle");
+    const sillLabel = $("window-sound-label");
+    if (sillBtn) {
+      sillBtn.classList.toggle("is-playing", playing);
+      sillBtn.setAttribute("aria-pressed", String(playing));
+    }
+    if (sillLabel) sillLabel.textContent = playing ? soundLabel : "窗声";
+
+    const deskBtn = $("desk-window-sound-btn");
+    const deskLabel = $("desk-window-sound-label");
+    if (deskBtn) {
+      deskBtn.classList.toggle("is-playing", playing);
+      deskBtn.setAttribute("aria-pressed", String(playing));
+    }
+    if (deskLabel) deskLabel.textContent = playing ? `正在${soundLabel}` : "窗外轻声";
+  }
+
+  function setWindowWeatherScene(weather, fromUserGesture = false) {
+    const valid = ["clear", "cloudy", "rain", "snow"].includes(weather) ? weather : "clear";
+    const fxEl = $("arch-weather-fx");
+    if (fxEl) fxEl.setAttribute("data-weather", valid);
+    try {
+      localStorage.setItem(WINDOW_WEATHER_KEY, valid);
+    } catch {}
+
+    const badge = $("weather-live-badge");
+    if (badge && !$("weather-sync-toggle")?.checked) {
+      badge.textContent = WEATHER_LABELS[valid]?.name || "晴朗微风";
+    }
+
+    const soundscape = bridge()?.studySoundscape;
+    if (soundscape && typeof soundscape.setWindowAtmosphere === "function") {
+      if (fromUserGesture) {
+        // On explicit weather click (especially Rain/Snow), softly invite gentle weather acoustics unless user muted it
+        const shouldAutoSound = soundscape.windowAudio.enabled || (!soundscape.windowAudio.mutedByUser && (valid === "rain" || valid === "snow"));
+        if (shouldAutoSound) {
+          soundscape.setWindowAtmosphere(true, valid);
+          bridge()?.showToast?.(`窗外已转${WEATHER_LABELS[valid].name} · 已轻启隔窗${WEATHER_LABELS[valid].sound}声`, 2100);
+        } else {
+          soundscape.windowAudio.weather = valid;
+          bridge()?.showToast?.(`窗外已切换为「${WEATHER_LABELS[valid].name}」`, 1500);
+        }
+      } else if (soundscape.windowAudio.enabled) {
+        soundscape.setWindowAtmosphere(true, valid);
+      } else {
+        soundscape.windowAudio.weather = valid;
+      }
+    }
+    syncWindowWeatherUi(valid);
+  }
+
+  function initWindowControls() {
+    // Restore saved manual weather if live city sync is off
+    try {
+      const saved = localStorage.getItem(WINDOW_WEATHER_KEY);
+      if (saved && ["clear", "cloudy", "rain", "snow"].includes(saved) && !$("weather-sync-toggle")?.checked) {
+        $("arch-weather-fx")?.setAttribute("data-weather", saved);
+      }
+    } catch {}
+
+    document.querySelectorAll("[data-window-weather]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setWindowWeatherScene(btn.dataset.windowWeather, true);
+      });
+    });
+
+    const toggleWindowAudio = () => {
+      const soundscape = bridge()?.studySoundscape;
+      if (!soundscape || typeof soundscape.setWindowAtmosphere !== "function") return;
+      const next = !soundscape.windowAudio.enabled;
+      soundscape.windowAudio.mutedByUser = !next;
+      const w = getCurrentWindowWeather();
+      soundscape.setWindowAtmosphere(next, w);
+      syncWindowAudioUi();
+      bridge()?.showToast?.(
+        next ? `已轻启窗外${WEATHER_LABELS[w]?.sound || "氛围"}声（可随时静音）` : "窗外声境已静默",
+        1600
+      );
+    };
+
+    $("window-sound-toggle")?.addEventListener("click", toggleWindowAudio);
+    $("desk-window-sound-btn")?.addEventListener("click", toggleWindowAudio);
+    syncWindowWeatherUi();
+  }
+
   function initBokehWindow() {
     const canvas = $("bokeh-window-canvas");
     if (!canvas) return;
@@ -38,29 +149,231 @@
     let w = 0;
     let h = 0;
     let rafId = null;
+    let lastNow = performance.now();
 
-    const drops = Array.from({ length: 34 }, () => ({
-      x: Math.random(),
+    // Offscreen condensation mist buffer for interactive rainy/snowy finger-wipe defogging (拭窗观景)
+    const fogCanvas = document.createElement("canvas");
+    const fogCtx = fogCanvas.getContext("2d");
+    let fogAmount = 0;
+
+    // Seeded natural stars for night sky
+    const stars = Array.from({ length: 38 }, (_, i) => ({
+      x: ((i * 73 + 17) % 97) / 97,
+      y: 0.04 + (((i * 41 + 11) % 89) / 89) * 0.44,
+      r: 0.55 + (i % 4) * 0.32,
+      phase: i * 1.13,
+      speed: 0.0012 + (i % 5) * 0.00045
+    }));
+
+    // Distant warm amber night city/campus window lights nestled along the misty valley
+    const nightLights = [
+      { x: 0.14, y: 0.775, r: 2.3, phase: 0.4, hue: "255, 206, 126" },
+      { x: 0.22, y: 0.79, r: 1.7, phase: 1.9, hue: "255, 186, 104" },
+      { x: 0.34, y: 0.768, r: 2.6, phase: 3.1, hue: "255, 214, 146" },
+      { x: 0.62, y: 0.782, r: 1.9, phase: 4.5, hue: "255, 196, 114" },
+      { x: 0.71, y: 0.77, r: 2.5, phase: 2.2, hue: "255, 212, 142" },
+      { x: 0.83, y: 0.788, r: 1.8, phase: 5.4, hue: "248, 184, 98" },
+      { x: 0.48, y: 0.786, r: 1.6, phase: 0.9, hue: "255, 222, 162" }
+    ];
+
+    // Volumetric multi-lobe cloud formations
+    const clouds = Array.from({ length: 5 }, (_, i) => ({
+      x: -0.15 + i * 0.31,
+      y: 0.14 + (i % 3) * 0.115,
+      scale: 0.78 + (i % 3) * 0.26,
+      vx: 0.000045 + i * 0.000014,
+      lobes: Array.from({ length: 6 }, (_, k) => ({
+        ox: (k - 2.5) * 0.055 + Math.sin(i + k) * 0.015,
+        oy: Math.sin(k * 1.2 + i) * 0.016,
+        rx: 0.075 + (k % 3) * 0.032,
+        ry: 0.028 + ((k + 1) % 2) * 0.014
+      }))
+    }));
+
+    // Background courtyard diagonal rain streaks
+    const rainStreaks = Array.from({ length: 34 }, () => ({
+      x: Math.random() * 1.2,
       y: Math.random(),
-      r: 1.5 + Math.random() * 3.8,
-      vy: 0.0022 + Math.random() * 0.0055,
-      alpha: 0.25 + Math.random() * 0.45
+      len: 0.045 + Math.random() * 0.055,
+      vy: 0.018 + Math.random() * 0.014,
+      alpha: 0.08 + Math.random() * 0.14
     }));
-    const snow = Array.from({ length: 38 }, () => ({
+
+    // 24 Optically refractive glass raindrops (9 heavy stick-slip hero drops + 15 fine clinging droplets)
+    const glassDrops = Array.from({ length: 24 }, (_, i) => {
+      const hero = i < 9;
+      return {
+        hero,
+        x: 0.08 + Math.random() * 0.84,
+        y: 0.06 + Math.random() * 0.86,
+        r: hero ? 2.6 + Math.random() * 2.1 : 1.0 + Math.random() * 1.15,
+        vy: 0,
+        stuckTimer: hero ? 1.2 + Math.random() * 5.2 : 999,
+        wobble: Math.random() * Math.PI * 2,
+        trail: []
+      };
+    });
+
+    // Multi-depth bokeh snowflakes
+    const snowFlakes = Array.from({ length: 42 }, (_, i) => {
+      const depth = i < 8 ? 2 : i < 22 ? 1 : 0; // 2=near blurry bokeh, 1=mid, 0=far crisp
+      return {
+        depth,
+        x: Math.random(),
+        y: Math.random(),
+        r: depth === 2 ? 4.2 + Math.random() * 2.8 : depth === 1 ? 1.8 + Math.random() * 1.4 : 0.9 + Math.random() * 0.7,
+        vy: depth === 2 ? 0.0014 : depth === 1 ? 0.00095 : 0.00055,
+        drift: Math.random() * Math.PI * 2
+      };
+    });
+
+    // Sunlit clear-day floating pollen/dust motes
+    const sunMotes = Array.from({ length: 14 }, () => ({
       x: Math.random(),
-      y: Math.random(),
-      r: 1.4 + Math.random() * 3.4,
-      vy: 0.0008 + Math.random() * 0.0018,
-      drift: Math.random() * Math.PI * 2
+      y: 0.15 + Math.random() * 0.65,
+      r: 0.9 + Math.random() * 1.4,
+      phase: Math.random() * Math.PI * 2
     }));
-    const clouds = Array.from({ length: 4 }, (_, i) => ({
-      x: i * 0.32,
-      y: 0.16 + i * 0.11,
-      rx: 0.26 + Math.random() * 0.16,
-      ry: 0.05 + Math.random() * 0.03,
-      vx: 0.00012 + i * 0.00004
-    }));
-    let bird = { x: -0.15, y: 0.26, active: false, nextAt: 4000, phase: 0 };
+
+    let birdPair = { x: -0.15, y: 0.24, active: false, nextAt: 5500, phase: 0 };
+
+    function ridgeY(normX, baseY, amp, seed) {
+      return (
+        baseY +
+        Math.sin(normX * 4.2 + seed) * amp * 0.48 +
+        Math.sin(normX * 9.7 + seed * 2.1) * amp * 0.28 +
+        Math.sin(normX * 21.3 + seed * 0.7) * amp * 0.14 +
+        Math.cos(normX * 43.0 + seed * 3.4) * amp * 0.08
+      );
+    }
+
+    function drawRidge(baseY, amp, seed, topColor, botColor, treelineRoughness = 0) {
+      const grad = ctx.createLinearGradient(0, (baseY - amp) * h, 0, h);
+      grad.addColorStop(0, topColor);
+      grad.addColorStop(1, botColor);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      const steps = 64;
+      for (let i = 0; i <= steps; i++) {
+        const nx = i / steps;
+        const treeBump = treelineRoughness ? Math.abs(Math.sin(nx * 68 + seed * 5)) * treelineRoughness : 0;
+        const py = (ridgeY(nx, baseY, amp, seed) - treeBump) * h;
+        ctx.lineTo(nx * w, py);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawPointedLeaf(lx, ly, len, wid, angle) {
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(angle);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(len * 0.46, -wid, len, 0);
+      ctx.quadraticCurveTo(len * 0.46, wid, 0, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBotanicalBranch(originX, originY, tipX, tipY, ctrlX, ctrlY, leaves, color, swayRad) {
+      ctx.save();
+      ctx.translate(originX, originY);
+      ctx.rotate(swayRad);
+      ctx.translate(-originX, -originY);
+
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(originX, originY);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY);
+      ctx.stroke();
+
+      for (const lf of leaves) {
+        const t = lf.t;
+        const omt = 1 - t;
+        const px = omt * omt * originX + 2 * omt * t * ctrlX + t * t * tipX;
+        const py = omt * omt * originY + 2 * omt * t * ctrlY + t * t * tipY;
+        drawPointedLeaf(px, py, lf.len, lf.wid, lf.ang);
+      }
+      ctx.restore();
+    }
+
+    const leftBranchLeaves = [
+      { t: 0.22, len: 22, wid: 3.4, ang: -0.62 },
+      { t: 0.34, len: 25, wid: 3.7, ang: 0.48 },
+      { t: 0.48, len: 24, wid: 3.5, ang: -0.45 },
+      { t: 0.61, len: 26, wid: 3.6, ang: 0.56 },
+      { t: 0.74, len: 21, wid: 3.1, ang: -0.32 },
+      { t: 0.87, len: 19, wid: 2.9, ang: 0.38 },
+      { t: 0.96, len: 17, wid: 2.6, ang: 0.08 }
+    ];
+    const rightBranchLeaves = [
+      { t: 0.18, len: 25, wid: 3.8, ang: Math.PI + 0.55 },
+      { t: 0.31, len: 28, wid: 4.0, ang: Math.PI - 0.52 },
+      { t: 0.45, len: 26, wid: 3.6, ang: Math.PI + 0.42 },
+      { t: 0.58, len: 24, wid: 3.4, ang: Math.PI - 0.62 },
+      { t: 0.72, len: 22, wid: 3.1, ang: Math.PI + 0.34 },
+      { t: 0.85, len: 20, wid: 2.8, ang: Math.PI - 0.44 },
+      { t: 0.96, len: 18, wid: 2.5, ang: Math.PI - 0.18 }
+    ];
+
+    function resetFogBuffer() {
+      if (!fogCtx || !w || !h) return;
+      fogCanvas.width = Math.max(120, Math.round(w * 0.6));
+      fogCanvas.height = Math.max(180, Math.round(h * 0.6));
+      fillFogMist(1);
+    }
+
+    function fillFogMist(strength) {
+      if (!fogCtx) return;
+      const fw = fogCanvas.width;
+      const fh = fogCanvas.height;
+      fogCtx.globalCompositeOperation = "source-over";
+      const g = fogCtx.createRadialGradient(fw * 0.5, fh * 0.48, fw * 0.18, fw * 0.5, fh * 0.5, fh * 0.62);
+      g.addColorStop(0, `rgba(226, 234, 240, ${(0.045 * strength).toFixed(4)})`);
+      g.addColorStop(0.68, `rgba(218, 228, 236, ${(0.12 * strength).toFixed(4)})`);
+      g.addColorStop(1, `rgba(206, 218, 228, ${(0.24 * strength).toFixed(4)})`);
+      fogCtx.fillStyle = g;
+      fogCtx.fillRect(0, 0, fw, fh);
+    }
+
+    function wipeFogAt(normX, normY, radiusPx) {
+      if (!fogCtx || fogAmount < 0.08) return;
+      const fw = fogCanvas.width;
+      const fh = fogCanvas.height;
+      const fx = normX * fw;
+      const fy = normY * fh;
+      const r = radiusPx * (fw / Math.max(1, w));
+      fogCtx.save();
+      fogCtx.globalCompositeOperation = "destination-out";
+      const g = fogCtx.createRadialGradient(fx, fy, r * 0.12, fx, fy, r);
+      g.addColorStop(0, "rgba(0,0,0,0.82)");
+      g.addColorStop(0.6, "rgba(0,0,0,0.34)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      fogCtx.fillStyle = g;
+      fogCtx.beginPath();
+      fogCtx.arc(fx, fy, r, 0, Math.PI * 2);
+      fogCtx.fill();
+      fogCtx.restore();
+    }
+
+    // Interactive finger-wipe defogging on rainy/snowy panes via document mousemove (zero z-index interference!)
+    document.addEventListener("mousemove", (ev) => {
+      if (document.body.dataset.windowFit !== "full" || fogAmount < 0.12) return;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      if (ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+        const nx = (ev.clientX - rect.left) / rect.width;
+        const ny = (ev.clientY - rect.top) / rect.height;
+        wipeFogAt(nx, ny, 24);
+      }
+    }, { passive: true });
 
     function resize() {
       const rect = canvas.getBoundingClientRect();
@@ -71,104 +384,413 @@
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      resetFogBuffer();
+    }
+
+    function getSkyPalette(phase, weather) {
+      const gloomy = weather === "rain" || weather === "cloudy";
+      if (phase === "night") {
+        return gloomy
+          ? ["#0B1018", "#151E2A", "#222B35", "#2B343E"]
+          : ["#080D17", "#111C2D", "#1E2A3C", "#293545"];
+      }
+      if (phase === "dusk") {
+        return gloomy
+          ? ["#31394A", "#565462", "#7C6E6D", "#9B877E"]
+          : ["#34405C", "#785763", "#CB855D", "#EFC088"];
+      }
+      if (phase === "morning") {
+        return gloomy
+          ? ["#6D808D", "#8F9FA9", "#B4BFC3", "#CFD6D6"]
+          : ["#7FA4BC", "#B0C8D4", "#DDD6C8", "#EFE4D3"];
+      }
+      // Afternoon
+      if (weather === "snow") {
+        return ["#8898A6", "#AEBBC5", "#D2D9DE", "#E4E8EA"];
+      }
+      return gloomy
+        ? ["#657682", "#8797A0", "#ABB6BA", "#C8CFD0"]
+        : ["#82A2B9", "#B2C5CE", "#DCD4C4", "#EDE2CE"];
+    }
+
+    function getSeasonFoliageColor(phase, month, weather) {
+      if (phase === "night") return "rgba(12, 18, 22, 0.84)";
+      if (phase === "dusk") return "rgba(42, 29, 24, 0.74)";
+      if (weather === "rain") return "rgba(38, 50, 44, 0.68)";
+      if (month >= 3 && month <= 5) return "rgba(62, 86, 60, 0.64)"; // Spring tender olive-willow
+      if (month >= 6 && month <= 8) return "rgba(42, 68, 48, 0.68)"; // Summer lush garden green
+      if (month >= 9 && month <= 11) return "rgba(116, 76, 42, 0.66)"; // Autumn ginkgo-bronze
+      return "rgba(52, 62, 54, 0.64)"; // Winter ink-pine
     }
 
     function draw(now) {
       rafId = requestAnimationFrame(draw);
       if (document.hidden || !w || !h) return;
-      if (document.body.dataset.windowFit === "hidden") return;
+      if (document.body.dataset.windowFit === "hidden") {
+        lastNow = now;
+        return;
+      }
+
+      const dt = Math.min(0.05, Math.max(0.008, (now - lastNow) / 1000));
+      lastNow = now;
+      const t = now * 0.001;
 
       const phase = document.body.getAttribute("data-time-phase") || "afternoon";
-      const weatherEl = $("arch-weather-fx");
-      let weather = weatherEl?.getAttribute("data-weather") || "clear";
+      const weather = getCurrentWindowWeather();
       const bjMonth = bridge()?.getStudyClockNow?.().month || 12;
 
       ctx.clearRect(0, 0, w, h);
 
-      // Dusk / Cloudy drifting amber or pearlescent bokeh clouds
-      if (phase === "dusk" || weather === "cloudy") {
-        const col = phase === "dusk" ? "rgba(244, 168, 96, 0.22)" : phase === "night" ? "rgba(180, 172, 162, 0.08)" : "rgba(255, 252, 246, 0.26)";
-        for (const c of clouds) {
-          c.x += REDUCED_MOTION ? 0 : c.vx;
-          if (c.x > 1.35) c.x = -0.35;
-          const grd = ctx.createRadialGradient(c.x * w, c.y * h, 4, c.x * w, c.y * h, c.rx * w);
-          grd.addColorStop(0, col);
-          grd.addColorStop(1, "rgba(255,255,255,0)");
-          ctx.fillStyle = grd;
+      // 1. Physical Atmospheric Sky Gradient
+      const pal = getSkyPalette(phase, weather);
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.85);
+      skyGrad.addColorStop(0, pal[0]);
+      skyGrad.addColorStop(0.36, pal[1]);
+      skyGrad.addColorStop(0.7, pal[2]);
+      skyGrad.addColorStop(1, pal[3]);
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2. Celestial Optics: Photorealistic Moon & Twinkling Stars (Night) OR Diffused Sun Scatter (Day/Dusk)
+      if (phase === "night") {
+        const starVis = weather === "rain" ? 0.14 : weather === "cloudy" ? 0.35 : 0.88;
+        for (const s of stars) {
+          const tw = 0.45 + 0.55 * Math.sin(now * s.speed + s.phase);
+          ctx.fillStyle = `rgba(238, 244, 255, ${(tw * starVis).toFixed(3)})`;
           ctx.beginPath();
-          ctx.ellipse(c.x * w, c.y * h, c.rx * w, c.ry * h, 0, 0, Math.PI * 2);
+          ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
           ctx.fill();
         }
+        // Soft Photographic Moon with Corona & Subtle Maria Shading
+        const mx = w * 0.72;
+        const my = h * 0.23;
+        const moonVis = weather === "rain" ? 0.26 : weather === "cloudy" ? 0.52 : 0.94;
+        const corona = ctx.createRadialGradient(mx, my, 8, mx, my, 76);
+        corona.addColorStop(0, `rgba(232, 240, 255, ${(0.34 * moonVis).toFixed(3)})`);
+        corona.addColorStop(0.45, `rgba(174, 198, 232, ${(0.11 * moonVis).toFixed(3)})`);
+        corona.addColorStop(1, "rgba(174, 198, 232, 0)");
+        ctx.fillStyle = corona;
+        ctx.beginPath();
+        ctx.arc(mx, my, 76, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(mx, my, 13.5, 0, Math.PI * 2);
+        ctx.clip();
+        const disk = ctx.createRadialGradient(mx - 3, my - 3, 2, mx, my, 15);
+        disk.addColorStop(0, `rgba(250, 248, 238, ${(0.95 * moonVis).toFixed(3)})`);
+        disk.addColorStop(0.72, `rgba(218, 224, 234, ${(0.88 * moonVis).toFixed(3)})`);
+        disk.addColorStop(1, `rgba(164, 178, 198, ${(0.72 * moonVis).toFixed(3)})`);
+        ctx.fillStyle = disk;
+        ctx.fillRect(mx - 15, my - 15, 30, 30);
+        // Subtle natural lunar maria patches
+        ctx.fillStyle = `rgba(136, 148, 168, ${(0.24 * moonVis).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(mx - 3.5, my - 1.5, 5.2, 3.6, 0.3, 0, Math.PI * 2);
+        ctx.ellipse(mx + 4.2, my + 2.8, 4.1, 3.2, -0.4, 0, Math.PI * 2);
+        ctx.ellipse(mx + 1.2, my - 5.2, 3.0, 2.2, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        const sx = w * (phase === "morning" ? 0.74 : phase === "dusk" ? 0.66 : 0.76);
+        const sy = h * (phase === "dusk" ? 0.52 : 0.24);
+        const sunMul = weather === "rain" ? 0.18 : weather === "cloudy" ? 0.42 : 1.0;
+        const orb = ctx.createRadialGradient(sx, sy, 4, sx, sy, w * 0.56);
+        if (phase === "dusk") {
+          orb.addColorStop(0, `rgba(255, 226, 174, ${(0.62 * sunMul).toFixed(3)})`);
+          orb.addColorStop(0.35, `rgba(244, 158, 92, ${(0.28 * sunMul).toFixed(3)})`);
+          orb.addColorStop(1, "rgba(244, 158, 92, 0)");
+        } else {
+          orb.addColorStop(0, `rgba(255, 250, 234, ${(0.68 * sunMul).toFixed(3)})`);
+          orb.addColorStop(0.36, `rgba(248, 232, 198, ${(0.26 * sunMul).toFixed(3)})`);
+          orb.addColorStop(1, "rgba(248, 232, 198, 0)");
+        }
+        ctx.fillStyle = orb;
+        ctx.beginPath();
+        ctx.arc(sx, sy, w * 0.56, 0, Math.PI * 2);
+        ctx.fill();
       }
 
-      // Rain: defocused bokeh droplets sliding down glass + mist refraction
-      if (weather === "rain") {
-        ctx.fillStyle = phase === "night" ? "rgba(20, 26, 32, 0.14)" : "rgba(220, 232, 238, 0.16)";
-        ctx.fillRect(0, 0, w, h);
-        for (const d of drops) {
-          if (!REDUCED_MOTION) d.y += d.vy;
-          if (d.y > 1.05) {
-            d.y = -0.05;
-            d.x = Math.random();
-          }
-          const px = d.x * w;
-          const py = d.y * h;
-          const g = ctx.createRadialGradient(px - d.r * 0.25, py - d.r * 0.25, 0.3, px, py, d.r * 1.6);
-          g.addColorStop(0, `rgba(255, 253, 248, ${d.alpha})`);
-          g.addColorStop(0.55, `rgba(210, 224, 232, ${d.alpha * 0.5})`);
-          g.addColorStop(1, "rgba(210, 224, 232, 0)");
+      // 3. Volumetric Painterly Multi-Lobe Clouds
+      const cloudVis = weather === "cloudy" || weather === "rain" ? 0.56 : phase === "night" ? 0.18 : 0.38;
+      const cloudRgb =
+        phase === "dusk"
+          ? weather === "rain" ? "148, 134, 138" : "248, 192, 148"
+          : phase === "night"
+            ? "166, 182, 206"
+            : weather === "rain"
+              ? "178, 188, 194"
+              : "252, 248, 240";
+      for (const c of clouds) {
+        if (!REDUCED_MOTION) c.x += c.vx * (weather === "rain" ? 2.1 : 1) * (dt * 60);
+        if (c.x > 1.38) c.x = -0.38;
+        for (const l of c.lobes) {
+          const lx = (c.x + l.ox * c.scale) * w;
+          const ly = (c.y + l.oy * c.scale) * h;
+          const rx = l.rx * c.scale * w;
+          const ry = l.ry * c.scale * h;
+          const g = ctx.createRadialGradient(lx, ly - ry * 0.25, rx * 0.08, lx, ly, rx);
+          g.addColorStop(0, `rgba(${cloudRgb}, ${cloudVis.toFixed(3)})`);
+          g.addColorStop(0.6, `rgba(${cloudRgb}, ${(cloudVis * 0.38).toFixed(3)})`);
+          g.addColorStop(1, `rgba(${cloudRgb}, 0)`);
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.ellipse(px, py, d.r * 0.85, d.r * 1.45, 0, 0, Math.PI * 2);
+          ctx.ellipse(lx, ly, rx, ry, 0, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // Snow: either explicit weather=snow OR gentle winter snow during Dec/Jan when night/morning
-      if (weather === "snow" || (weather === "clear" && (bjMonth === 12 || bjMonth === 1) && phase === "morning")) {
-        const count = weather === "snow" ? snow.length : 12;
-        for (let i = 0; i < count; i++) {
-          const s = snow[i];
+      // 4. Three-Plane Ink-Wash Mountain Ridges (Authentic Aerial Perspective)
+      if (phase === "night") {
+        drawRidge(0.66, 0.045, 1.2, "#1C2735", "#141D28", 0);
+        drawRidge(0.75, 0.04, 3.7, "#131C26", "#0D131B", 0.008);
+        drawRidge(0.86, 0.03, 6.1, "#0C1117", "#080B10", 0.012);
+      } else if (phase === "dusk") {
+        drawRidge(0.66, 0.045, 1.2, "rgba(120, 92, 96, 0.72)", "rgba(88, 66, 70, 0.85)", 0);
+        drawRidge(0.75, 0.04, 3.7, "rgba(74, 54, 54, 0.85)", "rgba(48, 36, 36, 0.94)", 0.008);
+        drawRidge(0.86, 0.03, 6.1, "rgba(44, 32, 28, 0.92)", "rgba(28, 20, 18, 0.98)", 0.012);
+      } else {
+        const misty = weather === "rain" || weather === "cloudy" || weather === "snow";
+        drawRidge(0.66, 0.045, 1.2, misty ? "rgba(130, 146, 152, 0.66)" : "rgba(148, 162, 166, 0.62)", misty ? "rgba(112, 128, 134, 0.78)" : "rgba(128, 144, 142, 0.76)", 0);
+        drawRidge(0.75, 0.04, 3.7, misty ? "rgba(92, 108, 108, 0.78)" : "rgba(104, 118, 108, 0.78)", misty ? "rgba(72, 86, 86, 0.88)" : "rgba(82, 96, 86, 0.88)", 0.008);
+        drawRidge(0.86, 0.03, 6.1, misty ? "rgba(56, 68, 66, 0.86)" : "rgba(66, 78, 66, 0.84)", misty ? "rgba(40, 48, 46, 0.95)" : "rgba(48, 56, 46, 0.95)", 0.012);
+      }
+
+      // Rolling Jiangnan Valley Mist Layer between Far & Mid Ridges
+      const mistOpacity = weather === "cloudy" || weather === "rain" ? 0.34 : phase === "morning" ? 0.24 : weather === "snow" ? 0.28 : 0.11;
+      const mistCol = phase === "night" ? "160, 178, 204" : phase === "dusk" ? "238, 198, 166" : "242, 240, 234";
+      const mistDrift = Math.sin(t * 0.22) * w * 0.08;
+      const mistGrad = ctx.createLinearGradient(0, h * 0.58, 0, h * 0.82);
+      mistGrad.addColorStop(0, `rgba(${mistCol}, 0)`);
+      mistGrad.addColorStop(0.5, `rgba(${mistCol}, ${mistOpacity.toFixed(3)})`);
+      mistGrad.addColorStop(1, `rgba(${mistCol}, 0)`);
+      ctx.fillStyle = mistGrad;
+      ctx.fillRect(-20 + mistDrift * 0.3, h * 0.58, w + 40, h * 0.24);
+
+      // 5. Distant Warm Night / Dusk City & Study Lamps (远处灯火 Bokeh)
+      if (phase === "night" || phase === "dusk") {
+        const lampStrength = phase === "night" ? 0.85 : 0.42;
+        for (const nl of nightLights) {
+          const glow = 0.65 + 0.35 * Math.sin(t * 1.1 + nl.phase);
+          const lx = nl.x * w;
+          const ly = nl.y * h;
+          const rg = ctx.createRadialGradient(lx, ly, 0.2, lx, ly, nl.r * 3.1);
+          rg.addColorStop(0, `rgba(${nl.hue}, ${(0.88 * glow * lampStrength).toFixed(3)})`);
+          rg.addColorStop(0.45, `rgba(${nl.hue}, ${(0.28 * glow * lampStrength).toFixed(3)})`);
+          rg.addColorStop(1, `rgba(${nl.hue}, 0)`);
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.arc(lx, ly, nl.r * 3.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 6. Out-of-Focus Swaying Courtyard Bamboo / Olive Foliage (Natural Pointed Leaves, Zero Ovals!)
+      const windAmp = weather === "rain" ? 0.068 : weather === "cloudy" ? 0.042 : 0.026;
+      const swayL = REDUCED_MOTION ? 0 : (Math.sin(t * 1.15) * 0.65 + Math.sin(t * 2.4 + 0.7) * 0.35) * windAmp;
+      const swayR = REDUCED_MOTION ? 0 : (Math.cos(t * 0.95 + 1.2) * 0.65 + Math.sin(t * 2.1) * 0.35) * windAmp;
+      const foliageCol = getSeasonFoliageColor(phase, bjMonth, weather);
+
+      ctx.save();
+      ctx.filter = "blur(0.75px)";
+      drawBotanicalBranch(-6, h * 0.34, w * 0.38, h * 0.44, w * 0.16, h * 0.35, leftBranchLeaves, foliageCol, swayL);
+      drawBotanicalBranch(w + 6, h * 0.18, w * 0.56, h * 0.38, w * 0.8, h * 0.24, rightBranchLeaves, foliageCol, -swayR);
+      drawBotanicalBranch(w + 4, h * 0.36, w * 0.74, h * 0.52, w * 0.88, h * 0.42, rightBranchLeaves.slice(0, 5), foliageCol, swayR * 0.85);
+      ctx.restore();
+
+      // 7. Weather Optics: Rain Streaks + Wipeable Condensation + Refractive Sliding Glass Raindrops
+      const targetFog = weather === "rain" ? 1 : weather === "snow" ? 0.72 : 0;
+      fogAmount += (targetFog - fogAmount) * Math.min(1, dt * 1.8);
+
+      if (weather === "rain") {
+        // Diagonal falling courtyard rain streaks
+        ctx.save();
+        ctx.strokeStyle = phase === "night" ? "rgba(186, 206, 228, 0.18)" : "rgba(232, 240, 246, 0.28)";
+        ctx.lineWidth = 0.85;
+        ctx.lineCap = "round";
+        for (const r of rainStreaks) {
           if (!REDUCED_MOTION) {
-            s.y += s.vy;
-            s.x += Math.sin(now * 0.0008 + s.drift) * 0.00045;
+            r.y += r.vy * (dt * 60);
+            r.x -= r.vy * 0.19 * (dt * 60);
           }
-          if (s.y > 1.04) {
+          if (r.y > 1.08) {
+            r.y = -0.08;
+            r.x = Math.random() * 1.25;
+          }
+          ctx.globalAlpha = r.alpha;
+          ctx.beginPath();
+          ctx.moveTo(r.x * w, r.y * h);
+          ctx.lineTo((r.x - r.len * 0.19) * w, (r.y + r.len) * h);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Draw Wipeable Glass Condensation Film (gradually re-fogs gently when Rain/Snow)
+      if (fogAmount > 0.03 && fogCtx) {
+        if (!REDUCED_MOTION && Math.random() < 0.22) {
+          fillFogMist(0.035 * fogAmount);
+        }
+        ctx.save();
+        ctx.globalAlpha = fogAmount * (phase === "night" ? 0.55 : 0.85);
+        ctx.drawImage(fogCanvas, 0, 0, w, h);
+        ctx.restore();
+      }
+
+      if (weather === "rain") {
+        // 24 Optically Refractive Glass Raindrops (Stick-Slip Gravity + Caustic Rim Highlight + Audio Drop Tap)
+        for (const d of glassDrops) {
+          if (d.hero && !REDUCED_MOTION) {
+            if (d.stuckTimer > 0) {
+              d.stuckTimer -= dt;
+              d.vy *= 0.82;
+              if (d.stuckTimer <= 0) {
+                d.vy = 0.0018 + Math.random() * 0.0022;
+                // Audiovisual synesthesia: soft glass raindrop tap when a heavy drop starts gliding!
+                if (Math.random() < 0.45) {
+                  bridge()?.studySoundscape?.playGlassDrop?.(0.55);
+                }
+              }
+            } else {
+              d.vy = Math.min(0.0052, d.vy + 0.0024 * dt);
+              d.y += d.vy * (dt * 60);
+              d.x += Math.sin(d.y * 28 + d.wobble) * 0.00042;
+              wipeFogAt(d.x, d.y, d.r * 1.45);
+              d.trail.push({ x: d.x, y: d.y });
+              if (d.trail.length > 14) d.trail.shift();
+
+              if (Math.random() < 0.018) {
+                d.stuckTimer = 1.6 + Math.random() * 4.5;
+              }
+              if (d.y > 1.04) {
+                d.y = 0.04 + Math.random() * 0.18;
+                d.x = 0.08 + Math.random() * 0.84;
+                d.vy = 0;
+                d.stuckTimer = 1.0 + Math.random() * 4.0;
+                d.trail = [];
+              }
+            }
+          }
+
+          const px = d.x * w;
+          const py = d.y * h;
+          const rx = d.r * 0.86;
+          const ry = d.r * (d.hero && d.vy > 0.001 ? 1.38 : 1.12);
+
+          // Faint wet refraction trail behind sliding drop
+          if (d.trail.length > 2) {
+            ctx.beginPath();
+            ctx.moveTo(d.trail[0].x * w, d.trail[0].y * h);
+            for (let k = 1; k < d.trail.length; k++) {
+              ctx.lineTo(d.trail[k].x * w, d.trail[k].y * h);
+            }
+            ctx.strokeStyle = phase === "night" ? "rgba(210, 224, 240, 0.11)" : "rgba(255, 255, 255, 0.18)";
+            ctx.lineWidth = Math.max(0.8, rx * 0.65);
+            ctx.lineCap = "round";
+            ctx.stroke();
+          }
+
+          // Contact shadow beneath drop
+          ctx.fillStyle = phase === "night" ? "rgba(0, 0, 0, 0.42)" : "rgba(28, 38, 48, 0.24)";
+          ctx.beginPath();
+          ctx.ellipse(px + 0.6, py + 1.1, rx * 1.05, ry * 1.02, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Optical lens body (darker top refraction, bright inverted sky caustic at bottom rim)
+          const lens = ctx.createLinearGradient(px, py - ry, px, py + ry);
+          if (phase === "night") {
+            lens.addColorStop(0, "rgba(18, 28, 42, 0.56)");
+            lens.addColorStop(0.55, "rgba(110, 134, 164, 0.22)");
+            lens.addColorStop(1, "rgba(214, 232, 252, 0.66)");
+          } else {
+            lens.addColorStop(0, "rgba(44, 58, 70, 0.36)");
+            lens.addColorStop(0.55, "rgba(186, 202, 214, 0.18)");
+            lens.addColorStop(1, "rgba(255, 253, 248, 0.76)");
+          }
+          ctx.fillStyle = lens;
+          ctx.beginPath();
+          ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Crisp tiny upper-left specular pinpoint
+          ctx.fillStyle = phase === "night" ? "rgba(232, 244, 255, 0.68)" : "rgba(255, 255, 255, 0.85)";
+          ctx.beginPath();
+          ctx.arc(px - rx * 0.28, py - ry * 0.32, Math.max(0.55, rx * 0.26), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 8. Snow: Multi-Depth Bokeh Flakes + Subtle Corner Frost
+      if (weather === "snow") {
+        // Subtle lower-corner frost glow
+        const frostL = ctx.createRadialGradient(0, h, 4, 0, h, w * 0.42);
+        frostL.addColorStop(0, "rgba(236, 244, 252, 0.32)");
+        frostL.addColorStop(1, "rgba(236, 244, 252, 0)");
+        ctx.fillStyle = frostL;
+        ctx.fillRect(0, h * 0.6, w * 0.5, h * 0.4);
+        const frostR = ctx.createRadialGradient(w, h, 4, w, h, w * 0.42);
+        frostR.addColorStop(0, "rgba(236, 244, 252, 0.28)");
+        frostR.addColorStop(1, "rgba(236, 244, 252, 0)");
+        ctx.fillStyle = frostR;
+        ctx.fillRect(w * 0.5, h * 0.6, w * 0.5, h * 0.4);
+
+        for (const s of snowFlakes) {
+          if (!REDUCED_MOTION) {
+            s.y += s.vy * (dt * 60);
+            s.x += Math.sin(t * 0.9 + s.drift) * (s.depth === 2 ? 0.0008 : 0.00045);
+          }
+          if (s.y > 1.05) {
             s.y = -0.04;
             s.x = Math.random();
           }
           const px = s.x * w;
           const py = s.y * h;
-          const g = ctx.createRadialGradient(px, py, 0.2, px, py, s.r * 2);
-          g.addColorStop(0, "rgba(255, 254, 250, 0.72)");
-          g.addColorStop(1, "rgba(255, 254, 250, 0)");
+          const g = ctx.createRadialGradient(px, py, 0.2, px, py, s.r * 1.6);
+          const peakA = s.depth === 2 ? 0.36 : s.depth === 1 ? 0.64 : 0.78;
+          g.addColorStop(0, `rgba(255, 254, 252, ${peakA})`);
+          g.addColorStop(1, "rgba(255, 254, 252, 0)");
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(px, py, s.r * 2, 0, Math.PI * 2);
+          ctx.arc(px, py, s.r * 1.6, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // Clear sunlit afternoon/morning: occasional minimalist soaring bird silhouette
-      if (weather === "clear" && (phase === "afternoon" || phase === "morning" || phase === "dusk") && !REDUCED_MOTION) {
-        if (!bird.active && now > bird.nextAt) {
-          bird = { x: -0.12, y: 0.18 + Math.random() * 0.22, active: true, nextAt: now + 18000 + Math.random() * 14000, phase: 0 };
-        }
-        if (bird.active) {
-          bird.x += 0.0014;
-          bird.phase += 0.085;
-          const bx = bird.x * w;
-          const by = bird.y * h + Math.sin(bird.phase * 0.45) * 4;
-          const wing = Math.sin(bird.phase) * 4.5;
-          ctx.strokeStyle = phase === "dusk" ? "rgba(74, 42, 24, 0.42)" : "rgba(74, 58, 46, 0.34)";
-          ctx.lineWidth = 1.4;
-          ctx.lineCap = "round";
+      // 9. Clear Sunlit Day: Gentle Floating Motes & Occasional Distant Bird Pair
+      if (weather === "clear" && phase !== "night" && !REDUCED_MOTION) {
+        for (const m of sunMotes) {
+          const mx = (m.x + Math.sin(t * 0.35 + m.phase) * 0.04) * w;
+          const my = (m.y + Math.cos(t * 0.28 + m.phase) * 0.03) * h;
+          const ma = 0.14 + 0.14 * Math.sin(t * 1.3 + m.phase);
+          ctx.fillStyle = `rgba(255, 248, 224, ${ma.toFixed(3)})`;
           ctx.beginPath();
-          ctx.moveTo(bx - 9, by + wing);
-          ctx.quadraticCurveTo(bx - 4, by - 4, bx, by);
-          ctx.quadraticCurveTo(bx + 4, by - 4, bx + 9, by + wing);
-          ctx.stroke();
-          if (bird.x > 1.15) bird.active = false;
+          ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (!birdPair.active && now > birdPair.nextAt) {
+          birdPair = { x: -0.14, y: 0.22 + Math.random() * 0.18, active: true, nextAt: now + 22000 + Math.random() * 14000, phase: 0 };
+        }
+        if (birdPair.active) {
+          birdPair.x += 0.00095 * (dt * 60);
+          birdPair.phase += 0.068 * (dt * 60);
+          const drawBird = (ox, oy, sc, phShift) => {
+            const bx = (birdPair.x + ox) * w;
+            const by = (birdPair.y + oy) * h + Math.sin(birdPair.phase * 0.45 + phShift) * 3;
+            const wing = Math.sin(birdPair.phase + phShift) * 3.6 * sc;
+            ctx.strokeStyle = phase === "dusk" ? "rgba(56, 32, 22, 0.46)" : "rgba(58, 52, 46, 0.34)";
+            ctx.lineWidth = 1.2 * sc;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(bx - 7.5 * sc, by + wing);
+            ctx.quadraticCurveTo(bx - 3.2 * sc, by - 3.2 * sc, bx, by);
+            ctx.quadraticCurveTo(bx + 3.2 * sc, by - 3.2 * sc, bx + 7.5 * sc, by + wing);
+            ctx.stroke();
+          };
+          drawBird(0, 0, 1.0, 0);
+          drawBird(-0.075, 0.032, 0.72, 1.1);
+          if (birdPair.x > 1.22) birdPair.active = false;
         }
       }
     }
@@ -2272,6 +2894,7 @@
       obs.observe(dossierModal, { attributes: true, attributeFilter: ["hidden"] });
     }
 
+    initWindowControls();
     initAdaptiveLayoutEngine();
     syncAtelierVisibility(bridge()?.state?.activeView || "today");
     updateSolarAndLateNight();
@@ -2286,12 +2909,23 @@
     runPerlinBurn,
     fetchPublicMetadataFallback,
     updateAdaptiveLayout,
+    syncWindowAudioUi,
+    onWeatherChanged(weather) {
+      syncWindowWeatherUi(weather);
+      const soundscape = bridge()?.studySoundscape;
+      if (soundscape?.windowAudio?.enabled) {
+        soundscape.setWindowAtmosphere(true, weather);
+      } else if (soundscape?.windowAudio) {
+        soundscape.windowAudio.weather = weather;
+      }
+    },
     onBootstrap() {
       renderBrassInboxClip();
       decorateHabitStamps();
       updateSolarAndLateNight();
       syncAtelierVisibility(bridge()?.state?.activeView || "today");
       updateAdaptiveLayout();
+      syncWindowWeatherUi();
       const badge = $("vault-stars-count");
       if (badge) badge.textContent = String((bridge()?.state?.insights || []).length);
     },

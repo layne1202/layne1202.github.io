@@ -4057,6 +4057,16 @@
     ctx: null,
     masterFilter: null,
     tracks: {},
+    windowAudio: {
+      enabled: false,
+      weather: "clear",
+      mutedByUser: false,
+      bedGain: null,
+      bedFilter: null,
+      rainBedGain: null,
+      rainBedFilter: null,
+      ambientTimer: null
+    },
     ensureCtx() {
       if (this.ctx) return this.ctx;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -4076,11 +4086,16 @@
         const buf = ctx.createBuffer(1, len, ctx.sampleRate);
         const data = buf.getChannelData(0);
         let last = 0;
+        let b0 = 0, b1 = 0, b2 = 0;
         for (let i = 0; i < len; i++) {
           const w = Math.random() * 2 - 1;
           if (mode === "rain") {
-            last = 0.72 * last + 0.28 * w;
-            data[i] = last * 0.75 + (Math.random() < 0.0018 ? (Math.random() - 0.5) * 0.55 : 0);
+            // Soft pink-weighted rain bed (cozy behind-glass texture, zero harsh hiss)
+            b0 = 0.997 * b0 + w * 0.029;
+            b1 = 0.985 * b1 + w * 0.032;
+            b2 = 0.950 * b2 + w * 0.048;
+            last = 0.68 * last + 0.32 * (b0 + b1 + b2 + w * 0.14);
+            data[i] = last * 0.68 + (Math.random() < 0.0012 ? (Math.random() - 0.5) * 0.36 : 0);
           } else if (mode === "hearth") {
             last = (last + 0.045 * w) / 1.045;
             const crackle = Math.random() < 0.00055 ? (Math.random() * 2 - 1) * 0.85 : 0;
@@ -4113,6 +4128,44 @@
       buildTrack("rain", "bandpass", 1350, 0.55);
       buildTrack("hearth", "lowpass", 420, 0.7);
       buildTrack("breeze", "lowpass", 340, 0.65);
+
+      // Dedicated Whisper-Gentle Window Atmosphere Bus (muffled behind wooden-framed glass)
+      const wRainSrc = ctx.createBufferSource();
+      wRainSrc.buffer = makeNoiseBuffer(5, "rain");
+      wRainSrc.loop = true;
+      const wRainHp = ctx.createBiquadFilter();
+      wRainHp.type = "highpass";
+      wRainHp.frequency.value = 170;
+      const wRainLp = ctx.createBiquadFilter();
+      wRainLp.type = "lowpass";
+      wRainLp.frequency.value = 860;
+      wRainLp.Q.value = 0.6;
+      const wRainGain = ctx.createGain();
+      wRainGain.gain.value = 0;
+      wRainSrc.connect(wRainHp);
+      wRainHp.connect(wRainLp);
+      wRainLp.connect(wRainGain);
+      wRainGain.connect(masterFilter);
+      wRainSrc.start();
+
+      const wAirSrc = ctx.createBufferSource();
+      wAirSrc.buffer = makeNoiseBuffer(5, "breeze");
+      wAirSrc.loop = true;
+      const wAirFilter = ctx.createBiquadFilter();
+      wAirFilter.type = "lowpass";
+      wAirFilter.frequency.value = 340;
+      wAirFilter.Q.value = 0.65;
+      const wAirGain = ctx.createGain();
+      wAirGain.gain.value = 0;
+      wAirSrc.connect(wAirFilter);
+      wAirFilter.connect(wAirGain);
+      wAirGain.connect(masterFilter);
+      wAirSrc.start();
+
+      this.windowAudio.rainBedFilter = wRainLp;
+      this.windowAudio.rainBedGain = wRainGain;
+      this.windowAudio.bedFilter = wAirFilter;
+      this.windowAudio.bedGain = wAirGain;
       return ctx;
     },
     setFlowCutoff(freqHz) {
@@ -4121,7 +4174,128 @@
       this.masterFilter.frequency.setTargetAtTime(clamped, this.ctx.currentTime, 0.45);
     },
     isActive() {
-      return [...document.querySelectorAll("[data-sound-track]")].some((s) => Number(s.value) > 0);
+      const sliderOn = [...document.querySelectorAll("[data-sound-track]")].some((s) => Number(s.value) > 0);
+      return sliderOn || Boolean(this.windowAudio.enabled);
+    },
+    playGlassDrop(intensity = 0.6) {
+      try {
+        if (!this.windowAudio.enabled || !this.ctx || this.ctx.state !== "running") return;
+        const now = this.ctx.currentTime;
+        // Soft water-droplet resonance tapping glass (tiny filtered sine sweep, whisper level)
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const baseFreq = 1280 + Math.random() * 1150;
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.62, now + 0.042);
+        const peak = Math.max(0.005, Math.min(0.022, 0.015 * intensity));
+        gain.gain.setValueAtTime(0.0002, now);
+        gain.gain.exponentialRampToValueAtTime(peak, now + 0.005);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+        osc.connect(gain);
+        gain.connect(this.masterFilter || this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.065);
+      } catch {}
+    },
+    playWindowAccent(weather) {
+      try {
+        if (!this.windowAudio.enabled || !this.ctx || this.ctx.state !== "running") return;
+        const now = this.ctx.currentTime;
+        if (weather === "rain") {
+          this.playGlassDrop(0.55 + Math.random() * 0.45);
+          if (Math.random() < 0.35) {
+            window.setTimeout(() => this.playGlassDrop(0.35 + Math.random() * 0.3), 140 + Math.random() * 240);
+          }
+          return;
+        }
+        if (weather === "snow") {
+          // Rare delicate frost crystal overtone
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(1760 + Math.random() * 320, now);
+          gain.gain.setValueAtTime(0.0002, now);
+          gain.gain.exponentialRampToValueAtTime(0.006, now + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.3);
+          osc.connect(gain);
+          gain.connect(this.masterFilter || this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 1.4);
+          return;
+        }
+        if (weather === "clear") {
+          // Rare distant gentle breathy courtyard wind-chime note
+          const notes = [587.33, 659.25, 783.99, 880.0, 1046.5];
+          const f = notes[Math.floor(Math.random() * notes.length)];
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(f, now);
+          gain.gain.setValueAtTime(0.0002, now);
+          gain.gain.exponentialRampToValueAtTime(0.011, now + 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+          osc.connect(gain);
+          gain.connect(this.masterFilter || this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 1.9);
+        }
+      } catch {}
+    },
+    setWindowAtmosphere(enabled, weather) {
+      const wa = this.windowAudio;
+      if (typeof weather === "string" && weather) wa.weather = weather;
+      if (typeof enabled === "boolean") wa.enabled = enabled;
+
+      if (!wa.enabled) {
+        if (wa.ambientTimer) {
+          window.clearInterval(wa.ambientTimer);
+          wa.ambientTimer = null;
+        }
+        if (this.ctx && wa.rainBedGain && wa.bedGain) {
+          const t = this.ctx.currentTime;
+          wa.rainBedGain.gain.setTargetAtTime(0, t, 0.35);
+          wa.bedGain.gain.setTargetAtTime(0, t, 0.35);
+        }
+        this.updateIndicator();
+        return;
+      }
+
+      const ctx = this.ensureCtx();
+      if (!ctx || !wa.rainBedGain || !wa.bedGain) return;
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+
+      const t = ctx.currentTime;
+      const w = wa.weather || "clear";
+      // Whisper-gentle, non-intrusive acoustic levels with smooth 1.1s fade
+      if (w === "rain") {
+        wa.rainBedFilter.frequency.setTargetAtTime(860, t, 0.6);
+        wa.rainBedGain.gain.setTargetAtTime(0.082, t, 0.55);
+        wa.bedFilter.frequency.setTargetAtTime(280, t, 0.6);
+        wa.bedGain.gain.setTargetAtTime(0.024, t, 0.55);
+      } else if (w === "snow") {
+        wa.rainBedGain.gain.setTargetAtTime(0.004, t, 0.55);
+        wa.bedFilter.frequency.setTargetAtTime(210, t, 0.6);
+        wa.bedGain.gain.setTargetAtTime(0.036, t, 0.55);
+      } else if (w === "cloudy") {
+        wa.rainBedGain.gain.setTargetAtTime(0.006, t, 0.55);
+        wa.bedFilter.frequency.setTargetAtTime(320, t, 0.6);
+        wa.bedGain.gain.setTargetAtTime(0.044, t, 0.55);
+      } else {
+        wa.rainBedGain.gain.setTargetAtTime(0, t, 0.55);
+        wa.bedFilter.frequency.setTargetAtTime(410, t, 0.6);
+        wa.bedGain.gain.setTargetAtTime(0.038, t, 0.55);
+      }
+
+      if (wa.ambientTimer) window.clearInterval(wa.ambientTimer);
+      wa.ambientTimer = window.setInterval(() => {
+        if (document.hidden || !wa.enabled) return;
+        const curW = wa.weather || "clear";
+        const prob = curW === "rain" ? 0.68 : curW === "snow" ? 0.16 : curW === "clear" ? 0.2 : 0.1;
+        if (Math.random() < prob) this.playWindowAccent(curW);
+      }, 2400);
+
+      this.updateIndicator();
     },
     playSoftChime() {
       try {
@@ -4177,10 +4351,15 @@
         slider.value = "0";
         this.setVolume(slider.dataset.soundTrack, 0);
       });
+      this.windowAudio.mutedByUser = true;
+      this.setWindowAtmosphere(false);
+      if (window.StudyAtelier && typeof window.StudyAtelier.syncWindowAudioUi === "function") {
+        window.StudyAtelier.syncWindowAudioUi();
+      }
       this.updateIndicator();
     },
     updateIndicator() {
-      const active = [...document.querySelectorAll("[data-sound-track]")].some((s) => Number(s.value) > 0);
+      const active = this.isActive();
       const btn = $("study-desk-btn");
       if (btn) btn.classList.toggle("is-active", active || Boolean(state.incenseTimer));
     },
@@ -4299,8 +4478,13 @@
     const fxEl = $("arch-weather-fx");
     const badge = $("weather-live-badge");
     if (!state.preferences.weatherEnabled) {
-      if (fxEl) fxEl.setAttribute("data-weather", "clear");
-      if (badge) badge.textContent = "未开启";
+      const savedManual = (() => { try { return localStorage.getItem("study-window-weather"); } catch { return ""; } })();
+      const nextFx = ["clear", "cloudy", "rain", "snow"].includes(savedManual) ? savedManual : "clear";
+      if (fxEl) fxEl.setAttribute("data-weather", nextFx);
+      if (badge) badge.textContent = savedManual ? "手动心境天象" : "未开启";
+      if (window.StudyAtelier && typeof window.StudyAtelier.onWeatherChanged === "function") {
+        window.StudyAtelier.onWeatherChanged(nextFx, savedManual ? "" : "静默晴光");
+      }
       return;
     }
     const lat = Number(state.preferences.weatherLat) || 31.2304;
@@ -4316,7 +4500,11 @@
       const temp = json?.current?.temperature_2m;
       const mapped = mapWmoWeather(code);
       if (fxEl) fxEl.setAttribute("data-weather", mapped.fx);
-      if (badge) badge.textContent = `${city} · ${mapped.label}${typeof temp === "number" ? ` ${Math.round(temp)}°C` : ""}`;
+      const labelTxt = `${city} · ${mapped.label}${typeof temp === "number" ? ` ${Math.round(temp)}°C` : ""}`;
+      if (badge) badge.textContent = labelTxt;
+      if (window.StudyAtelier && typeof window.StudyAtelier.onWeatherChanged === "function") {
+        window.StudyAtelier.onWeatherChanged(mapped.fx, labelTxt);
+      }
     } catch {
       if (badge) badge.textContent = `${city} · 静默晴光`;
     }

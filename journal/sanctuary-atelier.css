@@ -62,16 +62,318 @@ body.dark-mode {
   pointer-events: none;
 }
 
-/* L0: Bokeh Atmospheric Window Canvas */
+/* L0: Photorealistic Painterly Architectural Window Canvas & Walnut Frame Materiality */
+.arch-scenery-layer {
+  display: none !important;
+}
+
 .bokeh-window-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
-  z-index: 3;
-  opacity: 0.9;
-  filter: blur(0.45px);
+  z-index: 1;
+  opacity: 1;
+  display: block;
+}
+
+.study-arch-window {
+  padding: 7px 7px 0;
+  border-radius: 999px 999px 10px 10px;
+  background: linear-gradient(155deg, rgba(128, 98, 68, 0.17) 0%, rgba(255, 250, 240, 0.28) 100%);
+  box-shadow:
+    inset 3px 5px 12px rgba(68, 46, 26, 0.2),
+    inset -2px -1px 5px rgba(255, 252, 244, 0.48);
+}
+
+body.dark-mode .study-arch-window {
+  background: linear-gradient(155deg, rgba(0, 0, 0, 0.56) 0%, rgba(56, 42, 30, 0.22) 100%);
+  box-shadow:
+    inset 3px 6px 16px rgba(0, 0, 0, 0.78),
+    inset -1px -1px 4px rgba(235, 198, 146, 0.08);
+}
+
+.arch-window-outer-glow {
+  inset: -22px;
+  opacity: 0.72;
+}
+
+.arch-window-frame {
+  border-radius: 999px 999px 6px 6px !important;
+  border: 4.5px solid #4A3526 !important;
+  box-shadow:
+    inset 0 0 18px rgba(16, 10, 6, 0.44),
+    inset 0 2px 5px rgba(12, 8, 4, 0.42),
+    0 2px 6px rgba(26, 16, 8, 0.28) !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+body.dark-mode .arch-window-frame {
+  border-color: #251B14 !important;
+  box-shadow:
+    inset 0 0 22px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(238, 198, 142, 0.1),
+    0 4px 14px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* Sculpted Beveled Walnut Timber Mullions (Layered ABOVE scenery canvas for authentic depth) */
+.arch-mullion-v,
+.arch-mullion-h {
+  z-index: 4 !important;
+  pointer-events: none;
+}
+
+.arch-mullion-v {
+  width: 4px !important;
+  background: linear-gradient(90deg, #6A4D38 0%, #432F21 52%, #291B12 100%) !important;
+  box-shadow: 2px 0 5px rgba(18, 11, 6, 0.34), -1px 0 0 rgba(255, 232, 200, 0.16);
+}
+
+.arch-mullion-h {
+  height: 4px !important;
+  background: linear-gradient(180deg, #6D503A 0%, #422E20 55%, #261910 100%) !important;
+  box-shadow: 0 3px 6px rgba(18, 11, 6, 0.32), 0 -1px 0 rgba(255, 232, 200, 0.14);
+}
+
+body.dark-mode .arch-mullion-v {
+  background: linear-gradient(90deg, #3A2A1F 0%, #241912 52%, #130D09 100%) !important;
+  box-shadow: 2px 0 6px rgba(0, 0, 0, 0.65), -1px 0 0 rgba(235, 198, 146, 0.08);
+}
+
+body.dark-mode .arch-mullion-h {
+  background: linear-gradient(180deg, #3C2C21 0%, #231811 55%, #120C08 100%) !important;
+  box-shadow: 0 3px 7px rgba(0, 0, 0, 0.65), 0 -1px 0 rgba(235, 198, 146, 0.07);
+}
+
+/* Antique Brushed Brass Casement Latch */
+.arch-brass-latch {
+  position: absolute;
+  top: 72%;
+  left: 50%;
+  width: 7px;
+  height: 15px;
+  transform: translate(-50%, -44%);
+  z-index: 5;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #E8CA94 0%, #B38547 55%, #6A4720 100%);
+  box-shadow: 0 2px 4px rgba(12, 8, 4, 0.45), inset 0 1px 0 rgba(255, 246, 224, 0.55);
+  pointer-events: none;
+}
+
+body.dark-mode .arch-brass-latch {
+  background: linear-gradient(135deg, #A98650 0%, #6F5129 55%, #3B2813 100%);
+}
+
+/* Real Glass Fresnel Reflection Sheen (with Warm Interior Study Lamp Reflection in Night Mode) */
+.arch-glass-sheen {
+  z-index: 3 !important;
+  background:
+    linear-gradient(126deg, rgba(255, 252, 246, 0.18) 0%, rgba(255, 252, 246, 0.04) 24%, transparent 46%, rgba(255, 236, 204, 0.06) 82%, transparent 100%) !important;
+}
+
+body.dark-mode .arch-glass-sheen {
+  background:
+    radial-gradient(ellipse 46% 32% at 24% 38%, rgba(255, 206, 134, 0.075), transparent 72%),
+    linear-gradient(126deg, rgba(226, 236, 250, 0.065) 0%, transparent 40%, rgba(255, 210, 142, 0.03) 84%, transparent 100%) !important;
+}
+
+/* Carved Solid Walnut Windowsill */
+.arch-window-sill {
+  position: relative;
+  z-index: 6;
+  width: calc(100% + 18px) !important;
+  height: 12px !important;
+  margin: -2px 0 0 -9px !important;
+  border-radius: 3px 3px 6px 6px !important;
+  opacity: 1 !important;
+  background: linear-gradient(180deg, #98775A 0%, #684C36 42%, #473222 82%, #312116 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 218, 0.38),
+    0 12px 24px -6px rgba(42, 26, 12, 0.34),
+    0 3px 6px rgba(32, 20, 10, 0.22) !important;
+}
+
+body.dark-mode .arch-window-sill {
+  background: linear-gradient(180deg, #433226 0%, #2B1F17 48%, #1A120D 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(235, 198, 146, 0.14),
+    0 14px 28px -6px rgba(0, 0, 0, 0.72) !important;
+}
+
+/* Minimalist Windowsill Micro-Control Bar (Positioned directly under full arched window, zero overlap) */
+.window-sill-dock {
+  position: fixed;
+  top: calc(4.8rem + clamp(320px, 46vh, 435px) + 18px);
+  right: clamp(1.1rem, 2.2vw, 2.8rem);
+  width: clamp(210px, 16vw, 258px);
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.28rem 0.36rem;
+  border-radius: 999px;
+  background: rgba(250, 245, 236, 0.72);
+  border: 1px solid rgba(154, 122, 92, 0.16);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 22px -10px rgba(58, 38, 18, 0.22);
+  opacity: 0.76;
+  transition: opacity 240ms ease, transform 240ms var(--spring-ease), visibility 240ms ease;
+}
+
+.window-sill-dock:hover,
+.window-sill-dock:focus-within {
+  opacity: 1;
+}
+
+body.dark-mode .window-sill-dock {
+  background: rgba(26, 21, 18, 0.76);
+  border-color: rgba(226, 188, 138, 0.16);
+  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.56);
+}
+
+/* Hide sill dock whenever window isn't in full right-gutter mode or on login gate */
+body:not([data-window-fit="full"]) .window-sill-dock,
+body.is-auth-visible .window-sill-dock,
+body.is-zen-typing .window-sill-dock {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+@media (max-width: 1359px) {
+  .window-sill-dock {
+    display: none !important;
+  }
+}
+
+.sill-weather-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sill-tab {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.22rem 0.46rem;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, transform 150ms var(--spring-ease);
+}
+
+.sill-tab:hover {
+  color: var(--text-strong);
+  background: rgba(154, 122, 92, 0.12);
+}
+
+.sill-tab.is-active {
+  background: var(--surface-solid);
+  color: var(--accent-dark);
+  box-shadow: 0 2px 6px rgba(68, 42, 18, 0.12);
+}
+
+body.dark-mode .sill-tab.is-active {
+  background: rgba(218, 174, 108, 0.22);
+  color: #F4D29E;
+}
+
+.sill-sound-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid rgba(154, 122, 92, 0.2);
+  border-radius: 999px;
+  padding: 0.22rem 0.54rem;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.sill-sound-btn:hover {
+  color: var(--text-strong);
+  border-color: var(--accent-soft);
+}
+
+.sill-sound-btn.is-playing {
+  background: linear-gradient(135deg, rgba(164, 106, 62, 0.16), rgba(198, 146, 74, 0.12));
+  border-color: rgba(164, 106, 62, 0.4);
+  color: var(--accent-dark);
+}
+
+body.dark-mode .sill-sound-btn.is-playing {
+  background: rgba(218, 174, 108, 0.2);
+  border-color: rgba(235, 192, 128, 0.36);
+  color: #F6D8A8;
+}
+
+.sill-sound-wave {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 9px;
+}
+
+.sill-sound-wave i {
+  display: block;
+  width: 1.8px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.55;
+  transition: height 180ms ease, opacity 180ms ease;
+}
+
+.sill-sound-btn.is-playing .sill-sound-wave i {
+  opacity: 1;
+  animation: sill-wave-bar 1.15s ease-in-out infinite;
+}
+
+.sill-sound-btn.is-playing .sill-sound-wave i:nth-child(2) {
+  animation-delay: 0.22s;
+}
+
+.sill-sound-btn.is-playing .sill-sound-wave i:nth-child(3) {
+  animation-delay: 0.44s;
+}
+
+@keyframes sill-wave-bar {
+  0%, 100% { height: 3px; }
+  50% { height: 9px; }
+}
+
+/* Desk Popover Weather Quick-Scene Row (For Mobile / Tablet / Compact Laptop Parity) */
+.desk-weather-scene-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+}
+
+.desk-weather-pills {
+  display: inline-flex;
+  gap: 0.22rem;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--track-bg);
+  border: 1px solid var(--line);
+}
+
+.desk-weather-pills .sill-tab {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.74rem;
 }
 
 /* L2: Procedural SVG Xuan-Paper Fiber Layer */
