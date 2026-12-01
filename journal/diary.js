@@ -233,12 +233,13 @@
           if (dataUrl.length > 360000) {
             dataUrl = canvas.toDataURL("image/jpeg", 0.62);
           }
-          const tilt = Number((((Math.random() * 4.4) - 2.2)).toFixed(1));
+          const tilt = Number((((Math.random() * 5.6) - 2.8)).toFixed(1));
           resolve({
             id: `ph_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
             dataUrl,
             caption: "",
-            angle: Math.abs(tilt) < 0.6 ? (tilt >= 0 ? 1.2 : -1.2) : tilt
+            angle: Math.abs(tilt) < 0.7 ? (tilt >= 0 ? 1.4 : -1.4) : tilt,
+            justAdded: true
           });
         };
         img.src = reader.result;
@@ -366,16 +367,40 @@
     strip.innerHTML = dState.photos
       .map(
         (p, idx) => `
-        <figure class="polaroid-card" style="--tilt:${p.angle || 0}deg" data-photo-idx="${idx}">
+        <figure class="polaroid-card${p.justAdded ? " is-developing" : ""}" style="--tilt:${p.angle || 0}deg" data-photo-idx="${idx}">
           <span class="polaroid-tape" aria-hidden="true"></span>
           <button type="button" class="polaroid-remove" data-remove-photo="${idx}" title="移除这张照片" aria-label="移除照片">×</button>
           <button type="button" class="polaroid-img-btn" data-zoom-photo="${idx}" title="点击查看大图">
             <img src="${p.dataUrl}" alt="${escapeHtml(p.caption || "日记照片")}">
+            <span class="polaroid-dev-sheen" aria-hidden="true"></span>
           </button>
-          <input class="polaroid-caption-input" type="text" maxlength="100" data-caption-idx="${idx}" value="${escapeHtml(p.caption || "")}" placeholder="写一句照片手记……">
+          <div class="polaroid-caption-row">
+            <input class="polaroid-caption-input" type="text" maxlength="100" data-caption-idx="${idx}" value="${escapeHtml(p.caption || "")}" placeholder="写一句照片手记……">
+            <button type="button" class="polaroid-tilt-btn" data-tilt-photo="${idx}" title="微调摆角" aria-label="微调相纸摆角">↻</button>
+          </div>
         </figure>`
       )
       .join("");
+
+    // Clear developing flag after 4.2s so subsequent edits don't replay chemical development
+    dState.photos.forEach((p) => {
+      if (p.justAdded) {
+        window.setTimeout(() => { p.justAdded = false; }, 4300);
+      }
+    });
+
+    strip.querySelectorAll("[data-tilt-photo]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.tiltPhoto);
+        if (!dState.photos[idx]) return;
+        const angles = [-2.6, -1.3, 0, 1.4, 2.6];
+        const cur = Number(dState.photos[idx].angle || 0);
+        const next = angles.find((a) => a > cur + 0.4) ?? angles[0];
+        dState.photos[idx].angle = next;
+        renderPolaroidStrip();
+        markDirty();
+      });
+    });
 
     strip.querySelectorAll("[data-remove-photo]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -890,6 +915,9 @@
         return;
       }
       bridge().closeModal("diary-lock-modal");
+      if (window.StudyAtelier && typeof window.StudyAtelier.playWaxSealAnimation === "function") {
+        window.StudyAtelier.playWaxSealAnimation("seal");
+      }
       await saveCurrentDiary({ forceLock: true, pinForLock: pin, sealImmediately: true });
       return;
     }
@@ -906,6 +934,9 @@
       dState.unlockedCache.set(target.id, plain);
       dState.unlockedPins.set(target.id, pin);
       bridge().closeModal("diary-lock-modal");
+      if (window.StudyAtelier && typeof window.StudyAtelier.playWaxSealAnimation === "function") {
+        window.StudyAtelier.playWaxSealAnimation("unseal");
+      }
       loadDiaryIntoEditor(target);
       bridge().showToast("火漆已启封（仅在当前会话内存中明文展示）", 2000);
     } catch {
@@ -1208,6 +1239,18 @@
     if (!ta || !canvas) return;
     if (!ta.value.trim()) {
       bridge().showToast("先写下你想倾倒给火焰的心事吧", 1600);
+      return;
+    }
+    if (window.StudyAtelier && typeof window.StudyAtelier.runPerlinBurn === "function") {
+      window.StudyAtelier.runPerlinBurn({
+        textarea: ta,
+        canvas,
+        afterglow,
+        btn,
+        countEl: $("burn-count"),
+        afterglowTextEl: $("burn-afterglow-text"),
+        quotes: AFTERGLOW_QUOTES
+      });
       return;
     }
 
@@ -1600,7 +1643,21 @@
     init: bindDiaryEvents,
     onBootstrap,
     onEnterView,
-    loadDiaryIntoEditor
+    loadDiaryIntoEditor,
+    loadBlankDiaryForDate,
+    openBurnModal,
+    openLockModal,
+    openDiaryBookModal,
+    renderDiaryBookPreview,
+    switchSubTab,
+    insertTimestampFragment,
+    getDiaries,
+    resolveDiaryForDisplay,
+    getLunarAndSolar,
+    dState,
+    MOOD_PALETTE,
+    MOOD_MAP,
+    AFTERGLOW_QUOTES
   };
 
   bindDiaryEvents();

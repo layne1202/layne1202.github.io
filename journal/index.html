@@ -14,7 +14,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
     <script>
       (function () {
         try {
@@ -50,19 +50,49 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="journal.css?v=20261201c">
+    <link rel="stylesheet" href="journal.css?v=20261201d">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261201f">
   </head>
   <body data-time-phase="afternoon">
+    <!-- Hidden SVG Filter Library: Xuan-Paper Fiber Noise & Dry-Brush Cinnabar Seal -->
+    <svg class="svg-filter-defs" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id="xuan-paper-noise" x="0%" y="0%" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3" stitchTiles="stitch" result="noise"/>
+          <feColorMatrix type="saturate" values="0" in="noise" result="grayNoise"/>
+          <feComponentTransfer in="grayNoise">
+            <feFuncA type="linear" slope="0.036"/>
+          </feComponentTransfer>
+        </filter>
+        <filter id="seal-feibai" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.14" numOctaves="2" seed="7" result="grain"/>
+          <feDisplacementMap in="SourceGraphic" in2="grain" scale="1.4" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+      </defs>
+    </svg>
+
     <a class="skip-link" href="#workspace-main">跳至主要内容</a>
 
-    <!-- ======================== TIME-ADAPTIVE STUDY ATMOSPHERE STAGE ======================== -->
-    <div class="study-atmosphere" aria-hidden="true">
-      <!-- Subtle Procedural Xuan-Paper & Linen Texture -->
-      <div class="study-paper-grain"></div>
+    <!-- Door-Opening Transition Veil (推门入室仪式过场) -->
+    <div id="study-door-veil" class="study-door-veil" aria-hidden="true" hidden>
+      <div class="door-leaf is-left"><span>书</span></div>
+      <div class="door-leaf is-right"><span>房</span></div>
+      <div class="door-light-bloom"></div>
+    </div>
 
-      <!-- 45° Diagonal Sunbeam / Dusk Glow / Morning Diffuse Rays -->
+    <!-- ======================== FIVE-LAYER OPTICAL DEPTH STUDY STAGE ======================== -->
+    <div class="study-atmosphere" aria-hidden="true">
+      <!-- L2 Procedural Xuan-Paper & Linen Texture -->
+      <div class="study-paper-grain"></div>
+      <div class="study-xuan-fiber"></div>
+
+      <!-- L1 45° Diagonal Sunbeam / Dusk Glow / Morning Diffuse Rays -->
       <div class="study-sunbeam"></div>
       <div class="study-sunbeam-shafts"></div>
+
+      <!-- Night Mode Vignette, Desk Lamp & Floating Dust Motes Canvas -->
+      <div class="study-night-vignette"></div>
+      <canvas id="study-dust-canvas" class="study-dust-canvas"></canvas>
 
       <!-- Night Mode Retro Brass Desk Lamp & Conical Warm Gaussian Spotlight -->
       <div class="study-desk-lamp">
@@ -183,10 +213,31 @@
           <div class="arch-mullion-v"></div>
           <div class="arch-mullion-h arch-mullion-h1"></div>
           <div class="arch-mullion-h arch-mullion-h2"></div>
+          <!-- L0 Bokeh Atmospheric Window Viewport Canvas (Rain Drops / Birds / Amber Clouds / Snow) -->
+          <canvas id="bokeh-window-canvas" class="bokeh-window-canvas" aria-hidden="true"></canvas>
           <div class="arch-weather-fx" id="arch-weather-fx" data-weather="clear"></div>
           <div class="arch-glass-sheen"></div>
         </div>
         <div class="arch-window-sill"></div>
+      </div>
+
+      <!-- L3 Gobo Dappled Window Mullion & Swaying Foliage Shadow Overlay -->
+      <div class="study-gobo-overlay" id="study-gobo-overlay" aria-hidden="true">
+        <svg class="gobo-svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">
+          <g fill="currentColor" opacity="0.9">
+            <path d="M740 -40 L1220 -40 L1220 760 L660 760 Z" opacity="0.06"/>
+            <rect x="860" y="-40" width="18" height="840" transform="rotate(-14 860 360)" opacity="0.22"/>
+            <rect x="1040" y="-40" width="14" height="840" transform="rotate(-14 1040 360)" opacity="0.18"/>
+            <rect x="640" y="210" width="600" height="16" transform="rotate(-14 940 210)" opacity="0.2"/>
+            <rect x="620" y="470" width="620" height="14" transform="rotate(-14 940 470)" opacity="0.16"/>
+            <ellipse cx="920" cy="180" rx="82" ry="24" transform="rotate(-32 920 180)" opacity="0.26"/>
+            <ellipse cx="1010" cy="240" rx="96" ry="26" transform="rotate(-18 1010 240)" opacity="0.22"/>
+            <ellipse cx="840" cy="310" rx="74" ry="20" transform="rotate(-44 840 310)" opacity="0.24"/>
+            <ellipse cx="980" cy="370" rx="88" ry="22" transform="rotate(-26 980 370)" opacity="0.19"/>
+            <ellipse cx="780" cy="430" rx="68" ry="18" transform="rotate(-36 780 430)" opacity="0.18"/>
+            <ellipse cx="1080" cy="130" rx="76" ry="22" transform="rotate(-22 1080 130)" opacity="0.24"/>
+          </g>
+        </svg>
       </div>
     </div>
 
@@ -260,9 +311,15 @@
         </form>
 
         <div class="auth-rule" aria-hidden="true"><span>✦</span></div>
-        <p class="auth-footnote">
-          PBKDF2-SHA256 加密鉴权 · HttpOnly 同站会话 · 防爆破保护
-        </p>
+        <div class="security-emblem-wrap" tabindex="0">
+          <span class="brass-keyhole-badge">
+            <svg class="keyhole-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9.5" r="3.2"/><path d="M10.4 12.2L9.2 19h5.6l-1.2-6.8"/></svg>
+            <span>端到端零知识封缄 · 唯执钥者可启</span>
+          </span>
+          <div class="security-spec-tip" role="tooltip">
+            PBKDF2-SHA256 (100,000 次迭代) · HttpOnly SameSite 密钥会话 · 5 次防爆破锁定
+          </div>
+        </div>
       </div>
     </section>
 
@@ -436,6 +493,38 @@
               <button class="filter-pill" type="button" data-incense-min="90">90 分</button>
               <button class="btn-primary btn-sm" type="button" id="incense-toggle-btn">点香</button>
             </div>
+            <!-- Living SVG Incense Stick & Mouse-Reactive Bezier Smoke -->
+            <div class="incense-atelier-stage" id="incense-atelier-stage" aria-hidden="true">
+              <svg id="incense-atelier-svg" class="incense-atelier-svg" viewBox="0 0 260 88">
+                <defs>
+                  <linearGradient id="incenseSmokeGrad" x1="0" y1="1" x2="0" y2="0">
+                    <stop offset="0%" stop-color="currentColor" stop-opacity="0.46"/>
+                    <stop offset="55%" stop-color="currentColor" stop-opacity="0.18"/>
+                    <stop offset="100%" stop-color="currentColor" stop-opacity="0"/>
+                  </linearGradient>
+                  <radialGradient id="incenseEmberGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#FFE0A6" stop-opacity="1"/>
+                    <stop offset="45%" stop-color="#E45A32" stop-opacity="0.88"/>
+                    <stop offset="100%" stop-color="#E45A32" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <!-- Censer Dish -->
+                <path d="M18 76 Q32 82 54 76 L50 82 Q32 86 22 82 Z" fill="currentColor" opacity="0.24"/>
+                <ellipse cx="36" cy="76" rx="14" ry="3.2" fill="currentColor" opacity="0.18"/>
+                <!-- Ash Tray & Fallen Ash Specks -->
+                <line x1="56" y1="78" x2="232" y2="78" stroke="currentColor" stroke-width="1" opacity="0.14"/>
+                <g id="incense-ash-group" fill="currentColor" opacity="0.32"></g>
+                <!-- Bamboo Core & Burning Stick -->
+                <line x1="36" y1="75" x2="56" y2="71" stroke="#A67C52" stroke-width="2.2" stroke-linecap="round"/>
+                <line id="incense-stick-line" x1="56" y1="71" x2="226" y2="54" stroke="#6F533D" stroke-width="2.8" stroke-linecap="round"/>
+                <!-- Glowing Ember Tip -->
+                <circle id="incense-ember-halo" cx="226" cy="54" r="9" fill="url(#incenseEmberGlow)" opacity="0"/>
+                <circle id="incense-ember-core" cx="226" cy="54" r="2.2" fill="#FF9658" opacity="0"/>
+                <!-- Interactive Bezier Smoke Plumes -->
+                <path id="incense-smoke-1" d="" fill="none" stroke="url(#incenseSmokeGrad)" stroke-width="2" stroke-linecap="round"/>
+                <path id="incense-smoke-2" d="" fill="none" stroke="url(#incenseSmokeGrad)" stroke-width="1.3" stroke-linecap="round" opacity="0.65"/>
+              </svg>
+            </div>
             <div class="incense-track-wrap" id="incense-track-wrap">
               <div class="incense-track">
                 <div class="incense-fill" id="incense-fill"></div>
@@ -555,6 +644,74 @@
 
       <!-- Main Workspace -->
       <main id="workspace-main" class="workspace-main">
+        <!-- Unified Desk Craft Bar: Brass Inbox Clip + Seasonal Solar-Term Emblem + Stationery Tray (案头信笺匣) -->
+        <div class="atelier-desk-bar" id="atelier-desk-bar">
+          <div class="atelier-desk-left">
+            <!-- Desktop Brass Inbox Clip (待归档黄铜夹: aggregates Quick Captures & Mobile Snippets) -->
+            <div class="brass-clip-wrap" id="brass-clip-wrap">
+              <button type="button" class="brass-clip-btn" id="brass-clip-btn" aria-expanded="false" aria-controls="brass-clip-popover" title="待归档黄铜夹：收纳手机速记与闪念碎片，可点击或拖入正文">
+                <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
+                <span>待归档铜夹</span>
+                <em class="brass-clip-count" id="brass-clip-count">0</em>
+              </button>
+              <div id="brass-clip-popover" class="brass-clip-popover" hidden>
+                <div class="brass-clip-head">
+                  <div>
+                    <strong>待归档黄铜夹</strong>
+                    <small>点击「并入正文」或拖拽至书写区</small>
+                  </div>
+                  <button type="button" class="text-btn" id="brass-clip-add-btn">+ 夹入便签</button>
+                </div>
+                <div id="brass-clip-list" class="brass-clip-list"></div>
+              </div>
+            </div>
+
+            <!-- 24 Solar Terms Seasonal Micro-Prop (二十四节气案角微物) -->
+            <div class="solar-prop-badge" id="solar-prop-badge" title="岁时节气书案微物">
+              <span class="solar-prop-ico" id="solar-prop-ico" aria-hidden="true"></span>
+              <span class="solar-prop-text" id="solar-prop-text">小雪后 · 温茶待墨</span>
+            </div>
+          </div>
+
+          <!-- Stationery Tray (案头信笺匣: draw paper sheets instead of rigid SaaS tabs) -->
+          <div class="stationery-tray" id="stationery-tray" role="tablist" aria-label="案头信笺匣">
+            <button type="button" class="tray-sheet is-active" data-tray-sheet="today" title="抽换结构化六格折页">
+              <span class="tray-swatch is-grid" aria-hidden="true"></span>
+              <span>六格折页</span>
+            </button>
+            <button type="button" class="tray-sheet" data-tray-sheet="diary" title="抽换自由随笔素宣长卷">
+              <span class="tray-swatch is-xuan" aria-hidden="true"></span>
+              <span>岁时素宣</span>
+            </button>
+            <button type="button" class="tray-sheet is-burn" data-tray-sheet="burn" title="抽换乌木黑纸进入深夜焚纸树洞">
+              <span class="tray-swatch is-ebony" aria-hidden="true"></span>
+              <span>乌木焚纸</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Mobile Pocket Leather Quick Strip (< 768px only: 10-second mobile capture) -->
+        <div class="pocket-leather-strip" id="pocket-leather-strip" aria-label="随身皮质速记本快捷入口">
+          <div class="pocket-strip-head">
+            <span class="pocket-kicker">POCKET LEATHER NOTEBOOK</span>
+            <span class="pocket-subtitle">随身速记</span>
+          </div>
+          <div class="pocket-quick-grid">
+            <button type="button" class="pocket-quick-btn" id="pocket-threeline-btn">
+              <strong>三行速写</strong>
+              <small>30 秒不断档</small>
+            </button>
+            <button type="button" class="pocket-quick-btn" id="pocket-voice-btn">
+              <strong>语音低语</strong>
+              <small>开口记灵感</small>
+            </button>
+            <button type="button" class="pocket-quick-btn" id="pocket-flashcard-btn">
+              <strong>知识抽认</strong>
+              <small>通勤温故</small>
+            </button>
+          </div>
+        </div>
+
         <!-- ========== VIEW 1: TODAY (WARM STUDY JOURNAL WORKSPACE) ========== -->
         <section id="view-today" class="workspace-view is-active" aria-label="今日格志">
           <!-- Mobile Quick Mode Ribbon (1-Tap Switch Between 6-Grid Reflection & Freeform Diary) -->
@@ -769,6 +926,8 @@
                 <label for="book-quote-input">最打动我的一句摘录</label>
                 <input id="book-quote-input" type="text" placeholder="摘录一句值得反复咀嚼的原话……">
               </div>
+              <!-- Vintage Library Index Card Preview (Rendered automatically on metadata lookup / filled book) -->
+              <div id="editor-library-card" class="library-index-card" hidden></div>
             </div>
 
             <!-- Collapsible Drawer: Mood, Energy & Tags -->
@@ -952,7 +1111,12 @@
               <div id="diary-locked-curtain" class="diary-locked-curtain" hidden>
                 <div class="diary-wax-seal" aria-hidden="true">密</div>
                 <h3>此篇日记已火漆封缄</h3>
-                <p>正文与照片均已在浏览器端采用 AES-256-GCM 零知识加密，云端数据库不存任何明文。</p>
+                <div class="security-emblem-wrap is-wax" tabindex="0">
+                  <span class="cinnabar-wax-badge">端到端零知识封缄 · 唯执钥者可启</span>
+                  <div class="security-spec-tip" role="tooltip">
+                    Web Crypto PBKDF2-SHA256 (120,000 次) · AES-256-GCM 浏览器端本地密文存储
+                  </div>
+                </div>
                 <button class="btn-primary btn-sm" type="button" id="diary-curtain-unlock-btn">输入二级 PIN 启封阅读</button>
               </div>
 
@@ -1156,6 +1320,10 @@
               <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
               读书心得书架 <span id="vault-books-count">0</span>
             </button>
+            <button class="subtab-btn" type="button" data-vault-tab="constellation">
+              <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><circle cx="5.5" cy="7.5" r="1.4"/><circle cx="18.5" cy="8.5" r="1.4"/><circle cx="16.5" cy="18" r="1.4"/><path d="M10.2 10.6L6.7 8.2M13.9 10.9L17.3 9.2M13.2 13.8L15.6 16.8"/></svg>
+              认知星轨 <span id="vault-stars-count">✦</span>
+            </button>
           </div>
 
           <!-- Sub-panel A: Knowledge & Principles Vault -->
@@ -1254,6 +1422,25 @@
             </form>
 
             <div id="bookshelf-grid" class="bookshelf-sections"></div>
+          </div>
+
+          <!-- Sub-panel C: Cognitive Constellation Graph (认知内化星轨图) -->
+          <div id="vault-panel-constellation" class="vault-panel" hidden>
+            <div class="constellation-head">
+              <div>
+                <p class="vault-subtitle">每张个人原则卡是一颗琥珀恒星（星冕随 Seed → Practicing → Mastered 渐亮），环绕其运转的是触发它的手札与读书笔记。</p>
+              </div>
+              <div class="constellation-legend" aria-hidden="true">
+                <span class="const-leg"><i class="leg-star is-mastered"></i>已内化恒星</span>
+                <span class="const-leg"><i class="leg-star is-practicing"></i>实践中恒星</span>
+                <span class="const-leg"><i class="leg-star is-seed"></i>初识恒星</span>
+                <span class="const-leg"><i class="leg-planet"></i>关联手札/笔记</span>
+              </div>
+            </div>
+            <div class="constellation-stage" id="constellation-stage">
+              <canvas id="constellation-canvas" class="constellation-canvas"></canvas>
+              <div id="constellation-tooltip" class="constellation-tooltip" hidden></div>
+            </div>
           </div>
         </section>
 
@@ -1382,6 +1569,36 @@
             </div>
           </div>
         </section>
+        <!-- Late-Night Scholar Whisper (Fades in gently after Beijing 23:30 while writing) -->
+        <div id="late-night-whisper" class="late-night-whisper" hidden>
+          <span class="whisper-lantern" aria-hidden="true">✦</span>
+          <span id="late-night-whisper-text">夜深露重，今日推演已足，留三分算力与明日晨光。</span>
+        </div>
+
+        <!-- Floating Ink Dock (浮动墨水坞 · Bottom-Center Frosted Instrument Bar for Today & Diary) -->
+        <div id="floating-ink-dock" class="floating-ink-dock" role="toolbar" aria-label="浮动墨水坞">
+          <button type="button" class="ink-dock-btn" data-ink-action="slash" title="呼出快捷斜杠菜单 (/)">
+            <span class="ink-slash-glyph">/</span>
+            <span>斜杠指令</span>
+          </button>
+          <span class="ink-dock-sep" aria-hidden="true"></span>
+          <button type="button" class="ink-dock-btn" data-ink-action="mood" title="心境 / 精力与标签">
+            <span>心境签条</span>
+          </button>
+          <button type="button" class="ink-dock-btn" data-ink-action="meta" title="DOI / arXiv / ISBN 文献抓取">
+            <span>馆藏抓取</span>
+          </button>
+          <button type="button" class="ink-dock-btn" data-ink-action="photo" title="贴入拍立得照片">
+            <span>拍立得</span>
+          </button>
+          <button type="button" class="ink-dock-btn" data-ink-action="lock" title="端到端零知识火漆加锁">
+            <span>火漆封缄</span>
+          </button>
+          <span class="ink-dock-sep" aria-hidden="true"></span>
+          <button type="button" class="ink-dock-btn is-accent" data-ink-action="save" title="保存当下手札 (Ctrl+S)">
+            <span>落墨保存</span>
+          </button>
+        </div>
       </main>
 
       <!-- Mobile Bottom Navigation (Symmetric 5-Slot Study Dock with Center Quick Capture Seal) -->
@@ -1433,6 +1650,7 @@
             <button class="btn-ghost-sm" type="button" id="modal-star-entry">☆ 标星</button>
             <button class="btn-ghost-sm" type="button" id="modal-poster-entry">生成卡片</button>
             <button class="btn-ghost-sm" type="button" id="modal-copy-md">复制 MD</button>
+            <button class="btn-ghost-sm" type="button" id="modal-public-essay-entry" title="自动剥离私密情绪评分，生成可发布至学术主页的干净 Markdown 随笔">脱敏推入公开随笔</button>
             <button class="btn-ghost-sm" type="button" id="modal-distill-entry">提炼知识卡</button>
             <button class="btn-primary btn-sm" type="button" id="modal-edit-entry">编辑</button>
             <button class="btn-danger-ghost" type="button" id="modal-delete-entry">删除</button>
@@ -1509,6 +1727,7 @@
             <div class="modal-action-group">
               <button class="btn-danger-ghost" type="button" id="insight-delete-btn" hidden>删除卡片</button>
               <button class="btn-ghost-sm" type="button" id="insight-poster-btn" hidden>生成卡片 PNG</button>
+              <button class="btn-ghost-sm" type="button" id="insight-public-essay-btn" title="自动脱敏生成学术随笔 Markdown">脱敏推入公开随笔</button>
             </div>
             <div class="modal-action-group">
               <button class="btn-ghost-sm" type="button" data-close-modal="insight-modal">取消</button>
@@ -1801,6 +2020,7 @@
             <h3 class="modal-title" id="dossier-book-title">书名</h3>
           </div>
           <div class="modal-action-group">
+            <button class="btn-ghost-sm" type="button" id="dossier-public-essay-btn" title="脱敏整理本书心得为公开随笔 Markdown">脱敏推入公开随笔</button>
             <button class="btn-primary btn-sm" type="button" id="dossier-toggle-composer-btn">+ 续写心得</button>
             <button class="modal-close-btn" type="button" data-close-modal="book-dossier-modal" aria-label="关闭">
               <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -1808,6 +2028,7 @@
           </div>
         </header>
         <div class="modal-body dossier-body">
+          <div id="dossier-library-card" class="library-index-card" hidden></div>
           <div id="dossier-book-header" class="dossier-book-header"></div>
 
           <!-- Inline Composer: Collapsed by default when reading, auto-expanded when clicking "+ 写心得" -->
@@ -1904,7 +2125,7 @@
       <div class="modal-dialog modal-sm">
         <header class="modal-header">
           <div>
-            <div class="modal-kicker">ZERO-KNOWLEDGE AES-256-GCM</div>
+            <div class="modal-kicker">CRIMSON WAX SEAL · 朱砂火漆</div>
             <h3 class="modal-title" id="diary-lock-title">火漆加密封缄</h3>
           </div>
           <button class="modal-close-btn" type="button" data-close-modal="diary-lock-modal" aria-label="关闭">
@@ -1912,7 +2133,13 @@
           </button>
         </header>
         <form id="diary-lock-form" class="modal-body">
-          <p id="diary-lock-desc" class="lock-desc">输入你的二级私密口令（至少 4 位），日记正文与照片将在本机加密后存入云端。请牢记此口令，服务端无法找回。</p>
+          <div class="security-emblem-wrap is-wax" tabindex="0" style="margin-bottom:0.78rem;">
+            <span class="cinnabar-wax-badge">端到端零知识封缄 · 唯执钥者可启</span>
+            <div class="security-spec-tip" role="tooltip">
+              Web Crypto PBKDF2-SHA256 (120,000 次) · AES-256-GCM 浏览器端零知识密文
+            </div>
+          </div>
+          <p id="diary-lock-desc" class="lock-desc">输入你的二级私密口令（至少 4 位），日记正文与照片将在本机封缄后存入云端。请牢记此口令，服务端无法找回。</p>
           <div class="field-group">
             <label for="diary-pin-input">私密火漆口令 (PIN)</label>
             <input id="diary-pin-input" type="password" minlength="4" maxlength="64" required autocomplete="off" placeholder="输入 4 位以上口令……">
@@ -1936,10 +2163,14 @@
       <div class="modal-dialog modal-lg chronicle-dialog">
         <header class="modal-header">
           <div>
-            <div class="modal-kicker">BOUND LITERARY EDITION · 精装日记书</div>
-            <h3 class="modal-title" id="diary-book-title">案头日记 · 岁时手卷排版</h3>
+            <div class="modal-kicker">BOUND LITERARY EDITION · 手札印书馆</div>
+            <h3 class="modal-title" id="diary-book-title">岁时手卷 · 双模印本排版</h3>
           </div>
           <div class="modal-action-group">
+            <div class="range-switch book-style-switch" id="diary-book-style-switch" role="tablist" aria-label="印书排版风格">
+              <button class="is-active" type="button" data-book-style="kinfolk">Kinfolk 画册风</button>
+              <button type="button" data-book-style="threadbound">中式线装风</button>
+            </div>
             <select id="diary-book-period" class="chronicle-select" aria-label="选择日记书时间段"></select>
             <button class="btn-primary btn-sm" type="button" id="diary-book-print-btn">打印 / 导出精装 PDF</button>
             <button class="modal-close-btn" type="button" data-close-modal="diary-book-modal" aria-label="关闭">
@@ -1947,7 +2178,7 @@
             </button>
           </div>
         </header>
-        <div class="modal-body diary-book-sheet" id="diary-book-preview"></div>
+        <div class="modal-body diary-book-sheet" id="diary-book-preview" data-book-style="kinfolk"></div>
       </div>
     </div>
 
@@ -1965,11 +2196,54 @@
       </div>
     </div>
 
+    <!-- ======================== MODAL 16: SANITIZED PUBLIC ESSAY EXPORTER (脱敏推入公开随笔) ======================== -->
+    <div id="public-essay-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="public-essay-title" hidden>
+      <div class="modal-backdrop" data-close-modal="public-essay-modal"></div>
+      <div class="modal-dialog modal-lg">
+        <header class="modal-header">
+          <div>
+            <div class="modal-kicker">FRONT HALL TO INNER SANCTUARY · 脱敏公开随笔</div>
+            <h3 class="modal-title" id="public-essay-title">脱敏推入公开学术随笔</h3>
+          </div>
+          <button class="modal-close-btn" type="button" data-close-modal="public-essay-modal" aria-label="关闭">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <div class="essay-sanitize-banner">
+            ✓ 已自动剥离当日心境/精力分值、私密眉批与内部标签，仅保留可公开分享的方法论与思考正文，并附标准 Frontmatter。
+          </div>
+          <div class="field-group">
+            <label for="public-essay-md">纯净公开 Markdown（可直接编辑微调后再复制或下载）</label>
+            <textarea id="public-essay-md" class="public-essay-textarea" rows="14" spellcheck="false"></textarea>
+          </div>
+          <div class="modal-footer-end" style="display:flex;gap:0.55rem;justify-content:flex-end;margin-top:0.85rem;">
+            <button class="btn-ghost-sm" type="button" id="public-essay-copy-btn">一键复制 Markdown</button>
+            <button class="btn-primary btn-sm" type="button" id="public-essay-download-btn">下载 .md 随笔文件</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Wax Seal Press / Unseal Transient Ritual Overlay -->
+    <div id="wax-seal-stage" class="wax-seal-stage" aria-hidden="true" hidden>
+      <div class="wax-ritual-emblem" id="wax-ritual-emblem">
+        <svg viewBox="0 0 120 120" class="wax-ritual-svg">
+          <path class="wax-puddle" d="M60 14 C82 12 104 26 106 54 C108 78 92 104 62 106 C32 108 14 88 14 60 C14 34 36 16 60 14 Z"/>
+          <circle class="wax-inner-rim" cx="60" cy="60" r="33"/>
+          <text x="60" y="69" text-anchor="middle" class="wax-glyph" id="wax-ritual-glyph">密</text>
+          <path class="wax-crack" d="M36 30 L56 58 L48 72 L78 96" fill="none" stroke="#FDF5EB" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+        <span class="wax-ritual-caption" id="wax-ritual-caption">朱砂封缄</span>
+      </div>
+    </div>
+
     <!-- Gentle Toast Notification -->
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="wisdom-bank.js?v=20261201c"></script>
-    <script src="journal.js?v=20261201c"></script>
-    <script src="diary.js?v=20261201c"></script>
+    <script src="wisdom-bank.js?v=20261201d"></script>
+    <script src="journal.js?v=20261201d"></script>
+    <script src="diary.js?v=20261201d"></script>
+    <script src="sanctuary-atelier.js?v=20261201f"></script>
   </body>
 </html>

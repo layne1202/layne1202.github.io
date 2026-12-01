@@ -1,0 +1,1769 @@
+/* ============================================================================
+   SANCTUARY ATELIER — 电影感午后书房 · 五层光学景深 · 出版级排印 · 拟物器物系统
+   Zero-breakage visual & interaction evolution layer over journal.css
+   ============================================================================ */
+
+/* ==================== STAGE 1: FIVE-LAYER OPTICAL DEPTH & TOKENS ==================== */
+:root,
+body[data-time-phase="afternoon"] {
+  --bg-top: #EFE8DC;
+  --bg-mid: #EBE2D3;
+  --bg-bot: #E6DBCA;
+  --bg: #EFE8DC;
+  --font-editorial-en: "Cormorant Garamond", "Newsreader", Georgia, serif;
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "Newsreader", Georgia, serif;
+  --paper-shadow-close: 0 2px 6px rgba(56, 36, 18, 0.045);
+  --paper-shadow-ambient: 0 22px 52px -18px rgba(68, 42, 18, 0.13);
+  --paper-diffuse: var(--paper-shadow-close), var(--paper-shadow-ambient);
+  --gobo-opacity: 0.075;
+  --gobo-color: #3B2818;
+  --spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-time-phase="morning"],
+body[data-time-phase="morning"] {
+  --bg-top: #F4F1EA;
+  --bg-mid: #F0ECE3;
+  --bg-bot: #EAE4D8;
+  --bg: #F4F1EA;
+  --gobo-opacity: 0.055;
+  --gobo-color: #39444B;
+}
+
+:root[data-time-phase="dusk"],
+body[data-time-phase="dusk"] {
+  --bg-top: #E5D4BE;
+  --bg-mid: #DFCAAF;
+  --bg-bot: #D6BDA0;
+  --bg: #E5D4BE;
+  --gobo-opacity: 0.095;
+  --gobo-color: #4A2714;
+}
+
+:root[data-time-phase="night"],
+body[data-time-phase="night"],
+body.dark-mode {
+  --bg-top: #151210;
+  --bg-mid: #13100E;
+  --bg-bot: #0F0D0B;
+  --bg: #151210;
+  --paper-shadow-close: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --paper-shadow-ambient: 0 26px 64px -18px rgba(0, 0, 0, 0.65);
+  --paper-diffuse: var(--paper-shadow-close), var(--paper-shadow-ambient);
+  --gobo-opacity: 0.03;
+  --gobo-color: #000000;
+}
+
+.svg-filter-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* L0: Bokeh Atmospheric Window Canvas */
+.bokeh-window-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0.9;
+  filter: blur(0.45px);
+}
+
+/* L2: Procedural SVG Xuan-Paper Fiber Layer */
+.study-xuan-fiber {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: rgba(120, 88, 56, 0.32);
+  filter: url(#xuan-paper-noise);
+  opacity: 0.92;
+  mix-blend-mode: multiply;
+}
+
+body.dark-mode .study-xuan-fiber {
+  background: rgba(242, 224, 198, 0.16);
+  mix-blend-mode: soft-light;
+  opacity: 0.52;
+}
+
+/* L2 Night Vignette & Floating Dust Motes Canvas */
+.study-night-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 56% 52% at 50% 42%, rgba(255, 206, 132, 0.085) 0%, transparent 66%),
+    radial-gradient(ellipse 84% 82% at 50% 48%, transparent 44%, rgba(6, 4, 3, 0.62) 100%);
+  transition: opacity 700ms ease;
+}
+
+body.dark-mode .study-night-vignette {
+  opacity: 1;
+}
+
+.study-dust-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 900ms ease;
+}
+
+body.dark-mode .study-dust-canvas {
+  opacity: 0.9;
+}
+
+/* L3: Gobo Dappled Window Mullion & Swaying Foliage Shadow Overlay */
+.study-gobo-overlay {
+  position: fixed;
+  inset: -4% -4%;
+  pointer-events: none;
+  z-index: 4;
+  color: var(--gobo-color);
+  opacity: var(--gobo-opacity);
+  mix-blend-mode: multiply;
+  will-change: transform;
+  animation: gobo-breeze 14s ease-in-out infinite;
+  transition: opacity 800ms ease, color 800ms ease;
+}
+
+body.dark-mode .study-gobo-overlay {
+  mix-blend-mode: soft-light;
+}
+
+.gobo-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: blur(7px);
+}
+
+@keyframes gobo-breeze {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-14px, 9px, 0) scale(1.018);
+  }
+}
+
+/* Editorial Typography & Oldstyle Numerals */
+.auth-eyebrow,
+.view-kicker,
+.modal-kicker,
+.privacy-veil-kicker,
+.book-cover-kicker,
+.pocket-kicker {
+  font-family: var(--font-editorial-en) !important;
+  font-style: italic;
+  font-weight: 500 !important;
+  font-size: 0.86rem !important;
+  letter-spacing: 0.16em !important;
+  text-transform: uppercase;
+}
+
+.companion-kicker {
+  font-family: var(--font-editorial-en), var(--font-serif) !important;
+  letter-spacing: 0.12em !important;
+}
+
+.auth-title,
+.companion-greeting,
+.view-title,
+.diary-title-input,
+.entry-title-input,
+.grid-textarea,
+.diary-content-input,
+.slip-wisdom-text {
+  font-family: var(--font-serif);
+}
+
+.kpi-value,
+.incense-clock,
+.privacy-veil-clock,
+#ambient-clock-readout,
+.diary-letter-date,
+.diary-meta-pill,
+.dac-date,
+.entry-date-label,
+.stat-big-num,
+.nav-badge {
+  font-variant-numeric: oldstyle-nums tabular-nums;
+}
+
+/* De-Bordered Physical Paper Surface System (Replace rigid 1px SaaS cards with soft diffuse paper depth) */
+.grid-card,
+.editor-meta-card,
+.habit-strip,
+.companion-bar,
+.diary-paper-sheet,
+.diary-tapestry-card,
+.diary-archive-card,
+.stats-panel,
+.review-card,
+.insight-card,
+.book-shelf-card,
+.capsule-card,
+.auth-card {
+  border-color: rgba(154, 122, 92, 0.085) !important;
+  box-shadow: var(--paper-diffuse) !important;
+}
+
+body.dark-mode .grid-card,
+body.dark-mode .editor-meta-card,
+body.dark-mode .habit-strip,
+body.dark-mode .companion-bar,
+body.dark-mode .diary-paper-sheet,
+body.dark-mode .diary-tapestry-card,
+body.dark-mode .diary-archive-card,
+body.dark-mode .stats-panel,
+body.dark-mode .review-card,
+body.dark-mode .insight-card,
+body.dark-mode .book-shelf-card,
+body.dark-mode .capsule-card,
+body.dark-mode .auth-card {
+  border-color: rgba(232, 198, 152, 0.075) !important;
+}
+
+.diary-paper-sheet,
+.grid-card.is-hero {
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.9), rgba(252, 248, 240, 0.84));
+}
+
+body.dark-mode .diary-paper-sheet,
+body.dark-mode .grid-card.is-hero {
+  background: linear-gradient(180deg, rgba(31, 25, 21, 0.9), rgba(25, 20, 17, 0.86));
+}
+
+/* De-DevOps Security Micro-Badges (Brass Keyhole & Cinnabar Wax Seal with Spec Tooltip) */
+.security-emblem-wrap {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  width: 100%;
+  outline: none;
+}
+
+.brass-keyhole-badge,
+.cinnabar-wax-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.34rem 0.78rem;
+  border-radius: 999px;
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  cursor: help;
+  transition: transform 180ms var(--spring-ease), box-shadow 180ms ease;
+}
+
+.brass-keyhole-badge {
+  background: linear-gradient(135deg, rgba(198, 146, 74, 0.14), rgba(154, 94, 53, 0.08));
+  color: var(--accent-dark);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 240, 0.7), 0 4px 12px rgba(96, 62, 28, 0.08);
+}
+
+body.dark-mode .brass-keyhole-badge {
+  color: #E6C187;
+  background: rgba(214, 166, 98, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 194, 0.12);
+}
+
+.keyhole-ico {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cinnabar-wax-badge {
+  background: linear-gradient(135deg, rgba(179, 66, 48, 0.12), rgba(152, 44, 30, 0.06));
+  color: var(--cinnabar);
+}
+
+.cinnabar-wax-badge::before {
+  content: "封";
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #cf523e, #982c1e);
+  color: #fff3eb;
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
+.security-spec-tip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  width: max-content;
+  max-width: min(320px, 84vw);
+  padding: 0.48rem 0.78rem;
+  border-radius: 10px;
+  background: rgba(26, 20, 17, 0.96);
+  color: #F6EAD8;
+  font-size: 0.73rem;
+  line-height: 1.48;
+  text-align: center;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 45;
+  transition: opacity 180ms ease, transform 180ms var(--spring-ease), visibility 180ms ease;
+}
+
+.security-spec-tip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: rgba(26, 20, 17, 0.96);
+}
+
+.security-emblem-wrap:hover .security-spec-tip,
+.security-emblem-wrap:focus .security-spec-tip,
+.security-emblem-wrap:focus-within .security-spec-tip,
+.security-emblem-wrap.is-tip-open .security-spec-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ==================== STAGE 2: INVISIBLE UI, STATIONERY TRAY, BRASS CLIP & INK DOCK ==================== */
+
+/* Progressive Disclosure — Zen Typing Mode (落笔清场) */
+.study-dock,
+.ambient-light-dock,
+.atelier-desk-bar,
+.companion-bar,
+.habit-strip,
+.yesterday-mit-strip,
+.diary-day-bar,
+.diary-postcard,
+.diary-view-header,
+.floating-ink-dock {
+  transition: opacity 800ms ease, transform 420ms var(--spring-ease), background 280ms ease;
+}
+
+body.is-zen-typing .study-dock,
+body.is-zen-typing .ambient-light-dock,
+body.is-zen-typing .atelier-desk-bar,
+body.is-zen-typing .companion-bar,
+body.is-zen-typing .habit-strip,
+body.is-zen-typing .yesterday-mit-strip,
+body.is-zen-typing .diary-day-bar,
+body.is-zen-typing .diary-postcard,
+body.is-zen-typing .diary-view-header,
+body.is-zen-typing .floating-ink-dock {
+  opacity: 0.1 !important;
+}
+
+body.is-zen-typing .study-dock:hover,
+body.is-zen-typing .ambient-light-dock:hover,
+body.is-zen-typing .atelier-desk-bar:hover,
+body.is-zen-typing .floating-ink-dock:hover {
+  opacity: 0.96 !important;
+  transition-duration: 220ms;
+}
+
+/* Unified Desk Craft Bar (Brass Clip + Solar Prop + Stationery Tray) */
+.atelier-desk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  max-width: var(--study-col-max, 860px);
+  margin: 0 auto 0.95rem;
+}
+
+.atelier-desk-bar.is-hidden-view {
+  display: none;
+}
+
+.atelier-desk-left {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+/* Desktop Brass Inbox Clip (待归档黄铜夹) */
+.brass-clip-wrap {
+  position: relative;
+}
+
+.brass-clip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.36rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid rgba(198, 146, 74, 0.34);
+  background: linear-gradient(135deg, rgba(255, 250, 240, 0.85), rgba(242, 226, 198, 0.74));
+  color: #6B4423;
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px -6px rgba(108, 68, 28, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  transition: transform 180ms var(--spring-ease), box-shadow 180ms ease;
+}
+
+body.dark-mode .brass-clip-btn {
+  background: linear-gradient(135deg, rgba(64, 48, 32, 0.86), rgba(44, 33, 24, 0.82));
+  color: #E9C68D;
+  border-color: rgba(218, 174, 108, 0.28);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.brass-clip-btn:hover {
+  transform: translateY(-1px);
+}
+
+.brass-clip-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fffaf4;
+  font-style: normal;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.brass-clip-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(340px, 86vw);
+  padding: 0.9rem 1rem;
+  border-radius: 16px;
+  background: var(--modal-bg);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-lg);
+  z-index: 42;
+}
+
+.brass-clip-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.65rem;
+  border-bottom: 1px dashed var(--line-strong);
+}
+
+.brass-clip-head strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 0.92rem;
+  color: var(--text-strong);
+}
+
+.brass-clip-head small {
+  display: block;
+  font-size: 0.73rem;
+  color: var(--muted);
+}
+
+.brass-clip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.brass-clip-item {
+  padding: 0.62rem 0.72rem;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--paper-shadow-close);
+  cursor: grab;
+  transition: transform 150ms ease, background 150ms ease;
+}
+
+.brass-clip-item:hover {
+  transform: translateX(2px);
+}
+
+.brass-clip-item p {
+  margin: 0 0 0.42rem;
+  font-family: var(--font-serif);
+  font-size: 0.83rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.brass-clip-item-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.brass-clip-actions {
+  display: inline-flex;
+  gap: 0.45rem;
+}
+
+.is-drop-ready {
+  outline: 2px dashed var(--brass) !important;
+  outline-offset: 4px;
+}
+
+/* 24 Solar Terms Desk Micro-Prop */
+.solar-prop-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.34rem 0.76rem;
+  border-radius: 999px;
+  background: var(--surface-secondary);
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+  box-shadow: var(--paper-shadow-close);
+}
+
+.solar-prop-ico {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+.solar-prop-ico svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* Stationery Tray (案头信笺匣) */
+.stationery-tray {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.28rem;
+  border-radius: 14px;
+  background: var(--surface-secondary);
+  box-shadow: inset 0 1px 3px rgba(68, 42, 18, 0.08), var(--paper-shadow-close);
+}
+
+.tray-sheet {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 0;
+  border-radius: 10px;
+  padding: 0.38rem 0.78rem;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 180ms var(--spring-ease), background 200ms ease, color 180ms ease, box-shadow 200ms ease;
+}
+
+.tray-sheet:hover {
+  color: var(--text-strong);
+  transform: translateY(-1px);
+}
+
+.tray-sheet.is-active {
+  background: var(--surface-solid);
+  color: var(--text-strong);
+  box-shadow: var(--shadow-seg);
+}
+
+.tray-swatch {
+  width: 12px;
+  height: 14px;
+  border-radius: 2.5px;
+  flex-shrink: 0;
+  border: 1px solid rgba(120, 88, 56, 0.25);
+}
+
+.tray-swatch.is-grid {
+  background:
+    linear-gradient(90deg, transparent 46%, rgba(154, 94, 53, 0.3) 48%, transparent 52%),
+    linear-gradient(180deg, transparent 46%, rgba(154, 94, 53, 0.3) 48%, transparent 52%),
+    #FAF4EA;
+}
+
+.tray-swatch.is-xuan {
+  background: linear-gradient(180deg, #FFFDF8, #F4EBDC);
+}
+
+.tray-swatch.is-ebony {
+  background: linear-gradient(135deg, #352923, #1A1411);
+  border-color: rgba(235, 130, 62, 0.45);
+}
+
+/* Floating Ink Dock (浮动墨水坞 — Dynamically centered on active writing sheet, auto-tucks when native Save/Footer is visible) */
+.floating-ink-dock {
+  position: fixed;
+  left: var(--ink-dock-cx, 50%);
+  bottom: 1.05rem;
+  transform: translateX(-50%);
+  z-index: 36;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.34rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(252, 248, 241, 0.9);
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 16px 38px -10px rgba(48, 30, 14, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(154, 122, 92, 0.16);
+  transition: opacity 260ms ease, transform 280ms var(--spring-ease), visibility 260ms ease;
+}
+
+body.dark-mode .floating-ink-dock {
+  background: rgba(28, 22, 18, 0.9);
+  border-color: rgba(226, 186, 134, 0.18);
+  box-shadow: 0 18px 42px -10px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 234, 200, 0.08);
+}
+
+.floating-ink-dock.is-dock-hidden {
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none !important;
+  transform: translateX(-50%) translateY(18px);
+}
+
+.ink-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.36rem 0.72rem;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.79rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 160ms ease, color 160ms ease, transform 150ms var(--spring-ease);
+}
+
+.ink-dock-btn:hover {
+  background: var(--accent-tint);
+  color: var(--text-strong);
+  transform: translateY(-1px);
+}
+
+.ink-dock-btn.is-accent {
+  background: var(--accent);
+  color: #FFFBF5;
+  padding: 0.36rem 0.88rem;
+}
+
+.ink-dock-btn.is-accent:hover {
+  filter: brightness(1.06);
+  color: #FFFBF5;
+}
+
+.ink-slash-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  background: var(--track-bg);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.74rem;
+  color: var(--accent);
+}
+
+.ink-dock-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line-strong);
+  margin: 0 0.1rem;
+}
+
+/* Mobile Pocket Leather Notebook Mode (< 768px) */
+.pocket-leather-strip {
+  display: none;
+}
+
+/* ==================== STAGE 3: DOOR TRANSITION, SVG INCENSE, WAX, STAMPS & POLAROID ==================== */
+
+/* Door-Opening Transition Veil (推门入室) */
+.study-door-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.door-leaf {
+  position: relative;
+  background: linear-gradient(135deg, #2D211A, #1C1410);
+  display: flex;
+  align-items: center;
+  border-color: rgba(214, 174, 114, 0.22);
+  will-change: transform, opacity;
+  transition: transform 920ms var(--spring-ease), opacity 760ms ease;
+}
+
+.door-leaf.is-left {
+  justify-content: flex-end;
+  padding-right: 1.4rem;
+  border-right: 1px solid rgba(214, 174, 114, 0.25);
+}
+
+.door-leaf.is-right {
+  justify-content: flex-start;
+  padding-left: 1.4rem;
+  border-left: 1px solid rgba(214, 174, 114, 0.25);
+}
+
+.door-leaf span {
+  font-family: var(--font-serif);
+  font-size: 2.2rem;
+  color: rgba(235, 198, 138, 0.42);
+  letter-spacing: 0.1em;
+}
+
+.door-light-bloom {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 224, 168, 0.55), transparent 68%);
+  opacity: 0;
+  transition: opacity 720ms ease;
+}
+
+.study-door-veil.is-opening .door-leaf.is-left {
+  transform: translate3d(-104%, 0, 0);
+  opacity: 0;
+}
+
+.study-door-veil.is-opening .door-leaf.is-right {
+  transform: translate3d(104%, 0, 0);
+  opacity: 0;
+}
+
+.study-door-veil.is-opening .door-light-bloom {
+  opacity: 0.9;
+}
+
+/* View Transitions & Modal Spring Unfurl */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modal-overlay:not([hidden]) .modal-dialog {
+  animation: atelier-spring-unfurl 340ms var(--spring-ease) both;
+}
+
+@keyframes atelier-spring-unfurl {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* SVG Burning Incense & Interactive Smoke */
+.incense-atelier-stage {
+  margin: 0.5rem 0 0.25rem;
+  padding: 0.25rem 0.35rem;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(154, 122, 92, 0.05), rgba(154, 122, 92, 0.09));
+  color: var(--muted);
+  cursor: crosshair;
+}
+
+.incense-atelier-svg {
+  display: block;
+  width: 100%;
+  height: 82px;
+  overflow: visible;
+}
+
+.incense-atelier-stage.is-burning #incense-ember-halo {
+  animation: ember-breathe 2.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes ember-breathe {
+  0%, 100% { opacity: 0.72; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.22); }
+}
+
+/* Cinnabar Habit Stamps: Pseudo-Random Tilt + Feibai Texture + Spring Press */
+.habit-seal-btn,
+.habit-pill {
+  transition: transform 240ms var(--spring-ease), background 200ms ease, box-shadow 200ms ease;
+}
+
+.habit-seal-btn.is-done,
+.habit-pill.is-done {
+  transform: rotate(var(--seal-tilt, 0deg));
+}
+
+.habit-seal-btn.is-done .seal-stamp-mark,
+.habit-pill.is-done .seal-stamp-mark,
+.habit-pill.is-done .habit-check-badge {
+  filter: url(#seal-feibai);
+}
+
+@media (min-width: 769px) {
+  #view-today,
+  #view-diary {
+    padding-bottom: 5.2rem;
+  }
+}
+
+.habit-seal-btn.is-stamping,
+.habit-pill.is-stamping {
+  animation: seal-press-spring 340ms var(--spring-ease);
+}
+
+@keyframes seal-press-spring {
+  0% { transform: rotate(var(--seal-tilt, 0deg)) scale(1); }
+  35% { transform: rotate(var(--seal-tilt, 0deg)) scale(0.86) translateY(2px); }
+  72% { transform: rotate(var(--seal-tilt, 0deg)) scale(1.06); }
+  100% { transform: rotate(var(--seal-tilt, 0deg)) scale(1); }
+}
+
+/* Wax-Seal Drip/Press & Crack-Open Ritual Overlay */
+.wax-seal-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 14, 11, 0.42);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+.wax-ritual-emblem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.wax-ritual-svg {
+  width: 116px;
+  height: 116px;
+  filter: drop-shadow(0 16px 28px rgba(128, 30, 18, 0.48));
+}
+
+.wax-puddle {
+  fill: #A83222;
+}
+
+.wax-inner-rim {
+  fill: none;
+  stroke: rgba(255, 228, 210, 0.46);
+  stroke-width: 2;
+}
+
+.wax-glyph {
+  fill: #FFF1E6;
+  font-family: var(--font-serif);
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.wax-crack {
+  opacity: 0;
+  stroke-dasharray: 90;
+  stroke-dashoffset: 90;
+}
+
+.wax-ritual-emblem.is-sealing .wax-ritual-svg {
+  animation: wax-press-stamp 880ms var(--spring-ease) both;
+}
+
+.wax-ritual-emblem.is-unsealing .wax-crack {
+  opacity: 1;
+  animation: wax-crack-draw 620ms ease forwards;
+}
+
+.wax-ritual-emblem.is-unsealing .wax-ritual-svg {
+  animation: wax-unseal-pop 850ms var(--spring-ease) both;
+}
+
+.wax-ritual-caption {
+  padding: 0.26rem 0.8rem;
+  border-radius: 999px;
+  background: rgba(26, 18, 15, 0.85);
+  color: #FCE9DA;
+  font-family: var(--font-serif);
+  font-size: 0.84rem;
+  letter-spacing: 0.14em;
+}
+
+@keyframes wax-press-stamp {
+  0% { transform: scale(1.65); opacity: 0; }
+  45% { transform: scale(0.88); opacity: 1; }
+  75% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes wax-crack-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes wax-unseal-pop {
+  0% { transform: scale(1); opacity: 1; }
+  55% { transform: scale(1.08) rotate(-4deg); opacity: 1; }
+  100% { transform: scale(0.92) rotate(5deg); opacity: 0; }
+}
+
+/* 4-Second Polaroid Chemical Development Animation */
+.polaroid-img-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.polaroid-dev-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(135deg, rgba(255, 251, 240, 0.92), rgba(244, 232, 210, 0.86));
+}
+
+.polaroid-card.is-developing .polaroid-img-btn img {
+  animation: polaroid-chemical-develop 4s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+.polaroid-card.is-developing .polaroid-dev-sheen {
+  animation: polaroid-milky-veil 4s ease-out forwards;
+}
+
+@keyframes polaroid-chemical-develop {
+  0% { filter: brightness(1.85) contrast(0.32) saturate(0.05) sepia(0.35) blur(3.5px); }
+  35% { filter: brightness(1.42) contrast(0.62) saturate(0.38) sepia(0.24) blur(1.4px); }
+  72% { filter: brightness(1.12) contrast(0.92) saturate(0.82) sepia(0.14) blur(0.3px); }
+  100% { filter: brightness(1) contrast(1.04) saturate(0.96) sepia(0.08) blur(0); }
+}
+
+@keyframes polaroid-milky-veil {
+  0% { opacity: 0.92; }
+  45% { opacity: 0.42; }
+  100% { opacity: 0; }
+}
+
+.polaroid-caption-row {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-top: 0.45rem;
+}
+
+.polaroid-caption-row .polaroid-caption-input {
+  margin-top: 0;
+  flex: 1;
+}
+
+.polaroid-tilt-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 0.1rem 0.25rem;
+  opacity: 0.45;
+  transition: opacity 150ms ease, color 150ms ease;
+}
+
+.polaroid-card:hover .polaroid-tilt-btn {
+  opacity: 1;
+  color: var(--accent);
+}
+
+/* ==================== STAGE 4: LATE WHISPER, INDEX CARD, CONSTELLATION, DUAL BOOK & ESSAY ==================== */
+
+/* Late-Night Scholar Whisper (23:30+ Beijing Time) */
+.late-night-whisper {
+  margin: 1.8rem auto 4.8rem;
+  max-width: 620px;
+  padding: 0.68rem 1.2rem;
+  border-radius: 999px;
+  background: rgba(218, 174, 108, 0.09);
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.84rem;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  text-align: center;
+}
+
+.whisper-lantern {
+  color: var(--brass);
+  animation: ember-breathe 3.6s ease-in-out infinite;
+}
+
+/* Vintage Library Index Card (复古图书馆借阅索引卡) */
+.library-index-card {
+  position: relative;
+  margin: 0.85rem 0 0.4rem;
+  padding: 1.05rem 1.25rem 1.65rem;
+  border-radius: 6px;
+  background:
+    linear-gradient(180deg, transparent 2.15rem, rgba(186, 68, 56, 0.42) 2.15rem, rgba(186, 68, 56, 0.42) 2.22rem, transparent 2.22rem),
+    repeating-linear-gradient(180deg, transparent 0, transparent 1.55rem, rgba(96, 140, 178, 0.18) 1.55rem, rgba(96, 140, 178, 0.18) 1.6rem),
+    #FDF7EA;
+  color: #2B211B;
+  box-shadow: 0 8px 22px -10px rgba(56, 36, 18, 0.22), inset 0 0 0 1px rgba(164, 134, 96, 0.25);
+  font-family: var(--font-serif);
+}
+
+body.dark-mode .library-index-card {
+  background:
+    linear-gradient(180deg, transparent 2.15rem, rgba(208, 92, 74, 0.4) 2.15rem, rgba(208, 92, 74, 0.4) 2.22rem, transparent 2.22rem),
+    repeating-linear-gradient(180deg, transparent 0, transparent 1.55rem, rgba(130, 170, 200, 0.14) 1.55rem, rgba(130, 170, 200, 0.14) 1.6rem),
+    #251E19;
+  color: #EDE1D2;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(214, 176, 128, 0.16);
+}
+
+.lib-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  color: #9A5E35;
+  margin-bottom: 0.58rem;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+body.dark-mode .lib-card-top {
+  color: #D9A76A;
+}
+
+.lib-card-title {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.55rem;
+}
+
+.lib-card-meta {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.58rem;
+  opacity: 0.84;
+}
+
+.lib-card-punch {
+  position: absolute;
+  left: 50%;
+  bottom: 0.45rem;
+  width: 14px;
+  height: 14px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: inset 0 1.5px 3px rgba(48, 30, 14, 0.35);
+}
+
+/* Cognitive Constellation Graph (认知内化星轨图) */
+.constellation-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.constellation-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.72rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.const-leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.leg-star {
+  display: inline-block;
+  border-radius: 50%;
+  background: #F4B95E;
+}
+
+.leg-star.is-mastered { width: 11px; height: 11px; box-shadow: 0 0 10px rgba(244, 185, 94, 0.9); }
+.leg-star.is-practicing { width: 8px; height: 8px; box-shadow: 0 0 6px rgba(244, 185, 94, 0.65); }
+.leg-star.is-seed { width: 6px; height: 6px; opacity: 0.75; }
+
+.leg-planet {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8CC4D6;
+}
+
+.constellation-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(320px, 50vh, 470px);
+  border-radius: 18px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 44%, #231C18 0%, #14100E 65%, #0B0908 100%);
+  box-shadow: var(--paper-diffuse);
+}
+
+.constellation-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.constellation-tooltip {
+  position: absolute;
+  transform: translate(-50%, -112%);
+  pointer-events: none;
+  z-index: 6;
+  max-width: 260px;
+  padding: 0.5rem 0.76rem;
+  border-radius: 10px;
+  background: rgba(20, 16, 14, 0.94);
+  border: 1px solid rgba(235, 190, 120, 0.28);
+  color: #F6E9D7;
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+}
+
+.constellation-tooltip strong {
+  display: block;
+  color: #F6C574;
+  margin-bottom: 0.14rem;
+}
+
+.constellation-tooltip small {
+  color: #BCA996;
+}
+
+/* Dual-Style Bound Diary Book (Kinfolk 画册风 & 中式岁时线装风) */
+.book-tapestry-ribbon {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 1rem auto 0.9rem;
+  max-width: 320px;
+  background: rgba(154, 122, 92, 0.12);
+}
+
+.book-tapestry-ribbon span {
+  flex: 1;
+}
+
+.book-flyleaf-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+}
+
+.book-flyleaf-keywords span {
+  padding: 0.18rem 0.68rem;
+  border-radius: 999px;
+  border: 1px solid rgba(154, 94, 53, 0.25);
+  color: #7A4B2A;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+}
+
+/* Style B: 中式岁时线装风 (Thread-Bound Chinese Edition) */
+.diary-book-sheet[data-book-style="threadbound"] {
+  background: #FBF5E8;
+  color: #241913;
+  background-image: linear-gradient(90deg, transparent 0, transparent 22px, rgba(168, 50, 34, 0.26) 22px, rgba(168, 50, 34, 0.26) 23px, transparent 23px, transparent 27px, rgba(168, 50, 34, 0.15) 27px, rgba(168, 50, 34, 0.15) 28px, transparent 28px);
+  padding-left: 3.2rem !important;
+}
+
+.diary-book-sheet[data-book-style="threadbound"] .book-cover {
+  border: 2px double rgba(168, 50, 34, 0.42);
+  border-radius: 4px;
+  background: #FDF8EC;
+  position: relative;
+}
+
+.diary-book-sheet[data-book-style="threadbound"] .book-cover h2 {
+  letter-spacing: 0.22em;
+}
+
+.diary-book-sheet[data-book-style="threadbound"] .book-chapters {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+}
+
+.diary-book-sheet[data-book-style="threadbound"] .book-entry {
+  border: 1px solid rgba(154, 122, 92, 0.26);
+  border-radius: 4px;
+  padding: 1.35rem 1.5rem;
+  background: rgba(255, 252, 244, 0.85);
+}
+
+.diary-book-sheet[data-book-style="threadbound"] .book-entry-title {
+  border-left: 3px solid #A83222;
+  padding-left: 0.72rem;
+  letter-spacing: 0.08em;
+}
+
+/* Style A: Kinfolk Editorial Album Two-Column Body */
+.diary-book-sheet[data-book-style="kinfolk"] .book-entry-body {
+  column-count: 2;
+  column-gap: 2rem;
+}
+
+/* Public Essay Sanitized Export Modal */
+.essay-sanitize-banner {
+  padding: 0.56rem 0.88rem;
+  border-radius: 10px;
+  background: rgba(78, 116, 88, 0.11);
+  color: var(--success);
+  font-size: 0.8rem;
+  margin-bottom: 0.85rem;
+}
+
+.public-essay-textarea {
+  width: 100%;
+  padding: 0.9rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.68;
+  resize: vertical;
+}
+
+/* ==================== FLUID RESPONSIVE ARCHITECTURE & ZERO-OVERLAP SYSTEM ==================== */
+:root {
+  --study-col-max: 860px;
+}
+
+html {
+  background-color: var(--bg-bot, #E6DBCA);
+}
+
+html[data-time-phase="morning"] {
+  background-color: #EAE4D8;
+}
+
+html[data-time-phase="dusk"] {
+  background-color: #D6BDA0;
+}
+
+html[data-time-phase="night"] {
+  background-color: #0F0D0B;
+}
+
+.workspace-view,
+.atelier-desk-bar,
+.pocket-leather-strip {
+  max-width: var(--study-col-max);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Non-Overlapping Toast Positioning (Bottom-Right on Desktop, Safe Above Bottom Dock on Mobile) */
+.journal-toast {
+  top: auto !important;
+  left: auto !important;
+  right: 1.5rem !important;
+  bottom: 1.5rem !important;
+  transform: translateY(12px) !important;
+}
+
+.journal-toast.is-visible {
+  transform: translateY(0) !important;
+}
+
+/* Adaptive Arched Window Clearance States (Driven by CSS Baseline + Live ResizeObserver Engine) */
+.study-arch-window {
+  transition: opacity 420ms ease, transform 420ms var(--spring-ease), filter 420ms ease, visibility 420ms ease;
+  will-change: opacity, transform;
+}
+
+.arch-window-frame {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 88%, rgba(0, 0, 0, 0.72) 96%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 88%, rgba(0, 0, 0, 0.72) 96%, transparent 100%);
+}
+
+.arch-window-sill {
+  opacity: 0.42;
+}
+
+body[data-window-fit="full"] .study-arch-window {
+  opacity: var(--win-opacity);
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: none;
+  visibility: visible;
+}
+
+body[data-window-fit="soft"] .study-arch-window {
+  opacity: calc(var(--win-opacity) * 0.24) !important;
+  transform: translate3d(18px, 0, 0) scale(0.84);
+  filter: blur(1.4px);
+  -webkit-mask-image: radial-gradient(ellipse 86% 82% at 62% 45%, #000 42%, transparent 100%);
+  mask-image: radial-gradient(ellipse 86% 82% at 62% 45%, #000 42%, transparent 100%);
+  visibility: visible;
+}
+
+body[data-window-fit="hidden"] .study-arch-window {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transform: translate3d(28px, 0, 0) scale(0.92);
+}
+
+/* Wide & Ultra-Wide Desktop (>= 1420px): 3-Column Sanctuary with Dedicated Right Window Lane */
+@media (min-width: 1420px) {
+  .workspace-main {
+    margin-left: calc(var(--dock-width) + 2rem);
+    margin-right: clamp(18.5rem, 21vw, 24rem);
+    padding: 1.8rem clamp(1.2rem, 2.2vw, 2rem) 5.6rem;
+  }
+
+  .study-arch-window {
+    top: 4.8rem;
+    right: clamp(1.1rem, 2.2vw, 2.8rem);
+    width: clamp(210px, 16vw, 258px);
+    height: clamp(320px, 46vh, 435px);
+  }
+}
+
+/* Standard & Compact Laptop / Split-Screen (961px - 1419px): Dedicated Top Utility Lane (ZERO Corner Occlusion!) */
+@media (min-width: 961px) and (max-width: 1419px) {
+  .ambient-light-dock {
+    top: 0.88rem;
+    right: 1.25rem;
+  }
+
+  .workspace-main {
+    margin-left: calc(var(--dock-width) + 1.65rem);
+    margin-right: 0;
+    padding: 4.65rem clamp(1.1rem, 2.6vw, 2.2rem) 5.6rem;
+  }
+
+  /* Prevent raw FOUC overlap before JS measures exact gutter clearance */
+  body:not([data-window-fit="full"]):not([data-window-fit="soft"]) .study-arch-window {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .study-arch-window {
+    top: 4.8rem;
+    right: 0.75rem;
+    width: 212px;
+    height: 325px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .companion-bar {
+    grid-template-columns: 1fr;
+    gap: 0.9rem;
+  }
+}
+
+/* Modal Header Alignment & PIN Modal Spacing Polish */
+.modal-header > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.modal-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+#diary-lock-form .modal-footer-end {
+  margin-top: 1.15rem;
+  gap: 0.65rem;
+}
+
+#diary-book-modal .modal-dialog.chronicle-dialog {
+  max-width: min(980px, calc(100vw - 2rem));
+}
+
+#diary-book-modal .modal-header {
+  align-items: center;
+  gap: 0.85rem;
+}
+
+#diary-book-modal .modal-kicker {
+  white-space: nowrap;
+  font-size: 0.78rem !important;
+  letter-spacing: 0.12em !important;
+}
+
+#diary-book-modal .modal-title {
+  font-size: 1.18rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  #diary-book-modal .modal-header,
+  #book-dossier-modal .modal-header,
+  #entry-modal .modal-header {
+    flex-wrap: wrap;
+    position: relative;
+    padding-right: 3.3rem;
+    gap: 0.65rem;
+  }
+
+  #diary-book-modal .modal-kicker,
+  #diary-book-modal .modal-title {
+    white-space: normal;
+  }
+
+  #diary-book-modal .modal-action-group,
+  #book-dossier-modal .modal-action-group,
+  #entry-modal .modal-action-group {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  #diary-book-modal .modal-close-btn,
+  #book-dossier-modal .modal-close-btn,
+  #entry-modal .modal-close-btn {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+  }
+}
+
+/* Tablet Portrait & Mobile Shell Alignment (<= 960px: Mobile Header & Bottom Nav Active) */
+@media (max-width: 960px) {
+  .floating-ink-dock,
+  .mobile-write-ribbon {
+    display: none !important;
+  }
+
+  .workspace-main {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding: 0.88rem clamp(0.78rem, 3vw, 1.35rem) calc(6.2rem + env(safe-area-inset-bottom));
+  }
+
+  /* Guarantee zero arched window overlap behind authenticated study on tablet & mobile */
+  body:not(.is-auth-visible) .study-arch-window {
+    display: none !important;
+  }
+
+  .journal-toast {
+    left: 50% !important;
+    right: auto !important;
+    bottom: calc(5.2rem + env(safe-area-inset-bottom)) !important;
+    transform: translate(-50%, 10px) !important;
+    max-width: calc(100vw - 1.5rem);
+  }
+
+  .journal-toast.is-visible {
+    transform: translate(-50%, 0) !important;
+  }
+
+  .diary-book-sheet[data-book-style="kinfolk"] .book-entry-body {
+    column-count: 1;
+  }
+}
+
+/* ==================== RESPONSIVE: MOBILE POCKET LEATHER NOTEBOOK (<= 768px) ==================== */
+@media (max-width: 768px) {
+  .brass-clip-wrap,
+  .solar-prop-badge {
+    display: none !important;
+  }
+
+  .study-arch-window {
+    display: none !important;
+  }
+
+  .atelier-desk-bar {
+    margin-bottom: 0.72rem;
+    justify-content: center;
+  }
+
+  .stationery-tray {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .tray-sheet {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+    padding: 0.42rem 0.4rem;
+    font-size: 0.8rem;
+  }
+
+  /* Pocket Leather Notebook Stitched Strip */
+  .pocket-leather-strip {
+    display: block;
+    margin-bottom: 0.85rem;
+    padding: 0.82rem 0.9rem;
+    border-radius: 16px;
+    background: linear-gradient(145deg, #4B3629, #36261D);
+    color: #F6EBDC;
+    box-shadow: 0 12px 26px -10px rgba(38, 22, 12, 0.45), inset 0 0 0 1px rgba(232, 198, 148, 0.22);
+    position: relative;
+  }
+
+  .pocket-leather-strip::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border-radius: 12px;
+    border: 1px dashed rgba(235, 200, 152, 0.26);
+    pointer-events: none;
+  }
+
+  .pocket-strip-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.6rem;
+    position: relative;
+    z-index: 1;
+  }
+
+  .pocket-kicker {
+    color: #DFB57C;
+    font-size: 0.73rem !important;
+  }
+
+  .pocket-subtitle {
+    font-family: var(--font-serif);
+    font-size: 0.75rem;
+    color: rgba(246, 235, 220, 0.76);
+  }
+
+  .pocket-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+    position: relative;
+    z-index: 1;
+  }
+
+  .pocket-quick-btn {
+    border: 1px solid rgba(235, 200, 152, 0.2);
+    border-radius: 11px;
+    padding: 0.54rem 0.35rem;
+    background: rgba(255, 248, 236, 0.08);
+    color: #FDF5E8;
+    text-align: center;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+    min-width: 0;
+  }
+
+  .pocket-quick-btn strong {
+    font-family: var(--font-serif);
+    font-size: 0.81rem;
+  }
+
+  .pocket-quick-btn small {
+    font-size: 0.67rem;
+    color: rgba(246, 235, 220, 0.68);
+  }
+
+  .constellation-stage {
+    height: clamp(300px, 46vh, 380px);
+  }
+
+  .diary-sheet-footer,
+  .diary-toolbar,
+  .diary-day-bar,
+  .vault-subtabs {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .diary-book-sheet[data-book-style="threadbound"] {
+    padding-left: 2.1rem !important;
+  }
+}
+
+/* Mobile Vault Subtabs (3-Column Equal Grid — Zero Clipping) & Wrapping Diary Toolbar (<= 680px) */
+@media (max-width: 680px) {
+  .vault-subtabs {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100% !important;
+    max-width: 100% !important;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 16px;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  .vault-subtabs .seg-slider {
+    display: none !important;
+  }
+
+  .vault-subtabs .subtab-btn {
+    min-width: 0;
+    width: 100%;
+    padding: 0.48rem 0.25rem;
+    border-radius: 12px;
+    font-size: 0.74rem;
+    line-height: 1.25;
+    gap: 0.22rem;
+    flex-direction: column;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .vault-subtabs .subtab-btn .sf-ico {
+    width: 14px;
+    height: 14px;
+  }
+
+  .vault-subtabs .subtab-btn.is-active {
+    background: var(--surface-solid) !important;
+    box-shadow: var(--shadow-seg) !important;
+  }
+
+  /* Show ALL Diary Toolbar actions cleanly in 2 neat rows on phones (never hide 拍立得/封缄 off-screen) */
+  .diary-toolbar {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+    gap: 0.36rem 0.45rem !important;
+    padding: 0.62rem 0.8rem !important;
+  }
+
+  .diary-tool-group {
+    flex-wrap: wrap !important;
+    gap: 0.28rem !important;
+  }
+
+  .diary-tool-sep {
+    display: none !important;
+  }
+
+  .diary-chip-btn {
+    padding: 0.26rem 0.56rem;
+    font-size: 0.77rem;
+  }
+}
+
+/* Ultra-Compact Phones (<= 420px / 360px / 320px Android & iPhone SE) */
+@media (max-width: 420px) {
+  .diary-letter-date {
+    font-size: clamp(0.82rem, 3.6vw, 0.96rem) !important;
+    letter-spacing: 0.01em;
+  }
+}
+
+@media (max-width: 380px) {
+  .tray-sheet {
+    padding: 0.38rem 0.22rem;
+    font-size: 0.75rem;
+    gap: 0.24rem;
+  }
+
+  .pocket-quick-btn strong {
+    font-size: 0.76rem;
+  }
+
+  .pocket-quick-btn small {
+    font-size: 0.63rem;
+  }
+
+  .mobile-header {
+    padding-left: 0.68rem;
+    padding-right: 0.68rem;
+  }
+
+  .mobile-brand {
+    font-size: 0.94rem;
+  }
+}
+
+/* ==================== REDUCED MOTION GRACEFUL DEGRADATION ==================== */
+@media (prefers-reduced-motion: reduce) {
+  .study-gobo-overlay,
+  .incense-atelier-stage.is-burning #incense-ember-halo,
+  .whisper-lantern,
+  .habit-seal-btn.is-stamping,
+  .habit-pill.is-stamping,
+  .polaroid-card.is-developing .polaroid-img-btn img,
+  .polaroid-card.is-developing .polaroid-dev-sheen,
+  .modal-overlay:not([hidden]) .modal-dialog {
+    animation: none !important;
+  }
+
+  .study-dust-canvas,
+  .bokeh-window-canvas {
+    opacity: 0.35;
+  }
+}

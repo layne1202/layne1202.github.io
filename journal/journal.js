@@ -759,13 +759,17 @@
       }
       state.authenticated = true;
       state.user = res.data.user;
-      await bootstrapWorkspace();
-      showToast("欢迎回到午后书房");
+      if (window.StudyAtelier && typeof window.StudyAtelier.playDoorTransition === "function") {
+        window.StudyAtelier.playDoorTransition(() => bootstrapWorkspace());
+      } else {
+        await bootstrapWorkspace();
+      }
+      showToast("推门入室，欢迎回到午后书房");
     } catch {
       showAuthBanner("网络异常，请稍后重试。");
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = "进入私人反思空间";
+      submitBtn.textContent = "推门进入书房";
     }
   }
 
@@ -814,6 +818,9 @@
     syncWeatherFromPreferences();
     if (window.StudyDiary && typeof window.StudyDiary.onBootstrap === "function") {
       window.StudyDiary.onBootstrap();
+    }
+    if (window.StudyAtelier && typeof window.StudyAtelier.onBootstrap === "function") {
+      window.StudyAtelier.onBootstrap();
     }
     startGentleReminderLoop();
     window.requestAnimationFrame(syncAllSliders);
@@ -1609,6 +1616,7 @@
 
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.dataset.habitId = String(h.id);
       btn.className = `habit-pill habit-stamp${done ? " is-done" : ""}`;
       btn.setAttribute("aria-pressed", String(done));
       btn.innerHTML = `${renderHabitIcon(h)}<span>${escapeHtml(h.name)}</span><span class="habit-check-badge">${done ? "印" : "＋"}</span>`;
@@ -3027,34 +3035,44 @@
 
   function switchView(viewName) {
     if (!VIEW_TITLES[viewName]) return;
-    if (state.zenMode && viewName !== "today") exitZenMode();
-    state.activeView = viewName;
-    document.querySelectorAll(".workspace-view").forEach((sec) => {
-      const active = sec.id === `view-${viewName}`;
-      sec.hidden = !active;
-      sec.classList.toggle("is-active", active);
-    });
-    document.querySelectorAll("[data-view]").forEach((btn) => {
-      const isBottomWrite = btn.classList.contains("bottom-tab") && btn.dataset.view === "today";
-      const active = btn.dataset.view === viewName || (isBottomWrite && viewName === "diary");
-      btn.classList.toggle("is-active", active);
-    });
-    document.querySelectorAll("[data-mobile-write-tab]").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.mobileWriteTab === viewName);
-    });
-    $("mobile-view-title").textContent = VIEW_TITLES[viewName];
+    const performSwitch = () => {
+      if (state.zenMode && viewName !== "today") exitZenMode();
+      state.activeView = viewName;
+      document.querySelectorAll(".workspace-view").forEach((sec) => {
+        const active = sec.id === `view-${viewName}`;
+        sec.hidden = !active;
+        sec.classList.toggle("is-active", active);
+      });
+      document.querySelectorAll("[data-view]").forEach((btn) => {
+        const isBottomWrite = btn.classList.contains("bottom-tab") && btn.dataset.view === "today";
+        const active = btn.dataset.view === viewName || (isBottomWrite && viewName === "diary");
+        btn.classList.toggle("is-active", active);
+      });
+      document.querySelectorAll("[data-mobile-write-tab]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.mobileWriteTab === viewName);
+      });
+      $("mobile-view-title").textContent = VIEW_TITLES[viewName];
 
-    if (viewName === "diary" && window.StudyDiary && typeof window.StudyDiary.onEnterView === "function") {
-      window.StudyDiary.onEnterView();
+      if (viewName === "diary" && window.StudyDiary && typeof window.StudyDiary.onEnterView === "function") {
+        window.StudyDiary.onEnterView();
+      }
+      if (viewName === "review") {
+        renderReviewWall();
+        if (state.reviewMode === "calendar") renderMonthCalendar();
+      }
+      if (viewName === "vault") renderVaultView();
+      if (viewName === "stats") renderStatsView();
+      if (window.StudyAtelier && typeof window.StudyAtelier.onViewChange === "function") {
+        window.StudyAtelier.onViewChange(viewName);
+      }
+      window.scrollTo({ top: 0, behavior: "instant" });
+      window.requestAnimationFrame(syncAllSliders);
+    };
+    if (window.StudyAtelier && typeof window.StudyAtelier.withViewTransition === "function") {
+      window.StudyAtelier.withViewTransition(performSwitch);
+    } else {
+      performSwitch();
     }
-    if (viewName === "review") {
-      renderReviewWall();
-      if (state.reviewMode === "calendar") renderMonthCalendar();
-    }
-    if (viewName === "vault") renderVaultView();
-    if (viewName === "stats") renderStatsView();
-    window.scrollTo({ top: 0, behavior: "instant" });
-    window.requestAnimationFrame(syncAllSliders);
   }
 
   function openModal(id) {
@@ -3956,9 +3974,10 @@
     });
   }
 
-  /* 3. 3-Track Pure Web Audio Study Soundscape Mixer (窗外细雨 / 暖炉柴火 / 深夜微风) */
+  /* 3. 3-Track Pure Web Audio Study Soundscape Mixer (窗外细雨 / 暖炉柴火 / 深夜微风 + 心流自适应滤波) */
   const studySoundscape = {
     ctx: null,
+    masterFilter: null,
     tracks: {},
     ensureCtx() {
       if (this.ctx) return this.ctx;
@@ -3966,6 +3985,13 @@
       if (!AudioCtx) return null;
       const ctx = new AudioCtx();
       this.ctx = ctx;
+
+      const masterFilter = ctx.createBiquadFilter();
+      masterFilter.type = "lowpass";
+      masterFilter.frequency.value = 14000;
+      masterFilter.Q.value = 0.55;
+      masterFilter.connect(ctx.destination);
+      this.masterFilter = masterFilter;
 
       const makeNoiseBuffer = (seconds, mode) => {
         const len = ctx.sampleRate * seconds;
@@ -4001,7 +4027,7 @@
         gain.gain.value = 0;
         src.connect(filter);
         filter.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(masterFilter);
         src.start();
         this.tracks[key] = { src, filter, gain };
       };
@@ -4010,6 +4036,53 @@
       buildTrack("hearth", "lowpass", 420, 0.7);
       buildTrack("breeze", "lowpass", 340, 0.65);
       return ctx;
+    },
+    setFlowCutoff(freqHz) {
+      if (!this.ctx || !this.masterFilter) return;
+      const clamped = Math.max(780, Math.min(14000, Number(freqHz) || 14000));
+      this.masterFilter.frequency.setTargetAtTime(clamped, this.ctx.currentTime, 0.45);
+    },
+    isActive() {
+      return [...document.querySelectorAll("[data-sound-track]")].some((s) => Number(s.value) > 0);
+    },
+    playSoftChime() {
+      try {
+        if (!this.ctx || this.ctx.state !== "running" || !this.isActive()) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(1046.5, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 1.1);
+        gain.gain.setValueAtTime(0.0005, now);
+        gain.gain.exponentialRampToValueAtTime(0.025, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 1.5);
+      } catch {}
+    },
+    playDoorSoftSound() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = this.ctx || new AudioCtx();
+        if (ctx.state === "suspended") return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(196, now);
+        osc.frequency.exponentialRampToValueAtTime(130.8, now + 0.35);
+        gain.gain.setValueAtTime(0.0008, now);
+        gain.gain.exponentialRampToValueAtTime(0.035, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.5);
+      } catch {}
     },
     setVolume(trackKey, pct) {
       const vol = Math.max(0, Math.min(100, Number(pct) || 0)) / 100;
@@ -4080,6 +4153,9 @@
     if (btn) btn.textContent = state.incenseTimer ? "息香" : "点香";
     if (status) status.textContent = state.incenseTimer ? "香篆缓燃 · 深度沉浸中" : "择一柱香专注当下";
     studySoundscape.updateIndicator();
+    if (window.StudyAtelier && typeof window.StudyAtelier.onIncenseUpdate === "function") {
+      window.StudyAtelier.onIncenseUpdate(state.incenseRemainingSec, state.incenseTotalSec, Boolean(state.incenseTimer));
+    }
   }
 
   function setIncenseMinutes(mins) {
@@ -4453,12 +4529,23 @@
     btn.disabled = true;
     btn.textContent = "抓取中…";
     try {
+      let m = null;
+      let sourceType = "DOI";
       const res = await apiFetch(`/metadata?q=${encodeURIComponent(q)}`);
-      if (!res.ok || !res.data?.meta) {
+      if (res.ok && res.data?.meta) {
+        m = res.data.meta;
+        sourceType = res.data.sourceType || "META";
+      } else if (window.StudyAtelier && typeof window.StudyAtelier.fetchPublicMetadataFallback === "function") {
+        const fb = await window.StudyAtelier.fetchPublicMetadataFallback(q);
+        if (fb && fb.meta) {
+          m = fb.meta;
+          sourceType = fb.sourceType || "WEB";
+        }
+      }
+      if (!m) {
         showToast(res.data?.error || "未检索到对应文献/书目信息");
         return;
       }
-      const m = res.data.meta;
       if (!state.editor.bookMeta) {
         state.editor.bookMeta = { bookTitle: "", author: "", status: "reading", rating: 0, progress: "", quote: "" };
       }
@@ -4469,7 +4556,8 @@
       if (!state.editor.title && m.bookTitle) state.editor.title = `${m.bookTitle.slice(0, 36)} · 精读心得`;
       setDirtyState(true);
       renderTodayWorkspace();
-      showToast(`已自动填好 ${res.data.sourceType.toUpperCase()} 元数据 ✦`, 1800);
+      window.dispatchEvent(new CustomEvent("study:metadata-resolved", { detail: { ...m, query: q, sourceType } }));
+      showToast(`已自动填好 ${String(sourceType).toUpperCase()} 元数据 ✦`, 1800);
     } catch {
       showToast("元数据抓取失败，请检查网络");
     } finally {
@@ -4952,7 +5040,11 @@
         document.querySelectorAll("[data-vault-tab]").forEach((b) => b.classList.toggle("is-active", b === btn));
         $("vault-panel-insights").hidden = state.vaultTab !== "insights";
         $("vault-panel-books").hidden = state.vaultTab !== "books";
+        if ($("vault-panel-constellation")) $("vault-panel-constellation").hidden = state.vaultTab !== "constellation";
         syncVaultHeaderActions();
+        if (window.StudyAtelier && typeof window.StudyAtelier.onVaultTabChange === "function") {
+          window.StudyAtelier.onVaultTabChange(state.vaultTab);
+        }
         window.requestAnimationFrame(syncAllSliders);
       });
     });
@@ -5702,7 +5794,7 @@
           hideSlashMenu();
           return;
         }
-        const order = ["diary-photo-modal", "diary-lock-modal", "diary-burn-modal", "diary-book-modal", "book-dossier-modal", "chronicle-modal", "capsule-modal", "cmd-modal", "poster-modal", "flashcard-modal", "insight-modal", "quick-modal", "habit-modal", "settings-modal", "entry-modal"];
+        const order = ["public-essay-modal", "diary-photo-modal", "diary-lock-modal", "diary-burn-modal", "diary-book-modal", "book-dossier-modal", "chronicle-modal", "capsule-modal", "cmd-modal", "poster-modal", "flashcard-modal", "insight-modal", "quick-modal", "habit-modal", "settings-modal", "entry-modal"];
         let closedAny = false;
         for (const id of order) {
           if ($(id) && !$(id).hidden) {
@@ -5735,7 +5827,7 @@
     });
   }
 
-  /* ======================== DIARY MODULE BRIDGE ======================== */
+  /* ======================== DIARY & ATELIER MODULE BRIDGE ======================== */
   function appendToTodayGlimmer(text) {
     const clean = String(text || "").trim();
     if (!clean) return;
@@ -5747,8 +5839,9 @@
     if (!state.editor.grids || !state.editor.grids.length) return;
     const prev = (state.editor.grids[0].content || "").trim();
     state.editor.grids[0].content = prev ? `${prev}\n${clean}` : clean;
-    renderGridEditor();
-    markEditorDirty();
+    renderGridDiaryBoard();
+    setDirtyState(true);
+    updateWordStat();
     showToast("已摘录至今日六格「01 今日微光」，别忘了保存手札", 2200);
   }
 
@@ -5756,6 +5849,16 @@
     const label = $("weather-status-label")?.textContent?.trim() || "";
     if (!label || /未开启|刷新中|加载/.test(label)) return "";
     return label;
+  }
+
+  function getCurrentModalEntry() {
+    if (!Array.isArray(state.modalEntryList)) return null;
+    return state.modalEntryList[state.modalEntryIndex] || null;
+  }
+
+  function getCurrentDossierBook() {
+    const books = buildGroupedBooks();
+    return books.find((b) => b.key === state.activeDossierBookKey) || null;
   }
 
   window.StudyDiaryBridge = {
@@ -5768,9 +5871,25 @@
     openModal,
     closeModal,
     openInsightModal,
+    openEntryModal,
+    openBookDossier,
+    openQuickModal: () => {
+      $("quick-capture-input").value = "";
+      openModal("quick-modal");
+      window.setTimeout(() => $("quick-capture-input")?.focus(), 60);
+    },
+    toggleVoiceCapture,
+    openFlashcardModal: openFlashcardDeck,
     appendToTodayGlimmer,
     getCurrentWeatherText,
-    syncAllSliders
+    getCurrentModalEntry,
+    getCurrentDossierBook,
+    renderTodayWorkspace,
+    renderGridDiaryBoard,
+    setDirtyState,
+    updateWordStat,
+    syncAllSliders,
+    studySoundscape
   };
 
   /* ======================== INIT ======================== */
