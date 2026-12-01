@@ -186,21 +186,21 @@ export function ActionButtons({
             setIoModalOpen(true);
           }}
           title="导出或导入单版本 / 全库 JSON 备份"
-          className="h-8 shrink-0 rounded-full px-2.5 whitespace-nowrap sm:px-3"
+          className="h-8 shrink-0 rounded-full border-black/[0.08] bg-black/[0.04] px-2.5 text-[#1D1D1F] shadow-none whitespace-nowrap hover:bg-black/[0.075] sm:px-3"
         >
-          <FileJson className="h-3.5 w-3.5 text-slate-600" />
+          <FileJson className="h-3.5 w-3.5 text-[#515154]" strokeWidth={1.75} />
           <span className="hidden md:inline">备份 / 导入</span>
         </Button>
 
         <Button
-          variant="secondary"
+          variant="primary"
           size="sm"
           disabled={isPrinting}
           onClick={() => setExportModalOpen(true)}
-          className="h-8 shrink-0 rounded-full bg-blue-600 px-3 whitespace-nowrap hover:bg-blue-700 sm:px-3.5"
+          className="h-8 shrink-0 rounded-full px-3 whitespace-nowrap sm:px-3.5"
           title="免费无水印多格式导出：PDF / Word (.doc) / 离线 HTML"
         >
-          <Download className="h-3.5 w-3.5" />
+          <Download className="h-3.5 w-3.5" strokeWidth={2} />
           <span className="sm:hidden">{isPrinting ? '打印中' : '导出'}</span>
           <span className="hidden sm:inline">{isPrinting ? '准备打印...' : '下载 / 导出'}</span>
         </Button>
@@ -243,20 +243,20 @@ export function ActionButtons({
                 setExportModalOpen(false);
                 triggerPrint(activeVersion);
               }}
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border-2 border-blue-600 bg-blue-50/50 p-3.5 text-left transition-all hover:bg-blue-50"
+              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border-[1.5px] border-[#0071E3] bg-[#0071E3]/[0.04] p-3.5 text-left transition-all duration-150 hover:bg-[#0071E3]/[0.08] active:scale-[0.99]"
             >
               <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
-                  <Printer className="h-4.5 w-4.5" />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#1682F6] to-[#0071E3] text-white shadow-[0_2px_6px_rgba(0,113,227,0.3)]">
+                  <Printer className="h-4.5 w-4.5" strokeWidth={1.8} />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-950">导出无损矢量 PDF</span>
-                    <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-medium text-white">
+                    <span className="font-semibold text-[#1D1D1F]">导出无损矢量 PDF</span>
+                    <span className="rounded-full bg-[#0071E3] px-2 py-0.5 text-[10px] font-medium text-white">
                       投递首选
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-slate-600">
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">
                     浏览器原生打印另存为 PDF：文字可选中、支持 ATS 机筛、自动防截断分页（请勾选「背景图形」）。
                   </p>
                 </div>
@@ -270,15 +270,15 @@ export function ActionButtons({
                 setExportModalOpen(false);
                 onNotify?.(`已导出 Word 兼容文档：${file}`);
               }}
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-all hover:border-blue-400 hover:bg-slate-50"
+              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-black/[0.08] bg-white p-3.5 text-left transition-all duration-150 hover:border-black/[0.16] hover:bg-[#F5F5F7]/70 active:scale-[0.99]"
             >
               <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                  <FileText className="h-4.5 w-4.5" />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#5E5CE6]/10 text-[#5E5CE6]">
+                  <FileText className="h-4.5 w-4.5" strokeWidth={1.8} />
                 </div>
                 <div>
-                  <span className="font-bold text-slate-900">导出 Word 兼容文档 (.doc)</span>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
+                  <span className="font-semibold text-[#1D1D1F]">导出 Word 兼容文档 (.doc)</span>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">
                     支持直接使用 Microsoft Word 或 WPS 打开，便于部分国企/网申系统的 Word 提交或二次编辑。
                   </p>
                 </div>
@@ -292,15 +292,15 @@ export function ActionButtons({
                 setExportModalOpen(false);
                 onNotify?.(`已导出离线单文件 HTML：${file}`);
               }}
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-all hover:border-blue-400 hover:bg-slate-50"
+              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-black/[0.08] bg-white p-3.5 text-left transition-all duration-150 hover:border-black/[0.16] hover:bg-[#F5F5F7]/70 active:scale-[0.99]"
             >
               <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-                  <FileCode2 className="h-4.5 w-4.5" />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#34C759]/12 text-[#248A3D]">
+                  <FileCode2 className="h-4.5 w-4.5" strokeWidth={1.8} />
                 </div>
                 <div>
-                  <span className="font-bold text-slate-900">导出独立离线网页 (.html)</span>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
+                  <span className="font-semibold text-[#1D1D1F]">导出独立离线网页 (.html)</span>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">
                     单文件内联全部样式与个人照片，微信/邮件转发给导师或面试官，浏览器双击即高清查阅。
                   </p>
                 </div>

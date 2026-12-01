@@ -8,8 +8,10 @@ import {
   EyeOff,
   Maximize2,
   Minus,
+  Moon,
   Plus,
   Sparkles,
+  Sun,
 } from 'lucide-react';
 import { PageDivider } from '@/components/preview/PageDivider';
 import { ResumeRenderer } from '@/components/preview/ResumeRenderer';
@@ -30,6 +32,9 @@ interface CanvasProps {
 const A4_WIDTH_FALLBACK_PX = (210 / 25.4) * 96; // 793.7px at 96dpi
 const MIN_ZOOM = 0.32;
 const MAX_ZOOM = 1.35;
+const DESK_THEME_STORAGE_KEY = 'resume-studio-desk-theme';
+
+type DeskTheme = 'light' | 'dark';
 
 export function Canvas({
   version,
@@ -45,8 +50,33 @@ export function Canvas({
   const [autoFit, setAutoFit] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(1);
   const [showPageGuides, setShowPageGuides] = useState<boolean>(true);
+  const [deskTheme, setDeskTheme] = useState<DeskTheme>('light');
   const [paperWidthPx, setPaperWidthPx] = useState<number>(A4_WIDTH_FALLBACK_PX);
   const [optimizing, setOptimizing] = useState<boolean>(false);
+
+  // Restore preferred Apple Studio desk backdrop (light Apple Pages vs velvety Dark Room)
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(DESK_THEME_STORAGE_KEY);
+      if (saved === 'dark' || saved === 'light') {
+        setDeskTheme(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleDeskTheme = useCallback(() => {
+    setDeskTheme((prev) => {
+      const next: DeskTheme = prev === 'light' ? 'dark' : 'light';
+      try {
+        window.localStorage.setItem(DESK_THEME_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   const depsKey = useMemo(
     () =>
@@ -95,6 +125,48 @@ export function Canvas({
     setZoom(target);
   }, []);
 
+  // Native macOS trackpad pinch / Ctrl+Wheel smooth zoom + ⌘0 Fit Width shortcut
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+
+    const handleWheel = (e: WheelEvent): void => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const step = e.deltaY > 0 ? -0.05 : 0.05;
+      setAutoFit(false);
+      setZoom((prev) => Number(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, prev + step)).toFixed(2)));
+    };
+
+    const handleKey = (e: KeyboardEvent): void => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!e.metaKey && !e.ctrlKey) return;
+      if (e.key === '0') {
+        e.preventDefault();
+        setAutoFit(true);
+      } else if (e.key === '=' || e.key === '+') {
+        e.preventDefault();
+        handleZoomStep(0.1);
+      } else if (e.key === '-') {
+        e.preventDefault();
+        handleZoomStep(-0.1);
+      }
+    };
+
+    viewport.addEventListener('wheel', handleWheel, { passive: false });
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      viewport.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [handleZoomStep]);
+
   const handleQuickOptimize = useCallback(
     async (mode: 'smart-one-page' | 'smart-auto') => {
       if (optimizing) return;
@@ -117,9 +189,15 @@ export function Canvas({
   );
 
   const fillPct = Math.round(pageMetrics.fillRatio * 100);
+  const isDarkDesk = deskTheme === 'dark';
 
   return (
-    <div className="canvas-backdrop relative flex h-full w-full flex-col overflow-hidden">
+    <div
+      className={cn(
+        'relative flex h-full w-full flex-col overflow-hidden transition-colors duration-300',
+        isDarkDesk ? 'canvas-backdrop-dark' : 'canvas-backdrop-light'
+      )}
+    >
       {/* Hidden exact physical A4 probe (210mm x 297mm) */}
       <div
         ref={probeRef}
@@ -129,16 +207,36 @@ export function Canvas({
         style={{ width: '210mm', height: '297mm' }}
       />
 
-      {/* Minimal Zoom & Guide Pill: static centered strip on mobile (never overlaps A4), floating top-right on desktop */}
-      <div className="z-20 flex shrink-0 items-center justify-center border-b border-white/10 bg-slate-900/45 px-2.5 py-1.5 md:pointer-events-none md:absolute md:top-3.5 md:right-4 md:border-0 md:bg-transparent md:p-0">
-        <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/10 bg-slate-900/80 px-2 py-1 text-[11px] text-slate-200 shadow-lg backdrop-blur-md">
+      {/* macOS Frosted Glass Zoom & Desk Pill: static strip on mobile, floating top-right on desktop */}
+      <div
+        className={cn(
+          'z-20 flex shrink-0 items-center justify-center border-b px-2.5 py-1.5 md:pointer-events-none md:absolute md:top-3.5 md:right-4 md:border-0 md:bg-transparent md:p-0',
+          isDarkDesk
+            ? 'border-white/10 bg-[#1C1E24]/75'
+            : 'border-black/[0.06] bg-white/60 backdrop-blur-md'
+        )}
+      >
+        <div
+          className={cn(
+            'pointer-events-auto flex items-center gap-0.5 rounded-full border px-2 py-1 text-[11px] backdrop-blur-xl transition-colors duration-200',
+            isDarkDesk
+              ? 'border-white/12 bg-[#2C2C2E]/88 text-[#F5F5F7] shadow-[0_10px_28px_-8px_rgba(0,0,0,0.5)]'
+              : 'border-black/[0.08] bg-white/85 text-[#1D1D1F] shadow-[0_6px_20px_-6px_rgba(15,23,42,0.16),0_0_0_0.5px_rgba(0,0,0,0.03)]'
+          )}
+        >
           <button
             type="button"
             onClick={() => handleZoomStep(-0.1)}
-            className="cursor-pointer rounded-full p-1 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+            className={cn(
+              'cursor-pointer rounded-full p-1 transition-colors',
+              isDarkDesk
+                ? 'text-slate-300 hover:bg-white/12 hover:text-white'
+                : 'text-[#515154] hover:bg-black/[0.06] hover:text-[#1D1D1F]'
+            )}
             aria-label="缩小画布"
+            title="缩小画布 (⌘-)"
           >
-            <Minus className="h-3 w-3" />
+            <Minus className="h-3 w-3" strokeWidth={2} />
           </button>
 
           {([0.75, 1, 1.2] as const).map((preset) => {
@@ -149,10 +247,12 @@ export function Canvas({
                 type="button"
                 onClick={() => handleSetZoom(preset)}
                 className={cn(
-                  'hidden cursor-pointer rounded-full px-1.5 py-0.5 font-mono text-[10px] transition-colors md:inline-block',
+                  'hidden cursor-pointer rounded-full px-2 py-0.5 font-mono text-[10.5px] transition-all duration-150 md:inline-block',
                   activePreset
-                    ? 'bg-blue-600 font-semibold text-white'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    ? 'bg-[#0071E3] font-semibold text-white shadow-2xs'
+                    : isDarkDesk
+                      ? 'text-slate-300 hover:bg-white/10 hover:text-white'
+                      : 'text-[#515154] hover:bg-black/[0.06] hover:text-[#1D1D1F]'
                 )}
               >
                 {Math.round(preset * 100)}%
@@ -160,31 +260,50 @@ export function Canvas({
             );
           })}
 
-          <span className="min-w-[38px] text-center font-mono text-[11px] text-slate-100 md:hidden">
+          <span
+            className={cn(
+              'min-w-[38px] text-center font-mono text-[11px] font-medium md:hidden',
+              isDarkDesk ? 'text-slate-100' : 'text-[#1D1D1F]'
+            )}
+          >
             {Math.round(zoom * 100)}%
           </span>
 
           <button
             type="button"
             onClick={() => handleZoomStep(0.1)}
-            className="cursor-pointer rounded-full p-1 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+            className={cn(
+              'cursor-pointer rounded-full p-1 transition-colors',
+              isDarkDesk
+                ? 'text-slate-300 hover:bg-white/12 hover:text-white'
+                : 'text-[#515154] hover:bg-black/[0.06] hover:text-[#1D1D1F]'
+            )}
             aria-label="放大画布"
+            title="放大画布 (⌘+)"
           >
-            <Plus className="h-3 w-3" />
+            <Plus className="h-3 w-3" strokeWidth={2} />
           </button>
 
-          <span className="mx-0.5 h-3.5 w-[1px] bg-white/15" />
+          <span
+            className={cn('mx-1 h-3.5 w-[1px]', isDarkDesk ? 'bg-white/15' : 'bg-black/[0.1]')}
+          />
 
           <button
             type="button"
             onClick={() => setAutoFit(true)}
             className={cn(
-              'inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 transition-colors',
-              autoFit ? 'bg-blue-500/30 text-blue-200' : 'text-slate-300 hover:bg-white/10'
+              'inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 font-medium transition-colors',
+              autoFit
+                ? isDarkDesk
+                  ? 'bg-[#0A84FF]/28 text-[#8AC4FF]'
+                  : 'bg-[#0071E3]/12 text-[#0071E3]'
+                : isDarkDesk
+                  ? 'text-slate-300 hover:bg-white/10'
+                  : 'text-[#515154] hover:bg-black/[0.06]'
             )}
-            title="适应画布宽度"
+            title="适应画布宽度 (⌘0)"
           >
-            <Maximize2 className="h-3 w-3" />
+            <Maximize2 className="h-3 w-3" strokeWidth={1.85} />
             <span>适应</span>
           </button>
 
@@ -192,13 +311,47 @@ export function Canvas({
             type="button"
             onClick={() => setShowPageGuides((v) => !v)}
             className={cn(
-              'inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 transition-colors',
-              showPageGuides ? 'bg-white/15 text-white' : 'text-slate-400 hover:bg-white/10'
+              'inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 font-medium transition-colors',
+              showPageGuides
+                ? isDarkDesk
+                  ? 'bg-white/15 text-white'
+                  : 'bg-black/[0.07] text-[#1D1D1F]'
+                : isDarkDesk
+                  ? 'text-slate-400 hover:bg-white/10'
+                  : 'text-[#86868B] hover:bg-black/[0.06]'
             )}
             title="显示/隐藏 A4 虚拟分页参考线"
           >
-            {showPageGuides ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+            {showPageGuides ? (
+              <Eye className="h-3 w-3" strokeWidth={1.85} />
+            ) : (
+              <EyeOff className="h-3 w-3" strokeWidth={1.85} />
+            )}
             <span className="hidden sm:inline">分页线</span>
+          </button>
+
+          <span
+            className={cn('mx-0.5 h-3.5 w-[1px]', isDarkDesk ? 'bg-white/15' : 'bg-black/[0.1]')}
+          />
+
+          <button
+            type="button"
+            data-testid="btn-toggle-desk-theme"
+            onClick={toggleDeskTheme}
+            className={cn(
+              'inline-flex cursor-pointer items-center justify-center rounded-full p-1 transition-colors',
+              isDarkDesk
+                ? 'text-amber-300 hover:bg-white/12'
+                : 'text-[#515154] hover:bg-black/[0.06] hover:text-[#1D1D1F]'
+            )}
+            title={isDarkDesk ? '切换至明亮工作室桌面（Apple Pages 风格）' : '切换至深色沉浸审阅桌面'}
+            aria-label={isDarkDesk ? '切换至明亮画布桌面' : '切换至深色画布桌面'}
+          >
+            {isDarkDesk ? (
+              <Sun className="h-3.5 w-3.5" strokeWidth={1.9} />
+            ) : (
+              <Moon className="h-3.5 w-3.5" strokeWidth={1.9} />
+            )}
           </button>
         </div>
       </div>
@@ -206,24 +359,34 @@ export function Canvas({
       {/* Centered Full-Scale A4 Paper Stage */}
       <div
         ref={viewportRef}
-        className="workbench-scroll relative flex-1 overflow-auto px-2.5 pt-3 pb-10 sm:px-6 sm:pt-7 sm:pb-12"
+        className="workbench-scroll relative flex-1 overflow-auto px-2.5 pt-3.5 pb-10 sm:px-6 sm:pt-8 sm:pb-14"
       >
         <div className="mx-auto flex flex-col items-center gap-6">
           {/* Optional Standalone A4 Cover Letter Page (when enabled) */}
           {version.coverLetter?.enabled && (
-            <div className="flex flex-col items-center gap-2">
-              <span className="rounded-full bg-slate-950/60 px-3 py-0.5 text-[11px] font-medium text-blue-200 ring-1 ring-blue-400/30">
+            <div className="flex flex-col items-center gap-2.5">
+              <span
+                className={cn(
+                  'rounded-full px-3 py-0.5 text-[11px] font-medium backdrop-blur-md',
+                  isDarkDesk
+                    ? 'bg-black/45 text-blue-200 ring-1 ring-blue-400/30'
+                    : 'bg-white/85 text-[#0071E3] ring-1 ring-[#0071E3]/20 shadow-2xs'
+                )}
+              >
                 独立首页 · 自荐信（点击纸面或顶栏「自荐信」修改）
               </span>
               <div
-                className="relative transition-[width,height] duration-150 ease-out"
+                className="relative transition-[width,height] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 style={{
                   width: `${scaledWidth}px`,
                   height: `${Math.round(pageMetrics.pageHeightPx * zoom)}px`,
                 }}
               >
                 <div
-                  className="origin-top-left shadow-[0_22px_55px_-12px_rgba(0,0,0,0.55)]"
+                  className={cn(
+                    'origin-top-left rounded-[3px] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                    isDarkDesk ? 'mac-paper-shadow-dark' : 'mac-paper-shadow-light'
+                  )}
                   style={{
                     width: `${paperWidthPx}px`,
                     transform: `scale(${zoom})`,
@@ -240,20 +403,27 @@ export function Canvas({
           )}
 
           <div
-            className="relative transition-[width,height] duration-150 ease-out"
+            className="relative transition-[width,height] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
             style={{
               width: `${scaledWidth}px`,
               height: `${scaledHeight}px`,
             }}
           >
             <div
-              className="relative origin-top-left shadow-[0_22px_55px_-12px_rgba(0,0,0,0.55)]"
+              className={cn(
+                'relative origin-top-left rounded-[3px] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                isDarkDesk ? 'mac-paper-shadow-dark' : 'mac-paper-shadow-light'
+              )}
               style={{
                 width: `${paperWidthPx}px`,
                 transform: `scale(${zoom})`,
               }}
             >
-              <div ref={paperRef} data-resume-paper-stage="true" className="relative bg-white">
+              <div
+                ref={paperRef}
+                data-resume-paper-stage="true"
+                className="relative overflow-hidden rounded-[3px] bg-white"
+              >
                 <ResumeRenderer
                   version={version}
                   interactive
@@ -268,16 +438,36 @@ export function Canvas({
             </div>
           </div>
 
-          {/* YCResume-Inspired Centered Page Count Pill beneath A4 Paper */}
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs">
+          {/* Harmonized Centered Page Status Pill beneath A4 Paper */}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs">
             {pageMetrics.pageCount === 1 ? (
               <>
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/55 px-3.5 py-1 text-slate-200 ring-1 ring-white/10">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                <div
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 backdrop-blur-md transition-colors',
+                    isDarkDesk
+                      ? 'bg-[#2C2C2E]/85 text-slate-200 ring-1 ring-white/10'
+                      : 'bg-white/85 text-[#424245] shadow-2xs ring-1 ring-black/[0.07]'
+                  )}
+                >
+                  <CheckCircle2
+                    className={cn(
+                      'h-3.5 w-3.5',
+                      isDarkDesk ? 'text-[#30D158]' : 'text-[#248A3D]'
+                    )}
+                    strokeWidth={2}
+                  />
                   <span>
-                    第 1 页（共 <strong className="text-emerald-300">1</strong> 页 · 填充率{' '}
-                    <strong className="text-emerald-300">{fillPct}%</strong>
-                    {fillPct >= 86 ? ' · 黄金单页' : fillPct < 74 ? ' · 页底偏空' : ''}）
+                    第 1 页 · 填充率{' '}
+                    <strong
+                      className={cn(
+                        'font-mono font-semibold',
+                        isDarkDesk ? 'text-[#30D158]' : 'text-[#1D7A36]'
+                      )}
+                    >
+                      {fillPct}%
+                    </strong>
+                    {fillPct >= 86 ? ' · 黄金单页' : fillPct < 74 ? ' · 页底偏空' : ''}
                   </span>
                 </div>
                 {fillPct < 80 && (
@@ -285,7 +475,12 @@ export function Canvas({
                     type="button"
                     disabled={optimizing}
                     onClick={() => void handleQuickOptimize('smart-one-page')}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-indigo-400/45 bg-indigo-500/25 px-3 py-1 font-medium text-indigo-100 transition-colors hover:bg-indigo-500/40 disabled:opacity-50"
+                    className={cn(
+                      'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium transition-all duration-150 active:scale-[0.98] disabled:opacity-50',
+                      isDarkDesk
+                        ? 'border border-[#5E5CE6]/50 bg-[#5E5CE6]/25 text-indigo-100 hover:bg-[#5E5CE6]/40'
+                        : 'bg-[#0071E3] text-white shadow-[0_2px_8px_-2px_rgba(0,113,227,0.4)] hover:bg-[#0077ED]'
+                    )}
                     title="自动扩充留白与行距，让内容舒展饱满至黄金单页"
                   >
                     <Sparkles className="h-3 w-3" />
@@ -295,11 +490,25 @@ export function Canvas({
               </>
             ) : (
               <>
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/65 px-3.5 py-1 text-amber-100 ring-1 ring-amber-400/35">
-                  <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+                <div
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 backdrop-blur-md transition-colors',
+                    isDarkDesk
+                      ? 'bg-[#2C2C2E]/90 text-amber-100 ring-1 ring-amber-400/35'
+                      : 'bg-white/90 text-[#9A4200] shadow-2xs ring-1 ring-[#FF9F0A]/35'
+                  )}
+                >
+                  <AlertTriangle
+                    className={cn(
+                      'h-3.5 w-3.5',
+                      isDarkDesk ? 'text-[#FF9F0A]' : 'text-[#D97706]'
+                    )}
+                    strokeWidth={2}
+                  />
                   <span>
-                    共 <strong className="text-amber-300">{pageMetrics.pageCount}</strong> 页（占用{' '}
-                    {fillPct}% · 超出单页 +{pageMetrics.overflowPx}px）
+                    共 <strong className="font-mono font-semibold">{pageMetrics.pageCount}</strong> 页（占用{' '}
+                    <span className="font-mono">{fillPct}%</span> · 超出单页{' '}
+                    <span className="font-mono">+{pageMetrics.overflowPx}px</span>）
                   </span>
                 </div>
 
@@ -311,7 +520,12 @@ export function Canvas({
                       pageMetrics.fillRatio <= 1.32 ? 'smart-one-page' : 'smart-auto'
                     )
                   }
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-blue-400/45 bg-blue-500/25 px-3 py-1 font-medium text-blue-100 transition-colors hover:bg-blue-500/40 disabled:opacity-50"
+                  className={cn(
+                    'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium transition-all duration-150 active:scale-[0.98] disabled:opacity-50',
+                    isDarkDesk
+                      ? 'border border-[#0A84FF]/50 bg-[#0A84FF]/28 text-blue-100 hover:bg-[#0A84FF]/42'
+                      : 'bg-[#0071E3] text-white shadow-[0_2px_8px_-2px_rgba(0,113,227,0.4)] hover:bg-[#0077ED]'
+                  )}
                   title="闭环测量 A4 纸面高度，智能收敛至主次分明的黄金排版"
                 >
                   <Sparkles className="h-3 w-3" />
@@ -327,7 +541,14 @@ export function Canvas({
             )}
 
             {pageMetrics.straddlingItemCount > 0 && (
-              <span className="rounded-full bg-slate-950/45 px-2.5 py-1 text-[11px] text-slate-300 ring-1 ring-white/10">
+              <span
+                className={cn(
+                  'rounded-full px-2.5 py-1 text-[11px] backdrop-blur-md',
+                  isDarkDesk
+                    ? 'bg-[#2C2C2E]/75 text-slate-300 ring-1 ring-white/10'
+                    : 'bg-white/75 text-[#6E6E73] ring-1 ring-black/[0.06]'
+                )}
+              >
                 {pageMetrics.straddlingItemCount} 处跨页条目已开启防截断保护
               </span>
             )}

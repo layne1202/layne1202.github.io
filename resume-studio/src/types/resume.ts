@@ -181,12 +181,12 @@ export const FONT_PRESET_OPTIONS: ReadonlyArray<{
   familyFallback: FontFamily;
   className: string;
 }> = [
-  { value: 'yahei', label: '微软雅黑', familyFallback: 'sans', className: 'resume-font-yahei' },
-  { value: 'songti', label: '学术宋体', familyFallback: 'serif', className: 'resume-font-songti' },
-  { value: 'heiti', label: '简约黑体', familyFallback: 'sans', className: 'resume-font-heiti' },
-  { value: 'kaiti', label: '典雅楷体', familyFallback: 'serif', className: 'resume-font-kaiti' },
-  { value: 'pingfang', label: '苹方 / 思源', familyFallback: 'sans', className: 'resume-font-pingfang' },
-  { value: 'arial', label: 'Arial 西文', familyFallback: 'sans', className: 'resume-font-arial' },
+  { value: 'pingfang', label: '苹方 · 思源黑', familyFallback: 'sans', className: 'resume-font-pingfang' },
+  { value: 'yahei', label: '现代黑 · Inter', familyFallback: 'sans', className: 'resume-font-yahei' },
+  { value: 'songti', label: '学术衬线 · 宋体', familyFallback: 'serif', className: 'resume-font-songti' },
+  { value: 'heiti', label: '锐利无衬线', familyFallback: 'sans', className: 'resume-font-heiti' },
+  { value: 'kaiti', label: '人文楷体', familyFallback: 'serif', className: 'resume-font-kaiti' },
+  { value: 'arial', label: '国际西文 · Sans', familyFallback: 'sans', className: 'resume-font-arial' },
 ];
 
 export const SECTION_TYPE_META: Record<

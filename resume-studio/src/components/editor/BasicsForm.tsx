@@ -160,14 +160,17 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
   };
 
   const inputClass =
-    'h-9 w-full rounded-lg border border-transparent bg-slate-100/85 px-3 text-xs text-slate-900 placeholder:text-slate-400 transition-all hover:bg-slate-100 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15';
+    'h-9 w-full rounded-[9px] border border-black/[0.08] bg-black/[0.03] px-3 text-xs text-[#1D1D1F] placeholder:text-[#86868B] transition-all duration-150 hover:bg-black/[0.045] focus:border-[#0071E3] focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/15';
+
+  const secondaryInputClass =
+    'h-8 w-full rounded-lg border border-black/[0.08] bg-white px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#86868B] transition-all focus:border-[#0071E3] focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/15';
 
   return (
     <div className="space-y-4">
-      {/* Row 1: Primary 4-Column Calm Grid (YCResume style) */}
+      {/* Row 1: Primary 4-Column Calm Grid */}
       <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="block">
-          <span className="mb-1 block text-[11px] font-medium text-slate-500">您的姓名</span>
+          <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">您的姓名</span>
           <input
             value={basics.name}
             onChange={(e) => updateBasics({ name: e.target.value })}
@@ -177,7 +180,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
         </label>
 
         <label className="block lg:col-span-2">
-          <span className="mb-1 block text-[11px] font-medium text-slate-500">
+          <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
             求职意向 / 个人定位抬头
           </span>
           <input
@@ -189,7 +192,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
         </label>
 
         <label className="block">
-          <span className="mb-1 block text-[11px] font-medium text-slate-500">所在城市</span>
+          <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">所在城市</span>
           <input
             value={basics.location}
             onChange={(e) => updateBasics({ location: e.target.value })}
@@ -199,7 +202,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
         </label>
 
         <label className="block">
-          <span className="mb-1 block text-[11px] font-medium text-slate-500">联系电话</span>
+          <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">联系电话</span>
           <input
             value={basics.phone}
             onChange={(e) => updateBasics({ phone: e.target.value })}
@@ -209,7 +212,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
         </label>
 
         <label className="block">
-          <span className="mb-1 block text-[11px] font-medium text-slate-500">电子邮箱</span>
+          <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">电子邮箱</span>
           <input
             type="email"
             value={basics.email}
@@ -221,10 +224,10 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
 
         {/* Personal Portrait Photo Control Block */}
         <div className="lg:col-span-2">
-          <span className="mb-1 block text-[11px] font-medium text-slate-500">
+          <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
             个人证件照（自适应有无照片排版）
           </span>
-          <div className="flex flex-wrap items-center gap-2.5 rounded-lg bg-slate-100/80 px-3 py-1.5 min-h-9">
+          <div className="flex min-h-9 flex-wrap items-center gap-2 rounded-[9px] border border-black/[0.08] bg-black/[0.03] px-2.5 py-1">
             <input
               ref={fileInputRef}
               type="file"
@@ -235,7 +238,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
 
             {/* Mini Thumbnail */}
             {basics.avatar && (
-              <div className="h-7 w-5.5 shrink-0 overflow-hidden rounded-xs border border-slate-200 bg-white">
+              <div className="h-7 w-5.5 shrink-0 overflow-hidden rounded-[4px] border border-black/[0.1] bg-white shadow-2xs">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={basics.avatar}
@@ -251,7 +254,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-blue-700"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#0071E3] px-2.5 py-1 text-[11px] font-medium text-white shadow-2xs transition-all hover:bg-[#0077ED] active:scale-[0.98]"
             >
               <ImagePlus className="h-3.5 w-3.5" />
               <span>{basics.avatar ? '更换照片' : '上传照片'}</span>
@@ -261,7 +264,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
               <button
                 type="button"
                 onClick={handleReopenCrop}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2 py-1 text-[11px] font-medium text-[#424245] transition-colors hover:bg-black/[0.03] hover:text-[#1D1D1F]"
                 title="拖拽缩放裁剪人像位置与底色"
               >
                 <Crop className="h-3 w-3" />
@@ -269,28 +272,28 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
               </button>
             )}
 
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-700 select-none">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#424245] select-none">
               <input
                 type="checkbox"
                 checked={showAvatar}
                 onChange={(e) => handleToggleShowAvatar(e.target.checked)}
-                className="h-3.5 w-3.5 cursor-pointer rounded accent-blue-600"
+                className="h-3.5 w-3.5 cursor-pointer rounded accent-[#0071E3]"
               />
               <span>展示照片</span>
             </label>
 
             {showAvatar && (
-              <div className="flex items-center rounded-md bg-white/90 p-0.5 ring-1 ring-slate-200/80">
+              <div className="flex items-center rounded-[8px] bg-black/[0.06] p-0.5">
                 {AVATAR_SHAPES.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => updateBasics({ avatarShape: opt.value })}
                     className={cn(
-                      'cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors',
+                      'cursor-pointer rounded-[6px] px-2 py-0.5 text-[10px] font-medium transition-all duration-150',
                       currentShape === opt.value
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-500 hover:text-slate-900'
+                        ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.12)]'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                     )}
                   >
                     {opt.label}
@@ -303,7 +306,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
               <button
                 type="button"
                 onClick={handleRemovePhoto}
-                className="ml-auto cursor-pointer rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                className="ml-auto cursor-pointer rounded-md p-1 text-[#86868B] transition-colors hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
                 title="移除照片"
                 aria-label="移除照片"
               >
@@ -315,11 +318,11 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
       </div>
 
       {/* Progressive Disclosure Bar + Master Library Sync */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-2.5">
         <button
           type="button"
           onClick={() => setShowMore((v) => !v)}
-          className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-medium text-[#0071E3] transition-colors hover:bg-[#0071E3]/[0.08]"
         >
           <span>{showMore ? '收起更多信息' : '展开更多信息（个人简介 / 主页 / 自定义信息）'}</span>
           {showMore ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -353,20 +356,20 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
 
       {/* Expanded Secondary Basic Info */}
       {showMore && (
-        <div className="space-y-3.5 rounded-xl bg-slate-50/80 p-3.5 ring-1 ring-slate-200/70">
-          {/* Domestic Recruitment High-Frequency Fields (YCResume parity: birth-to-age, gender, work years, political status, salary, availability) */}
+        <div className="animate-mac-pop space-y-3.5 rounded-2xl border border-black/[0.07] bg-[#F5F5F7]/85 p-4">
+          {/* Domestic Recruitment High-Frequency Fields */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
             <div className="sm:col-span-2">
               <div className="mb-1 flex items-center justify-between">
-                <span className="text-[11px] font-medium text-slate-500">
+                <span className="text-[11px] font-medium text-[#6E6E73]">
                   出生年月{basics.birthMonth && basics.birthAsAge ? `（显示：${formatBirthDisplay(basics, false)}）` : ''}
                 </span>
-                <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-blue-600 select-none">
+                <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-[#0071E3] select-none">
                   <input
                     type="checkbox"
                     checked={Boolean(basics.birthAsAge)}
                     onChange={(e) => updateBasics({ birthAsAge: e.target.checked })}
-                    className="h-3 w-3 cursor-pointer accent-blue-600"
+                    className="h-3 w-3 cursor-pointer accent-[#0071E3]"
                   />
                   <span>转年龄</span>
                 </label>
@@ -375,16 +378,16 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
                 type="month"
                 value={basics.birthMonth ?? ''}
                 onChange={(e) => updateBasics({ birthMonth: e.target.value })}
-                className="h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                className={secondaryInputClass}
               />
             </div>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">性别</span>
+              <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">性别</span>
               <select
                 value={basics.gender ?? ''}
                 onChange={(e) => updateBasics({ gender: e.target.value })}
-                className="h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                className={secondaryInputClass}
               >
                 <option value="">不填</option>
                 <option value="男">男</option>
@@ -393,11 +396,11 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">工作年限</span>
+              <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">工作年限</span>
               <select
                 value={basics.workYears ?? ''}
                 onChange={(e) => updateBasics({ workYears: e.target.value })}
-                className="h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                className={secondaryInputClass}
               >
                 <option value="">不填</option>
                 <option value="应届生">应届生</option>
@@ -410,11 +413,11 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">政治面貌</span>
+              <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">政治面貌</span>
               <select
                 value={basics.politicalStatus ?? ''}
                 onChange={(e) => updateBasics({ politicalStatus: e.target.value })}
-                className="h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                className={secondaryInputClass}
               >
                 <option value="">不填</option>
                 <option value="中共党员">中共党员</option>
@@ -425,11 +428,11 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">到岗时间</span>
+              <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">到岗时间</span>
               <select
                 value={basics.availability ?? ''}
                 onChange={(e) => updateBasics({ availability: e.target.value })}
-                className="h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                className={secondaryInputClass}
               >
                 <option value="">不填</option>
                 <option value="随时到岗">随时到岗</option>
@@ -442,43 +445,43 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">
+              <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
                 期望薪资（选填）
               </span>
               <input
                 value={basics.expectedSalary ?? ''}
                 onChange={(e) => updateBasics({ expectedSalary: e.target.value })}
                 placeholder="如：面议 / 25k-35k"
-                className="h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                className={secondaryInputClass}
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">
+              <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
                 个人主页（选填）
               </span>
               <input
                 value={basics.website ?? ''}
                 onChange={(e) => updateBasics({ website: e.target.value })}
                 placeholder="https://your-site.dev"
-                className="h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                className={secondaryInputClass}
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">
+              <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
                 GitHub / 学术主页（选填）
               </span>
               <input
                 value={basics.github ?? ''}
                 onChange={(e) => updateBasics({ github: e.target.value })}
                 placeholder="github.com/username"
-                className="h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                className={secondaryInputClass}
               />
             </label>
           </div>
 
-          {/* Custom Key-Value Fields (inspired by YCResume) */}
+          {/* Custom Key-Value Fields */}
           <div className="space-y-2">
-            <span className="block text-[11px] font-medium text-slate-500">
+            <span className="block text-[11px] font-medium text-[#6E6E73]">
               自定义头部信息（如：到岗时间、英语水平、政治面貌、学历亮点）
             </span>
             {customFields.length > 0 && (
@@ -486,7 +489,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
                 {customFields.map((field) => (
                   <div
                     key={field.id}
-                    className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
+                    className="flex items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1 text-xs shadow-2xs"
                   >
                     <input
                       value={field.label}
@@ -494,21 +497,21 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
                         handleUpdateCustomField(field.id, { label: e.target.value })
                       }
                       placeholder="名称"
-                      className="w-16 bg-transparent font-medium text-slate-600 focus:outline-none"
+                      className="w-16 bg-transparent font-medium text-[#6E6E73] focus:outline-none"
                     />
-                    <span className="text-slate-300">:</span>
+                    <span className="text-black/20">:</span>
                     <input
                       value={field.value}
                       onChange={(e) =>
                         handleUpdateCustomField(field.id, { value: e.target.value })
                       }
                       placeholder="内容"
-                      className="w-24 bg-transparent text-slate-900 focus:outline-none"
+                      className="w-24 bg-transparent text-[#1D1D1F] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => handleRemoveCustomField(field.id)}
-                      className="cursor-pointer rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      className="cursor-pointer rounded p-0.5 text-[#86868B] hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
                       aria-label="删除自定义信息"
                     >
                       <X className="h-3 w-3" />
@@ -523,9 +526,9 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
                 value={newFieldLabel}
                 onChange={(e) => setNewFieldLabel(e.target.value)}
                 placeholder="信息名称（如：政治面貌）"
-                className="h-8 w-36 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                className="h-8 w-36 rounded-lg border border-black/[0.08] bg-white px-2.5 text-xs text-[#1D1D1F] focus:border-[#0071E3] focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none"
               />
-              <span className="text-slate-400">:</span>
+              <span className="text-[#86868B]">:</span>
               <input
                 value={newFieldValue}
                 onChange={(e) => setNewFieldValue(e.target.value)}
@@ -536,7 +539,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
                   }
                 }}
                 placeholder="信息内容（如：中共党员）"
-                className="h-8 w-44 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                className="h-8 w-44 rounded-lg border border-black/[0.08] bg-white px-2.5 text-xs text-[#1D1D1F] focus:border-[#0071E3] focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none"
               />
               <Button
                 variant="outline"
@@ -545,7 +548,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
                 onClick={handleAddCustomField}
                 className="bg-white"
               >
-                <Plus className="h-3 w-3 text-blue-600" />
+                <Plus className="h-3 w-3 text-[#0071E3]" />
                 添加自定义信息
               </Button>
             </div>
@@ -554,13 +557,13 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
           {/* Personal Summary */}
           <div>
             <div className="mb-1 flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500">
-                个人定位简介（选填，留空则不占用简历篇幅；选中文字按 Ctrl+B 加粗）
+              <span className="text-[11px] font-medium text-[#6E6E73]">
+                个人定位简介（选填，留空则不占用简历篇幅；选中文字按 ⌘B / Ctrl+B 加粗）
               </span>
               <button
                 type="button"
                 onClick={handleBoldSummary}
-                className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-black/[0.08] bg-white px-2 py-0.5 text-[11px] font-medium text-[#424245] hover:bg-black/[0.03] hover:text-[#1D1D1F]"
               >
                 <Bold className="h-3 w-3" />
                 <span>加粗选中</span>
@@ -578,7 +581,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
                 }
               }}
               placeholder="2 句话精准提炼核心优势与目标岗位匹配度..."
-              className="w-full resize-y rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
+              className="w-full resize-y rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs leading-relaxed text-[#1D1D1F] placeholder:text-[#86868B] transition-all focus:border-[#0071E3] focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none"
             />
           </div>
         </div>

@@ -1,8 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --font-resume-sans: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Inter", system-ui, -apple-system, sans-serif;
-  --font-resume-serif: "Songti SC", "STSong", "SimSun", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+  --font-ui-mac: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-mono-mac: "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-resume-sans: "Inter", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-resume-serif: "Georgia", "Noto Serif SC", "Songti SC", "STSong", "SimSun", "Times New Roman", serif;
+  --mac-accent: #0071E3;
+  --mac-accent-hover: #0077ED;
+  --mac-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 * {
@@ -13,38 +18,50 @@ html,
 body {
   margin: 0;
   padding: 0;
-  font-family: var(--font-resume-sans);
-  background-color: #f8fafc;
-  color: #0f172a;
+  font-family: var(--font-ui-mac);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  background-color: #f5f5f7;
+  color: #1d1d1f;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-/* Resume typography families (6 YCResume-parity font stacks) */
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono-mac);
+}
+
+/* ================================================================
+   Curated Bilingual Editorial Resume Typography Stacks (6 Presets)
+   Pairs crisp Latin geometry (Inter / Georgia / Helvetica Neue)
+   harmoniously with refined Chinese glyph sets (PingFang / Noto).
+   ================================================================ */
 .resume-font-sans,
 .resume-font-yahei {
-  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Inter", system-ui, sans-serif;
+  font-family: "Inter", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 
 .resume-font-serif,
 .resume-font-songti {
-  font-family: "Songti SC", "STSong", "SimSun", "Noto Serif SC", Georgia, "Times New Roman", serif;
+  font-family: "Georgia", "Noto Serif SC", "Songti SC", "STSong", "SimSun", "Times New Roman", serif;
 }
 
 .resume-font-heiti {
-  font-family: "SimHei", "STHeiti", "Heiti SC", "Microsoft YaHei", sans-serif;
+  font-family: "SF Pro Display", "Inter", "Hiragino Sans GB", "Noto Sans SC", "SimHei", "Microsoft YaHei", sans-serif;
 }
 
 .resume-font-kaiti {
-  font-family: "KaiTi", "STKaiti", "Kaiti SC", "FangSong", Georgia, serif;
+  font-family: "Georgia", "KaiTi", "STKaiti", "Kaiti SC", "FangSong", "Noto Serif SC", serif;
 }
 
 .resume-font-pingfang {
-  font-family: "PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-family: "PingFang SC", "Inter", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
 }
 
 .resume-font-arial {
-  font-family: "Arial", "Helvetica Neue", "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: "Helvetica Neue", "Inter", "Arial", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
 }
 
 /* True A4 physical paper container with editorial CJK + Latin kerning */
@@ -74,12 +91,164 @@ body {
   word-break: break-word;
 }
 
-/* Calm dark slate backdrop for A4 canvas preview (YCResume-inspired gallery contrast) */
-.canvas-backdrop {
-  background-color: #2b3242;
+/* ================================================================
+   macOS Sequoia Translucent Vibrancy Surfaces & Studio Desk Themes
+   ================================================================ */
+.mac-toolbar {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: saturate(190%) blur(24px);
+  -webkit-backdrop-filter: saturate(190%) blur(24px);
 }
 
-/* Custom sleek scrollbars for workbench panes */
+.mac-popover {
+  background: rgba(255, 255, 255, 0.965);
+  backdrop-filter: saturate(180%) blur(40px);
+  -webkit-backdrop-filter: saturate(180%) blur(40px);
+  box-shadow:
+    0 24px 60px -14px rgba(15, 23, 42, 0.22),
+    0 8px 20px -8px rgba(15, 23, 42, 0.1),
+    0 0 0 0.5px rgba(15, 23, 42, 0.09);
+}
+
+.mac-drawer-surface {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+}
+
+/* Calm Apple Pages / Craft architectural light studio desk (Default) */
+.canvas-backdrop-light {
+  background-color: #e9ecf0;
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.72) 0%, rgba(233, 236, 240, 0) 68%),
+    radial-gradient(rgba(15, 23, 42, 0.065) 1px, transparent 1px);
+  background-size: 100% 100%, 20px 20px;
+}
+
+/* Deep velvety macOS Dark Room studio desk (Optional toggle) */
+.canvas-backdrop-dark {
+  background-color: #1c1e24;
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(56, 72, 102, 0.34) 0%, rgba(28, 30, 36, 0) 64%),
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 20px 20px;
+}
+
+.mac-paper-shadow-light {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 12px 32px -6px rgba(15, 23, 42, 0.11),
+    0 28px 64px -18px rgba(15, 23, 42, 0.16),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08);
+}
+
+.mac-paper-shadow-dark {
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.3),
+    0 24px 60px -12px rgba(0, 0, 0, 0.62),
+    0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+/* Silky Apple Spring Motion Primitives */
+@keyframes macPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes macModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes macDrawerRightIn {
+  from {
+    opacity: 0.6;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes macToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-mac-pop {
+  animation: macPopIn 180ms var(--mac-ease) both;
+}
+
+.animate-mac-modal {
+  animation: macModalIn 220ms var(--mac-ease) both;
+}
+
+.animate-mac-drawer-right {
+  animation: macDrawerRightIn 240ms var(--mac-ease) both;
+}
+
+.animate-mac-toast {
+  animation: macToastIn 200ms var(--mac-ease) both;
+}
+
+/* macOS Tactile Hairline Range Slider */
+input[type='range'].mac-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.11);
+  outline: none;
+  transition: background-color 150ms ease;
+}
+
+input[type='range'].mac-slider:hover {
+  background: rgba(15, 23, 42, 0.18);
+}
+
+input[type='range'].mac-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 0.5px solid rgba(15, 23, 42, 0.18);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+  cursor: pointer;
+  transition: transform 120ms var(--mac-ease), box-shadow 120ms ease;
+}
+
+input[type='range'].mac-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+  box-shadow: 0 2px 6px rgba(0, 113, 227, 0.3);
+}
+
+input[type='range'].mac-slider::-webkit-slider-thumb:active {
+  transform: scale(0.98);
+  border-color: #0071E3;
+}
+
+/* Custom sleek macOS scrollbars for workbench panes */
 .workbench-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -90,12 +259,20 @@ body {
 }
 
 .workbench-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.45);
+  background-color: rgba(15, 23, 42, 0.18);
   border-radius: 9999px;
 }
 
 .workbench-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(100, 116, 139, 0.7);
+  background-color: rgba(15, 23, 42, 0.34);
+}
+
+.canvas-backdrop-dark .workbench-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+.canvas-backdrop-dark .workbench-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.38);
 }
 
 .no-scrollbar {
@@ -115,11 +292,7 @@ body {
 }
 
 /* ================================================================
-   Lossless A4 Print & Balanced Anti-Truncation Rules (v1.1)
-   - Zero UI chrome, shadows, scrollbars, or virtual page guides
-   - Exact color & background rendering
-   - Item-level anti-split + heading/first-item orphan prevention
-   - Multi-item sections flow naturally without large Page-1 voids
+   Lossless A4 Print & Balanced Anti-Truncation Rules
    ================================================================ */
 @page {
   size: A4 portrait;
@@ -181,20 +354,16 @@ body {
     page-break-after: always !important;
   }
 
-  /* Prevent individual resume entries from being sliced across pages */
   .resume-item {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
 
-  /* Keep single-item compact sections & sidebar blocks intact;
-     multi-item sections can break cleanly between items to avoid big Page-1 gaps */
   .section-block-compact {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
 
-  /* Never orphan a section heading at the bottom of a page */
   .section-heading {
     break-after: avoid !important;
     page-break-after: avoid !important;

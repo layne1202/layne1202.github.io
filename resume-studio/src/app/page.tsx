@@ -264,6 +264,9 @@ export default function ResumeStudioPage(): React.ReactElement {
           event.preventDefault();
           showToast('已重做操作');
         }
+      } else if (key === 'e' && !event.shiftKey) {
+        event.preventDefault();
+        setDrawerOpen((prev) => !prev);
       }
     };
 
@@ -315,19 +318,23 @@ export default function ResumeStudioPage(): React.ReactElement {
     setDrawerOpen(false);
   }, []);
 
-  // Calm Boot Veil (Zero login gate flash when session cookie is already valid)
+  // Calm macOS Sequoia Boot Veil (Zero login gate flash when session cookie is already valid)
   if (!mounted || !hasHydrated || authStage === 'checking' || authStage === 'loading-cloud') {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-[#17283A] text-slate-200">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0F4C81] text-white shadow-lg">
-          <FileText className="h-5 w-5" />
+      <div className="flex h-[100dvh] w-screen flex-col items-center justify-center gap-3.5 bg-[#F5F5F7] text-[#1D1D1F]">
+        <div className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-gradient-to-b from-[#1682F6] to-[#0071E3] text-white shadow-[0_8px_24px_-6px_rgba(0,113,227,0.45),inset_0_1px_0_rgba(255,255,255,0.28)]">
+          <FileText className="h-5 w-5" strokeWidth={1.85} />
         </div>
-        <p className="text-sm font-semibold tracking-wide text-white">Resume Studio</p>
-        <p className="text-xs text-slate-300/80">
-          {authStage === 'loading-cloud'
-            ? '身份验证通过，正在加载私有云端履历库…'
-            : '正在校验私密会话…'}
-        </p>
+        <div className="text-center">
+          <p className="text-[15px] font-semibold tracking-[-0.015em] text-[#1D1D1F]">
+            Resume Studio
+          </p>
+          <p className="mt-1 text-xs text-[#6E6E73]">
+            {authStage === 'loading-cloud'
+              ? '身份验证通过，正在加载私有云端履历库…'
+              : '正在校验私密会话…'}
+          </p>
+        </div>
       </div>
     );
   }
@@ -347,8 +354,8 @@ export default function ResumeStudioPage(): React.ReactElement {
 
   return (
     <>
-      {/* Calm Paper-First Workspace Shell (Hidden during @media print) */}
-      <div className="no-print flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#2b3242] text-slate-900">
+      {/* Calm macOS Paper-First Workspace Shell (Hidden during @media print) */}
+      <div className="no-print flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#E9ECF0] text-[#1D1D1F]">
         {/* 1. Clean Single-Row Top Toolbar with Floating Style Popovers */}
         <TopStyleBar
           activeVersion={activeVersion}
@@ -417,15 +424,15 @@ export default function ResumeStudioPage(): React.ReactElement {
       {/* Dedicated Lossless A4 Print Target (Visible ONLY under @media print) */}
       <PrintContainer version={activeVersion} />
 
-      {/* Subtle Floating Toast Feedback (bottom-right so it never obscures top toolbar popovers) */}
+      {/* Subtle macOS Floating HUD Toast Feedback */}
       {toastMessage && (
         <div
           role="status"
           aria-live="polite"
           className="no-print pointer-events-none fixed right-5 bottom-16 z-[60]"
         >
-          <div className="flex items-center gap-2 rounded-full bg-slate-950/92 px-4 py-2 text-xs font-medium text-white shadow-xl ring-1 ring-white/15 backdrop-blur-xs">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          <div className="animate-mac-toast flex items-center gap-2 rounded-full bg-[#1D1D1F]/90 px-4 py-2 text-xs font-medium text-white shadow-[0_12px_32px_-8px_rgba(0,0,0,0.38)] ring-1 ring-white/15 backdrop-blur-xl">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#34C759] shadow-[0_0_6px_rgba(52,199,89,0.75)]" />
             <span>{toastMessage}</span>
           </div>
         </div>

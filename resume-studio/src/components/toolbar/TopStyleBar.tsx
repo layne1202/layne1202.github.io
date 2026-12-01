@@ -159,20 +159,20 @@ export function TopStyleBar({
 
   const toolBtnClass = (active: boolean): string =>
     cn(
-      'flex shrink-0 cursor-pointer flex-row items-center justify-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors xl:flex-col xl:gap-0.5 xl:rounded-lg xl:border-0 xl:px-2 xl:py-1.5',
+      'flex shrink-0 cursor-pointer flex-row items-center justify-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.97] xl:flex-col xl:gap-0.5 xl:rounded-[10px] xl:border-0 xl:px-2.5 xl:py-1.5',
       active
-        ? 'border-blue-200 bg-blue-50 text-blue-600'
-        : 'border-slate-200/80 bg-white text-slate-700 hover:bg-slate-100/80 hover:text-slate-950 xl:bg-transparent xl:text-slate-600'
+        ? 'border-[#0071E3]/25 bg-[#0071E3]/[0.1] text-[#0071E3]'
+        : 'border-black/[0.07] bg-white/90 text-[#3A3A3C] hover:bg-black/[0.05] hover:text-[#1D1D1F] xl:bg-transparent xl:text-[#424245] xl:hover:bg-black/[0.055]'
     );
 
   const popoverSheetClass =
-    'fixed inset-x-3 top-[92px] z-50 max-h-[72dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-2xl xl:absolute xl:inset-x-auto xl:top-full xl:left-1/2 xl:mt-2 xl:max-h-[82vh] xl:-translate-x-1/2 xl:rounded-xl';
+    'mac-popover animate-mac-pop fixed inset-x-3 top-[92px] z-50 max-h-[72dvh] overflow-y-auto rounded-2xl border border-black/[0.08] p-4 text-xs xl:absolute xl:inset-x-auto xl:top-full xl:left-1/2 xl:mt-2.5 xl:max-h-[82vh] xl:-translate-x-1/2 xl:rounded-2xl';
 
   return (
     <>
       <header
         ref={barRef}
-        className="relative z-40 flex shrink-0 flex-col border-b border-slate-200 bg-white shadow-2xs xl:h-15 xl:flex-row xl:items-center xl:justify-between xl:gap-2 xl:px-4"
+        className="mac-toolbar relative z-40 flex shrink-0 flex-col border-b border-black/[0.08] xl:h-[58px] xl:flex-row xl:items-center xl:justify-between xl:gap-2 xl:px-4"
       >
         {/* Mobile Row 1 (Primary Identity + Actions) — Unwraps cleanly on xl desktop */}
         <div className="flex h-12 items-center justify-between gap-2 px-2.5 sm:px-3 xl:contents">
@@ -180,54 +180,61 @@ export function TopStyleBar({
           <div className="flex min-w-0 items-center gap-2 xl:order-1">
             <a
               href="../"
-              className="group flex shrink-0 items-center gap-2 rounded-lg transition-opacity hover:opacity-90"
+              className="group flex shrink-0 items-center gap-2.5 rounded-xl transition-opacity hover:opacity-95"
               title="返回个人主页 (zhenguowang.dpdns.org)"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs transition-transform group-hover:scale-105">
-                <FileText className="h-4.5 w-4.5" />
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-b from-[#1682F6] to-[#0071E3] text-white shadow-[0_1px_4px_rgba(0,113,227,0.34),inset_0_1px_0_rgba(255,255,255,0.28)] transition-transform duration-150 group-hover:scale-[1.04]">
+                <FileText className="h-4 w-4" strokeWidth={1.9} />
               </div>
               <div className="hidden 2xl:block">
-                <h1 className="text-sm leading-none font-bold tracking-tight text-slate-950">
+                <h1 className="text-[13.5px] leading-none font-semibold tracking-[-0.015em] text-[#1D1D1F]">
                   Resume Studio
                 </h1>
-                <p className="mt-0.5 text-[10px] text-slate-400">← 返回个人主页</p>
+                <p className="mt-0.5 text-[10px] font-medium text-[#86868B] transition-colors group-hover:text-[#0071E3]">
+                  ← 返回主页
+                </p>
               </div>
             </a>
 
-            <div className="hidden h-5 w-[1px] bg-slate-200 sm:block" />
+            <div className="hidden h-4 w-[1px] bg-black/[0.1] sm:block" />
 
             {/* Active Version Switcher Pill */}
             <button
               type="button"
               onClick={() => setPopover((p) => (p === 'version' ? null : 'version'))}
-              className="flex max-w-[168px] min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left whitespace-nowrap transition-colors hover:border-slate-300 hover:bg-slate-100 sm:max-w-[200px]"
+              className={cn(
+                'flex max-w-[168px] min-w-0 cursor-pointer items-center gap-1.5 rounded-[9px] border px-2.5 py-1.5 text-left whitespace-nowrap transition-all duration-150 sm:max-w-[204px]',
+                popover === 'version'
+                  ? 'border-[#0071E3]/30 bg-[#0071E3]/[0.08] text-[#0071E3]'
+                  : 'border-black/[0.07] bg-black/[0.04] text-[#1D1D1F] hover:bg-black/[0.075]'
+              )}
               title="切换或复制投递版本"
             >
               <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/10"
+                className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/15"
                 style={{ backgroundColor: themeConfig.primaryColor }}
               />
-              <span className="truncate text-xs font-semibold text-slate-800">
+              <span className="truncate text-xs font-medium text-[#1D1D1F]">
                 {activeVersion.title}
               </span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#86868B]" strokeWidth={1.85} />
             </button>
           </div>
 
           {/* Right: Undo/Redo + Cloud Sync + Backup/Export + Logout */}
           <div className="flex shrink-0 items-center gap-1.5 xl:order-3">
-            <div className="hidden items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 xl:flex">
+            <div className="hidden items-center rounded-[9px] border border-black/[0.07] bg-black/[0.04] p-0.5 xl:flex">
               <button
                 type="button"
                 disabled={pastLength === 0}
                 onClick={() => {
                   if (undo()) onNotify('已撤销上一步操作');
                 }}
-                className="cursor-pointer rounded-md p-1 text-slate-600 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-35"
-                title={pastLength > 0 ? `撤销（可撤销 ${pastLength} 步 · Ctrl+Z）` : '暂无可撤销操作'}
+                className="cursor-pointer rounded-[7px] p-1 text-[#424245] transition-all hover:bg-white hover:text-[#1D1D1F] hover:shadow-2xs disabled:cursor-not-allowed disabled:opacity-35"
+                title={pastLength > 0 ? `撤销（可撤销 ${pastLength} 步 · ⌘Z / Ctrl+Z）` : '暂无可撤销操作'}
                 aria-label="撤销"
               >
-                <Undo2 className="h-3.5 w-3.5" />
+                <Undo2 className="h-3.5 w-3.5" strokeWidth={1.8} />
               </button>
               <button
                 type="button"
@@ -235,50 +242,58 @@ export function TopStyleBar({
                 onClick={() => {
                   if (redo()) onNotify('已重做操作');
                 }}
-                className="cursor-pointer rounded-md p-1 text-slate-600 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-35"
-                title={futureLength > 0 ? `重做（可重做 ${futureLength} 步 · Ctrl+Shift+Z）` : '暂无可重做操作'}
+                className="cursor-pointer rounded-[7px] p-1 text-[#424245] transition-all hover:bg-white hover:text-[#1D1D1F] hover:shadow-2xs disabled:cursor-not-allowed disabled:opacity-35"
+                title={futureLength > 0 ? `重做（可重做 ${futureLength} 步 · ⇧⌘Z / Ctrl+Shift+Z）` : '暂无可重做操作'}
                 aria-label="重做"
               >
-                <Redo2 className="h-3.5 w-3.5" />
+                <Redo2 className="h-3.5 w-3.5" strokeWidth={1.8} />
               </button>
             </div>
 
             <div
               className={cn(
-                'hidden items-center gap-1 rounded-full px-2 py-1 text-[11px] transition-colors 2xl:inline-flex',
+                'hidden items-center gap-1.5 rounded-full px-2 py-1 text-[11px] transition-colors md:inline-flex',
                 cloudSyncStatus === 'error'
-                  ? 'bg-amber-50 text-amber-700'
+                  ? 'bg-[#FF9F0A]/12 text-[#B25000]'
                   : cloudSyncStatus === 'syncing' || savePulse
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'text-slate-400'
+                    ? 'bg-[#34C759]/12 text-[#1D7A36]'
+                    : 'text-[#6E6E73]'
               )}
               title={
                 cloudSyncStatus === 'synced'
-                  ? '已加密同步至 Cloudflare D1 私有云端库'
+                  ? `已加密同步至 Cloudflare D1 私有云端库 (${formatClockTime(lastSavedAt)})`
                   : cloudSyncStatus === 'syncing'
                     ? '正在同步至 Cloudflare D1 云端库...'
                     : cloudSyncStatus === 'error'
                       ? '云端同步暂未成功，当前已安全保存在本地浏览器'
-                      : '全部修改自动实时保存至本地 LocalStorage'
+                      : `全部修改自动实时保存至本地 (${formatClockTime(lastSavedAt)})`
               }
             >
               {cloudSyncStatus === 'error' ? (
-                <CloudOff className="h-3.5 w-3.5 text-amber-500" />
+                <CloudOff className="h-3.5 w-3.5 text-[#FF9F0A]" strokeWidth={1.9} />
               ) : cloudSyncStatus === 'synced' || cloudSyncStatus === 'syncing' ? (
-                <Cloud className="h-3.5 w-3.5 text-emerald-500" />
+                <Cloud
+                  className={cn(
+                    'h-3.5 w-3.5',
+                    cloudSyncStatus === 'syncing'
+                      ? 'animate-pulse text-[#0071E3]'
+                      : 'text-[#34C759]'
+                  )}
+                  strokeWidth={1.9}
+                />
               ) : (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#34C759]" strokeWidth={1.9} />
               )}
-              <span className="whitespace-nowrap">
+              <span className="hidden whitespace-nowrap 2xl:inline">
                 {cloudSyncStatus === 'syncing'
                   ? '云端同步中…'
                   : cloudSyncStatus === 'error'
                     ? '本地已存'
                     : cloudSyncStatus === 'synced'
-                      ? `云端已同步 ${formatClockTime(lastSavedAt)}`
+                      ? `已同步 ${formatClockTime(lastSavedAt)}`
                       : savePulse
                         ? '已保存'
-                        : `已自动保存 ${formatClockTime(lastSavedAt)}`}
+                        : `自动保存 ${formatClockTime(lastSavedAt)}`}
               </span>
             </div>
 
@@ -293,11 +308,11 @@ export function TopStyleBar({
               <button
                 type="button"
                 onClick={onLogout}
-                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/[0.08] bg-black/[0.035] text-[#515154] transition-all duration-150 hover:border-[#FF3B30]/30 hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
                 title="安全退出私密会话并清除本机缓存"
                 aria-label="退出登录"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOut className="h-3.5 w-3.5" strokeWidth={1.8} />
               </button>
             )}
           </div>
@@ -305,7 +320,7 @@ export function TopStyleBar({
 
         {/* Mobile Row 2 (Horizontal Scrollable Pill Ribbon) / Desktop Center Nav */}
         <nav
-          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 bg-slate-50/85 px-2.5 py-1.5 xl:order-2 xl:gap-0.5 xl:overflow-visible xl:border-t-0 xl:bg-transparent xl:p-0"
+          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-black/[0.06] bg-white/60 px-2.5 py-1.5 xl:order-2 xl:gap-0.5 xl:overflow-visible xl:border-t-0 xl:bg-transparent xl:p-0"
           aria-label="简历排版与管理工具栏"
         >
           {/* 0. 一键排版 (Closed-Loop Smart Layout Optimizer) */}
@@ -316,11 +331,11 @@ export function TopStyleBar({
             className={cn(
               toolBtnClass(popover === 'optimize'),
               popover !== 'optimize' &&
-                'border-indigo-200/80 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100/70 xl:border-0 xl:bg-transparent xl:hover:bg-indigo-50/80'
+                'border-[#5E5CE6]/25 bg-[#5E5CE6]/[0.08] text-[#4338CA] hover:bg-[#5E5CE6]/[0.14] xl:border-0 xl:bg-transparent xl:text-[#4338CA] xl:hover:bg-[#5E5CE6]/[0.09]'
             )}
             title="闭环实测 A4 纸面，一键实现主次分明与黄金单页/双页排版"
           >
-            <Wand2 className="h-3.5 w-3.5 shrink-0 text-indigo-600 xl:h-4 xl:w-4" />
+            <Wand2 className="h-3.5 w-3.5 shrink-0 text-[#5E5CE6] xl:h-[15px] xl:w-[15px]" strokeWidth={1.85} />
             <span className="font-semibold">一键排版</span>
           </button>
 
@@ -330,8 +345,8 @@ export function TopStyleBar({
             onClick={() => toggleStylePopover('spacing')}
             className={toolBtnClass(popover === 'spacing')}
           >
-            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-blue-600 xl:h-4 xl:w-4" />
-            <span>间距设置</span>
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
+            <span>间距</span>
           </button>
 
           {/* 2. 字体/语言 */}
@@ -340,8 +355,8 @@ export function TopStyleBar({
             onClick={() => toggleStylePopover('font')}
             className={toolBtnClass(popover === 'font')}
           >
-            <Type className="h-3.5 w-3.5 shrink-0 text-blue-600 xl:h-4 xl:w-4" />
-            <span>字体/语言</span>
+            <Type className="h-3.5 w-3.5 shrink-0 xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
+            <span>字体</span>
           </button>
 
           {/* 3. 皮肤设置 */}
@@ -350,8 +365,8 @@ export function TopStyleBar({
             onClick={() => toggleStylePopover('skin')}
             className={toolBtnClass(popover === 'skin')}
           >
-            <Palette className="h-3.5 w-3.5 shrink-0 text-blue-600 xl:h-4 xl:w-4" />
-            <span>皮肤设置</span>
+            <Palette className="h-3.5 w-3.5 shrink-0 xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
+            <span>主题色</span>
           </button>
 
           {/* 4. 标题/自荐信 */}
@@ -365,9 +380,9 @@ export function TopStyleBar({
             title="开启/编辑简历顶部标题条与独立 A4 自荐信页"
           >
             <span className="relative flex items-center">
-              <MailOpen className="h-3.5 w-3.5 shrink-0 text-blue-600 xl:h-4 xl:w-4" />
+              <MailOpen className="h-3.5 w-3.5 shrink-0 xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
               {hasCoverOrTitle && (
-                <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white" />
+                <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[#34C759] ring-2 ring-white" />
               )}
             </span>
             <span>自荐信</span>
@@ -384,18 +399,18 @@ export function TopStyleBar({
             title={`当前模板：${getTemplateMeta(themeConfig.templateId).name}（共 ${TEMPLATE_CATALOG.length} 套免费模板）`}
           >
             <span className="relative flex items-center">
-              <LayoutTemplate className="h-3.5 w-3.5 shrink-0 text-blue-600 xl:h-4 xl:w-4" />
-              <span className="hidden rounded-full bg-indigo-100 px-1 text-[9px] font-bold text-indigo-700 xl:absolute xl:-top-1.5 xl:-right-3 xl:inline-block">
+              <LayoutTemplate className="h-3.5 w-3.5 shrink-0 xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
+              <span className="hidden rounded-full bg-[#ECEEF2] px-1 text-[9px] leading-[14px] font-semibold text-[#515154] ring-[1.5px] ring-white xl:absolute xl:-top-1.5 xl:-right-4 xl:inline-block">
                 {TEMPLATE_CATALOG.length}
               </span>
             </span>
-            <span>更换模板</span>
-            <span className="rounded-full bg-indigo-100 px-1.5 text-[10px] font-bold text-indigo-700 xl:hidden">
+            <span>模板</span>
+            <span className="rounded-full bg-black/[0.06] px-1.5 text-[10px] font-semibold text-[#515154] xl:hidden">
               {TEMPLATE_CATALOG.length}
             </span>
           </button>
 
-          <div className="mx-0.5 hidden h-6 w-[1px] bg-slate-200 xl:block" />
+          <div className="mx-1 hidden h-5 w-[1px] bg-black/[0.09] xl:block" />
 
           {/* 6. 投递版本 */}
           <button
@@ -407,13 +422,13 @@ export function TopStyleBar({
             className={toolBtnClass(false)}
           >
             <span className="relative flex items-center">
-              <Layers className="h-3.5 w-3.5 shrink-0 text-slate-700 xl:h-4 xl:w-4" />
-              <span className="hidden rounded-full bg-blue-100 px-1 text-[9px] font-bold text-blue-700 xl:absolute xl:-top-1.5 xl:-right-2.5 xl:inline-block">
+              <Layers className="h-3.5 w-3.5 shrink-0 xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
+              <span className="hidden rounded-full bg-[#E5F1FD] px-1 text-[9px] leading-[14px] font-semibold text-[#0071E3] ring-[1.5px] ring-white xl:absolute xl:-top-1.5 xl:-right-3 xl:inline-block">
                 {versions.length}
               </span>
             </span>
-            <span>投递版本</span>
-            <span className="rounded-full bg-blue-100 px-1.5 text-[10px] font-bold text-blue-700 xl:hidden">
+            <span>版本</span>
+            <span className="rounded-full bg-[#0071E3]/12 px-1.5 text-[10px] font-semibold text-[#0071E3] xl:hidden">
               {versions.length}
             </span>
           </button>
@@ -428,13 +443,13 @@ export function TopStyleBar({
             className={toolBtnClass(false)}
           >
             <span className="relative flex items-center">
-              <Database className="h-3.5 w-3.5 shrink-0 text-slate-700 xl:h-4 xl:w-4" />
-              <span className="hidden rounded-full bg-emerald-100 px-1 text-[9px] font-bold text-emerald-700 xl:absolute xl:-top-1.5 xl:-right-3 xl:inline-block">
+              <Database className="h-3.5 w-3.5 shrink-0 xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
+              <span className="hidden rounded-full bg-[#ECEEF2] px-1 text-[9px] leading-[14px] font-semibold text-[#515154] ring-[1.5px] ring-white xl:absolute xl:-top-1.5 xl:-right-3.5 xl:inline-block">
                 {masterCount}
               </span>
             </span>
             <span>履历池</span>
-            <span className="rounded-full bg-emerald-100 px-1.5 text-[10px] font-bold text-emerald-700 xl:hidden">
+            <span className="rounded-full bg-black/[0.06] px-1.5 text-[10px] font-semibold text-[#515154] xl:hidden">
               {masterCount}
             </span>
           </button>
@@ -449,8 +464,8 @@ export function TopStyleBar({
             className={toolBtnClass(false)}
             title="粘贴目标公司 JD 诊断关键词匹配度与简历健康度"
           >
-            <Target className="h-3.5 w-3.5 shrink-0 text-emerald-600 xl:h-4 xl:w-4" />
-            <span>岗位匹配</span>
+            <Target className="h-3.5 w-3.5 shrink-0 xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
+            <span>JD 匹配</span>
           </button>
 
           {/* Mobile-only Undo / Redo quick pills inside scroll strip */}
@@ -463,7 +478,7 @@ export function TopStyleBar({
             className={cn(toolBtnClass(false), 'disabled:opacity-40 xl:hidden')}
             aria-label="撤销"
           >
-            <Undo2 className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+            <Undo2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             <span>撤销</span>
           </button>
           <button
@@ -475,7 +490,7 @@ export function TopStyleBar({
             className={cn(toolBtnClass(false), 'disabled:opacity-40 xl:hidden')}
             aria-label="重做"
           >
-            <Redo2 className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+            <Redo2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             <span>重做</span>
           </button>
         </nav>
@@ -484,8 +499,8 @@ export function TopStyleBar({
 
         {/* Version Switcher Popover */}
         {popover === 'version' && (
-          <div className="fixed inset-x-3 top-[54px] z-50 max-h-[70dvh] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl xl:absolute xl:inset-x-auto xl:top-full xl:left-14 xl:mt-2 xl:w-76 xl:rounded-xl">
-            <div className="border-b border-slate-100 bg-slate-50/80 px-3 py-2 text-[11px] font-medium text-slate-500">
+          <div className="mac-popover animate-mac-pop fixed inset-x-3 top-[54px] z-50 max-h-[70dvh] overflow-hidden rounded-2xl border border-black/[0.08] xl:absolute xl:inset-x-auto xl:top-full xl:left-14 xl:mt-2.5 xl:w-80 xl:rounded-2xl">
+            <div className="border-b border-black/[0.06] bg-black/[0.025] px-3.5 py-2.5 text-[11px] font-medium text-[#6E6E73]">
               切换投递版本（共 {versions.length} 个独立版本）
             </div>
             <div className="max-h-64 overflow-y-auto p-1.5">
@@ -500,32 +515,32 @@ export function TopStyleBar({
                       setPopover(null);
                     }}
                     className={cn(
-                      'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors',
+                      'flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors',
                       active
-                        ? 'bg-blue-50 text-blue-900'
-                        : 'text-slate-700 hover:bg-slate-50'
+                        ? 'bg-[#0071E3]/[0.1] text-[#0071E3]'
+                        : 'text-[#1D1D1F] hover:bg-black/[0.04]'
                     )}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
                         <span
-                          className="h-2 w-2 shrink-0 rounded-full"
+                          className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/10"
                           style={{ backgroundColor: ver.themeConfig.primaryColor }}
                         />
                         <span className="truncate font-semibold">{ver.title}</span>
                       </div>
                       {(ver.targetCompany || ver.targetRole) && (
-                        <p className="mt-0.5 truncate pl-3.5 text-[10px] text-slate-500">
+                        <p className="mt-0.5 truncate pl-4.5 text-[10px] text-[#6E6E73]">
                           {[ver.targetCompany, ver.targetRole].filter(Boolean).join(' · ')}
                         </p>
                       )}
                     </div>
-                    {active && <Check className="h-3.5 w-3.5 shrink-0 text-blue-600" />}
+                    {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#0071E3]" strokeWidth={2.2} />}
                   </button>
                 );
               })}
             </div>
-            <div className="flex items-center justify-between gap-1 border-t border-slate-100 bg-slate-50/70 p-2">
+            <div className="flex items-center justify-between gap-1.5 border-t border-black/[0.06] bg-black/[0.02] p-2">
               <Button
                 variant="ghost"
                 size="xs"
@@ -558,27 +573,29 @@ export function TopStyleBar({
 
         {/* Spacing Popover */}
         {popover === 'spacing' && (
-          <div className={cn(popoverSheetClass, 'xl:w-76')}>
-            <div className="mb-3 flex items-center justify-between">
-              <span className="font-semibold text-slate-900">间距与精细排版</span>
+          <div className={cn(popoverSheetClass, 'xl:w-80')}>
+            <div className="mb-3.5 flex items-center justify-between">
+              <span className="text-[13px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                间距与精细排版
+              </span>
               <button
                 type="button"
                 onClick={() => {
                   resetThemeConfig();
                   onNotify('已恢复推荐排版间距');
                 }}
-                className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-blue-600 hover:bg-blue-50"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-[#0071E3] transition-colors hover:bg-[#0071E3]/10"
               >
                 <RotateCcw className="h-3 w-3" />
                 重置
               </button>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               <label className="block">
-                <div className="mb-1 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-600">模块上下间距</span>
-                  <span className="font-mono font-semibold text-slate-900">
+                <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                  <span className="text-[#515154]">模块上下间距</span>
+                  <span className="font-mono font-semibold text-[#1D1D1F]">
                     {themeConfig.sectionGap} px
                   </span>
                 </div>
@@ -589,14 +606,14 @@ export function TopStyleBar({
                   step={1}
                   value={themeConfig.sectionGap}
                   onChange={(e) => updateThemeConfig({ sectionGap: Number(e.target.value) })}
-                  className="w-full cursor-pointer accent-blue-600"
+                  className="mac-slider w-full cursor-pointer"
                 />
               </label>
 
               <label className="block">
-                <div className="mb-1 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-600">经历条目间距</span>
-                  <span className="font-mono font-semibold text-slate-900">
+                <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                  <span className="text-[#515154]">经历条目间距</span>
+                  <span className="font-mono font-semibold text-[#1D1D1F]">
                     {themeConfig.itemGap ?? 9} px
                   </span>
                 </div>
@@ -607,14 +624,14 @@ export function TopStyleBar({
                   step={1}
                   value={themeConfig.itemGap ?? 9}
                   onChange={(e) => updateThemeConfig({ itemGap: Number(e.target.value) })}
-                  className="w-full cursor-pointer accent-blue-600"
+                  className="mac-slider w-full cursor-pointer"
                 />
               </label>
 
               <label className="block">
-                <div className="mb-1 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-600">正文行间距</span>
-                  <span className="font-mono font-semibold text-slate-900">
+                <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                  <span className="text-[#515154]">正文行间距</span>
+                  <span className="font-mono font-semibold text-[#1D1D1F]">
                     {themeConfig.lineHeight.toFixed(2)}
                   </span>
                 </div>
@@ -625,14 +642,14 @@ export function TopStyleBar({
                   step={0.04}
                   value={themeConfig.lineHeight}
                   onChange={(e) => updateThemeConfig({ lineHeight: Number(e.target.value) })}
-                  className="w-full cursor-pointer accent-blue-600"
+                  className="mac-slider w-full cursor-pointer"
                 />
               </label>
 
               <label className="block">
-                <div className="mb-1 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-600">文字字间距</span>
-                  <span className="font-mono font-semibold text-slate-900">
+                <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                  <span className="text-[#515154]">文字字间距</span>
+                  <span className="font-mono font-semibold text-[#1D1D1F]">
                     {(themeConfig.letterSpacing ?? 0).toFixed(1)} px
                   </span>
                 </div>
@@ -645,14 +662,14 @@ export function TopStyleBar({
                   onChange={(e) =>
                     updateThemeConfig({ letterSpacing: Number(e.target.value) })
                   }
-                  className="w-full cursor-pointer accent-blue-600"
+                  className="mac-slider w-full cursor-pointer"
                 />
               </label>
 
               <label className="block">
-                <div className="mb-1 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-600">A4 页面边距</span>
-                  <span className="font-mono font-semibold text-slate-900">
+                <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                  <span className="text-[#515154]">A4 页面边距</span>
+                  <span className="font-mono font-semibold text-[#1D1D1F]">
                     {themeConfig.pagePadding} mm
                   </span>
                 </div>
@@ -663,13 +680,13 @@ export function TopStyleBar({
                   step={1}
                   value={themeConfig.pagePadding}
                   onChange={(e) => updateThemeConfig({ pagePadding: Number(e.target.value) })}
-                  className="w-full cursor-pointer accent-blue-600"
+                  className="mac-slider w-full cursor-pointer"
                 />
               </label>
 
-              <div className="space-y-2.5 border-t border-slate-100 pt-3">
+              <div className="space-y-3 border-t border-black/[0.06] pt-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-slate-600">
+                  <span className="text-[11px] font-medium text-[#424245]">
                     显示条目关键词标签
                   </span>
                   <Switch
@@ -681,10 +698,10 @@ export function TopStyleBar({
 
                 {THREE_COL_SUPPORTED_TEMPLATES.has(themeConfig.templateId) && (
                   <div>
-                    <span className="mb-1 block text-[11px] font-medium text-slate-600">
+                    <span className="mb-1.5 block text-[11px] font-medium text-[#424245]">
                       经历行排版风格
                     </span>
-                    <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-0.5">
+                    <div className="grid grid-cols-2 gap-0.5 rounded-[9px] bg-black/[0.055] p-0.5">
                       {(
                         [
                           { value: 'two-col', label: '两栏（时间靠右）' },
@@ -696,10 +713,10 @@ export function TopStyleBar({
                           type="button"
                           onClick={() => updateThemeConfig({ entryLayout: opt.value })}
                           className={cn(
-                            'cursor-pointer rounded-md py-1 text-[10px] font-medium transition-colors',
+                            'cursor-pointer rounded-[7px] py-1 text-[10.5px] font-medium transition-all duration-150',
                             (themeConfig.entryLayout ?? 'two-col') === opt.value
-                              ? 'bg-white text-blue-700 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                              ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.04)]'
+                              : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                           )}
                         >
                           {opt.label}
@@ -715,13 +732,13 @@ export function TopStyleBar({
 
         {/* Font & Locale Popover */}
         {popover === 'font' && (
-          <div className={cn(popoverSheetClass, 'xl:w-80')}>
-            <div className="space-y-3.5">
+          <div className={cn(popoverSheetClass, 'xl:w-[344px]')}>
+            <div className="space-y-4">
               <div>
-                <span className="mb-1.5 block font-semibold text-slate-900">
-                  字体选择（6 套精选字体）
+                <span className="mb-2 block text-[13px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                  精选双语字体（6 套出版级方案）
                 </span>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   {FONT_PRESET_OPTIONS.map((opt) => {
                     const active = activeFontPreset === opt.value;
                     return (
@@ -735,14 +752,14 @@ export function TopStyleBar({
                           })
                         }
                         className={cn(
-                          'cursor-pointer rounded-md border py-1.5 text-center text-[11px] font-medium transition-all',
+                          'cursor-pointer rounded-xl border px-2.5 py-2 text-left text-[11.5px] font-medium transition-all duration-150',
                           opt.className,
                           active
-                            ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
-                            : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50/40'
+                            ? 'border-[#0071E3] bg-[#0071E3] text-white shadow-[0_2px_8px_-2px_rgba(0,113,227,0.4)]'
+                            : 'border-black/[0.08] bg-white/90 text-[#1D1D1F] hover:border-black/[0.16] hover:bg-black/[0.03]'
                         )}
                       >
-                        {opt.label}
+                        <div className="truncate">{opt.label}</div>
                       </button>
                     );
                   })}
@@ -751,8 +768,8 @@ export function TopStyleBar({
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <span className="font-semibold text-slate-900">文字大小</span>
-                  <span className="font-mono text-[11px] text-blue-600">
+                  <span className="text-[12px] font-semibold text-[#1D1D1F]">正文字号</span>
+                  <span className="font-mono text-[11px] font-semibold text-[#0071E3]">
                     {themeConfig.fontSize} px
                   </span>
                 </div>
@@ -765,10 +782,10 @@ export function TopStyleBar({
                         type="button"
                         onClick={() => updateThemeConfig({ fontSize: size })}
                         className={cn(
-                          'cursor-pointer rounded-md border py-1 font-mono text-[11px] font-medium transition-colors',
+                          'cursor-pointer rounded-lg border py-1 font-mono text-[11px] font-medium transition-all duration-150',
                           active
-                            ? 'border-blue-600 bg-blue-600 text-white'
-                            : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50/40'
+                            ? 'border-[#0071E3] bg-[#0071E3] text-white shadow-2xs'
+                            : 'border-black/[0.08] bg-white text-[#424245] hover:border-black/[0.16] hover:bg-black/[0.03]'
                         )}
                       >
                         {size}
@@ -778,11 +795,11 @@ export function TopStyleBar({
                 </div>
               </div>
 
-              <div className="border-t border-slate-100 pt-3">
-                <span className="mb-1.5 block font-semibold text-slate-900">
+              <div className="border-t border-black/[0.06] pt-3">
+                <span className="mb-1.5 block text-[12px] font-semibold text-[#1D1D1F]">
                   简历语言（自动适配标点与标签）
                 </span>
-                <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1">
+                <div className="grid grid-cols-2 gap-0.5 rounded-[9px] bg-black/[0.055] p-0.5">
                   {(
                     [
                       { value: 'zh', label: '中文（简体）' },
@@ -794,10 +811,10 @@ export function TopStyleBar({
                       type="button"
                       onClick={() => updateThemeConfig({ locale: opt.value })}
                       className={cn(
-                        'cursor-pointer rounded-md py-1.5 text-center text-[11px] font-medium transition-all',
+                        'cursor-pointer rounded-[7px] py-1.5 text-center text-[11px] font-medium transition-all duration-150',
                         (themeConfig.locale ?? 'zh') === opt.value
-                          ? 'bg-white text-blue-700 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-950'
+                          ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.04)]'
+                          : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                       )}
                     >
                       {opt.label}
@@ -816,7 +833,7 @@ export function TopStyleBar({
                         : '已将全部模块标题同步切换为标准中文'
                     );
                   }}
-                  className="mt-2 w-full cursor-pointer rounded-md border border-slate-200 bg-slate-50 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700"
+                  className="mt-2.5 w-full cursor-pointer rounded-lg border border-black/[0.08] bg-black/[0.03] py-1.5 text-[11px] font-medium text-[#424245] transition-colors hover:border-[#0071E3]/30 hover:bg-[#0071E3]/[0.06] hover:text-[#0071E3]"
                 >
                   一键将模块标题同步为
                   {(themeConfig.locale ?? 'zh') === 'en' ? '英文标准名称' : '中文标准名称'}
@@ -828,8 +845,10 @@ export function TopStyleBar({
 
         {/* Skin Color Popover */}
         {popover === 'skin' && (
-          <div className={cn(popoverSheetClass, 'xl:w-76')}>
-            <p className="mb-2.5 font-semibold text-slate-900">推荐皮肤（18 套官方商务/学术色）</p>
+          <div className={cn(popoverSheetClass, 'xl:w-80')}>
+            <p className="mb-3 text-[13px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+              主题色（18 套经典学术与商务色）
+            </p>
             <div className="grid grid-cols-6 gap-2">
               {COLOR_PRESETS.map((preset) => {
                 const selected =
@@ -841,21 +860,21 @@ export function TopStyleBar({
                     title={`${preset.name} (${preset.hex})`}
                     onClick={() => updateThemeConfig({ primaryColor: preset.hex })}
                     className={cn(
-                      'flex h-7 w-full cursor-pointer items-center justify-center rounded-md border transition-transform hover:scale-105',
+                      'flex h-7 w-full cursor-pointer items-center justify-center rounded-lg border transition-all duration-150 hover:scale-105',
                       selected
-                        ? 'border-slate-900 ring-2 ring-slate-900/20'
+                        ? 'border-[#1D1D1F] ring-2 ring-[#0071E3]/35 ring-offset-1'
                         : 'border-black/10'
                     )}
                     style={{ backgroundColor: preset.hex }}
                   >
-                    {selected && <Check className="h-3.5 w-3.5 text-white" />}
+                    {selected && <Check className="h-3.5 w-3.5 text-white drop-shadow-xs" strokeWidth={2.4} />}
                   </button>
                 );
               })}
             </div>
 
-            <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
-              <span className="shrink-0 text-[11px] text-slate-500">自定义色</span>
+            <div className="mt-3.5 flex items-center gap-2 border-t border-black/[0.06] pt-3">
+              <span className="shrink-0 text-[11px] font-medium text-[#6E6E73]">自定义色</span>
               <input
                 type="color"
                 aria-label="自定义主题色"
@@ -863,7 +882,7 @@ export function TopStyleBar({
                 onChange={(e) =>
                   updateThemeConfig({ primaryColor: e.target.value.toUpperCase() })
                 }
-                className="h-7 w-8 shrink-0 cursor-pointer rounded border border-slate-200 bg-white p-0.5"
+                className="h-7 w-8 shrink-0 cursor-pointer rounded-lg border border-black/[0.1] bg-white p-0.5"
               />
               <input
                 type="text"
@@ -871,7 +890,7 @@ export function TopStyleBar({
                 onChange={(e) => handleHexChange(e.target.value)}
                 onBlur={handleHexBlur}
                 maxLength={7}
-                className="h-7 flex-1 rounded-md border border-slate-200 px-2 font-mono text-xs uppercase text-slate-800 focus:border-blue-500 focus:outline-none"
+                className="h-7 flex-1 rounded-lg border border-black/[0.08] bg-black/[0.03] px-2.5 font-mono text-xs uppercase text-[#1D1D1F] transition-all focus:border-[#0071E3] focus:bg-white focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none"
               />
             </div>
           </div>

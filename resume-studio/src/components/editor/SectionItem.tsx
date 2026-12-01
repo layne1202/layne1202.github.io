@@ -212,25 +212,25 @@ export function SectionItem({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'group/item rounded-lg border transition-all',
+        'group/item overflow-hidden rounded-2xl border transition-all duration-150',
         isDragging
-          ? 'border-2 border-dashed border-blue-400 bg-blue-50/45 opacity-45 shadow-none'
+          ? 'border-2 border-dashed border-[#0071E3] bg-[#0071E3]/[0.05] opacity-50 shadow-none'
           : item.enabled
-            ? 'border-slate-200 bg-white hover:border-slate-300'
-            : 'border-dashed border-slate-200 bg-slate-50/70 opacity-75'
+            ? 'border-black/[0.08] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:border-black/[0.14] hover:shadow-[0_4px_12px_-6px_rgba(15,23,42,0.09)]'
+            : 'border-dashed border-black/[0.09] bg-black/[0.02] opacity-75'
       )}
     >
       {/* Item Header */}
       <div
         onClick={() => setExpanded((v) => !v)}
-        className="flex cursor-pointer items-center gap-2 px-2.5 py-2"
+        className="flex cursor-pointer items-center gap-2 px-3 py-2.5"
       >
         <button
           type="button"
           {...attributes}
           {...listeners}
           onClick={(e) => e.stopPropagation()}
-          className="cursor-grab rounded bg-slate-100/80 p-1 text-slate-400 transition-colors hover:bg-blue-50 hover:text-blue-600 active:cursor-grabbing"
+          className="cursor-grab rounded-lg bg-black/[0.04] p-1 text-[#86868B] transition-colors hover:bg-[#0071E3]/10 hover:text-[#0071E3] active:cursor-grabbing"
           aria-label="拖拽调整条目顺序"
           title="按住拖拽排序"
         >
@@ -238,9 +238,9 @@ export function SectionItem({
         </button>
 
         {expanded ? (
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#86868B]" />
         ) : (
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#86868B]" />
         )}
 
         <div className="min-w-0 flex-1">
@@ -248,19 +248,19 @@ export function SectionItem({
             <span
               className={cn(
                 'truncate text-xs font-semibold',
-                item.enabled ? 'text-slate-900' : 'text-slate-400 line-through'
+                item.enabled ? 'text-[#1D1D1F]' : 'text-[#86868B] line-through'
               )}
             >
               {item.title.trim() || '未命名条目'}
             </span>
             {!item.enabled && (
-              <span className="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+              <span className="shrink-0 rounded-full bg-black/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-[#6E6E73]">
                 已隐藏
               </span>
             )}
           </div>
           {(item.subtitle || item.dateRange) && (
-            <p className="truncate text-[11px] text-slate-500">
+            <p className="truncate text-[11px] text-[#6E6E73]">
               {item.subtitle}
               {item.subtitle && item.dateRange ? ' · ' : ''}
               {item.dateRange}
@@ -274,11 +274,11 @@ export function SectionItem({
           onClick={(e) => e.stopPropagation()}
         >
           {confirmDelete ? (
-            <div className="flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px]">
+            <div className="flex items-center gap-1 rounded-lg border border-[#FF3B30]/25 bg-[#FF3B30]/[0.06] px-1.5 py-0.5 text-[10px]">
               <button
                 type="button"
                 onClick={() => setConfirmDelete(false)}
-                className="cursor-pointer rounded px-1 text-slate-600 hover:bg-white"
+                className="cursor-pointer rounded px-1 text-[#515154] hover:bg-white"
               >
                 取消
               </button>
@@ -289,7 +289,7 @@ export function SectionItem({
                   setConfirmDelete(false);
                   onNotify?.(`已删除条目「${item.title || '未命名条目'}」（可撤销恢复）`);
                 }}
-                className="cursor-pointer rounded bg-rose-600 px-1.5 py-0.5 font-semibold text-white hover:bg-rose-700"
+                className="cursor-pointer rounded bg-[#FF3B30] px-1.5 py-0.5 font-semibold text-white hover:bg-[#D70015]"
               >
                 确认删除
               </button>
@@ -299,7 +299,7 @@ export function SectionItem({
               <span
                 className={cn(
                   'hidden text-[10px] sm:inline',
-                  item.enabled ? 'text-blue-600' : 'text-slate-400'
+                  item.enabled ? 'text-[#0071E3]' : 'text-[#86868B]'
                 )}
                 title={item.enabled ? '当前版本展示此条目' : '当前版本隐藏此条目（不删除数据）'}
               >
@@ -317,7 +317,7 @@ export function SectionItem({
                   duplicateItem(sectionId, item.id);
                   onNotify?.('已复制该条目');
                 }}
-                className="cursor-pointer rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="cursor-pointer rounded-md p-1 text-[#86868B] transition-colors hover:bg-black/[0.05] hover:text-[#1D1D1F]"
                 title="复制条目"
               >
                 <Copy className="h-3.5 w-3.5" />
@@ -326,7 +326,7 @@ export function SectionItem({
               <button
                 type="button"
                 onClick={handleDeleteClick}
-                className="cursor-pointer rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                className="cursor-pointer rounded-md p-1 text-[#86868B] transition-colors hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
                 title="从当前版本删除条目"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -336,373 +336,380 @@ export function SectionItem({
         </div>
       </div>
 
-      {/* Expanded Item Form */}
-      {expanded && (
-        <div className="space-y-3 border-t border-slate-100 bg-slate-50/40 p-3">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Input
-              label="主标题（职位 / 学位 / 项目名）"
-              value={item.title}
-              onChange={(e) => updateItem(sectionId, item.id, { title: e.target.value })}
-              placeholder={meta.itemTitlePlaceholder}
-            />
-            <Input
-              label="副标题（公司 / 院校 / 课题组）"
-              value={item.subtitle ?? ''}
-              onChange={(e) => updateItem(sectionId, item.id, { subtitle: e.target.value })}
-              placeholder={meta.subtitlePlaceholder}
-            />
-
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <span className="text-[11px] font-medium text-slate-500">起止时间</span>
-                <button
-                  type="button"
-                  onClick={handleAppendPresent}
-                  className="cursor-pointer text-[10px] font-medium text-blue-600 hover:underline"
-                >
-                  + 至今
-                </button>
-              </div>
-              <input
-                value={item.dateRange}
-                onChange={(e) => updateItem(sectionId, item.id, { dateRange: e.target.value })}
-                placeholder="如：2024.09 - 至今"
-                className="h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+      {/* Silky Spring-Animated Expanded Item Form */}
+      <div
+        className={cn(
+          'grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          expanded ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0'
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="space-y-3 border-t border-black/[0.06] bg-[#F5F5F7]/65 p-3.5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <Input
+                label="主标题（职位 / 学位 / 项目名）"
+                value={item.title}
+                onChange={(e) => updateItem(sectionId, item.id, { title: e.target.value })}
+                placeholder={meta.itemTitlePlaceholder}
               />
-            </div>
+              <Input
+                label="副标题（公司 / 院校 / 课题组）"
+                value={item.subtitle ?? ''}
+                onChange={(e) => updateItem(sectionId, item.id, { subtitle: e.target.value })}
+                placeholder={meta.subtitlePlaceholder}
+              />
 
-            <Input
-              label="地点（选填）"
-              value={item.location ?? ''}
-              onChange={(e) => updateItem(sectionId, item.id, { location: e.target.value })}
-              placeholder="如：上海 / 深圳"
-            />
-          </div>
-
-          {/* STAR Bullet Editor */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-600">
-                STAR 分点描述（支持{' '}
-                <code className="rounded bg-slate-200/70 px-1 text-[10px]">**加粗**</code> /{' '}
-                <code className="rounded bg-slate-200/70 px-1 text-[10px]">*斜体*</code>，按{' '}
-                <kbd className="rounded border border-slate-300 bg-white px-1 text-[10px]">Ctrl+B</kbd>）
-              </span>
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => addBullet(sectionId, item.id, '')}
-                className="h-6 shrink-0 px-2 text-[11px] text-blue-600 hover:bg-blue-50 hover:text-blue-700"
-              >
-                <Plus className="h-3 w-3" />
-                新增分点
-              </Button>
-            </div>
-
-            <div className="space-y-2">
-              {item.description.map((bullet, idx) => (
-                <div
-                  key={idx}
-                  className="group rounded-md border border-slate-200 bg-white p-1.5 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/15"
-                >
-                  <textarea
-                    ref={(el) => {
-                      bulletRefs.current[idx] = el;
-                    }}
-                    rows={2}
-                    value={bullet}
-                    onChange={(e) => updateBullet(sectionId, item.id, idx, e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.ctrlKey || e.metaKey) {
-                        const k = e.key.toLowerCase();
-                        if (k === 'b') {
-                          e.preventDefault();
-                          handleWrapBulletMarker(idx, '**');
-                        } else if (k === 'i') {
-                          e.preventDefault();
-                          handleWrapBulletMarker(idx, '*');
-                        } else if (k === 'u') {
-                          e.preventDefault();
-                          handleWrapBulletMarker(idx, '__');
-                        }
-                      }
-                    }}
-                    placeholder="用 STAR 法则量化成果，例如：重构数据流水线使耗时降低 **62%**..."
-                    className="w-full resize-y border-none bg-transparent px-1.5 py-0.5 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none"
-                  />
-                  <div className="mt-1 flex flex-wrap items-center justify-between gap-1 border-t border-slate-100 px-1 pt-1">
-                    <div className="flex flex-wrap items-center gap-0.5">
-                      <button
-                        type="button"
-                        onClick={() => handleWrapBulletMarker(idx, '**')}
-                        className="inline-flex cursor-pointer items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-950"
-                        title="加粗选中（Ctrl+B）"
-                      >
-                        <Bold className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleWrapBulletMarker(idx, '*')}
-                        className="inline-flex cursor-pointer items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-100 hover:text-slate-950"
-                        title="斜体选中（Ctrl+I）"
-                      >
-                        <Italic className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleWrapBulletMarker(idx, '__')}
-                        className="inline-flex cursor-pointer items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-100 hover:text-slate-950"
-                        title="下划线选中（Ctrl+U）"
-                      >
-                        <Underline className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleWrapBulletMarker(idx, 'link')}
-                        className="inline-flex cursor-pointer items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-100 hover:text-slate-950"
-                        title="插入链接（[文案](https://...)）"
-                      >
-                        <Link2 className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleClearBulletFormatting(idx)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                        title="清除选中文本的 Markdown 标记与多余空格（仿英才「清除样式」）"
-                      >
-                        <Eraser className="h-3 w-3" />
-                        <span>清除格式</span>
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => moveBullet(sectionId, item.id, idx, idx - 1)}
-                        className="cursor-pointer rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
-                        title="上移分点"
-                      >
-                        <ArrowUp className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === item.description.length - 1}
-                        onClick={() => moveBullet(sectionId, item.id, idx, idx + 1)}
-                        className="cursor-pointer rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
-                        title="下移分点"
-                      >
-                        <ArrowDown className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removeBullet(sectionId, item.id, idx)}
-                        className="cursor-pointer rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                        title="删除此分点"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-
-              {item.description.length === 0 && (
-                <button
-                  type="button"
-                  onClick={() => addBullet(sectionId, item.id, '')}
-                  className="w-full cursor-pointer rounded-md border border-dashed border-slate-300 py-2 text-xs text-slate-500 hover:border-blue-400 hover:text-blue-600"
-                >
-                  + 添加第一条分点描述
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Tech Stack / Keyword Tags */}
-          <div>
-            <span className="mb-1 block text-[11px] font-medium text-slate-500">
-              核心技术栈 / 关键词标签（按回车或逗号添加）
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1.5">
-              {(item.tags ?? []).map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                >
-                  <span>{tag}</span>
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="text-[11px] font-medium text-[#6E6E73]">起止时间</span>
                   <button
                     type="button"
-                    onClick={() => handleRemoveTag(tag)}
-                    className="cursor-pointer rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
-                    aria-label={`移除标签 ${tag}`}
+                    onClick={handleAppendPresent}
+                    className="cursor-pointer text-[10.5px] font-medium text-[#0071E3] hover:underline"
                   >
-                    <X className="h-2.5 w-2.5" />
+                    + 至今
                   </button>
-                </span>
-              ))}
-              <input
-                value={tagDraft}
-                onChange={(e) => setTagDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ',') {
-                    e.preventDefault();
-                    handleAddTagsFromDraft(tagDraft);
-                  }
-                }}
-                onBlur={() => {
-                  if (tagDraft.trim()) handleAddTagsFromDraft(tagDraft);
-                }}
-                placeholder="输入关键词回车添加..."
-                className="min-w-[110px] flex-1 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Skill Proficiency Bars Builder (YCResume Skills Tab Parity, skills section only) */}
-          {sectionType === 'skills' && (
-            <div className="space-y-2 rounded-lg border border-slate-200/80 bg-white p-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <span className="text-[11px] font-semibold text-slate-700">
-                  可视化技能熟练度条（选填，仿英才技能进度条）
-                </span>
-                <span className="text-[10px] text-slate-400">点击常用技能芯片快速添加</span>
-              </div>
-
-              <div className="flex flex-wrap gap-1">
-                {[
-                  'Python',
-                  'TypeScript',
-                  'SQL',
-                  'PyTorch',
-                  'LightGBM',
-                  'Next.js',
-                  'C++',
-                  'Office / Excel',
-                  'LaTeX',
-                  '英语 CET-6',
-                ].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => handleAddSkillBar(preset)}
-                    className="cursor-pointer rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
-                  >
-                    + {preset}
-                  </button>
-                ))}
-              </div>
-
-              {(item.skillBars ?? []).length > 0 && (
-                <div className="space-y-1.5 pt-1">
-                  {(item.skillBars ?? []).map((bar) => (
-                    <div
-                      key={bar.id}
-                      className="flex flex-wrap items-center gap-2 rounded-md bg-slate-50 px-2 py-1.5 text-[11px]"
-                    >
-                      <input
-                        value={bar.name}
-                        onChange={(e) => handleUpdateSkillBar(bar.id, { name: e.target.value })}
-                        className="h-6 min-w-[90px] flex-1 rounded border border-slate-200 bg-white px-2 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
-                      />
-                      <select
-                        value={bar.level}
-                        onChange={(e) =>
-                          handleUpdateSkillBar(bar.id, { level: Number(e.target.value) })
-                        }
-                        className="h-6 rounded border border-slate-200 bg-white px-1.5 text-[11px] text-slate-700 focus:border-blue-500 focus:outline-none"
-                      >
-                        <option value={50}>了解 (50%)</option>
-                        <option value={70}>熟悉 (70%)</option>
-                        <option value={85}>熟练 (85%)</option>
-                        <option value={95}>精通 (95%)</option>
-                      </select>
-                      <label className="inline-flex cursor-pointer items-center gap-1 text-[10px] text-slate-600 select-none">
-                        <input
-                          type="checkbox"
-                          checked={bar.showPercent !== false}
-                          onChange={(e) =>
-                            handleUpdateSkillBar(bar.id, { showPercent: e.target.checked })
-                          }
-                          className="h-3 w-3 accent-blue-600"
-                        />
-                        <span>显示%</span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveSkillBar(bar.id)}
-                        className="cursor-pointer rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                        aria-label="删除技能条"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
                 </div>
-              )}
-
-              <div className="flex items-center gap-1.5">
                 <input
-                  value={skillBarDraft}
-                  onChange={(e) => setSkillBarDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddSkillBar(skillBarDraft);
-                    }
-                  }}
-                  placeholder="输入自定义技能名称（如：Rust / Bloomberg）回车添加..."
-                  className="h-7 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2 text-xs text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
+                  value={item.dateRange}
+                  onChange={(e) => updateItem(sectionId, item.id, { dateRange: e.target.value })}
+                  placeholder="如：2024.09 - 至今"
+                  className="h-8.5 w-full rounded-[9px] border border-black/[0.08] bg-white px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#86868B] transition-all focus:border-[#0071E3] focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/15"
                 />
-                <Button
-                  variant="outline"
-                  size="xs"
-                  disabled={!skillBarDraft.trim()}
-                  onClick={() => handleAddSkillBar(skillBarDraft)}
-                >
-                  + 添加技能条
-                </Button>
               </div>
-            </div>
-          )}
 
-          {/* Master Library Sync Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 text-[11px]">
-            <span className="text-slate-400">
-              {hasLinkedMaster ? '源自全局履历池（当前版本独立改写，互不污染）' : '当前版本本地条目'}
-            </span>
-            <div className="flex items-center gap-1.5">
-              {hasLinkedMaster && (
+              <Input
+                label="地点（选填）"
+                value={item.location ?? ''}
+                onChange={(e) => updateItem(sectionId, item.id, { location: e.target.value })}
+                placeholder="如：上海 / 深圳"
+              />
+            </div>
+
+            {/* STAR Bullet Editor */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium text-[#515154]">
+                  STAR 分点描述（支持{' '}
+                  <code className="rounded bg-black/[0.06] px-1 text-[10px]">**加粗**</code> /{' '}
+                  <code className="rounded bg-black/[0.06] px-1 text-[10px]">*斜体*</code>，按{' '}
+                  <kbd className="rounded border border-black/[0.12] bg-white px-1 text-[10px]">⌘B</kbd>）
+                </span>
                 <Button
                   variant="ghost"
                   size="xs"
-                  onClick={() => {
-                    pushVersionItemToMaster(sectionId, item.id, 'update-linked');
-                    onNotify?.(`已用当前改写更新全局履历池中的「${item.title || '条目'}」`);
-                  }}
-                  className="h-6 px-2 text-[11px] text-slate-600"
+                  onClick={() => addBullet(sectionId, item.id, '')}
+                  className="h-6 shrink-0 px-2 text-[11px] text-[#0071E3] hover:bg-[#0071E3]/10"
                 >
-                  <Database className="h-3 w-3" />
-                  更新主库原条目
+                  <Plus className="h-3 w-3" />
+                  新增分点
                 </Button>
-              )}
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={() => {
-                  pushVersionItemToMaster(sectionId, item.id, 'create');
-                  onNotify?.(`已沉淀为全局履历池新条目：「${item.title || '未命名经历'}」`);
-                }}
-                className="h-6 px-2 text-[11px]"
-              >
-                <Database className="h-3 w-3 text-blue-600" />
-                {hasLinkedMaster ? '另存为新主库条目' : '沉淀到全局履历池'}
-              </Button>
+              </div>
+
+              <div className="space-y-2">
+                {item.description.map((bullet, idx) => (
+                  <div
+                    key={idx}
+                    className="group rounded-xl border border-black/[0.08] bg-white p-2 transition-all focus-within:border-[#0071E3] focus-within:ring-[3px] focus-within:ring-[#0071E3]/15"
+                  >
+                    <textarea
+                      ref={(el) => {
+                        bulletRefs.current[idx] = el;
+                      }}
+                      rows={2}
+                      value={bullet}
+                      onChange={(e) => updateBullet(sectionId, item.id, idx, e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.ctrlKey || e.metaKey) {
+                          const k = e.key.toLowerCase();
+                          if (k === 'b') {
+                            e.preventDefault();
+                            handleWrapBulletMarker(idx, '**');
+                          } else if (k === 'i') {
+                            e.preventDefault();
+                            handleWrapBulletMarker(idx, '*');
+                          } else if (k === 'u') {
+                            e.preventDefault();
+                            handleWrapBulletMarker(idx, '__');
+                          }
+                        }
+                      }}
+                      placeholder="用 STAR 法则量化成果，例如：重构数据流水线使耗时降低 **62%**..."
+                      className="w-full resize-y border-none bg-transparent px-1.5 py-0.5 text-xs leading-relaxed text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none"
+                    />
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-1 border-t border-black/[0.06] px-1 pt-1">
+                      <div className="flex flex-wrap items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleWrapBulletMarker(idx, '**')}
+                          className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]"
+                          title="加粗选中（⌘B / Ctrl+B）"
+                        >
+                          <Bold className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleWrapBulletMarker(idx, '*')}
+                          className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]"
+                          title="斜体选中（⌘I / Ctrl+I）"
+                        >
+                          <Italic className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleWrapBulletMarker(idx, '__')}
+                          className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]"
+                          title="下划线选中（⌘U / Ctrl+U）"
+                        >
+                          <Underline className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleWrapBulletMarker(idx, 'link')}
+                          className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]"
+                          title="插入链接（[文案](https://...)）"
+                        >
+                          <Link2 className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleClearBulletFormatting(idx)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-[#6E6E73] hover:bg-black/[0.05] hover:text-[#1D1D1F]"
+                          title="清除选中文本的 Markdown 标记与多余空格"
+                        >
+                          <Eraser className="h-3 w-3" />
+                          <span>清除格式</span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveBullet(sectionId, item.id, idx, idx - 1)}
+                          className="cursor-pointer rounded-md p-1 text-[#86868B] hover:bg-black/[0.05] hover:text-[#1D1D1F] disabled:opacity-30"
+                          title="上移分点"
+                        >
+                          <ArrowUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === item.description.length - 1}
+                          onClick={() => moveBullet(sectionId, item.id, idx, idx + 1)}
+                          className="cursor-pointer rounded-md p-1 text-[#86868B] hover:bg-black/[0.05] hover:text-[#1D1D1F] disabled:opacity-30"
+                          title="下移分点"
+                        >
+                          <ArrowDown className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeBullet(sectionId, item.id, idx)}
+                          className="cursor-pointer rounded-md p-1 text-[#86868B] hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
+                          title="删除此分点"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                {item.description.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => addBullet(sectionId, item.id, '')}
+                    className="w-full cursor-pointer rounded-xl border border-dashed border-black/[0.14] py-2.5 text-xs text-[#6E6E73] transition-colors hover:border-[#0071E3] hover:text-[#0071E3]"
+                  >
+                    + 添加第一条分点描述
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Tech Stack / Keyword Tags */}
+            <div>
+              <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
+                核心技术栈 / 关键词标签（按回车或逗号添加）
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white px-2.5 py-1.5 transition-all focus-within:border-[#0071E3] focus-within:ring-[3px] focus-within:ring-[#0071E3]/15">
+                {(item.tags ?? []).map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1 rounded-full bg-black/[0.055] px-2.5 py-0.5 text-[11px] font-medium text-[#1D1D1F]"
+                  >
+                    <span>{tag}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTag(tag)}
+                      className="cursor-pointer rounded-full p-0.5 text-[#86868B] hover:bg-black/[0.1] hover:text-[#1D1D1F]"
+                      aria-label={`移除标签 ${tag}`}
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  value={tagDraft}
+                  onChange={(e) => setTagDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      handleAddTagsFromDraft(tagDraft);
+                    }
+                  }}
+                  onBlur={() => {
+                    if (tagDraft.trim()) handleAddTagsFromDraft(tagDraft);
+                  }}
+                  placeholder="输入关键词回车添加..."
+                  className="min-w-[110px] flex-1 bg-transparent text-xs text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Skill Proficiency Bars Builder (skills section only) */}
+            {sectionType === 'skills' && (
+              <div className="space-y-2 rounded-xl border border-black/[0.07] bg-white p-3">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="text-[11px] font-semibold text-[#1D1D1F]">
+                    可视化技能熟练度条（选填）
+                  </span>
+                  <span className="text-[10px] text-[#86868B]">点击常用技能芯片快速添加</span>
+                </div>
+
+                <div className="flex flex-wrap gap-1">
+                  {[
+                    'Python',
+                    'TypeScript',
+                    'SQL',
+                    'PyTorch',
+                    'LightGBM',
+                    'Next.js',
+                    'C++',
+                    'Office / Excel',
+                    'LaTeX',
+                    '英语 CET-6',
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => handleAddSkillBar(preset)}
+                      className="cursor-pointer rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-0.5 text-[10px] font-medium text-[#424245] transition-colors hover:border-[#0071E3]/35 hover:bg-[#0071E3]/[0.08] hover:text-[#0071E3]"
+                    >
+                      + {preset}
+                    </button>
+                  ))}
+                </div>
+
+                {(item.skillBars ?? []).length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    {(item.skillBars ?? []).map((bar) => (
+                      <div
+                        key={bar.id}
+                        className="flex flex-wrap items-center gap-2 rounded-lg bg-[#F5F5F7] px-2.5 py-1.5 text-[11px]"
+                      >
+                        <input
+                          value={bar.name}
+                          onChange={(e) => handleUpdateSkillBar(bar.id, { name: e.target.value })}
+                          className="h-6 min-w-[90px] flex-1 rounded-md border border-black/[0.08] bg-white px-2 text-xs text-[#1D1D1F] focus:border-[#0071E3] focus:outline-none"
+                        />
+                        <select
+                          value={bar.level}
+                          onChange={(e) =>
+                            handleUpdateSkillBar(bar.id, { level: Number(e.target.value) })
+                          }
+                          className="h-6 rounded-md border border-black/[0.08] bg-white px-1.5 text-[11px] text-[#424245] focus:border-[#0071E3] focus:outline-none"
+                        >
+                          <option value={50}>了解 (50%)</option>
+                          <option value={70}>熟悉 (70%)</option>
+                          <option value={85}>熟练 (85%)</option>
+                          <option value={95}>精通 (95%)</option>
+                        </select>
+                        <label className="inline-flex cursor-pointer items-center gap-1 text-[10px] text-[#515154] select-none">
+                          <input
+                            type="checkbox"
+                            checked={bar.showPercent !== false}
+                            onChange={(e) =>
+                              handleUpdateSkillBar(bar.id, { showPercent: e.target.checked })
+                            }
+                            className="h-3 w-3 accent-[#0071E3]"
+                          />
+                          <span>显示%</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSkillBar(bar.id)}
+                          className="cursor-pointer rounded p-0.5 text-[#86868B] hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
+                          aria-label="删除技能条"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    value={skillBarDraft}
+                    onChange={(e) => setSkillBarDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddSkillBar(skillBarDraft);
+                      }
+                    }}
+                    placeholder="输入自定义技能名称（如：Rust / Bloomberg）回车添加..."
+                    className="h-7 flex-1 rounded-lg border border-black/[0.08] bg-black/[0.03] px-2.5 text-xs text-[#1D1D1F] focus:border-[#0071E3] focus:bg-white focus:outline-none"
+                  />
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={!skillBarDraft.trim()}
+                    onClick={() => handleAddSkillBar(skillBarDraft)}
+                  >
+                    + 添加技能条
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Master Library Sync Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-2.5 text-[11px]">
+              <span className="text-[#86868B]">
+                {hasLinkedMaster ? '源自全局履历池（当前版本独立改写，互不污染）' : '当前版本本地条目'}
+              </span>
+              <div className="flex items-center gap-1.5">
+                {hasLinkedMaster && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => {
+                      pushVersionItemToMaster(sectionId, item.id, 'update-linked');
+                      onNotify?.(`已用当前改写更新全局履历池中的「${item.title || '条目'}」`);
+                    }}
+                    className="h-6 px-2 text-[11px] text-[#515154]"
+                  >
+                    <Database className="h-3 w-3" />
+                    更新主库原条目
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => {
+                    pushVersionItemToMaster(sectionId, item.id, 'create');
+                    onNotify?.(`已沉淀为全局履历池新条目：「${item.title || '未命名经历'}」`);
+                  }}
+                  className="h-6 px-2 text-[11px]"
+                >
+                  <Database className="h-3 w-3 text-[#0071E3]" />
+                  {hasLinkedMaster ? '另存为新主库条目' : '沉淀到全局履历池'}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

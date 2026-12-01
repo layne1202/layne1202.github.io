@@ -20,19 +20,19 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 disabled:pointer-events-none disabled:opacity-45 cursor-pointer',
-        size === 'xs' && 'h-7 px-2 text-xs',
+        'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[9px] font-medium transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/45 disabled:pointer-events-none disabled:opacity-45',
+        size === 'xs' && 'h-7 px-2.5 text-[11.5px]',
         size === 'sm' && 'h-8 px-3 text-xs',
-        size === 'md' && 'h-9 px-3.5 text-sm',
+        size === 'md' && 'h-9 px-4 text-[13px]',
         variant === 'primary' &&
-          'bg-slate-900 text-white shadow-xs hover:bg-slate-800 active:bg-slate-950',
+          'bg-[#1D1D1F] text-white shadow-[0_1px_2px_rgba(0,0,0,0.16)] hover:bg-[#323236]',
         variant === 'secondary' &&
-          'bg-blue-600 text-white shadow-xs hover:bg-blue-700 active:bg-blue-800',
+          'bg-[#0071E3] text-white shadow-[0_1px_2px_rgba(0,113,227,0.3)] hover:bg-[#0077ED]',
         variant === 'outline' &&
-          'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950',
-        variant === 'ghost' && 'text-slate-600 hover:bg-slate-100 hover:text-slate-950',
+          'border border-black/[0.09] bg-white/90 text-[#1D1D1F] shadow-[0_0.5px_1px_rgba(0,0,0,0.04)] hover:bg-[#F5F5F7]',
+        variant === 'ghost' && 'text-[#424245] hover:bg-black/[0.05] hover:text-[#1D1D1F]',
         variant === 'danger' &&
-          'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100',
+          'border border-rose-200/80 bg-rose-50/90 text-rose-600 hover:bg-rose-100/90',
         className
       )}
       {...props}
@@ -48,12 +48,14 @@ export function Input({ label, className, id, ...props }: InputProps): React.Rea
   return (
     <label className="block w-full">
       {label && (
-        <span className="mb-1 block text-[11px] font-medium text-slate-500">{label}</span>
+        <span className="mb-1 block text-[11px] font-medium tracking-[-0.01em] text-[#6E6E73]">
+          {label}
+        </span>
       )}
       <input
         id={id}
         className={cn(
-          'h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15',
+          'h-8.5 w-full rounded-[9px] border border-black/[0.08] bg-black/[0.03] px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#86868B] transition-all duration-150 hover:bg-black/[0.045] focus:border-[#0071E3] focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-[#0071E3]/15',
           className
         )}
         {...props}
@@ -86,20 +88,20 @@ export function Switch({
         onCheckedChange(!checked);
       }}
       className={cn(
-        'relative inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
-        size === 'sm' ? 'h-4 w-7' : 'h-5 w-9',
-        checked ? 'bg-blue-600' : 'bg-slate-300'
+        'relative inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/50',
+        size === 'sm' ? 'h-4.5 w-8' : 'h-5.5 w-10',
+        checked ? 'bg-[#34C759]' : 'bg-black/[0.16]'
       )}
     >
       <span
         className={cn(
-          'pointer-events-none inline-block rounded-full bg-white shadow-xs transition-transform',
-          size === 'sm' ? 'h-3 w-3' : 'h-4 w-4',
+          'pointer-events-none inline-block rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.22)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          size === 'sm' ? 'h-3.5 w-3.5' : 'h-4.5 w-4.5',
           checked
             ? size === 'sm'
-              ? 'translate-x-3.5'
-              : 'translate-x-4.5'
-            : 'translate-x-0.5'
+              ? 'translate-x-[16px]'
+              : 'translate-x-[20px]'
+            : 'translate-x-[2px]'
         )}
       />
     </button>
@@ -136,7 +138,7 @@ export function Modal({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-3 backdrop-blur-md sm:p-5"
       onClick={onClose}
     >
       <div
@@ -145,22 +147,26 @@ export function Modal({
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          'flex max-h-[88vh] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl',
+          'animate-mac-modal mac-popover flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-2xl border border-black/[0.08]',
           maxWidthClassName
         )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-950">{title}</h3>
-            {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
+        <div className="flex items-start justify-between gap-4 border-b border-black/[0.06] bg-white/60 px-5 py-4">
+          <div className="min-w-0">
+            <h3 className="text-[14.5px] font-semibold tracking-[-0.015em] text-[#1D1D1F]">
+              {title}
+            </h3>
+            {description && (
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#6E6E73]">{description}</p>
+            )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-black/[0.05] text-[#6E6E73] transition-colors hover:bg-black/[0.1] hover:text-[#1D1D1F]"
             aria-label="关闭弹窗"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
         <div className="workbench-scroll flex-1 overflow-y-auto px-5 py-4">{children}</div>
@@ -202,7 +208,7 @@ export function Drawer({
   return (
     <div
       className={cn(
-        'no-print fixed inset-0 z-50 flex bg-slate-950/50 backdrop-blur-[2px]',
+        'no-print fixed inset-0 z-50 flex bg-black/25 backdrop-blur-[4px]',
         side === 'right' ? 'justify-end' : 'justify-start'
       )}
       onClick={onClose}
@@ -213,22 +219,26 @@ export function Drawer({
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          'flex h-full w-full flex-col bg-white shadow-2xl',
+          'animate-mac-drawer-right mac-drawer-surface flex h-full w-full flex-col border-l border-black/[0.08] shadow-[-16px_0_48px_-12px_rgba(15,23,42,0.2)]',
           widthClassName
         )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
-          <div>
-            <h3 className="text-base font-semibold text-slate-950">{title}</h3>
-            {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
+        <div className="flex items-start justify-between gap-4 border-b border-black/[0.06] bg-white/70 px-5 py-4">
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[#1D1D1F]">
+              {title}
+            </h3>
+            {description && (
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#6E6E73]">{description}</p>
+            )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-black/[0.05] text-[#6E6E73] transition-colors hover:bg-black/[0.1] hover:text-[#1D1D1F]"
             aria-label="关闭抽屉"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
         <div className="workbench-scroll flex-1 overflow-y-auto">{children}</div>
