@@ -1144,11 +1144,11 @@ export const useResumeStore = create<ResumeStoreState>()(
     }),
     {
       name: 'resume-studio-storage-v1',
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       migrate: (persistedState: unknown, persistedVersion: number) => {
         if (
-          persistedVersion < 3 &&
+          persistedVersion < 4 &&
           typeof persistedState === 'object' &&
           persistedState !== null
         ) {
@@ -1158,11 +1158,12 @@ export const useResumeStore = create<ResumeStoreState>()(
             activeVersionId: string;
             lastSavedAt: string;
           }>;
-          const isDemoPersona =
-            stateRecord.masterLibrary?.basics?.name === '林致远' &&
-            stateRecord.masterLibrary?.basics?.email === 'zhiyuan.lin@example.edu.cn';
+          const isOldFakeDemo =
+            stateRecord.masterLibrary?.basics?.name === '林致远' ||
+            stateRecord.masterLibrary?.basics?.email === 'zhiyuan.lin@example.edu.cn' ||
+            (stateRecord.versions ?? []).some((v) => v.basics?.name === '林致远');
 
-          if (isDemoPersona) {
+          if (isOldFakeDemo) {
             const freshVersions = deepClone(INITIAL_RESUME_VERSIONS);
             return {
               masterLibrary: deepClone(INITIAL_MASTER_LIBRARY),

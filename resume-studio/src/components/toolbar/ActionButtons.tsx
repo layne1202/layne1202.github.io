@@ -454,10 +454,10 @@ export function ActionButtons({
             </div>
           </section>
 
-          {/* Reset Demo Section */}
+          {/* Reset Default Profile Section */}
           <section className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
             <div className="text-[11px] text-slate-500">
-              需要重新体验多岗位模板？可随时恢复内置高仿真演示数据。
+              需要重新恢复初始版本？可随时重置为王振国默认履历库与 5 套定制版本。
             </div>
             {!confirmReset ? (
               <Button
@@ -467,7 +467,7 @@ export function ActionButtons({
                 className="text-slate-500 hover:text-rose-600"
               >
                 <RotateCcw className="h-3 w-3" />
-                恢复演示数据
+                恢复默认履历库
               </Button>
             ) : (
               <div className="flex items-center gap-1.5">
