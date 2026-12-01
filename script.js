@@ -143,6 +143,7 @@
       "footprint.title": "Global Visitor Footprint",
       "footprint.home": "Shanghai · Fudan",
       "footprint.visitors": "Visitors",
+      "tool.resume": "Resume",
       "tool.journal": "Journal",
       "tool.stats": "Stats"
     },
@@ -289,6 +290,7 @@
       "footprint.title": "全球来访足迹",
       "footprint.home": "上海 · 复旦",
       "footprint.visitors": "访客坐标",
+      "tool.resume": "简历工坊",
       "tool.journal": "反思手札",
       "tool.stats": "访客"
     }

@@ -1,0 +1,277 @@
+export type ResumeSectionType = 'education' | 'experience' | 'project' | 'skills' | 'custom';
+
+export const ALL_TEMPLATE_IDS = [
+  // 经典通用 & 学术科研 (7)
+  'academic',
+  'minimal-grid',
+  'formal-badge',
+  'capsule-banner',
+  'dual-header',
+  'slashed-flag',
+  'wall-street',
+  // 顶部色块 & 横幅商务 (4)
+  'modern',
+  'diagonal-banner',
+  'banner-split',
+  'top-accent-clean',
+  // 深色 / 撞色侧栏 (4)
+  'executive',
+  'clash-executive',
+  'deep-icon-sidebar',
+  'right-sidebar',
+  // 浅灰 / 飘带侧栏 (4)
+  'two-column',
+  'folded-ribbon',
+  'chevron-sidebar',
+  'notched-sidebar',
+  // 纵轴时间线 (3)
+  'diamond-timeline',
+  'boxed-timeline',
+  'icon-spine',
+  // 国企表格 & 典雅创意 (2)
+  'table-grid',
+  'framed-artistic',
+] as const;
+
+export type TemplateId = (typeof ALL_TEMPLATE_IDS)[number];
+
+export type FontFamily = 'serif' | 'sans';
+
+export type FontPreset = 'yahei' | 'songti' | 'heiti' | 'kaiti' | 'pingfang' | 'arial';
+
+export type ResumeLocale = 'zh' | 'en';
+
+export type EntryHeaderLayout = 'two-col' | 'three-col';
+
+export type AvatarShape = 'rect' | 'rounded' | 'circle';
+
+export interface CustomBasicField {
+  id: string;
+  label: string;
+  value: string;
+}
+
+export interface SkillBarItem {
+  id: string;
+  name: string;
+  level: number; // 20 - 100
+  showPercent?: boolean;
+}
+
+export interface CoverLetterConfig {
+  enabled: boolean;
+  title: string;
+  salutation: string;
+  content: string;
+  signOff: string;
+}
+
+export interface ResumeTitleBarConfig {
+  enabled: boolean;
+  title: string;
+  slogan?: string;
+}
+
+export interface ResumeItem {
+  id: string;
+  title: string; // 职位 / 学位 / 项目名
+  subtitle?: string; // 公司 / 院校 / 课题组
+  dateRange: string; // 如 "2024.09 - 至今"
+  location?: string;
+  description: string[]; // STAR 法则分点描述，支持 **加粗** / *斜体* / __下划线__ / 链接
+  tags?: string[]; // 核心技术栈 / 关键词
+  skillBars?: SkillBarItem[]; // 可选：技能熟练度可视化进度条（技能模块专用）
+  enabled: boolean; // 当前版本是否展示
+  masterItemId?: string; // 可选：来源全局履历库条目 ID（内容完全解耦）
+}
+
+export interface ResumeSection {
+  id: string;
+  type: ResumeSectionType;
+  title: string;
+  enabled: boolean;
+  items: ResumeItem[];
+}
+
+export interface ThemeConfig {
+  templateId: TemplateId;
+  primaryColor: string;
+  fontFamily: FontFamily;
+  fontPreset?: FontPreset; // 6 套精细中英字体预设（仿英才）
+  fontSize: number;
+  lineHeight: number;
+  letterSpacing?: number; // 字间距 px（0 - 1.5）
+  itemGap?: number; // 条目间距 px（6 - 20）
+  pagePadding: number; // 单位 mm
+  sectionGap: number; // 单位 px
+  locale?: ResumeLocale; // 'zh' | 'en' 双语排版语言
+  entryLayout?: EntryHeaderLayout; // 'two-col' | 'three-col'
+  showItemTags?: boolean; // 全局开关：是否渲染条目底部的关键词/技术栈标签
+}
+
+export interface ResumeBasics {
+  name: string;
+  label: string;
+  email: string;
+  phone: string;
+  location: string;
+  website?: string;
+  github?: string;
+  summary?: string;
+  avatar?: string; // Base64 Data URL（自动压缩至 ~20KB）
+  showAvatar?: boolean; // 是否展示个人照片（关闭或无图时自动重排居中/铺满）
+  avatarShape?: AvatarShape; // 'rect' 标准一寸 | 'rounded' 微圆角 | 'circle' 圆形
+  // 国内求职高频基础信息（全部选填，留空自动隐藏不占位）
+  birthMonth?: string; // 如 "2001-08"
+  birthAsAge?: boolean; // 勾选后自动换算为 "25岁"
+  gender?: string; // "男" | "女" | ""
+  workYears?: string; // 如 "应届生" / "2年经验"
+  politicalStatus?: string; // 如 "中共党员" / "共青团员"
+  expectedSalary?: string; // 如 "面议" / "25k-35k"
+  availability?: string; // 如 "随时到岗" / "一个月内到岗"
+  customFields?: CustomBasicField[]; // 自定义附加信息
+}
+
+export interface ResumeVersion {
+  id: string;
+  title: string;
+  targetCompany?: string;
+  targetRole?: string;
+  updatedAt: string;
+  themeConfig: ThemeConfig;
+  basics: ResumeBasics;
+  sections: ResumeSection[];
+  titleBar?: ResumeTitleBarConfig; // 可选顶部装饰标题条（仿英才「标题/封面」）
+  coverLetter?: CoverLetterConfig; // 可选独立 A4 自荐信（每个投递版本独立维护）
+}
+
+export interface MasterLibraryItem extends ResumeItem {
+  category: ResumeSectionType;
+  updatedAt: string;
+  note?: string;
+}
+
+export interface MasterLibrary {
+  basics: ResumeBasics;
+  items: MasterLibraryItem[];
+  updatedAt: string;
+}
+
+export interface SingleVersionExportPayload {
+  schemaVersion: 1;
+  kind: 'single-version';
+  exportedAt: string;
+  version: ResumeVersion;
+}
+
+export interface FullWorkspaceExportPayload {
+  schemaVersion: 1;
+  kind: 'full-workspace';
+  exportedAt: string;
+  masterLibrary: MasterLibrary;
+  versions: ResumeVersion[];
+  activeVersionId: string;
+}
+
+export type ResumeExportPayload = SingleVersionExportPayload | FullWorkspaceExportPayload;
+
+export const FONT_PRESET_OPTIONS: ReadonlyArray<{
+  value: FontPreset;
+  label: string;
+  familyFallback: FontFamily;
+  className: string;
+}> = [
+  { value: 'yahei', label: '微软雅黑', familyFallback: 'sans', className: 'resume-font-yahei' },
+  { value: 'songti', label: '学术宋体', familyFallback: 'serif', className: 'resume-font-songti' },
+  { value: 'heiti', label: '简约黑体', familyFallback: 'sans', className: 'resume-font-heiti' },
+  { value: 'kaiti', label: '典雅楷体', familyFallback: 'serif', className: 'resume-font-kaiti' },
+  { value: 'pingfang', label: '苹方 / 思源', familyFallback: 'sans', className: 'resume-font-pingfang' },
+  { value: 'arial', label: 'Arial 西文', familyFallback: 'sans', className: 'resume-font-arial' },
+];
+
+export const SECTION_TYPE_META: Record<
+  ResumeSectionType,
+  {
+    label: string;
+    defaultTitle: string;
+    englishTitle: string;
+    itemTitlePlaceholder: string;
+    subtitlePlaceholder: string;
+  }
+> = {
+  education: {
+    label: '教育背景',
+    defaultTitle: '教育背景',
+    englishTitle: 'Education',
+    itemTitlePlaceholder: '如：数据科学 · 理学硕士',
+    subtitlePlaceholder: '如：复旦大学 · 大数据学院',
+  },
+  experience: {
+    label: '实习 / 工作经历',
+    defaultTitle: '实习与工作经历',
+    englishTitle: 'Experience',
+    itemTitlePlaceholder: '如：量化研究实习生 / 算法工程师',
+    subtitlePlaceholder: '如：招商期货 · 量化研究院',
+  },
+  project: {
+    label: '科研 / 项目经历',
+    defaultTitle: '科研与项目经历',
+    englishTitle: 'Projects',
+    itemTitlePlaceholder: '如：高频订单簿特征提取与回测引擎',
+    subtitlePlaceholder: '如：核心负责人 / 实验室重点课题',
+  },
+  skills: {
+    label: '专业技能',
+    defaultTitle: '专业技能与资质',
+    englishTitle: 'Skills & Certifications',
+    itemTitlePlaceholder: '如：量化建模与编程栈',
+    subtitlePlaceholder: '如：核心专长 / 生产实践',
+  },
+  custom: {
+    label: '自定义模块',
+    defaultTitle: '学术成果与荣誉奖项',
+    englishTitle: 'Publications & Honors',
+    itemTitlePlaceholder: '如：一作论文 / 国家奖学金',
+    subtitlePlaceholder: '如：期刊名称 / 颁奖机构',
+  },
+};
+
+export const DEFAULT_THEME_CONFIG: ThemeConfig = {
+  templateId: 'academic',
+  primaryColor: '#284967',
+  fontFamily: 'sans',
+  fontPreset: 'yahei',
+  fontSize: 12.5,
+  lineHeight: 1.46,
+  letterSpacing: 0,
+  itemGap: 9,
+  pagePadding: 13,
+  sectionGap: 12,
+  locale: 'zh',
+  entryLayout: 'two-col',
+  showItemTags: true,
+};
+
+// Complete 16 curated YCResume skin presets + 2 signature academic accents (18 swatches = 6x3 grid)
+export const COLOR_PRESETS: ReadonlyArray<{ name: string; hex: string }> = [
+  { name: '极简炭黑', hex: '#333333' },
+  { name: '商务石板', hex: '#545969' },
+  { name: '英才藏青', hex: '#284967' },
+  { name: '复旦蓝', hex: '#0F3D73' },
+  { name: '灰蓝沉稳', hex: '#4E7282' },
+  { name: '深邃海蓝', hex: '#3978A3' },
+  { name: '职场正蓝', hex: '#1575BF' },
+  { name: '湖水青蓝', hex: '#0E88AD' },
+  { name: '清新天蓝', hex: '#5695C3' },
+  { name: '科技亮蓝', hex: '#609EF3' },
+  { name: '暖棕复古', hex: '#A08F75' },
+  { name: '香槟金棕', hex: '#C19F67' },
+  { name: '活力暖橙', hex: '#ED7D31' },
+  { name: '金融墨绿', hex: '#0F766E' },
+  { name: '自然森绿', hex: '#67A886' },
+  { name: '生机草绿', hex: '#76BA31' },
+  { name: '学术酒红', hex: '#881337' },
+  { name: '典雅紫罗兰', hex: '#A05FCA' },
+];
+
+export { INITIAL_MASTER_LIBRARY, INITIAL_RESUME_VERSIONS } from '@/data/mockData';

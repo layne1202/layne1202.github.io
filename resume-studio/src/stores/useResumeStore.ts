@@ -1,0 +1,1194 @@
+'use client';
+
+import { arrayMove } from '@dnd-kit/sortable';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { INITIAL_MASTER_LIBRARY, INITIAL_RESUME_VERSIONS } from '@/data/mockData';
+import { createId, deepClone } from '@/lib/utils';
+import {
+  DEFAULT_THEME_CONFIG,
+  SECTION_TYPE_META,
+  type CoverLetterConfig,
+  type FullWorkspaceExportPayload,
+  type MasterLibrary,
+  type MasterLibraryItem,
+  type ResumeBasics,
+  type ResumeItem,
+  type ResumeSection,
+  type ResumeSectionType,
+  type ResumeTitleBarConfig,
+  type ResumeVersion,
+  type ThemeConfig,
+} from '@/types/resume';
+
+interface HistorySnapshot {
+  masterLibrary: MasterLibrary;
+  versions: ResumeVersion[];
+  activeVersionId: string;
+}
+
+const MAX_HISTORY_LENGTH = 40;
+const COALESCE_WINDOW_MS = 700;
+
+interface ResumeStoreState {
+  // Persisted domain data
+  masterLibrary: MasterLibrary;
+  versions: ResumeVersion[];
+  activeVersionId: string;
+  lastSavedAt: string;
+
+  // Ephemeral UI & History state (not persisted)
+  hasHydrated: boolean;
+  focusedSectionId: string | null;
+  past: HistorySnapshot[];
+  future: HistorySnapshot[];
+  lastHistoryKey: string | null;
+  lastHistoryTimestamp: number;
+
+  // Hydration & UI coordination
+  setHasHydrated: (hydrated: boolean) => void;
+  setFocusedSectionId: (sectionId: string | null) => void;
+
+  // Undo / Redo
+  undo: () => boolean;
+  redo: () => boolean;
+
+  // Version CRUD & switching
+  setActiveVersion: (versionId: string) => void;
+  createVersionFromMaster: (params: {
+    title: string;
+    targetCompany?: string;
+    targetRole?: string;
+    templateId?: ThemeConfig['templateId'];
+  }) => string;
+  createBlankVersion: (params: {
+    title: string;
+    targetCompany?: string;
+    targetRole?: string;
+  }) => string;
+  duplicateVersion: (versionId: string, newTitle?: string) => string | null;
+  updateVersionMeta: (
+    versionId: string,
+    patch: Partial<Pick<ResumeVersion, 'title' | 'targetCompany' | 'targetRole'>>
+  ) => void;
+  deleteVersion: (versionId: string) => boolean;
+
+  // Active version basics & theme
+  updateBasics: (patch: Partial<ResumeBasics>) => void;
+  syncBasicsFromMaster: () => void;
+  pushBasicsToMaster: () => void;
+  updateThemeConfig: (patch: Partial<ThemeConfig>) => void;
+  resetThemeConfig: () => void;
+  applyLocaleSectionTitles: (locale: 'zh' | 'en') => void;
+  updateTitleBar: (patch: Partial<ResumeTitleBarConfig>) => void;
+  updateCoverLetter: (patch: Partial<CoverLetterConfig>) => void;
+
+  // Section operations (active version)
+  addSection: (type: ResumeSectionType, customTitle?: string) => string;
+  updateSectionTitle: (sectionId: string, title: string) => void;
+  toggleSectionEnabled: (sectionId: string) => void;
+  deleteSection: (sectionId: string) => void;
+  reorderSections: (activeId: string, overId: string) => void;
+  moveSectionByOffset: (sectionId: string, delta: -1 | 1) => void;
+
+  // Item operations (active version)
+  addItem: (sectionId: string) => string;
+  updateItem: (sectionId: string, itemId: string, patch: Partial<Omit<ResumeItem, 'id'>>) => void;
+  toggleItemEnabled: (sectionId: string, itemId: string) => void;
+  duplicateItem: (sectionId: string, itemId: string) => void;
+  deleteItem: (sectionId: string, itemId: string) => void;
+  reorderItems: (sectionId: string, activeId: string, overId: string) => void;
+
+  // Bullet operations (active version)
+  addBullet: (sectionId: string, itemId: string, initialText?: string) => void;
+  updateBullet: (sectionId: string, itemId: string, bulletIndex: number, text: string) => void;
+  removeBullet: (sectionId: string, itemId: string, bulletIndex: number) => void;
+  moveBullet: (sectionId: string, itemId: string, fromIndex: number, toIndex: number) => void;
+
+  // Master Library operations
+  updateMasterBasics: (patch: Partial<ResumeBasics>) => void;
+  addMasterItem: (
+    category: ResumeSectionType,
+    item?: Partial<Omit<MasterLibraryItem, 'id' | 'category' | 'updatedAt'>>
+  ) => string;
+  updateMasterItem: (
+    masterItemId: string,
+    patch: Partial<Omit<MasterLibraryItem, 'id'>>
+  ) => void;
+  deleteMasterItem: (masterItemId: string) => void;
+  pullMasterItemToVersion: (masterItemId: string, targetSectionId?: string) => string | null;
+  pullMasterItemsToVersion: (masterItemIds: string[]) => number;
+  pushVersionItemToMaster: (
+    sectionId: string,
+    itemId: string,
+    mode: 'create' | 'update-linked'
+  ) => string | null;
+
+  // JSON Import / Demo Reset
+  importSingleVersion: (version: ResumeVersion) => string;
+  importFullWorkspace: (payload: FullWorkspaceExportPayload) => void;
+  resetToDemoData: () => void;
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function captureSnapshot(state: ResumeStoreState): HistorySnapshot {
+  return deepClone({
+    masterLibrary: state.masterLibrary,
+    versions: state.versions,
+    activeVersionId: state.activeVersionId,
+  });
+}
+
+function nextHistoryFields(
+  state: ResumeStoreState,
+  coalesceKey: string | null = null
+): Pick<ResumeStoreState, 'past' | 'future' | 'lastHistoryKey' | 'lastHistoryTimestamp' | 'lastSavedAt'> {
+  const nowMs = Date.now();
+  const shouldCoalesce =
+    coalesceKey !== null &&
+    state.lastHistoryKey === coalesceKey &&
+    nowMs - state.lastHistoryTimestamp < COALESCE_WINDOW_MS;
+
+  if (shouldCoalesce) {
+    return {
+      past: state.past,
+      future: [],
+      lastHistoryKey: coalesceKey,
+      lastHistoryTimestamp: nowMs,
+      lastSavedAt: nowIso(),
+    };
+  }
+
+  const nextPast = [...state.past, captureSnapshot(state)];
+  if (nextPast.length > MAX_HISTORY_LENGTH) {
+    nextPast.shift();
+  }
+
+  return {
+    past: nextPast,
+    future: [],
+    lastHistoryKey: coalesceKey,
+    lastHistoryTimestamp: nowMs,
+    lastSavedAt: nowIso(),
+  };
+}
+
+function updateActiveVersionInList(
+  versions: ResumeVersion[],
+  activeVersionId: string,
+  updater: (version: ResumeVersion) => ResumeVersion
+): ResumeVersion[] {
+  const timestamp = nowIso();
+  return versions.map((v) =>
+    v.id === activeVersionId
+      ? {
+          ...updater(v),
+          updatedAt: timestamp,
+        }
+      : v
+  );
+}
+
+function cloneMasterToResumeItem(masterItem: MasterLibraryItem): ResumeItem {
+  const cloned = deepClone(masterItem);
+  return {
+    id: createId('item'),
+    masterItemId: cloned.id,
+    title: cloned.title,
+    subtitle: cloned.subtitle,
+    dateRange: cloned.dateRange,
+    location: cloned.location,
+    description: [...cloned.description],
+    tags: cloned.tags ? [...cloned.tags] : [],
+    skillBars: cloned.skillBars ? deepClone(cloned.skillBars) : undefined,
+    enabled: true,
+  };
+}
+
+function buildSectionsFromMaster(master: MasterLibrary): ResumeSection[] {
+  const order: ResumeSectionType[] = ['education', 'experience', 'project', 'skills', 'custom'];
+  const sections: ResumeSection[] = [];
+
+  for (const type of order) {
+    const matched = master.items.filter((item) => item.category === type);
+    if (matched.length === 0) continue;
+    sections.push({
+      id: createId('sec'),
+      type,
+      title: SECTION_TYPE_META[type].defaultTitle,
+      enabled: true,
+      items: matched.map((m) => cloneMasterToResumeItem(m)),
+    });
+  }
+
+  return sections;
+}
+
+function rekeyImportedVersion(version: ResumeVersion): ResumeVersion {
+  const cloned = deepClone(version);
+  return {
+    ...cloned,
+    id: createId('ver'),
+    updatedAt: nowIso(),
+    sections: cloned.sections.map((sec) => ({
+      ...sec,
+      id: createId('sec'),
+      items: sec.items.map((item) => ({
+        ...item,
+        id: createId('item'),
+      })),
+    })),
+  };
+}
+
+export const useResumeStore = create<ResumeStoreState>()(
+  persist(
+    (set, get) => ({
+      masterLibrary: deepClone(INITIAL_MASTER_LIBRARY),
+      versions: deepClone(INITIAL_RESUME_VERSIONS),
+      activeVersionId: INITIAL_RESUME_VERSIONS[0].id,
+      lastSavedAt: INITIAL_RESUME_VERSIONS[0].updatedAt,
+
+      hasHydrated: false,
+      focusedSectionId: null,
+      past: [],
+      future: [],
+      lastHistoryKey: null,
+      lastHistoryTimestamp: 0,
+
+      setHasHydrated: (hydrated) => set({ hasHydrated: hydrated }),
+      setFocusedSectionId: (sectionId) => set({ focusedSectionId: sectionId }),
+
+      undo: () => {
+        const state = get();
+        if (state.past.length === 0) return false;
+        const previous = state.past[state.past.length - 1];
+        const current = captureSnapshot(state);
+        const nextPast = state.past.slice(0, -1);
+        const nextFuture = [current, ...state.future].slice(0, MAX_HISTORY_LENGTH);
+        set({
+          masterLibrary: deepClone(previous.masterLibrary),
+          versions: deepClone(previous.versions),
+          activeVersionId: previous.activeVersionId,
+          past: nextPast,
+          future: nextFuture,
+          lastHistoryKey: null,
+          lastHistoryTimestamp: 0,
+          lastSavedAt: nowIso(),
+        });
+        return true;
+      },
+
+      redo: () => {
+        const state = get();
+        if (state.future.length === 0) return false;
+        const next = state.future[0];
+        const current = captureSnapshot(state);
+        const nextPast = [...state.past, current].slice(-MAX_HISTORY_LENGTH);
+        const nextFuture = state.future.slice(1);
+        set({
+          masterLibrary: deepClone(next.masterLibrary),
+          versions: deepClone(next.versions),
+          activeVersionId: next.activeVersionId,
+          past: nextPast,
+          future: nextFuture,
+          lastHistoryKey: null,
+          lastHistoryTimestamp: 0,
+          lastSavedAt: nowIso(),
+        });
+        return true;
+      },
+
+      setActiveVersion: (versionId) => {
+        const exists = get().versions.some((v) => v.id === versionId);
+        if (exists) {
+          set({ activeVersionId: versionId, focusedSectionId: null });
+        }
+      },
+
+      createVersionFromMaster: ({ title, targetCompany, targetRole, templateId }) => {
+        const master = get().masterLibrary;
+        const newId = createId('ver');
+        const newVersion: ResumeVersion = {
+          id: newId,
+          title: title.trim() || '新建投递版本',
+          targetCompany: targetCompany?.trim() || undefined,
+          targetRole: targetRole?.trim() || undefined,
+          updatedAt: nowIso(),
+          themeConfig: {
+            ...DEFAULT_THEME_CONFIG,
+            templateId: templateId ?? DEFAULT_THEME_CONFIG.templateId,
+          },
+          basics: deepClone(master.basics),
+          sections: buildSectionsFromMaster(master),
+        };
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: [newVersion, ...state.versions],
+          activeVersionId: newId,
+          focusedSectionId: null,
+        }));
+        return newId;
+      },
+
+      createBlankVersion: ({ title, targetCompany, targetRole }) => {
+        const master = get().masterLibrary;
+        const newId = createId('ver');
+        const newVersion: ResumeVersion = {
+          id: newId,
+          title: title.trim() || '空白简历版本',
+          targetCompany: targetCompany?.trim() || undefined,
+          targetRole: targetRole?.trim() || undefined,
+          updatedAt: nowIso(),
+          themeConfig: { ...DEFAULT_THEME_CONFIG },
+          basics: deepClone(master.basics),
+          sections: [
+            {
+              id: createId('sec'),
+              type: 'education',
+              title: '教育背景',
+              enabled: true,
+              items: [],
+            },
+            {
+              id: createId('sec'),
+              type: 'experience',
+              title: '实习与工作经历',
+              enabled: true,
+              items: [],
+            },
+            {
+              id: createId('sec'),
+              type: 'skills',
+              title: '专业技能',
+              enabled: true,
+              items: [],
+            },
+          ],
+        };
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: [newVersion, ...state.versions],
+          activeVersionId: newId,
+          focusedSectionId: null,
+        }));
+        return newId;
+      },
+
+      duplicateVersion: (versionId, newTitle) => {
+        const source = get().versions.find((v) => v.id === versionId);
+        if (!source) return null;
+        const copy = rekeyImportedVersion(source);
+        copy.title = newTitle?.trim() || `${source.title} (副本)`;
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: [copy, ...state.versions],
+          activeVersionId: copy.id,
+          focusedSectionId: null,
+        }));
+        return copy.id;
+      },
+
+      updateVersionMeta: (versionId, patch) => {
+        const safePatch = deepClone(patch);
+        set((state) => ({
+          ...nextHistoryFields(state, `ver-meta:${versionId}:${Object.keys(safePatch).join(',')}`),
+          versions: state.versions.map((v) =>
+            v.id === versionId
+              ? {
+                  ...v,
+                  ...safePatch,
+                  updatedAt: nowIso(),
+                }
+              : v
+          ),
+        }));
+      },
+
+      deleteVersion: (versionId) => {
+        const current = get().versions;
+        if (current.length <= 1) return false;
+        const nextVersions = current.filter((v) => v.id !== versionId);
+        const nextActiveId =
+          get().activeVersionId === versionId ? nextVersions[0].id : get().activeVersionId;
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: nextVersions,
+          activeVersionId: nextActiveId,
+          focusedSectionId: null,
+        }));
+        return true;
+      },
+
+      updateBasics: (patch) => {
+        const safePatch = deepClone(patch);
+        set((state) => ({
+          ...nextHistoryFields(
+            state,
+            `basics:${state.activeVersionId}:${Object.keys(safePatch).join(',')}`
+          ),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            basics: { ...v.basics, ...safePatch },
+          })),
+        }));
+      },
+
+      syncBasicsFromMaster: () => {
+        const masterBasics = deepClone(get().masterLibrary.basics);
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            basics: masterBasics,
+          })),
+        }));
+      },
+
+      pushBasicsToMaster: () => {
+        const active = get().versions.find((v) => v.id === get().activeVersionId);
+        if (!active) return;
+        set((state) => ({
+          ...nextHistoryFields(state),
+          masterLibrary: {
+            ...state.masterLibrary,
+            basics: deepClone(active.basics),
+            updatedAt: nowIso(),
+          },
+        }));
+      },
+
+      updateThemeConfig: (patch) => {
+        const safePatch = deepClone(patch);
+        set((state) => ({
+          ...nextHistoryFields(
+            state,
+            `theme:${state.activeVersionId}:${Object.keys(safePatch).join(',')}`
+          ),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            themeConfig: { ...v.themeConfig, ...safePatch },
+          })),
+        }));
+      },
+
+      resetThemeConfig: () => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            themeConfig: {
+              ...v.themeConfig,
+              fontSize: DEFAULT_THEME_CONFIG.fontSize,
+              lineHeight: DEFAULT_THEME_CONFIG.lineHeight,
+              letterSpacing: DEFAULT_THEME_CONFIG.letterSpacing,
+              itemGap: DEFAULT_THEME_CONFIG.itemGap,
+              pagePadding: DEFAULT_THEME_CONFIG.pagePadding,
+              sectionGap: DEFAULT_THEME_CONFIG.sectionGap,
+            },
+          })),
+        }));
+      },
+
+      updateTitleBar: (patch) => {
+        const safePatch = deepClone(patch);
+        set((state) => ({
+          ...nextHistoryFields(state, `titlebar:${state.activeVersionId}`),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            titleBar: {
+              enabled: v.titleBar?.enabled ?? false,
+              title: v.titleBar?.title ?? '个人简历',
+              slogan: v.titleBar?.slogan ?? 'PERSONAL RESUME',
+              ...safePatch,
+            },
+          })),
+        }));
+      },
+
+      updateCoverLetter: (patch) => {
+        const safePatch = deepClone(patch);
+        set((state) => ({
+          ...nextHistoryFields(
+            state,
+            `cover-letter:${state.activeVersionId}:${Object.keys(safePatch).join(',')}`
+          ),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            coverLetter: {
+              enabled: v.coverLetter?.enabled ?? false,
+              title: v.coverLetter?.title ?? '自荐信',
+              salutation: v.coverLetter?.salutation ?? '尊敬的招聘负责人：',
+              content: v.coverLetter?.content ?? '',
+              signOff: v.coverLetter?.signOff ?? `此致\n敬礼！\n${v.basics.name || '求职者'}`,
+              ...safePatch,
+            },
+          })),
+        }));
+      },
+
+      applyLocaleSectionTitles: (locale) => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            themeConfig: {
+              ...v.themeConfig,
+              locale,
+            },
+            sections: v.sections.map((sec) => ({
+              ...sec,
+              title:
+                locale === 'en'
+                  ? SECTION_TYPE_META[sec.type].englishTitle
+                  : SECTION_TYPE_META[sec.type].defaultTitle,
+            })),
+          })),
+        }));
+      },
+
+      addSection: (type, customTitle) => {
+        const newSectionId = createId('sec');
+        const newSection: ResumeSection = {
+          id: newSectionId,
+          type,
+          title: customTitle?.trim() || SECTION_TYPE_META[type].defaultTitle,
+          enabled: true,
+          items: [
+            {
+              id: createId('item'),
+              title: '',
+              subtitle: '',
+              dateRange: '',
+              location: '',
+              description: [''],
+              tags: [],
+              enabled: true,
+            },
+          ],
+        };
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: [...v.sections, newSection],
+          })),
+          focusedSectionId: newSectionId,
+        }));
+        return newSectionId;
+      },
+
+      updateSectionTitle: (sectionId, title) => {
+        set((state) => ({
+          ...nextHistoryFields(state, `sec-title:${sectionId}`),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) => (s.id === sectionId ? { ...s, title } : s)),
+          })),
+        }));
+      },
+
+      toggleSectionEnabled: (sectionId) => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) =>
+              s.id === sectionId ? { ...s, enabled: !s.enabled } : s
+            ),
+          })),
+        }));
+      },
+
+      deleteSection: (sectionId) => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.filter((s) => s.id !== sectionId),
+          })),
+          focusedSectionId: state.focusedSectionId === sectionId ? null : state.focusedSectionId,
+        }));
+      },
+
+      reorderSections: (activeId, overId) => {
+        if (activeId === overId) return;
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => {
+            const oldIndex = v.sections.findIndex((s) => s.id === activeId);
+            const newIndex = v.sections.findIndex((s) => s.id === overId);
+            if (oldIndex < 0 || newIndex < 0) return v;
+            return {
+              ...v,
+              sections: arrayMove(v.sections, oldIndex, newIndex),
+            };
+          }),
+        }));
+      },
+
+      moveSectionByOffset: (sectionId, delta) => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => {
+            const idx = v.sections.findIndex((s) => s.id === sectionId);
+            const nextIdx = idx + delta;
+            if (idx < 0 || nextIdx < 0 || nextIdx >= v.sections.length) return v;
+            return {
+              ...v,
+              sections: arrayMove(v.sections, idx, nextIdx),
+            };
+          }),
+        }));
+      },
+
+      addItem: (sectionId) => {
+        const newItemId = createId('item');
+        const newItem: ResumeItem = {
+          id: newItemId,
+          title: '',
+          subtitle: '',
+          dateRange: '',
+          location: '',
+          description: [''],
+          tags: [],
+          enabled: true,
+        };
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) =>
+              s.id === sectionId ? { ...s, items: [...s.items, newItem] } : s
+            ),
+          })),
+        }));
+        return newItemId;
+      },
+
+      updateItem: (sectionId, itemId, patch) => {
+        const safePatch = deepClone(patch);
+        set((state) => ({
+          ...nextHistoryFields(
+            state,
+            `item:${sectionId}:${itemId}:${Object.keys(safePatch).join(',')}`
+          ),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) =>
+              s.id === sectionId
+                ? {
+                    ...s,
+                    items: s.items.map((item) =>
+                      item.id === itemId ? { ...item, ...safePatch } : item
+                    ),
+                  }
+                : s
+            ),
+          })),
+        }));
+      },
+
+      toggleItemEnabled: (sectionId, itemId) => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) =>
+              s.id === sectionId
+                ? {
+                    ...s,
+                    items: s.items.map((item) =>
+                      item.id === itemId ? { ...item, enabled: !item.enabled } : item
+                    ),
+                  }
+                : s
+            ),
+          })),
+        }));
+      },
+
+      duplicateItem: (sectionId, itemId) => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) => {
+              if (s.id !== sectionId) return s;
+              const idx = s.items.findIndex((i) => i.id === itemId);
+              if (idx < 0) return s;
+              const copy = deepClone(s.items[idx]);
+              copy.id = createId('item');
+              copy.title = copy.title ? `${copy.title} (副本)` : '新建条目 (副本)';
+              const nextItems = [...s.items];
+              nextItems.splice(idx + 1, 0, copy);
+              return { ...s, items: nextItems };
+            }),
+          })),
+        }));
+      },
+
+      deleteItem: (sectionId, itemId) => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) =>
+              s.id === sectionId
+                ? { ...s, items: s.items.filter((item) => item.id !== itemId) }
+                : s
+            ),
+          })),
+        }));
+      },
+
+      reorderItems: (sectionId, activeId, overId) => {
+        if (activeId === overId) return;
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) => {
+              if (s.id !== sectionId) return s;
+              const oldIndex = s.items.findIndex((item) => item.id === activeId);
+              const newIndex = s.items.findIndex((item) => item.id === overId);
+              if (oldIndex < 0 || newIndex < 0) return s;
+              return {
+                ...s,
+                items: arrayMove(s.items, oldIndex, newIndex),
+              };
+            }),
+          })),
+        }));
+      },
+
+      addBullet: (sectionId, itemId, initialText = '') => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) =>
+              s.id === sectionId
+                ? {
+                    ...s,
+                    items: s.items.map((item) =>
+                      item.id === itemId
+                        ? { ...item, description: [...item.description, initialText] }
+                        : item
+                    ),
+                  }
+                : s
+            ),
+          })),
+        }));
+      },
+
+      updateBullet: (sectionId, itemId, bulletIndex, text) => {
+        set((state) => ({
+          ...nextHistoryFields(state, `bullet:${sectionId}:${itemId}:${bulletIndex}`),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) =>
+              s.id === sectionId
+                ? {
+                    ...s,
+                    items: s.items.map((item) => {
+                      if (item.id !== itemId) return item;
+                      const next = [...item.description];
+                      next[bulletIndex] = text;
+                      return { ...item, description: next };
+                    }),
+                  }
+                : s
+            ),
+          })),
+        }));
+      },
+
+      removeBullet: (sectionId, itemId, bulletIndex) => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) =>
+              s.id === sectionId
+                ? {
+                    ...s,
+                    items: s.items.map((item) => {
+                      if (item.id !== itemId) return item;
+                      const next = item.description.filter((_, idx) => idx !== bulletIndex);
+                      return { ...item, description: next };
+                    }),
+                  }
+                : s
+            ),
+          })),
+        }));
+      },
+
+      moveBullet: (sectionId, itemId, fromIndex, toIndex) => {
+        if (fromIndex === toIndex) return;
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) =>
+              s.id === sectionId
+                ? {
+                    ...s,
+                    items: s.items.map((item) => {
+                      if (item.id !== itemId) return item;
+                      if (
+                        fromIndex < 0 ||
+                        toIndex < 0 ||
+                        fromIndex >= item.description.length ||
+                        toIndex >= item.description.length
+                      ) {
+                        return item;
+                      }
+                      return {
+                        ...item,
+                        description: arrayMove(item.description, fromIndex, toIndex),
+                      };
+                    }),
+                  }
+                : s
+            ),
+          })),
+        }));
+      },
+
+      updateMasterBasics: (patch) => {
+        const safePatch = deepClone(patch);
+        set((state) => ({
+          ...nextHistoryFields(state, `master-basics:${Object.keys(safePatch).join(',')}`),
+          masterLibrary: {
+            ...state.masterLibrary,
+            basics: { ...state.masterLibrary.basics, ...safePatch },
+            updatedAt: nowIso(),
+          },
+        }));
+      },
+
+      addMasterItem: (category, partial) => {
+        const safePartial = partial ? deepClone(partial) : undefined;
+        const newId = createId('m');
+        const newMasterItem: MasterLibraryItem = {
+          id: newId,
+          category,
+          title: safePartial?.title ?? '新建履历条目',
+          subtitle: safePartial?.subtitle ?? '',
+          dateRange: safePartial?.dateRange ?? '',
+          location: safePartial?.location ?? '',
+          description: safePartial?.description ? [...safePartial.description] : [''],
+          tags: safePartial?.tags ? [...safePartial.tags] : [],
+          enabled: true,
+          updatedAt: nowIso(),
+          note: safePartial?.note,
+        };
+        set((state) => ({
+          ...nextHistoryFields(state),
+          masterLibrary: {
+            ...state.masterLibrary,
+            items: [newMasterItem, ...state.masterLibrary.items],
+            updatedAt: nowIso(),
+          },
+        }));
+        return newId;
+      },
+
+      updateMasterItem: (masterItemId, patch) => {
+        const safePatch = deepClone(patch);
+        set((state) => ({
+          ...nextHistoryFields(state),
+          masterLibrary: {
+            ...state.masterLibrary,
+            items: state.masterLibrary.items.map((item) =>
+              item.id === masterItemId
+                ? {
+                    ...item,
+                    ...safePatch,
+                    updatedAt: nowIso(),
+                  }
+                : item
+            ),
+            updatedAt: nowIso(),
+          },
+        }));
+      },
+
+      deleteMasterItem: (masterItemId) => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          masterLibrary: {
+            ...state.masterLibrary,
+            items: state.masterLibrary.items.filter((item) => item.id !== masterItemId),
+            updatedAt: nowIso(),
+          },
+        }));
+      },
+
+      pullMasterItemToVersion: (masterItemId, targetSectionId) => {
+        const masterItem = get().masterLibrary.items.find((i) => i.id === masterItemId);
+        if (!masterItem) return null;
+
+        const clonedItem = cloneMasterToResumeItem(masterItem);
+        let destinationSectionId = targetSectionId;
+
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => {
+            const target = destinationSectionId
+              ? v.sections.find((s) => s.id === destinationSectionId)
+              : v.sections.find((s) => s.type === masterItem.category);
+
+            if (target) {
+              destinationSectionId = target.id;
+              return {
+                ...v,
+                sections: v.sections.map((s) =>
+                  s.id === target.id ? { ...s, enabled: true, items: [...s.items, clonedItem] } : s
+                ),
+              };
+            }
+
+            const newSecId = createId('sec');
+            destinationSectionId = newSecId;
+            return {
+              ...v,
+              sections: [
+                ...v.sections,
+                {
+                  id: newSecId,
+                  type: masterItem.category,
+                  title: SECTION_TYPE_META[masterItem.category].defaultTitle,
+                  enabled: true,
+                  items: [clonedItem],
+                },
+              ],
+            };
+          }),
+          focusedSectionId: destinationSectionId ?? null,
+        }));
+
+        return clonedItem.id;
+      },
+
+      pullMasterItemsToVersion: (masterItemIds) => {
+        const uniqueIds = Array.from(new Set(masterItemIds));
+        const masterLookup = new Map(get().masterLibrary.items.map((m) => [m.id, m]));
+        const itemsToImport = uniqueIds
+          .map((id) => masterLookup.get(id))
+          .filter((item): item is MasterLibraryItem => item !== undefined);
+
+        if (itemsToImport.length === 0) return 0;
+
+        let lastDestSectionId: string | null = null;
+
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => {
+            const nextSections = deepClone(v.sections);
+
+            for (const masterItem of itemsToImport) {
+              const clonedItem = cloneMasterToResumeItem(masterItem);
+              const existingSection = nextSections.find((s) => s.type === masterItem.category);
+              if (existingSection) {
+                existingSection.enabled = true;
+                existingSection.items.push(clonedItem);
+                lastDestSectionId = existingSection.id;
+              } else {
+                const newSecId = createId('sec');
+                nextSections.push({
+                  id: newSecId,
+                  type: masterItem.category,
+                  title: SECTION_TYPE_META[masterItem.category].defaultTitle,
+                  enabled: true,
+                  items: [clonedItem],
+                });
+                lastDestSectionId = newSecId;
+              }
+            }
+
+            return {
+              ...v,
+              sections: nextSections,
+            };
+          }),
+          focusedSectionId: lastDestSectionId,
+        }));
+
+        return itemsToImport.length;
+      },
+
+      pushVersionItemToMaster: (sectionId, itemId, mode) => {
+        const active = get().versions.find((v) => v.id === get().activeVersionId);
+        if (!active) return null;
+        const section = active.sections.find((s) => s.id === sectionId);
+        if (!section) return null;
+        const item = section.items.find((i) => i.id === itemId);
+        if (!item) return null;
+
+        const clonedItem = deepClone(item);
+        const existingLinked =
+          mode === 'update-linked' && clonedItem.masterItemId
+            ? get().masterLibrary.items.find((m) => m.id === clonedItem.masterItemId)
+            : undefined;
+
+        if (existingLinked) {
+          set((state) => ({
+            ...nextHistoryFields(state),
+            masterLibrary: {
+              ...state.masterLibrary,
+              items: state.masterLibrary.items.map((m) =>
+                m.id === existingLinked.id
+                  ? {
+                      ...m,
+                      category: section.type,
+                      title: clonedItem.title,
+                      subtitle: clonedItem.subtitle,
+                      dateRange: clonedItem.dateRange,
+                      location: clonedItem.location,
+                      description: [...clonedItem.description],
+                      tags: clonedItem.tags ? [...clonedItem.tags] : [],
+                      updatedAt: nowIso(),
+                    }
+                  : m
+              ),
+              updatedAt: nowIso(),
+            },
+          }));
+          return existingLinked.id;
+        }
+
+        const newMasterId = createId('m');
+        const newMasterRecord: MasterLibraryItem = {
+          id: newMasterId,
+          category: section.type,
+          title: clonedItem.title || '未命名经历',
+          subtitle: clonedItem.subtitle,
+          dateRange: clonedItem.dateRange,
+          location: clonedItem.location,
+          description: [...clonedItem.description],
+          tags: clonedItem.tags ? [...clonedItem.tags] : [],
+          enabled: true,
+          updatedAt: nowIso(),
+          note: `沉淀自「${active.title}」`,
+        };
+
+        set((state) => ({
+          ...nextHistoryFields(state),
+          masterLibrary: {
+            ...state.masterLibrary,
+            items: [newMasterRecord, ...state.masterLibrary.items],
+            updatedAt: nowIso(),
+          },
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: v.sections.map((s) =>
+              s.id === sectionId
+                ? {
+                    ...s,
+                    items: s.items.map((i) =>
+                      i.id === itemId ? { ...i, masterItemId: newMasterId } : i
+                    ),
+                  }
+                : s
+            ),
+          })),
+        }));
+
+        return newMasterId;
+      },
+
+      importSingleVersion: (version) => {
+        const rekeyed = rekeyImportedVersion(version);
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: [rekeyed, ...state.versions],
+          activeVersionId: rekeyed.id,
+          focusedSectionId: null,
+        }));
+        return rekeyed.id;
+      },
+
+      importFullWorkspace: (payload) => {
+        const clonedMaster = deepClone(payload.masterLibrary);
+        const clonedVersions = deepClone(payload.versions);
+        const validActiveId = clonedVersions.some((v) => v.id === payload.activeVersionId)
+          ? payload.activeVersionId
+          : clonedVersions[0].id;
+
+        set((state) => ({
+          ...nextHistoryFields(state),
+          masterLibrary: clonedMaster,
+          versions: clonedVersions,
+          activeVersionId: validActiveId,
+          focusedSectionId: null,
+        }));
+      },
+
+      resetToDemoData: () => {
+        const freshVersions = deepClone(INITIAL_RESUME_VERSIONS);
+        set((state) => ({
+          ...nextHistoryFields(state),
+          masterLibrary: deepClone(INITIAL_MASTER_LIBRARY),
+          versions: freshVersions,
+          activeVersionId: freshVersions[0].id,
+          focusedSectionId: null,
+        }));
+      },
+    }),
+    {
+      name: 'resume-studio-storage-v1',
+      version: 3,
+      storage: createJSONStorage(() => localStorage),
+      migrate: (persistedState: unknown, persistedVersion: number) => {
+        if (
+          persistedVersion < 3 &&
+          typeof persistedState === 'object' &&
+          persistedState !== null
+        ) {
+          const stateRecord = persistedState as Partial<{
+            masterLibrary: MasterLibrary;
+            versions: ResumeVersion[];
+            activeVersionId: string;
+            lastSavedAt: string;
+          }>;
+          const isDemoPersona =
+            stateRecord.masterLibrary?.basics?.name === '林致远' &&
+            stateRecord.masterLibrary?.basics?.email === 'zhiyuan.lin@example.edu.cn';
+
+          if (isDemoPersona) {
+            const freshVersions = deepClone(INITIAL_RESUME_VERSIONS);
+            return {
+              masterLibrary: deepClone(INITIAL_MASTER_LIBRARY),
+              versions: freshVersions,
+              activeVersionId: freshVersions[0].id,
+              lastSavedAt: nowIso(),
+            };
+          }
+        }
+        return persistedState as ResumeStoreState;
+      },
+      partialize: (state) => ({
+        masterLibrary: state.masterLibrary,
+        versions: state.versions,
+        activeVersionId: state.activeVersionId,
+        lastSavedAt: state.lastSavedAt,
+      }),
+      onRehydrateStorage: () => (state) => {
+        state?.setHasHydrated(true);
+      },
+    }
+  )
+);
+
+export function selectActiveVersion(state: ResumeStoreState): ResumeVersion {
+  return (
+    state.versions.find((v) => v.id === state.activeVersionId) ?? state.versions[0]
+  );
+}
