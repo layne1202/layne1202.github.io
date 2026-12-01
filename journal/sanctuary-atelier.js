@@ -739,103 +739,632 @@
     }
   }
 
-  /* SVG Burning Incense Stick & Mouse-Reactive Bezier Smoke */
-  const incenseState = { pct: 100, burning: false, mouseX: 0, mouseY: 0, hoverStrength: 0 };
+  /* Song-Dynasty Celadon Incense Burner & HiDPI Fluid Volumetric Smoke Engine */
+  const INCENSE_GEOM = {
+    vw: 264,
+    vh: 164,
+    x0: 51.4,
+    y0: 129.1,
+    xMax: 214.0,
+    yMax: 103.5
+  };
+
+  const incenseState = {
+    pct: 100,
+    burning: false,
+    emberHeat: 0,
+    igniteFlash: 0,
+    ashLength: 0,
+    lastAshCalveAt: 0,
+    mouseX: -999,
+    mouseY: -999,
+    prevMouseX: -999,
+    prevMouseY: -999,
+    windVx: 0,
+    windVy: 0,
+    hoverActive: false,
+    smokeChain: [],
+    wisps: [],
+    fallingAsh: [],
+    ashBed: []
+  };
+
+  function getIncenseTip(pct) {
+    const frac = Math.max(0.03, Math.min(1, pct / 100));
+    return {
+      frac,
+      x: INCENSE_GEOM.x0 + (INCENSE_GEOM.xMax - INCENSE_GEOM.x0) * frac,
+      y: INCENSE_GEOM.y0 + (INCENSE_GEOM.yMax - INCENSE_GEOM.y0) * frac
+    };
+  }
+
+  function rebuildStaticAshBed(frac) {
+    const burned = Math.max(0, 1 - frac);
+    const count = Math.floor(burned * 18);
+    const bed = [];
+    for (let i = 0; i < count; i++) {
+      const t = i / 18;
+      const ax = INCENSE_GEOM.xMax - t * (INCENSE_GEOM.xMax - INCENSE_GEOM.x0 - 24) - ((i * 7) % 5);
+      const ay = 131.8 + Math.sin(i * 2.1) * 1.6;
+      bed.push({
+        x: Math.max(72, Math.min(226, ax)),
+        y: ay,
+        len: 3.4 + (i % 4) * 1.4,
+        rot: ((i * 19) % 28 - 14) * (Math.PI / 180),
+        alpha: 0.42 + (i % 3) * 0.13
+      });
+    }
+    incenseState.ashBed = bed;
+  }
 
   function updateIncenseStickGeometry(remaining, total, burning) {
+    const wasBurning = incenseState.burning;
     incenseState.pct = Math.max(0, Math.min(100, (remaining / Math.max(1, total)) * 100));
     incenseState.burning = Boolean(burning);
 
-    const x1 = 56;
-    const y1 = 71;
-    const fullX2 = 226;
-    const fullY2 = 54;
-    const frac = incenseState.pct / 100;
-    const tipX = x1 + (fullX2 - x1) * frac;
-    const tipY = y1 + (fullY2 - y1) * frac;
+    if (!wasBurning && incenseState.burning) {
+      incenseState.igniteFlash = 1.0;
+      incenseState.lastAshCalveAt = performance.now();
+    }
+    if (incenseState.pct > 99.6 && !incenseState.burning) {
+      incenseState.ashLength = 0;
+    }
 
-    const line = $("incense-stick-line");
-    const halo = $("incense-ember-halo");
-    const core = $("incense-ember-core");
     const stage = $("incense-atelier-stage");
-    const ashGroup = $("incense-ash-group");
+    const mark = $("incense-stage-mark");
+    if (stage) stage.classList.toggle("is-burning", incenseState.burning);
+    if (mark) {
+      mark.textContent = incenseState.burning
+        ? "AGARWOOD · 香篆缓燃"
+        : incenseState.pct < 99.5
+          ? "AGARWOOD · 暂歇余韵"
+          : "AGARWOOD · 静候点香";
+    }
 
-    if (line) {
-      line.setAttribute("x2", tipX.toFixed(1));
-      line.setAttribute("y2", tipY.toFixed(1));
+    const tip = getIncenseTip(incenseState.pct);
+    const trayGlow = $("incense-tray-glow");
+    if (trayGlow) {
+      trayGlow.setAttribute("cx", tip.x.toFixed(1));
     }
-    if (halo) {
-      halo.setAttribute("cx", tipX.toFixed(1));
-      halo.setAttribute("cy", tipY.toFixed(1));
-      halo.setAttribute("opacity", burning ? "0.95" : "0");
-    }
-    if (core) {
-      core.setAttribute("cx", tipX.toFixed(1));
-      core.setAttribute("cy", tipY.toFixed(1));
-      core.setAttribute("opacity", burning ? "1" : "0");
-    }
-    if (stage) stage.classList.toggle("is-burning", burning);
 
-    // Fallen ash specks proportional to burned portion
-    if (ashGroup) {
-      const burnedCount = Math.floor((1 - frac) * 14);
-      let dots = "";
-      for (let i = 0; i < burnedCount; i++) {
-        const ax = fullX2 - i * 11.5 - (i % 3) * 2;
-        const ay = 76.5 + (i % 2) * 1.4;
-        dots += `<circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="${(1.1 + (i % 3) * 0.45).toFixed(1)}"/>`;
-      }
-      ashGroup.innerHTML = dots;
-    }
+    rebuildStaticAshBed(tip.frac);
   }
 
   function initIncenseAtelier() {
     const stage = $("incense-atelier-stage");
-    const p1 = $("incense-smoke-1");
-    const p2 = $("incense-smoke-2");
-    if (!stage || !p1 || !p2) return;
+    const canvas = $("incense-smoke-canvas");
+    if (!stage || !canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let cw = INCENSE_GEOM.vw;
+    let ch = INCENSE_GEOM.vh;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let lastFrame = performance.now();
+
+    function syncCanvasSize() {
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nextW = Math.round(rect.width * dpr);
+      const nextH = Math.round(rect.height * dpr);
+      if (canvas.width !== nextW || canvas.height !== nextH) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+      }
+      cw = rect.width;
+      ch = rect.height;
+      return true;
+    }
+
+    function mapCoord(clientX, clientY) {
+      const rect = stage.getBoundingClientRect();
+      return {
+        x: ((clientX - rect.left) / Math.max(1, rect.width)) * INCENSE_GEOM.vw,
+        y: ((clientY - rect.top) / Math.max(1, rect.height)) * INCENSE_GEOM.vh
+      };
+    }
 
     stage.addEventListener("mousemove", (ev) => {
-      const rect = stage.getBoundingClientRect();
-      incenseState.mouseX = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 260;
-      incenseState.mouseY = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 88;
-      incenseState.hoverStrength = 1;
+      const pt = mapCoord(ev.clientX, ev.clientY);
+      if (incenseState.hoverActive) {
+        incenseState.windVx = Math.max(-6, Math.min(6, (pt.x - incenseState.mouseX) * 0.42));
+        incenseState.windVy = Math.max(-4, Math.min(4, (pt.y - incenseState.mouseY) * 0.35));
+      }
+      incenseState.prevMouseX = incenseState.mouseX;
+      incenseState.prevMouseY = incenseState.mouseY;
+      incenseState.mouseX = pt.x;
+      incenseState.mouseY = pt.y;
+      incenseState.hoverActive = true;
     });
+
     stage.addEventListener("mouseleave", () => {
-      incenseState.hoverStrength = 0;
+      incenseState.hoverActive = false;
+      incenseState.windVx *= 0.4;
+      incenseState.windVy *= 0.4;
     });
 
-    function tickSmoke(now) {
-      requestAnimationFrame(tickSmoke);
-      if (document.hidden) return;
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(() => syncCanvasSize());
+      ro.observe(stage);
+    }
+
+    function spawnSmokeNode(tipX, tipY, heat) {
+      incenseState.smokeChain.unshift({
+        x: tipX + (Math.random() - 0.5) * 0.45,
+        y: tipY - 0.9,
+        vx: (Math.random() - 0.5) * 0.08,
+        vy: -(0.54 + Math.random() * 0.14),
+        age: 0,
+        maxAge: 2.85 + Math.random() * 0.55,
+        phase: Math.random() * Math.PI * 2,
+        heat
+      });
+      if (incenseState.smokeChain.length > 96) {
+        incenseState.smokeChain.length = 96;
+      }
+
+      // Occasional gossamer curl wisp puff that rides the vortex crest
+      if (Math.random() < 0.24) {
+        incenseState.wisps.push({
+          x: tipX,
+          y: tipY - 12,
+          vx: 0.04 + (Math.random() - 0.5) * 0.16,
+          vy: -(0.42 + Math.random() * 0.18),
+          r: 2.5 + Math.random() * 2.5,
+          age: 0,
+          maxAge: 2.5 + Math.random() * 1.1,
+          phase: Math.random() * Math.PI * 2,
+          heat
+        });
+        if (incenseState.wisps.length > 36) incenseState.wisps.shift();
+      }
+    }
+
+    function drawAgarwoodStick(tip, isDark, heat, now) {
+      const { x0, y0, xMax, yMax } = INCENSE_GEOM;
+      const dx = xMax - x0;
+      const dy = yMax - y0;
+      const len = Math.hypot(dx, dy);
+      const ux = dx / len;
+      const uy = dy / len;
+      // Normal pointing visually downward
+      const nx = -uy;
+      const ny = ux;
+
+      // 1. Soft cast shadow of stick onto celadon trough
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x0 + 3, 133.6);
+      ctx.lineTo(tip.x + 2, 132.2);
+      ctx.strokeStyle = isDark ? "rgba(0, 0, 0, 0.38)" : "rgba(18, 12, 8, 0.24)";
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = "round";
+      ctx.stroke();
+      ctx.restore();
+
+      // 2. Accumulated pale mineral ash curls resting inside celadon trough
+      for (const a of incenseState.ashBed) {
+        ctx.save();
+        ctx.translate(a.x, a.y);
+        ctx.rotate(a.rot);
+        ctx.beginPath();
+        ctx.moveTo(-a.len * 0.5, 0);
+        ctx.quadraticCurveTo(0, -0.9, a.len * 0.5, 0.3);
+        ctx.strokeStyle = isDark
+          ? `rgba(190, 184, 176, ${a.alpha * 0.62})`
+          : `rgba(218, 214, 206, ${a.alpha * 0.72})`;
+        ctx.lineWidth = 1.65;
+        ctx.lineCap = "round";
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Falling ash flakes drifting softly into the trough
+      for (const f of incenseState.fallingAsh) {
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.rot);
+        ctx.strokeStyle = isDark ? "rgba(210, 204, 196, 0.78)" : "rgba(224, 218, 210, 0.85)";
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-f.len * 0.5, 0);
+        ctx.lineTo(f.len * 0.5, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4. Tapered 3D Unburned Agarwood Body
+      const bodyEndX = tip.x - ux * (heat > 0.05 ? 2.4 : 0);
+      const bodyEndY = tip.y - uy * (heat > 0.05 ? 2.4 : 0);
+
+      // Underside dark edge for cylindrical volume
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x0 + nx * 0.55, y0 + ny * 0.55);
+      ctx.lineTo(bodyEndX + nx * 0.45, bodyEndY + ny * 0.45);
+      ctx.strokeStyle = "#1E120B";
+      ctx.lineWidth = 2.65;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      // Main warm agarwood core gradient
+      const stickGrad = ctx.createLinearGradient(x0, y0, tip.x, tip.y);
+      if (isDark) {
+        stickGrad.addColorStop(0, "#5B3B25");
+        stickGrad.addColorStop(0.76, "#71492F");
+        stickGrad.addColorStop(1, "#442B1B");
+      } else {
+        stickGrad.addColorStop(0, "#8B5E3F");
+        stickGrad.addColorStop(0.78, "#9E6E4B");
+        stickGrad.addColorStop(1, "#66432B");
+      }
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(bodyEndX, bodyEndY);
+      ctx.strokeStyle = stickGrad;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      // Delicate upper cylindrical sunlit rim highlight
+      ctx.beginPath();
+      ctx.moveTo(x0 - nx * 0.55, y0 - ny * 0.55);
+      ctx.lineTo(bodyEndX - nx * 0.45, bodyEndY - ny * 0.45);
+      ctx.strokeStyle = isDark ? "rgba(232, 194, 146, 0.24)" : "rgba(248, 218, 178, 0.46)";
+      ctx.lineWidth = 0.68;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      // 5. Charred Carbon Pyrolysis Band right behind the ember
+      if (heat > 0.04 || incenseState.pct < 99.6) {
+        ctx.beginPath();
+        ctx.moveTo(tip.x - ux * 3.1, tip.y - uy * 3.1);
+        ctx.lineTo(tip.x + ux * 0.4, tip.y + uy * 0.4);
+        ctx.strokeStyle = "#1E1612";
+        ctx.lineWidth = 2.25;
+        ctx.lineCap = "round";
+        ctx.stroke();
+      }
+
+      // 6. Delicate Drooping Pale Silver-Gray Ash Tip ahead of the coal
+      if (incenseState.ashLength > 0.8) {
+        const al = incenseState.ashLength;
+        const midX = tip.x + ux * (al * 0.55);
+        const midY = tip.y + uy * (al * 0.55) + al * 0.08;
+        const endX = tip.x + ux * al;
+        const endY = tip.y + uy * al + al * 0.24;
+
+        ctx.beginPath();
+        ctx.moveTo(tip.x + ux * 0.8, tip.y + uy * 0.8);
+        ctx.quadraticCurveTo(midX, midY, endX, endY);
+        ctx.strokeStyle = isDark ? "rgba(182, 176, 168, 0.84)" : "rgba(174, 168, 160, 0.92)";
+        ctx.lineWidth = 1.9;
+        ctx.lineCap = "round";
+        ctx.stroke();
+
+        // Pale mineral top edge on ash tip
+        ctx.beginPath();
+        ctx.moveTo(tip.x + ux * 0.8, tip.y + uy * 0.8 - 0.5);
+        ctx.quadraticCurveTo(midX, midY - 0.5, endX, endY - 0.4);
+        ctx.strokeStyle = isDark ? "rgba(226, 222, 214, 0.45)" : "rgba(232, 228, 220, 0.72)";
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      }
+
+      // 7. Pinpoint Living Coal Ember (Multi-Frequency Natural Oxygen Breathing + Ignition Flare)
+      if (heat > 0.02) {
+        const flicker =
+          0.84 +
+          0.1 * Math.sin(now * 0.0052) +
+          0.06 * Math.sin(now * 0.0137 + 1.4);
+        const intensity = Math.min(1.25, heat * flicker + incenseState.igniteFlash * 0.45);
+
+        // Tight, realistic warm glow halo (never a giant neon ball)
+        const haloR = (8.5 + incenseState.igniteFlash * 10) * Math.min(1.15, intensity);
+        const glow = ctx.createRadialGradient(tip.x, tip.y, 0.5, tip.x, tip.y, haloR);
+        glow.addColorStop(0, `rgba(255, 222, 164, ${(0.52 * heat).toFixed(3)})`);
+        glow.addColorStop(0.35, `rgba(236, 98, 38, ${(0.28 * heat).toFixed(3)})`);
+        glow.addColorStop(1, "rgba(220, 68, 24, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(tip.x, tip.y, haloR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Warm match-ignition micro flare when first lit
+        if (incenseState.igniteFlash > 0.04) {
+          const fl = incenseState.igniteFlash;
+          const fg = ctx.createRadialGradient(tip.x, tip.y - 2, 0.5, tip.x, tip.y - 2, 11 * fl);
+          fg.addColorStop(0, `rgba(255, 246, 212, ${(0.85 * fl).toFixed(3)})`);
+          fg.addColorStop(0.55, `rgba(255, 162, 68, ${(0.45 * fl).toFixed(3)})`);
+          fg.addColorStop(1, "rgba(240, 102, 32, 0)");
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.ellipse(tip.x, tip.y - 3 * fl, 4.5 * fl, 8.5 * fl, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Pinpoint crimson-amber coal collar
+        ctx.fillStyle = `rgba(218, 56, 24, ${(0.95 * heat).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(tip.x, tip.y, 2.0, 1.45, -0.16, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Incandescent pinpoint core
+        ctx.fillStyle = `rgba(255, 232, 182, ${(0.94 * Math.min(1, intensity)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(tip.x + 0.2, tip.y - 0.15, 0.95, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawFluidSmokePlume(tip, isDark, now) {
+      const chain = incenseState.smokeChain;
+      if (chain.length < 3 && !incenseState.wisps.length) return;
+
+      const t = now * 0.001;
+
+      // 1. Soft Gossamer Curl Puffs (luminous backlit pearl-silver mist in both sunlit walnut alcove & obsidian tea-room)
+      for (const w of incenseState.wisps) {
+        const life = w.age / w.maxAge;
+        if (life >= 1) continue;
+        const fadeTop = Math.max(0, Math.min(1, (w.y - 6) / 28));
+        const env = Math.sin(life * Math.PI) * (1 - life * 0.42) * fadeTop;
+        const rad = w.r + life * 16.5;
+        const alpha = env * (isDark ? 0.115 : 0.13);
+        if (alpha < 0.003) continue;
+
+        const rg = ctx.createRadialGradient(w.x, w.y, 0.5, w.x, w.y, rad);
+        if (isDark) {
+          rg.addColorStop(0, `rgba(226, 230, 238, ${alpha.toFixed(4)})`);
+          rg.addColorStop(0.52, `rgba(182, 194, 212, ${(alpha * 0.45).toFixed(4)})`);
+          rg.addColorStop(1, "rgba(182, 194, 212, 0)");
+        } else {
+          rg.addColorStop(0, `rgba(250, 244, 234, ${alpha.toFixed(4)})`);
+          rg.addColorStop(0.52, `rgba(226, 218, 206, ${(alpha * 0.45).toFixed(4)})`);
+          rg.addColorStop(1, "rgba(226, 218, 206, 0)");
+        }
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2. Three Smooth Quadratic-Spline Silk-Ribbon Smoke Filaments (Laminar Thread -> Poetic Song-Dynasty S-Scroll)
+      if (chain.length >= 4) {
+        const layers = [
+          { offsetMul: 0, widthMul: 1.0, alphaMul: 1.0, phaseShift: 0 },
+          { offsetMul: 1.05, widthMul: 2.55, alphaMul: 0.34, phaseShift: 0.75 },
+          { offsetMul: -0.9, widthMul: 1.85, alphaMul: 0.28, phaseShift: -0.95 }
+        ];
+
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        for (const layer of layers) {
+          // Precompute offset points for silky midpoint quadratic curves
+          const pts = [];
+          for (let i = 0; i < chain.length; i++) {
+            const p = chain[i];
+            const life = p.age / p.maxAge;
+            const turb = Math.max(0, (life - 0.18) / 0.82);
+            const spread = layer.offsetMul * turb * turb * 12.5 * Math.sin(life * 5.6 - t * 1.35 + layer.phaseShift);
+            pts.push({ x: p.x + spread, y: p.y, life, turb, heat: p.heat });
+          }
+
+          for (let i = 1; i < pts.length - 1; i++) {
+            const prev = pts[i - 1];
+            const cur = pts[i];
+            const next = pts[i + 1];
+            if (cur.life >= 0.99) continue;
+
+            const mx0 = (prev.x + cur.x) * 0.5;
+            const my0 = (prev.y + cur.y) * 0.5;
+            const mx1 = (cur.x + next.x) * 0.5;
+            const my1 = (cur.y + next.y) * 0.5;
+
+            const fadeIn = Math.min(1, cur.life / 0.045);
+            const fadeOut = Math.pow(Math.max(0, 1 - cur.life), 1.38);
+            const fadeTop = Math.max(0, Math.min(1, (cur.y - 6) / 30));
+            const baseAlpha = fadeIn * fadeOut * fadeTop * layer.alphaMul * (isDark ? 0.56 : 0.62);
+            if (baseAlpha < 0.004) continue;
+
+            const width = (0.88 + cur.turb * 6.4) * layer.widthMul;
+
+            // Physical ember uplighting tint on lowest 16px above glowing coal + warm sunbeam catch in day alcove
+            const nearEmber = Math.max(0, 1 - Math.hypot(cur.x - tip.x, cur.y - tip.y) / 17) * cur.heat;
+            let strokeStyle;
+            if (isDark) {
+              const r = Math.round(224 + nearEmber * 31);
+              const g = Math.round(226 - nearEmber * 46);
+              const b = Math.round(234 - nearEmber * 116);
+              strokeStyle = `rgba(${r}, ${g}, ${b}, ${baseAlpha.toFixed(4)})`;
+            } else {
+              const r = Math.round(244 + nearEmber * 11);
+              const g = Math.round(238 - nearEmber * 44);
+              const b = Math.round(228 - nearEmber * 102);
+              strokeStyle = `rgba(${r}, ${g}, ${b}, ${baseAlpha.toFixed(4)})`;
+            }
+
+            ctx.beginPath();
+            ctx.moveTo(mx0, my0);
+            ctx.quadraticCurveTo(cur.x, cur.y, mx1, my1);
+            ctx.strokeStyle = strokeStyle;
+            ctx.lineWidth = width;
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawReducedMotionPlume(tip, isDark) {
+      if (!incenseState.burning) return;
+      ctx.save();
+      const grad = ctx.createLinearGradient(tip.x, tip.y, tip.x + 8, tip.y - 82);
+      grad.addColorStop(0, "rgba(255, 206, 152, 0.52)");
+      grad.addColorStop(0.32, isDark ? "rgba(222, 228, 236, 0.38)" : "rgba(246, 240, 230, 0.44)");
+      grad.addColorStop(1, "rgba(230, 224, 214, 0)");
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.65;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(tip.x, tip.y - 1);
+      ctx.bezierCurveTo(tip.x - 1, tip.y - 26, tip.x + 15, tip.y - 48, tip.x - 4, tip.y - 82);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function stepSimulation(now) {
+      requestAnimationFrame(stepSimulation);
+      if (document.hidden) {
+        lastFrame = now;
+        return;
+      }
       const pop = $("study-desk-popover");
-      if (pop && pop.hidden) return;
-
-      const frac = incenseState.pct / 100;
-      const tipX = 56 + 170 * frac;
-      const tipY = 71 - 17 * frac;
-
-      if (!incenseState.burning || REDUCED_MOTION) {
-        p1.setAttribute("d", "");
-        p2.setAttribute("d", "");
+      if (pop && pop.hidden) {
+        lastFrame = now;
         return;
       }
 
-      const t = now * 0.0018;
-      // Airflow disturbance when mouse sweeps near the smoke plume
-      const dx = tipX - incenseState.mouseX;
-      const push = incenseState.hoverStrength > 0 && Math.abs(dx) < 75 ? (dx >= 0 ? 1 : -1) * (1 - Math.abs(dx) / 75) * 24 : 0;
+      if (!syncCanvasSize()) return;
+      const dt = Math.min(0.05, Math.max(0.008, (now - lastFrame) / 1000));
+      lastFrame = now;
 
-      const w1 = Math.sin(t) * 10 + push;
-      const w2 = Math.cos(t * 0.85 + 1.1) * 14 + push * 1.2;
-      const d1 = `M ${tipX.toFixed(1)} ${(tipY - 2).toFixed(1)} C ${(tipX + w1).toFixed(1)} ${(tipY - 18).toFixed(1)}, ${(tipX - w2 * 0.7).toFixed(1)} ${(tipY - 34).toFixed(1)}, ${(tipX + w2).toFixed(1)} ${(tipY - 52).toFixed(1)}`;
-      const d2 = `M ${(tipX + 1.5).toFixed(1)} ${(tipY - 3).toFixed(1)} C ${(tipX - w1 * 0.8).toFixed(1)} ${(tipY - 16).toFixed(1)}, ${(tipX + w2 * 0.6).toFixed(1)} ${(tipY - 32).toFixed(1)}, ${(tipX - w1).toFixed(1)} ${(tipY - 48).toFixed(1)}`;
-      p1.setAttribute("d", d1);
-      p2.setAttribute("d", d2);
+      const isDark = document.body.classList.contains("dark-mode");
+      const tip = getIncenseTip(incenseState.pct);
+
+      // Smooth ember heating & extinguishing cool-down
+      const targetHeat = incenseState.burning ? 1 : 0;
+      incenseState.emberHeat += (targetHeat - incenseState.emberHeat) * Math.min(1, dt * (incenseState.burning ? 6.5 : 2.6));
+      if (incenseState.igniteFlash > 0) {
+        incenseState.igniteFlash = Math.max(0, incenseState.igniteFlash - dt * 1.9);
+      }
+
+      // Live warm reflection pool on celadon trough below ember
+      const trayGlow = $("incense-tray-glow");
+      if (trayGlow) {
+        const reflAlpha = incenseState.emberHeat * (isDark ? 0.74 : 0.46);
+        trayGlow.setAttribute("opacity", reflAlpha.toFixed(3));
+      }
+
+      // Grow curved ash tip slowly & periodically calve delicate ash flakes into trough
+      if (incenseState.burning && !REDUCED_MOTION) {
+        incenseState.ashLength = Math.min(11.5, incenseState.ashLength + dt * 0.42);
+        if (incenseState.ashLength >= 9.5 && now - incenseState.lastAshCalveAt > 16000) {
+          incenseState.lastAshCalveAt = now;
+          const calveLen = 5.4;
+          incenseState.ashLength = Math.max(2.0, incenseState.ashLength - calveLen);
+          incenseState.fallingAsh.push({
+            x: tip.x + 7,
+            y: tip.y + 1.2,
+            vx: 0.14 + (Math.random() - 0.5) * 0.18,
+            vy: 0.2,
+            rot: -0.15,
+            vrot: (Math.random() - 0.5) * 0.08,
+            len: calveLen
+          });
+        }
+      }
+
+      // Step falling ash flakes
+      for (let i = incenseState.fallingAsh.length - 1; i >= 0; i--) {
+        const f = incenseState.fallingAsh[i];
+        f.vy += 2.2 * dt;
+        f.x += f.vx + Math.sin(now * 0.008 + i) * 0.16;
+        f.y += f.vy;
+        f.rot += f.vrot;
+        if (f.y >= 132.2) {
+          incenseState.ashBed.push({
+            x: Math.max(72, Math.min(228, f.x)),
+            y: 132.2 + (Math.random() - 0.5) * 2.2,
+            len: f.len,
+            rot: (Math.random() - 0.5) * 0.5,
+            alpha: 0.62
+          });
+          if (incenseState.ashBed.length > 26) incenseState.ashBed.shift();
+          incenseState.fallingAsh.splice(i, 1);
+        }
+      }
+
+      // Step smoke fluid nodes (continues smoothly while burning OR while residual wisp clears after extinguish)
+      if (!REDUCED_MOTION) {
+        if (incenseState.burning && incenseState.emberHeat > 0.25) {
+          spawnSmokeNode(tip.x, tip.y, incenseState.emberHeat);
+        }
+
+        const t = now * 0.001;
+        incenseState.windVx *= 0.92;
+        incenseState.windVy *= 0.92;
+
+        const stepParticle = (p, isWisp) => {
+          p.age += dt;
+          const life = p.age / p.maxAge;
+          const turb = Math.max(0, (life - 0.18) / 0.82);
+
+          // Multi-harmonic curl drift (laminar 20px vertical start -> graceful Song-dynasty S-scroll)
+          const curlX =
+            (Math.sin(p.y * 0.068 - t * 1.45 + p.phase * 0.22) * 0.82 +
+              Math.cos(p.y * 0.12 + t * 0.88) * 0.46) *
+              turb -
+            0.16 * turb;
+
+          // Interactive cursor airflow impulse field
+          if (incenseState.hoverActive) {
+            const dx = p.x - incenseState.mouseX;
+            const dy = p.y - incenseState.mouseY;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < 1850) {
+              const falloff = 1 - Math.sqrt(distSq) / 43;
+              p.vx += (incenseState.windVx * 0.24 + (dx >= 0 ? 0.18 : -0.18)) * falloff * falloff;
+              p.vy += incenseState.windVy * 0.12 * falloff * falloff;
+            }
+          }
+
+          p.vx = p.vx * 0.94 + curlX * (isWisp ? 0.14 : 0.16);
+          p.vy = p.vy * 0.97 + (isWisp ? -0.015 : -0.02);
+          p.x += p.vx * (dt * 60);
+          p.y += p.vy * (dt * 60);
+        };
+
+        for (let i = incenseState.smokeChain.length - 1; i >= 0; i--) {
+          const p = incenseState.smokeChain[i];
+          stepParticle(p, false);
+          if (p.age >= p.maxAge || p.y < -12) {
+            incenseState.smokeChain.splice(i, 1);
+          }
+        }
+        for (let i = incenseState.wisps.length - 1; i >= 0; i--) {
+          const w = incenseState.wisps[i];
+          stepParticle(w, true);
+          if (w.age >= w.maxAge || w.y < -16) {
+            incenseState.wisps.splice(i, 1);
+          }
+        }
+      }
+
+      // Render crisp HiDPI scene mapped cleanly to the 264x146 SVG coordinate system
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const scaleX = (cw * dpr) / INCENSE_GEOM.vw;
+      const scaleY = (ch * dpr) / INCENSE_GEOM.vh;
+      ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+
+      drawAgarwoodStick(tip, isDark, incenseState.emberHeat, now);
+      if (REDUCED_MOTION) {
+        drawReducedMotionPlume(tip, isDark);
+      } else {
+        drawFluidSmokePlume(tip, isDark, now);
+      }
+      ctx.restore();
     }
 
     updateIncenseStickGeometry(25 * 60, 25 * 60, false);
-    requestAnimationFrame(tickSmoke);
+    requestAnimationFrame(stepSimulation);
   }
 
   /* Cinnabar Habit Stamp Tilt & Press Spring */

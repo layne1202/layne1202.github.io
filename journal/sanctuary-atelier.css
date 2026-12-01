@@ -806,32 +806,149 @@ body.dark-mode .floating-ink-dock {
   }
 }
 
-/* SVG Burning Incense & Interactive Smoke */
+/* Song-Dynasty Celadon Incense Burner & Volumetric Fluid Smoke Stage */
 .incense-atelier-stage {
-  margin: 0.5rem 0 0.25rem;
-  padding: 0.25rem 0.35rem;
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(154, 122, 92, 0.05), rgba(154, 122, 92, 0.09));
-  color: var(--muted);
-  cursor: crosshair;
+  position: relative;
+  margin: 0.62rem 0 0.44rem;
+  height: 164px;
+  border-radius: 14px;
+  overflow: hidden;
+  /* Daytime: Warm Smoked-Walnut Shoji Tea Alcove with Diagonal Sunbeam so celadon porcelain & luminous white-silver smoke glow authentically */
+  background:
+    linear-gradient(128deg, rgba(255, 224, 174, 0.16) 0%, rgba(255, 222, 170, 0.05) 36%, transparent 62%),
+    radial-gradient(ellipse 72% 65% at 78% 22%, rgba(246, 206, 150, 0.14), transparent 68%),
+    linear-gradient(180deg, #43372E 0%, #332922 72%, #261E19 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(235, 206, 166, 0.14),
+    inset 0 -18px 28px -12px rgba(12, 8, 5, 0.52),
+    0 8px 20px -10px rgba(48, 30, 14, 0.28);
+  cursor: grab;
+  transition: background 450ms ease, box-shadow 450ms ease;
+}
+
+body.dark-mode .incense-atelier-stage {
+  background:
+    radial-gradient(ellipse 68% 64% at 76% 62%, rgba(212, 118, 56, 0.1), transparent 70%),
+    linear-gradient(180deg, #171310 0%, #120F0D 74%, #0C0A08 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(226, 190, 140, 0.12),
+    inset 0 -18px 28px -12px rgba(0, 0, 0, 0.72);
+}
+
+.incense-stage-mark {
+  position: absolute;
+  top: 0.56rem;
+  left: 0.74rem;
+  z-index: 3;
+  font-family: var(--font-editorial-en), var(--font-serif);
+  font-style: italic;
+  font-size: 0.64rem;
+  letter-spacing: 0.13em;
+  color: rgba(236, 220, 196, 0.56);
+  pointer-events: none;
+  user-select: none;
+  transition: color 350ms ease, opacity 350ms ease;
+}
+
+body.dark-mode .incense-stage-mark {
+  color: rgba(218, 192, 156, 0.48);
+}
+
+.incense-atelier-stage.is-burning .incense-stage-mark {
+  color: rgba(246, 208, 154, 0.78);
+}
+
+body.dark-mode .incense-atelier-stage.is-burning .incense-stage-mark {
+  color: rgba(238, 184, 122, 0.72);
 }
 
 .incense-atelier-svg {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: 82px;
-  overflow: visible;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
 }
 
-.incense-atelier-stage.is-burning #incense-ember-halo {
-  animation: ember-breathe 2.2s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center;
+.incense-smoke-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
 }
 
-@keyframes ember-breathe {
-  0%, 100% { opacity: 0.72; transform: scale(0.92); }
-  50% { opacity: 1; transform: scale(1.22); }
+/* Celadon / Ru-Ware Glaze Palette (Museum Contrast in Sunlit Alcove & Obsidian Tea-Room) */
+.celadon-outer-hi { stop-color: #DCE1D7; }
+.celadon-outer-mid { stop-color: #B2BCB0; }
+.celadon-outer-lo { stop-color: #778276; }
+.celadon-inner-top { stop-color: #8D978C; }
+.celadon-inner-bot { stop-color: #B8C2B6; }
+
+.celadon-rim-stroke {
+  stroke: rgba(248, 245, 236, 0.46);
+  stroke-width: 0.85;
+}
+
+.celadon-lip-sheen {
+  stroke: rgba(255, 250, 240, 0.72);
+}
+
+.celadon-foot-shadow {
+  stroke: rgba(18, 12, 8, 0.52);
+}
+
+.incense-desk-horizon {
+  stroke: rgba(236, 210, 174, 0.11);
+  stroke-width: 0.8;
+}
+
+.incense-vessel-shadow {
+  fill: rgba(10, 7, 4, 0.55);
+}
+
+.brass-bead-shadow {
+  fill: rgba(18, 12, 8, 0.48);
+}
+
+body.dark-mode .celadon-outer-hi { stop-color: #4D534D; }
+body.dark-mode .celadon-outer-mid { stop-color: #333834; }
+body.dark-mode .celadon-outer-lo { stop-color: #1D201E; }
+body.dark-mode .celadon-inner-top { stop-color: #1E221F; }
+body.dark-mode .celadon-inner-bot { stop-color: #2E332F; }
+body.dark-mode .celadon-rim-stroke { stroke: rgba(226, 214, 194, 0.2); }
+body.dark-mode .celadon-lip-sheen { stroke: rgba(242, 226, 200, 0.28); }
+body.dark-mode .celadon-foot-shadow { stroke: rgba(0, 0, 0, 0.62); }
+body.dark-mode .incense-desk-horizon { stroke: rgba(235, 206, 166, 0.08); }
+body.dark-mode .incense-vessel-shadow { fill: rgba(0, 0, 0, 0.68); }
+body.dark-mode .brass-bead-shadow { fill: rgba(0, 0, 0, 0.56); }
+
+/* Refined Hairline Brass Progress Rule Beneath the Vessel */
+.incense-track-wrap {
+  gap: 0.6rem;
+  padding-top: 0.08rem;
+}
+
+.incense-track {
+  height: 2px !important;
+  background: rgba(154, 122, 92, 0.18) !important;
+}
+
+.incense-fill {
+  background: linear-gradient(90deg, rgba(164, 114, 68, 0.72), rgba(206, 152, 82, 0.92)) !important;
+}
+
+.incense-ember {
+  display: none !important;
+}
+
+.incense-clock {
+  font-size: 0.86rem !important;
+  letter-spacing: 0.04em;
 }
 
 /* Cinnabar Habit Stamps: Pseudo-Random Tilt + Feibai Texture + Spring Press */
