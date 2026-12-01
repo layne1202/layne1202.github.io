@@ -15,8 +15,8 @@ import { PageDivider } from '@/components/preview/PageDivider';
 import { ResumeRenderer } from '@/components/preview/ResumeRenderer';
 import { CoverLetterSheet } from '@/components/templates/SharedParts';
 import { usePageBreak } from '@/hooks/usePageBreak';
+import { runLiveLayoutOptimization } from '@/lib/liveLayoutRunner';
 import { cn } from '@/lib/utils';
-import { useResumeStore } from '@/stores/useResumeStore';
 import type { ResumeVersion } from '@/types/resume';
 
 interface CanvasProps {
@@ -24,6 +24,7 @@ interface CanvasProps {
   onSelectBasics?: () => void;
   onSelectSection?: (sectionId: string) => void;
   onOpenCoverLetter?: () => void;
+  onNotify?: (message: string) => void;
 }
 
 const A4_WIDTH_FALLBACK_PX = (210 / 25.4) * 96; // 793.7px at 96dpi
@@ -35,17 +36,17 @@ export function Canvas({
   onSelectBasics,
   onSelectSection,
   onOpenCoverLetter,
+  onNotify,
 }: CanvasProps): React.ReactElement {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const paperRef = useRef<HTMLDivElement | null>(null);
   const probeRef = useRef<HTMLDivElement | null>(null);
 
-  const updateThemeConfig = useResumeStore((s) => s.updateThemeConfig);
-
   const [autoFit, setAutoFit] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(1);
   const [showPageGuides, setShowPageGuides] = useState<boolean>(true);
   const [paperWidthPx, setPaperWidthPx] = useState<number>(A4_WIDTH_FALLBACK_PX);
+  const [optimizing, setOptimizing] = useState<boolean>(false);
 
   const depsKey = useMemo(
     () =>
@@ -93,67 +94,35 @@ export function Canvas({
     setZoom(target);
   }, []);
 
-  const handleSmartFitOnePage = useCallback(() => {
-    const current = version.themeConfig;
-    const overflow = pageMetrics.overflowPx;
-    if (overflow <= 2) return;
-
-    // Proportional 1-click solver: estimates vertical savings from padding (~7.5px/mm),
-    // sectionGap (~visibleSections px), lineHeight (~350px per 0.1), and fontSize (~75px per 0.5px)
-    let remaining = overflow + 18; // small safety buffer
-    let nextPadding = current.pagePadding;
-    let nextGap = current.sectionGap;
-    let nextLineHeight = current.lineHeight;
-    let nextFontSize = current.fontSize;
-
-    if (remaining > 0 && nextPadding > 10) {
-      const mmCut = Math.min(nextPadding - 10, Math.ceil(remaining / 8));
-      nextPadding -= mmCut;
-      remaining -= mmCut * 8;
-    }
-
-    const activeSectionCount = Math.max(
-      1,
-      version.sections.filter((s) => s.enabled && s.items.some((i) => i.enabled)).length
-    );
-
-    if (remaining > 0 && nextGap > 8) {
-      const gapCut = Math.min(nextGap - 8, Math.ceil(remaining / activeSectionCount));
-      nextGap -= gapCut;
-      remaining -= gapCut * activeSectionCount;
-    }
-
-    if (remaining > 0 && nextLineHeight > 1.28) {
-      const stepsNeeded = Math.ceil(remaining / 42);
-      const lhCut = Math.min(nextLineHeight - 1.28, stepsNeeded * 0.04);
-      nextLineHeight = Number((nextLineHeight - lhCut).toFixed(2));
-      remaining -= (lhCut / 0.04) * 42;
-    }
-
-    if (remaining > 0 && nextFontSize > 12) {
-      const stepsNeeded = Math.ceil(remaining / 72);
-      const fsCut = Math.min(nextFontSize - 12, stepsNeeded * 0.5);
-      nextFontSize = Number((nextFontSize - fsCut).toFixed(1));
-    }
-
-    updateThemeConfig({
-      pagePadding: nextPadding,
-      sectionGap: nextGap,
-      lineHeight: nextLineHeight,
-      fontSize: nextFontSize,
-    });
-  }, [pageMetrics.overflowPx, updateThemeConfig, version.sections, version.themeConfig]);
+  const handleQuickOptimize = useCallback(
+    async (mode: 'smart-one-page' | 'smart-auto') => {
+      if (optimizing) return;
+      setOptimizing(true);
+      try {
+        const result = await runLiveLayoutOptimization(mode);
+        if (result && onNotify) {
+          onNotify(result.summary);
+        }
+      } finally {
+        setOptimizing(false);
+      }
+    },
+    [onNotify, optimizing]
+  );
 
   const scaledWidth = Math.round(paperWidthPx * zoom);
   const scaledHeight = Math.round(
     Math.max(pageMetrics.pageHeightPx, pageMetrics.contentHeightPx) * zoom
   );
 
+  const fillPct = Math.round(pageMetrics.fillRatio * 100);
+
   return (
     <div className="canvas-backdrop relative flex h-full w-full flex-col overflow-hidden">
       {/* Hidden exact physical A4 probe (210mm x 297mm) */}
       <div
         ref={probeRef}
+        data-a4-probe="true"
         aria-hidden="true"
         className="pointer-events-none invisible fixed top-0 left-0 -z-50"
         style={{ width: '210mm', height: '297mm' }}
@@ -283,7 +252,7 @@ export function Canvas({
                 transform: `scale(${zoom})`,
               }}
             >
-              <div ref={paperRef} className="relative bg-white">
+              <div ref={paperRef} data-resume-paper-stage="true" className="relative bg-white">
                 <ResumeRenderer
                   version={version}
                   interactive
@@ -301,32 +270,58 @@ export function Canvas({
           {/* YCResume-Inspired Centered Page Count Pill beneath A4 Paper */}
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs">
             {pageMetrics.pageCount === 1 ? (
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/55 px-3.5 py-1 text-slate-200 ring-1 ring-white/10">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                <span>
-                  第 1 页（共 <strong className="text-emerald-300">1</strong> 页 · A4 单页完美适配）
-                </span>
-              </div>
+              <>
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/55 px-3.5 py-1 text-slate-200 ring-1 ring-white/10">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>
+                    第 1 页（共 <strong className="text-emerald-300">1</strong> 页 · 填充率{' '}
+                    <strong className="text-emerald-300">{fillPct}%</strong>
+                    {fillPct >= 86 ? ' · 黄金单页' : fillPct < 74 ? ' · 页底偏空' : ''}）
+                  </span>
+                </div>
+                {fillPct < 80 && (
+                  <button
+                    type="button"
+                    disabled={optimizing}
+                    onClick={() => void handleQuickOptimize('smart-one-page')}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-indigo-400/45 bg-indigo-500/25 px-3 py-1 font-medium text-indigo-100 transition-colors hover:bg-indigo-500/40 disabled:opacity-50"
+                    title="自动扩充留白与行距，让内容舒展饱满至黄金单页"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    <span>{optimizing ? '排版优化中…' : '一键舒展满版'}</span>
+                  </button>
+                )}
+              </>
             ) : (
               <>
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/65 px-3.5 py-1 text-amber-100 ring-1 ring-amber-400/35">
                   <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
                   <span>
-                    第 1 页（共 <strong className="text-amber-300">{pageMetrics.pageCount}</strong> 页 · 超出单页 +{pageMetrics.overflowPx}px）
+                    共 <strong className="text-amber-300">{pageMetrics.pageCount}</strong> 页（占用{' '}
+                    {fillPct}% · 超出单页 +{pageMetrics.overflowPx}px）
                   </span>
                 </div>
 
-                {pageMetrics.overflowPx < 480 && (
-                  <button
-                    type="button"
-                    onClick={handleSmartFitOnePage}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-blue-400/45 bg-blue-500/25 px-3 py-1 font-medium text-blue-100 transition-colors hover:bg-blue-500/40"
-                    title="智能微调间距与行高，尝试压缩至单页 A4"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    <span>一键压缩单页</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={optimizing}
+                  onClick={() =>
+                    void handleQuickOptimize(
+                      pageMetrics.fillRatio <= 1.32 ? 'smart-one-page' : 'smart-auto'
+                    )
+                  }
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-blue-400/45 bg-blue-500/25 px-3 py-1 font-medium text-blue-100 transition-colors hover:bg-blue-500/40 disabled:opacity-50"
+                  title="闭环测量 A4 纸面高度，智能收敛至主次分明的黄金排版"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>
+                    {optimizing
+                      ? '闭环计算中…'
+                      : pageMetrics.fillRatio <= 1.32
+                        ? '一键优化至单页'
+                        : '一键智能双页优化'}
+                  </span>
+                </button>
               </>
             )}
 

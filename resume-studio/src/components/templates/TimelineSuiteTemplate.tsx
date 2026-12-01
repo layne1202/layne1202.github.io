@@ -133,7 +133,7 @@ export function TimelineSuiteTemplate({
                   interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
                 }
                 className={cn(
-                  'section-block relative grid grid-cols-[148px_1fr] transition-colors',
+                  'section-block relative grid grid-cols-[140px_minmax(0,1fr)] transition-colors',
                   section.items.length <= 1 && 'section-block-compact',
                   interactive && 'cursor-pointer hover:bg-slate-50/40'
                 )}

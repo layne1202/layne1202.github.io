@@ -179,7 +179,7 @@ export function FormalSuiteTemplate({
             <div
               onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
               className={cn(
-                'grid grid-cols-[15%_85%] border-x border-b',
+                'grid grid-cols-[minmax(0,15fr)_minmax(0,85fr)] border-x border-b',
                 interactive && 'cursor-pointer'
               )}
               style={{ borderColor: borderCol, fontSize: '0.92em' }}
@@ -194,7 +194,7 @@ export function FormalSuiteTemplate({
               >
                 {isEn ? 'Profile' : '个人简介'}
               </div>
-              <div className="px-3.5 py-2.5 text-[#334155]">
+              <div className="min-w-0 px-3.5 py-2.5 text-[#334155]">
                 <MarkdownText text={basics.summary} strongClassName="font-semibold text-[#0f172a]" />
               </div>
             </div>
@@ -202,56 +202,67 @@ export function FormalSuiteTemplate({
 
           {/* Structured Bordered Section Rows */}
           <div className="border-x" style={{ borderColor: borderCol }}>
-            {visibleSections.map((section) => (
-              <section
-                key={section.id}
-                onClick={
-                  interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
-                }
-                className={cn(
-                  'section-block grid grid-cols-[15%_85%] border-b transition-colors',
-                  section.items.length <= 1 && 'section-block-compact',
-                  interactive && 'cursor-pointer hover:bg-slate-50/40'
-                )}
-                style={{ borderColor: borderCol }}
-              >
-                <div
-                  className="section-heading flex items-center justify-center border-r px-2.5 py-3 text-center font-bold tracking-[0.04em]"
-                  style={{
-                    borderColor: borderCol,
-                    backgroundColor: labelCellBg,
-                    color: primary,
-                    fontSize: '0.96em',
-                  }}
+            {visibleSections.map((section) => {
+              const cellPadY = Math.max(5, Math.round(themeConfig.sectionGap * 0.65));
+              return (
+                <section
+                  key={section.id}
+                  onClick={
+                    interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
+                  }
+                  className={cn(
+                    'section-block grid grid-cols-[minmax(0,15fr)_minmax(0,85fr)] border-b transition-colors',
+                    section.items.length <= 1 && 'section-block-compact',
+                    interactive && 'cursor-pointer hover:bg-slate-50/40'
+                  )}
+                  style={{ borderColor: borderCol }}
                 >
-                  {section.title}
-                </div>
+                  <div
+                    className="section-heading flex min-w-0 items-center justify-center border-r px-2 text-center font-bold tracking-[0.04em] [overflow-wrap:anywhere]"
+                    style={{
+                      borderColor: borderCol,
+                      backgroundColor: labelCellBg,
+                      color: primary,
+                      fontSize: '0.96em',
+                      paddingTop: `${cellPadY}px`,
+                      paddingBottom: `${cellPadY}px`,
+                    }}
+                  >
+                    {section.title}
+                  </div>
 
-                <div className="divide-y divide-dashed divide-slate-200 px-3.5 py-2.5">
-                  {section.items.map((item, idx) => (
-                    <div
-                      key={item.id}
-                      style={{
-                        paddingTop: idx === 0 ? 0 : `${Math.max(6, Math.round(itemGap * 0.75))}px`,
-                        paddingBottom:
-                          idx === section.items.length - 1
-                            ? 0
-                            : `${Math.max(6, Math.round(itemGap * 0.75))}px`,
-                      }}
-                    >
-                      <StandardItemRow
-                        item={item}
-                        primary={primary}
-                        isEn={isEn}
-                        showItemTags={showItemTags}
-                        entryLayout={themeConfig.entryLayout ?? 'three-col'}
-                        tagStyle="inline"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ))}
+                  <div
+                    className="min-w-0 divide-y divide-dashed divide-slate-200 px-3.5"
+                    style={{
+                      paddingTop: `${cellPadY}px`,
+                      paddingBottom: `${cellPadY}px`,
+                    }}
+                  >
+                    {section.items.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        style={{
+                          paddingTop: idx === 0 ? 0 : `${Math.max(4, Math.round(itemGap * 0.72))}px`,
+                          paddingBottom:
+                            idx === section.items.length - 1
+                              ? 0
+                              : `${Math.max(4, Math.round(itemGap * 0.72))}px`,
+                        }}
+                      >
+                        <StandardItemRow
+                          item={item}
+                          primary={primary}
+                          isEn={isEn}
+                          showItemTags={showItemTags}
+                          entryLayout={themeConfig.entryLayout ?? 'two-col'}
+                          tagStyle="inline"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         </div>
       </article>
@@ -267,15 +278,15 @@ export function FormalSuiteTemplate({
 
   return (
     <article
-      className={cn('resume-paper relative text-[#2c333d]', getFontClassName(themeConfig))}
+      className={cn('resume-paper relative flex flex-col text-[#2c333d]', getFontClassName(themeConfig))}
       style={getPaperStyle(version, false)}
     >
       <ResumeTitleRibbon titleBar={version.titleBar} primary={primary} padMm={padMm} />
 
-      <div style={{ padding: `${frameMarginMm}mm` }}>
+      <div className="flex flex-1 flex-col" style={{ padding: `${frameMarginMm}mm` }}>
         {/* Crisp Outer Geometric Page Frame */}
         <div
-          className="relative min-h-[272mm] overflow-hidden border-[1.5px]"
+          className="relative flex-1 overflow-hidden border-[1.5px]"
           style={{
             borderColor: hexToRgba(primary, 0.45),
             padding: `${innerPadMm}mm`,

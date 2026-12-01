@@ -12,12 +12,10 @@ import {
   getFontClassName,
   getPaperStyle,
   getVisibleSections,
+  partitionTwoColumnSections,
   shouldRenderAvatar,
   type ResumeTemplateProps,
-  type VisibleSection,
 } from './templateUtils';
-
-const SIDEBAR_SECTION_TYPES = new Set(['education', 'skills', 'custom']);
 
 export function TwoColumnTemplate({
   version,
@@ -35,35 +33,11 @@ export function TwoColumnTemplate({
   const showItemTags = themeConfig.showItemTags !== false;
   const itemGap = themeConfig.itemGap ?? 9;
 
-  const sidebarSections: VisibleSection[] = [];
-  const mainSections: VisibleSection[] = [];
-
-  visibleSections.forEach((sec) => {
-    if (SIDEBAR_SECTION_TYPES.has(sec.type)) {
-      sidebarSections.push(sec);
-    } else {
-      mainSections.push(sec);
-    }
+  const { sidebarSections, mainSections } = partitionTwoColumnSections(visibleSections, {
+    baseSidebarWeight: 7.5 + (hasAvatar ? 3.5 : 0),
+    preferEducationInSidebar: true,
+    preferCustomInSidebar: false,
   });
-
-  // Smart column balancing when user has no experience/project sections:
-  // keep skills compact in the 30% sidebar and promote education/custom sections to 70% main
-  if (mainSections.length === 0 && sidebarSections.length > 1) {
-    const keptInSidebar: VisibleSection[] = [];
-    for (const sec of sidebarSections) {
-      if (sec.type === 'skills' && keptInSidebar.length < 2) {
-        keptInSidebar.push(sec);
-      } else {
-        mainSections.push(sec);
-      }
-    }
-    if (keptInSidebar.length === 0 && mainSections.length > 1) {
-      const fallbackSide = mainSections.pop();
-      if (fallbackSide) keptInSidebar.push(fallbackSide);
-    }
-    sidebarSections.length = 0;
-    sidebarSections.push(...keptInSidebar);
-  }
 
   const padMm = themeConfig.pagePadding;
   // Clamp sidebar horizontal padding so high pagePadding (24-30mm) never crushes the 30% column
@@ -90,7 +64,7 @@ export function TwoColumnTemplate({
   return (
     <article
       className={cn(
-        'resume-paper grid grid-cols-[30%_70%] text-[#2c333d]',
+        'resume-paper grid grid-cols-[minmax(0,30fr)_minmax(0,70fr)] text-[#2c333d]',
         getFontClassName(themeConfig)
       )}
       style={getPaperStyle(version, false)}
@@ -102,7 +76,7 @@ export function TwoColumnTemplate({
           backgroundColor: hexToRgba(primary, 0.055),
           borderColor: hexToRgba(primary, 0.16),
           borderTop: `4px solid ${primary}`,
-          paddingTop: `${Math.max(8, Math.round(padMm * 0.72))}mm`,
+          paddingTop: `${Math.max(8, Math.round(padMm * 0.9))}mm`,
           paddingBottom: `${padMm}mm`,
           paddingLeft: `${sidePadH}mm`,
           paddingRight: `${sidePadH}mm`,
@@ -310,7 +284,7 @@ export function TwoColumnTemplate({
         className="flex min-w-0 flex-col bg-white"
         style={{
           borderTop: `4px solid ${hexToRgba(primary, 0.22)}`,
-          paddingTop: `${Math.max(8, Math.round(padMm * 0.72))}mm`,
+          paddingTop: `${Math.max(8, Math.round(padMm * 0.9))}mm`,
           paddingBottom: `${padMm}mm`,
           paddingLeft: `${mainPadH}mm`,
           paddingRight: `${mainPadH}mm`,

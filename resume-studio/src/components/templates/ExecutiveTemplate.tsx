@@ -12,12 +12,10 @@ import {
   getFontClassName,
   getPaperStyle,
   getVisibleSections,
+  partitionTwoColumnSections,
   shouldRenderAvatar,
   type ResumeTemplateProps,
-  type VisibleSection,
 } from './templateUtils';
-
-const SIDEBAR_TYPES = new Set(['education', 'skills']);
 
 /**
  * Executive Dark-Sidebar Template (Inspired by YCResume's #1 most popular dark-left-column archetype):
@@ -40,21 +38,11 @@ export function ExecutiveTemplate({
   const showItemTags = themeConfig.showItemTags !== false;
   const itemGap = themeConfig.itemGap ?? 9;
 
-  const sidebarSections: VisibleSection[] = [];
-  const mainSections: VisibleSection[] = [];
-
-  visibleSections.forEach((sec) => {
-    if (SIDEBAR_TYPES.has(sec.type)) {
-      sidebarSections.push(sec);
-    } else {
-      mainSections.push(sec);
-    }
+  const { sidebarSections, mainSections } = partitionTwoColumnSections(visibleSections, {
+    baseSidebarWeight: 7.5 + (hasAvatar ? 3.5 : 0),
+    preferEducationInSidebar: true,
+    preferCustomInSidebar: false,
   });
-
-  if (mainSections.length === 0 && sidebarSections.length > 1) {
-    const moved = sidebarSections.shift();
-    if (moved) mainSections.push(moved);
-  }
 
   const padMm = themeConfig.pagePadding;
   const sidePadH = Math.min(9, Math.max(5.5, Math.round(padMm * 0.52)));
@@ -80,7 +68,7 @@ export function ExecutiveTemplate({
   return (
     <article
       className={cn(
-        'resume-paper grid grid-cols-[31%_69%] text-[#2c333d]',
+        'resume-paper grid grid-cols-[minmax(0,31fr)_minmax(0,69fr)] text-[#2c333d]',
         getFontClassName(themeConfig)
       )}
       style={getPaperStyle(version, false)}
@@ -90,11 +78,11 @@ export function ExecutiveTemplate({
         className="flex min-w-0 flex-col text-white"
         style={{
           backgroundColor: primary,
-          paddingTop: `${Math.max(10, Math.round(padMm * 0.85))}mm`,
+          paddingTop: `${Math.max(8, Math.round(padMm * 0.92))}mm`,
           paddingBottom: `${padMm}mm`,
           paddingLeft: `${sidePadH}mm`,
           paddingRight: `${sidePadH}mm`,
-          gap: `${Math.max(12, themeConfig.sectionGap)}px`,
+          gap: `${Math.max(10, themeConfig.sectionGap)}px`,
         }}
       >
         {/* Identity + Adaptive White-Framed Portrait */}
@@ -276,7 +264,7 @@ export function ExecutiveTemplate({
       <main
         className="flex min-w-0 flex-col bg-white"
         style={{
-          paddingTop: `${Math.max(10, Math.round(padMm * 0.85))}mm`,
+          paddingTop: `${Math.max(8, Math.round(padMm * 0.92))}mm`,
           paddingBottom: `${padMm}mm`,
           paddingLeft: `${mainPadH}mm`,
           paddingRight: `${mainPadH}mm`,

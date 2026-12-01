@@ -63,6 +63,17 @@ body {
   print-color-adjust: exact;
 }
 
+/* Defensive text wrapping so long URLs, emails, or unbroken tech tokens never overflow A4 bounds */
+.resume-paper h1,
+.resume-paper h2,
+.resume-paper h3,
+.resume-paper p,
+.resume-paper li,
+.resume-paper code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 /* Calm dark slate backdrop for A4 canvas preview (YCResume-inspired gallery contrast) */
 .canvas-backdrop {
   background-color: #2b3242;

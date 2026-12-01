@@ -234,13 +234,13 @@ export function BannerSuiteTemplate({
                   interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
                 }
                 className={cn(
-                  'section-block grid grid-cols-[20%_80%] gap-4 transition-colors',
+                  'section-block grid grid-cols-[minmax(0,20fr)_minmax(0,80fr)] gap-4 transition-colors',
                   section.items.length <= 1 && 'section-block-compact',
                   interactive && 'cursor-pointer hover:bg-slate-50/50'
                 )}
                 style={{
-                  paddingTop: idx === 0 ? 0 : `${Math.max(10, Math.round(themeConfig.sectionGap * 0.72))}px`,
-                  paddingBottom: `${Math.max(10, Math.round(themeConfig.sectionGap * 0.72))}px`,
+                  paddingTop: idx === 0 ? 0 : `${Math.max(5, Math.round(themeConfig.sectionGap * 0.68))}px`,
+                  paddingBottom: `${Math.max(5, Math.round(themeConfig.sectionGap * 0.68))}px`,
                 }}
               >
                 <div className="section-heading min-w-0 pr-2">

@@ -92,7 +92,7 @@ export function AcademicTemplate({
                 <span
                   key={idx}
                   className={cn(
-                    'px-2.5 whitespace-nowrap',
+                    'px-2.5 [overflow-wrap:anywhere]',
                     idx === 0 && 'pl-0',
                     idx === primaryContactRow.length - 1
                       ? 'pr-0'
@@ -114,7 +114,7 @@ export function AcademicTemplate({
                 <span
                   key={idx}
                   className={cn(
-                    'px-2.5 whitespace-nowrap',
+                    'px-2.5 [overflow-wrap:anywhere]',
                     idx === 0 && 'pl-0',
                     idx === secondaryMetaRow.length - 1
                       ? 'pr-0'
@@ -213,22 +213,22 @@ export function AcademicTemplate({
                     {/* Entry Header Row: Two-Col (right-pinned date) OR Classic YCResume Three-Col */}
                     {hasHeader &&
                       (useThreeCol ? (
-                        <div className="grid grid-cols-[minmax(120px,auto)_1fr_minmax(100px,auto)] items-baseline gap-x-3">
+                        <div className="grid grid-cols-[minmax(108px,auto)_minmax(0,1fr)_minmax(0,auto)] items-baseline gap-x-3">
                           <div
-                            className="tabular-nums font-medium text-[#475569]"
-                            style={{ fontSize: '0.94em' }}
+                            className="tabular-nums font-medium whitespace-nowrap text-[#475569]"
+                            style={{ fontSize: '0.92em' }}
                           >
                             {item.dateRange}
                           </div>
                           <div
-                            className="text-center font-bold text-[#111827]"
+                            className="min-w-0 text-center font-bold text-[#0f172a] [overflow-wrap:anywhere]"
                             style={{ fontSize: '1.02em' }}
                           >
                             {item.subtitle}
                           </div>
                           <div
-                            className="text-right font-semibold text-[#1e293b]"
-                            style={{ fontSize: '0.98em' }}
+                            className="min-w-0 max-w-[200px] text-right font-semibold text-[#1e293b] [overflow-wrap:anywhere]"
+                            style={{ fontSize: '0.96em' }}
                           >
                             {item.title}
                           </div>

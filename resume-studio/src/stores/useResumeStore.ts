@@ -79,6 +79,8 @@ interface ResumeStoreState {
   syncBasicsFromMaster: () => void;
   pushBasicsToMaster: () => void;
   updateThemeConfig: (patch: Partial<ThemeConfig>) => void;
+  previewThemePatch: (patch: Partial<ThemeConfig>) => void;
+  commitThemeOptimization: (originalTheme: ThemeConfig, finalTheme: ThemeConfig) => void;
   resetThemeConfig: () => void;
   applyLocaleSectionTitles: (locale: 'zh' | 'en') => void;
   updateTitleBar: (patch: Partial<ResumeTitleBarConfig>) => void;
@@ -495,6 +497,47 @@ export const useResumeStore = create<ResumeStoreState>()(
             themeConfig: { ...v.themeConfig, ...safePatch },
           })),
         }));
+      },
+
+      previewThemePatch: (patch) => {
+        const safePatch = deepClone(patch);
+        set((state) => ({
+          versions: state.versions.map((v) =>
+            v.id === state.activeVersionId
+              ? { ...v, themeConfig: { ...v.themeConfig, ...safePatch } }
+              : v
+          ),
+        }));
+      },
+
+      commitThemeOptimization: (originalTheme, finalTheme) => {
+        const safeOriginal = deepClone(originalTheme);
+        const safeFinal = deepClone(finalTheme);
+        set((state) => {
+          const originalSnapshot: HistorySnapshot = deepClone({
+            masterLibrary: state.masterLibrary,
+            versions: state.versions.map((v) =>
+              v.id === state.activeVersionId ? { ...v, themeConfig: safeOriginal } : v
+            ),
+            activeVersionId: state.activeVersionId,
+          });
+          const nextPast = [...state.past, originalSnapshot];
+          if (nextPast.length > MAX_HISTORY_LENGTH) {
+            nextPast.shift();
+          }
+          return {
+            past: nextPast,
+            future: [],
+            lastHistoryKey: null,
+            lastHistoryTimestamp: 0,
+            lastSavedAt: nowIso(),
+            cloudRevision: state.cloudRevision + 1,
+            versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+              ...v,
+              themeConfig: safeFinal,
+            })),
+          };
+        });
       },
 
       resetThemeConfig: () => {

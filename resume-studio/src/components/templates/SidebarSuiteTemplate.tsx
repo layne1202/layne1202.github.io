@@ -11,6 +11,7 @@ import {
   getFontClassName,
   getPaperStyle,
   getVisibleSections,
+  partitionTwoColumnSections,
   shouldRenderAvatar,
   type ResumeTemplateProps,
   type VisibleSection,
@@ -27,9 +28,6 @@ export type SidebarSuiteVariant =
 interface SidebarSuiteTemplateProps extends ResumeTemplateProps {
   variant: SidebarSuiteVariant;
 }
-
-const SIDEBAR_TYPES = new Set(['skills', 'custom']);
-const SIDEBAR_TYPES_WITH_EDU = new Set(['education', 'skills']);
 
 /**
  * Sidebar Two-Column Suite (6 iconic sidebar archetypes):
@@ -61,23 +59,12 @@ export function SidebarSuiteTemplate({
   const isDarkSidebar = variant === 'clash-executive' || variant === 'deep-icon-sidebar';
   const isRightSidebar = variant === 'right-sidebar';
   const putNameInMain = variant === 'deep-icon-sidebar' || variant === 'right-sidebar';
-  const sidebarTypeSet = variant === 'right-sidebar' ? SIDEBAR_TYPES_WITH_EDU : SIDEBAR_TYPES;
 
-  const sidebarSections: VisibleSection[] = [];
-  const mainSections: VisibleSection[] = [];
-
-  visibleSections.forEach((sec) => {
-    if (sidebarTypeSet.has(sec.type)) {
-      sidebarSections.push(sec);
-    } else {
-      mainSections.push(sec);
-    }
+  const { sidebarSections, mainSections } = partitionTwoColumnSections(visibleSections, {
+    baseSidebarWeight: (putNameInMain ? 4.5 : 7.5) + (hasAvatar ? 3.5 : 0),
+    preferEducationInSidebar: variant === 'right-sidebar' || variant === 'deep-icon-sidebar',
+    preferCustomInSidebar: variant !== 'right-sidebar',
   });
-
-  if (mainSections.length === 0 && sidebarSections.length > 1) {
-    const moved = sidebarSections.shift();
-    if (moved) mainSections.push(moved);
-  }
 
   const sidePadH = Math.min(8.5, Math.max(5.5, Math.round(padMm * 0.5)));
   const mainPadH = Math.min(16, Math.max(9.5, Math.round(padMm * 0.85)));
@@ -296,11 +283,11 @@ export function SidebarSuiteTemplate({
       )}
       style={{
         backgroundColor: sidebarBg,
-        paddingTop: `${Math.max(9, Math.round(padMm * 0.78))}mm`,
+        paddingTop: `${Math.max(8, Math.round(padMm * 0.9))}mm`,
         paddingBottom: `${padMm}mm`,
         paddingLeft: `${sidePadH}mm`,
         paddingRight: `${sidePadH}mm`,
-        gap: `${Math.max(12, Math.round(themeConfig.sectionGap * 0.9))}px`,
+        gap: `${Math.max(10, themeConfig.sectionGap)}px`,
       }}
     >
       {/* Photo & Identity (when not in main pane) */}
@@ -530,7 +517,7 @@ export function SidebarSuiteTemplate({
     <main
       className="flex min-w-0 flex-col bg-white"
       style={{
-        paddingTop: `${Math.max(9, Math.round(padMm * 0.78))}mm`,
+        paddingTop: `${Math.max(8, Math.round(padMm * 0.9))}mm`,
         paddingBottom: `${padMm}mm`,
         paddingLeft: `${mainPadH}mm`,
         paddingRight: `${mainPadH}mm`,
@@ -607,7 +594,7 @@ export function SidebarSuiteTemplate({
                 return (
                   <div
                     key={item.id}
-                    className="resume-item grid grid-cols-[31.5%_68.5%] gap-3"
+                    className="resume-item grid grid-cols-[minmax(0,31.5fr)_minmax(0,68.5fr)] gap-3"
                   >
                     <div className="min-w-0 pr-1">
                       {item.dateRange && (
@@ -721,12 +708,12 @@ export function SidebarSuiteTemplate({
         className={cn(
           'grid flex-1',
           isRightSidebar
-            ? 'grid-cols-[68%_32%]'
+            ? 'grid-cols-[minmax(0,68fr)_minmax(0,32fr)]'
             : variant === 'deep-icon-sidebar'
-              ? 'grid-cols-[29%_71%]'
+              ? 'grid-cols-[minmax(0,29fr)_minmax(0,71fr)]'
               : variant === 'folded-ribbon'
-                ? 'grid-cols-[32%_68%]'
-                : 'grid-cols-[30.5%_69.5%]'
+                ? 'grid-cols-[minmax(0,32fr)_minmax(0,68fr)]'
+                : 'grid-cols-[minmax(0,30.5fr)_minmax(0,69.5fr)]'
         )}
       >
         {isRightSidebar ? (

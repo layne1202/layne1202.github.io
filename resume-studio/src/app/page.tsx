@@ -20,8 +20,10 @@ import {
   logoutPrivateVault,
   saveCloudWorkspace,
 } from '@/lib/resumeCloudApi';
+import { measureLiveLayoutState, runLiveLayoutOptimization } from '@/lib/liveLayoutRunner';
+import type { OptimizationMode } from '@/lib/layoutOptimizer';
 import { selectActiveVersion, useResumeStore } from '@/stores/useResumeStore';
-import type { ResumeSectionType } from '@/types/resume';
+import type { MasterLibrary, ResumeSectionType, ResumeVersion } from '@/types/resume';
 
 type AuthStage = 'checking' | 'locked' | 'loading-cloud' | 'ready';
 
@@ -59,6 +61,43 @@ export default function ResumeStudioPage(): React.ReactElement {
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  // Localhost-only E2E layout benchmark bridge (zero production exposure)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const host = window.location.hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1') return;
+
+    const benchApi = {
+      enterOffline: (): void => {
+        cloudEnabledRef.current = false;
+        setCloudSyncStatus('offline');
+        setAuthStage('ready');
+      },
+      loadVersion: (version: ResumeVersion, masterLibrary?: MasterLibrary): void => {
+        const master: MasterLibrary = masterLibrary ?? {
+          basics: version.basics,
+          items: [],
+          updatedAt: version.updatedAt,
+        };
+        useResumeStore.getState().hydrateFromCloud({
+          masterLibrary: master,
+          versions: [version],
+          activeVersionId: version.id,
+          updatedAt: version.updatedAt,
+        });
+      },
+      measure: () => measureLiveLayoutState(),
+      optimize: (mode: OptimizationMode) =>
+        runLiveLayoutOptimization(mode, { commitToHistory: false }),
+      getActiveVersion: () => selectActiveVersion(useResumeStore.getState()),
+    };
+
+    (window as unknown as Record<string, unknown>).__RESUME_BENCHMARK__ = benchApi;
+    return () => {
+      delete (window as unknown as Record<string, unknown>).__RESUME_BENCHMARK__;
+    };
   }, []);
 
   const showToast = useCallback((message: string) => {
@@ -328,6 +367,7 @@ export default function ResumeStudioPage(): React.ReactElement {
             onSelectBasics={handleCanvasBasicsClick}
             onSelectSection={handleCanvasSectionClick}
             onOpenCoverLetter={() => setCoverLetterOpen(true)}
+            onNotify={showToast}
           />
         </main>
 
@@ -374,12 +414,12 @@ export default function ResumeStudioPage(): React.ReactElement {
       {/* Dedicated Lossless A4 Print Target (Visible ONLY under @media print) */}
       <PrintContainer version={activeVersion} />
 
-      {/* Subtle Floating Toast Feedback */}
+      {/* Subtle Floating Toast Feedback (bottom-right so it never obscures top toolbar popovers) */}
       {toastMessage && (
         <div
           role="status"
           aria-live="polite"
-          className="no-print pointer-events-none fixed top-16 left-1/2 z-[60] -translate-x-1/2"
+          className="no-print pointer-events-none fixed right-5 bottom-16 z-[60]"
         >
           <div className="flex items-center gap-2 rounded-full bg-slate-950/92 px-4 py-2 text-xs font-medium text-white shadow-xl ring-1 ring-white/15 backdrop-blur-xs">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />

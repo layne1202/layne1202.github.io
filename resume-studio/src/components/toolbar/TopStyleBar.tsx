@@ -21,8 +21,10 @@ import {
   Target,
   Type,
   Undo2,
+  Wand2,
 } from 'lucide-react';
 import { ActionButtons } from '@/components/toolbar/ActionButtons';
+import { LayoutOptimizerPopover } from '@/components/toolbar/LayoutOptimizerPopover';
 import { TemplateGalleryModal } from '@/components/toolbar/TemplateGalleryModal';
 import { getTemplateMeta, TEMPLATE_CATALOG } from '@/components/templates/templateCatalog';
 import { Button, Switch } from '@/components/ui/primitives';
@@ -38,7 +40,7 @@ import {
   type TemplateId,
 } from '@/types/resume';
 
-type ActivePopover = 'spacing' | 'font' | 'skin' | 'version' | null;
+type ActivePopover = 'optimize' | 'spacing' | 'font' | 'skin' | 'version' | null;
 
 const THREE_COL_SUPPORTED_TEMPLATES = new Set<TemplateId>([
   'academic',
@@ -281,6 +283,25 @@ export function TopStyleBar({
 
         {/* Center: Clean YCResume-Parity Icon-Above-Label Controls */}
         <nav className="flex items-center gap-0.5" aria-label="简历排版与管理工具栏">
+          {/* 0. 一键排版 (Closed-Loop Smart Layout Optimizer) */}
+          <div className="relative">
+            <button
+              type="button"
+              data-testid="btn-open-optimizer"
+              onClick={() => toggleStylePopover('optimize')}
+              className={cn(
+                toolBtnClass(popover === 'optimize'),
+                popover !== 'optimize' && 'text-indigo-700 hover:bg-indigo-50/80'
+              )}
+              title="闭环实测 A4 纸面，一键实现主次分明与黄金单页/双页排版"
+            >
+              <Wand2 className="h-4 w-4 text-indigo-600" />
+              <span className="font-semibold">一键排版</span>
+            </button>
+
+            <LayoutOptimizerPopover open={popover === 'optimize'} onNotify={onNotify} />
+          </div>
+
           {/* 1. 间距设置 (5 Sliders + Preferences) */}
           <div className="relative">
             <button

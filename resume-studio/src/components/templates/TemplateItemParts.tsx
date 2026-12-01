@@ -139,22 +139,22 @@ export function StandardItemRow({
       {hasHeader &&
         (entryLayout === 'three-col' && !hideDateInHeader ? (
           <div
-            className="grid grid-cols-[minmax(84px,auto)_1fr_auto] items-baseline gap-x-3"
-            style={{ fontSize: '0.97em' }}
+            className="grid grid-cols-[minmax(76px,auto)_minmax(0,1fr)_minmax(0,auto)] items-baseline gap-x-3"
+            style={{ fontSize: '0.98em' }}
           >
             <span
-              className="font-medium whitespace-nowrap text-[#4b5563] tabular-nums"
-              style={{ fontSize: '0.91em' }}
+              className="font-medium whitespace-nowrap text-[#64748b] tabular-nums"
+              style={{ fontSize: '0.88em' }}
             >
               {item.dateRange}
             </span>
             <h3
-              className="min-w-0 font-bold"
-              style={{ color: accentOrg && !monochrome ? primary : '#111827' }}
+              className="min-w-0 font-bold [overflow-wrap:anywhere]"
+              style={{ color: accentOrg && !monochrome ? primary : '#0f172a' }}
             >
               {item.subtitle || item.title}
               {item.location ? (
-                <span className="font-normal text-[#6b7280]" style={{ fontSize: '0.9em' }}>
+                <span className="font-normal text-[#64748b]" style={{ fontSize: '0.88em' }}>
                   {' · '}
                   {item.location}
                 </span>
@@ -162,8 +162,8 @@ export function StandardItemRow({
             </h3>
             {item.subtitle && item.title ? (
               <span
-                className="text-right font-semibold"
-                style={{ color: monochrome ? '#1f2937' : primary, fontSize: '0.94em' }}
+                className="min-w-0 max-w-[200px] text-right font-semibold [overflow-wrap:anywhere]"
+                style={{ color: monochrome ? '#1f2937' : primary, fontSize: '0.93em' }}
               >
                 {item.title}
               </span>
@@ -175,10 +175,10 @@ export function StandardItemRow({
           <div className="flex items-baseline justify-between gap-3">
             <div className="min-w-0 flex-1">
               <h3
-                className="font-bold"
+                className="font-bold [overflow-wrap:anywhere]"
                 style={{
-                  fontSize: '0.99em',
-                  color: accentOrg && !monochrome ? primary : '#111827',
+                  fontSize: '1.03em',
+                  color: accentOrg && !monochrome ? primary : '#0f172a',
                 }}
               >
                 {item.subtitle ? (
@@ -186,8 +186,8 @@ export function StandardItemRow({
                     <span>{item.subtitle}</span>
                     {item.title && (
                       <span
-                        className="font-normal text-[#374151]"
-                        style={{ fontSize: '0.96em' }}
+                        className="font-medium text-[#334155]"
+                        style={{ fontSize: '0.94em' }}
                       >
                         {' · '}
                         {item.title}
@@ -201,10 +201,10 @@ export function StandardItemRow({
             </div>
             {!hideDateInHeader && (item.dateRange || item.location) && (
               <div
-                className="shrink-0 text-right whitespace-nowrap text-[#64748b] tabular-nums"
-                style={{ fontSize: '0.88em' }}
+                className="max-w-[44%] shrink-0 text-right text-[#64748b] tabular-nums [overflow-wrap:anywhere]"
+                style={{ fontSize: '0.86em' }}
               >
-                <span>{item.dateRange}</span>
+                <span className="whitespace-nowrap">{item.dateRange}</span>
                 {item.location && (
                   <span className="text-[#94a3b8]">
                     {item.dateRange ? ' | ' : ''}
@@ -228,7 +228,7 @@ export function StandardItemRow({
           style={{ fontSize: '0.94em', listStyleType: 'disc' }}
         >
           {nonEmptyBullets.map((line, idx) => (
-            <li key={idx} className="pl-0.5 marker:text-slate-400">
+            <li key={idx} className="pl-0.5 [overflow-wrap:anywhere] marker:text-slate-400">
               <MarkdownText text={line} strongClassName="font-semibold text-[#0f172a]" />
             </li>
           ))}

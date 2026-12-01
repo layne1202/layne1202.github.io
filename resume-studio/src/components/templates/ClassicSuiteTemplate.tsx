@@ -418,15 +418,15 @@ export function ClassicSuiteTemplate({
               style={{ fontSize: '0.86em', lineHeight: 1.45 }}
             >
               {contactEntries.map((item) => (
-                <div key={item.key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <div key={item.key} className="inline-flex max-w-full min-w-0 items-center gap-1.5">
                   <span className="shrink-0" style={{ color: primary }}>
                     {item.icon}
                   </span>
-                  <span>{item.value}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{item.value}</span>
                 </div>
               ))}
               {extendedMeta.map((text, idx) => (
-                <span key={idx} className="whitespace-nowrap">
+                <span key={idx} className="min-w-0 [overflow-wrap:anywhere]">
                   {text}
                 </span>
               ))}

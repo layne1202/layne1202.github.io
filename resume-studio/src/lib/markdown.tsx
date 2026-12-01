@@ -134,7 +134,7 @@ export function MarkdownText({
             return (
               <code
                 key={idx}
-                className="rounded bg-slate-100 px-1 py-0.2 font-mono text-[0.88em] text-slate-800"
+                className="rounded bg-slate-100 px-1 py-0.2 font-mono text-[0.88em] text-slate-800 [overflow-wrap:anywhere]"
               >
                 {seg.content}
               </code>
