@@ -94,6 +94,27 @@
     window.setTimeout(() => chain.classList.remove("is-pulling"), 230);
   }
 
+  /* True Astronomical Lunar Phase Calculator (Synodic Month 29.53059d from J2000 Epoch) */
+  function computeLunarPhase(dateObj) {
+    const d = dateObj instanceof Date ? dateObj : new Date();
+    const SYNODIC = 29.53058867;
+    const EPOCH_MS = Date.UTC(2000, 0, 6, 18, 14, 0);
+    const days = (d.getTime() - EPOCH_MS) / 86400000;
+    const age = ((days % SYNODIC) + SYNODIC) % SYNODIC;
+    const phaseFrac = age / SYNODIC; // 0 = New, 0.25 = First Quarter, 0.5 = Full, 0.75 = Last Quarter
+    const illumination = 0.5 * (1 - Math.cos(phaseFrac * Math.PI * 2));
+    let name = "新月";
+    if (phaseFrac < 0.03 || phaseFrac >= 0.97) name = "新月";
+    else if (phaseFrac < 0.22) name = "峨眉月";
+    else if (phaseFrac < 0.28) name = "上弦月";
+    else if (phaseFrac < 0.47) name = "盈凸月";
+    else if (phaseFrac < 0.53) name = "满月";
+    else if (phaseFrac < 0.72) name = "亏凸月";
+    else if (phaseFrac < 0.78) name = "下弦月";
+    else name = "残月";
+    return { age, phaseFrac, illumination, name };
+  }
+
   function applyRoomIllumination() {
     const isNight = isNightPhaseActive();
     const lampOn = isLampCurrentlyOn();
@@ -167,9 +188,12 @@
     if (isNight) {
       // === NIGHTTIME: Lamp Power + Dimmer + Incense (+10%) drive ENTIRE page luminance ===
       if (!lampOn) {
+        const lunar = computeLunarPhase(new Date());
+        const moonLift = (weather === "clear" ? lunar.illumination : lunar.illumination * 0.35) * 0.05;
         const incGlow = incenseBoostActive ? 0.055 : 0;
+        const baseMoonShade = Math.max(0.24, Math.min(0.34, (incenseBoostActive ? 0.255 : 0.325) - moonLift));
         root.style.setProperty("--room-shade-color", "rgba(5, 7, 12, 1)");
-        root.style.setProperty("--room-shade-opacity", incenseBoostActive ? "0.24" : "0.31");
+        root.style.setProperty("--room-shade-opacity", baseMoonShade.toFixed(3));
         root.style.setProperty("--room-glow-bg", "radial-gradient(ellipse 68% 60% at 76% 68%, rgba(244, 152, 72, 0.2), transparent 72%)");
         root.style.setProperty("--room-glow-opacity", incGlow.toFixed(3));
         root.style.setProperty("--lamp-beam-opacity", "0");
@@ -516,6 +540,14 @@
       deskBtn.setAttribute("aria-pressed", String(playing));
     }
     if (deskLabel) deskLabel.textContent = playing ? `正在${soundLabel}` : "窗外轻声";
+
+    const vinylWinBtn = $("vinyl-window-sound-btn");
+    const vinylWinLabel = $("vinyl-window-sound-label");
+    if (vinylWinBtn) {
+      vinylWinBtn.classList.toggle("is-playing", playing);
+      vinylWinBtn.setAttribute("aria-pressed", String(playing));
+    }
+    if (vinylWinLabel) vinylWinLabel.textContent = playing ? `正在${soundLabel}` : "随窗启声";
   }
 
   function setWindowWeatherScene(weather, fromUserGesture = false) {
@@ -611,16 +643,46 @@
       speed: 0.0012 + (i % 5) * 0.00045
     }));
 
-    // Distant warm amber night city/campus window lights nestled along the misty valley
+    // Distant warm amber night city/campus window lights with natural late-night curfew hours (深夜远灯渐息)
     const nightLights = [
-      { x: 0.14, y: 0.775, r: 2.3, phase: 0.4, hue: "255, 206, 126" },
-      { x: 0.22, y: 0.79, r: 1.7, phase: 1.9, hue: "255, 186, 104" },
-      { x: 0.34, y: 0.768, r: 2.6, phase: 3.1, hue: "255, 214, 146" },
-      { x: 0.62, y: 0.782, r: 1.9, phase: 4.5, hue: "255, 196, 114" },
-      { x: 0.71, y: 0.77, r: 2.5, phase: 2.2, hue: "255, 212, 142" },
-      { x: 0.83, y: 0.788, r: 1.8, phase: 5.4, hue: "248, 184, 98" },
-      { x: 0.48, y: 0.786, r: 1.6, phase: 0.9, hue: "255, 222, 162" }
+      { x: 0.14, y: 0.775, r: 2.3, phase: 0.4, hue: "255, 206, 126", curfew: 22.3 },
+      { x: 0.22, y: 0.79, r: 1.7, phase: 1.9, hue: "255, 186, 104", curfew: 22.9 },
+      { x: 0.34, y: 0.768, r: 2.6, phase: 3.1, hue: "255, 214, 146", curfew: 23.45 },
+      { x: 0.62, y: 0.782, r: 1.9, phase: 4.5, hue: "255, 196, 114", curfew: 24.2 },
+      { x: 0.71, y: 0.77, r: 2.5, phase: 2.2, hue: "255, 212, 142", curfew: 24.85 },
+      { x: 0.83, y: 0.788, r: 1.8, phase: 5.4, hue: "248, 184, 98", curfew: 25.5 },
+      { x: 0.48, y: 0.786, r: 1.6, phase: 0.9, hue: "255, 222, 162", curfew: 27.2 } // Lone far streetlamp stays softly lit
     ];
+
+    // Seasonal Phenology Micro-Life Particles (Spring petals, Summer night fireflies, Autumn leaves)
+    const springPetals = Array.from({ length: 11 }, (_, i) => ({
+      x: Math.random(),
+      y: Math.random(),
+      vx: -0.00055 - Math.random() * 0.00055,
+      vy: 0.0005 + Math.random() * 0.0006,
+      rot: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 0.035,
+      size: 2.4 + (i % 3) * 0.85,
+      phase: Math.random() * Math.PI * 2
+    }));
+    const summerFireflies = Array.from({ length: 5 }, (_, i) => ({
+      x: 0.14 + (i / 5) * 0.72 + Math.random() * 0.08,
+      y: 0.42 + Math.random() * 0.34,
+      phase: i * 1.47,
+      speed: 0.55 + Math.random() * 0.45,
+      r: 1.6 + (i % 2) * 0.55
+    }));
+    const autumnLeaves = Array.from({ length: 9 }, (_, i) => ({
+      x: Math.random(),
+      y: Math.random(),
+      vx: -0.0006 - Math.random() * 0.00055,
+      vy: 0.00065 + Math.random() * 0.00065,
+      rot: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 0.04,
+      size: 3.6 + (i % 3) * 1.15,
+      col: i % 2 === 0 ? "214, 152, 68" : "186, 94, 52",
+      phase: Math.random() * Math.PI * 2
+    }));
 
     // Volumetric multi-lobe cloud formations
     const clouds = Array.from({ length: 5 }, (_, i) => ({
@@ -725,7 +787,7 @@
       ctx.restore();
     }
 
-    function drawBotanicalBranch(originX, originY, tipX, tipY, ctrlX, ctrlY, leaves, color, swayRad) {
+    function drawBotanicalBranch(originX, originY, tipX, tipY, ctrlX, ctrlY, leaves, color, swayRad, winterBlossoms = false, phase = "afternoon") {
       ctx.save();
       ctx.translate(originX, originY);
       ctx.rotate(swayRad);
@@ -740,12 +802,27 @@
       ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY);
       ctx.stroke();
 
-      for (const lf of leaves) {
+      for (let idx = 0; idx < leaves.length; idx++) {
+        const lf = leaves[idx];
         const t = lf.t;
         const omt = 1 - t;
         const px = omt * omt * originX + 2 * omt * t * ctrlX + t * t * tipX;
         const py = omt * omt * originY + 2 * omt * t * ctrlY + t * t * tipY;
+        ctx.fillStyle = color;
         drawPointedLeaf(px, py, lf.len, lf.wid, lf.ang);
+        // Subtle Winter Plum-Blossom Buds (冬日腊梅点绛) on alternating twig nodes
+        if (winterBlossoms && idx % 2 === 1) {
+          const budX = px + Math.cos(lf.ang) * 4.5;
+          const budY = py + Math.sin(lf.ang) * 4.5;
+          ctx.fillStyle = phase === "night" ? "rgba(196, 118, 128, 0.44)" : "rgba(194, 78, 86, 0.54)";
+          ctx.beginPath();
+          ctx.arc(budX, budY, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = phase === "night" ? "rgba(246, 212, 198, 0.45)" : "rgba(252, 228, 216, 0.65)";
+          ctx.beginPath();
+          ctx.arc(budX - 0.5, budY - 0.5, 0.85, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -897,7 +974,7 @@
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // 2. Celestial Optics: Photorealistic Moon & Twinkling Stars (Night) OR Diffused Sun Scatter (Day/Dusk)
+      // 2. Celestial Optics: True Astronomical Lunar Phase & Stars (Night) OR Diffused Sun Scatter (Day/Dusk)
       if (phase === "night") {
         const starVis = weather === "rain" ? 0.14 : weather === "cloudy" ? 0.35 : 0.88;
         for (const s of stars) {
@@ -907,30 +984,53 @@
           ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
           ctx.fill();
         }
-        // Soft Photographic Moon with Corona & Subtle Maria Shading
+        // True Astronomical Lunar Phase with Earthshine, Curved Terminator & Illumination-Scaled Corona
+        const lunar = computeLunarPhase(new Date());
         const mx = w * 0.72;
         const my = h * 0.23;
+        const R = 13.5;
         const moonVis = weather === "rain" ? 0.26 : weather === "cloudy" ? 0.52 : 0.94;
-        const corona = ctx.createRadialGradient(mx, my, 8, mx, my, 76);
-        corona.addColorStop(0, `rgba(232, 240, 255, ${(0.34 * moonVis).toFixed(3)})`);
-        corona.addColorStop(0.45, `rgba(174, 198, 232, ${(0.11 * moonVis).toFixed(3)})`);
+        const coronaScale = 0.36 + lunar.illumination * 0.64;
+        const coronaR = 44 + lunar.illumination * 38;
+        const corona = ctx.createRadialGradient(mx, my, 7, mx, my, coronaR);
+        corona.addColorStop(0, `rgba(232, 240, 255, ${(0.34 * moonVis * coronaScale).toFixed(3)})`);
+        corona.addColorStop(0.45, `rgba(174, 198, 232, ${(0.11 * moonVis * coronaScale).toFixed(3)})`);
         corona.addColorStop(1, "rgba(174, 198, 232, 0)");
         ctx.fillStyle = corona;
         ctx.beginPath();
-        ctx.arc(mx, my, 76, 0, Math.PI * 2);
+        ctx.arc(mx, my, coronaR, 0, Math.PI * 2);
         ctx.fill();
 
+        // Subtle photographic dark-side earthshine disc (灰光)
         ctx.save();
         ctx.beginPath();
-        ctx.arc(mx, my, 13.5, 0, Math.PI * 2);
+        ctx.arc(mx, my, R, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(132, 150, 178, ${(0.14 * moonVis).toFixed(3)})`;
+        ctx.fill();
+
+        // Exact astronomical lit limb clip path
+        const waxing = lunar.phaseFrac <= 0.5;
+        const cosP = Math.cos(lunar.phaseFrac * Math.PI * 2);
+        const rx = Math.max(0.25, Math.abs(cosP) * R);
+        ctx.beginPath();
+        if (waxing) {
+          ctx.arc(mx, my, R, -Math.PI / 2, Math.PI / 2, false);
+          ctx.ellipse(mx, my, rx, R, 0, Math.PI / 2, -Math.PI / 2, cosP > 0);
+        } else {
+          ctx.arc(mx, my, R, Math.PI / 2, -Math.PI / 2, false);
+          ctx.ellipse(mx, my, rx, R, 0, -Math.PI / 2, Math.PI / 2, cosP > 0);
+        }
+        ctx.closePath();
         ctx.clip();
-        const disk = ctx.createRadialGradient(mx - 3, my - 3, 2, mx, my, 15);
-        disk.addColorStop(0, `rgba(250, 248, 238, ${(0.95 * moonVis).toFixed(3)})`);
+
+        const disk = ctx.createRadialGradient(mx - 3, my - 3, 2, mx, my, R + 2);
+        disk.addColorStop(0, `rgba(250, 248, 238, ${(0.96 * moonVis).toFixed(3)})`);
         disk.addColorStop(0.72, `rgba(218, 224, 234, ${(0.88 * moonVis).toFixed(3)})`);
         disk.addColorStop(1, `rgba(164, 178, 198, ${(0.72 * moonVis).toFixed(3)})`);
         ctx.fillStyle = disk;
-        ctx.fillRect(mx - 15, my - 15, 30, 30);
-        // Subtle natural lunar maria patches
+        ctx.fillRect(mx - R - 2, my - R - 2, (R + 2) * 2, (R + 2) * 2);
+
+        // Subtle natural lunar maria patches inside lit surface
         ctx.fillStyle = `rgba(136, 148, 168, ${(0.24 * moonVis).toFixed(3)})`;
         ctx.beginPath();
         ctx.ellipse(mx - 3.5, my - 1.5, 5.2, 3.6, 0.3, 0, Math.PI * 2);
@@ -1014,11 +1114,23 @@
       ctx.fillStyle = mistGrad;
       ctx.fillRect(-20 + mistDrift * 0.3, h * 0.58, w + 40, h * 0.24);
 
-      // 5. Distant Warm Night / Dusk City & Study Lamps (远处灯火 Bokeh)
+      // 5. Distant Warm Night / Dusk City & Study Lamps with Late-Night Progressive Curfew (深夜远灯渐息)
       if (phase === "night" || phase === "dusk") {
+        const clk = bridge()?.getStudyClockNow?.();
+        const rawHr = clk ? clk.hour + clk.minute / 60 : new Date().getHours() + new Date().getMinutes() / 60;
+        // Map midnight hours (0..6) onto 24..30 so late-night curfews evaluate monotonically
+        const nightHr = rawHr < 7 ? rawHr + 24 : rawHr;
         const lampStrength = phase === "night" ? 0.85 : 0.42;
         for (const nl of nightLights) {
-          const glow = 0.65 + 0.35 * Math.sin(t * 1.1 + nl.phase);
+          // Smoothly dim distant household lights past their late-night curfew (only during actual late-night hours)
+          let curfewFade = 1;
+          if (phase === "night" && nightHr >= 21.5) {
+            const diff = nightHr - nl.curfew;
+            if (diff > 0.35) curfewFade = nl.curfew > 26 ? 0.42 : 0;
+            else if (diff > 0) curfewFade = Math.max(0, 1 - diff / 0.35);
+          }
+          if (curfewFade <= 0.01) continue;
+          const glow = (0.65 + 0.35 * Math.sin(t * 1.1 + nl.phase)) * curfewFade;
           const lx = nl.x * w;
           const ly = nl.y * h;
           const rg = ctx.createRadialGradient(lx, ly, 0.2, lx, ly, nl.r * 3.1);
@@ -1032,18 +1144,79 @@
         }
       }
 
-      // 6. Out-of-Focus Swaying Courtyard Bamboo / Olive Foliage (Natural Pointed Leaves, Zero Ovals!)
+      // 6. Out-of-Focus Swaying Courtyard Foliage + Winter Plum-Blossom Buds (Natural Pointed Leaves)
       const windAmp = weather === "rain" ? 0.068 : weather === "cloudy" ? 0.042 : 0.026;
       const swayL = REDUCED_MOTION ? 0 : (Math.sin(t * 1.15) * 0.65 + Math.sin(t * 2.4 + 0.7) * 0.35) * windAmp;
       const swayR = REDUCED_MOTION ? 0 : (Math.cos(t * 0.95 + 1.2) * 0.65 + Math.sin(t * 2.1) * 0.35) * windAmp;
       const foliageCol = getSeasonFoliageColor(phase, bjMonth, weather);
+      const isWinter = bjMonth === 12 || bjMonth <= 2;
 
       ctx.save();
       ctx.filter = "blur(0.75px)";
-      drawBotanicalBranch(-6, h * 0.34, w * 0.38, h * 0.44, w * 0.16, h * 0.35, leftBranchLeaves, foliageCol, swayL);
-      drawBotanicalBranch(w + 6, h * 0.18, w * 0.56, h * 0.38, w * 0.8, h * 0.24, rightBranchLeaves, foliageCol, -swayR);
-      drawBotanicalBranch(w + 4, h * 0.36, w * 0.74, h * 0.52, w * 0.88, h * 0.42, rightBranchLeaves.slice(0, 5), foliageCol, swayR * 0.85);
+      drawBotanicalBranch(-6, h * 0.34, w * 0.38, h * 0.44, w * 0.16, h * 0.35, leftBranchLeaves, foliageCol, swayL, isWinter, phase);
+      drawBotanicalBranch(w + 6, h * 0.18, w * 0.56, h * 0.38, w * 0.8, h * 0.24, rightBranchLeaves, foliageCol, -swayR, isWinter, phase);
+      drawBotanicalBranch(w + 4, h * 0.36, w * 0.74, h * 0.52, w * 0.88, h * 0.42, rightBranchLeaves.slice(0, 5), foliageCol, swayR * 0.85, isWinter, phase);
       ctx.restore();
+
+      // 6.5 Four-Season Courtyard Micro-Life (Spring Cherry Petals / Summer Night Fireflies / Autumn Leaves)
+      if (!REDUCED_MOTION) {
+        if (bjMonth >= 3 && bjMonth <= 5 && weather !== "snow") {
+          for (const p of springPetals) {
+            p.x += (p.vx + Math.sin(t * 1.1 + p.phase) * 0.00035) * (dt * 60);
+            p.y += p.vy * (dt * 60);
+            p.rot += p.vr * (dt * 60);
+            if (p.y > 1.04 || p.x < -0.06) {
+              p.y = -0.04;
+              p.x = 0.25 + Math.random() * 0.85;
+            }
+            ctx.save();
+            ctx.translate(p.x * w, p.y * h);
+            ctx.rotate(p.rot);
+            ctx.fillStyle = phase === "night" ? "rgba(236, 206, 214, 0.34)" : "rgba(250, 224, 230, 0.68)";
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        } else if (bjMonth >= 6 && bjMonth <= 8 && phase === "night" && weather !== "rain") {
+          for (const f of summerFireflies) {
+            const fx = (f.x + Math.sin(t * f.speed + f.phase) * 0.065) * w;
+            const fy = (f.y + Math.cos(t * f.speed * 0.8 + f.phase) * 0.045) * h;
+            const pulse = Math.pow(0.5 + 0.5 * Math.sin(t * 1.7 + f.phase * 2.1), 2.2);
+            if (pulse > 0.06) {
+              const fg = ctx.createRadialGradient(fx, fy, 0.2, fx, fy, f.r * 5.2);
+              fg.addColorStop(0, `rgba(228, 252, 162, ${(0.88 * pulse).toFixed(3)})`);
+              fg.addColorStop(0.42, `rgba(182, 232, 108, ${(0.32 * pulse).toFixed(3)})`);
+              fg.addColorStop(1, "rgba(182, 232, 108, 0)");
+              ctx.fillStyle = fg;
+              ctx.beginPath();
+              ctx.arc(fx, fy, f.r * 5.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        } else if (bjMonth >= 9 && bjMonth <= 11 && weather !== "snow") {
+          for (const lf of autumnLeaves) {
+            lf.x += (lf.vx + Math.sin(t * 0.9 + lf.phase) * 0.00045) * (dt * 60);
+            lf.y += lf.vy * (dt * 60);
+            lf.rot += lf.vr * (dt * 60);
+            if (lf.y > 1.05 || lf.x < -0.06) {
+              lf.y = -0.05;
+              lf.x = 0.2 + Math.random() * 0.88;
+            }
+            ctx.save();
+            ctx.translate(lf.x * w, lf.y * h);
+            ctx.rotate(lf.rot);
+            const la = phase === "night" ? 0.34 : 0.66;
+            ctx.fillStyle = `rgba(${lf.col}, ${la})`;
+            ctx.beginPath();
+            ctx.moveTo(0, -lf.size * 0.6);
+            ctx.quadraticCurveTo(lf.size * 0.8, 0, 0, lf.size * 0.7);
+            ctx.quadraticCurveTo(-lf.size * 0.8, 0, 0, -lf.size * 0.6);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
 
       // 7. Weather Optics: Rain Streaks + Wipeable Condensation + Refractive Sliding Glass Raindrops
       const targetFog = weather === "rain" ? 1 : weather === "snow" ? 0.72 : 0;
@@ -1396,10 +1569,14 @@
 
     let fit = "hidden";
     let lampFit = "ambient";
+    let teaFit = "compact";
     if (primaryEl) {
       const rect = primaryEl.getBoundingClientRect();
       if (rect.width > 0) {
         const rightGutter = vw - rect.right;
+        const sidebarEl = document.querySelector(".study-sidebar, .sidebar-nav, aside.sidebar");
+        const sidebarRight = sidebarEl ? Math.max(76, sidebarEl.getBoundingClientRect().right) : 80;
+        const leftGutter = rect.left - sidebarRight;
         if (isAuthOpen) {
           if (vw >= 960 && vh >= 520 && rightGutter >= 230) fit = "full";
           else if (vw >= 768 && vh >= 480 && rightGutter >= 150) fit = "soft";
@@ -1430,6 +1607,11 @@
           lampFit = "full";
         }
 
+        // Song-Dynasty Celadon Teacup occupies lower-left open desk gutter ONLY when >= 94px clear space exists!
+        if (!isAuthOpen && vw >= 1400 && vh >= 640 && leftGutter >= 94) {
+          teaFit = "full";
+        }
+
         // Center Floating Ink Dock precisely beneath the writing column rather than raw 50vw
         if (!isAuthOpen) {
           const cx = Math.round(rect.left + rect.width / 2);
@@ -1440,6 +1622,7 @@
 
     document.body.dataset.windowFit = fit;
     document.body.dataset.lampFit = lampFit;
+    document.body.dataset.teaFit = teaFit;
     syncInkDockAutoVisibility();
   }
 
@@ -3326,6 +3509,486 @@
   }
 
   /* ============================================================================
+     STAGE 5: SONG-DYNASTY CELADON TEACUP & VINTAGE VINYL SOUNDSCAPE MIXER
+     ============================================================================ */
+  const TEA_STATE_KEY = "study-celadon-tea-v1";
+  const TEA_CATALOG = [
+    { key: "morning", name: "明前龙井", liquor: "#B8CC7A", note: "清鲜甘爽 · 晨读提神" },
+    { key: "afternoon", name: "武夷岩茶", liquor: "#C67B33", note: "焙火生津 · 伴案慢读" },
+    { key: "dusk", name: "陈年白毫", liquor: "#D29B4D", note: "蜜韵温润 · 傍晚舒缓" },
+    { key: "night", name: "陈皮白茶", liquor: "#B07136", note: "无咖啡因 · 深夜暖胃安神" }
+  ];
+
+  function getTeaByKey(key) {
+    return TEA_CATALOG.find((t) => t.key === key) || TEA_CATALOG[1];
+  }
+
+  function initCeladonTeaCup() {
+    const dock = $("desk-tea-dock");
+    const hoverHud = $("tea-hover-hud");
+    const clickTarget = $("tea-click-target");
+    const steamCanvas = $("tea-steam-canvas");
+
+    let teaState = { brewedAt: Date.now(), teaKey: null, manualTea: false };
+    try {
+      const saved = JSON.parse(localStorage.getItem(TEA_STATE_KEY) || "null");
+      if (saved && typeof saved.brewedAt === "number") {
+        // If returning after > 4 hours away, greet user with a freshly poured warm cup!
+        if (Date.now() - saved.brewedAt > 4 * 3600 * 1000) {
+          teaState.brewedAt = Date.now();
+          teaState.manualTea = false;
+        } else {
+          teaState = {
+            brewedAt: saved.brewedAt,
+            teaKey: saved.teaKey || null,
+            manualTea: Boolean(saved.manualTea)
+          };
+        }
+      }
+    } catch {}
+
+    const saveTeaState = () => {
+      try {
+        localStorage.setItem(TEA_STATE_KEY, JSON.stringify(teaState));
+      } catch {}
+    };
+
+    const getCurrentTeaProfile = () => {
+      if (teaState.manualTea && teaState.teaKey) return getTeaByKey(teaState.teaKey);
+      const phase = document.body.getAttribute("data-time-phase") || "afternoon";
+      return getTeaByKey(phase);
+    };
+
+    const getTeaTempC = () => {
+      const elapsedMin = Math.max(0, (Date.now() - teaState.brewedAt) / 60000);
+      // Realistic Newton cooling curve: 82°C -> ~60°C (12m) -> ~47°C (25m) -> 32°C (45m+)
+      return Math.round(32 + 50 * Math.exp(-elapsedMin / 21));
+    };
+
+    let currentWarmth = 1; // 0 .. 1 drives fluid steam intensity
+
+    const syncTeaUi = () => {
+      const profile = getCurrentTeaProfile();
+      const tempC = getTeaTempC();
+      currentWarmth = Math.max(0, Math.min(1, (tempC - 34) / 48));
+
+      let stateLabel = "新沏温润";
+      let noteText = profile.note;
+      if (tempC >= 70) {
+        stateLabel = "新沏温润";
+      } else if (tempC >= 52) {
+        stateLabel = "适口正好";
+      } else if (tempC >= 40) {
+        stateLabel = "微温余韵";
+      } else {
+        stateLabel = "茶已微凉";
+        noteText = "已静坐片刻 · 宜起身饮茶歇目";
+      }
+
+      document.querySelectorAll("[data-tea-name]").forEach((el) => {
+        el.textContent = profile.name;
+      });
+      document.querySelectorAll("[data-tea-temp]").forEach((el) => {
+        el.textContent = `${tempC}°C`;
+      });
+      document.querySelectorAll("[data-tea-state]").forEach((el) => {
+        el.textContent = stateLabel;
+      });
+      document.querySelectorAll("[data-tea-note]").forEach((el) => {
+        el.textContent = noteText;
+      });
+      const pct = Math.max(6, Math.min(100, Math.round(((tempC - 30) / 52) * 100)));
+      document.querySelectorAll("[data-tea-bar]").forEach((el) => {
+        el.style.width = `${pct}%`;
+        el.style.background =
+          tempC >= 52
+            ? "linear-gradient(90deg, #8DA99B, #DF9D52)"
+            : "linear-gradient(90deg, #7A95A2, #9BB0A5)";
+      });
+      const liquorEl = $("tea-liquor-fill");
+      if (liquorEl) liquorEl.setAttribute("fill", profile.liquor);
+    };
+
+    const refillTea = (showNotice = true) => {
+      teaState.brewedAt = Date.now();
+      saveTeaState();
+      syncTeaUi();
+      bridge()?.studySoundscape?.playTeaPour?.();
+      if (showNotice) {
+        const p = getCurrentTeaProfile();
+        bridge()?.showToast?.(`已续一杯热「${p.name}」（82°C）`, 1700);
+      }
+    };
+
+    const cycleTea = () => {
+      const cur = getCurrentTeaProfile();
+      const idx = TEA_CATALOG.findIndex((t) => t.key === cur.key);
+      const next = TEA_CATALOG[(idx + 1) % TEA_CATALOG.length];
+      teaState.teaKey = next.key;
+      teaState.manualTea = true;
+      teaState.brewedAt = Date.now();
+      saveTeaState();
+      syncTeaUi();
+      bridge()?.studySoundscape?.playTeaPour?.();
+      bridge()?.showToast?.(`已换茶为「${next.name}」· ${next.note}`, 1800);
+    };
+
+    document.querySelectorAll("[data-tea-refill]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        refillTea(true);
+      });
+    });
+    document.querySelectorAll("[data-tea-cycle]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        cycleTea();
+      });
+    });
+
+    // Zero-Flicker Hover Reveal & Auto-Hide Controller (Matches Brass Desk Lamp Discipline!)
+    if (dock && clickTarget) {
+      let pointerInsideTea = false;
+      let keyboardTeaNav = false;
+      let hideTeaTimer = null;
+
+      window.addEventListener("keydown", (ev) => {
+        if (ev.key === "Tab") keyboardTeaNav = true;
+      }, { passive: true });
+      window.addEventListener("pointerdown", () => {
+        keyboardTeaNav = false;
+      }, { passive: true });
+
+      const openTeaHud = () => {
+        if (hideTeaTimer) {
+          window.clearTimeout(hideTeaTimer);
+          hideTeaTimer = null;
+        }
+        syncTeaUi();
+        dock.classList.add("is-hud-open");
+      };
+
+      const scheduleHideTeaHud = (delayMs = 280) => {
+        if (pointerInsideTea) return;
+        if (hideTeaTimer) window.clearTimeout(hideTeaTimer);
+        hideTeaTimer = window.setTimeout(() => {
+          hideTeaTimer = null;
+          if (!pointerInsideTea) {
+            const ae = document.activeElement;
+            if (keyboardTeaNav && ae && dock.contains(ae)) return;
+            if (ae && dock.contains(ae) && typeof ae.blur === "function") ae.blur();
+            dock.classList.remove("is-hud-open");
+          }
+        }, delayMs);
+      };
+
+      const onEnter = () => {
+        pointerInsideTea = true;
+        openTeaHud();
+      };
+      const onLeave = () => {
+        pointerInsideTea = false;
+        scheduleHideTeaHud(280);
+      };
+
+      clickTarget.addEventListener("mouseenter", onEnter);
+      clickTarget.addEventListener("mouseleave", onLeave);
+      hoverHud?.addEventListener("mouseenter", onEnter);
+      hoverHud?.addEventListener("mouseleave", onLeave);
+
+      dock.addEventListener("focusin", openTeaHud);
+      dock.addEventListener("focusout", () => {
+        window.setTimeout(() => {
+          if (!dock.contains(document.activeElement) && !pointerInsideTea) scheduleHideTeaHud(180);
+        }, 40);
+      });
+
+      clickTarget.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        refillTea(true);
+        openTeaHud();
+      });
+      clickTarget.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          refillTea(true);
+          openTeaHud();
+        }
+      });
+
+      document.addEventListener("click", (ev) => {
+        if (dock.classList.contains("is-hud-open") && !dock.contains(ev.target)) {
+          pointerInsideTea = false;
+          dock.classList.remove("is-hud-open");
+        }
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && dock.classList.contains("is-hud-open")) {
+          pointerInsideTea = false;
+          dock.classList.remove("is-hud-open");
+        }
+      });
+    }
+
+    // HiDPI Gentle Rising Billowing Tea Steam Engine (Soft, Short, Atmospheric — Distinct From Incense Ribbon)
+    if (steamCanvas && !REDUCED_MOTION) {
+      const ctx = steamCanvas.getContext("2d");
+      if (ctx) {
+        const cw = 104;
+        const ch = 90;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        steamCanvas.width = Math.round(cw * dpr);
+        steamCanvas.height = Math.round(ch * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const puffs = Array.from({ length: 12 }, (_, i) => ({
+          age: (i / 12) * 3.4,
+          life: 2.9 + (i % 4) * 0.45,
+          ox: (Math.random() - 0.5) * 18,
+          phase: Math.random() * Math.PI * 2,
+          drift: 5 + Math.random() * 6,
+          r0: 5.5 + (i % 3) * 1.8
+        }));
+
+        let lastT = performance.now();
+        function drawSteam(now) {
+          requestAnimationFrame(drawSteam);
+          const dt = Math.min(0.05, Math.max(0.008, (now - lastT) / 1000));
+          lastT = now;
+          if (document.hidden || document.body.dataset.teaFit !== "full") return;
+
+          ctx.clearRect(0, 0, cw, ch);
+          if (currentWarmth <= 0.03) return;
+
+          const isNight = isNightPhaseActive();
+          const weather = getCurrentWindowWeather();
+          const coolAirBoost = weather === "rain" || weather === "snow" ? 1.24 : 1.0;
+          const intensity = Math.min(1, currentWarmth * coolAirBoost);
+          const rgb = isNight ? "244, 232, 214" : "255, 253, 248";
+
+          for (const p of puffs) {
+            p.age += dt;
+            if (p.age >= p.life) {
+              p.age = 0;
+              p.ox = (Math.random() - 0.5) * 18;
+              p.phase = Math.random() * Math.PI * 2;
+            }
+            const u = p.age / p.life; // 0 .. 1
+            const x = cw * 0.5 + p.ox * (1 - u * 0.25) + Math.sin(u * 4.4 + p.phase) * p.drift * u;
+            const y = ch - 6 - u * (ch - 20);
+            const rad = p.r0 + u * 13.5;
+            const env = Math.sin(Math.min(1, u * 3.4) * (Math.PI / 2)) * Math.pow(1 - u, 1.35);
+            const alpha = env * intensity * (isNight ? 0.16 : 0.24);
+            if (alpha <= 0.003) continue;
+
+            const g = ctx.createRadialGradient(x, y, 0.5, x, y, rad);
+            g.addColorStop(0, `rgba(${rgb}, ${alpha.toFixed(4)})`);
+            g.addColorStop(0.55, `rgba(${rgb}, ${(alpha * 0.42).toFixed(4)})`);
+            g.addColorStop(1, `rgba(${rgb}, 0)`);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(x, y, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        requestAnimationFrame(drawSteam);
+      }
+    }
+
+    // Automatically re-pair tea when Day/Night phase transitions (unless manually chosen)
+    const moTea = new MutationObserver(() => syncTeaUi());
+    moTea.observe(document.body, { attributes: true, attributeFilter: ["data-time-phase", "class"] });
+
+    syncTeaUi();
+    window.setInterval(syncTeaUi, 20 * 1000);
+  }
+
+  let activeVinylPreset = "";
+
+  function syncVinylMixerUi() {
+    const soundscape = bridge()?.studySoundscape;
+    const active = Boolean(soundscape?.isActive?.());
+    const platter = $("vinyl-mini-platter");
+    const caption = $("vinyl-status-caption");
+    const vinylBtn = $("vinyl-mixer-btn");
+    if (platter) platter.classList.toggle("is-spinning", active);
+    if (vinylBtn) {
+      vinylBtn.classList.toggle("is-spinning", active);
+      vinylBtn.classList.toggle("is-active", active);
+    }
+    if (caption) {
+      if (!active) {
+        caption.textContent = soundscape?.penSoundEnabled ? "静默背景 · 落笔沙沙已开" : "静默候听 · 点击预设轻启";
+      } else {
+        const names = [];
+        if (soundscape?.windowAudio?.enabled) {
+          names.push(WEATHER_LABELS[getCurrentWindowWeather()]?.sound || "窗声");
+        }
+        const trackLabels = { rain: "细雨", hearth: "围炉", breeze: "微风", clock: "老钟" };
+        for (const [k, label] of Object.entries(trackLabels)) {
+          const sl = document.querySelector(`#vinyl-mixer-popover [data-sound-track="${k}"]`);
+          if (sl && Number(sl.value) > 0) names.push(label);
+        }
+        caption.textContent = names.length ? `正在轻播 · ${names.slice(0, 3).join(" / ")}` : "氛围轻声播放中";
+      }
+    }
+    if (!active) activeVinylPreset = "";
+    document.querySelectorAll("[data-vinyl-preset]").forEach((btn) => {
+      btn.classList.toggle("is-active", active && btn.dataset.vinylPreset === activeVinylPreset);
+    });
+  }
+
+  function initVinylSoundscapeMixer() {
+    const btn = $("vinyl-mixer-btn");
+    const pop = $("vinyl-mixer-popover");
+    if (!btn || !pop) return;
+
+    const closeVinylPopover = () => {
+      if (!pop.hidden) {
+        pop.hidden = true;
+        btn.setAttribute("aria-expanded", "false");
+      }
+    };
+
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const nextOpen = pop.hidden;
+      pop.hidden = !nextOpen;
+      btn.setAttribute("aria-expanded", String(nextOpen));
+      if (nextOpen) {
+        const deskPop = $("study-desk-popover");
+        if (deskPop) deskPop.hidden = true;
+        $("study-desk-btn")?.setAttribute("aria-expanded", "false");
+        const lightPop = $("ambient-light-popover");
+        if (lightPop) lightPop.hidden = true;
+        $("ambient-lamp-btn")?.setAttribute("aria-expanded", "false");
+        syncWindowAudioUi();
+        syncVinylMixerUi();
+      }
+    });
+
+    // Window atmosphere toggle inside vinyl mixer (1:1 synced with windowsill & desk popover)
+    $("vinyl-window-sound-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const soundscape = bridge()?.studySoundscape;
+      if (!soundscape || typeof soundscape.setWindowAtmosphere !== "function") return;
+      const next = !soundscape.windowAudio.enabled;
+      soundscape.windowAudio.mutedByUser = !next;
+      const w = getCurrentWindowWeather();
+      soundscape.setWindowAtmosphere(next, w);
+      syncWindowAudioUi();
+      syncVinylMixerUi();
+    });
+
+    // Mute All inside vinyl mixer
+    $("vinyl-mute-all-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      activeVinylPreset = "";
+      bridge()?.studySoundscape?.muteAll?.();
+      syncVinylMixerUi();
+      bridge()?.showToast?.("案头声景已全部静默", 1400);
+    });
+
+    // Curated One-Click Atmosphere Presets (雨夜听雨 / 雪窗围炉 / 静夜独坐)
+    const VINYL_PRESETS = {
+      "rain-night": {
+        label: "雨夜听雨",
+        weather: "rain",
+        windowAudio: true,
+        tracks: { rain: 20, hearth: 16, breeze: 12, clock: 0 },
+        pen: false
+      },
+      "snow-hearth": {
+        label: "雪窗围炉",
+        weather: "snow",
+        windowAudio: true,
+        tracks: { rain: 0, hearth: 52, breeze: 22, clock: 18 },
+        pen: false
+      },
+      "quiet-study": {
+        label: "静夜独坐",
+        weather: null,
+        windowAudio: false,
+        tracks: { rain: 0, hearth: 0, breeze: 20, clock: 28 },
+        pen: true
+      }
+    };
+
+    pop.querySelectorAll("[data-vinyl-preset]").forEach((chip) => {
+      chip.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const key = chip.dataset.vinylPreset;
+        const cfg = VINYL_PRESETS[key];
+        const soundscape = bridge()?.studySoundscape;
+        if (!cfg || !soundscape) return;
+
+        activeVinylPreset = key;
+        if (cfg.weather) {
+          setWindowWeatherScene(cfg.weather, false);
+        }
+        soundscape.windowAudio.mutedByUser = !cfg.windowAudio;
+        soundscape.setWindowAtmosphere(cfg.windowAudio, cfg.weather || getCurrentWindowWeather());
+        for (const [tk, val] of Object.entries(cfg.tracks)) {
+          soundscape.setVolume(tk, val);
+        }
+        soundscape.penSoundEnabled = Boolean(cfg.pen);
+        const penCb = $("vinyl-pen-sound-toggle");
+        if (penCb) penCb.checked = soundscape.penSoundEnabled;
+
+        syncWindowAudioUi();
+        syncVinylMixerUi();
+        bridge()?.showToast?.(`已切换声景「${cfg.label}」✦`, 1700);
+      });
+    });
+
+    // Clear active preset badge when user manually fine-tunes individual sliders
+    pop.querySelectorAll("[data-sound-track]").forEach((sl) => {
+      sl.addEventListener("input", () => {
+        activeVinylPreset = "";
+        syncVinylMixerUi();
+      });
+    });
+
+    // Optional Tactile Pen-on-Xuan-Paper Writing Sound Toggle
+    const penToggle = $("vinyl-pen-sound-toggle");
+    if (penToggle) {
+      penToggle.addEventListener("change", () => {
+        const soundscape = bridge()?.studySoundscape;
+        if (!soundscape) return;
+        soundscape.penSoundEnabled = Boolean(penToggle.checked);
+        syncVinylMixerUi();
+        bridge()?.showToast?.(
+          soundscape.penSoundEnabled ? "已开启「落笔沙沙」纸笔触感声" : "已关闭落笔触感声",
+          1500
+        );
+      });
+    }
+
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && !pop.hidden) {
+        closeVinylPopover();
+        return;
+      }
+      const soundscape = bridge()?.studySoundscape;
+      if (!soundscape?.penSoundEnabled) return;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (ev.key.length !== 1 && ev.key !== "Enter" && ev.key !== "Backspace") return;
+      const t = ev.target;
+      if (t instanceof Element && t.matches(".grid-textarea, #diary-content-input, #diary-title-input, #entry-title-input")) {
+        soundscape.playPenStroke();
+      }
+    });
+
+    document.addEventListener("click", (ev) => {
+      if (!pop.hidden && !ev.target.closest?.("#vinyl-mixer-popover") && !ev.target.closest?.("#vinyl-mixer-btn")) {
+        closeVinylPopover();
+      }
+    });
+
+    syncVinylMixerUi();
+  }
+
+  /* ============================================================================
      ORCHESTRATOR & LIFECYCLE
      ============================================================================ */
   let constellationCtrl = null;
@@ -3367,9 +4030,16 @@
 
     initWindowControls();
     initNightLampDimmer();
+    initCeladonTeaCup();
+    initVinylSoundscapeMixer();
     initAdaptiveLayoutEngine();
     syncAtelierVisibility(bridge()?.state?.activeView || "today");
     updateSolarAndLateNight();
+    const solarBadge = $("solar-prop-badge");
+    if (solarBadge) {
+      const lunar = computeLunarPhase(new Date());
+      solarBadge.title = `今夜月相：${lunar.name}（光照 ${Math.round(lunar.illumination * 100)}%）`;
+    }
     window.setInterval(updateSolarAndLateNight, 60 * 1000);
   }
 
@@ -3382,6 +4052,8 @@
     fetchPublicMetadataFallback,
     updateAdaptiveLayout,
     syncWindowAudioUi,
+    syncVinylMixerUi,
+    computeLunarPhase,
     onWeatherChanged(weather) {
       syncWindowWeatherUi(weather);
       const soundscape = bridge()?.studySoundscape;

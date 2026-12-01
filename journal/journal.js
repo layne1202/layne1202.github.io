@@ -635,8 +635,17 @@
       const nextOpen = pop.hidden;
       pop.hidden = !nextOpen;
       if (btn) btn.setAttribute("aria-expanded", String(nextOpen));
-      if (nextOpen) startLiveClock();
-      else stopLiveClock();
+      if (nextOpen) {
+        const deskPop = $("study-desk-popover");
+        if (deskPop) deskPop.hidden = true;
+        $("study-desk-btn")?.setAttribute("aria-expanded", "false");
+        const vinylPop = $("vinyl-mixer-popover");
+        if (vinylPop) vinylPop.hidden = true;
+        $("vinyl-mixer-btn")?.setAttribute("aria-expanded", "false");
+        startLiveClock();
+      } else {
+        stopLiveClock();
+      }
     };
 
     const lampBtn = $("ambient-lamp-btn");
@@ -4057,6 +4066,13 @@
     ctx: null,
     masterFilter: null,
     tracks: {},
+    penSoundEnabled: false,
+    lastPenAt: 0,
+    clockAudio: {
+      volume: 0,
+      timer: null,
+      tickFlip: false
+    },
     windowAudio: {
       enabled: false,
       weather: "clear",
@@ -4175,7 +4191,102 @@
     },
     isActive() {
       const sliderOn = [...document.querySelectorAll("[data-sound-track]")].some((s) => Number(s.value) > 0);
-      return sliderOn || Boolean(this.windowAudio.enabled);
+      return sliderOn || Boolean(this.windowAudio.enabled) || this.clockAudio.volume > 0;
+    },
+    playClockTick() {
+      try {
+        if (!this.clockAudio.volume || !this.ctx || this.ctx.state !== "running" || document.hidden) return;
+        const now = this.ctx.currentTime;
+        this.clockAudio.tickFlip = !this.clockAudio.tickFlip;
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+        // Warm muffled antique walnut pendulum tick-tock
+        osc.type = "triangle";
+        const f0 = this.clockAudio.tickFlip ? 640 : 510;
+        osc.frequency.setValueAtTime(f0, now);
+        osc.frequency.exponentialRampToValueAtTime(f0 * 0.36, now + 0.026);
+        filter.type = "bandpass";
+        filter.frequency.value = this.clockAudio.tickFlip ? 820 : 660;
+        filter.Q.value = 2.4;
+        const peak = 0.036 * this.clockAudio.volume;
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(peak, now + 0.003);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterFilter || this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.048);
+      } catch {}
+    },
+    playPenStroke() {
+      try {
+        if (!this.penSoundEnabled) return;
+        const nowMs = performance.now();
+        if (nowMs - this.lastPenAt < 62) return;
+        this.lastPenAt = nowMs;
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        const len = Math.round(ctx.sampleRate * 0.042);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const env = Math.sin((i / len) * Math.PI);
+          data[i] = (Math.random() * 2 - 1) * env * 0.35;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 1750 + Math.random() * 520;
+        bp.Q.value = 1.9;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.022, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+        src.connect(bp);
+        bp.connect(gain);
+        gain.connect(this.masterFilter || ctx.destination);
+        src.start(now);
+      } catch {}
+    },
+    playTeaPour() {
+      try {
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        const dur = 0.56;
+        const len = Math.round(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          const env = Math.sin(Math.min(1, t * 5) * (Math.PI / 2)) * Math.pow(1 - t, 0.72);
+          const w = Math.random() * 2 - 1;
+          last = 0.74 * last + 0.26 * w;
+          data[i] = last * env * 0.9;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        // Rising resonant ceramic cavity bandpass pitch mimics pouring warm tea into a porcelain cup!
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.Q.value = 3.2;
+        bp.frequency.setValueAtTime(580, now);
+        bp.frequency.exponentialRampToValueAtTime(1480, now + dur);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0008, now);
+        gain.gain.linearRampToValueAtTime(0.068, now + 0.09);
+        gain.gain.exponentialRampToValueAtTime(0.0002, now + dur);
+        src.connect(bp);
+        bp.connect(gain);
+        gain.connect(this.masterFilter || ctx.destination);
+        src.start(now);
+      } catch {}
     },
     playGlassDrop(intensity = 0.6) {
       try {
@@ -4337,8 +4448,37 @@
       } catch {}
     },
     setVolume(trackKey, pct) {
-      const vol = Math.max(0, Math.min(100, Number(pct) || 0)) / 100;
-      if (vol === 0 && !this.ctx) return;
+      const clampedPct = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+      const vol = clampedPct / 100;
+      // Keep every synced mixer slider (vinyl mixer + desk popover) visually in lockstep
+      document.querySelectorAll(`[data-sound-track="${trackKey}"]`).forEach((sl) => {
+        if (String(sl.value) !== String(clampedPct)) sl.value = String(clampedPct);
+      });
+
+      if (trackKey === "clock") {
+        this.clockAudio.volume = vol;
+        if (vol === 0) {
+          if (this.clockAudio.timer) {
+            window.clearInterval(this.clockAudio.timer);
+            this.clockAudio.timer = null;
+          }
+          this.updateIndicator();
+          return;
+        }
+        const ctx = this.ensureCtx();
+        if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+        if (!this.clockAudio.timer) {
+          this.playClockTick();
+          this.clockAudio.timer = window.setInterval(() => this.playClockTick(), 1000);
+        }
+        this.updateIndicator();
+        return;
+      }
+
+      if (vol === 0 && !this.ctx) {
+        this.updateIndicator();
+        return;
+      }
       const ctx = this.ensureCtx();
       if (!ctx || !this.tracks[trackKey]) return;
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
@@ -4351,10 +4491,14 @@
         slider.value = "0";
         this.setVolume(slider.dataset.soundTrack, 0);
       });
+      this.setVolume("clock", 0);
       this.windowAudio.mutedByUser = true;
       this.setWindowAtmosphere(false);
       if (window.StudyAtelier && typeof window.StudyAtelier.syncWindowAudioUi === "function") {
         window.StudyAtelier.syncWindowAudioUi();
+      }
+      if (window.StudyAtelier && typeof window.StudyAtelier.syncVinylMixerUi === "function") {
+        window.StudyAtelier.syncVinylMixerUi();
       }
       this.updateIndicator();
     },
@@ -4362,6 +4506,14 @@
       const active = this.isActive();
       const btn = $("study-desk-btn");
       if (btn) btn.classList.toggle("is-active", active || Boolean(state.incenseTimer));
+      const vinylBtn = $("vinyl-mixer-btn");
+      if (vinylBtn) {
+        vinylBtn.classList.toggle("is-spinning", active);
+        vinylBtn.classList.toggle("is-active", active);
+      }
+      if (window.StudyAtelier && typeof window.StudyAtelier.syncVinylMixerUi === "function") {
+        window.StudyAtelier.syncVinylMixerUi();
+      }
     },
     playSingingBowl() {
       try {
@@ -5692,6 +5844,12 @@
       if (deskBtn) deskBtn.setAttribute("aria-expanded", String(nextOpen));
       const lightPop = $("ambient-light-popover");
       if (nextOpen && lightPop) lightPop.hidden = true;
+      if (nextOpen) {
+        $("ambient-lamp-btn")?.setAttribute("aria-expanded", "false");
+        const vinylPop = $("vinyl-mixer-popover");
+        if (vinylPop) vinylPop.hidden = true;
+        $("vinyl-mixer-btn")?.setAttribute("aria-expanded", "false");
+      }
     };
     if (deskBtn) deskBtn.addEventListener("click", toggleDeskPopover);
     document.querySelectorAll("[data-desk-popover-trigger]").forEach((el) => el.addEventListener("click", toggleDeskPopover));
