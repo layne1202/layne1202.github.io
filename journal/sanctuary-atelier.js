@@ -949,6 +949,7 @@
       : document.querySelector(".workspace-view:not([hidden])") || $("atelier-desk-bar");
 
     let fit = "hidden";
+    let lampFit = "ambient";
     if (primaryEl) {
       const rect = primaryEl.getBoundingClientRect();
       if (rect.width > 0) {
@@ -961,6 +962,28 @@
           else if (vw >= 1140 && vh >= 520 && rightGutter >= 175) fit = "soft";
         }
 
+        // Standing Vintage Desk Lamp occupies lower-right desk corner strictly BELOW the window sill
+        // Show full lamp fixture ONLY when both horizontal right gutter and vertical space below sill guarantee >= 48px air gap!
+        const winBottom = (() => {
+          if (fit === "hidden") return 0;
+          const sillDock = $("window-sill-dock");
+          if (!isAuthOpen && fit === "full" && sillDock) {
+            const sr = sillDock.getBoundingClientRect();
+            if (sr.height > 0) return sr.bottom;
+          }
+          const winEl = document.querySelector(".study-arch-window");
+          if (winEl) {
+            const wr = winEl.getBoundingClientRect();
+            if (wr.height > 0) return wr.bottom;
+          }
+          return 0;
+        })();
+        const lampHeightEst = Math.min(244, Math.max(190, vw * 0.145));
+        const vertClearance = vh - winBottom;
+        if (rightGutter >= 235 && vertClearance >= lampHeightEst + 44) {
+          lampFit = "full";
+        }
+
         // Center Floating Ink Dock precisely beneath the writing column rather than raw 50vw
         if (!isAuthOpen) {
           const cx = Math.round(rect.left + rect.width / 2);
@@ -970,6 +993,7 @@
     }
 
     document.body.dataset.windowFit = fit;
+    document.body.dataset.lampFit = lampFit;
     syncInkDockAutoVisibility();
   }
 

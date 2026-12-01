@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261201j">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261201k">
   </head>
   <body data-time-phase="afternoon">
     <!-- Hidden SVG Filter Library: Xuan-Paper Fiber Noise & Dry-Brush Cinnabar Seal -->
@@ -94,30 +94,82 @@
       <div class="study-night-vignette"></div>
       <canvas id="study-dust-canvas" class="study-dust-canvas"></canvas>
 
-      <!-- Night Mode Retro Brass Desk Lamp & Conical Warm Gaussian Spotlight -->
+      <!-- Night Mode Standing Vintage Brass Study Desk Lamp & Leftward Warm Spotlight (Grounded Lower-Right Below Window Sill) -->
       <div class="study-desk-lamp">
         <div class="lamp-cone-halo"></div>
         <div class="lamp-desk-pool"></div>
-        <svg class="lamp-silhouette" viewBox="0 0 220 190" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <!-- Minimalist Vintage Study Desk Lamp Arm & Brass Shade -->
-          <path d="M214 6 C188 18, 166 36, 150 64" stroke="rgba(214, 174, 114, 0.36)" stroke-width="2.4" stroke-linecap="round"/>
-          <path d="M150 64 L132 76" stroke="rgba(214, 174, 114, 0.45)" stroke-width="2.2" stroke-linecap="round"/>
-          <circle cx="150" cy="64" r="3.2" fill="rgba(214, 174, 114, 0.48)"/>
-          <path d="M98 78 C110 58, 140 58, 156 80 L166 100 C138 111, 108 106, 86 95 Z" fill="url(#lampShadeGrad)" stroke="rgba(232, 192, 128, 0.38)" stroke-width="1.2"/>
-          <ellipse cx="126" cy="99" rx="34" ry="8" fill="url(#lampBulbGlow)"/>
-          <circle cx="126" cy="96" r="6.5" fill="#FFE7B3" opacity="0.92"/>
+        <svg class="lamp-silhouette" viewBox="0 0 260 250" fill="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <linearGradient id="lampShadeGrad" x1="100" y1="62" x2="154" y2="104" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#3B2C20"/>
-              <stop offset="55%" stop-color="#281E17"/>
-              <stop offset="100%" stop-color="#4A3522"/>
+            <!-- Soft Volumetric Warm Beam Casting Leftward onto Desk -->
+            <linearGradient id="lampBeamGrad" x1="126" y1="88" x2="12" y2="236" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFE6AE" stop-opacity="0.34"/>
+              <stop offset="42%" stop-color="#F2B254" stop-opacity="0.13"/>
+              <stop offset="100%" stop-color="#E89A3C" stop-opacity="0"/>
             </linearGradient>
-            <radialGradient id="lampBulbGlow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#FFF0C8" stop-opacity="0.95"/>
-              <stop offset="55%" stop-color="#F6B959" stop-opacity="0.45"/>
-              <stop offset="100%" stop-color="#F6B959" stop-opacity="0"/>
+            <!-- Antique Bronze & Brushed Brass Dome Shade -->
+            <linearGradient id="lampShadeGrad" x1="94" y1="48" x2="164" y2="96" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#5B422C"/>
+              <stop offset="38%" stop-color="#35251A"/>
+              <stop offset="76%" stop-color="#221811"/>
+              <stop offset="100%" stop-color="#483322"/>
+            </linearGradient>
+            <!-- Brushed Brass Stem & Pedestal -->
+            <linearGradient id="lampBrassGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#E4C184"/>
+              <stop offset="48%" stop-color="#A57B42"/>
+              <stop offset="100%" stop-color="#5C401E"/>
+            </linearGradient>
+            <linearGradient id="lampBaseGrad" x1="138" y1="224" x2="232" y2="246" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#5C432B"/>
+              <stop offset="45%" stop-color="#332418"/>
+              <stop offset="100%" stop-color="#1A120C"/>
+            </linearGradient>
+            <!-- Warm Inner Gilt Bulb Glow -->
+            <radialGradient id="lampBulbGlow" cx="50%" cy="46%" r="54%">
+              <stop offset="0%" stop-color="#FFF5D4" stop-opacity="0.98"/>
+              <stop offset="48%" stop-color="#F7BC62" stop-opacity="0.62"/>
+              <stop offset="100%" stop-color="#E58F36" stop-opacity="0"/>
             </radialGradient>
+            <filter id="lampSoftBlur" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="9.5"/>
+            </filter>
           </defs>
+
+          <!-- Soft Conical Light Beam Radiating Leftward Toward the Writing Cards -->
+          <path d="M 96 92 L 154 114 L 40 256 L -34 256 Z" fill="url(#lampBeamGrad)" filter="url(#lampSoftBlur)"/>
+
+          <!-- Grounded Contact Shadow Under Lamp Pedestal -->
+          <ellipse cx="185" cy="245" rx="52" ry="6.5" fill="rgba(0, 0, 0, 0.72)" filter="url(#lampSoftBlur)"/>
+
+          <!-- Subtle Cloth-Braided Power Cord Drifting Quietly Rightward -->
+          <path d="M 222 241 Q 242 243 260 237" stroke="rgba(168, 134, 92, 0.22)" stroke-width="1.6" stroke-linecap="round"/>
+
+          <!-- Weighted Stepped Antique Bronze & Brass Base -->
+          <path d="M 145 243 C 145 236, 156 232, 185 232 C 214 232, 225 236, 225 243 L 228 247 L 142 247 Z" fill="url(#lampBaseGrad)" stroke="rgba(226, 188, 134, 0.24)" stroke-width="0.9"/>
+          <ellipse cx="185" cy="233" rx="28" ry="3.6" fill="#4B3624" stroke="rgba(232, 194, 138, 0.34)" stroke-width="0.8"/>
+          <rect x="179" y="222" width="12" height="11" rx="2.5" fill="url(#lampBrassGrad)"/>
+
+          <!-- Articulated Slender Brass Double Stem & Knurled Pivot Joint -->
+          <path d="M 185 224 L 204 140" stroke="url(#lampBrassGrad)" stroke-width="3.4" stroke-linecap="round"/>
+          <path d="M 204 140 L 148 64" stroke="url(#lampBrassGrad)" stroke-width="2.9" stroke-linecap="round"/>
+          <!-- Mid-Arm Brass Pivot Wing Joint -->
+          <circle cx="204" cy="140" r="5.4" fill="#2A1E15" stroke="#C99D5C" stroke-width="1.6"/>
+          <circle cx="204" cy="140" r="2.1" fill="#F2D7A4"/>
+          <!-- Upper Shade Knuckle Joint -->
+          <circle cx="148" cy="64" r="4.2" fill="#2A1E15" stroke="#C99D5C" stroke-width="1.4"/>
+          <path d="M 146 66 L 135 76" stroke="url(#lampBrassGrad)" stroke-width="2.6" stroke-linecap="round"/>
+
+          <!-- Sculpted Vintage Bell Dome Shade (Tilted Gracefully Leftward Toward Desk) -->
+          <g transform="rotate(20 128 96)">
+            <!-- Inner Warm Illuminated Underside Rim -->
+            <ellipse cx="126" cy="103" rx="34" ry="8.5" fill="url(#lampBulbGlow)"/>
+            <circle cx="126" cy="100" r="6.2" fill="#FFF3CE" opacity="0.95"/>
+            <!-- Outer Curved Bronze Dome -->
+            <path d="M 111 66 C 114 57, 138 57, 141 66 L 159 98 C 142 108, 110 108, 93 98 Z" fill="url(#lampShadeGrad)" stroke="rgba(232, 194, 138, 0.42)" stroke-width="1.15"/>
+            <!-- Specular Brass Finial Cap & Rim Trim -->
+            <ellipse cx="126" cy="61" rx="9" ry="3.2" fill="url(#lampBrassGrad)"/>
+            <path d="M 94 98 C 111 106, 141 106, 158 98" stroke="rgba(246, 212, 154, 0.58)" stroke-width="1.2" stroke-linecap="round"/>
+          </g>
         </svg>
       </div>
 
@@ -2311,6 +2363,6 @@
     <script src="wisdom-bank.js?v=20261201d"></script>
     <script src="journal.js?v=20261201j"></script>
     <script src="diary.js?v=20261201d"></script>
-    <script src="sanctuary-atelier.js?v=20261201j"></script>
+    <script src="sanctuary-atelier.js?v=20261201k"></script>
   </body>
 </html>
