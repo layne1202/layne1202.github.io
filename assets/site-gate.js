@@ -15,7 +15,7 @@
     : "https://journal-api.zhenguowang.dpdns.org/api/journal";
   const DARK_KEY = "homepage-dark-mode";
   const SESSION_HINT_KEY = "study-session-hint";
-  const FRAGMENT_URL = "assets/home-shell.fragment.json?v=20261201a";
+  const FRAGMENT_URL = "assets/home-shell.fragment.json?v=20261201b";
 
   const $ = (id) => document.getElementById(id);
 
