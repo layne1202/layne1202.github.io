@@ -662,6 +662,77 @@ async function ensureDiaryTable(db) {
   }
 }
 
+async function ensureResumeWorkspaceTable(db) {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS resume_workspaces (
+        id TEXT PRIMARY KEY,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+}
+
+async function handleGetResumeWorkspace(env) {
+  await ensureResumeWorkspaceTable(env.DB);
+  const row = await env.DB
+    .prepare("SELECT payload_json, updated_at FROM resume_workspaces WHERE id = 'default'")
+    .first();
+  if (!row || !row.payload_json) {
+    return jsonResponse({ workspace: null, updatedAt: null });
+  }
+  try {
+    const workspace = JSON.parse(row.payload_json);
+    return jsonResponse({ workspace, updatedAt: row.updated_at || null });
+  } catch {
+    return jsonResponse({ workspace: null, updatedAt: null });
+  }
+}
+
+async function handleSaveResumeWorkspace(request, env) {
+  await ensureResumeWorkspaceTable(env.DB);
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+
+  const data = parsed.data;
+  if (
+    !data ||
+    typeof data !== "object" ||
+    !data.masterLibrary ||
+    typeof data.masterLibrary !== "object" ||
+    !Array.isArray(data.versions) ||
+    data.versions.length === 0 ||
+    typeof data.activeVersionId !== "string"
+  ) {
+    return jsonResponse({ error: "简历工作区数据格式无效，至少需包含履历库与 1 个投递版本。" }, 400);
+  }
+
+  const now = new Date().toISOString();
+  const payload = {
+    schemaVersion: 1,
+    masterLibrary: data.masterLibrary,
+    versions: data.versions,
+    activeVersionId: data.activeVersionId,
+    updatedAt: now
+  };
+  const serialized = JSON.stringify(payload);
+  if (serialized.length > 1800000) {
+    return jsonResponse({ error: "简历工作区体积超过云端单条上限（1.8MB），请先压缩证件照后重试。" }, 413);
+  }
+
+  await env.DB
+    .prepare(
+      `INSERT INTO resume_workspaces (id, payload_json, updated_at)
+       VALUES ('default', ?, ?)
+       ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`
+    )
+    .bind(serialized, now)
+    .run();
+
+  return jsonResponse({ ok: true, updatedAt: now });
+}
+
 function sanitizeDiaryPhotos(photos) {
   if (!Array.isArray(photos)) return [];
   const out = [];
@@ -3015,6 +3086,14 @@ export default {
 
       if (path === "/api/journal/import" && method === "POST") {
         return withCors(await handleImport(request, env));
+      }
+
+      if (path === "/api/journal/resume-workspace" && method === "GET") {
+        return withCors(await handleGetResumeWorkspace(env));
+      }
+
+      if (path === "/api/journal/resume-workspace" && method === "PUT") {
+        return withCors(await handleSaveResumeWorkspace(request, env));
       }
 
       return withCors(jsonResponse({ error: "API 路由不存在" }, 404));

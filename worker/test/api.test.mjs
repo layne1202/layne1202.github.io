@@ -554,6 +554,59 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     assert.equal(delRes.status, 200);
   });
 
+  await t.test("protects private resume-workspace behind auth and supports cloud sync round-trip", async () => {
+    // Unauthenticated GET & PUT must be rejected with 401
+    const unauthGet = await api("/api/journal/resume-workspace");
+    assert.equal(unauthGet.status, 401);
+
+    const unauthPut = await api("/api/journal/resume-workspace", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ masterLibrary: {}, versions: [{}], activeVersionId: "v1" })
+    });
+    assert.equal(unauthPut.status, 401);
+
+    // Authenticated empty GET returns null workspace cleanly
+    const initialGet = await api("/api/journal/resume-workspace", {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(initialGet.status, 200);
+    const initialBody = await initialGet.json();
+    assert.equal(initialBody.workspace, null);
+
+    // Authenticated invalid payload returns 400
+    const badPut = await api("/api/journal/resume-workspace", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ versions: [] })
+    });
+    assert.equal(badPut.status, 400);
+
+    // Authenticated valid PUT persists and GET reads back identically
+    const sampleWorkspace = {
+      masterLibrary: { basics: { name: "王振国" }, items: [{ id: "m1", title: "PhD" }], updatedAt: "2026-12-01T00:00:00Z" },
+      versions: [{ id: "ver-1", title: "综合版", basics: { name: "王振国" }, sections: [] }],
+      activeVersionId: "ver-1"
+    };
+    const saveRes = await api("/api/journal/resume-workspace", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify(sampleWorkspace)
+    });
+    assert.equal(saveRes.status, 200);
+    const saveBody = await saveRes.json();
+    assert.equal(saveBody.ok, true);
+    assert.ok(saveBody.updatedAt);
+
+    const loadedRes = await api("/api/journal/resume-workspace", {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(loadedRes.status, 200);
+    const loadedBody = await loadedRes.json();
+    assert.equal(loadedBody.workspace.activeVersionId, "ver-1");
+    assert.equal(loadedBody.workspace.masterLibrary.basics.name, "王振国");
+  });
+
   await t.test("logout clears session cookie cleanly", async () => {
     const logout = await api("/api/journal/auth/logout", {
       method: "POST",

@@ -176,3 +176,10 @@ CREATE TABLE IF NOT EXISTS diaries (
 
 CREATE INDEX IF NOT EXISTS idx_diaries_date ON diaries(diary_date DESC, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_diaries_mood ON diaries(mood_color);
+
+-- Private Multi-Version Resume Studio Vault (Authenticated D1 Storage)
+CREATE TABLE IF NOT EXISTS resume_workspaces (
+  id TEXT PRIMARY KEY,
+  payload_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

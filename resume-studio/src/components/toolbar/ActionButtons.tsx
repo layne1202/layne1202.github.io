@@ -454,10 +454,10 @@ export function ActionButtons({
             </div>
           </section>
 
-          {/* Reset Default Profile Section */}
+          {/* Reset Blank Section */}
           <section className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
             <div className="text-[11px] text-slate-500">
-              需要重新恢复初始版本？可随时重置为王振国默认履历库与 5 套定制版本。
+              需要重新从零整理简历？可先导出 JSON 备份，再清空为空白工作区。
             </div>
             {!confirmReset ? (
               <Button
@@ -467,7 +467,7 @@ export function ActionButtons({
                 className="text-slate-500 hover:text-rose-600"
               >
                 <RotateCcw className="h-3 w-3" />
-                恢复默认履历库
+                清空为空白工作区
               </Button>
             ) : (
               <div className="flex items-center gap-1.5">

@@ -5,11 +5,14 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Cloud,
+  CloudOff,
   Copy,
   Database,
   FileText,
   LayoutTemplate,
   Layers,
+  LogOut,
   MailOpen,
   Palette,
   Redo2,
@@ -52,14 +55,18 @@ const THREE_COL_SUPPORTED_TEMPLATES = new Set<TemplateId>([
   'framed-artistic',
 ]);
 
+export type CloudSyncStatus = 'synced' | 'syncing' | 'error' | 'offline';
+
 interface TopStyleBarProps {
   activeVersion: ResumeVersion;
   savePulse: boolean;
+  cloudSyncStatus?: CloudSyncStatus;
   onStylePopoverOpen: () => void;
   onOpenVersions: () => void;
   onOpenLibrary: () => void;
   onOpenJdMatch: () => void;
   onOpenCoverLetter: () => void;
+  onLogout?: () => void;
   onNotify: (message: string) => void;
 }
 
@@ -68,11 +75,13 @@ const FONT_SIZE_OPTIONS: ReadonlyArray<number> = [12, 12.5, 13, 13.5, 14, 15, 16
 export function TopStyleBar({
   activeVersion,
   savePulse,
+  cloudSyncStatus = 'offline',
   onStylePopoverOpen,
   onOpenVersions,
   onOpenLibrary,
   onOpenJdMatch,
   onOpenCoverLetter,
+  onLogout,
   onNotify,
 }: TopStyleBarProps): React.ReactElement {
   const versions = useResumeStore((s) => s.versions);
@@ -749,13 +758,39 @@ export function TopStyleBar({
           <div
             className={cn(
               'hidden items-center gap-1 rounded-full px-2 py-1 text-[11px] transition-colors 2xl:inline-flex',
-              savePulse ? 'bg-emerald-50 text-emerald-700' : 'text-slate-400'
+              cloudSyncStatus === 'error'
+                ? 'bg-amber-50 text-amber-700'
+                : cloudSyncStatus === 'syncing' || savePulse
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'text-slate-400'
             )}
-            title="全部修改自动实时保存至本地 LocalStorage"
+            title={
+              cloudSyncStatus === 'synced'
+                ? '已加密同步至 Cloudflare D1 私有云端库'
+                : cloudSyncStatus === 'syncing'
+                  ? '正在同步至 Cloudflare D1 云端库...'
+                  : cloudSyncStatus === 'error'
+                    ? '云端同步暂未成功，当前已安全保存在本地浏览器'
+                    : '全部修改自动实时保存至本地 LocalStorage'
+            }
           >
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+            {cloudSyncStatus === 'error' ? (
+              <CloudOff className="h-3.5 w-3.5 text-amber-500" />
+            ) : cloudSyncStatus === 'synced' || cloudSyncStatus === 'syncing' ? (
+              <Cloud className="h-3.5 w-3.5 text-emerald-500" />
+            ) : (
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+            )}
             <span className="whitespace-nowrap">
-              {savePulse ? '已保存' : `已自动保存 ${formatClockTime(lastSavedAt)}`}
+              {cloudSyncStatus === 'syncing'
+                ? '云端同步中…'
+                : cloudSyncStatus === 'error'
+                  ? '本地已存'
+                  : cloudSyncStatus === 'synced'
+                    ? `云端已同步 ${formatClockTime(lastSavedAt)}`
+                    : savePulse
+                      ? '已保存'
+                      : `已自动保存 ${formatClockTime(lastSavedAt)}`}
             </span>
           </div>
 
@@ -765,6 +800,18 @@ export function TopStyleBar({
             onNotify={onNotify}
             compact
           />
+
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+              title="安全退出私密会话并清除本机缓存"
+              aria-label="退出登录"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </header>
 

@@ -39,6 +39,7 @@ interface ResumeStoreState {
 
   // Ephemeral UI & History state (not persisted)
   hasHydrated: boolean;
+  cloudRevision: number;
   focusedSectionId: string | null;
   past: HistorySnapshot[];
   future: HistorySnapshot[];
@@ -124,9 +125,16 @@ interface ResumeStoreState {
     mode: 'create' | 'update-linked'
   ) => string | null;
 
-  // JSON Import / Demo Reset
+  // JSON Import / Cloud Sync / Session Reset
   importSingleVersion: (version: ResumeVersion) => string;
   importFullWorkspace: (payload: FullWorkspaceExportPayload) => void;
+  hydrateFromCloud: (payload: {
+    masterLibrary: MasterLibrary;
+    versions: ResumeVersion[];
+    activeVersionId: string;
+    updatedAt?: string;
+  }) => void;
+  clearPrivateSession: () => void;
   resetToDemoData: () => void;
 }
 
@@ -145,7 +153,10 @@ function captureSnapshot(state: ResumeStoreState): HistorySnapshot {
 function nextHistoryFields(
   state: ResumeStoreState,
   coalesceKey: string | null = null
-): Pick<ResumeStoreState, 'past' | 'future' | 'lastHistoryKey' | 'lastHistoryTimestamp' | 'lastSavedAt'> {
+): Pick<
+  ResumeStoreState,
+  'past' | 'future' | 'lastHistoryKey' | 'lastHistoryTimestamp' | 'lastSavedAt' | 'cloudRevision'
+> {
   const nowMs = Date.now();
   const shouldCoalesce =
     coalesceKey !== null &&
@@ -159,6 +170,7 @@ function nextHistoryFields(
       lastHistoryKey: coalesceKey,
       lastHistoryTimestamp: nowMs,
       lastSavedAt: nowIso(),
+      cloudRevision: state.cloudRevision + 1,
     };
   }
 
@@ -173,6 +185,7 @@ function nextHistoryFields(
     lastHistoryKey: coalesceKey,
     lastHistoryTimestamp: nowMs,
     lastSavedAt: nowIso(),
+    cloudRevision: state.cloudRevision + 1,
   };
 }
 
@@ -253,6 +266,7 @@ export const useResumeStore = create<ResumeStoreState>()(
       lastSavedAt: INITIAL_RESUME_VERSIONS[0].updatedAt,
 
       hasHydrated: false,
+      cloudRevision: 0,
       focusedSectionId: null,
       past: [],
       future: [],
@@ -278,6 +292,7 @@ export const useResumeStore = create<ResumeStoreState>()(
           lastHistoryKey: null,
           lastHistoryTimestamp: 0,
           lastSavedAt: nowIso(),
+          cloudRevision: state.cloudRevision + 1,
         });
         return true;
       },
@@ -298,14 +313,21 @@ export const useResumeStore = create<ResumeStoreState>()(
           lastHistoryKey: null,
           lastHistoryTimestamp: 0,
           lastSavedAt: nowIso(),
+          cloudRevision: state.cloudRevision + 1,
         });
         return true;
       },
 
       setActiveVersion: (versionId) => {
-        const exists = get().versions.some((v) => v.id === versionId);
-        if (exists) {
-          set({ activeVersionId: versionId, focusedSectionId: null });
+        const state = get();
+        const exists = state.versions.some((v) => v.id === versionId);
+        if (exists && versionId !== state.activeVersionId) {
+          set({
+            activeVersionId: versionId,
+            focusedSectionId: null,
+            lastSavedAt: nowIso(),
+            cloudRevision: state.cloudRevision + 1,
+          });
         }
       },
 
@@ -1131,6 +1153,49 @@ export const useResumeStore = create<ResumeStoreState>()(
         }));
       },
 
+      hydrateFromCloud: (payload) => {
+        const clonedMaster = deepClone(payload.masterLibrary);
+        const clonedVersions = deepClone(payload.versions);
+        if (clonedVersions.length === 0) return;
+        const validActiveId = clonedVersions.some((v) => v.id === payload.activeVersionId)
+          ? payload.activeVersionId
+          : clonedVersions[0].id;
+
+        set({
+          masterLibrary: clonedMaster,
+          versions: clonedVersions,
+          activeVersionId: validActiveId,
+          focusedSectionId: null,
+          past: [],
+          future: [],
+          lastHistoryKey: null,
+          lastHistoryTimestamp: 0,
+          lastSavedAt: payload.updatedAt || nowIso(),
+          cloudRevision: 0,
+        });
+      },
+
+      clearPrivateSession: () => {
+        const blankVersions = deepClone(INITIAL_RESUME_VERSIONS);
+        set({
+          masterLibrary: deepClone(INITIAL_MASTER_LIBRARY),
+          versions: blankVersions,
+          activeVersionId: blankVersions[0].id,
+          focusedSectionId: null,
+          past: [],
+          future: [],
+          lastHistoryKey: null,
+          lastHistoryTimestamp: 0,
+          lastSavedAt: nowIso(),
+          cloudRevision: 0,
+        });
+        try {
+          localStorage.removeItem('resume-studio-storage-v1');
+        } catch {
+          // ignore storage cleanup errors
+        }
+      },
+
       resetToDemoData: () => {
         const freshVersions = deepClone(INITIAL_RESUME_VERSIONS);
         set((state) => ({
@@ -1144,11 +1209,11 @@ export const useResumeStore = create<ResumeStoreState>()(
     }),
     {
       name: 'resume-studio-storage-v1',
-      version: 4,
+      version: 5,
       storage: createJSONStorage(() => localStorage),
       migrate: (persistedState: unknown, persistedVersion: number) => {
         if (
-          persistedVersion < 4 &&
+          persistedVersion < 5 &&
           typeof persistedState === 'object' &&
           persistedState !== null
         ) {
@@ -1159,10 +1224,7 @@ export const useResumeStore = create<ResumeStoreState>()(
             lastSavedAt: string;
           }>;
           const isOldFakeDemo =
-            stateRecord.masterLibrary?.basics?.name === '林致远' ||
-            stateRecord.masterLibrary?.basics?.email === 'zhiyuan.lin@example.edu.cn' ||
-            (stateRecord.versions ?? []).some((v) => v.basics?.name === '林致远');
-
+            stateRecord.masterLibrary?.basics?.email === 'zhiyuan.lin@example.edu.cn';
           if (isOldFakeDemo) {
             const freshVersions = deepClone(INITIAL_RESUME_VERSIONS);
             return {
