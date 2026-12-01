@@ -28,7 +28,7 @@ interface CanvasProps {
 }
 
 const A4_WIDTH_FALLBACK_PX = (210 / 25.4) * 96; // 793.7px at 96dpi
-const MIN_ZOOM = 0.5;
+const MIN_ZOOM = 0.32;
 const MAX_ZOOM = 1.35;
 
 export function Canvas({
@@ -72,7 +72,8 @@ export function Canvas({
       setPaperWidthPx(realA4Width);
 
       if (autoFit) {
-        const availableWidth = Math.max(320, viewport.clientWidth - 72);
+        const horizontalPad = viewport.clientWidth < 640 ? 20 : 72;
+        const availableWidth = Math.max(260, viewport.clientWidth - horizontalPad);
         const computed = Math.min(1.02, Math.max(MIN_ZOOM, availableWidth / realA4Width));
         setZoom(Number(computed.toFixed(2)));
       }
@@ -128,9 +129,9 @@ export function Canvas({
         style={{ width: '210mm', height: '297mm' }}
       />
 
-      {/* Minimal Floating Zoom & Guide Pill (top-right, completely non-intrusive) */}
-      <div className="pointer-events-none absolute top-3.5 right-4 z-20 flex items-center gap-1.5">
-        <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/10 bg-slate-900/75 px-2 py-1 text-[11px] text-slate-200 shadow-lg backdrop-blur-md">
+      {/* Minimal Zoom & Guide Pill: static centered strip on mobile (never overlaps A4), floating top-right on desktop */}
+      <div className="z-20 flex shrink-0 items-center justify-center border-b border-white/10 bg-slate-900/45 px-2.5 py-1.5 md:pointer-events-none md:absolute md:top-3.5 md:right-4 md:border-0 md:bg-transparent md:p-0">
+        <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/10 bg-slate-900/80 px-2 py-1 text-[11px] text-slate-200 shadow-lg backdrop-blur-md">
           <button
             type="button"
             onClick={() => handleZoomStep(-0.1)}
@@ -205,7 +206,7 @@ export function Canvas({
       {/* Centered Full-Scale A4 Paper Stage */}
       <div
         ref={viewportRef}
-        className="workbench-scroll relative flex-1 overflow-auto px-6 pt-7 pb-12"
+        className="workbench-scroll relative flex-1 overflow-auto px-2.5 pt-3 pb-10 sm:px-6 sm:pt-7 sm:pb-12"
       >
         <div className="mx-auto flex flex-col items-center gap-6">
           {/* Optional Standalone A4 Cover Letter Page (when enabled) */}

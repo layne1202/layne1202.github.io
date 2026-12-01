@@ -98,6 +98,15 @@ body {
   background-color: rgba(100, 116, 139, 0.7);
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Screen vs Print visibility boundaries */
 @media screen {
   .print-only {

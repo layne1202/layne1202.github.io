@@ -61,6 +61,9 @@ export default function ResumeStudioPage(): React.ReactElement {
 
   useEffect(() => {
     setMounted(true);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setDrawerOpen(false);
+    }
   }, []);
 
   // Localhost-only E2E layout benchmark bridge (zero production exposure)
@@ -345,7 +348,7 @@ export default function ResumeStudioPage(): React.ReactElement {
   return (
     <>
       {/* Calm Paper-First Workspace Shell (Hidden during @media print) */}
-      <div className="no-print flex h-screen w-screen flex-col overflow-hidden bg-[#2b3242] text-slate-900">
+      <div className="no-print flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#2b3242] text-slate-900">
         {/* 1. Clean Single-Row Top Toolbar with Floating Style Popovers */}
         <TopStyleBar
           activeVersion={activeVersion}

@@ -1,34 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <!-- Ask search engines not to index this page -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
     <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
     <meta name="bingbot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
-    <title>Zhenguo Wang | Academic Homepage</title>
-    <meta
-      name="description"
-      content="Academic homepage of Zhenguo Wang, a Ph.D. student at Fudan University working on AI-driven ocean biogeochemical modeling, dissolved oxygen, pCO2, remote sensing, GIS, and gridded ocean data products."
-    >
-    <meta property="og:title" content="Zhenguo Wang">
-    <meta
-      property="og:description"
-      content="AI-driven ocean biogeochemical reconstruction."
-    >
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="https://zhenguowang.dpdns.org/">
-    <meta property="og:image" content="https://zhenguowang.dpdns.org/assets/og-card.png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Zhenguo Wang">
-    <meta name="twitter:description" content="AI-driven ocean biogeochemical reconstruction.">
-    <meta name="twitter:image" content="https://zhenguowang.dpdns.org/assets/og-card.png">
+    <title>Private Space</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&family=Saira+Extra+Condensed:wght@500;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500&family=Noto+Serif+SC:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&family=Saira+Extra+Condensed:wght@500;700;800&display=swap" rel="stylesheet">
     <script>
       (function () {
         try {
@@ -38,570 +19,87 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="styles.css?v=20261130g">
+    <link id="site-gate-css" rel="stylesheet" href="assets/site-gate.css?v=20261201a">
   </head>
-  <body id="page-top">
-    <a class="skip-link" href="#main">Skip to content</a>
-    <div class="scroll-progress" aria-hidden="true"><span></span></div>
-    <canvas class="ambient-particles" aria-hidden="true"></canvas>
-    <div class="quick-actions" aria-label="Page tools">
-      <a class="tool-button tool-resume-link" href="resume/" aria-label="Private Resume Studio" title="Resume Studio / 个人简历工坊（私人登录）">
-        <svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-        <span data-i18n="tool.resume">Resume</span>
-      </a>
-      <a class="tool-button tool-journal-link" href="journal/" aria-label="Private Reflection Sanctuary" title="Private Reflection Sanctuary / 反思手札">
-        <svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.1 5.6L20 11l-5.9 2.4L12 19l-2.1-5.6L4 11l5.9-2.4z"/></svg>
-        <span data-i18n="tool.journal">Journal</span>
-      </a>
-      <button class="tool-button" type="button" data-dark-toggle aria-pressed="false">Dark</button>
-    </div>
-    <div class="language-switcher" aria-label="Language switcher">
-      <button type="button" class="lang-button is-active" data-lang-switch="en" aria-pressed="true">EN</button>
-      <button type="button" class="lang-button" data-lang-switch="zh" aria-pressed="false">中文</button>
-    </div>
-
-    <header class="side-header">
-      <a class="brand" href="#about" aria-label="Zhenguo Wang homepage">
-        <span class="brand-mobile">Zhenguo Wang</span>
-        <span class="brand-image">
-          <img src="assets/wzg.png" alt="Portrait of Zhenguo Wang">
-        </span>
-      </a>
-      <div class="side-nav-wrap">
-        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
-          Menu
-        </button>
-        <nav id="site-nav" class="site-nav" aria-label="Primary navigation">
-          <a href="#about" data-i18n="nav.about">About</a>
-          <a href="#education" data-i18n="nav.education">Education</a>
-          <a href="#research" data-i18n="nav.research">Research</a>
-          <a href="#news" data-i18n="nav.news">News</a>
-          <a href="#publications" data-i18n="nav.publications">Publications</a>
-          <a href="#projects" data-i18n="nav.projects">Projects</a>
-          <a href="#skills" data-i18n="nav.skills">Skills</a>
-          <a href="#awards" data-i18n="nav.awards">Awards</a>
-          <a href="#activities" data-i18n="nav.activities">Activities</a>
-          <a href="#interests" data-i18n="nav.interests">Interests</a>
-          <a href="#contact" data-i18n="nav.contact">Contact</a>
-        </nav>
+  <body class="is-site-locked">
+    <!-- Silent Boot Veil while verifying existing HttpOnly SSO session -->
+    <div id="site-boot-veil" class="site-boot-veil" aria-hidden="true">
+      <div class="boot-emblem-stack">
+        <div class="boot-seal">
+          <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+        </div>
+        <p class="boot-caption">正在核验访问权限……</p>
       </div>
-    </header>
+    </div>
 
-    <main id="main">
-      <section id="about" class="resume-section hero-section">
-        <div class="section-content">
-          <p class="eyebrow" data-i18n="about.eyebrow">Ph.D. Student in Atmospheric Sciences</p>
-          <h1 data-i18n-html="name.full">Zhenguo <span>Wang</span></h1>
-          <div class="subheading" data-i18n-html="about.affiliation">
-            Department of Atmospheric and Oceanic Sciences · Fudan University ·
-            <button class="text-copy-button" type="button" data-copy-email="zgwang24@m.fudan.edu.cn">zgwang24@m.fudan.edu.cn</button>
-          </div>
-          <p class="lead" data-i18n-html="about.lead">
-            I develop physically interpretable machine-learning frameworks for reconstructing
-            global ocean biogeochemical fields, with a focus on dissolved oxygen, surface-ocean
-            pCO<sub>2</sub>, ocean deoxygenation, and carbon-oxygen coupling under climate change.
-          </p>
-          <div class="social-row" aria-label="Academic and professional links">
-            <a class="icon-link" href="https://scholar.google.com/citations?user=sPnBKkMAAAAJ&amp;hl=zh-CN" target="_blank" rel="noopener noreferrer" aria-label="Google Scholar">
-              <img src="assets/icons/google-scholar.png" alt="">
-            </a>
-            <a class="icon-link" href="https://www.researchgate.net/profile/Zhenguo-Wang-15?ev=hdr_xprf" target="_blank" rel="noopener noreferrer" aria-label="ResearchGate">
-              <img src="assets/icons/researchgate.png" alt="">
-            </a>
-            <a class="icon-link" href="https://www.instagram.com/zhenguowang1202?igsh=aDV4aDRvYnZxNjYy&amp;utm_source=qr" target="_blank" rel="noopener noreferrer" aria-label="Instagram">
-              <img src="assets/icons/instagram.png" alt="">
-            </a>
-          </div>
-          <div class="bio-block">
-            <p class="visually-hidden" data-i18n-html="about.bio">
-              I am a Ph.D. student in Atmospheric Sciences at Fudan University. My research
-              interests include ocean spatiotemporal data modeling, marine biogeochemistry,
-              dissolved oxygen and pCO<sub>2</sub> reconstruction, ocean deoxygenation, and
-              machine learning.
-            </p>
-          </div>
+    <!-- Zero-Leak Private Access Gate (Revealed only when unauthenticated or session expired) -->
+    <main id="site-lock-gate" class="site-lock-gate" hidden>
+      <div class="gate-top-tools">
+        <button id="gate-theme-toggle" class="gate-theme-btn" type="button" aria-pressed="false">深色</button>
+      </div>
+
+      <section class="gate-card" aria-label="私人主页访问验证">
+        <div class="gate-seal-box" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/><circle cx="12" cy="15.5" r="1.2"/></svg>
         </div>
-      </section>
+        <p class="gate-eyebrow">PRIVATE SANCTUARY</p>
+        <h1 class="gate-title">私人空间 · 暂不对外公开</h1>
+        <p class="gate-subtitle">此个人主页当前处于私密保护状态，仅限授权访问。<br>This personal site is currently private.</p>
 
-      <section id="education" class="resume-section">
-        <div class="section-content">
-          <h2 data-i18n="section.education">Education</h2>
-          <div class="timeline">
-            <article class="timeline-item">
-              <div class="item-meta">2024-09 - Present</div>
-              <div>
-                <h3 data-i18n="education.phd.school">Fudan University</h3>
-                <p class="item-subtitle" data-i18n="education.phd.subtitle">Ph.D. Student in Atmospheric Sciences</p>
-              <p data-i18n-html="education.phd.body">
-                  Department of Atmospheric and Oceanic Sciences.<br>GPA: 3.6/4.<br>Research direction:
-                  AI-driven ocean biogeochemical modeling and applications.
-                </p>
-              </div>
-            </article>
-            <article class="timeline-item">
-              <div class="item-meta">2021-09 - 2024-07</div>
-              <div>
-                <h3 data-i18n="education.ms.school">Aerospace Information Research Institute, Chinese Academy of Sciences</h3>
-                <p class="item-subtitle" data-i18n="education.ms.subtitle">M.S. in Resources and Environment</p>
-                <p data-i18n-html="education.ms.body">GPA: 3.77/4.<br>Research direction: ocean spatiotemporal data mining.</p>
-              </div>
-            </article>
-            <article class="timeline-item">
-              <div class="item-meta">2017-09 - 2021-06</div>
-              <div>
-                <h3 data-i18n="education.bs.school">China University of Petroleum (East China)</h3>
-                <p class="item-subtitle" data-i18n="education.bs.subtitle">B.S. in Geographic Information Science</p>
-                <p data-i18n="education.bs.body">
-                  School of Oceanography and Space Informatics. Ranked 3/47 and recommended for
-                  graduate admission.
-                </p>
-              </div>
-            </article>
+        <div id="gate-status-banner" class="gate-banner" hidden></div>
+
+        <form id="gate-form" class="gate-form" autocomplete="on" novalidate>
+          <div class="gate-field">
+            <label for="gate-username">用户名</label>
+            <input
+              id="gate-username"
+              name="username"
+              type="text"
+              autocomplete="username"
+              placeholder="输入授权用户名"
+              required
+              autocapitalize="none"
+              spellcheck="false"
+            >
           </div>
-        </div>
-      </section>
 
-      <section id="research" class="resume-section">
-        <div class="section-content">
-          <h2 data-i18n="section.research">Research Themes</h2>
-          <div class="theme-grid">
-            <article class="theme-card">
-              <span class="theme-kicker">01</span>
-              <h3 data-i18n="research.theme1.title">Ocean Oxygen Reconstruction</h3>
-              <p data-i18n="research.theme1.body">GEOXYGEN, Argo dissolved oxygen observations, and long-term reconstruction of global ocean oxygen change.</p>
-            </article>
-            <article class="theme-card">
-              <span class="theme-kicker">02</span>
-              <h3 data-i18n-html="research.theme2.title">Surface-ocean pCO<sub>2</sub> and Carbon Sink</h3>
-              <p data-i18n="research.theme2.body">FDU-BTR / OceanBTR, surface-ocean pCO2 reconstruction, and air-sea CO2 flux assessment.</p>
-            </article>
-            <article class="theme-card">
-              <span class="theme-kicker">03</span>
-              <h3 data-i18n="research.theme3.title">Interpretable AI for Ocean Biogeochemistry</h3>
-              <p data-i18n="research.theme3.body">BTR residual learning, region-aware modeling, uncertainty diagnosis, and physically meaningful machine learning.</p>
-            </article>
-            <article class="theme-card">
-              <span class="theme-kicker">04</span>
-              <h3 data-i18n="research.theme4.title">Carbon-Oxygen Coupling</h3>
-              <p data-i18n="research.theme4.body">Oxygen minimum zones, ocean deoxygenation, carbon sinks, and thermal-carbon-oxygen coupling mechanisms.</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section id="news" class="resume-section">
-        <div class="section-content">
-          <h2 data-i18n="section.news">News / Updates</h2>
-          <div class="news-layout">
-            <div class="timeline news-list">
-              <article class="timeline-item">
-                <div class="item-meta">2026</div>
-                <div>
-                  <h3><a href="https://doi.org/10.5194/essd-18-3125-2026" target="_blank" rel="noopener noreferrer" data-i18n="news.1.title">GEOXYGEN paper published in ESSD</a></h3>
-                  <p data-i18n="news.1.body">The GEOXYGEN global long-term dissolved oxygen dataset paper was published in Earth System Science Data.</p>
-                  <figure class="news-figure">
-                    <button class="figure-preview" type="button" data-lightbox-item data-full-image="assets/news/geoxygen-global-do.png" data-download="assets/news/geoxygen-global-do.png" data-caption="Global average dissolved oxygen concentration in the ocean at depths of 0-800m (January 2020)">
-                      <img src="assets/news/geoxygen-global-do.png" alt="Global average dissolved oxygen concentration in the ocean at depths of 0-800m, January 2020">
-                    </button>
-                    <figcaption data-i18n="news.figure.caption">Global average dissolved oxygen concentration in the ocean at depths of 0-800m (January 2020)</figcaption>
-                  </figure>
-                </div>
-              </article>
-              <article class="timeline-item">
-                <div class="item-meta">2025</div>
-                <div>
-                  <h3><a href="https://www.cbas.ac.cn/yjcg/yjbg/" target="_blank" rel="noopener noreferrer" data-i18n="news.2.title">Global-scale sustainable development monitoring report</a></h3>
-                  <p data-i18n="news.2.body">Contributed to the dissolved oxygen analysis section of the Global-Scale Sustainable Development Monitoring Report 2025.</p>
-                </div>
-              </article>
-              <article class="timeline-item">
-                <div class="item-meta">2023</div>
-                <div>
-                  <h3 data-i18n="news.3.title">Conference presentations and peer review</h3>
-                  <p data-i18n="news.3.body">Presented at national conferences related to coastal remote sensing, geographic information science, and ocean data assimilation; served as a reviewer for Earth System Science Data.</p>
-                </div>
-              </article>
+          <div class="gate-field">
+            <label for="gate-password">密码</label>
+            <div class="gate-pwd-wrap">
+              <input
+                id="gate-password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                placeholder="输入访问密码"
+                required
+              >
+              <button id="gate-pwd-eye" class="gate-pwd-eye" type="button" aria-label="显示或隐藏密码">显示</button>
             </div>
           </div>
-        </div>
-      </section>
 
-      <section id="publications" class="resume-section">
-        <div class="section-content">
-          <h2 data-i18n="section.publications">Publications</h2>
-          <div class="publication-list">
-            <article class="publication">
-              <p>
-                <strong>Wang, Z.</strong>, Fu, W., Xue, C., and Wang, G. (2026).
-                GEOXYGEN: a global long-term dissolved oxygen dataset based on
-                biogeochemistry-aware machine learning framework and multi-source observations.
-                <em>Earth System Science Data</em>, 18, 3125-3146.
-                <button class="copy-citation copy-inline" type="button" data-i18n="link.copy" data-copy-citation="Wang, Z., Fu, W., Xue, C., and Wang, G. (2026). GEOXYGEN: a global long-term dissolved oxygen dataset based on biogeochemistry-aware machine learning framework and multi-source observations. Earth System Science Data, 18, 3125-3146. https://doi.org/10.5194/essd-18-3125-2026">Copy</button>
-              </p>
-              <div class="pub-links">
-                <a href="https://doi.org/10.5194/essd-18-3125-2026" target="_blank" rel="noopener noreferrer" data-i18n="link.doi">DOI</a>
-                <a href="https://doi.org/10.5281/zenodo.19703198" target="_blank" rel="noopener noreferrer" data-i18n="link.dataset">Dataset</a>
-              </div>
-            </article>
-            <article class="publication">
-              <p>
-                <strong>Wang, Z.</strong>, Xue, C., and Ping, B. (2024).
-                A reconstructing model based on time-space-depth partitioning for global ocean
-                dissolved oxygen concentration. <em>Remote Sensing</em>, 16, 228.
-                <button class="copy-citation copy-inline" type="button" data-i18n="link.copy" data-copy-citation="Wang, Z., Xue, C., and Ping, B. (2024). A reconstructing model based on time-space-depth partitioning for global ocean dissolved oxygen concentration. Remote Sensing, 16, 228. https://doi.org/10.3390/rs16020228">Copy</button>
-              </p>
-              <div class="pub-links">
-                <a href="https://doi.org/10.3390/rs16020228" target="_blank" rel="noopener noreferrer" data-i18n="link.doi">DOI</a>
-              </div>
-            </article>
-            <article class="publication">
-              <p>
-                Xue, C., <strong>Wang, Z.</strong>, Yue, L., et al. (2024).
-                A global four-dimensional gridded dataset of ocean dissolved oxygen concentration
-                retrieval from Argo profiles. <em>Geoscience Data Journal</em>, 11(4), 775-789.
-                <button class="copy-citation copy-inline" type="button" data-i18n="link.copy" data-copy-citation="Xue, C., Wang, Z., Yue, L., et al. (2024). A global four-dimensional gridded dataset of ocean dissolved oxygen concentration retrieval from Argo profiles. Geoscience Data Journal, 11(4), 775-789. https://doi.org/10.1002/gdj3.251">Copy</button>
-              </p>
-              <div class="pub-links">
-                <a href="https://doi.org/10.1002/gdj3.251" target="_blank" rel="noopener noreferrer" data-i18n="link.doi">DOI</a>
-                <a href="https://doi.org/10.5281/zenodo.17035373" target="_blank" rel="noopener noreferrer" data-i18n="link.dataset">Dataset</a>
-              </div>
-            </article>
-            <article class="publication">
-              <p>
-                Yue, L., Xue, C., <strong>Wang, Z.</strong>, and Niu, C. (2023).
-                An Iterative Space-quality Interpolation Method for Marine Dissolved Oxygen Data
-                Observed by Argo Floats. <em>Journal of Geo-Information Science</em>, 22.
-                <button class="copy-citation copy-inline" type="button" data-i18n="link.copy" data-copy-citation="Yue, L., Xue, C., Wang, Z., and Niu, C. (2023). An Iterative Space-quality Interpolation Method for Marine Dissolved Oxygen Data Observed by Argo Floats. Journal of Geo-Information Science, 22. https://doi.org/10.12082/dqxxkx.2023.220720">Copy</button>
-              </p>
-              <div class="pub-links">
-                <a href="https://doi.org/10.12082/dqxxkx.2023.220720" target="_blank" rel="noopener noreferrer" data-i18n="link.doi">DOI</a>
-              </div>
-            </article>
-          </div>
-          <div class="publication-list patent-list">
-            <h3 data-i18n="section.patents">Patents</h3>
-            <article class="publication">
-              <p data-i18n="patents.1">
-                Xue, C., <strong>Wang, Z.</strong>, and Yue, L. Method for constructing an ocean
-                dissolved oxygen concentration reconstruction model based on Argo temperature and
-                salinity profiles. CN: 202310062810.9.
-              </p>
-            </article>
-            <article class="publication">
-              <p data-i18n="patents.2">
-                Xue, C., Yue, L., and <strong>Wang, Z.</strong> Method for constructing an
-                Argo-based ocean dissolved oxygen spatial grid model. CN: 202211383915.6.
-              </p>
-            </article>
-          </div>
-        </div>
-      </section>
+          <label class="gate-remember">
+            <input id="gate-remember" type="checkbox" checked>
+            <span>在此设备保持登录 14 天（与书房/统计页互通）</span>
+          </label>
 
-      <section id="outputs" class="resume-section" hidden>
-        <div class="section-content">
-          <h2 data-i18n="section.outputs">Selected Outputs / Data Products</h2>
-          <div class="card-grid">
-            <article class="project-card">
-              <h3 data-i18n="projects.geoxygen.title">GEOXYGEN Dissolved Oxygen Concentration Dataset</h3>
-              <p data-i18n="projects.geoxygen.body">
-                Developed and released the GEOXYGEN global long-term dissolved oxygen dataset.
-              </p>
-              <p class="stack" data-i18n="projects.geoxygen.stack">Topics: dissolved oxygen, gridded ocean data, biogeochemistry-aware machine learning</p>
-              <a href="https://doi.org/10.5281/zenodo.19703198" target="_blank" rel="noopener noreferrer" data-i18n="link.dataset">Dataset</a>
-              <a href="https://mp.weixin.qq.com/s/laaWFZJXKVm8eJeiq3AJsQ?scene=1&amp;click_id=18" target="_blank" rel="noopener noreferrer" data-i18n="link.news">Related post</a>
-            </article>
-            <article class="project-card">
-              <h3 data-i18n="projects.report.title">Global-Scale Sustainable Development Monitoring Report 2025</h3>
-              <p data-i18n="projects.report.body">
-                Contributed to the writing of the dissolved oxygen analysis section for the
-                Global-Scale Sustainable Development Monitoring Report 2025.
-              </p>
-              <p class="stack" data-i18n="projects.report.stack">Topics: sustainable development monitoring, dissolved oxygen analysis, ocean data products</p>
-              <a href="https://www.cbas.ac.cn/yjcg/yjbg/" target="_blank" rel="noopener noreferrer" data-i18n="link.reports">Reports</a>
-              <a href="https://www.cbas.ac.cn/yjcg/yjbg/202510/P020251103596207096557.pdf" target="_blank" rel="noopener noreferrer" data-i18n="link.downloadReport">Download report</a>
-            </article>
-            <article class="project-card">
-              <h3 data-i18n="projects.monitor.title">Global Ocean Anomaly Remote Sensing Monitoring System</h3>
-              <p data-i18n="projects.monitor.body">
-                Updated and validated remote-sensing analysis datasets for global ocean surface
-                environmental variables, supported batch processing, and integrated ocean
-                spatiotemporal mining methods into a monitoring system.
-              </p>
-              <p class="stack" data-i18n="projects.monitor.stack">Methods: remote sensing, dataset validation, batch processing, system integration</p>
-            </article>
-          </div>
-        </div>
-      </section>
+          <button id="gate-submit" class="gate-submit-btn" type="submit">验证身份并进入</button>
+        </form>
 
-      <section id="projects" class="resume-section">
-        <div class="section-content">
-          <h2 data-i18n="section.projects">Research Projects</h2>
-          <div class="timeline">
-            <article class="timeline-item">
-              <div class="item-meta">2022-08 - 2023-12</div>
-              <div>
-                <h3 data-i18n="experience.sdg.title">Core Member, SDG Center Innovation Research Program</h3>
-                <p class="item-subtitle" data-i18n="experience.sdg.subtitle">Global Ocean Dissolved Oxygen Product and Deoxygenation Mechanism Analysis</p>
-                <p data-i18n="experience.sdg.body">
-                  Built Oracle-based ocean observation databases, developed machine-learning
-                  reconstruction models, produced a monthly global gridded dissolved oxygen
-                  dataset, and analyzed OMZ evolution and cross-variable relationships.
-                </p>
-              </div>
-            </article>
-            <article class="timeline-item">
-              <div class="item-meta">2018-02 - 2023-07</div>
-              <div>
-                <h3 data-i18n="experience.cas.title">Member, CAS Strategic Priority Research Program</h3>
-                <p class="item-subtitle" data-i18n="experience.cas.subtitle">Remote Sensing Monitoring System for Global Ocean Anomaly Processes</p>
-                <p data-i18n="experience.cas.body">
-                  Contributed to marine multi-variable spatiotemporal datasets, dataset
-                  validation, batch processing workflows, method integration, and monitoring
-                  system development.
-                </p>
-              </div>
-            </article>
-          </div>
-        </div>
-      </section>
+        <div class="gate-rule" aria-hidden="true"><span>✦</span></div>
 
-      <section id="skills" class="resume-section">
-        <div class="section-content">
-          <h2 data-i18n="section.skills">Skills</h2>
-          <div class="skill-bars" aria-label="Skill summary">
-            <div class="skillbar" data-percent="95">
-              <span class="skillbar-title">Python</span>
-              <span class="skillbar-track"><span class="skillbar-bar"></span></span>
-              <span class="skillbar-level" data-i18n="skill.proficient">Proficient</span>
-            </div>
-            <div class="skillbar" data-percent="90">
-              <span class="skillbar-title">Machine / Deep Learning</span>
-              <span class="skillbar-track"><span class="skillbar-bar"></span></span>
-              <span class="skillbar-level" data-i18n="skill.proficient">Proficient</span>
-            </div>
-            <div class="skillbar" data-percent="85">
-              <span class="skillbar-title">MATLAB</span>
-              <span class="skillbar-track"><span class="skillbar-bar"></span></span>
-              <span class="skillbar-level" data-i18n="skill.proficient">Proficient</span>
-            </div>
-            <div class="skillbar" data-percent="80">
-              <span class="skillbar-title">SQL</span>
-              <span class="skillbar-track"><span class="skillbar-bar"></span></span>
-              <span class="skillbar-level" data-i18n="skill.proficient">Proficient</span>
-            </div>
-            <div class="skillbar" data-percent="84">
-              <span class="skillbar-title">GIS / Remote Sensing Tools</span>
-              <span class="skillbar-track"><span class="skillbar-bar"></span></span>
-              <span class="skillbar-level" data-i18n="skill.proficient">Proficient</span>
-            </div>
-            <div class="skillbar" data-percent="35">
-              <span class="skillbar-title">HTML / JavaScript</span>
-              <span class="skillbar-track"><span class="skillbar-bar"></span></span>
-              <span class="skillbar-level" data-i18n="skill.basic">Basic</span>
-            </div>
-          </div>
-          <div class="skills-grid">
-            <article>
-              <h3 data-i18n="skills.programming.title">Programming and Data</h3>
-              <p data-i18n="skills.programming.body">Python, MATLAB, SQL, Oracle, and spatial data processing.</p>
-            </article>
-            <article>
-              <h3 data-i18n="skills.ml.title">Machine Learning</h3>
-              <p data-i18n="skills.ml.body">Machine learning and deep learning methods for ocean data reconstruction and analysis.</p>
-            </article>
-            <article>
-              <h3 data-i18n="skills.gis.title">GIS and Remote Sensing</h3>
-              <p data-i18n="skills.gis.body">ArcGIS, QGIS, ENVI, GIS spatial analysis, and remote sensing image processing.</p>
-            </article>
-            <article>
-              <h3 data-i18n="skills.cert.title">Certificates</h3>
-              <p data-i18n="skills.cert.body">CET-6; National Computer Rank Examination Level 2.</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section id="awards" class="resume-section">
-        <div class="section-content">
-          <h2 data-i18n="section.awards">Selected Honors</h2>
-          <div class="selected-honors">
-            <h3 data-i18n="awards.academic.title">Academic and Research Honors</h3>
-            <ul class="compact-list">
-              <li data-i18n="awards.academic.1">National Encouragement Scholarship</li>
-              <li data-i18n="awards.academic.12">Excellent Doctoral Academic Scholarship, Fudan University, 2024-2025</li>
-              <li data-i18n="awards.academic.13">Outstanding Presentation, 4th Coastal Zone Conference, 2026</li>
-              <li data-i18n="awards.academic.3">Science and Technology Innovation Scholarship</li>
-              <li data-i18n="awards.academic.6">Second Prize, Qingdao Innovation Surveying Skills Competition</li>
-              <li data-i18n="awards.academic.8">Third Prize, University ACM Programming Contest</li>
-              <li data-i18n="awards.academic.10">Outstanding Undergraduate Thesis, university level</li>
-              <li data-i18n="awards.academic.11">Outstanding Presentation, 1st National Coastal Zone Remote Sensing Conference, 2023</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section id="activities" class="resume-section">
-        <div class="section-content">
-          <h2 data-i18n="section.activities">Activities</h2>
-          <div class="timeline">
-            <article class="timeline-item">
-              <div class="item-meta" data-i18n="activities.talks.meta">Academic Talks</div>
-              <div>
-                <h3 data-i18n="activities.talks.title">Conference Presentations</h3>
-                <ul class="compact-list i18n-list" data-i18n-list="activities.talks.body">
-                  <li>The 1st National Coastal Zone Remote Sensing Conference;</li>
-                  <li>The 18th China Geographic Information Science Theory and Method Academic Conference;</li>
-                  <li>The 17th National Ocean Data Assimilation Conference;</li>
-                  <li>The 4th Coastal Zone Conference, 2026 (Outstanding Presentation).</li>
-                </ul>
-              </div>
-            </article>
-            <article class="timeline-item">
-              <div class="item-meta" data-i18n="activities.review.meta">Peer Review</div>
-              <div>
-                <h3 data-i18n="activities.review.title">Journal Review</h3>
-                <ul class="compact-list">
-                  <li data-i18n-html="activities.review.body">
-                    Served as a reviewer for one manuscript submitted to <em>Earth System Science Data</em>.
-                  </li>
-                </ul>
-              </div>
-            </article>
-            <article class="timeline-item">
-              <div class="item-meta" data-i18n="activities.student.meta">Student Work</div>
-              <div>
-                <h3 data-i18n="activities.student.title">Student Leadership</h3>
-                <ul class="compact-list i18n-list" data-i18n-list="activities.student.body">
-                  <li>Deputy Minister of the Practice Department, Student Union of the College of Earth Science and Technology, 2018-2019;</li>
-                  <li>Vice President of the 3S Association, University Science and Technology Innovation Union, 2018-2019;</li>
-                  <li>Captain of the Ocean College Long-distance Running Team, 2019-2021.</li>
-                </ul>
-              </div>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section id="interests" class="resume-section">
-        <div class="section-content">
-          <h2 data-i18n="section.interests">Beyond Research</h2>
-          <p data-i18n="interests.body">
-            I enjoy badminton, running, hiking, and fitness training.
-          </p>
-          <ul class="compact-list beyond-highlights">
-            <li data-i18n="awards.sports.2">3rd place, 3000 m steeplechase, UPC Sports Meeting, 2019; 11'27''</li>
-            <li data-i18n="awards.sports.5">Men's doubles and mixed doubles champion, AIRCAS Graduate Badminton Competition, 2023</li>
-            <li data-i18n="awards.sports.6">Top 16, men's doubles, 7th Fudan Badminton Open, 2025</li>
-            <li data-i18n="awards.sports.7">Men's doubles champion, Fudan Department of Atmospheric and Oceanic Sciences Teacher-Student Badminton Match, 2025</li>
-          </ul>
-          <div class="photo-strip compact-gallery" aria-label="Homepage visual gallery">
-            <figure>
-              <button class="gallery-button" type="button" data-lightbox-item data-full-image="assets/interests/badminton.jpg" data-caption="Badminton">
-                <img src="assets/interests/badminton.jpg" alt="Zhenguo Wang playing badminton">
-              </button>
-              <figcaption data-i18n="interest.badminton">Badminton</figcaption>
-            </figure>
-            <figure>
-              <button class="gallery-button" type="button" data-lightbox-item data-full-image="assets/interests/hiking.jpg" data-caption="Hiking">
-                <img src="assets/interests/hiking.jpg" alt="Hiking activity">
-              </button>
-              <figcaption data-i18n="interest.hiking">Hiking</figcaption>
-            </figure>
-            <figure>
-              <button class="gallery-button" type="button" data-lightbox-item data-full-image="assets/interests/running.jpg" data-caption="Running">
-                <img src="assets/interests/running.jpg" alt="Running activity">
-              </button>
-              <figcaption data-i18n="interest.running">Running</figcaption>
-            </figure>
-            <figure>
-              <button class="gallery-button" type="button" data-lightbox-item data-full-image="assets/interests/fitness.jpg" data-caption="Fitness">
-                <img src="assets/interests/fitness.jpg" alt="Fitness training activity">
-              </button>
-              <figcaption data-i18n="interest.fitness">Fitness</figcaption>
-            </figure>
-          </div>
-        </div>
-      </section>
-
-      <section id="contact" class="resume-section contact-section">
-        <div class="section-content">
-          <h2 data-i18n="section.contact">Contact</h2>
-          <div class="contact-identity">
-            <div class="ocean-compass" aria-hidden="true">
-              <span></span>
-            </div>
-            <p class="contact-motto" data-i18n="contact.motto">Efficiency is doing things right; effectiveness is doing the right things. -Peter F. Drucker</p>
-          </div>
-          <address class="contact-card">
-            <p><strong data-i18n="contact.email">Email:</strong> <button class="contact-email-button" type="button" data-copy-email="zgwang24@m.fudan.edu.cn">zgwang24@m.fudan.edu.cn</button></p>
-            <p><strong data-i18n="contact.institution">Institution:</strong> <span data-i18n="contact.institutionValue">Department of Atmospheric and Oceanic Sciences, Fudan University</span></p>
-            <p><strong data-i18n="contact.location">Location:</strong> <span data-i18n="contact.locationValue">Shanghai, China</span></p>
-          </address>
-          <svg class="current-line" viewBox="0 0 620 60" aria-hidden="true">
-            <path d="M4 34 C 92 4, 150 58, 232 30 S 390 2, 470 32 S 560 56, 616 22"></path>
-          </svg>
-          <div class="feedback-box" aria-live="polite">
-            <span data-i18n="feedback.question">Was this homepage useful?</span>
-            <button type="button" class="feedback-button" data-feedback-yes data-i18n="feedback.yes">Yes</button>
-            <span class="feedback-count" data-feedback-count hidden></span>
-          </div>
-          <div class="visitor-footprint" data-visitor-footprint hidden>
-            <div class="footprint-head">
-              <div>
-                <h3 class="footprint-title" data-i18n="footprint.title">Global Visitor Footprint</h3>
-                <p class="footprint-metrics" data-footprint-metrics></p>
-              </div>
-              <div class="footprint-legend" aria-hidden="true">
-                <span class="legend-chip"><i class="legend-dot is-home"></i><span data-i18n="footprint.home">Shanghai · Fudan</span></span>
-                <span class="legend-chip"><i class="legend-dot is-visitor"></i><span data-i18n="footprint.visitors">Visitors</span></span>
-              </div>
-            </div>
-            <div class="footprint-map" data-footprint-map></div>
+        <div id="gate-badge-wrap" class="gate-badge-wrap" tabindex="0">
+          <span class="gate-badge">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9.5" r="3.2"/><path d="M10.4 12.2L9.2 19h5.6l-1.2-6.8"/></svg>
+            <span>端到端零知识封缄 · 唯执钥者可启</span>
+          </span>
+          <div class="gate-tip" role="tooltip">
+            PBKDF2-SHA256 (100,000 次迭代) · HttpOnly SameSite 密钥会话 · 5 次防爆破锁定
           </div>
         </div>
       </section>
     </main>
 
-    <div class="copy-toast" role="status" aria-live="polite" hidden></div>
-
-    <div class="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-title" hidden>
-      <button class="lightbox-backdrop" type="button" data-lightbox-close aria-label="Close preview"></button>
-      <div class="lightbox-panel">
-        <button class="lightbox-close" type="button" data-lightbox-close data-i18n="lightbox.close">Close</button>
-        <button class="lightbox-nav lightbox-prev" type="button" data-lightbox-prev aria-label="Previous image">‹</button>
-        <figure>
-          <img data-lightbox-image src="" alt="">
-          <figcaption id="lightbox-title" data-lightbox-caption></figcaption>
-        </figure>
-        <a class="lightbox-download" href="#" download data-lightbox-download data-i18n="lightbox.download">Download</a>
-        <button class="lightbox-nav lightbox-next" type="button" data-lightbox-next aria-label="Next image">›</button>
-      </div>
-    </div>
-
-    <button class="back-to-top" type="button" aria-label="Back to top">Top</button>
-
-    <footer class="site-footer">
-      <div class="section-content footer-row">
-        <p>© <span id="year">2026</span> Zhenguo Wang. Built as a static academic homepage.</p>
-        <span class="footer-stats" data-site-stats hidden></span>
-        <div class="footer-private-group">
-          <a class="footer-private-link" href="resume/" aria-label="Private Resume Studio" title="个人简历工坊（私人登录）">
-            <svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-            <span data-i18n="tool.resume">Resume</span>
-          </a>
-          <a class="footer-private-link" href="journal/" aria-label="Private Reflection Journal" title="反思手札（私人登录）">
-            <svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.1 5.6L20 11l-5.9 2.4L12 19l-2.1-5.6L4 11l5.9-2.4z"/></svg>
-            <span data-i18n="tool.journal">Journal</span>
-          </a>
-          <a class="footer-private-link" href="stats/" aria-label="Private Site Telemetry" title="主页访客罗盘（私人登录）">
-            <svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l3.5-4.5 3 2.5L19 7"/></svg>
-            <span data-i18n="tool.stats">Stats</span>
-          </a>
-        </div>
-      </div>
-    </footer>
-
-    <script src="assets/visitor-map.js?v=20261130g"></script>
-    <script src="script.js?v=20261201a"></script>
+    <script src="assets/site-gate.js?v=20261201a"></script>
   </body>
 </html>

@@ -354,10 +354,10 @@ export function BottomEditorDrawer({
       </button>
 
       {/* Module Tab Strip Bar: Scrollable Sortable Tabs + Non-Clipped External "+ 添加模块" Menu */}
-      <div className="border-b border-slate-200/90 bg-white px-4">
-        <div className="mx-auto flex max-w-6xl items-end justify-center gap-2">
+      <div className="border-b border-slate-200/90 bg-white px-2.5 sm:px-4">
+        <div className="mx-auto flex max-w-6xl items-end justify-center gap-1.5 sm:gap-2">
           {/* Horizontally Scrollable Tab Track */}
-          <div className="workbench-scroll flex min-w-0 flex-1 items-end justify-start gap-1 overflow-x-auto pt-2.5 sm:justify-center">
+          <div className="no-scrollbar flex min-w-0 flex-1 items-end justify-start gap-1 overflow-x-auto pt-2.5 sm:justify-center">
             {/* Basics Tab */}
             <button
               type="button"
@@ -456,7 +456,7 @@ export function BottomEditorDrawer({
 
       {/* Collapsible Single-Module Form Area */}
       {open && (
-        <div className="workbench-scroll h-[320px] max-h-[44vh] overflow-y-auto bg-white px-5 py-4">
+        <div className="workbench-scroll h-[320px] max-h-[46dvh] overflow-y-auto bg-white px-3.5 pt-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-h-[44vh] sm:px-5 sm:py-4">
           <div className="mx-auto max-w-5xl">
             {activeTab === 'basics' || !activeSection ? (
               <BasicsForm basics={version.basics} onNotify={onNotify} />

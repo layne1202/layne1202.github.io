@@ -87,7 +87,7 @@ export function LayoutOptimizerPopover({
   const fillPct = snapshot ? Math.round(snapshot.metrics.fillRatio * 100) : 0;
 
   return (
-    <div className="absolute top-full left-0 z-50 mt-2 w-[360px] rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-2xl">
+    <div className="fixed inset-x-3 top-[92px] z-50 max-h-[72dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-2xl xl:absolute xl:inset-x-auto xl:top-full xl:left-1/2 xl:mt-2 xl:max-h-[82vh] xl:w-[360px] xl:-translate-x-1/2 xl:rounded-xl">
       {/* Header: Title + Live Score Badge */}
       <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
         <div>

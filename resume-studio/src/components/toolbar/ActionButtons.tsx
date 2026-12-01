@@ -159,13 +159,14 @@ export function ActionButtons({
 
   return (
     <>
-      <div className="flex items-center gap-1.5 sm:gap-2">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         {!compact && (
           <Button
             variant="outline"
             size="sm"
             onClick={onOpenLibrary}
             title="打开全局履历池，跨版本勾选导入或沉淀经历"
+            className="shrink-0 whitespace-nowrap"
           >
             <Database className="h-3.5 w-3.5 text-blue-600" />
             <span className="hidden md:inline">全局履历池</span>
@@ -185,7 +186,7 @@ export function ActionButtons({
             setIoModalOpen(true);
           }}
           title="导出或导入单版本 / 全库 JSON 备份"
-          className="rounded-full px-3"
+          className="h-8 shrink-0 rounded-full px-2.5 whitespace-nowrap sm:px-3"
         >
           <FileJson className="h-3.5 w-3.5 text-slate-600" />
           <span className="hidden md:inline">备份 / 导入</span>
@@ -196,11 +197,12 @@ export function ActionButtons({
           size="sm"
           disabled={isPrinting}
           onClick={() => setExportModalOpen(true)}
-          className="rounded-full bg-blue-600 px-3.5 hover:bg-blue-700"
+          className="h-8 shrink-0 rounded-full bg-blue-600 px-3 whitespace-nowrap hover:bg-blue-700 sm:px-3.5"
           title="免费无水印多格式导出：PDF / Word (.doc) / 离线 HTML"
         >
           <Download className="h-3.5 w-3.5" />
-          <span>{isPrinting ? '准备打印...' : '下载 / 导出'}</span>
+          <span className="sm:hidden">{isPrinting ? '打印中' : '导出'}</span>
+          <span className="hidden sm:inline">{isPrinting ? '准备打印...' : '下载 / 导出'}</span>
         </Button>
       </div>
 
