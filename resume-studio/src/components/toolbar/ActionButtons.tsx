@@ -1,21 +1,35 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  ClipboardList,
+  Copy,
   Database,
   Download,
   FileCode2,
   FileJson,
   FileText,
+  FileType,
   Printer,
   RotateCcw,
+  ShieldCheck,
   Upload,
 } from 'lucide-react';
+import type { ExportModalTrigger } from '@/components/toolbar/TopStyleBar';
 import { Button, Modal } from '@/components/ui/primitives';
 import { useResumePrint } from '@/hooks/useResumePrint';
-import { exportResumeAsOfflineHtml, exportResumeAsWordDoc } from '@/lib/exportUtils';
+import {
+  buildApplicationCopyBlocks,
+  buildResumeMarkdown,
+  buildResumePlainText,
+  exportResumeAsMarkdown,
+  exportResumeAsOfflineHtml,
+  exportResumeAsPlainText,
+  exportResumeAsWordDoc,
+} from '@/lib/exportUtils';
 import {
   createFullWorkspaceExport,
   createSingleVersionExport,
@@ -27,6 +41,8 @@ import type { FullWorkspaceExportPayload, ResumeVersion } from '@/types/resume';
 
 interface ActionButtonsProps {
   activeVersion: ResumeVersion;
+  privacyMode?: boolean;
+  externalExportTrigger?: ExportModalTrigger | null;
   onOpenLibrary: () => void;
   onNotify?: (message: string) => void;
   compact?: boolean;
@@ -36,6 +52,8 @@ const MAX_IMPORT_BYTES = 5 * 1024 * 1024; // 5MB safety cap
 
 export function ActionButtons({
   activeVersion,
+  privacyMode = false,
+  externalExportTrigger = null,
   onOpenLibrary,
   onNotify,
   compact = false,
@@ -51,6 +69,8 @@ export function ActionButtons({
 
   const [ioModalOpen, setIoModalOpen] = useState<boolean>(false);
   const [exportModalOpen, setExportModalOpen] = useState<boolean>(false);
+  const [exportTab, setExportTab] = useState<'files' | 'copier'>('files');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pasteText, setPasteText] = useState<string>('');
   const [importErrors, setImportErrors] = useState<string[]>([]);
   const [pendingFullImport, setPendingFullImport] =
@@ -58,6 +78,31 @@ export function ActionButtons({
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
   const [dragOverFile, setDragOverFile] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (externalExportTrigger && externalExportTrigger.seq > 0) {
+      setExportTab(externalExportTrigger.tab);
+      setExportModalOpen(true);
+    }
+  }, [externalExportTrigger]);
+
+  const copyBlocks = useMemo(
+    () => (exportModalOpen && exportTab === 'copier' ? buildApplicationCopyBlocks(activeVersion) : []),
+    [activeVersion, exportModalOpen, exportTab]
+  );
+
+  const handleCopyText = async (id: string, text: string, label: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      onNotify?.(`已复制「${label}」纯文本，可直接粘贴到网申表单`);
+      window.setTimeout(() => {
+        setCopiedId((prev) => (prev === id ? null : prev));
+      }, 1800);
+    } catch {
+      onNotify?.('剪贴板访问受限，请手动选择文本复制');
+    }
+  };
 
   const handleExportSingle = (): void => {
     const payload = createSingleVersionExport(activeVersion);
@@ -206,107 +251,315 @@ export function ActionButtons({
         </Button>
       </div>
 
-      {/* Multi-Format Free Watermark-Free Export Modal (Exceeding YCResume VIP Export) */}
+      {/* Multi-Format Free Watermark-Free Export & Web-Application Copier Modal */}
       <Modal
         open={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
-        title="下载 / 导出简历（全部免费 · 零水印）"
-        description={`当前导出版本：「${activeVersion.title}」${
+        title="下载导出 & 网申极速复制中心（全部免费 · 零水印）"
+        description={`当前版本：「${activeVersion.title}」${
           activeVersion.coverLetter?.enabled ? '（含独立 A4 自荐信首页）' : ''
         }`}
-        maxWidthClassName="max-w-lg"
+        maxWidthClassName="max-w-xl"
       >
         <div className="space-y-4 text-xs">
-          {/* Quick Pre-Export Check Strip */}
-          {(!activeVersion.basics.phone.trim() || !activeVersion.basics.email.trim()) ? (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-              <div>
-                <p className="font-semibold">导出前温馨提醒</p>
-                <p className="mt-0.5 text-[11px]">
-                  检测到电话或邮箱尚未填写，建议先在「基本信息」补全后再投递。
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-emerald-800">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-              <span>联系方式完整，已就绪无损 A4 排版与背景色精确渲染。</span>
+          {/* Apple Segmented Control: File Export vs One-Click Web-Application Copier */}
+          <div className="grid grid-cols-2 gap-0.5 rounded-[11px] bg-black/[0.055] p-1">
+            <button
+              type="button"
+              data-testid="tab-export-files"
+              onClick={() => setExportTab('files')}
+              className={cn(
+                'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 text-xs font-medium transition-all duration-150',
+                exportTab === 'files'
+                  ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+              )}
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>多格式文件导出 (5)</span>
+            </button>
+            <button
+              type="button"
+              data-testid="tab-export-copier"
+              onClick={() => setExportTab('copier')}
+              className={cn(
+                'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 text-xs font-medium transition-all duration-150',
+                exportTab === 'copier'
+                  ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+              )}
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              <span>网申极速分块复制</span>
+            </button>
+          </div>
+
+          {privacyMode && (
+            <div className="flex items-center gap-2 rounded-xl border border-[#5E5CE6]/25 bg-[#5E5CE6]/[0.07] px-3 py-2 text-[#3730A3]">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-[#5E5CE6]" />
+              <span>当前处于「隐私脱敏模式」，导出文件与复制内容均已自动掩码个人信息。</span>
             </div>
           )}
 
-          {/* 3 Free Export Cards */}
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                setExportModalOpen(false);
-                triggerPrint(activeVersion);
-              }}
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border-[1.5px] border-[#0071E3] bg-[#0071E3]/[0.04] p-3.5 text-left transition-all duration-150 hover:bg-[#0071E3]/[0.08] active:scale-[0.99]"
-            >
-              <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#1682F6] to-[#0071E3] text-white shadow-[0_2px_6px_rgba(0,113,227,0.3)]">
-                  <Printer className="h-4.5 w-4.5" strokeWidth={1.8} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-[#1D1D1F]">导出无损矢量 PDF</span>
-                    <span className="rounded-full bg-[#0071E3] px-2 py-0.5 text-[10px] font-medium text-white">
-                      投递首选
-                    </span>
+          {exportTab === 'files' ? (
+            <>
+              {/* Quick Pre-Export Check Strip */}
+              {!activeVersion.basics.phone.trim() || !activeVersion.basics.email.trim() ? (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                  <div>
+                    <p className="font-semibold">导出前温馨提醒</p>
+                    <p className="mt-0.5 text-[11px]">
+                      检测到电话或邮箱尚未填写，建议先在「基本信息」补全后再投递。
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">
-                    浏览器原生打印另存为 PDF：文字可选中、支持 ATS 机筛、自动防截断分页（请勾选「背景图形」）。
-                  </p>
                 </div>
-              </div>
-            </button>
+              ) : (
+                <div className="flex items-center gap-2 rounded-xl border border-[#34C759]/25 bg-[#34C759]/[0.07] px-3 py-2 text-[#1D7A36]">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-[#248A3D]" />
+                  <span>联系方式完整，已就绪无损 A4 排版与背景色精确渲染。</span>
+                </div>
+              )}
 
-            <button
-              type="button"
-              onClick={() => {
-                const file = exportResumeAsWordDoc(activeVersion);
-                setExportModalOpen(false);
-                onNotify?.(`已导出 Word 兼容文档：${file}`);
-              }}
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-black/[0.08] bg-white p-3.5 text-left transition-all duration-150 hover:border-black/[0.16] hover:bg-[#F5F5F7]/70 active:scale-[0.99]"
-            >
-              <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#5E5CE6]/10 text-[#5E5CE6]">
-                  <FileText className="h-4.5 w-4.5" strokeWidth={1.8} />
-                </div>
-                <div>
-                  <span className="font-semibold text-[#1D1D1F]">导出 Word 兼容文档 (.doc)</span>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">
-                    支持直接使用 Microsoft Word 或 WPS 打开，便于部分国企/网申系统的 Word 提交或二次编辑。
-                  </p>
-                </div>
-              </div>
-            </button>
+              {/* 5 Free Export Formats */}
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportModalOpen(false);
+                    triggerPrint(activeVersion);
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border-[1.5px] border-[#0071E3] bg-[#0071E3]/[0.04] p-3.5 text-left transition-all duration-150 hover:bg-[#0071E3]/[0.08] active:scale-[0.99]"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#1682F6] to-[#0071E3] text-white shadow-[0_2px_6px_rgba(0,113,227,0.3)]">
+                      <Printer className="h-4.5 w-4.5" strokeWidth={1.8} />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-[#1D1D1F]">导出无损矢量 PDF</span>
+                        <span className="rounded-full bg-[#0071E3] px-2 py-0.5 text-[10px] font-medium text-white">
+                          投递首选
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">
+                        浏览器原生打印另存为 PDF：文字可选中、支持 ATS 机筛、自动防截断分页（请勾选「背景图形」）。
+                      </p>
+                    </div>
+                  </div>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                const file = exportResumeAsOfflineHtml(activeVersion);
-                setExportModalOpen(false);
-                onNotify?.(`已导出离线单文件 HTML：${file}`);
-              }}
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-black/[0.08] bg-white p-3.5 text-left transition-all duration-150 hover:border-black/[0.16] hover:bg-[#F5F5F7]/70 active:scale-[0.99]"
-            >
-              <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#34C759]/12 text-[#248A3D]">
-                  <FileCode2 className="h-4.5 w-4.5" strokeWidth={1.8} />
-                </div>
-                <div>
-                  <span className="font-semibold text-[#1D1D1F]">导出独立离线网页 (.html)</span>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">
-                    单文件内联全部样式与个人照片，微信/邮件转发给导师或面试官，浏览器双击即高清查阅。
-                  </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const file = exportResumeAsWordDoc(activeVersion);
+                    setExportModalOpen(false);
+                    onNotify?.(`已导出 Word 兼容文档：${file}`);
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-black/[0.08] bg-white p-3.5 text-left transition-all duration-150 hover:border-black/[0.16] hover:bg-[#F5F5F7]/70 active:scale-[0.99]"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#5E5CE6]/10 text-[#5E5CE6]">
+                      <FileText className="h-4.5 w-4.5" strokeWidth={1.8} />
+                    </div>
+                    <div>
+                      <span className="font-semibold text-[#1D1D1F]">导出 Word 兼容文档 (.doc)</span>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">
+                        支持直接使用 Microsoft Word 或 WPS 打开，便于国企/网申系统的 Word 提交或二次编辑。
+                      </p>
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const file = exportResumeAsOfflineHtml(activeVersion);
+                    setExportModalOpen(false);
+                    onNotify?.(`已导出离线单文件 HTML：${file}`);
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-black/[0.08] bg-white p-3.5 text-left transition-all duration-150 hover:border-black/[0.16] hover:bg-[#F5F5F7]/70 active:scale-[0.99]"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#34C759]/12 text-[#248A3D]">
+                      <FileCode2 className="h-4.5 w-4.5" strokeWidth={1.8} />
+                    </div>
+                    <div>
+                      <span className="font-semibold text-[#1D1D1F]">导出独立离线网页 (.html)</span>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">
+                        单文件内联全部样式与个人照片，微信/邮件转发给导师或面试官，浏览器双击即高清查阅。
+                      </p>
+                    </div>
+                  </div>
+                </button>
+
+                {/* Compact 2-Col Developer & AI-Ready Formats: Markdown (.md) + ATS Plain Text (.txt) */}
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="flex flex-col justify-between gap-2.5 rounded-2xl border border-black/[0.08] bg-white p-3.5">
+                    <div className="flex items-start gap-2.5">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-black/[0.05] text-[#1D1D1F]">
+                        <FileCode2 className="h-4 w-4" strokeWidth={1.8} />
+                      </div>
+                      <div>
+                        <span className="font-semibold text-[#1D1D1F]">Markdown (.md)</span>
+                        <p className="mt-0.5 text-[10.5px] leading-snug text-[#6E6E73]">
+                          适配 Notion / Obsidian / AI 模拟面试
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        className="flex-1"
+                        onClick={() => {
+                          const file = exportResumeAsMarkdown(activeVersion);
+                          onNotify?.(`已导出 Markdown：${file}`);
+                        }}
+                      >
+                        <Download className="h-3 w-3" />
+                        下载 .md
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() =>
+                          void handleCopyText('md-all', buildResumeMarkdown(activeVersion), 'Markdown 全文')
+                        }
+                      >
+                        {copiedId === 'md-all' ? (
+                          <Check className="h-3 w-3 text-[#248A3D]" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        复制
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col justify-between gap-2.5 rounded-2xl border border-black/[0.08] bg-white p-3.5">
+                    <div className="flex items-start gap-2.5">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FF9F0A]/12 text-[#B25000]">
+                        <FileType className="h-4 w-4" strokeWidth={1.8} />
+                      </div>
+                      <div>
+                        <span className="font-semibold text-[#1D1D1F]">ATS 纯文本 (.txt)</span>
+                        <p className="mt-0.5 text-[10.5px] leading-snug text-[#6E6E73]">
+                          零格式符号，兼容全部网申解析器
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        className="flex-1"
+                        onClick={() => {
+                          const file = exportResumeAsPlainText(activeVersion);
+                          onNotify?.(`已导出 ATS 纯文本：${file}`);
+                        }}
+                      >
+                        <Download className="h-3 w-3" />
+                        下载 .txt
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() =>
+                          void handleCopyText('txt-all', buildResumePlainText(activeVersion), 'ATS 纯文本全文')
+                        }
+                      >
+                        {copiedId === 'txt-all' ? (
+                          <Check className="h-3 w-3 text-[#248A3D]" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        复制
+                      </Button>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </button>
-          </div>
+            </>
+          ) : (
+            /* One-Click Web-Application Copier View (Beisen / Moka / Academic Portals) */
+            <div className="space-y-3" data-testid="app-copier-panel">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.07] bg-[#F5F5F7]/85 px-3 py-2.5">
+                <span className="text-[11px] text-[#515154]">
+                  已自动剥离 <code className="rounded bg-black/[0.06] px-1">**加粗**</code> 等标记，点击即可直接粘贴至网申表单框
+                </span>
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  onClick={() =>
+                    void handleCopyText('copier-full', buildResumePlainText(activeVersion), '整份纯文本简历')
+                  }
+                >
+                  {copiedId === 'copier-full' ? (
+                    <Check className="h-3 w-3" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  复制整份全文
+                </Button>
+              </div>
+
+              <div className="workbench-scroll max-h-[46vh] space-y-2.5 overflow-y-auto pr-1">
+                {copyBlocks.map((block) => {
+                  const isCopied = copiedId === block.id;
+                  return (
+                    <div
+                      key={block.id}
+                      className="rounded-2xl border border-black/[0.08] bg-white p-3 transition-colors hover:border-black/[0.15]"
+                    >
+                      <div className="mb-1.5 flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-[#0071E3]/10 px-2 py-0.5 text-[10px] font-semibold text-[#0071E3]">
+                              {block.sectionTitle}
+                            </span>
+                            <span className="truncate font-semibold text-[#1D1D1F]">
+                              {block.itemTitle}
+                            </span>
+                            {block.dateRange && (
+                              <span className="font-mono text-[10.5px] text-[#86868B]">
+                                {block.dateRange}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyText(block.id, block.cleanText, block.itemTitle)}
+                          className={cn(
+                            'inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-all',
+                            isCopied
+                              ? 'bg-[#34C759]/15 text-[#1D7A36]'
+                              : 'bg-black/[0.045] text-[#1D1D1F] hover:bg-[#0071E3] hover:text-white'
+                          )}
+                        >
+                          {isCopied ? (
+                            <>
+                              <Check className="h-3 w-3" />
+                              <span>已复制</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              <span>复制正文</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      <pre className="workbench-scroll max-h-24 overflow-y-auto whitespace-pre-wrap rounded-xl bg-[#F5F5F7]/75 p-2.5 font-sans text-[11px] leading-relaxed text-[#424245]">
+                        {block.cleanText}
+                      </pre>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
 

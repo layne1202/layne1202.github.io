@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { ResumeAuthGate } from '@/components/auth/ResumeAuthGate';
 import {
@@ -10,10 +10,22 @@ import {
 import { JdMatchDrawer } from '@/components/editor/JdMatchDrawer';
 import { MasterLibraryDrawer } from '@/components/editor/MasterLibraryDrawer';
 import { VersionDrawer } from '@/components/editor/VersionDrawer';
-import { Canvas, type CanvasFocusRequest } from '@/components/preview/Canvas';
+import {
+  Canvas,
+  type CanvasFocusRequest,
+  type DeskTheme,
+  type WorkspaceLayoutMode,
+} from '@/components/preview/Canvas';
 import { PrintContainer } from '@/components/preview/PrintContainer';
+import { CommandPaletteModal } from '@/components/toolbar/CommandPaletteModal';
 import { CoverLetterModal } from '@/components/toolbar/CoverLetterModal';
-import { TopStyleBar, type CloudSyncStatus } from '@/components/toolbar/TopStyleBar';
+import {
+  TopStyleBar,
+  type CloudSyncStatus,
+  type ExportModalTrigger,
+} from '@/components/toolbar/TopStyleBar';
+import { useResumePrint } from '@/hooks/useResumePrint';
+import { exportResumeAsMarkdown } from '@/lib/exportUtils';
 import {
   checkAuthHealth,
   fetchCloudWorkspace,
@@ -22,13 +34,19 @@ import {
 } from '@/lib/resumeCloudApi';
 import { measureLiveLayoutState, runLiveLayoutOptimization } from '@/lib/liveLayoutRunner';
 import type { OptimizationMode } from '@/lib/layoutOptimizer';
+import { createRedactedResumeVersion } from '@/lib/writingCopilot';
 import { selectActiveVersion, useResumeStore } from '@/stores/useResumeStore';
 import type { MasterLibrary, ResumeSectionType, ResumeVersion } from '@/types/resume';
 
 type AuthStage = 'checking' | 'locked' | 'loading-cloud' | 'ready';
 
+const DESK_THEME_STORAGE_KEY = 'resume-studio-desk-theme';
+const LAYOUT_MODE_STORAGE_KEY = 'resume-studio-layout-mode';
+
 export default function ResumeStudioPage(): React.ReactElement {
   const activeVersion = useResumeStore(selectActiveVersion);
+  const versions = useResumeStore((s) => s.versions);
+  const setActiveVersion = useResumeStore((s) => s.setActiveVersion);
   const lastSavedAt = useResumeStore((s) => s.lastSavedAt);
   const cloudRevision = useResumeStore((s) => s.cloudRevision);
   const undo = useResumeStore((s) => s.undo);
@@ -36,6 +54,8 @@ export default function ResumeStudioPage(): React.ReactElement {
   const hasHydrated = useResumeStore((s) => s.hasHydrated);
   const hydrateFromCloud = useResumeStore((s) => s.hydrateFromCloud);
   const clearPrivateSession = useResumeStore((s) => s.clearPrivateSession);
+
+  const { triggerPrint } = useResumePrint();
 
   const [mounted, setMounted] = useState<boolean>(false);
   const [authStage, setAuthStage] = useState<AuthStage>('checking');
@@ -46,6 +66,15 @@ export default function ResumeStudioPage(): React.ReactElement {
   const [activeTab, setActiveTab] = useState<ActiveEditorTab>('basics');
   const [canvasFocusRequest, setCanvasFocusRequest] = useState<CanvasFocusRequest | null>(null);
   const focusSeqRef = useRef<number>(0);
+
+  const [deskTheme, setDeskTheme] = useState<DeskTheme>('light');
+  const [layoutMode, setLayoutMode] = useState<WorkspaceLayoutMode>('bottom');
+  const [isDesktopWide, setIsDesktopWide] = useState<boolean>(false);
+  const [privacyMode, setPrivacyMode] = useState<boolean>(false);
+
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
+  const [externalTemplateOpenSeq, setExternalTemplateOpenSeq] = useState<number>(0);
+  const [exportModalTrigger, setExportModalTrigger] = useState<ExportModalTrigger | null>(null);
 
   const [versionDrawerOpen, setVersionDrawerOpen] = useState<boolean>(false);
   const [libraryOpen, setLibraryOpen] = useState<boolean>(false);
@@ -61,11 +90,40 @@ export default function ResumeStudioPage(): React.ReactElement {
   const lastSyncedRevisionRef = useRef<number>(0);
   const syncTimerRef = useRef<number | null>(null);
 
+  const previewVersion = useMemo(
+    () => (privacyMode ? createRedactedResumeVersion(activeVersion) : activeVersion),
+    [activeVersion, privacyMode]
+  );
+
+  const effectiveLayoutMode: WorkspaceLayoutMode =
+    isDesktopWide && layoutMode === 'split' ? 'split' : 'bottom';
+
   useEffect(() => {
     setMounted(true);
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+    if (typeof window === 'undefined') return;
+    if (window.innerWidth < 768) {
       setDrawerOpen(false);
     }
+    const updateWidth = (): void => {
+      setIsDesktopWide(window.innerWidth >= 1024);
+    };
+    updateWidth();
+    window.addEventListener('resize', updateWidth);
+
+    try {
+      const savedDesk = window.localStorage.getItem(DESK_THEME_STORAGE_KEY);
+      if (savedDesk === 'dark' || savedDesk === 'light') {
+        setDeskTheme(savedDesk);
+      }
+      const savedLayout = window.localStorage.getItem(LAYOUT_MODE_STORAGE_KEY);
+      if (savedLayout === 'split' || savedLayout === 'bottom') {
+        setLayoutMode(savedLayout);
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    return () => window.removeEventListener('resize', updateWidth);
   }, []);
 
   // Localhost-only E2E layout benchmark bridge (zero production exposure)
@@ -239,10 +297,75 @@ export default function ResumeStudioPage(): React.ReactElement {
     return () => window.clearTimeout(id);
   }, [lastSavedAt, mounted, hasHydrated, authStage]);
 
-  // Global keyboard shortcuts for Undo / Redo when authenticated
+  const toggleDeskTheme = useCallback(() => {
+    setDeskTheme((prev) => {
+      const next: DeskTheme = prev === 'light' ? 'dark' : 'light';
+      try {
+        window.localStorage.setItem(DESK_THEME_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleLayoutMode = useCallback(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      showToast('左右分屏写作模式请在宽度 ≥ 1024px 的桌面端使用');
+      return;
+    }
+    setLayoutMode((prev) => {
+      const next: WorkspaceLayoutMode = prev === 'split' ? 'bottom' : 'split';
+      try {
+        window.localStorage.setItem(LAYOUT_MODE_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      showToast(
+        next === 'split'
+          ? '已切换为左右分屏沉浸写作模式（可拖拽中间分隔线调宽）'
+          : '已切换为上下分屏模式'
+      );
+      return next;
+    });
+    setDrawerOpen(true);
+  }, [showToast]);
+
+  const togglePrivacyMode = useCallback(() => {
+    setPrivacyMode((prev) => {
+      const next = !prev;
+      showToast(
+        next
+          ? '已开启隐私脱敏模式（仅预览与导出打码，原数据不受影响）'
+          : '已关闭隐私脱敏模式，恢复真实简历视图'
+      );
+      return next;
+    });
+  }, [showToast]);
+
+  // Global keyboard shortcuts (⌘K Spotlight, ⌘\ Split-Screen, ⌘E Toggle Editor, ⌘Z/⇧⌘Z Undo/Redo)
   useEffect(() => {
     if (authStage !== 'ready') return;
     const handleKeyDown = (event: KeyboardEvent): void => {
+      const isMod = event.ctrlKey || event.metaKey;
+      if (!isMod) return;
+
+      const key = event.key.toLowerCase();
+
+      // ⌘K works even inside text inputs for instant Spotlight command search
+      if (key === 'k' && !event.shiftKey) {
+        event.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      // ⌘\ toggles Desktop Split-Screen Mode
+      if (event.key === '\\' && !event.shiftKey) {
+        event.preventDefault();
+        toggleLayoutMode();
+        return;
+      }
+
       const target = event.target as HTMLElement | null;
       const isTextControl =
         target !== null &&
@@ -252,10 +375,6 @@ export default function ResumeStudioPage(): React.ReactElement {
 
       if (isTextControl) return;
 
-      const isMod = event.ctrlKey || event.metaKey;
-      if (!isMod) return;
-
-      const key = event.key.toLowerCase();
       if (key === 'z' && !event.shiftKey) {
         if (undo()) {
           event.preventDefault();
@@ -274,7 +393,7 @@ export default function ResumeStudioPage(): React.ReactElement {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [authStage, undo, redo, showToast]);
+  }, [authStage, undo, redo, showToast, toggleLayoutMode]);
 
   const handleLogout = useCallback(async () => {
     if (syncTimerRef.current !== null) {
@@ -335,8 +454,17 @@ export default function ResumeStudioPage(): React.ReactElement {
   );
 
   const handleStylePopoverOpen = useCallback(() => {
-    setDrawerOpen(false);
-  }, []);
+    if (effectiveLayoutMode === 'bottom') {
+      setDrawerOpen(false);
+    }
+  }, [effectiveLayoutMode]);
+
+  const handleSpotlightAutoOptimize = useCallback(async () => {
+    const result = await runLiveLayoutOptimization('smart-auto');
+    if (result) {
+      showToast(result.summary);
+    }
+  }, [showToast]);
 
   // Calm macOS Sequoia Boot Veil (Zero login gate flash when session cookie is already valid)
   if (!mounted || !hasHydrated || authStage === 'checking' || authStage === 'loading-cloud') {
@@ -379,9 +507,14 @@ export default function ResumeStudioPage(): React.ReactElement {
         {/* 1. Clean Single-Row Top Toolbar with Floating Style Popovers */}
         <TopStyleBar
           activeVersion={activeVersion}
+          exportVersion={previewVersion}
+          privacyMode={privacyMode}
           savePulse={savePulse}
           cloudSyncStatus={cloudSyncStatus}
+          externalTemplateOpenSeq={externalTemplateOpenSeq}
+          exportModalTrigger={exportModalTrigger}
           onStylePopoverOpen={handleStylePopoverOpen}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
           onOpenVersions={() => setVersionDrawerOpen(true)}
           onOpenLibrary={() => handleOpenLibrary()}
           onOpenJdMatch={() => setJdMatchOpen(true)}
@@ -390,29 +523,102 @@ export default function ResumeStudioPage(): React.ReactElement {
           onNotify={showToast}
         />
 
-        {/* 2. Unobstructed Hero A4 Preview Canvas */}
-        <main className="min-h-0 flex-1 overflow-hidden">
-          <Canvas
-            version={activeVersion}
-            focusRequest={canvasFocusRequest}
-            onSelectBasics={handleCanvasBasicsClick}
-            onSelectSection={handleCanvasSectionClick}
-            onOpenCoverLetter={() => setCoverLetterOpen(true)}
-            onNotify={showToast}
-          />
-        </main>
+        {/* 2. Adaptive Workspace Stage: Bottom Drawer OR Desktop Split-Screen Left Inspector */}
+        {effectiveLayoutMode === 'split' ? (
+          <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
+            <BottomEditorDrawer
+              version={activeVersion}
+              open={drawerOpen}
+              layoutMode="split"
+              activeTab={activeTab}
+              onToggleOpen={() => setDrawerOpen((v) => !v)}
+              onSelectTab={handleSelectTab}
+              onOpenLibrary={handleOpenLibrary}
+              onNotify={showToast}
+            />
+            <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
+              <Canvas
+                version={previewVersion}
+                focusRequest={canvasFocusRequest}
+                deskTheme={deskTheme}
+                onToggleDeskTheme={toggleDeskTheme}
+                layoutMode={effectiveLayoutMode}
+                onToggleLayoutMode={toggleLayoutMode}
+                privacyMode={privacyMode}
+                onTogglePrivacyMode={togglePrivacyMode}
+                onSelectBasics={handleCanvasBasicsClick}
+                onSelectSection={handleCanvasSectionClick}
+                onOpenCoverLetter={() => setCoverLetterOpen(true)}
+                onNotify={showToast}
+              />
+            </main>
+          </div>
+        ) : (
+          <>
+            <main className="min-h-0 flex-1 overflow-hidden">
+              <Canvas
+                version={previewVersion}
+                focusRequest={canvasFocusRequest}
+                deskTheme={deskTheme}
+                onToggleDeskTheme={toggleDeskTheme}
+                layoutMode={effectiveLayoutMode}
+                onToggleLayoutMode={toggleLayoutMode}
+                privacyMode={privacyMode}
+                onTogglePrivacyMode={togglePrivacyMode}
+                onSelectBasics={handleCanvasBasicsClick}
+                onSelectSection={handleCanvasSectionClick}
+                onOpenCoverLetter={() => setCoverLetterOpen(true)}
+                onNotify={showToast}
+              />
+            </main>
 
-        {/* 3. YCResume-Inspired Collapsible Bottom Module Editor */}
-        <BottomEditorDrawer
-          version={activeVersion}
-          open={drawerOpen}
-          activeTab={activeTab}
-          onToggleOpen={() => setDrawerOpen((v) => !v)}
-          onSelectTab={handleSelectTab}
-          onOpenLibrary={handleOpenLibrary}
-          onNotify={showToast}
-        />
+            <BottomEditorDrawer
+              version={activeVersion}
+              open={drawerOpen}
+              layoutMode="bottom"
+              activeTab={activeTab}
+              onToggleOpen={() => setDrawerOpen((v) => !v)}
+              onSelectTab={handleSelectTab}
+              onOpenLibrary={handleOpenLibrary}
+              onNotify={showToast}
+            />
+          </>
+        )}
       </div>
+
+      {/* macOS Spotlight Command Palette (⌘K) */}
+      <CommandPaletteModal
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        activeVersion={activeVersion}
+        versions={versions}
+        layoutMode={effectiveLayoutMode}
+        deskTheme={deskTheme}
+        privacyMode={privacyMode}
+        drawerOpen={drawerOpen}
+        onSelectTab={handleSelectTab}
+        onSwitchVersion={(verId) => {
+          setActiveVersion(verId);
+          showToast('已切换投递版本');
+        }}
+        onToggleLayoutMode={toggleLayoutMode}
+        onToggleDeskTheme={toggleDeskTheme}
+        onTogglePrivacyMode={togglePrivacyMode}
+        onToggleDrawer={() => setDrawerOpen((v) => !v)}
+        onRunAutoOptimize={() => void handleSpotlightAutoOptimize()}
+        onOpenTemplates={() => setExternalTemplateOpenSeq((n) => n + 1)}
+        onOpenLibrary={() => handleOpenLibrary()}
+        onOpenJdMatch={() => setJdMatchOpen(true)}
+        onOpenCoverLetter={() => setCoverLetterOpen(true)}
+        onOpenAppCopier={() =>
+          setExportModalTrigger((prev) => ({ tab: 'copier', seq: (prev?.seq ?? 0) + 1 }))
+        }
+        onPrintPdf={() => triggerPrint(previewVersion)}
+        onExportMarkdown={() => {
+          const file = exportResumeAsMarkdown(previewVersion);
+          showToast(`已导出 Markdown 简历：${file}`);
+        }}
+      />
 
       {/* On-Demand Side Drawers & Modals */}
       <VersionDrawer
@@ -443,7 +649,7 @@ export default function ResumeStudioPage(): React.ReactElement {
       />
 
       {/* Dedicated Lossless A4 Print Target (Visible ONLY under @media print) */}
-      <PrintContainer version={activeVersion} />
+      <PrintContainer version={previewVersion} privacyMode={privacyMode} />
 
       {/* Subtle macOS Floating HUD Toast Feedback */}
       {toastMessage && (

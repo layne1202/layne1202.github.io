@@ -17,6 +17,7 @@ import {
   Palette,
   Redo2,
   RotateCcw,
+  Search,
   SlidersHorizontal,
   Target,
   Type,
@@ -59,11 +60,21 @@ const THREE_COL_SUPPORTED_TEMPLATES = new Set<TemplateId>([
 
 export type CloudSyncStatus = 'synced' | 'syncing' | 'error' | 'offline';
 
+export interface ExportModalTrigger {
+  tab: 'files' | 'copier';
+  seq: number;
+}
+
 interface TopStyleBarProps {
   activeVersion: ResumeVersion;
+  exportVersion?: ResumeVersion;
+  privacyMode?: boolean;
   savePulse: boolean;
   cloudSyncStatus?: CloudSyncStatus;
+  externalTemplateOpenSeq?: number;
+  exportModalTrigger?: ExportModalTrigger | null;
   onStylePopoverOpen: () => void;
+  onOpenCommandPalette: () => void;
   onOpenVersions: () => void;
   onOpenLibrary: () => void;
   onOpenJdMatch: () => void;
@@ -76,9 +87,14 @@ const FONT_SIZE_OPTIONS: ReadonlyArray<number> = [12, 12.5, 13, 13.5, 14, 15, 16
 
 export function TopStyleBar({
   activeVersion,
+  exportVersion,
+  privacyMode = false,
   savePulse,
   cloudSyncStatus = 'offline',
+  externalTemplateOpenSeq = 0,
+  exportModalTrigger = null,
   onStylePopoverOpen,
+  onOpenCommandPalette,
   onOpenVersions,
   onOpenLibrary,
   onOpenJdMatch,
@@ -114,6 +130,13 @@ export function TopStyleBar({
   useEffect(() => {
     setHexDraft(themeConfig.primaryColor);
   }, [themeConfig.primaryColor]);
+
+  useEffect(() => {
+    if (externalTemplateOpenSeq > 0) {
+      setPopover(null);
+      setTemplateModalOpen(true);
+    }
+  }, [externalTemplateOpenSeq]);
 
   useEffect(() => {
     if (!popover) return;
@@ -219,6 +242,19 @@ export function TopStyleBar({
               </span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#86868B]" strokeWidth={1.85} />
             </button>
+
+            {/* macOS Spotlight Command Palette Trigger (⌘K) */}
+            <button
+              type="button"
+              data-testid="btn-open-spotlight"
+              onClick={onOpenCommandPalette}
+              className="hidden h-8 cursor-pointer items-center gap-1.5 rounded-[9px] border border-black/[0.07] bg-black/[0.035] px-2 text-[11px] font-medium text-[#6E6E73] transition-all duration-150 hover:bg-black/[0.07] hover:text-[#1D1D1F] sm:inline-flex"
+              title="打开 Spotlight 快捷命令面板 (⌘K / Ctrl+K)"
+              aria-label="打开快捷命令面板"
+            >
+              <Search className="h-3.5 w-3.5" strokeWidth={1.9} />
+              <kbd className="font-mono text-[10px] text-[#86868B]">⌘K</kbd>
+            </button>
           </div>
 
           {/* Right: Undo/Redo + Cloud Sync + Backup/Export + Logout */}
@@ -298,7 +334,9 @@ export function TopStyleBar({
             </div>
 
             <ActionButtons
-              activeVersion={activeVersion}
+              activeVersion={exportVersion ?? activeVersion}
+              privacyMode={privacyMode}
+              externalExportTrigger={exportModalTrigger}
               onOpenLibrary={onOpenLibrary}
               onNotify={onNotify}
               compact

@@ -4,12 +4,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
+  Columns2,
   Eye,
   EyeOff,
   Maximize2,
   Minus,
   Moon,
+  PanelBottom,
   Plus,
+  Shield,
+  ShieldCheck,
   Sparkles,
   Sun,
 } from 'lucide-react';
@@ -21,6 +25,9 @@ import { runLiveLayoutOptimization } from '@/lib/liveLayoutRunner';
 import { cn } from '@/lib/utils';
 import type { ResumeVersion } from '@/types/resume';
 
+export type DeskTheme = 'light' | 'dark';
+export type WorkspaceLayoutMode = 'bottom' | 'split';
+
 export interface CanvasFocusRequest {
   targetId: string;
   seq: number;
@@ -29,6 +36,12 @@ export interface CanvasFocusRequest {
 interface CanvasProps {
   version: ResumeVersion;
   focusRequest?: CanvasFocusRequest | null;
+  deskTheme: DeskTheme;
+  onToggleDeskTheme: () => void;
+  layoutMode: WorkspaceLayoutMode;
+  onToggleLayoutMode: () => void;
+  privacyMode: boolean;
+  onTogglePrivacyMode: () => void;
   onSelectBasics?: () => void;
   onSelectSection?: (sectionId: string) => void;
   onOpenCoverLetter?: () => void;
@@ -38,13 +51,16 @@ interface CanvasProps {
 const A4_WIDTH_FALLBACK_PX = (210 / 25.4) * 96; // 793.7px at 96dpi
 const MIN_ZOOM = 0.32;
 const MAX_ZOOM = 1.35;
-const DESK_THEME_STORAGE_KEY = 'resume-studio-desk-theme';
-
-type DeskTheme = 'light' | 'dark';
 
 export function Canvas({
   version,
   focusRequest,
+  deskTheme,
+  onToggleDeskTheme,
+  layoutMode,
+  onToggleLayoutMode,
+  privacyMode,
+  onTogglePrivacyMode,
   onSelectBasics,
   onSelectSection,
   onOpenCoverLetter,
@@ -58,33 +74,8 @@ export function Canvas({
   const [autoFit, setAutoFit] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(1);
   const [showPageGuides, setShowPageGuides] = useState<boolean>(true);
-  const [deskTheme, setDeskTheme] = useState<DeskTheme>('light');
   const [paperWidthPx, setPaperWidthPx] = useState<number>(A4_WIDTH_FALLBACK_PX);
   const [optimizing, setOptimizing] = useState<boolean>(false);
-
-  // Restore preferred Apple Studio desk backdrop (light Apple Pages vs velvety Dark Room)
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(DESK_THEME_STORAGE_KEY);
-      if (saved === 'dark' || saved === 'light') {
-        setDeskTheme(saved);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  const toggleDeskTheme = useCallback(() => {
-    setDeskTheme((prev) => {
-      const next: DeskTheme = prev === 'light' ? 'dark' : 'light';
-      try {
-        window.localStorage.setItem(DESK_THEME_STORAGE_KEY, next);
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  }, []);
 
   const depsKey = useMemo(
     () =>
@@ -286,7 +277,8 @@ export function Canvas({
       {/* macOS Frosted Glass Zoom & Desk Pill: static strip on mobile, floating top-right on desktop */}
       <div
         className={cn(
-          'z-20 flex shrink-0 items-center justify-center border-b px-2.5 py-1.5 md:pointer-events-none md:absolute md:top-3.5 md:right-4 md:border-0 md:bg-transparent md:p-0',
+          'z-20 flex shrink-0 items-center justify-center border-b px-2.5 py-1.5 md:pointer-events-none md:absolute md:right-4 md:border-0 md:bg-transparent md:p-0',
+          privacyMode ? 'md:top-12' : 'md:top-3.5',
           isDarkDesk
             ? 'border-white/10 bg-[#1C1E24]/75'
             : 'border-black/[0.06] bg-white/60 backdrop-blur-md'
@@ -412,8 +404,62 @@ export function Canvas({
 
           <button
             type="button"
+            data-testid="btn-toggle-layout-mode"
+            onClick={onToggleLayoutMode}
+            className={cn(
+              'hidden cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 font-medium transition-colors lg:inline-flex',
+              layoutMode === 'split'
+                ? isDarkDesk
+                  ? 'bg-[#0A84FF]/28 text-[#8AC4FF]'
+                  : 'bg-[#0071E3]/12 text-[#0071E3]'
+                : isDarkDesk
+                  ? 'text-slate-300 hover:bg-white/10'
+                  : 'text-[#515154] hover:bg-black/[0.06]'
+            )}
+            title={
+              layoutMode === 'split'
+                ? '当前为左右分屏写作模式，点击切回上下分屏 (⌘\\)'
+                : '切换为左右分屏沉浸写作模式（左写右看整页 A4 · ⌘\\）'
+            }
+          >
+            {layoutMode === 'split' ? (
+              <PanelBottom className="h-3 w-3" strokeWidth={1.85} />
+            ) : (
+              <Columns2 className="h-3 w-3" strokeWidth={1.85} />
+            )}
+            <span>{layoutMode === 'split' ? '上下' : '分屏'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="btn-toggle-privacy-mode"
+            onClick={onTogglePrivacyMode}
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 font-medium transition-colors',
+              privacyMode
+                ? 'bg-[#5E5CE6] text-white shadow-2xs'
+                : isDarkDesk
+                  ? 'text-slate-300 hover:bg-white/10'
+                  : 'text-[#515154] hover:bg-black/[0.06]'
+            )}
+            title={
+              privacyMode
+                ? '隐私脱敏预览已开启（点击恢复真实信息）'
+                : '开启一键隐私脱敏模式（分享/录屏前自动隐藏手机/邮箱/姓名与模糊照片，不修改原数据）'
+            }
+          >
+            {privacyMode ? (
+              <ShieldCheck className="h-3 w-3" strokeWidth={2} />
+            ) : (
+              <Shield className="h-3 w-3" strokeWidth={1.85} />
+            )}
+            <span className="hidden sm:inline">{privacyMode ? '已脱敏' : '脱敏'}</span>
+          </button>
+
+          <button
+            type="button"
             data-testid="btn-toggle-desk-theme"
-            onClick={toggleDeskTheme}
+            onClick={onToggleDeskTheme}
             className={cn(
               'inline-flex cursor-pointer items-center justify-center rounded-full p-1 transition-colors',
               isDarkDesk
@@ -432,10 +478,35 @@ export function Canvas({
         </div>
       </div>
 
+      {/* Zero-Mutation Privacy Redact Banner */}
+      {privacyMode && (
+        <div
+          data-testid="privacy-mode-banner"
+          className="z-10 flex shrink-0 items-center justify-center border-b border-[#5E5CE6]/20 bg-[#5E5CE6]/[0.1] px-3 py-1.5 text-[11px] text-[#3730A3] backdrop-blur-md"
+        >
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#5E5CE6]" />
+            <span>
+              <strong>隐私脱敏模式已开启</strong>：姓名、电话、邮箱与照片已自动掩码（仅影响预览与导出，真实云端数据安全保留）
+            </span>
+            <button
+              type="button"
+              onClick={onTogglePrivacyMode}
+              className="cursor-pointer rounded-full bg-[#5E5CE6] px-2.5 py-0.5 text-[10.5px] font-semibold text-white transition-opacity hover:opacity-90"
+            >
+              恢复真实视图
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Centered Full-Scale A4 Paper Stage */}
       <div
         ref={viewportRef}
-        className="workbench-scroll relative flex-1 overflow-auto px-2.5 pt-3.5 pb-24 sm:px-6 sm:pt-8 sm:pb-28"
+        className={cn(
+          'workbench-scroll relative flex-1 overflow-auto px-2.5 pt-3.5 pb-24 sm:px-6 sm:pt-8 sm:pb-28',
+          privacyMode && 'privacy-redact-active'
+        )}
       >
         <div className="mx-auto flex flex-col items-center gap-6">
           {/* Optional Standalone A4 Cover Letter Page (when enabled) */}

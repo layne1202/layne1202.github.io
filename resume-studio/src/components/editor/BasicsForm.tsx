@@ -23,6 +23,7 @@ import type { AvatarShape, CustomBasicField, ResumeBasics } from '@/types/resume
 
 interface BasicsFormProps {
   basics: ResumeBasics;
+  compact?: boolean;
   onNotify?: (message: string) => void;
 }
 
@@ -32,7 +33,11 @@ const AVATAR_SHAPES: ReadonlyArray<{ value: AvatarShape; label: string }> = [
   { value: 'circle', label: '圆形' },
 ];
 
-export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactElement {
+export function BasicsForm({
+  basics,
+  compact = false,
+  onNotify,
+}: BasicsFormProps): React.ReactElement {
   const updateBasics = useResumeStore((s) => s.updateBasics);
   const syncBasicsFromMaster = useResumeStore((s) => s.syncBasicsFromMaster);
   const pushBasicsToMaster = useResumeStore((s) => s.pushBasicsToMaster);
@@ -167,8 +172,13 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
 
   return (
     <div className="space-y-4">
-      {/* Row 1: Primary 4-Column Calm Grid */}
-      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Row 1: Primary Calm Grid (4-col in bottom drawer, 2-col in split-screen inspector) */}
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-x-3.5 gap-y-3 sm:grid-cols-2',
+          !compact && 'lg:grid-cols-4'
+        )}
+      >
         <label className="block">
           <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">您的姓名</span>
           <input
@@ -179,7 +189,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
           />
         </label>
 
-        <label className="block lg:col-span-2">
+        <label className={cn('block', compact ? 'sm:col-span-2' : 'lg:col-span-2')}>
           <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
             求职意向 / 个人定位抬头
           </span>
@@ -223,7 +233,7 @@ export function BasicsForm({ basics, onNotify }: BasicsFormProps): React.ReactEl
         </label>
 
         {/* Personal Portrait Photo Control Block */}
-        <div className="lg:col-span-2">
+        <div className={cn(compact ? 'sm:col-span-2' : 'lg:col-span-2')}>
           <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
             个人证件照（自适应有无照片排版）
           </span>

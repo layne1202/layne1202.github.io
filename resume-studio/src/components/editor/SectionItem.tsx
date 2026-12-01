@@ -7,6 +7,7 @@ import {
   ArrowDown,
   ArrowUp,
   Bold,
+  BookMarked,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -18,6 +19,7 @@ import {
   Italic,
   Link2,
   Plus,
+  Sparkles,
   Trash2,
   Underline,
   X,
@@ -25,6 +27,11 @@ import {
 import { Button, Input, Switch } from '@/components/ui/primitives';
 import { stripInlineFormatting } from '@/lib/markdown';
 import { cn, createId } from '@/lib/utils';
+import {
+  ACTION_VERB_CATEGORIES,
+  analyzeBulletQuality,
+  autoBoldBulletMetrics,
+} from '@/lib/writingCopilot';
 import { useResumeStore } from '@/stores/useResumeStore';
 import {
   SECTION_TYPE_META,
@@ -63,6 +70,8 @@ export function SectionItem({
   const [tagDraft, setTagDraft] = useState<string>('');
   const [skillBarDraft, setSkillBarDraft] = useState<string>('');
   const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
+  const [verbPickerIdx, setVerbPickerIdx] = useState<number | null>(null);
+  const [verbCategory, setVerbCategory] = useState<string>(ACTION_VERB_CATEGORIES[0].id);
   const bulletRefs = useRef<Array<HTMLTextAreaElement | null>>([]);
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -136,6 +145,52 @@ export function SectionItem({
     const cleaned = stripInlineFormatting(current);
     updateBullet(sectionId, item.id, index, cleaned);
     onNotify?.('已清除该分点的行内格式与多余空白');
+  };
+
+  const handleAutoBoldMetrics = (index: number): void => {
+    const current = item.description[index] ?? '';
+    const { next, boldedCount } = autoBoldBulletMetrics(current);
+    if (boldedCount > 0) {
+      updateBullet(sectionId, item.id, index, next);
+      onNotify?.(`已自动标粗 ${boldedCount} 处核心量化数据`);
+    } else {
+      onNotify?.('未发现新的未加粗数据指标（可补充 %、排名、倍数等量化成果）');
+    }
+  };
+
+  const handleInsertActionPhrase = (index: number, phrase: string): void => {
+    const el = bulletRefs.current[index];
+    const current = item.description[index] ?? '';
+    const isSuffixPhrase = phrase.startsWith('，');
+
+    let next: string;
+    let caretPos: number;
+
+    if (isSuffixPhrase) {
+      const base = current.replace(/[。.;；\s]+$/, '');
+      next = `${base}${phrase}`;
+      caretPos = next.length;
+    } else if (el && document.activeElement === el) {
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const needsSpace = /^[A-Za-z]/.test(phrase) && end < current.length && !/^\s/.test(current.slice(end));
+      const inserted = needsSpace ? `${phrase} ` : phrase;
+      next = `${current.slice(0, start)}${inserted}${current.slice(end)}`;
+      caretPos = start + inserted.length;
+    } else {
+      const needsSpace = /^[A-Za-z]/.test(phrase) && current.trim().length > 0;
+      const inserted = needsSpace ? `${phrase} ` : phrase;
+      next = `${inserted}${current}`;
+      caretPos = inserted.length;
+    }
+
+    updateBullet(sectionId, item.id, index, next);
+    window.requestAnimationFrame(() => {
+      if (el) {
+        el.focus();
+        el.setSelectionRange(caretPos, caretPos);
+      }
+    });
   };
 
   const handleAddSkillBar = (name: string): void => {
@@ -407,7 +462,13 @@ export function SectionItem({
               </div>
 
               <div className="space-y-2">
-                {item.description.map((bullet, idx) => (
+                {item.description.map((bullet, idx) => {
+                  const quality = analyzeBulletQuality(bullet);
+                  const activeVerbCat =
+                    ACTION_VERB_CATEGORIES.find((c) => c.id === verbCategory) ??
+                    ACTION_VERB_CATEGORIES[0];
+
+                  return (
                   <div
                     key={idx}
                     className="group rounded-xl border border-black/[0.08] bg-white p-2 transition-all focus-within:border-[#0071E3] focus-within:ring-[3px] focus-within:ring-[#0071E3]/15"
@@ -471,6 +532,36 @@ export function SectionItem({
                         >
                           <Link2 className="h-3 w-3" />
                         </button>
+
+                        <span className="mx-0.5 h-3 w-[1px] bg-black/[0.08]" />
+
+                        <button
+                          type="button"
+                          data-testid={`btn-auto-bold-metrics-${idx}`}
+                          onClick={() => handleAutoBoldMetrics(idx)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-[#5E5CE6] transition-colors hover:bg-[#5E5CE6]/10"
+                          title="自动识别本句中的百分比、排名、倍数、GPA/R² 等量化指标并一键加粗"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          <span>标粗数据</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid={`btn-toggle-verb-bank-${idx}`}
+                          onClick={() => setVerbPickerIdx((prev) => (prev === idx ? null : idx))}
+                          className={cn(
+                            'inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-colors',
+                            verbPickerIdx === idx
+                              ? 'bg-[#0071E3]/12 text-[#0071E3]'
+                              : 'text-[#515154] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
+                          )}
+                          title="插入科研/量化/算法高分强动词或 STAR 量化句式"
+                        >
+                          <BookMarked className="h-3 w-3" />
+                          <span>强动词库</span>
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => handleClearBulletFormatting(idx)}
@@ -478,41 +569,131 @@ export function SectionItem({
                           title="清除选中文本的 Markdown 标记与多余空格"
                         >
                           <Eraser className="h-3 w-3" />
-                          <span>清除格式</span>
                         </button>
                       </div>
 
-                      <div className="flex items-center gap-0.5">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => moveBullet(sectionId, item.id, idx, idx - 1)}
-                          className="cursor-pointer rounded-md p-1 text-[#86868B] hover:bg-black/[0.05] hover:text-[#1D1D1F] disabled:opacity-30"
-                          title="上移分点"
-                        >
-                          <ArrowUp className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === item.description.length - 1}
-                          onClick={() => moveBullet(sectionId, item.id, idx, idx + 1)}
-                          className="cursor-pointer rounded-md p-1 text-[#86868B] hover:bg-black/[0.05] hover:text-[#1D1D1F] disabled:opacity-30"
-                          title="下移分点"
-                        >
-                          <ArrowDown className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeBullet(sectionId, item.id, idx)}
-                          className="cursor-pointer rounded-md p-1 text-[#86868B] hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
-                          title="删除此分点"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {/* Real-Time STAR Writing Quality Micro-Badges */}
+                        {quality.charCount > 0 && (
+                          <div className="flex items-center gap-1 text-[10px]">
+                            <span
+                              className={cn(
+                                'rounded-full px-1.5 py-0.2 font-mono',
+                                quality.lengthStatus === 'long'
+                                  ? 'bg-[#FF9F0A]/15 text-[#B25000]'
+                                  : 'bg-black/[0.045] text-[#6E6E73]'
+                              )}
+                              title={
+                                quality.lengthStatus === 'long'
+                                  ? '单条偏长，建议精简在 2 行以内便于 HR 6 秒扫读'
+                                  : '当前有效字数'
+                              }
+                            >
+                              {quality.charCount}字
+                            </span>
+                            {quality.hasQuantMetric ? (
+                              <span className="rounded-full bg-[#34C759]/12 px-1.5 py-0.2 font-medium text-[#1D7A36]">
+                                ✓ 含数据
+                              </span>
+                            ) : (
+                              <span
+                                className="rounded-full bg-black/[0.04] px-1.5 py-0.2 text-[#86868B]"
+                                title="补充百分比、耗时降幅、排名或规模数字可显著提升面试邀约率"
+                              >
+                                可量化
+                              </span>
+                            )}
+                            {quality.weakVerbMatch && (
+                              <button
+                                type="button"
+                                onClick={() => setVerbPickerIdx(idx)}
+                                className="cursor-pointer rounded-full bg-[#FF9F0A]/15 px-1.5 py-0.2 font-medium text-[#B25000] hover:bg-[#FF9F0A]/25"
+                                title={`「${quality.weakVerbMatch}」偏被动，点击打开强动词库替换为更具主导感的表达`}
+                              >
+                                换强动词
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveBullet(sectionId, item.id, idx, idx - 1)}
+                            className="cursor-pointer rounded-md p-1 text-[#86868B] hover:bg-black/[0.05] hover:text-[#1D1D1F] disabled:opacity-30"
+                            title="上移分点"
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === item.description.length - 1}
+                            onClick={() => moveBullet(sectionId, item.id, idx, idx + 1)}
+                            className="cursor-pointer rounded-md p-1 text-[#86868B] hover:bg-black/[0.05] hover:text-[#1D1D1F] disabled:opacity-30"
+                            title="下移分点"
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeBullet(sectionId, item.id, idx)}
+                            className="cursor-pointer rounded-md p-1 text-[#86868B] hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
+                            title="删除此分点"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
                       </div>
                     </div>
+
+                    {/* Inline Curated High-Impact Action Verb & STAR Phrase Tray */}
+                    {verbPickerIdx === idx && (
+                      <div className="animate-mac-pop mt-2 rounded-xl border border-black/[0.07] bg-[#F5F5F7]/90 p-2.5">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1">
+                            {ACTION_VERB_CATEGORIES.map((cat) => (
+                              <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => setVerbCategory(cat.id)}
+                                className={cn(
+                                  'cursor-pointer rounded-full px-2 py-0.5 text-[10.5px] font-medium transition-colors',
+                                  activeVerbCat.id === cat.id
+                                    ? 'bg-[#1D1D1F] text-white'
+                                    : 'bg-white text-[#515154] hover:bg-black/[0.06]'
+                                )}
+                              >
+                                {cat.label}
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setVerbPickerIdx(null)}
+                            className="cursor-pointer rounded p-0.5 text-[#86868B] hover:bg-black/[0.06] hover:text-[#1D1D1F]"
+                            aria-label="关闭强动词库"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeVerbCat.verbs.map((phrase) => (
+                            <button
+                              key={phrase}
+                              type="button"
+                              onClick={() => handleInsertActionPhrase(idx, phrase)}
+                              className="cursor-pointer rounded-lg border border-black/[0.08] bg-white px-2 py-1 text-[11px] text-[#1D1D1F] shadow-2xs transition-all hover:border-[#0071E3]/40 hover:bg-[#0071E3]/[0.06] hover:text-[#0071E3] active:scale-[0.98]"
+                            >
+                              + {phrase}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
 
                 {item.description.length === 0 && (
                   <button

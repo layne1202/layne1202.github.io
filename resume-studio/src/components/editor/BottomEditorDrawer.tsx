@@ -50,6 +50,7 @@ export type ActiveEditorTab = 'basics' | string; // 'basics' or sectionId
 interface BottomEditorDrawerProps {
   version: ResumeVersion;
   open: boolean;
+  layoutMode?: 'bottom' | 'split';
   activeTab: ActiveEditorTab;
   onToggleOpen: () => void;
   onSelectTab: (tab: ActiveEditorTab) => void;
@@ -234,6 +235,7 @@ function SortableModuleTab({
 export function BottomEditorDrawer({
   version,
   open,
+  layoutMode = 'bottom',
   activeTab,
   onToggleOpen,
   onSelectTab,
@@ -255,10 +257,13 @@ export function BottomEditorDrawer({
   const [confirmDeleteSection, setConfirmDeleteSection] = useState<boolean>(false);
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
   const [drawerHeight, setDrawerHeight] = useState<number>(320);
+  const [splitWidth, setSplitWidth] = useState<number>(476);
   const [isResizing, setIsResizing] = useState<boolean>(false);
   const addMenuRef = useRef<HTMLDivElement | null>(null);
   const resizeStartYRef = useRef<number>(0);
   const resizeStartHRef = useRef<number>(320);
+  const resizeStartXRef = useRef<number>(0);
+  const resizeStartWRef = useRef<number>(476);
 
   const handleResizePointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (!open) return;
@@ -272,6 +277,30 @@ export function BottomEditorDrawer({
       const maxAllowed = Math.min(540, Math.round(window.innerHeight * 0.62));
       const next = Math.max(210, Math.min(maxAllowed, resizeStartHRef.current + delta));
       setDrawerHeight(next);
+    };
+
+    const handleUp = (): void => {
+      setIsResizing(false);
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+  };
+
+  const handleSplitWidthPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
+    if (!open) return;
+    event.preventDefault();
+    resizeStartXRef.current = event.clientX;
+    resizeStartWRef.current = splitWidth;
+    setIsResizing(true);
+
+    const handleMove = (e: PointerEvent): void => {
+      const delta = e.clientX - resizeStartXRef.current;
+      const maxAllowed = Math.min(680, Math.round(window.innerWidth * 0.54));
+      const next = Math.max(360, Math.min(maxAllowed, resizeStartWRef.current + delta));
+      setSplitWidth(next);
     };
 
     const handleUp = (): void => {
@@ -368,6 +397,332 @@ export function BottomEditorDrawer({
     (activeSection?.items.length ?? 0) > 0 &&
     activeSectionEnabledCount === 0;
 
+  const isSplit = layoutMode === 'split';
+
+  const moduleTabStrip = (
+    <div className="border-b border-black/[0.06] bg-transparent px-2.5 sm:px-4">
+      <div
+        className={cn(
+          'mx-auto flex items-end gap-1.5 sm:gap-2',
+          isSplit ? 'max-w-none justify-between' : 'max-w-6xl justify-center'
+        )}
+      >
+        {/* Horizontally Scrollable Tab Track */}
+        <div
+          className={cn(
+            'no-scrollbar flex min-w-0 flex-1 items-end justify-start gap-1 overflow-x-auto pt-3.5',
+            !isSplit && 'sm:justify-center'
+          )}
+        >
+          {/* Basics Tab */}
+          <button
+            type="button"
+            onClick={() => onSelectTab('basics')}
+            className={cn(
+              'relative flex shrink-0 cursor-pointer flex-col items-center px-3.5 pt-5.5 pb-2.5 text-xs font-medium transition-colors',
+              activeTab === 'basics'
+                ? 'font-semibold text-[#0071E3]'
+                : 'text-[#424245] hover:text-[#1D1D1F]'
+            )}
+          >
+            <span>基本信息</span>
+            {activeTab === 'basics' && (
+              <span className="absolute right-2 bottom-0 left-2 h-[2px] rounded-full bg-[#0071E3]" />
+            )}
+          </button>
+
+          {/* Sortable Section Tabs (supports BOTH horizontal drag AND < > arrows) */}
+          <DndContext
+            sensors={tabSensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleTabDragEnd}
+          >
+            <SortableContext
+              items={version.sections.map((s) => s.id)}
+              strategy={horizontalListSortingStrategy}
+            >
+              {version.sections.map((sec, idx) => (
+                <SortableModuleTab
+                  key={sec.id}
+                  section={sec}
+                  index={idx}
+                  totalCount={version.sections.length}
+                  isSelected={activeTab === sec.id}
+                  isRenaming={renamingSectionId === sec.id}
+                  renameDraft={renameDraft}
+                  onSelect={() => onSelectTab(sec.id)}
+                  onToggleEnabled={() => toggleSectionEnabled(sec.id)}
+                  onMoveOffset={(delta) => moveSectionByOffset(sec.id, delta)}
+                  onStartRename={() => startRename(sec)}
+                  onRenameChange={setRenameDraft}
+                  onCommitRename={() => commitRename(sec)}
+                  onCancelRename={() => setRenamingSectionId(null)}
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
+        </div>
+
+        {/* Pinned "+ 添加模块" Trigger OUTSIDE overflow-x-auto so popover is NEVER clipped */}
+        <div ref={addMenuRef} className="relative shrink-0 pb-2">
+          <button
+            type="button"
+            onClick={() => setAddMenuOpen((v) => !v)}
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all duration-150',
+              addMenuOpen
+                ? 'border-[#0071E3]/35 bg-[#0071E3]/10 text-[#0071E3]'
+                : 'border-black/[0.1] bg-black/[0.03] text-[#424245] hover:border-[#0071E3]/35 hover:bg-[#0071E3]/[0.06] hover:text-[#0071E3]'
+            )}
+          >
+            <Plus className="h-3 w-3" strokeWidth={2} />
+            <span>{isSplit ? '添加' : '添加模块'}</span>
+          </button>
+
+          {addMenuOpen && (
+            <div
+              className={cn(
+                'mac-popover animate-mac-pop absolute right-0 z-50 w-48 overflow-hidden rounded-2xl border border-black/[0.08] p-1.5',
+                isSplit ? 'top-full mt-2' : 'bottom-full mb-2.5'
+              )}
+            >
+              <p className="px-2.5 py-1 text-[10px] font-medium text-[#86868B]">
+                选择新增模块类型
+              </p>
+              {ADDABLE_SECTION_TYPES.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => {
+                    const isEn = version.themeConfig.locale === 'en';
+                    const defaultName = isEn
+                      ? SECTION_TYPE_META[type].englishTitle
+                      : SECTION_TYPE_META[type].defaultTitle;
+                    const newSecId = addSection(type, defaultName);
+                    setAddMenuOpen(false);
+                    onSelectTab(newSecId);
+                    onNotify?.(`已添加模块「${defaultName}」`);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-[#1D1D1F] transition-colors hover:bg-[#0071E3]/10 hover:text-[#0071E3]"
+                >
+                  <Plus className="h-3 w-3 text-[#0071E3]" />
+                  <span>{SECTION_TYPE_META[type].label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const editorBody = (
+    <div className={cn('mx-auto', isSplit ? 'max-w-none' : 'max-w-5xl')}>
+      {activeTab === 'basics' || !activeSection ? (
+        <BasicsForm basics={version.basics} compact={isSplit} onNotify={onNotify} />
+      ) : (
+        <div className="space-y-3">
+          {/* Active Section Clean Utility Header */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                {activeSection.title}
+              </h3>
+              <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-[#515154]">
+                展示 {activeSectionEnabledCount}/{activeSection.items.length} 条
+              </span>
+              {!activeSection.enabled && (
+                <span className="rounded-full bg-black/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-[#6E6E73]">
+                  此模块当前已隐藏（不参与渲染和打印）
+                </span>
+              )}
+              {activeSectionAllHidden && (
+                <span className="rounded-full bg-[#FF9F0A]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#B25000]">
+                  条目全隐 · 画布自动隐藏
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => onOpenLibrary(activeSection.type)}
+              >
+                <Database className="h-3.5 w-3.5 text-[#0071E3]" />
+                {isSplit ? '履历池导入' : '从全局履历池勾选导入'}
+              </Button>
+
+              {confirmDeleteSection ? (
+                <div className="flex items-center gap-1 rounded-lg border border-[#FF3B30]/25 bg-[#FF3B30]/[0.06] px-2 py-1 text-[11px]">
+                  <span className="font-medium text-[#D70015]">删除此模块？</span>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteSection(false)}
+                    className="cursor-pointer rounded px-1.5 py-0.5 text-[#515154] hover:bg-white"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const title = activeSection.title;
+                      deleteSection(activeSection.id);
+                      setConfirmDeleteSection(false);
+                      onSelectTab('basics');
+                      onNotify?.(`已移除模块「${title}」（可通过撤销恢复）`);
+                    }}
+                    className="cursor-pointer rounded bg-[#FF3B30] px-1.5 py-0.5 font-semibold text-white hover:bg-[#D70015]"
+                  >
+                    确认删除
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeSection.items.length === 0) {
+                      const title = activeSection.title;
+                      deleteSection(activeSection.id);
+                      onSelectTab('basics');
+                      onNotify?.(`已移除空模块「${title}」`);
+                    } else {
+                      setConfirmDeleteSection(true);
+                    }
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-[#86868B] transition-colors hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
+                  title="从当前版本删除此模块"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>删除模块</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Sortable Items inside Active Section */}
+          <DndContext
+            sensors={itemSensors}
+            collisionDetection={closestCenter}
+            onDragStart={handleItemDragStart}
+            onDragEnd={handleItemDragEnd}
+            onDragCancel={() => setDraggingItemId(null)}
+          >
+            <SortableContext
+              items={activeSection.items.map((i) => i.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              <div className="space-y-2.5">
+                {activeSection.items.map((item, idx) => (
+                  <SectionItem
+                    key={item.id}
+                    sectionId={activeSection.id}
+                    sectionType={activeSection.type}
+                    item={item}
+                    defaultExpanded={activeSection.items.length === 1 || idx === 0}
+                    onNotify={onNotify}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+
+            <DragOverlay dropAnimation={null}>
+              {activeDraggedItem ? (
+                <div className="flex items-center gap-2 rounded-xl border border-[#0071E3] bg-white/95 px-3.5 py-2.5 shadow-2xl ring-2 ring-[#0071E3]/20 backdrop-blur-md">
+                  <GripVertical className="h-3.5 w-3.5 text-[#0071E3]" />
+                  <span className="text-xs font-semibold text-[#1D1D1F]">
+                    {activeDraggedItem.title.trim() || '未命名条目'}
+                  </span>
+                </div>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+
+          {activeSection.items.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-black/[0.1] bg-black/[0.02] py-8 text-center text-xs text-[#86868B]">
+              此模块暂无经历，点击下方「新增一条」或从全局履历池一键勾选导入。
+            </div>
+          )}
+
+          {/* Prominent Primary Add Button */}
+          <div className="pt-1 pb-2">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => addItem(activeSection.id)}
+              className="rounded-xl px-4"
+            >
+              <Plus className="h-4 w-4" />
+              新增一条 {activeSection.title}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // Desktop Split-Screen Left macOS Inspector Mode
+  if (isSplit) {
+    return (
+      <aside
+        data-testid="split-editor-sidebar"
+        style={{ width: open ? `${splitWidth}px` : '0px' }}
+        className={cn(
+          'mac-drawer-surface relative z-30 flex h-full shrink-0 flex-col border-r border-black/[0.08] shadow-[10px_0_32px_-18px_rgba(15,23,42,0.16)]',
+          isResizing
+            ? 'transition-none'
+            : 'transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+        )}
+      >
+        {/* Right-Edge Pull-Tab Toggle (Collapse / Expand Left Inspector) */}
+        <button
+          type="button"
+          onClick={onToggleOpen}
+          aria-label={open ? '收起左侧编辑面板' : '展开左侧编辑面板'}
+          title={open ? '收起左侧编辑区，全屏审阅 A4 (⌘E)' : '展开左侧编辑区 (⌘E)'}
+          className="absolute top-1/2 -right-6 z-40 flex h-14 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-r-xl border border-l-0 border-black/[0.12] bg-white/98 text-[#515154] shadow-[4px_0_12px_-3px_rgba(15,23,42,0.14)] backdrop-blur-md transition-all duration-150 hover:bg-white hover:text-[#0071E3]"
+        >
+          {open ? (
+            <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.2} />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.2} />
+          )}
+        </button>
+
+        {/* Right-Edge Drag Resize Handle */}
+        {open && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="拖拽调整左侧编辑区宽度"
+            onPointerDown={handleSplitWidthPointerDown}
+            title="左右拖拽调整编辑面板宽度"
+            className="group absolute top-0 -right-1 bottom-0 z-30 flex w-2.5 cursor-ew-resize items-center justify-center"
+          >
+            <span
+              className={cn(
+                'h-12 w-[3px] rounded-full transition-all duration-150',
+                isResizing ? 'h-20 bg-[#0071E3]' : 'bg-transparent group-hover:bg-black/20'
+              )}
+            />
+          </div>
+        )}
+
+        <div
+          className={cn(
+            'flex h-full min-h-0 flex-col overflow-hidden transition-opacity duration-200',
+            open ? 'opacity-100' : 'pointer-events-none opacity-0'
+          )}
+        >
+          {moduleTabStrip}
+          <div className="workbench-scroll min-h-0 flex-1 overflow-y-auto bg-[#FBFBFD] px-4 py-4">
+            {editorBody}
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
   return (
     <div className="mac-drawer-surface relative z-30 shrink-0 border-t border-black/[0.08] shadow-[0_-10px_32px_-16px_rgba(15,23,42,0.18)]">
       {/* Desktop Top-Edge Drag Resize Handle (60fps smooth height adjustment) */}
@@ -407,105 +762,7 @@ export function BottomEditorDrawer({
       </button>
 
       {/* Module Tab Strip Bar: Scrollable Sortable Tabs + Non-Clipped External "+ 添加模块" Menu */}
-      <div className="border-b border-black/[0.06] bg-transparent px-2.5 sm:px-4">
-        <div className="mx-auto flex max-w-6xl items-end justify-center gap-1.5 sm:gap-2">
-          {/* Horizontally Scrollable Tab Track */}
-          <div className="no-scrollbar flex min-w-0 flex-1 items-end justify-start gap-1 overflow-x-auto pt-3.5 sm:justify-center">
-            {/* Basics Tab */}
-            <button
-              type="button"
-              onClick={() => onSelectTab('basics')}
-              className={cn(
-                'relative flex shrink-0 cursor-pointer flex-col items-center px-3.5 pt-5.5 pb-2.5 text-xs font-medium transition-colors',
-                activeTab === 'basics'
-                  ? 'font-semibold text-[#0071E3]'
-                  : 'text-[#424245] hover:text-[#1D1D1F]'
-              )}
-            >
-              <span>基本信息</span>
-              {activeTab === 'basics' && (
-                <span className="absolute right-2 bottom-0 left-2 h-[2px] rounded-full bg-[#0071E3]" />
-              )}
-            </button>
-
-            {/* Sortable Section Tabs (supports BOTH horizontal drag AND < > arrows) */}
-            <DndContext
-              sensors={tabSensors}
-              collisionDetection={closestCenter}
-              onDragEnd={handleTabDragEnd}
-            >
-              <SortableContext
-                items={version.sections.map((s) => s.id)}
-                strategy={horizontalListSortingStrategy}
-              >
-                {version.sections.map((sec, idx) => (
-                  <SortableModuleTab
-                    key={sec.id}
-                    section={sec}
-                    index={idx}
-                    totalCount={version.sections.length}
-                    isSelected={activeTab === sec.id}
-                    isRenaming={renamingSectionId === sec.id}
-                    renameDraft={renameDraft}
-                    onSelect={() => onSelectTab(sec.id)}
-                    onToggleEnabled={() => toggleSectionEnabled(sec.id)}
-                    onMoveOffset={(delta) => moveSectionByOffset(sec.id, delta)}
-                    onStartRename={() => startRename(sec)}
-                    onRenameChange={setRenameDraft}
-                    onCommitRename={() => commitRename(sec)}
-                    onCancelRename={() => setRenamingSectionId(null)}
-                  />
-                ))}
-              </SortableContext>
-            </DndContext>
-          </div>
-
-          {/* Pinned "+ 添加模块" Trigger OUTSIDE overflow-x-auto so popover is NEVER clipped */}
-          <div ref={addMenuRef} className="relative shrink-0 pb-2">
-            <button
-              type="button"
-              onClick={() => setAddMenuOpen((v) => !v)}
-              className={cn(
-                'inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all duration-150',
-                addMenuOpen
-                  ? 'border-[#0071E3]/35 bg-[#0071E3]/10 text-[#0071E3]'
-                  : 'border-black/[0.1] bg-black/[0.03] text-[#424245] hover:border-[#0071E3]/35 hover:bg-[#0071E3]/[0.06] hover:text-[#0071E3]'
-              )}
-            >
-              <Plus className="h-3 w-3" strokeWidth={2} />
-              <span>添加模块</span>
-            </button>
-
-            {addMenuOpen && (
-              <div className="mac-popover animate-mac-pop absolute right-0 bottom-full z-50 mb-2.5 w-48 overflow-hidden rounded-2xl border border-black/[0.08] p-1.5">
-                <p className="px-2.5 py-1 text-[10px] font-medium text-[#86868B]">
-                  选择新增模块类型
-                </p>
-                {ADDABLE_SECTION_TYPES.map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => {
-                      const isEn = version.themeConfig.locale === 'en';
-                      const defaultName = isEn
-                        ? SECTION_TYPE_META[type].englishTitle
-                        : SECTION_TYPE_META[type].defaultTitle;
-                      const newSecId = addSection(type, defaultName);
-                      setAddMenuOpen(false);
-                      onSelectTab(newSecId);
-                      onNotify?.(`已添加模块「${defaultName}」`);
-                    }}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-[#1D1D1F] transition-colors hover:bg-[#0071E3]/10 hover:text-[#0071E3]"
-                  >
-                    <Plus className="h-3 w-3 text-[#0071E3]" />
-                    <span>{SECTION_TYPE_META[type].label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      {moduleTabStrip}
 
       {/* Silky Spring-Animated Collapsible Form Area */}
       <div
@@ -520,148 +777,7 @@ export function BottomEditorDrawer({
             style={{ height: `min(${drawerHeight}px, 46dvh)` }}
             className="workbench-scroll overflow-y-auto bg-[#FBFBFD] px-3.5 pt-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-4"
           >
-            <div className="mx-auto max-w-5xl">
-              {activeTab === 'basics' || !activeSection ? (
-                <BasicsForm basics={version.basics} onNotify={onNotify} />
-              ) : (
-                <div className="space-y-3">
-                  {/* Active Section Clean Utility Header */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-                        {activeSection.title}
-                      </h3>
-                      <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-[#515154]">
-                        展示 {activeSectionEnabledCount}/{activeSection.items.length} 条
-                      </span>
-                      {!activeSection.enabled && (
-                        <span className="rounded-full bg-black/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-[#6E6E73]">
-                          此模块当前已隐藏（不参与渲染和打印）
-                        </span>
-                      )}
-                      {activeSectionAllHidden && (
-                        <span className="rounded-full bg-[#FF9F0A]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#B25000]">
-                          条目全隐 · 画布自动隐藏
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={() => onOpenLibrary(activeSection.type)}
-                      >
-                        <Database className="h-3.5 w-3.5 text-[#0071E3]" />
-                        从全局履历池勾选导入
-                      </Button>
-
-                      {confirmDeleteSection ? (
-                        <div className="flex items-center gap-1 rounded-lg border border-[#FF3B30]/25 bg-[#FF3B30]/[0.06] px-2 py-1 text-[11px]">
-                          <span className="font-medium text-[#D70015]">删除此模块？</span>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteSection(false)}
-                            className="cursor-pointer rounded px-1.5 py-0.5 text-[#515154] hover:bg-white"
-                          >
-                            取消
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const title = activeSection.title;
-                              deleteSection(activeSection.id);
-                              setConfirmDeleteSection(false);
-                              onSelectTab('basics');
-                              onNotify?.(`已移除模块「${title}」（可通过撤销恢复）`);
-                            }}
-                            className="cursor-pointer rounded bg-[#FF3B30] px-1.5 py-0.5 font-semibold text-white hover:bg-[#D70015]"
-                          >
-                            确认删除
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (activeSection.items.length === 0) {
-                              const title = activeSection.title;
-                              deleteSection(activeSection.id);
-                              onSelectTab('basics');
-                              onNotify?.(`已移除空模块「${title}」`);
-                            } else {
-                              setConfirmDeleteSection(true);
-                            }
-                          }}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-[#86868B] transition-colors hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
-                          title="从当前版本删除此模块"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          <span>删除模块</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Sortable Items inside Active Section */}
-                  <DndContext
-                    sensors={itemSensors}
-                    collisionDetection={closestCenter}
-                    onDragStart={handleItemDragStart}
-                    onDragEnd={handleItemDragEnd}
-                    onDragCancel={() => setDraggingItemId(null)}
-                  >
-                    <SortableContext
-                      items={activeSection.items.map((i) => i.id)}
-                      strategy={verticalListSortingStrategy}
-                    >
-                      <div className="space-y-2.5">
-                        {activeSection.items.map((item, idx) => (
-                          <SectionItem
-                            key={item.id}
-                            sectionId={activeSection.id}
-                            sectionType={activeSection.type}
-                            item={item}
-                            defaultExpanded={activeSection.items.length === 1 || idx === 0}
-                            onNotify={onNotify}
-                          />
-                        ))}
-                      </div>
-                    </SortableContext>
-
-                    <DragOverlay dropAnimation={null}>
-                      {activeDraggedItem ? (
-                        <div className="flex items-center gap-2 rounded-xl border border-[#0071E3] bg-white/95 px-3.5 py-2.5 shadow-2xl ring-2 ring-[#0071E3]/20 backdrop-blur-md">
-                          <GripVertical className="h-3.5 w-3.5 text-[#0071E3]" />
-                          <span className="text-xs font-semibold text-[#1D1D1F]">
-                            {activeDraggedItem.title.trim() || '未命名条目'}
-                          </span>
-                        </div>
-                      ) : null}
-                    </DragOverlay>
-                  </DndContext>
-
-                  {activeSection.items.length === 0 && (
-                    <div className="rounded-2xl border border-dashed border-black/[0.1] bg-black/[0.02] py-8 text-center text-xs text-[#86868B]">
-                      此模块暂无经历，点击下方「新增一条」或从全局履历池一键勾选导入。
-                    </div>
-                  )}
-
-                  {/* Prominent Primary Add Button */}
-                  <div className="pt-1 pb-2">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => addItem(activeSection.id)}
-                      className="rounded-xl px-4"
-                    >
-                      <Plus className="h-4 w-4" />
-                      新增一条 {activeSection.title}
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
+            {editorBody}
           </div>
         </div>
       </div>

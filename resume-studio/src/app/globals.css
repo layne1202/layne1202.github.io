@@ -239,6 +239,13 @@ pre,
   }
 }
 
+/* Zero-mutation Privacy Redact Mode: softly blurs portrait photos on screen & PDF print */
+.privacy-redact-active img[alt*="证件照"],
+.privacy-redact-active img[alt*="portrait"] {
+  filter: blur(8px) saturate(0.82);
+  transform: scale(1.06);
+}
+
 /* macOS Tactile Hairline Range Slider */
 input[type='range'].mac-slider {
   -webkit-appearance: none;

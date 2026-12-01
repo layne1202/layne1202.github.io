@@ -1,3 +1,4 @@
+import { stripInlineFormatting } from '@/lib/markdown';
 import { normalizeHex, safeFileSlug, todayStamp } from '@/lib/utils';
 import type { ResumeBasics, ResumeVersion } from '@/types/resume';
 
@@ -328,4 +329,214 @@ export function exportResumeAsOfflineHtml(version: ResumeVersion): string {
   )}_${todayStamp()}.html`;
   triggerBlobDownload(blob, filename);
   return filename;
+}
+
+function getExportVisibleSections(version: ResumeVersion) {
+  return version.sections
+    .filter((s) => s.enabled)
+    .map((s) => ({
+      ...s,
+      items: s.items.filter(
+        (i) =>
+          i.enabled &&
+          Boolean(
+            i.title.trim() ||
+              i.subtitle?.trim() ||
+              i.description.some((d) => d.trim()) ||
+              (i.tags ?? []).some((t) => t.trim()) ||
+              (i.skillBars ?? []).length > 0
+          )
+      ),
+    }))
+    .filter((s) => s.items.length > 0);
+}
+
+/**
+ * Generates crisp GitHub-Flavored Markdown ideal for Notion, Obsidian, GitHub, or LLM interview prep.
+ */
+export function buildResumeMarkdown(version: ResumeVersion): string {
+  const { basics, themeConfig } = version;
+  const isEn = themeConfig.locale === 'en';
+  const lines: string[] = [];
+
+  lines.push(`# ${basics.name.trim() || (isEn ? 'Resume' : '个人简历')}`);
+  if (basics.label.trim()) {
+    lines.push(`> ${basics.label.trim()}`);
+  }
+
+  const contactParts = [
+    basics.phone.trim(),
+    basics.email.trim(),
+    basics.location.trim(),
+    basics.website?.trim() ?? '',
+    basics.github?.trim() ?? '',
+  ].filter(Boolean);
+  if (contactParts.length > 0) {
+    lines.push('', contactParts.join(' | '));
+  }
+
+  const extraMeta = [
+    formatBirthDisplay(basics, isEn),
+    basics.gender?.trim() ?? '',
+    basics.workYears?.trim() ?? '',
+    basics.politicalStatus?.trim() ?? '',
+    basics.availability?.trim() ?? '',
+    ...(basics.customFields ?? [])
+      .filter((f) => f.value.trim())
+      .map((f) => (f.label.trim() ? `${f.label.trim()}：${f.value.trim()}` : f.value.trim())),
+  ].filter(Boolean);
+  if (extraMeta.length > 0) {
+    lines.push(extraMeta.join(' · '));
+  }
+
+  if (basics.summary?.trim()) {
+    lines.push('', `## ${isEn ? 'Summary' : '个人简介'}`, '', basics.summary.trim());
+  }
+
+  for (const sec of getExportVisibleSections(version)) {
+    lines.push('', `## ${sec.title}`);
+    for (const item of sec.items) {
+      const headingParts = [item.subtitle?.trim(), item.title.trim()].filter(Boolean);
+      const timeLoc = [item.dateRange.trim(), item.location?.trim()].filter(Boolean).join(' · ');
+      if (headingParts.length > 0 || timeLoc) {
+        lines.push(
+          '',
+          `### ${headingParts.join(' — ') || sec.title}${timeLoc ? ` (${timeLoc})` : ''}`
+        );
+      }
+      const bullets = item.description.filter((d) => d.trim().length > 0);
+      for (const b of bullets) {
+        lines.push(`- ${b.trim()}`);
+      }
+      const tags = (item.tags ?? []).filter((t) => t.trim().length > 0);
+      if (themeConfig.showItemTags !== false && tags.length > 0) {
+        lines.push(`- **${isEn ? 'Keywords' : '关键词'}**：${tags.join(' / ')}`);
+      }
+    }
+  }
+
+  return `${lines.join('\n').trim()}\n`;
+}
+
+/**
+ * Generates clean, Markdown-free ATS Plain Text ready to paste into any online job portal.
+ */
+export function buildResumePlainText(version: ResumeVersion): string {
+  const { basics, themeConfig } = version;
+  const isEn = themeConfig.locale === 'en';
+  const blocks: string[] = [];
+
+  const headerLines = [
+    basics.name.trim(),
+    basics.label.trim(),
+    [basics.phone.trim(), basics.email.trim(), basics.location.trim()].filter(Boolean).join(' | '),
+    [basics.website?.trim(), basics.github?.trim()].filter(Boolean).join(' | '),
+  ].filter(Boolean);
+  if (headerLines.length > 0) blocks.push(headerLines.join('\n'));
+
+  if (basics.summary?.trim()) {
+    blocks.push(
+      `${isEn ? 'SUMMARY' : '【个人简介】'}\n${stripInlineFormatting(basics.summary.trim())}`
+    );
+  }
+
+  for (const sec of getExportVisibleSections(version)) {
+    const secLines: string[] = [`【${sec.title}】`];
+    for (const item of sec.items) {
+      const top = [item.subtitle?.trim(), item.title.trim()].filter(Boolean).join(' · ');
+      const meta = [item.dateRange.trim(), item.location?.trim()].filter(Boolean).join(' | ');
+      if (top || meta) {
+        secLines.push([top, meta].filter(Boolean).join('  '));
+      }
+      for (const line of item.description) {
+        const clean = stripInlineFormatting(line).trim();
+        if (clean) secLines.push(`• ${clean}`);
+      }
+    }
+    blocks.push(secLines.join('\n'));
+  }
+
+  return blocks.join('\n\n');
+}
+
+export function exportResumeAsMarkdown(version: ResumeVersion): string {
+  const md = buildResumeMarkdown(version);
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const filename = `${safeFileSlug(version.basics.name || '简历')}_${safeFileSlug(
+    version.title
+  )}_${todayStamp()}.md`;
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+export function exportResumeAsPlainText(version: ResumeVersion): string {
+  const txt = buildResumePlainText(version);
+  const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+  const filename = `${safeFileSlug(version.basics.name || '简历')}_${safeFileSlug(
+    version.title
+  )}_ATS_${todayStamp()}.txt`;
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+export interface ApplicationCopyBlock {
+  id: string;
+  sectionTitle: string;
+  itemTitle: string;
+  dateRange?: string;
+  cleanText: string;
+}
+
+/**
+ * Splits the active resume into clean, Markdown-free blocks tailored for Chinese/global
+ * online application forms (Beisen / Moka / University HR portals).
+ */
+export function buildApplicationCopyBlocks(version: ResumeVersion): ApplicationCopyBlock[] {
+  const { basics } = version;
+  const blocks: ApplicationCopyBlock[] = [];
+
+  const basicLines = [
+    basics.name.trim() ? `姓名：${basics.name.trim()}` : '',
+    basics.label.trim() ? `意向：${basics.label.trim()}` : '',
+    basics.phone.trim() ? `电话：${basics.phone.trim()}` : '',
+    basics.email.trim() ? `邮箱：${basics.email.trim()}` : '',
+    basics.location.trim() ? `城市：${basics.location.trim()}` : '',
+    basics.website?.trim() ? `主页：${basics.website.trim()}` : '',
+    basics.github?.trim() ? `GitHub：${basics.github.trim()}` : '',
+    basics.summary?.trim() ? `个人简介：${stripInlineFormatting(basics.summary.trim())}` : '',
+  ].filter(Boolean);
+
+  if (basicLines.length > 0) {
+    blocks.push({
+      id: 'copy-basics',
+      sectionTitle: '基本信息',
+      itemTitle: basics.name.trim() || '个人信息摘要',
+      cleanText: basicLines.join('\n'),
+    });
+  }
+
+  for (const sec of getExportVisibleSections(version)) {
+    for (const item of sec.items) {
+      const heading = [item.subtitle?.trim(), item.title.trim()].filter(Boolean).join(' · ');
+      const bullets = item.description
+        .map((line) => stripInlineFormatting(line).trim())
+        .filter(Boolean)
+        .map((line, i) => `${i + 1}. ${line}`);
+      const tags = (item.tags ?? []).filter((t) => t.trim().length > 0);
+      const bodyParts = [
+        bullets.join('\n'),
+        tags.length > 0 ? `核心关键词：${tags.join('、')}` : '',
+      ].filter(Boolean);
+
+      blocks.push({
+        id: `copy-${sec.id}-${item.id}`,
+        sectionTitle: sec.title,
+        itemTitle: heading || sec.title,
+        dateRange: item.dateRange.trim() || undefined,
+        cleanText: bodyParts.join('\n') || heading,
+      });
+    }
+  }
+
+  return blocks;
 }
