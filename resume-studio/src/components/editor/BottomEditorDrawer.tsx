@@ -115,7 +115,7 @@ function SortableModuleTab({
       )}
     >
       {/* Top Micro Control Row above Tab Label */}
-      <div className="mb-1 flex h-5 items-center justify-center gap-1">
+      <div className="mb-1 flex h-5.5 items-center justify-center gap-1">
         {isSelected ? (
           <>
             <button
@@ -410,13 +410,13 @@ export function BottomEditorDrawer({
       <div className="border-b border-black/[0.06] bg-transparent px-2.5 sm:px-4">
         <div className="mx-auto flex max-w-6xl items-end justify-center gap-1.5 sm:gap-2">
           {/* Horizontally Scrollable Tab Track */}
-          <div className="no-scrollbar flex min-w-0 flex-1 items-end justify-start gap-1 overflow-x-auto pt-2.5 sm:justify-center">
+          <div className="no-scrollbar flex min-w-0 flex-1 items-end justify-start gap-1 overflow-x-auto pt-3.5 sm:justify-center">
             {/* Basics Tab */}
             <button
               type="button"
               onClick={() => onSelectTab('basics')}
               className={cn(
-                'relative flex shrink-0 cursor-pointer flex-col items-center px-3.5 pt-5 pb-2.5 text-xs font-medium transition-colors',
+                'relative flex shrink-0 cursor-pointer flex-col items-center px-3.5 pt-5.5 pb-2.5 text-xs font-medium transition-colors',
                 activeTab === 'basics'
                   ? 'font-semibold text-[#0071E3]'
                   : 'text-[#424245] hover:text-[#1D1D1F]'

@@ -87,6 +87,7 @@ export function ExecutiveTemplate({
       >
         {/* Identity + Adaptive White-Framed Portrait */}
         <div
+          data-resume-target="basics"
           onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
           className={cn('rounded transition-opacity', interactive && 'cursor-pointer hover:opacity-95')}
         >
@@ -174,6 +175,7 @@ export function ExecutiveTemplate({
         {sidebarSections.map((section) => (
           <section
             key={section.id}
+            data-resume-target={section.id}
             onClick={
               interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
             }
@@ -307,6 +309,7 @@ export function ExecutiveTemplate({
         {mainSections.map((section) => (
           <section
             key={section.id}
+            data-resume-target={section.id}
             onClick={
               interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
             }

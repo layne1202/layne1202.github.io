@@ -10,7 +10,7 @@ import {
 import { JdMatchDrawer } from '@/components/editor/JdMatchDrawer';
 import { MasterLibraryDrawer } from '@/components/editor/MasterLibraryDrawer';
 import { VersionDrawer } from '@/components/editor/VersionDrawer';
-import { Canvas } from '@/components/preview/Canvas';
+import { Canvas, type CanvasFocusRequest } from '@/components/preview/Canvas';
 import { PrintContainer } from '@/components/preview/PrintContainer';
 import { CoverLetterModal } from '@/components/toolbar/CoverLetterModal';
 import { TopStyleBar, type CloudSyncStatus } from '@/components/toolbar/TopStyleBar';
@@ -44,6 +44,8 @@ export default function ResumeStudioPage(): React.ReactElement {
 
   const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<ActiveEditorTab>('basics');
+  const [canvasFocusRequest, setCanvasFocusRequest] = useState<CanvasFocusRequest | null>(null);
+  const focusSeqRef = useRef<number>(0);
 
   const [versionDrawerOpen, setVersionDrawerOpen] = useState<boolean>(false);
   const [libraryOpen, setLibraryOpen] = useState<boolean>(false);
@@ -299,20 +301,38 @@ export default function ResumeStudioPage(): React.ReactElement {
     setLibraryOpen(true);
   }, []);
 
-  const handleSelectTab = useCallback((tab: ActiveEditorTab) => {
-    setActiveTab(tab);
-    setDrawerOpen(true);
+  const triggerCanvasFocus = useCallback((targetId: ActiveEditorTab) => {
+    focusSeqRef.current += 1;
+    setCanvasFocusRequest({ targetId, seq: focusSeqRef.current });
   }, []);
+
+  const handleSelectTab = useCallback(
+    (tab: ActiveEditorTab) => {
+      setActiveTab(tab);
+      setDrawerOpen(true);
+      triggerCanvasFocus(tab);
+    },
+    [triggerCanvasFocus]
+  );
 
   const handleCanvasBasicsClick = useCallback(() => {
     setActiveTab('basics');
+    if (!drawerOpen) {
+      triggerCanvasFocus('basics');
+    }
     setDrawerOpen(true);
-  }, []);
+  }, [drawerOpen, triggerCanvasFocus]);
 
-  const handleCanvasSectionClick = useCallback((sectionId: string) => {
-    setActiveTab(sectionId);
-    setDrawerOpen(true);
-  }, []);
+  const handleCanvasSectionClick = useCallback(
+    (sectionId: string) => {
+      setActiveTab(sectionId);
+      if (!drawerOpen) {
+        triggerCanvasFocus(sectionId);
+      }
+      setDrawerOpen(true);
+    },
+    [drawerOpen, triggerCanvasFocus]
+  );
 
   const handleStylePopoverOpen = useCallback(() => {
     setDrawerOpen(false);
@@ -374,6 +394,7 @@ export default function ResumeStudioPage(): React.ReactElement {
         <main className="min-h-0 flex-1 overflow-hidden">
           <Canvas
             version={activeVersion}
+            focusRequest={canvasFocusRequest}
             onSelectBasics={handleCanvasBasicsClick}
             onSelectSection={handleCanvasSectionClick}
             onOpenCoverLetter={() => setCoverLetterOpen(true)}

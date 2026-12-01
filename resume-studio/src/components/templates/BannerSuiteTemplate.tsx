@@ -57,6 +57,7 @@ export function BannerSuiteTemplate({
 
       {/* Full-Bleed Colored Banner Header */}
       <header
+        data-resume-target="basics"
         onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
         className={cn('relative text-white', interactive && 'cursor-pointer')}
         style={{
@@ -169,6 +170,7 @@ export function BannerSuiteTemplate({
             {visibleSections.map((section) => (
               <section
                 key={section.id}
+                data-resume-target={section.id}
                 onClick={
                   interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
                 }
@@ -230,6 +232,7 @@ export function BannerSuiteTemplate({
             {visibleSections.map((section, idx) => (
               <section
                 key={section.id}
+                data-resume-target={section.id}
                 onClick={
                   interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
                 }

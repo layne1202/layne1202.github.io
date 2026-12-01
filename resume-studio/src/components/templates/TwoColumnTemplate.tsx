@@ -85,6 +85,7 @@ export function TwoColumnTemplate({
       >
         {/* Identity + Adaptive Centered Portrait */}
         <div
+          data-resume-target="basics"
           onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
           className={cn(
             'rounded transition-colors',
@@ -174,6 +175,7 @@ export function TwoColumnTemplate({
         {sidebarSections.map((section) => (
           <section
             key={section.id}
+            data-resume-target={section.id}
             onClick={
               interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
             }
@@ -312,6 +314,7 @@ export function TwoColumnTemplate({
         {mainSections.map((section) => (
           <section
             key={section.id}
+            data-resume-target={section.id}
             onClick={
               interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
             }

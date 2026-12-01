@@ -54,6 +54,7 @@ export function AcademicTemplate({
       <div style={{ padding: `${padMm}mm` }}>
       {/* Classic Header with Adaptive Right-Side ID Photo Slot */}
       <header
+        data-resume-target="basics"
         onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
         className={cn(
           'relative rounded transition-colors',
@@ -170,6 +171,7 @@ export function AcademicTemplate({
         {visibleSections.map((section) => (
           <section
             key={section.id}
+            data-resume-target={section.id}
             onClick={interactive && onSectionClick ? () => onSectionClick(section.id) : undefined}
             className={cn(
               'section-block rounded transition-colors',

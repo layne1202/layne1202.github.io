@@ -58,6 +58,7 @@ export function MinimalGridTemplate({
       <div style={{ padding: `${padMm}mm` }}>
         {/* Left-Aligned Structured Grid Header + Adaptive Right Portrait */}
         <header
+          data-resume-target="basics"
           onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
           className={cn(
             'flex items-start justify-between gap-5 pb-3 transition-colors',
@@ -132,6 +133,7 @@ export function MinimalGridTemplate({
           {visibleSections.map((section) => (
             <section
               key={section.id}
+              data-resume-target={section.id}
               onClick={
                 interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
               }

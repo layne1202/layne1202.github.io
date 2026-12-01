@@ -109,6 +109,7 @@ export function FormalSuiteTemplate({
         <div style={{ padding: `${padMm}mm` }}>
           {/* Centered Formal Document Heading */}
           <h1
+            data-resume-target="basics"
             onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
             className={cn(
               'mb-4 text-center font-bold tracking-[0.28em]',
@@ -207,6 +208,7 @@ export function FormalSuiteTemplate({
               return (
                 <section
                   key={section.id}
+                  data-resume-target={section.id}
                   onClick={
                     interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
                   }
@@ -329,6 +331,7 @@ export function FormalSuiteTemplate({
 
           {/* Header Content */}
           <header
+            data-resume-target="basics"
             onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
             className={cn(
               'relative z-10 flex items-start justify-between gap-5 pt-2 pb-4',
@@ -405,6 +408,7 @@ export function FormalSuiteTemplate({
             {visibleSections.map((section) => (
               <section
                 key={section.id}
+                data-resume-target={section.id}
                 onClick={
                   interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
                 }

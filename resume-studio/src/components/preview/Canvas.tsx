@@ -21,8 +21,14 @@ import { runLiveLayoutOptimization } from '@/lib/liveLayoutRunner';
 import { cn } from '@/lib/utils';
 import type { ResumeVersion } from '@/types/resume';
 
+export interface CanvasFocusRequest {
+  targetId: string;
+  seq: number;
+}
+
 interface CanvasProps {
   version: ResumeVersion;
+  focusRequest?: CanvasFocusRequest | null;
   onSelectBasics?: () => void;
   onSelectSection?: (sectionId: string) => void;
   onOpenCoverLetter?: () => void;
@@ -38,6 +44,7 @@ type DeskTheme = 'light' | 'dark';
 
 export function Canvas({
   version,
+  focusRequest,
   onSelectBasics,
   onSelectSection,
   onOpenCoverLetter,
@@ -46,6 +53,7 @@ export function Canvas({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const paperRef = useRef<HTMLDivElement | null>(null);
   const probeRef = useRef<HTMLDivElement | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
 
   const [autoFit, setAutoFit] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(1);
@@ -166,6 +174,74 @@ export function Canvas({
       window.removeEventListener('keydown', handleKey);
     };
   }, [handleZoomStep]);
+
+  // Smoothly auto-scroll & gently highlight the corresponding resume module when selecting a bottom tab
+  useEffect(() => {
+    if (!focusRequest) return;
+
+    const findTargetEl = (): HTMLElement | null => {
+      const paper = paperRef.current;
+      if (!paper) return null;
+      const safeId =
+        typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(focusRequest.targetId)
+          : focusRequest.targetId.replace(/"/g, '\\"');
+      return paper.querySelector<HTMLElement>(`[data-resume-target="${safeId}"]`);
+    };
+
+    const scrollToTarget = (flash: boolean): void => {
+      const viewport = viewportRef.current;
+      const targetEl = findTargetEl();
+      if (!viewport || !targetEl) return;
+
+      const viewportRect = viewport.getBoundingClientRect();
+      const targetRect = targetEl.getBoundingClientRect();
+      const absoluteTopInScroll = targetRect.top - viewportRect.top + viewport.scrollTop;
+      const comfortMargin =
+        focusRequest.targetId === 'basics'
+          ? 24
+          : Math.min(48, Math.max(18, Math.round(viewport.clientHeight * 0.1)));
+      const desiredTop = Math.max(0, Math.round(absoluteTopInScroll - comfortMargin));
+
+      viewport.scrollTo({
+        top: desiredTop,
+        behavior: 'smooth',
+      });
+
+      if (flash) {
+        targetEl.classList.remove('resume-target-flash');
+        void targetEl.offsetWidth;
+        targetEl.classList.add('resume-target-flash');
+        if (flashTimerRef.current !== null) {
+          window.clearTimeout(flashTimerRef.current);
+        }
+        flashTimerRef.current = window.setTimeout(() => {
+          targetEl.classList.remove('resume-target-flash');
+        }, 1200);
+      }
+    };
+
+    const rafId = window.requestAnimationFrame(() => {
+      scrollToTarget(true);
+    });
+
+    // Re-align gently after the 300ms bottom drawer spring expansion settles if drawer just opened
+    const settleTimer = window.setTimeout(() => {
+      const viewport = viewportRef.current;
+      const targetEl = findTargetEl();
+      if (!viewport || !targetEl) return;
+      const vRect = viewport.getBoundingClientRect();
+      const tRect = targetEl.getBoundingClientRect();
+      if (tRect.top < vRect.top + 8 || tRect.top > vRect.bottom - 72) {
+        scrollToTarget(false);
+      }
+    }, 340);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(settleTimer);
+    };
+  }, [focusRequest]);
 
   const handleQuickOptimize = useCallback(
     async (mode: 'smart-one-page' | 'smart-auto') => {
@@ -359,7 +435,7 @@ export function Canvas({
       {/* Centered Full-Scale A4 Paper Stage */}
       <div
         ref={viewportRef}
-        className="workbench-scroll relative flex-1 overflow-auto px-2.5 pt-3.5 pb-10 sm:px-6 sm:pt-8 sm:pb-14"
+        className="workbench-scroll relative flex-1 overflow-auto px-2.5 pt-3.5 pb-24 sm:px-6 sm:pt-8 sm:pb-28"
       >
         <div className="mx-auto flex flex-col items-center gap-6">
           {/* Optional Standalone A4 Cover Letter Page (when enabled) */}

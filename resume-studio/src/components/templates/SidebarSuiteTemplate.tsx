@@ -292,6 +292,7 @@ export function SidebarSuiteTemplate({
     >
       {/* Photo & Identity (when not in main pane) */}
       <div
+        data-resume-target={!putNameInMain ? 'basics' : undefined}
         onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
         className={cn(interactive && 'cursor-pointer')}
       >
@@ -406,6 +407,7 @@ export function SidebarSuiteTemplate({
       {sidebarSections.map((section) => (
         <section
           key={section.id}
+          data-resume-target={section.id}
           onClick={interactive && onSectionClick ? () => onSectionClick(section.id) : undefined}
           className={cn(
             'section-block min-w-0',
@@ -527,6 +529,7 @@ export function SidebarSuiteTemplate({
       {/* Large Identity Header in Main Pane for DeepIconSidebar & RightSidebar */}
       {putNameInMain && (
         <header
+          data-resume-target="basics"
           onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
           className={cn('pb-2.5', interactive && 'cursor-pointer')}
           style={{ borderBottom: `2px solid ${primary}` }}
@@ -565,6 +568,7 @@ export function SidebarSuiteTemplate({
       {mainSections.map((section) => (
         <section
           key={section.id}
+          data-resume-target={section.id}
           onClick={interactive && onSectionClick ? () => onSectionClick(section.id) : undefined}
           className={cn(
             'section-block min-w-0',

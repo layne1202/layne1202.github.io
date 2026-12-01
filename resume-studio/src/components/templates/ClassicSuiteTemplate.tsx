@@ -67,7 +67,7 @@ export function ClassicSuiteTemplate({
     // 1. Formal Badge (YC default idx 5 / 123)
     if (variant === 'formal-badge') {
       return (
-        <header onClick={interactive && onBasicsClick ? onBasicsClick : undefined} className={headerClickClass}>
+        <header data-resume-target="basics" onClick={interactive && onBasicsClick ? onBasicsClick : undefined} className={headerClickClass}>
           <div className="flex items-start justify-between gap-4 pb-3.5">
             {hasAvatar && (
               <AdaptiveAvatarBox basics={basics} widthMm={23} heightMm={29.5} borderColor="#cbd5e1" />
@@ -132,7 +132,7 @@ export function ClassicSuiteTemplate({
     // 2. Capsule Banner (YC idx 3 / 105)
     if (variant === 'capsule-banner') {
       return (
-        <header onClick={interactive && onBasicsClick ? onBasicsClick : undefined} className={headerClickClass}>
+        <header data-resume-target="basics" onClick={interactive && onBasicsClick ? onBasicsClick : undefined} className={headerClickClass}>
           <div className="mb-3.5 flex items-center justify-between gap-4">
             <div
               className="inline-flex items-baseline gap-3 rounded-r-full py-2 pr-8 pl-5 text-white"
@@ -200,7 +200,7 @@ export function ClassicSuiteTemplate({
     // 3. Dual Header (YC idx 2 / 104)
     if (variant === 'dual-header') {
       return (
-        <header onClick={interactive && onBasicsClick ? onBasicsClick : undefined} className={headerClickClass}>
+        <header data-resume-target="basics" onClick={interactive && onBasicsClick ? onBasicsClick : undefined} className={headerClickClass}>
           <div className="flex items-baseline justify-between pb-2">
             <div className="flex items-baseline gap-2.5">
               <span
@@ -266,7 +266,7 @@ export function ClassicSuiteTemplate({
     // 4. Slashed Flag (YC idx 30 / 106)
     if (variant === 'slashed-flag') {
       return (
-        <header onClick={interactive && onBasicsClick ? onBasicsClick : undefined} className={headerClickClass}>
+        <header data-resume-target="basics" onClick={interactive && onBasicsClick ? onBasicsClick : undefined} className={headerClickClass}>
           <div className="mb-3 flex items-center gap-3">
             <span
               className="inline-block px-4 py-1 font-bold tracking-[0.22em] text-white"
@@ -336,6 +336,7 @@ export function ClassicSuiteTemplate({
       ];
       return (
         <header
+          data-resume-target="basics"
           onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
           className={cn('pb-2.5', headerClickClass)}
           style={{ borderBottom: '2px solid #111827' }}
@@ -381,7 +382,7 @@ export function ClassicSuiteTemplate({
 
     // 6. Top Accent Clean (YC idx 8 / 119 + 20 / 116)
     return (
-      <header onClick={interactive && onBasicsClick ? onBasicsClick : undefined} className={headerClickClass}>
+      <header data-resume-target="basics" onClick={interactive && onBasicsClick ? onBasicsClick : undefined} className={headerClickClass}>
         <div
           className="mb-4 flex items-center justify-between px-4 py-1.5 text-white"
           style={{ backgroundColor: primary }}
@@ -621,6 +622,7 @@ export function ClassicSuiteTemplate({
           {visibleSections.map((section) => (
             <section
               key={section.id}
+              data-resume-target={section.id}
               onClick={
                 interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
               }

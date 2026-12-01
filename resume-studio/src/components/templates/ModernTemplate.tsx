@@ -57,6 +57,7 @@ export function ModernTemplate({
     >
       {/* Modern Color-Block Top Banner with Adaptive Portrait Photo */}
       <header
+        data-resume-target="basics"
         onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
         className={cn('text-white transition-opacity', interactive && 'cursor-pointer hover:opacity-98')}
         style={{
@@ -169,6 +170,7 @@ export function ModernTemplate({
           {visibleSections.map((section) => (
             <section
               key={section.id}
+              data-resume-target={section.id}
               onClick={
                 interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
               }

@@ -59,6 +59,7 @@ export function TimelineSuiteTemplate({
       <div style={{ padding: `${padMm}mm` }}>
         {/* Header */}
         <header
+          data-resume-target="basics"
           onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
           className={cn(
             'flex items-start justify-between gap-5 pb-3.5 transition-colors',
@@ -129,6 +130,7 @@ export function TimelineSuiteTemplate({
             {visibleSections.map((section) => (
               <section
                 key={section.id}
+                data-resume-target={section.id}
                 onClick={
                   interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
                 }
@@ -267,6 +269,7 @@ export function TimelineSuiteTemplate({
             {visibleSections.map((section) => (
               <section
                 key={section.id}
+                data-resume-target={section.id}
                 onClick={
                   interactive && onSectionClick ? () => onSectionClick(section.id) : undefined
                 }
