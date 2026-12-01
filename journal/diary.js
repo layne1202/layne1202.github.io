@@ -353,6 +353,43 @@
     }
   }
 
+  const POLAROID_BACKNOTES_KEY = "study-polaroid-backnotes-v1";
+
+  function loadBackNotesMap() {
+    try {
+      const m = JSON.parse(localStorage.getItem(POLAROID_BACKNOTES_KEY) || "{}");
+      return m && typeof m === "object" ? m : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function getPhotoBackKey(p) {
+    if (!p) return "";
+    if (p.id) return String(p.id);
+    return `fp_${String(p.dataUrl || "").slice(-32)}`;
+  }
+
+  function getPhotoBackNote(p) {
+    if (!p) return "";
+    if (typeof p.backNote === "string" && p.backNote.trim()) return p.backNote;
+    const map = loadBackNotesMap();
+    return map[getPhotoBackKey(p)] || "";
+  }
+
+  function savePhotoBackNote(p, text) {
+    if (!p) return;
+    const clean = String(text || "").slice(0, 260);
+    p.backNote = clean;
+    try {
+      const map = loadBackNotesMap();
+      const key = getPhotoBackKey(p);
+      if (clean.trim()) map[key] = clean;
+      else delete map[key];
+      localStorage.setItem(POLAROID_BACKNOTES_KEY, JSON.stringify(map));
+    } catch {}
+  }
+
   function renderPolaroidStrip() {
     const strip = $("diary-polaroid-strip");
     const cnt = $("diary-photo-count");
@@ -364,22 +401,38 @@
       return;
     }
     strip.hidden = false;
+    const stampDate = (dState.selectedDate || getTodayStr()).replace(/-/g, " · ");
     strip.innerHTML = dState.photos
-      .map(
-        (p, idx) => `
-        <figure class="polaroid-card${p.justAdded ? " is-developing" : ""}" style="--tilt:${p.angle || 0}deg" data-photo-idx="${idx}">
+      .map((p, idx) => {
+        const backNote = getPhotoBackNote(p);
+        const hasBack = Boolean(backNote.trim());
+        return `
+        <figure class="polaroid-card polaroid-3d-host${p.justAdded ? " is-developing" : ""}${p._flipped ? " is-flipped" : ""}" style="--tilt:${p.angle || 0}deg" data-photo-idx="${idx}">
           <span class="polaroid-tape" aria-hidden="true"></span>
-          <button type="button" class="polaroid-remove" data-remove-photo="${idx}" title="移除这张照片" aria-label="移除照片">×</button>
-          <button type="button" class="polaroid-img-btn" data-zoom-photo="${idx}" title="点击查看大图">
-            <img src="${p.dataUrl}" alt="${escapeHtml(p.caption || "日记照片")}">
-            <span class="polaroid-dev-sheen" aria-hidden="true"></span>
-          </button>
-          <div class="polaroid-caption-row">
-            <input class="polaroid-caption-input" type="text" maxlength="100" data-caption-idx="${idx}" value="${escapeHtml(p.caption || "")}" placeholder="写一句照片手记……">
-            <button type="button" class="polaroid-tilt-btn" data-tilt-photo="${idx}" title="微调摆角" aria-label="微调相纸摆角">↻</button>
+          <div class="polaroid-3d-inner">
+            <div class="polaroid-face polaroid-face-front">
+              <button type="button" class="polaroid-remove" data-remove-photo="${idx}" title="移除这张照片" aria-label="移除照片">×</button>
+              <button type="button" class="polaroid-img-btn" data-zoom-photo="${idx}" title="点击查看大图">
+                <img src="${p.dataUrl}" alt="${escapeHtml(p.caption || "日记照片")}">
+                <span class="polaroid-dev-sheen" aria-hidden="true"></span>
+              </button>
+              <div class="polaroid-caption-row">
+                <input class="polaroid-caption-input" type="text" maxlength="100" data-caption-idx="${idx}" value="${escapeHtml(p.caption || "")}" placeholder="写一句照片手记……">
+                <button type="button" class="polaroid-flip-btn${hasBack ? " has-note" : ""}" data-flip-photo="${idx}" title="翻转写背面题记" aria-label="翻转写背面题记">↺</button>
+                <button type="button" class="polaroid-tilt-btn" data-tilt-photo="${idx}" title="微调摆角" aria-label="微调相纸摆角">↻</button>
+              </div>
+            </div>
+            <div class="polaroid-face polaroid-face-back">
+              <div class="polaroid-back-head">
+                <span class="polaroid-back-stamp">${escapeHtml(stampDate)}</span>
+                <button type="button" class="polaroid-flip-btn is-back-return" data-flip-photo="${idx}" title="翻回照片正面">↩ 正面</button>
+              </div>
+              <textarea class="polaroid-back-textarea" maxlength="260" data-backnote-idx="${idx}" placeholder="在相纸背面留两行手写题记：同行之人、镜头外的声音或心事……">${escapeHtml(backNote)}</textarea>
+              <span class="polaroid-back-mark" aria-hidden="true">SANCTUARY INSTAX · 背面题记</span>
+            </div>
           </div>
-        </figure>`
-      )
+        </figure>`;
+      })
       .join("");
 
     // Clear developing flag after 4.2s so subsequent edits don't replay chemical development
@@ -387,6 +440,33 @@
       if (p.justAdded) {
         window.setTimeout(() => { p.justAdded = false; }, 4300);
       }
+    });
+
+    strip.querySelectorAll("[data-flip-photo]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const idx = Number(btn.dataset.flipPhoto);
+        if (!dState.photos[idx]) return;
+        dState.photos[idx]._flipped = !dState.photos[idx]._flipped;
+        const fig = btn.closest(".polaroid-card");
+        if (fig) {
+          fig.classList.toggle("is-flipped", dState.photos[idx]._flipped);
+          if (dState.photos[idx]._flipped) {
+            window.setTimeout(() => fig.querySelector(".polaroid-back-textarea")?.focus(), 260);
+          }
+        }
+      });
+    });
+
+    strip.querySelectorAll("[data-backnote-idx]").forEach((ta) => {
+      ta.addEventListener("input", () => {
+        const idx = Number(ta.dataset.backnoteIdx);
+        if (dState.photos[idx]) {
+          savePhotoBackNote(dState.photos[idx], ta.value);
+          const frontFlip = ta.closest(".polaroid-card")?.querySelector(".polaroid-face-front .polaroid-flip-btn");
+          if (frontFlip) frontFlip.classList.toggle("has-note", Boolean(ta.value.trim()));
+        }
+      });
     });
 
     strip.querySelectorAll("[data-tilt-photo]").forEach((btn) => {
@@ -671,6 +751,7 @@
     renderPolaroidStrip();
     updateWordCount();
     autoGrowTextarea($("diary-content-input"));
+    window.dispatchEvent(new CustomEvent("study:diary-loaded", { detail: { id: null, date: dState.selectedDate, isSaved: false } }));
   }
 
   function loadDiaryIntoEditor(diary) {
@@ -723,6 +804,7 @@
     renderPolaroidStrip();
     updateWordCount();
     autoGrowTextarea($("diary-content-input"));
+    window.dispatchEvent(new CustomEvent("study:diary-loaded", { detail: { id: diary.id, date: diary.diaryDate, isSaved: true } }));
   }
 
   function loadDateForWriting(dateStr) {
@@ -1197,23 +1279,62 @@
       return;
     }
     wall.innerHTML = items
-      .map(
-        (it, idx) => `
-        <figure class="polaroid-wall-card" style="--tilt:${it.photo.angle || 0}deg" data-wall-idx="${idx}">
+      .map((it, idx) => {
+        const backNote = getPhotoBackNote(it.photo);
+        const hasBack = Boolean(backNote.trim());
+        const stamp = (it.diary.diaryDate || "").replace(/-/g, " · ");
+        return `
+        <figure class="polaroid-wall-card polaroid-3d-host" style="--tilt:${it.photo.angle || 0}deg" data-wall-idx="${idx}">
           <span class="polaroid-tape" aria-hidden="true"></span>
-          <img src="${it.photo.dataUrl}" alt="${escapeHtml(it.photo.caption || it.diary.diaryDate)}">
-          <figcaption>
-            <strong>${escapeHtml(it.photo.caption || it.diary.title || "日常切片")}</strong>
-            <span>${escapeHtml(it.diary.diaryDate)}</span>
-          </figcaption>
-        </figure>`
-      )
+          <div class="polaroid-3d-inner">
+            <div class="polaroid-face polaroid-face-front">
+              <img src="${it.photo.dataUrl}" alt="${escapeHtml(it.photo.caption || it.diary.diaryDate)}" data-wall-zoom="${idx}">
+              <figcaption>
+                <div>
+                  <strong>${escapeHtml(it.photo.caption || it.diary.title || "日常切片")}</strong>
+                  <span>${escapeHtml(it.diary.diaryDate)}</span>
+                </div>
+                <button type="button" class="polaroid-flip-btn${hasBack ? " has-note" : ""}" data-wall-flip="${idx}" title="翻转查看/书写背面题记" aria-label="翻转背面题记">↺</button>
+              </figcaption>
+            </div>
+            <div class="polaroid-face polaroid-face-back">
+              <div class="polaroid-back-head">
+                <span class="polaroid-back-stamp">${escapeHtml(stamp)}</span>
+                <button type="button" class="polaroid-flip-btn is-back-return" data-wall-flip="${idx}" title="翻回正面">↩ 正面</button>
+              </div>
+              <textarea class="polaroid-back-textarea" maxlength="260" data-wall-backnote="${idx}" placeholder="轻写两行此刻背后的注脚与回忆……">${escapeHtml(backNote)}</textarea>
+              <span class="polaroid-back-mark" aria-hidden="true">SANCTUARY INSTAX · 背面题记</span>
+            </div>
+          </div>
+        </figure>`;
+      })
       .join("");
 
-    wall.querySelectorAll("[data-wall-idx]").forEach((card) => {
-      card.addEventListener("click", () => {
-        const it = items[Number(card.dataset.wallIdx)];
+    wall.querySelectorAll("[data-wall-zoom]").forEach((img) => {
+      img.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const it = items[Number(img.dataset.wallZoom)];
         if (it) openPhotoLightbox(it.photo.dataUrl, `${it.diary.diaryDate} · ${it.photo.caption || it.diary.title || ""}`);
+      });
+    });
+
+    wall.querySelectorAll("[data-wall-flip]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const card = btn.closest(".polaroid-wall-card");
+        if (card) card.classList.toggle("is-flipped");
+      });
+    });
+
+    wall.querySelectorAll("[data-wall-backnote]").forEach((ta) => {
+      ta.addEventListener("click", (ev) => ev.stopPropagation());
+      ta.addEventListener("input", () => {
+        const it = items[Number(ta.dataset.wallBacknote)];
+        if (it) {
+          savePhotoBackNote(it.photo, ta.value);
+          const frontFlip = ta.closest(".polaroid-wall-card")?.querySelector(".polaroid-face-front .polaroid-flip-btn");
+          if (frontFlip) frontFlip.classList.toggle("has-note", Boolean(ta.value.trim()));
+        }
       });
     });
   }

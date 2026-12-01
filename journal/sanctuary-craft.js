@@ -1,0 +1,1349 @@
+/**
+ * Sanctuary Craft — Curated 11-Feature Study Room Interactive Engine
+ * Modular extension cleanly layered atop StudyDiaryBridge, StudyDiary & StudyAtelier.
+ */
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const bridge = () => window.StudyDiaryBridge;
+  const diaryApi = () => window.StudyDiary;
+  const atelier = () => window.StudyAtelier;
+
+  function escapeHtml(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return parsed ?? fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJson(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch {}
+  }
+
+  function formatInlineWikiLinks(text) {
+    return escapeHtml(text).replace(
+      /\[\[([^\]]+)\]\]/g,
+      (_, target) => `<button class="wikilink-chip" type="button" data-wikilink="${target}">[[${target}]]</button>`
+    );
+  }
+
+  /* ============================================================================
+     1. LATE-NIGHT CLOSING RITUAL (深夜「休馆闭灯」晚安仪式)
+     ============================================================================ */
+  const GOODNIGHT_POEMS = [
+    "「万籁归寂处，心灯留待晓风开。」",
+    "「案头书卷已合，今夜且与月色同眠。」",
+    "「未竟之事交给明日，此刻只管安然歇息。」",
+    "「灯熄而意未散，明晨自会续写新章。」"
+  ];
+
+  function openGoodnightRitual() {
+    const veil = $("goodnight-ritual-veil");
+    if (!veil) return;
+
+    // Close open corner popovers cleanly
+    ["ambient-light-popover", "study-desk-popover", "vinyl-mixer-popover"].forEach((id) => {
+      const el = $(id);
+      if (el) el.hidden = true;
+    });
+    $("desk-lamp-fixture-dock")?.classList.remove("is-hud-open");
+
+    // 1. Extinguish burning incense gently
+    bridge()?.stopIncenseIfBurning?.();
+    // 2. Dim desk lamp smoothly into moonlit twilight
+    atelier()?.setLampPowerExternal?.(false);
+    // 3. Soft singing-bowl whisper if audio active
+    bridge()?.studySoundscape?.playSoftChime?.();
+
+    const st = bridge()?.state || {};
+    const todayStr = bridge()?.getTodayStr?.() || new Date().toISOString().slice(0, 10);
+    const lunarInfo = diaryApi()?.getLunarAndSolar?.(todayStr);
+    const lunarPhase = atelier()?.computeLunarPhase?.(new Date());
+
+    const todayEntry = (st.entries || []).find((e) => e.entryDate === todayStr);
+    const todayDiaries = (diaryApi()?.getDiaries?.() || []).filter((d) => d.diaryDate === todayStr);
+    const totalWords =
+      (todayEntry?.wordCount || 0) + todayDiaries.reduce((sum, d) => sum + (d.wordCount || 0), 0);
+
+    const habits = (st.habits || []).filter((h) => !h.archived);
+    const doneToday = (st.habitLogs || []).filter((l) => l.logDate === todayStr && l.completed).length;
+
+    const mitGrid = (todayEntry?.grids || []).find((g) => /明日|锚点|MIT/i.test(g.prompt || ""));
+    const mitText = (mitGrid?.content || "").trim();
+
+    const dateLine = $("goodnight-date-line");
+    if (dateLine) {
+      dateLine.textContent = `${todayStr}${lunarInfo?.lunar ? ` · ${lunarInfo.lunar}` : ""} · 深夜休馆封卷`;
+    }
+    const lunarLine = $("goodnight-lunar-line");
+    if (lunarLine && lunarPhase) {
+      lunarLine.textContent = `窗外今夜${lunarPhase.name}（光照 ${Math.round(lunarPhase.illumination * 100)}%），书房已归静谧`;
+    }
+    const statsRow = $("goodnight-stats-row");
+    if (statsRow) {
+      statsRow.innerHTML = `
+        <span class="goodnight-stat-pill">今日落墨 ${totalWords.toLocaleString()} 字</span>
+        <span class="goodnight-stat-pill">日课印章 ${doneToday}/${Math.max(habits.length, 5)}</span>
+        <span class="goodnight-stat-pill">台灯已熄 · 沉香已收</span>
+      `;
+    }
+    const mitBox = $("goodnight-mit-box");
+    if (mitBox) {
+      if (mitText) {
+        mitBox.hidden = false;
+        mitBox.innerHTML = `<strong>明日锚点已置案头</strong>${escapeHtml(mitText.slice(0, 140))}`;
+      } else {
+        mitBox.hidden = true;
+      }
+    }
+    const poemEl = $("goodnight-poem");
+    if (poemEl) {
+      const idx = new Date().getDate() % GOODNIGHT_POEMS.length;
+      poemEl.textContent = GOODNIGHT_POEMS[idx];
+    }
+
+    veil.hidden = false;
+    window.requestAnimationFrame(() => veil.classList.add("is-open"));
+  }
+
+  function closeGoodnightRitual(relightLamp = false) {
+    const veil = $("goodnight-ritual-veil");
+    if (!veil || veil.hidden) return;
+    veil.classList.remove("is-open");
+    if (relightLamp) {
+      atelier()?.setLampPowerExternal?.(true);
+      bridge()?.showToast?.("已轻启复古台灯，欢迎重返书房 ✦", 1600);
+    }
+    window.setTimeout(() => {
+      veil.hidden = true;
+    }, 520);
+  }
+
+  function initGoodnightRitual() {
+    document.querySelectorAll("[data-goodnight-trigger]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        openGoodnightRitual();
+      });
+    });
+    $("goodnight-reopen-btn")?.addEventListener("click", () => closeGoodnightRitual(true));
+    $("goodnight-dismiss-btn")?.addEventListener("click", () => closeGoodnightRitual(false));
+    $("goodnight-ritual-veil")?.addEventListener("click", (ev) => {
+      if (ev.target === $("goodnight-ritual-veil")) closeGoodnightRitual(false);
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && $("goodnight-ritual-veil") && !$("goodnight-ritual-veil").hidden) {
+        closeGoodnightRitual(false);
+      }
+    });
+  }
+
+  /* ============================================================================
+     2. SILK BOOKMARK RIBBON & DIRECT DIARY VOICE DICTATION (丝绸书签带 & 语音落墨)
+     ============================================================================ */
+  const BOOKMARKS_KEY = "study-silk-bookmarks-v1";
+
+  function getActiveDiaryKey() {
+    const dState = diaryApi()?.dState;
+    if (dState?.activeDiaryId) return `id:${dState.activeDiaryId}`;
+    const dt = dState?.selectedDate || $("diary-date-input")?.value || bridge()?.getTodayStr?.() || "today";
+    return `date:${dt}`;
+  }
+
+  function syncSilkRibbonUi() {
+    const ribbon = $("diary-silk-ribbon");
+    const tip = $("diary-silk-ribbon-tip");
+    if (!ribbon) return;
+    const map = loadJson(BOOKMARKS_KEY, {});
+    const bm = map[getActiveDiaryKey()];
+    const pinned = Boolean(bm && typeof bm.offset === "number");
+    ribbon.classList.toggle("is-pinned", pinned);
+    ribbon.setAttribute("aria-pressed", String(pinned));
+    if (tip) {
+      tip.textContent = pinned
+        ? `书签：${bm.snippet || "已夹段落"}（点此定位 · 右键摘下）`
+        : "点击在此段落夹入丝绸书签";
+    }
+  }
+
+  function initSilkBookmarkRibbon() {
+    const ribbon = $("diary-silk-ribbon");
+    if (!ribbon) return;
+
+    const pinCurrentPosition = () => {
+      const ta = $("diary-content-input");
+      const val = ta?.value || "";
+      const pos = ta ? (ta.selectionStart ?? val.length) : 0;
+      const start = Math.max(0, pos - 6);
+      const rawSnippet = val.slice(start, start + 20).replace(/\s+/g, " ").trim() || "正文起笔处";
+      const map = loadJson(BOOKMARKS_KEY, {});
+      map[getActiveDiaryKey()] = {
+        offset: pos,
+        snippet: rawSnippet.length > 14 ? `${rawSnippet.slice(0, 14)}…` : rawSnippet,
+        pinnedAt: Date.now()
+      };
+      saveJson(BOOKMARKS_KEY, map);
+      syncSilkRibbonUi();
+      bridge()?.showToast?.(`已夹入丝绸书签「${map[getActiveDiaryKey()].snippet}」✦`, 1700);
+    };
+
+    const unpinBookmark = () => {
+      const map = loadJson(BOOKMARKS_KEY, {});
+      delete map[getActiveDiaryKey()];
+      saveJson(BOOKMARKS_KEY, map);
+      syncSilkRibbonUi();
+      bridge()?.showToast?.("已摘下丝绸书签", 1300);
+    };
+
+    ribbon.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const map = loadJson(BOOKMARKS_KEY, {});
+      const bm = map[getActiveDiaryKey()];
+      if (!bm || ev.shiftKey) {
+        pinCurrentPosition();
+        return;
+      }
+      const ta = $("diary-content-input");
+      if (!ta) return;
+      const curPos = ta.selectionStart ?? 0;
+      const targetPos = Math.min(ta.value.length, Math.max(0, bm.offset));
+      if (Math.abs(curPos - targetPos) <= 2 && document.activeElement === ta) {
+        unpinBookmark();
+        return;
+      }
+      ta.focus();
+      ta.setSelectionRange(targetPos, targetPos);
+      ta.scrollIntoView({ behavior: "smooth", block: "center" });
+      bridge()?.showToast?.(`已滑回书签处「${bm.snippet}」（再点可摘下）`, 1800);
+    });
+
+    ribbon.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      unpinBookmark();
+    });
+
+    window.addEventListener("study:diary-loaded", syncSilkRibbonUi);
+    syncSilkRibbonUi();
+  }
+
+  function initDiaryVoiceDictation() {
+    const btn = $("diary-voice-btn");
+    const label = $("diary-voice-label");
+    if (!btn) return;
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let isListening = false;
+
+    const stopListening = () => {
+      isListening = false;
+      btn.classList.remove("is-listening");
+      btn.setAttribute("aria-pressed", "false");
+      if (label) label.textContent = "语音落墨";
+      if (recognition) {
+        try { recognition.stop(); } catch {}
+      }
+    };
+
+    btn.addEventListener("click", () => {
+      if (!SpeechRec) {
+        bridge()?.showToast?.("当前浏览器暂不支持语音识别，建议使用 Chrome / Edge 体验语音落墨", 2400);
+        return;
+      }
+      if (isListening) {
+        stopListening();
+        bridge()?.showToast?.("已暂停语音落墨", 1300);
+        return;
+      }
+      try {
+        recognition = new SpeechRec();
+        recognition.lang = "zh-CN";
+        recognition.continuous = true;
+        recognition.interimResults = false;
+
+        recognition.onstart = () => {
+          isListening = true;
+          btn.classList.add("is-listening");
+          btn.setAttribute("aria-pressed", "true");
+          if (label) label.textContent = "正在聆听…";
+          bridge()?.showToast?.("已开启中文语音落墨，请轻声口述 ✦", 1700);
+        };
+
+        recognition.onresult = (ev) => {
+          let finalChunk = "";
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            if (ev.results[i].isFinal) {
+              finalChunk += ev.results[i][0].transcript;
+            }
+          }
+          finalChunk = finalChunk.trim();
+          if (!finalChunk) return;
+
+          const activeEl = document.activeElement;
+          const target =
+            activeEl && activeEl.matches?.("#diary-tl-1, #diary-tl-2, #diary-tl-3, #diary-content-input")
+              ? activeEl
+              : $("diary-content-input");
+          if (!target) return;
+
+          const pos = target.selectionStart ?? target.value.length;
+          const before = target.value.slice(0, pos);
+          const after = target.value.slice(target.selectionEnd ?? pos);
+          const sep = before && !/[\s\n，。！？、]$/.test(before) ? "，" : "";
+          target.value = `${before}${sep}${finalChunk}${after}`;
+          const nextPos = before.length + sep.length + finalChunk.length;
+          target.setSelectionRange(nextPos, nextPos);
+          target.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+
+        recognition.onerror = () => {
+          stopListening();
+          bridge()?.showToast?.("语音识别暂未获取麦克风权限或已中断", 2000);
+        };
+        recognition.onend = () => {
+          if (isListening) stopListening();
+        };
+
+        recognition.start();
+      } catch {
+        stopListening();
+        bridge()?.showToast?.("语音识别启动失败，请检查麦克风权限", 2000);
+      }
+    });
+  }
+
+  /* ============================================================================
+     3. DATED CINNABAR MARGIN NOTES (重读旧日记 · 隔年眉批)
+     ============================================================================ */
+  const MARGIN_NOTES_KEY = "study-diary-margin-notes-v1";
+
+  function renderDiaryMarginNotes() {
+    const listEl = $("diary-margin-list");
+    const countEl = $("diary-margin-count");
+    if (!listEl) return;
+
+    const key = getActiveDiaryKey();
+    const map = loadJson(MARGIN_NOTES_KEY, {});
+    const notes = Array.isArray(map[key]) ? map[key] : [];
+
+    if (countEl) {
+      countEl.textContent = notes.length
+        ? `已留 ${notes.length} 笔隔年朱批 · 不改原文`
+        : "不改原文 · 留存跨时间对话";
+    }
+
+    if (!notes.length) {
+      listEl.innerHTML = "";
+      return;
+    }
+
+    listEl.innerHTML = notes
+      .map(
+        (n) => `
+        <div class="margin-note-item" data-margin-id="${escapeHtml(n.id)}">
+          <div class="margin-note-body">
+            <span class="margin-note-date">「${escapeHtml(n.date)} 眉批」</span>${formatInlineWikiLinks(n.text)}
+          </div>
+          <button type="button" class="margin-note-del" data-del-margin="${escapeHtml(n.id)}" title="移除此条眉批" aria-label="移除眉批">×</button>
+        </div>`
+      )
+      .join("");
+
+    listEl.querySelectorAll("[data-del-margin]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const curMap = loadJson(MARGIN_NOTES_KEY, {});
+        curMap[key] = (curMap[key] || []).filter((x) => x.id !== btn.dataset.delMargin);
+        if (!curMap[key].length) delete curMap[key];
+        saveJson(MARGIN_NOTES_KEY, curMap);
+        renderDiaryMarginNotes();
+        bridge()?.showToast?.("已撤去该条眉批", 1300);
+      });
+    });
+
+    listEl.querySelectorAll("[data-wikilink]").forEach((chip) => {
+      chip.addEventListener("click", () => bridge()?.navigateWikiLink?.(chip.dataset.wikilink));
+    });
+  }
+
+  function initDiaryMarginNotes() {
+    const toggleBtn = $("diary-margin-toggle-btn");
+    const form = $("diary-margin-form");
+    const input = $("diary-margin-input");
+    if (!toggleBtn || !form || !input) return;
+
+    toggleBtn.addEventListener("click", () => {
+      const nextOpen = form.hidden;
+      form.hidden = !nextOpen;
+      toggleBtn.setAttribute("aria-expanded", String(nextOpen));
+      toggleBtn.textContent = nextOpen ? "收起批注框" : "+ 落一笔眉批";
+      if (nextOpen) input.focus();
+    });
+
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      const key = getActiveDiaryKey();
+      const map = loadJson(MARGIN_NOTES_KEY, {});
+      if (!Array.isArray(map[key])) map[key] = [];
+      const today = bridge()?.getTodayStr?.() || new Date().toISOString().slice(0, 10);
+      map[key].push({
+        id: `mn_${Date.now().toString(36)}`,
+        date: today,
+        text: text.slice(0, 240)
+      });
+      saveJson(MARGIN_NOTES_KEY, map);
+      input.value = "";
+      form.hidden = true;
+      toggleBtn.setAttribute("aria-expanded", "false");
+      toggleBtn.textContent = "+ 落一笔眉批";
+      renderDiaryMarginNotes();
+      bridge()?.showToast?.("朱砂眉批已落定 ✦", 1600);
+    });
+
+    window.addEventListener("study:diary-loaded", renderDiaryMarginNotes);
+    renderDiaryMarginNotes();
+  }
+
+  /* ============================================================================
+     4. REVIEW PAGE TOPIC STORYLINE VERTICAL SCROLL (回顾页 · 主题脉络长卷)
+     ============================================================================ */
+  let activeThreadQuery = "";
+  let currentThreadItems = [];
+
+  const TEMPLATE_NAMES = {
+    daily: "每日手札",
+    research: "科研复盘",
+    reading: "读书心得",
+    review: "阶段复盘",
+    diary: "案头日记"
+  };
+
+  function collectAllStorylineItems() {
+    const entries = bridge()?.state?.entries || [];
+    const diaries = diaryApi()?.getDiaries?.() || [];
+    const list = [];
+
+    for (const e of entries) {
+      const gridsText = (e.grids || [])
+        .map((g) => (g.content || "").trim())
+        .filter(Boolean)
+        .join("\n");
+      const fullText = `${e.title || ""}\n${gridsText}\n${(e.tags || []).join(" ")}`;
+      list.push({
+        kind: "entry",
+        id: e.id,
+        date: e.entryDate,
+        typeLabel: TEMPLATE_NAMES[e.templateType] || "手札",
+        title: e.title || `${e.entryDate} 手札`,
+        excerpt: gridsText || e.title || "（暂无正文）",
+        tags: e.tags || [],
+        wordCount: e.wordCount || 0,
+        searchBlob: fullText.toLowerCase(),
+        raw: e
+      });
+    }
+
+    for (const d of diaries) {
+      const r = diaryApi()?.resolveDiaryForDisplay?.(d) || d;
+      if (d.isLocked && !r.isTemporarilyUnlocked) continue;
+      const body = String(r.content || "").trim();
+      const fullText = `${r.title || ""}\n${body}\n${(r.tags || []).join(" ")}\n${r.location || ""}`;
+      list.push({
+        kind: "diary",
+        id: d.id,
+        date: d.diaryDate,
+        typeLabel: "案头日记",
+        title: r.title || `${d.diaryDate} 案头随笔`,
+        excerpt: body || r.title || "（暂无正文）",
+        tags: r.tags || [],
+        wordCount: d.wordCount || 0,
+        searchBlob: fullText.toLowerCase(),
+        raw: d
+      });
+    }
+
+    return list.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  }
+
+  function renderReviewThread() {
+    const pillsEl = $("thread-topic-pills");
+    const summaryEl = $("thread-summary-bar");
+    const listEl = $("thread-timeline-list");
+    if (!pillsEl || !listEl) return;
+
+    const allItems = collectAllStorylineItems();
+
+    // Extract top frequent tags across entries & diaries
+    const tagFreq = new Map();
+    for (const it of allItems) {
+      for (const t of it.tags) {
+        const clean = String(t || "").trim();
+        if (clean) tagFreq.set(clean, (tagFreq.get(clean) || 0) + 1);
+      }
+    }
+    const topTags = [...tagFreq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+    pillsEl.innerHTML = [
+      `<button type="button" class="filter-pill${!activeThreadQuery ? " is-active" : ""}" data-thread-pill="">全部脉络</button>`,
+      ...topTags.map(
+        ([tag, cnt]) =>
+          `<button type="button" class="filter-pill${activeThreadQuery === tag ? " is-active" : ""}" data-thread-pill="${escapeHtml(tag)}">#${escapeHtml(tag)} (${cnt})</button>`
+      )
+    ].join("");
+
+    pillsEl.querySelectorAll("[data-thread-pill]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeThreadQuery = btn.dataset.threadPill || "";
+        const inp = $("thread-keyword-input");
+        if (inp) inp.value = activeThreadQuery;
+        renderReviewThread();
+      });
+    });
+
+    const q = activeThreadQuery.trim().toLowerCase();
+    const matched = q ? allItems.filter((it) => it.searchBlob.includes(q)) : allItems;
+    currentThreadItems = matched;
+
+    if (summaryEl) {
+      const totalWords = matched.reduce((s, it) => s + (it.wordCount || 0), 0);
+      const span =
+        matched.length >= 2
+          ? `${matched[matched.length - 1].date} → ${matched[0].date}`
+          : matched[0]?.date || "暂无记录";
+      summaryEl.textContent = q
+        ? `主题「${activeThreadQuery}」共串联 ${matched.length} 篇记录（累计 ${totalWords.toLocaleString()} 字 · ${span}）`
+        : `全书房共 ${matched.length} 篇手札与日记脉络（累计 ${totalWords.toLocaleString()} 字 · ${span}）`;
+    }
+
+    if (!matched.length) {
+      listEl.innerHTML = `<div class="empty-state"><p>未找到与「${escapeHtml(activeThreadQuery)}」相关的记录，可换个关键词或点选上方高频主题。</p></div>`;
+      return;
+    }
+
+    listEl.innerHTML = matched
+      .slice(0, 60)
+      .map((it, idx) => {
+        const snippet = it.excerpt.replace(/\n+/g, " ").slice(0, 150);
+        return `
+          <article class="thread-node${it.kind === "diary" ? " is-diary" : ""}" data-thread-idx="${idx}" tabindex="0">
+            <div class="thread-node-meta">
+              <span>${escapeHtml(it.date)} · ${escapeHtml(it.typeLabel)}</span>
+              <span>${it.wordCount} 字${it.tags.length ? ` · ${it.tags.slice(0, 3).map((t) => `#${escapeHtml(t)}`).join(" ")}` : ""}</span>
+            </div>
+            <h4 class="thread-node-title">${escapeHtml(it.title)}</h4>
+            <p class="thread-node-excerpt">${formatInlineWikiLinks(snippet)}${it.excerpt.length > 150 ? "……" : ""}</p>
+          </article>`;
+      })
+      .join("");
+
+    listEl.querySelectorAll("[data-thread-idx]").forEach((node) => {
+      node.addEventListener("click", (ev) => {
+        if (ev.target.closest?.("[data-wikilink]")) return;
+        const item = matched[Number(node.dataset.threadIdx)];
+        if (!item) return;
+        if (item.kind === "entry") {
+          const allEntries = bridge()?.state?.entries || [];
+          const eIdx = allEntries.findIndex((e) => e.id === item.id);
+          if (eIdx >= 0) bridge()?.openEntryModal?.(allEntries, eIdx);
+        } else {
+          bridge()?.switchView?.("diary");
+          diaryApi()?.loadDiaryIntoEditor?.(item.raw);
+        }
+      });
+    });
+
+    listEl.querySelectorAll("[data-wikilink]").forEach((chip) => {
+      chip.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        bridge()?.navigateWikiLink?.(chip.dataset.wikilink);
+      });
+    });
+  }
+
+  function initReviewThread() {
+    const inp = $("thread-keyword-input");
+    if (inp) {
+      inp.addEventListener("input", () => {
+        activeThreadQuery = inp.value;
+        renderReviewThread();
+      });
+    }
+    $("thread-export-md-btn")?.addEventListener("click", () => {
+      if (!currentThreadItems.length) {
+        bridge()?.showToast?.("当前脉络为空，暂无可导出内容", 1600);
+        return;
+      }
+      const topicTitle = activeThreadQuery.trim() || "全书房时光脉络";
+      const lines = [
+        `# 主题脉络长卷 · ${topicTitle}`,
+        "",
+        `> 共串联 ${currentThreadItems.length} 篇记录 · 导出于 ${bridge()?.getTodayStr?.() || ""}`,
+        ""
+      ];
+      for (const it of [...currentThreadItems].reverse()) {
+        lines.push(`## ${it.date} · ${it.title}（${it.typeLabel}）`, "", it.excerpt, "", "---", "");
+      }
+      const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `storyline-${topicTitle.replace(/[^\w\u4e00-\u9fa5-]+/g, "-")}.md`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1200);
+      bridge()?.showToast?.(`已导出「${topicTitle}」脉络长卷 Markdown ✦`, 1900);
+    });
+  }
+
+  /* ============================================================================
+     5. TIME CAPSULE WAX-SEAL CRACK UNFOLD & REPLY MECHANISM (时光慢递拆信与回信)
+     ============================================================================ */
+  const CAPSULE_REPLIES_KEY = "study-capsule-replies-v1";
+
+  function enhanceCapsuleReader(cap, readerEl, wasNewlyOpened = false) {
+    if (!cap || !readerEl) return;
+    const paper = readerEl.querySelector(".capsule-letter-paper");
+    if (paper) {
+      paper.classList.add("is-unfolding");
+    }
+
+    if (wasNewlyOpened) {
+      atelier()?.playWaxSealAnimation?.("unseal");
+      bridge()?.studySoundscape?.playSingingBowl?.();
+      const banner = document.createElement("div");
+      banner.className = "capsule-unseal-banner";
+      banner.textContent = `✦ 朱砂火漆已轻启 · 来自 ${cap.sealedAt} 的一封信如约而至`;
+      readerEl.prepend(banner);
+    }
+
+    const section = document.createElement("section");
+    section.className = "capsule-reply-section";
+    section.innerHTML = `
+      <div class="capsule-reply-head">
+        <strong>给当年自己的回信</strong>
+        <small style="font-size:0.72rem;color:var(--muted);">附存于信尾 · 留住跨越时光的对话</small>
+      </div>
+      <div class="capsule-reply-list" id="capsule-reply-list"></div>
+      <form class="capsule-reply-form" id="capsule-reply-form">
+        <textarea id="capsule-reply-input" rows="3" maxlength="1200" placeholder="读完这封来自 ${escapeHtml(cap.sealedAt)} 的信，此刻想对当时的自己说些什么……"></textarea>
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="submit" class="btn-primary btn-sm">落笔附信</button>
+        </div>
+      </form>
+    `;
+    readerEl.appendChild(section);
+
+    const renderReplies = () => {
+      const listEl = section.querySelector("#capsule-reply-list");
+      if (!listEl) return;
+      const map = loadJson(CAPSULE_REPLIES_KEY, {});
+      const replies = Array.isArray(map[cap.id]) ? map[cap.id] : [];
+      if (!replies.length) {
+        listEl.innerHTML = "";
+        return;
+      }
+      listEl.innerHTML = replies
+        .map(
+          (r) => `
+          <div class="capsule-reply-card">
+            <div class="capsule-reply-card-meta">
+              <span>${escapeHtml(r.date)} 回信给 ${escapeHtml(cap.sealedAt)} 的自己</span>
+              <button type="button" class="text-btn" data-del-reply="${escapeHtml(r.id)}" style="color:var(--muted);font-size:0.7rem;">移除</button>
+            </div>
+            <div class="capsule-reply-text">${escapeHtml(r.text)}</div>
+          </div>`
+        )
+        .join("");
+
+      listEl.querySelectorAll("[data-del-reply]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const cur = loadJson(CAPSULE_REPLIES_KEY, {});
+          cur[cap.id] = (cur[cap.id] || []).filter((x) => x.id !== btn.dataset.delReply);
+          saveJson(CAPSULE_REPLIES_KEY, cur);
+          renderReplies();
+        });
+      });
+    };
+
+    section.querySelector("#capsule-reply-form")?.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const ta = section.querySelector("#capsule-reply-input");
+      const text = (ta?.value || "").trim();
+      if (!text) return;
+      const cur = loadJson(CAPSULE_REPLIES_KEY, {});
+      if (!Array.isArray(cur[cap.id])) cur[cap.id] = [];
+      cur[cap.id].push({
+        id: `cr_${Date.now().toString(36)}`,
+        date: bridge()?.getTodayStr?.() || new Date().toISOString().slice(0, 10),
+        text
+      });
+      saveJson(CAPSULE_REPLIES_KEY, cur);
+      if (ta) ta.value = "";
+      renderReplies();
+      bridge()?.showToast?.("回信已轻轻附存于信笺之尾 ✦", 1800);
+    });
+
+    renderReplies();
+  }
+
+  /* ============================================================================
+     6. WALNUT PHYSICAL BOOKSHELF SPINE VIEW (胡桃木实体书脊书架)
+     ============================================================================ */
+  const SHELF_VIEW_KEY = "study-bookshelf-view-v1";
+  let shelfViewMode = loadJson(SHELF_VIEW_KEY, "cards") === "spines" ? "spines" : "cards";
+
+  function applyBookshelfViewMode() {
+    const grid = $("bookshelf-grid");
+    const spines = $("bookshelf-spine-stage");
+    const isSpines = shelfViewMode === "spines";
+    if (grid) grid.hidden = isSpines;
+    if (spines) spines.hidden = !isSpines;
+    document.querySelectorAll("#bookshelf-view-switch [data-shelf-view]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.shelfView === shelfViewMode);
+    });
+    if (isSpines) renderBookshelfSpines();
+    bridge()?.syncAllSliders?.();
+  }
+
+  function renderBookshelfSpines(overrideBooks) {
+    const stage = $("bookshelf-spine-stage");
+    if (!stage) return;
+
+    const br = bridge();
+    const allBooks = Array.isArray(overrideBooks)
+      ? overrideBooks
+      : (br?.buildGroupedBooks?.() || []);
+
+    if (!allBooks.length) {
+      stage.innerHTML = `<div class="empty-state"><p>书架暂空，点击右上角「+ 上架新书」摆放第一册藏书。</p></div>`;
+      return;
+    }
+
+    const catOrder = br?.BOOK_CATEGORY_ORDER || ["research", "thinking", "humanities", "biography", "tech", "life"];
+    const catLabels = br?.BOOK_CATEGORY_LABELS || {};
+    const statusLabels = br?.BOOK_STATUS_LABELS || {};
+
+    const tiers = [];
+    for (const cat of catOrder) {
+      const catBooks = allBooks.filter((b) => b.category === cat);
+      if (!catBooks.length) continue;
+
+      const spinesHtml = catBooks
+        .map((book) => {
+          const hash = [...String(book.bookTitle || "book")].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+          const heightPx = 186 + (hash % 36);
+          const widthPx = Math.min(62, Math.max(38, 38 + Math.min(book.notes.length, 6) * 4));
+          const statusCls = `is-${book.status || "reading"}`;
+          const statusText = statusLabels[book.status] || "在读中";
+          return `
+            <button
+              type="button"
+              class="walnut-book-spine"
+              data-book-cat="${escapeHtml(book.category || "thinking")}"
+              data-spine-book-key="${escapeHtml(book.key)}"
+              style="width:${widthPx}px;height:${heightPx}px;"
+              aria-label="打开《${escapeHtml(book.bookTitle)}》读书档案"
+            >
+              <span class="spine-title-vertical">${escapeHtml(book.bookTitle)}</span>
+              <span class="spine-status-dot ${statusCls}" aria-hidden="true"></span>
+              <span class="spine-bookplate-tip" aria-hidden="true">
+                <strong>《${escapeHtml(book.bookTitle)}》</strong>
+                <small>${escapeHtml(book.author || "作者未填")} · ${escapeHtml(statusText)}</small>
+                <small>共 ${book.notes.length} 篇心得${book.progress ? ` · ${escapeHtml(book.progress)}` : ""}</small>
+              </span>
+            </button>`;
+        })
+        .join("");
+
+      tiers.push(`
+        <section class="walnut-shelf-tier">
+          <div class="walnut-shelf-label">${escapeHtml(catLabels[cat] || cat)} · ${catBooks.length} 册</div>
+          <div class="walnut-shelf-row">${spinesHtml}</div>
+          <div class="walnut-shelf-plank" aria-hidden="true"></div>
+        </section>
+      `);
+    }
+
+    stage.innerHTML = tiers.join("");
+    stage.querySelectorAll("[data-spine-book-key]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        bridge()?.openBookDossier?.(btn.dataset.spineBookKey, false);
+      });
+    });
+  }
+
+  function initBookshelfSpines() {
+    document.querySelectorAll("#bookshelf-view-switch [data-shelf-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        shelfViewMode = btn.dataset.shelfView === "spines" ? "spines" : "cards";
+        saveJson(SHELF_VIEW_KEY, shelfViewMode);
+        applyBookshelfViewMode();
+      });
+    });
+    applyBookshelfViewMode();
+  }
+
+  /* ============================================================================
+     7. CONSTELLATION CLUSTER FILTERS & ISLAND INSIGHTS DISCOVERY (星群 & 孤岛灵感)
+     ============================================================================ */
+  function renderConstellationIslands() {
+    const listEl = $("constellation-islands-list");
+    if (!listEl) return;
+
+    const st = bridge()?.state || {};
+    const insights = st.insights || [];
+    const entries = st.entries || [];
+    const diaries = diaryApi()?.getDiaries?.() || [];
+
+    // Known principle titles & tags already distilled into stars
+    const covered = new Set();
+    for (const ins of insights) {
+      if (ins.title) covered.add(ins.title.toLowerCase());
+      for (const t of ins.tags || []) covered.add(String(t || "").toLowerCase());
+    }
+
+    const stopWords = new Set([
+      "今天", "自己", "一个", "没有", "可以", "还是", "觉得", "开始", "因为", "所以",
+      "就是", "真的", "时候", "我们", "什么", "一些", "这样", "那么", "一下", "一点",
+      "如果", "但是", "现在", "已经", "希望", "以及", "每日", "手札", "复盘", "记录"
+    ]);
+
+    const freq = new Map();
+    const samples = new Map();
+
+    const recordTerm = (term, weight, sample) => {
+      const clean = String(term || "").trim();
+      if (clean.length < 2 || stopWords.has(clean)) return;
+      const lower = clean.toLowerCase();
+      for (const cov of covered) {
+        if (cov.includes(lower) || lower.includes(cov)) return;
+      }
+      freq.set(clean, (freq.get(clean) || 0) + weight);
+      if (!samples.has(clean) && sample) samples.set(clean, sample);
+    };
+
+    for (const e of entries) {
+      const snippet = (e.grids || []).map((g) => g.content).filter(Boolean).join(" ").slice(0, 110);
+      for (const t of e.tags || []) recordTerm(t, 2, snippet);
+      const words = String(`${e.title || ""} ${snippet}`).match(/[\u4e00-\u9fa5]{2,4}/g) || [];
+      const seen = new Set();
+      for (const w of words) {
+        if (!seen.has(w)) {
+          seen.add(w);
+          recordTerm(w, 1, snippet);
+        }
+      }
+    }
+
+    for (const d of diaries) {
+      const r = diaryApi()?.resolveDiaryForDisplay?.(d) || d;
+      if (d.isLocked && !r.isTemporarilyUnlocked) continue;
+      const snippet = String(r.content || "").slice(0, 110);
+      for (const t of r.tags || []) recordTerm(t, 2, snippet);
+    }
+
+    const islands = [...freq.entries()]
+      .filter(([, score]) => score >= 2)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6);
+
+    if (!islands.length) {
+      listEl.innerHTML = `<p style="margin:0;font-size:0.78rem;color:var(--muted);">你近期高频思考的主题都已收入原则星轨，或再多记几篇手札后自动浮现 ✦</p>`;
+      return;
+    }
+
+    listEl.innerHTML = islands
+      .map(
+        ([term, score]) => `
+        <button type="button" class="island-chip" data-promote-island="${escapeHtml(term)}">
+          <strong>#${escapeHtml(term)}</strong>
+          <em>出现 ${score} 次</em>
+          <span>+ 升格原则卡</span>
+        </button>`
+      )
+      .join("");
+
+    listEl.querySelectorAll("[data-promote-island]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const term = btn.dataset.promoteIsland;
+        bridge()?.openInsightModal?.({
+          title: `关于「${term}」的心得原则`,
+          tags: [term],
+          content: samples.get(term) ? `源自近期高频反思片段：\n> ${samples.get(term)}` : ""
+        });
+      });
+    });
+  }
+
+  function initConstellationUpgrades() {
+    document.querySelectorAll("#constellation-cat-filters [data-const-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cat = btn.dataset.constCat || "all";
+        document.querySelectorAll("#constellation-cat-filters [data-const-cat]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+        atelier()?.setConstellationCategoryFilter?.(cat);
+      });
+    });
+  }
+
+  /* ============================================================================
+     8. STATS: 24-HOUR POLAR FLOW RHYTHM CLOCK (24 小时心流节律罗盘)
+     ============================================================================ */
+  function parseBeijingHour(isoStr, fallbackSeed = 0) {
+    if (isoStr) {
+      const d = new Date(isoStr);
+      if (!Number.isNaN(d.getTime())) {
+        // Convert UTC timestamp cleanly into UTC+8 Beijing hour
+        const bjH = (d.getUTCHours() + 8) % 24;
+        return bjH;
+      }
+    }
+    return [9, 14, 16, 21, 22, 23][fallbackSeed % 6];
+  }
+
+  function renderPolarRhythmClock() {
+    const svg = $("stats-polar-clock-svg");
+    const peakBadge = $("stats-polar-peak-badge");
+    const readout = $("stats-polar-readout");
+    if (!svg) return;
+
+    const entries = bridge()?.state?.entries || [];
+    const diaries = diaryApi()?.getDiaries?.() || [];
+
+    const buckets = Array.from({ length: 24 }, (_, h) => ({ hour: h, count: 0, energySum: 0, energyN: 0 }));
+    entries.forEach((e, i) => {
+      const h = parseBeijingHour(e.updatedAt || e.createdAt, i);
+      buckets[h].count += 1;
+      if (e.energy > 0) {
+        buckets[h].energySum += e.energy;
+        buckets[h].energyN += 1;
+      }
+    });
+    diaries.forEach((d, i) => {
+      const h = parseBeijingHour(d.updatedAt || d.createdAt, i + 3);
+      buckets[h].count += 1;
+    });
+
+    const maxCount = Math.max(1, ...buckets.map((b) => b.count));
+    let peak = buckets[22];
+    for (const b of buckets) {
+      if (b.count > peak.count) peak = b;
+    }
+
+    const phaseOfHour = (h) => (h >= 6 && h < 12 ? "清晨" : h >= 12 && h < 17 ? "午后" : h >= 17 && h < 20 ? "黄昏" : "深夜");
+    if (peakBadge) {
+      peakBadge.textContent =
+        peak.count > 0
+          ? `黄金时段 · ${String(peak.hour).padStart(2, "0")}:00 (${phaseOfHour(peak.hour)})`
+          : "黄金时段 · 待记录";
+    }
+
+    const cx = 140;
+    const cy = 140;
+    const innerR = 44;
+    const maxR = 112;
+
+    const arcPath = (r1, r2, a0, a1) => {
+      const x1 = cx + r1 * Math.cos(a0);
+      const y1 = cy + r1 * Math.sin(a0);
+      const x2 = cx + r2 * Math.cos(a0);
+      const y2 = cy + r2 * Math.sin(a0);
+      const x3 = cx + r2 * Math.cos(a1);
+      const y3 = cy + r2 * Math.sin(a1);
+      const x4 = cx + r1 * Math.cos(a1);
+      const y4 = cy + r1 * Math.sin(a1);
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)} A ${r2.toFixed(1)} ${r2.toFixed(1)} 0 0 1 ${x3.toFixed(1)} ${y3.toFixed(1)} L ${x4.toFixed(1)} ${y4.toFixed(1)} A ${r1.toFixed(1)} ${r1.toFixed(1)} 0 0 0 ${x1.toFixed(1)} ${y1.toFixed(1)} Z`;
+    };
+
+    const sectors = buckets
+      .map((b) => {
+        const a0 = ((b.hour / 24) * Math.PI * 2) - Math.PI / 2 + 0.025;
+        const a1 = (((b.hour + 1) / 24) * Math.PI * 2) - Math.PI / 2 - 0.025;
+        const frac = b.count / maxCount;
+        const rOut = b.count > 0 ? innerR + 12 + frac * (maxR - innerR - 14) : innerR + 5;
+        const fill =
+          b.count === 0
+            ? "rgba(154, 122, 92, 0.14)"
+            : b.hour >= 20 || b.hour < 6
+              ? `rgba(222, 164, 78, ${(0.38 + frac * 0.56).toFixed(2)})`
+              : `rgba(116, 158, 146, ${(0.34 + frac * 0.58).toFixed(2)})`;
+        const avgE = b.energyN ? (b.energySum / b.energyN).toFixed(1) : "--";
+        return `<path class="polar-sector" d="${arcPath(innerR, rOut, a0, a1)}" fill="${fill}" data-hour="${b.hour}" data-count="${b.count}" data-energy="${avgE}"/>`;
+      })
+      .join("");
+
+    const totalRecords = entries.length + diaries.length;
+    svg.innerHTML = `
+      <circle cx="${cx}" cy="${cy}" r="${maxR + 10}" fill="none" stroke="rgba(182, 146, 98, 0.28)" stroke-width="1"/>
+      <circle cx="${cx}" cy="${cy}" r="${(innerR + maxR) / 2}" fill="none" stroke="rgba(182, 146, 98, 0.14)" stroke-dasharray="2.5 3.5"/>
+      <circle cx="${cx}" cy="${cy}" r="${innerR}" fill="rgba(182, 146, 98, 0.06)" stroke="rgba(182, 146, 98, 0.34)" stroke-width="1"/>
+      ${sectors}
+      <text x="${cx}" y="14" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="ui-monospace,monospace">00 深夜</text>
+      <text x="${cx + maxR + 18}" y="${cy + 3}" text-anchor="start" fill="var(--muted)" font-size="10" font-family="ui-monospace,monospace">06</text>
+      <text x="${cx}" y="274" text-anchor="middle" fill="var(--muted)" font-size="10" font-family="ui-monospace,monospace">12 午后</text>
+      <text x="${cx - maxR - 18}" y="${cy + 3}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="ui-monospace,monospace">18</text>
+      <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="var(--text-strong)" font-size="15" font-weight="600" font-family="var(--font-serif)">${totalRecords} 篇</text>
+      <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-family="var(--font-serif)">昼夜落墨轨迹</text>
+    `;
+
+    svg.querySelectorAll(".polar-sector").forEach((el) => {
+      el.addEventListener("mouseenter", () => {
+        if (!readout) return;
+        const hr = Number(el.dataset.hour);
+        const nextHr = (hr + 1) % 24;
+        const cnt = Number(el.dataset.count);
+        const en = el.dataset.energy;
+        readout.textContent = `${String(hr).padStart(2, "0")}:00–${String(nextHr).padStart(2, "0")}:00（${phaseOfHour(hr)}）· 落墨 ${cnt} 篇 · 均精力 ${en}`;
+      });
+    });
+  }
+
+  /* ============================================================================
+     9. STATS: WEATHER / SEASON × MOOD LIFE INSIGHTS (天象 / 季节 × 心境生活洞察)
+     ============================================================================ */
+  function renderWeatherSeasonInsights() {
+    const body = $("stats-weather-mood-body");
+    if (!body) return;
+
+    const entries = bridge()?.state?.entries || [];
+    const diaries = diaryApi()?.getDiaries?.() || [];
+
+    // 1. Weekday vs Weekend Rhythm
+    let wdCount = 0, wdWords = 0, wdEnergy = 0, wdEN = 0;
+    let weCount = 0, weWords = 0, weEnergy = 0, weEN = 0;
+
+    // 2. Weather buckets (parsed from diaries weather field & entry text)
+    const wStats = {
+      clear: { label: "晴朗微风", count: 0, words: 0 },
+      rain: { label: "阴雨薄雾", count: 0, words: 0 },
+      snow: { label: "冬雪清寒", count: 0, words: 0 }
+    };
+
+    // 3. Seasonal counts
+    const sStats = {
+      spring: { label: "春季", count: 0 },
+      summer: { label: "夏季", count: 0 },
+      autumn: { label: "秋季", count: 0 },
+      winter: { label: "冬季", count: 0 }
+    };
+
+    const addDateStats = (dateStr, words, energy, weatherText) => {
+      const d = new Date(`${dateStr}T12:00:00Z`);
+      if (!Number.isNaN(d.getTime())) {
+        const dow = d.getUTCDay();
+        if (dow === 0 || dow === 6) {
+          weCount++; weWords += words;
+          if (energy > 0) { weEnergy += energy; weEN++; }
+        } else {
+          wdCount++; wdWords += words;
+          if (energy > 0) { wdEnergy += energy; wdEN++; }
+        }
+        const m = d.getUTCMonth() + 1;
+        if (m >= 3 && m <= 5) sStats.spring.count++;
+        else if (m >= 6 && m <= 8) sStats.summer.count++;
+        else if (m >= 9 && m <= 11) sStats.autumn.count++;
+        else sStats.winter.count++;
+      }
+      const wt = String(weatherText || "");
+      if (/雨|阴|雾|湿/.test(wt)) { wStats.rain.count++; wStats.rain.words += words; }
+      else if (/雪|霜|寒/.test(wt)) { wStats.snow.count++; wStats.snow.words += words; }
+      else if (/晴|阳|朗|风|云/.test(wt)) { wStats.clear.count++; wStats.clear.words += words; }
+    };
+
+    for (const e of entries) {
+      const txt = `${e.title || ""} ${(e.tags || []).join(" ")}`;
+      addDateStats(e.entryDate, e.wordCount || 0, e.energy || 0, txt);
+    }
+    for (const d of diaries) {
+      const r = diaryApi()?.resolveDiaryForDisplay?.(d) || d;
+      addDateStats(d.diaryDate, d.wordCount || 0, 0, r.weather || "");
+    }
+
+    const wdAvgW = wdCount ? Math.round(wdWords / wdCount) : 0;
+    const weAvgW = weCount ? Math.round(weWords / weCount) : 0;
+    const maxW = Math.max(1, wdAvgW, weAvgW);
+
+    const weatherRows = Object.values(wStats);
+    const maxWeatherCnt = Math.max(1, ...weatherRows.map((x) => x.count));
+
+    const takeaways = [];
+    if (wdCount && weCount) {
+      takeaways.push(
+        weAvgW >= wdAvgW
+          ? `周末平均落墨 ${weAvgW} 字（高于周中 ${wdAvgW} 字），松弛时间更利于舒展深度思考。`
+          : `周中平均落墨 ${wdAvgW} 字（精力均值 ${wdEN ? (wdEnergy / wdEN).toFixed(1) : "--"}），工作日的规律节奏最能托住产出。`
+      );
+    } else {
+      takeaways.push("随着周中与周末记录逐渐丰盈，这里会自动浮现你的节律差值洞察。");
+    }
+
+    const topSeason = Object.values(sStats).sort((a, b) => b.count - a.count)[0];
+    if (topSeason && topSeason.count > 0) {
+      takeaways.push(`当前沉淀最丰厚的是「${topSeason.label}」（${topSeason.count} 篇）；写日记时顺手填入天象，晴雨心境对比会愈发精准。`);
+    }
+
+    body.innerHTML = `
+      <div>
+        <h4 class="wm-group-title">周中 vs 周末 · 篇均落墨深度</h4>
+        <div class="wm-bars">
+          <div class="wm-row">
+            <span class="wm-label">周中科研日</span>
+            <div class="wm-track"><div class="wm-fill" style="width:${Math.max(8, Math.round((wdAvgW / maxW) * 100))}%"></div></div>
+            <span class="wm-val">${wdAvgW} 字/篇</span>
+          </div>
+          <div class="wm-row">
+            <span class="wm-label">周末舒缓日</span>
+            <div class="wm-track"><div class="wm-fill is-cool" style="width:${Math.max(8, Math.round((weAvgW / maxW) * 100))}%"></div></div>
+            <span class="wm-val">${weAvgW} 字/篇</span>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <h4 class="wm-group-title">天象记录分布（随日记天气与手札汇聚）</h4>
+        <div class="wm-bars">
+          ${weatherRows
+            .map(
+              (w) => `
+            <div class="wm-row">
+              <span class="wm-label">${escapeHtml(w.label)}</span>
+              <div class="wm-track"><div class="wm-fill${w.label.includes("雨") || w.label.includes("雪") ? " is-cool" : ""}" style="width:${w.count ? Math.max(12, Math.round((w.count / maxWeatherCnt) * 100)) : 4}%"></div></div>
+              <span class="wm-val">${w.count} 篇</span>
+            </div>`
+            )
+            .join("")}
+        </div>
+      </div>
+
+      <ul class="wm-takeaways">
+        ${takeaways.map((t) => `<li>✦ ${escapeHtml(t)}</li>`).join("")}
+      </ul>
+    `;
+  }
+
+  function renderCraftStats() {
+    renderPolarRhythmClock();
+    renderWeatherSeasonInsights();
+  }
+
+  /* ============================================================================
+     10. [[WIKI-LINK]] FLOATING XUAN-PAPER HOVER PREVIEW (双链悬停宣纸微预览)
+     ============================================================================ */
+  function resolveWikiLinkPreview(label) {
+    const clean = String(label || "").trim();
+    if (!clean) return null;
+    const st = bridge()?.state || {};
+
+    const ins = (st.insights || []).find((x) => x.title === clean || x.title.includes(clean));
+    if (ins) {
+      const mLabel = ins.mastery === "mastered" ? "已内化" : ins.mastery === "practicing" ? "实践中" : "初识";
+      return {
+        kind: `原则卡 · ${mLabel}`,
+        date: ins.sourceDate || "个人认知库",
+        title: ins.title,
+        excerpt: ins.content || "长期可复用的个人认知原则卡。",
+        label: ins.title
+      };
+    }
+
+    const strippedBook = clean.replace(/^[《「]|[》」]$/g, "");
+    const books = bridge()?.buildGroupedBooks?.() || [];
+    const bk = books.find((b) => b.bookTitle === strippedBook || b.bookTitle.includes(strippedBook));
+    if (bk) {
+      const statusLabel = bridge()?.BOOK_STATUS_LABELS?.[bk.status] || "在读中";
+      return {
+        kind: `书架 · ${statusLabel}`,
+        date: bk.author || "案头藏书",
+        title: `《${bk.bookTitle}》`,
+        excerpt: bk.quote || (bk.notes[0]?.grids?.[0]?.content) || `共收录 ${bk.notes.length} 篇读书心得。`,
+        label: clean
+      };
+    }
+
+    const entry = (st.entries || []).find((e) => e.title === clean || e.entryDate === clean || (e.title || "").includes(clean));
+    if (entry) {
+      const firstBody = (entry.grids || []).map((g) => g.content).filter(Boolean).join(" ").trim();
+      return {
+        kind: TEMPLATE_NAMES[entry.templateType] || "手札",
+        date: entry.entryDate,
+        title: entry.title || `${entry.entryDate} 手札`,
+        excerpt: firstBody || "点击直达当日完整格志。",
+        label: clean
+      };
+    }
+
+    const diaries = diaryApi()?.getDiaries?.() || [];
+    const dia = diaries.find((d) => {
+      const r = diaryApi()?.resolveDiaryForDisplay?.(d) || d;
+      return !d.isLocked && (r.title === clean || d.diaryDate === clean || (r.title || "").includes(clean));
+    });
+    if (dia) {
+      const r = diaryApi()?.resolveDiaryForDisplay?.(dia) || dia;
+      return {
+        kind: "案头日记",
+        date: dia.diaryDate,
+        title: r.title || `${dia.diaryDate} 随笔`,
+        excerpt: String(r.content || "").trim() || "点击展阅此篇案头日记。",
+        label: clean
+      };
+    }
+
+    return {
+      kind: "双链索引",
+      date: "未归档词条",
+      title: clean,
+      excerpt: "暂未检索到同名手札或原则卡，点击可尝试检索跳转。",
+      label: clean
+    };
+  }
+
+  function initWikiLinkHoverPreview() {
+    const card = $("wikilink-hover-card");
+    if (!card) return;
+
+    let hideTimer = null;
+    let activeTargetLabel = "";
+
+    const hideCard = () => {
+      card.classList.remove("is-visible");
+      window.setTimeout(() => {
+        if (!card.classList.contains("is-visible")) card.hidden = true;
+      }, 170);
+    };
+
+    const scheduleHide = () => {
+      if (hideTimer) window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(hideCard, 210);
+    };
+
+    const showForChip = (chip) => {
+      const label = chip.dataset.wikilink;
+      if (!label) return;
+      if (hideTimer) {
+        window.clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+      const info = resolveWikiLinkPreview(label);
+      if (!info) return;
+      activeTargetLabel = info.label;
+
+      card.innerHTML = `
+        <div class="wl-card-top">
+          <span class="wl-kind-badge">${escapeHtml(info.kind)}</span>
+          <span class="wl-card-date">${escapeHtml(info.date)}</span>
+        </div>
+        <h4 class="wl-card-title">${escapeHtml(info.title)}</h4>
+        <p class="wl-card-excerpt">${escapeHtml(info.excerpt.slice(0, 140))}</p>
+        <div class="wl-card-foot">
+          <span>[[${escapeHtml(label)}]]</span>
+          <button type="button" class="wl-card-open-btn" id="wl-card-open-btn">直达原文 ↗</button>
+        </div>
+      `;
+
+      card.querySelector("#wl-card-open-btn")?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        hideCard();
+        bridge()?.navigateWikiLink?.(activeTargetLabel);
+      });
+
+      card.hidden = false;
+      const r = chip.getBoundingClientRect();
+      const cw = Math.min(296, window.innerWidth - 24);
+      const ch = card.offsetHeight || 156;
+      const left = Math.max(12, Math.min(window.innerWidth - cw - 12, r.left));
+      const preferAbove = r.bottom + ch + 14 > window.innerHeight && r.top > ch + 16;
+      const top = preferAbove ? r.top - ch - 8 : r.bottom + 8;
+
+      card.style.left = `${Math.round(left)}px`;
+      card.style.top = `${Math.round(Math.max(12, top))}px`;
+      window.requestAnimationFrame(() => card.classList.add("is-visible"));
+    };
+
+    document.addEventListener("mouseover", (ev) => {
+      const chip = ev.target.closest?.("[data-wikilink]");
+      if (chip) showForChip(chip);
+    });
+
+    document.addEventListener("mouseout", (ev) => {
+      const chip = ev.target.closest?.("[data-wikilink]");
+      if (chip && !card.contains(ev.relatedTarget)) {
+        scheduleHide();
+      }
+    });
+
+    card.addEventListener("mouseenter", () => {
+      if (hideTimer) {
+        window.clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+    });
+    card.addEventListener("mouseleave", scheduleHide);
+  }
+
+  /* ============================================================================
+     ORCHESTRATION & EXPORTS
+     ============================================================================ */
+  function initAll() {
+    initGoodnightRitual();
+    initSilkBookmarkRibbon();
+    initDiaryVoiceDictation();
+    initDiaryMarginNotes();
+    initReviewThread();
+    initBookshelfSpines();
+    initConstellationUpgrades();
+    initWikiLinkHoverPreview();
+  }
+
+  window.StudyCraft = {
+    openGoodnightRitual,
+    renderReviewThread,
+    enhanceCapsuleReader,
+    renderBookshelfSpines,
+    renderConstellationIslands,
+    renderCraftStats,
+    onBootstrap() {
+      syncSilkRibbonUi();
+      renderDiaryMarginNotes();
+      renderBookshelfSpines();
+      renderConstellationIslands();
+      renderCraftStats();
+    },
+    onViewChange(viewName) {
+      if (viewName === "diary") {
+        syncSilkRibbonUi();
+        renderDiaryMarginNotes();
+      } else if (viewName === "review" && bridge()?.state?.reviewMode === "thread") {
+        renderReviewThread();
+      } else if (viewName === "vault") {
+        applyBookshelfViewMode();
+        renderConstellationIslands();
+      } else if (viewName === "stats") {
+        renderCraftStats();
+      }
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initAll);
+  } else {
+    initAll();
+  }
+})();

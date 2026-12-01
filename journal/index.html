@@ -52,6 +52,7 @@
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
     <link rel="stylesheet" href="sanctuary-atelier.css?v=20261201q">
+    <link rel="stylesheet" href="sanctuary-craft.css?v=20261202b">
   </head>
   <body data-time-phase="afternoon">
     <!-- Hidden SVG Filter Library: Xuan-Paper Fiber Noise & Dry-Brush Cinnabar Seal -->
@@ -259,6 +260,7 @@
         <div class="lamp-weather-hint" data-lamp-weather-hint hidden></div>
         <div class="lamp-hud-foot">
           <small data-lamp-status>日间默认关闭</small>
+          <button type="button" class="lamp-goodnight-link" data-goodnight-trigger title="熄香封卷、渐暗台灯，温柔结束今日">休馆安歇 ☾</button>
           <span class="lamp-hud-tip">点击拉绳开关</span>
         </div>
       </div>
@@ -965,6 +967,7 @@
               ✦ 燃香微映 · 亮度 +10%
             </div>
             <div class="lamp-weather-hint" data-lamp-weather-hint hidden></div>
+            <button type="button" class="popover-goodnight-btn" data-goodnight-trigger>☾ 深夜休馆闭灯 · 封卷安歇</button>
           </div>
         </div>
       </div>
@@ -1414,6 +1417,11 @@
             <!-- Tactile Rice-Paper Writing Sheet -->
             <article class="diary-paper-sheet" id="diary-paper-sheet" data-paper="xuan" data-mood="tianqing">
               <div class="diary-watercolor-wash" aria-hidden="true"></div>
+              <!-- Silk Bookmark Ribbon (丝绸书签带 — Click to Pin/Jump to Saved Paragraph Position) -->
+              <button type="button" id="diary-silk-ribbon" class="diary-silk-ribbon" aria-pressed="false" title="点击在此段落夹入丝绸书签，下次打开自动定位">
+                <span class="silk-ribbon-stitch" aria-hidden="true"></span>
+                <span class="silk-ribbon-tip" id="diary-silk-ribbon-tip">夹入书签</span>
+              </button>
 
               <!-- Editorial Ritual Toolbar -->
               <div class="diary-toolbar">
@@ -1429,6 +1437,10 @@
                   <button type="button" class="diary-chip-btn" id="diary-threeline-toggle" aria-pressed="false" title="今日三行防断档模式">三行速写</button>
                   <button type="button" class="diary-chip-btn" id="diary-typewriter-toggle" aria-pressed="false" title="打字机居中聚焦模式">打字机聚焦</button>
                   <button type="button" class="diary-chip-btn" id="diary-insert-now-btn" title="插入当前时间地标（正文输入 /now 也可触发）">落此时刻</button>
+                  <button type="button" class="diary-chip-btn diary-voice-chip" id="diary-voice-btn" aria-pressed="false" title="中文轻语音直写正文，口述自动落墨">
+                    <span class="voice-dot" aria-hidden="true"></span>
+                    <span id="diary-voice-label">语音落墨</span>
+                  </button>
                 </div>
 
                 <div class="diary-tool-sep" aria-hidden="true"></div>
@@ -1525,6 +1537,23 @@
                   <span class="diary-tags-label"># 标签</span>
                   <input id="diary-tags-input" class="diary-tags-input" type="text" maxlength="160" placeholder="生活, 晚霞, 散步（逗号分隔）">
                 </div>
+
+                <!-- Dated Cinnabar Margin Notes (重读旧日记 · 隔年眉批 — Leaves Original Text Untouched) -->
+                <section id="diary-margin-notes-rail" class="diary-margin-notes-rail" aria-label="隔年朱砂眉批">
+                  <div class="margin-notes-head">
+                    <div class="margin-notes-title">
+                      <span class="margin-seal-dot" aria-hidden="true">批</span>
+                      <strong>隔年眉批 · 朱砂注脚</strong>
+                      <small id="diary-margin-count">不改原文 · 留存跨时间对话</small>
+                    </div>
+                    <button type="button" class="text-btn" id="diary-margin-toggle-btn" aria-expanded="false">+ 落一笔眉批</button>
+                  </div>
+                  <div id="diary-margin-list" class="diary-margin-list"></div>
+                  <form id="diary-margin-form" class="diary-margin-form" hidden>
+                    <input id="diary-margin-input" type="text" maxlength="240" placeholder="隔些时日重读此篇，此刻想对当时的自己批注一句……" autocomplete="off">
+                    <button type="submit" class="btn-primary btn-sm">落朱批</button>
+                  </form>
+                </section>
               </div>
 
               <!-- Bottom Status & Cross-Study Actions -->
@@ -1584,6 +1613,7 @@
             <div class="view-header-actions">
               <div class="range-switch" id="review-mode-switch" role="tablist" aria-label="回顾视图模式">
                 <button class="is-active" type="button" data-review-mode="cards">卡片墙</button>
+                <button type="button" data-review-mode="thread">脉络长卷</button>
                 <button type="button" data-review-mode="calendar">月历视图</button>
                 <button type="button" data-review-mode="capsules">时光慢递</button>
               </div>
@@ -1651,6 +1681,23 @@
             </div>
             <div id="capsules-grid" class="capsules-grid"></div>
           </div>
+
+          <!-- Topic Storyline Vertical Scroll Panel (主题脉络长卷) -->
+          <div id="review-thread-panel" class="thread-panel" hidden>
+            <div class="thread-head">
+              <div>
+                <h3>主题脉络长卷 · Topic Storyline</h3>
+                <p class="stats-panel-sub">择一主题或关键词，将散落数月的手札与自由日记沿时间轴串为连贯演变长卷</p>
+              </div>
+              <button type="button" class="btn-ghost-sm" id="thread-export-md-btn">导出脉络 Markdown</button>
+            </div>
+            <div class="thread-controls-bar">
+              <input id="thread-keyword-input" class="thread-keyword-input" type="search" placeholder="输入主题词、标签或课题名（如 科研、北太平洋、睡眠）……">
+              <div id="thread-topic-pills" class="thread-topic-pills" role="group" aria-label="高频主题快选"></div>
+            </div>
+            <div id="thread-summary-bar" class="thread-summary-bar"></div>
+            <div id="thread-timeline-list" class="thread-timeline-list"></div>
+          </div>
         </section>
 
         <!-- ========== VIEW 3: READING SHELF & KNOWLEDGE VAULT ========== -->
@@ -1711,7 +1758,13 @@
 
           <!-- Sub-panel B: Categorized Reading Shelf -->
           <div id="vault-panel-books" class="vault-panel" hidden>
-            <p class="vault-subtitle">按书目与分类整洁归架 · 点击任意一本书即可浏览名下所有心得并随时续写</p>
+            <div class="books-panel-top">
+              <p class="vault-subtitle">按书目与分类整洁归架 · 点击任意一本书即可浏览名下所有心得并随时续写</p>
+              <div class="range-switch bookshelf-view-switch" id="bookshelf-view-switch" role="tablist" aria-label="书架呈现视图">
+                <button class="is-active" type="button" data-shelf-view="cards">书目卡片</button>
+                <button type="button" data-shelf-view="spines">胡桃木书脊架</button>
+              </div>
+            </div>
             <div class="filter-bar">
               <div class="search-box">
                 <input id="book-search-input" type="search" placeholder="检索书名、作者或摘录金句……">
@@ -1782,6 +1835,8 @@
             </form>
 
             <div id="bookshelf-grid" class="bookshelf-sections"></div>
+            <!-- Walnut Physical Bookshelf Spine Stage (胡桃木实体书脊书架) -->
+            <div id="bookshelf-spine-stage" class="bookshelf-spine-stage" hidden></div>
           </div>
 
           <!-- Sub-panel C: Cognitive Constellation Graph (认知内化星轨图) -->
@@ -1797,9 +1852,29 @@
                 <span class="const-leg"><i class="leg-planet"></i>关联手札/笔记</span>
               </div>
             </div>
+            <!-- Star Cluster Category Filters (星群筛选) -->
+            <div id="constellation-cat-filters" class="filter-pills constellation-cat-filters" role="group" aria-label="按认知星群筛选">
+              <button class="filter-pill is-active" type="button" data-const-cat="all">全部星群</button>
+              <button class="filter-pill" type="button" data-const-cat="research">科研方法</button>
+              <button class="filter-pill" type="button" data-const-cat="mental_model">思维模型</button>
+              <button class="filter-pill" type="button" data-const-cat="engineering">工程技巧</button>
+              <button class="filter-pill" type="button" data-const-cat="reading">读书洞见</button>
+              <button class="filter-pill" type="button" data-const-cat="principle">个人原则</button>
+              <button class="filter-pill" type="button" data-const-cat="action">行动清单</button>
+            </div>
             <div class="constellation-stage" id="constellation-stage">
               <canvas id="constellation-canvas" class="constellation-canvas"></canvas>
               <div id="constellation-tooltip" class="constellation-tooltip" hidden></div>
+            </div>
+            <!-- Island Insights Discovery Panel (孤岛灵感发现) -->
+            <div id="constellation-islands-panel" class="constellation-islands-panel">
+              <div class="islands-head">
+                <div>
+                  <strong>✦ 孤岛灵感发现 · 待升格星尘</strong>
+                  <small>自动发现近期反复出现、但尚未凝练为长期原则卡的高频思考主题</small>
+                </div>
+              </div>
+              <div id="constellation-islands-list" class="constellation-islands-list"></div>
             </div>
           </div>
         </section>
@@ -1847,6 +1922,33 @@
               <div id="scholar-letter-body" class="scholar-letter-body">
                 <p class="scholar-placeholder">点击右上角「请书童展信」，为你提炼近 7 天最亮的一束微光、一处节律提醒，以及留给下周的一个深度问题。</p>
               </div>
+            </div>
+          </div>
+
+          <!-- 24h Polar Flow Rhythm Clock & Weather/Season × Mood Life Insights -->
+          <div class="stats-two-col">
+            <div class="stats-panel polar-clock-panel" id="stats-polar-clock-panel">
+              <div class="stats-panel-head">
+                <div>
+                  <h3>24 小时心流节律罗盘</h3>
+                  <p class="stats-panel-sub">昼夜各时辰的落墨密度与精力峰值分布</p>
+                </div>
+                <span class="polar-peak-badge" id="stats-polar-peak-badge">黄金时段 · --</span>
+              </div>
+              <div class="polar-clock-stage">
+                <svg id="stats-polar-clock-svg" class="polar-clock-svg" viewBox="0 0 280 280" role="img" aria-label="24 小时心流节律罗盘"></svg>
+              </div>
+              <div id="stats-polar-readout" class="polar-readout">悬停罗盘刻度查看各时辰落墨频次与平均精力</div>
+            </div>
+
+            <div class="stats-panel weather-mood-panel" id="stats-weather-mood-panel">
+              <div class="stats-panel-head">
+                <div>
+                  <h3>天象 / 季节 × 心境生活洞察</h3>
+                  <p class="stats-panel-sub">感知晴雨更迭、周中周末与四季流转对内心的细微牵引</p>
+                </div>
+              </div>
+              <div id="stats-weather-mood-body" class="weather-mood-body"></div>
             </div>
           </div>
 
@@ -1933,6 +2035,7 @@
         <div id="late-night-whisper" class="late-night-whisper" hidden>
           <span class="whisper-lantern" aria-hidden="true">✦</span>
           <span id="late-night-whisper-text">夜深露重，今日推演已足，留三分算力与明日晨光。</span>
+          <button type="button" class="whisper-goodnight-btn" data-goodnight-trigger>休馆安歇 ☾</button>
         </div>
 
         <!-- Floating Ink Dock (浮动墨水坞 · Bottom-Center Frosted Instrument Bar for Today & Diary) -->
@@ -2598,12 +2701,36 @@
       </div>
     </div>
 
+    <!-- Late-Night Closing Study Ritual Veil (深夜「休馆闭灯」晚安仪式) -->
+    <div id="goodnight-ritual-veil" class="goodnight-ritual-veil" role="dialog" aria-modal="true" aria-labelledby="goodnight-title" hidden>
+      <div class="goodnight-moon-halo" aria-hidden="true"></div>
+      <div class="goodnight-card">
+        <div class="goodnight-seal-emblem" aria-hidden="true">
+          <span>歇</span>
+        </div>
+        <p class="goodnight-kicker" id="goodnight-date-line">丙午年 · 深夜休馆封卷</p>
+        <h2 class="goodnight-title" id="goodnight-title">灯已轻熄，今夜好梦</h2>
+        <p class="goodnight-lunar-line" id="goodnight-lunar-line">窗外月色静谧，明日再启新页</p>
+        <div class="goodnight-stats-row" id="goodnight-stats-row"></div>
+        <div class="goodnight-mit-box" id="goodnight-mit-box" hidden></div>
+        <p class="goodnight-poem" id="goodnight-poem">「万籁归寂处，心灯留待晓风开。」</p>
+        <div class="goodnight-actions">
+          <button type="button" class="btn-primary btn-sm" id="goodnight-reopen-btn">轻启台灯 · 重返书房</button>
+          <button type="button" class="btn-ghost-sm" id="goodnight-dismiss-btn">保留月色暗夜</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating [[Wiki-Link]] Xuan-Paper Preview Card (双链悬停宣纸微预览) -->
+    <div id="wikilink-hover-card" class="wikilink-hover-card" role="tooltip" hidden></div>
+
     <!-- Gentle Toast Notification -->
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261201k"></script>
-    <script src="diary.js?v=20261201d"></script>
-    <script src="sanctuary-atelier.js?v=20261201p"></script>
+    <script src="journal.js?v=20261202a"></script>
+    <script src="diary.js?v=20261202a"></script>
+    <script src="sanctuary-atelier.js?v=20261202a"></script>
+    <script src="sanctuary-craft.js?v=20261202b"></script>
   </body>
 </html>

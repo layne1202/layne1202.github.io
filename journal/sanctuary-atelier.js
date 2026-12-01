@@ -3076,6 +3076,13 @@
     let nodes = [];
     let edges = [];
     let hoverNode = null;
+    let activeConstCat = "all";
+
+    function nodeMatchesFilter(n) {
+      if (activeConstCat === "all") return true;
+      const cat = n.kind === "star" ? n.cat : n.parent?.cat;
+      return cat === activeConstCat;
+    }
 
     function buildGraphData() {
       const st = bridge()?.state;
@@ -3102,6 +3109,7 @@
         const starNode = {
           kind: "star",
           id: ins.id,
+          cat: ins.category || "principle",
           label: ins.title,
           sub: `${ins.mastery === "mastered" ? "已内化" : ins.mastery === "practicing" ? "实践中" : "初识"} · 温故 ${ins.reviewCount || 0} 次`,
           mastery: ins.mastery,
@@ -3197,24 +3205,31 @@
 
       // Draw orbit rings & connecting filaments
       for (const e of edges) {
-        const lit = hoverNode && (hoverNode === e.from || hoverNode === e.to || hoverNode.parent === e.from);
+        const match = nodeMatchesFilter(e.from);
+        const lit = match && hoverNode && (hoverNode === e.from || hoverNode === e.to || hoverNode.parent === e.from);
+        ctx.save();
+        ctx.globalAlpha = match ? 1 : 0.14;
         ctx.beginPath();
         ctx.arc(e.from.x, e.from.y, e.to.orbitR, 0, Math.PI * 2);
-        ctx.strokeStyle = lit ? "rgba(244, 185, 94, 0.28)" : "rgba(244, 214, 168, 0.08)";
+        ctx.strokeStyle = lit ? "rgba(244, 185, 94, 0.34)" : "rgba(244, 214, 168, 0.09)";
         ctx.lineWidth = 1;
         ctx.stroke();
 
         ctx.beginPath();
         ctx.moveTo(e.from.x, e.from.y);
         ctx.lineTo(e.to.x, e.to.y);
-        ctx.strokeStyle = lit ? "rgba(246, 200, 120, 0.65)" : "rgba(180, 210, 224, 0.16)";
+        ctx.strokeStyle = lit ? "rgba(246, 200, 120, 0.72)" : "rgba(180, 210, 224, 0.17)";
         ctx.lineWidth = lit ? 1.4 : 0.8;
         ctx.stroke();
+        ctx.restore();
       }
 
       // Pass 1: Draw planets & glowing star orbs
       for (const n of nodes) {
+        const match = nodeMatchesFilter(n);
         const isHover = hoverNode === n;
+        ctx.save();
+        ctx.globalAlpha = match ? 1 : 0.15;
         if (n.kind === "star") {
           const haloR = n.r * (isHover ? 3.8 : 2.8);
           const g = ctx.createRadialGradient(n.x, n.y, 1, n.x, n.y, haloR);
@@ -3236,6 +3251,7 @@
           ctx.arc(n.x, n.y, n.r * (isHover ? 1.35 : 1), 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.restore();
       }
 
       // Pass 2: Draw star titles ABOVE orbits with subtle obsidian pill so planets never obscure text
@@ -3246,7 +3262,10 @@
       ctx.textBaseline = "middle";
       for (const n of nodes) {
         if (n.kind !== "star") continue;
+        const match = nodeMatchesFilter(n);
         const isHover = hoverNode === n;
+        ctx.save();
+        ctx.globalAlpha = match ? 1 : 0.18;
         const text = n.label.length > maxChars ? `${n.label.slice(0, maxChars - 1)}…` : n.label;
         const tw = ctx.measureText(text).width;
         const padX = compactLabel ? 6 : 7;
@@ -3263,6 +3282,7 @@
         ctx.fill();
         ctx.fillStyle = isHover ? "#FFF5DE" : "rgba(246, 232, 208, 0.9)";
         ctx.fillText(text, lx, ly + 0.5);
+        ctx.restore();
       }
       ctx.textBaseline = "alphabetic";
 
@@ -3337,6 +3357,10 @@
       refresh() {
         resize();
         if (!constellationRaf) constellationRaf = requestAnimationFrame(draw);
+        window.StudyCraft?.renderConstellationIslands?.();
+      },
+      setCategoryFilter(cat) {
+        activeConstCat = cat || "all";
       }
     };
   }
@@ -4054,6 +4078,13 @@
     syncWindowAudioUi,
     syncVinylMixerUi,
     computeLunarPhase,
+    setLampPowerExternal(nextOn) {
+      setLampPower(Boolean(nextOn));
+      applyRoomIllumination();
+    },
+    setConstellationCategoryFilter(cat) {
+      constellationCtrl?.setCategoryFilter?.(cat || "all");
+    },
     onWeatherChanged(weather) {
       syncWindowWeatherUi(weather);
       const soundscape = bridge()?.studySoundscape;

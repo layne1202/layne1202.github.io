@@ -893,6 +893,9 @@
     if (window.StudyAtelier && typeof window.StudyAtelier.onBootstrap === "function") {
       window.StudyAtelier.onBootstrap();
     }
+    if (window.StudyCraft && typeof window.StudyCraft.onBootstrap === "function") {
+      window.StudyCraft.onBootstrap();
+    }
     startGentleReminderLoop();
     window.requestAnimationFrame(syncAllSliders);
   }
@@ -2562,6 +2565,9 @@
         shelf.appendChild(section);
       });
     }
+    if (window.StudyCraft && typeof window.StudyCraft.renderBookshelfSpines === "function") {
+      window.StudyCraft.renderBookshelfSpines(filteredBooks);
+    }
   }
 
   function openInsightModal(prefill = {}) {
@@ -2732,6 +2738,9 @@
     renderMoodEnergyChart(state.trendRange);
     renderHabitStatsBars();
     renderTagAndTemplateStats();
+    if (window.StudyCraft && typeof window.StudyCraft.renderCraftStats === "function") {
+      window.StudyCraft.renderCraftStats();
+    }
   }
 
   function renderAutoInsights(streaks) {
@@ -3151,6 +3160,9 @@
       if (viewName === "stats") renderStatsView();
       if (window.StudyAtelier && typeof window.StudyAtelier.onViewChange === "function") {
         window.StudyAtelier.onViewChange(viewName);
+      }
+      if (window.StudyCraft && typeof window.StudyCraft.onViewChange === "function") {
+        window.StudyCraft.onViewChange(viewName);
       }
       window.scrollTo({ top: 0, behavior: "instant" });
       window.requestAnimationFrame(syncAllSliders);
@@ -4914,6 +4926,7 @@
   }
 
   async function openCapsuleReader(cap) {
+    const wasNewlyOpened = !cap.openedAt;
     let resolved = cap;
     if (!cap.openedAt) {
       const res = await apiFetch(`/capsules/${encodeURIComponent(cap.id)}/open`, { method: "POST" });
@@ -4931,6 +4944,9 @@
     const reader = $("capsule-reader-view");
     reader.hidden = false;
     reader.innerHTML = `<div class="capsule-letter-paper">${escapeHtml(resolved.body || "")}</div>`;
+    if (window.StudyCraft && typeof window.StudyCraft.enhanceCapsuleReader === "function") {
+      window.StudyCraft.enhanceCapsuleReader(resolved, reader, wasNewlyOpened);
+    }
     openModal("capsule-modal");
   }
 
@@ -5721,18 +5737,23 @@
     $("zen-timer-btn").addEventListener("click", toggleZenTimer);
     $("ocean-sound-btn").addEventListener("click", () => oceanAudio.toggle());
 
-    // Review Mode Switch (Cards | Month Calendar | Time Capsules)
+    // Review Mode Switch (Cards | Topic Thread | Month Calendar | Time Capsules)
     document.querySelectorAll("#review-mode-switch button").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.reviewMode = btn.dataset.reviewMode;
         document.querySelectorAll("#review-mode-switch button").forEach((b) => b.classList.toggle("is-active", b === btn));
         const isCards = state.reviewMode === "cards";
+        const isThread = state.reviewMode === "thread";
         const isCal = state.reviewMode === "calendar";
         const isCap = state.reviewMode === "capsules";
         $("review-filter-bar").hidden = !isCards;
         $("review-cards-grid").hidden = !isCards;
+        if ($("review-thread-panel")) $("review-thread-panel").hidden = !isThread;
         $("review-calendar-panel").hidden = !isCal;
         $("review-capsules-panel").hidden = !isCap;
+        if (isThread && window.StudyCraft && typeof window.StudyCraft.renderReviewThread === "function") {
+          window.StudyCraft.renderReviewThread();
+        }
         if (isCal) renderMonthCalendar();
         if (isCap) renderCapsulesPanel();
         window.requestAnimationFrame(syncAllSliders);
@@ -6313,7 +6334,17 @@
     setDirtyState,
     updateWordStat,
     syncAllSliders,
-    studySoundscape
+    studySoundscape,
+    buildGroupedBooks,
+    BOOK_CATEGORY_LABELS,
+    BOOK_CATEGORY_ORDER,
+    BOOK_STATUS_LABELS,
+    navigateWikiLink,
+    openCapsuleReader,
+    renderCapsulesPanel,
+    stopIncenseIfBurning: () => {
+      if (state.incenseTimer) toggleIncenseTimer();
+    }
   };
 
   /* ======================== INIT ======================== */

@@ -1,0 +1,1505 @@
+/**
+ * Sanctuary Craft — Curated 11-Feature Study Room Aesthetic & Tactile Layer
+ * Harmonized strictly with the Warm Wood × Brushed Brass × Song Celadon × Xuan Paper system.
+ */
+
+/* ============================================================================
+   1. LATE-NIGHT CLOSING RITUAL (深夜「休馆闭灯」晚安仪式) — Night-Only Activation
+   ============================================================================ */
+body:not(.dark-mode) [data-goodnight-trigger] {
+  display: none !important;
+}
+
+.lamp-goodnight-link {
+  border: 1px solid rgba(232, 188, 122, 0.34);
+  border-radius: 999px;
+  padding: 0.14rem 0.52rem;
+  background: rgba(218, 170, 98, 0.14);
+  color: #F6D8A4;
+  font-family: var(--font-serif);
+  font-size: 0.66rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 180ms ease, border-color 180ms ease, transform 140ms ease;
+}
+
+.lamp-goodnight-link:hover {
+  background: rgba(218, 170, 98, 0.28);
+  border-color: rgba(244, 204, 140, 0.56);
+}
+
+.lamp-goodnight-link:active {
+  transform: scale(0.95);
+}
+
+body.dark-mode .lamp-hud-foot .lamp-hud-tip {
+  display: none;
+}
+
+.popover-goodnight-btn {
+  display: block;
+  width: 100%;
+  margin-top: 0.54rem;
+  padding: 0.36rem 0.55rem;
+  border-radius: 9px;
+  border: 1px solid rgba(232, 188, 122, 0.3);
+  background: linear-gradient(135deg, rgba(218, 170, 98, 0.18), rgba(140, 96, 48, 0.1));
+  color: #F8DFB4;
+  font-family: var(--font-serif);
+  font-size: 0.73rem;
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+.popover-goodnight-btn:hover {
+  background: linear-gradient(135deg, rgba(218, 170, 98, 0.28), rgba(140, 96, 48, 0.18));
+  border-color: rgba(244, 206, 144, 0.55);
+}
+
+.whisper-goodnight-btn {
+  margin-left: 0.55rem;
+  border: 1px solid rgba(238, 196, 128, 0.38);
+  border-radius: 999px;
+  padding: 0.16rem 0.62rem;
+  background: rgba(218, 170, 98, 0.16);
+  color: #FCE6BE;
+  font-family: var(--font-serif);
+  font-size: 0.72rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 180ms ease;
+}
+
+.whisper-goodnight-btn:hover {
+  background: rgba(218, 170, 98, 0.3);
+}
+
+.goodnight-ritual-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 165;
+  display: grid;
+  place-items: center;
+  padding: 1.4rem;
+  background: radial-gradient(ellipse 75% 65% at 50% 34%, rgba(22, 28, 42, 0.84), rgba(7, 8, 13, 0.94));
+  backdrop-filter: blur(18px) saturate(110%);
+  -webkit-backdrop-filter: blur(18px) saturate(110%);
+  opacity: 0;
+  transition: opacity 720ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.goodnight-ritual-veil[hidden] {
+  display: none !important;
+}
+
+.goodnight-ritual-veil.is-open {
+  opacity: 1;
+}
+
+.goodnight-moon-halo {
+  position: absolute;
+  width: min(460px, 85vw);
+  height: min(460px, 85vw);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(212, 224, 246, 0.13) 0%, rgba(164, 186, 220, 0.04) 48%, transparent 72%);
+  pointer-events: none;
+  animation: goodnight-breathe 5.8s ease-in-out infinite;
+}
+
+@keyframes goodnight-breathe {
+  0%, 100% { transform: scale(0.97); opacity: 0.72; }
+  50% { transform: scale(1.05); opacity: 1; }
+}
+
+.goodnight-card {
+  position: relative;
+  width: min(470px, 100%);
+  padding: 2.1rem 1.85rem 1.85rem;
+  border-radius: 22px;
+  border: 1px solid rgba(224, 198, 156, 0.2);
+  background: linear-gradient(180deg, rgba(22, 20, 24, 0.86), rgba(14, 13, 17, 0.92));
+  box-shadow: 0 32px 72px -18px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 240, 214, 0.08);
+  text-align: center;
+  color: #EFE5D6;
+  transform: translateY(16px) scale(0.97);
+  transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.goodnight-ritual-veil.is-open .goodnight-card {
+  transform: translateY(0) scale(1);
+}
+
+.goodnight-seal-emblem {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 1rem;
+  border-radius: 14px;
+  border: 1.5px solid rgba(206, 82, 64, 0.72);
+  background: radial-gradient(circle at 35% 32%, rgba(196, 68, 52, 0.92), rgba(132, 34, 24, 0.94));
+  box-shadow: 0 10px 26px rgba(168, 48, 34, 0.38), inset 0 0 0 3px rgba(255, 232, 214, 0.14);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-serif);
+  font-size: 1.48rem;
+  font-weight: 700;
+  color: #FFF2E6;
+  transform: scale(1.22) rotate(-8deg);
+  opacity: 0;
+  transition: transform 540ms cubic-bezier(0.22, 1, 0.36, 1) 180ms, opacity 420ms ease 180ms;
+}
+
+.goodnight-ritual-veil.is-open .goodnight-seal-emblem {
+  transform: scale(1) rotate(-3deg);
+  opacity: 1;
+}
+
+.goodnight-kicker {
+  margin: 0 0 0.35rem;
+  font-size: 0.74rem;
+  letter-spacing: 0.16em;
+  color: #C7B49A;
+}
+
+.goodnight-title {
+  margin: 0 0 0.45rem;
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #FAF2E6;
+}
+
+.goodnight-lunar-line {
+  margin: 0 0 1.25rem;
+  font-size: 0.82rem;
+  color: #B4C2D8;
+}
+
+.goodnight-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
+  margin-bottom: 1.1rem;
+}
+
+.goodnight-stat-pill {
+  padding: 0.32rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 194, 146, 0.22);
+  background: rgba(255, 244, 224, 0.05);
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+  color: #EBD8BA;
+}
+
+.goodnight-mit-box {
+  margin: 0 0 1.15rem;
+  padding: 0.72rem 0.92rem;
+  border-radius: 12px;
+  border: 1px dashed rgba(232, 188, 122, 0.26);
+  background: rgba(232, 188, 122, 0.06);
+  font-size: 0.82rem;
+  line-height: 1.58;
+  color: #F0DEC2;
+  text-align: left;
+}
+
+.goodnight-mit-box strong {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-family: var(--font-serif);
+  font-size: 0.74rem;
+  color: #E2B46E;
+  letter-spacing: 0.08em;
+}
+
+.goodnight-poem {
+  margin: 0 0 1.45rem;
+  font-family: var(--font-serif);
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+  color: rgba(236, 222, 198, 0.78);
+}
+
+.goodnight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.65rem;
+}
+
+/* ============================================================================
+   2. 3D POLAROID BACK-NOTE FLIP (拍立得背面手写题记 3D 翻面)
+   ============================================================================ */
+.polaroid-3d-host {
+  perspective: 1100px;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border: none !important;
+  overflow: visible !important;
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.polaroid-3d-host.is-flipped,
+.polaroid-3d-host.is-flipped:hover {
+  transform: rotate(0deg) scale(1.02) !important;
+  box-shadow: none !important;
+  z-index: 6;
+}
+
+.polaroid-3d-inner {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.polaroid-3d-host.is-flipped .polaroid-3d-inner {
+  transform: rotateY(180deg);
+}
+
+.polaroid-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 5px;
+  background: #FDFBF7;
+  padding: 9px 9px 11px;
+  box-shadow: 0 14px 28px -12px rgba(42, 28, 16, 0.34), 0 0 0 1px rgba(154, 122, 92, 0.22);
+}
+
+body.dark-mode .polaroid-face {
+  background: #2C241E;
+  box-shadow: 0 16px 32px -12px rgba(0, 0, 0, 0.64), 0 0 0 1px rgba(226, 188, 138, 0.18);
+}
+
+.polaroid-face-front {
+  position: relative;
+  transform: rotateY(0deg);
+  z-index: 2;
+}
+
+.polaroid-3d-host.is-flipped .polaroid-face-front {
+  pointer-events: none;
+}
+
+.polaroid-face-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 12px 10px;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 23px,
+      rgba(154, 122, 92, 0.16) 23px,
+      rgba(154, 122, 92, 0.16) 24px
+    ),
+    #F9F2E4;
+  color: #3D2D22;
+}
+
+body.dark-mode .polaroid-face-back {
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 23px,
+      rgba(232, 194, 138, 0.14) 23px,
+      rgba(232, 194, 138, 0.14) 24px
+    ),
+    #31271F;
+  color: #F4E7D5;
+  box-shadow: 0 16px 34px -10px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(232, 194, 138, 0.28);
+}
+
+.polaroid-back-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.45rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px dashed rgba(154, 122, 92, 0.3);
+}
+
+.polaroid-back-stamp {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  color: #A2583C;
+  opacity: 0.88;
+}
+
+body.dark-mode .polaroid-back-stamp {
+  color: #DF9E68;
+}
+
+.polaroid-back-textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 92px;
+  border: none;
+  background: transparent;
+  resize: none;
+  outline: none;
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+  line-height: 24px;
+  color: inherit;
+}
+
+.polaroid-back-textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.72;
+}
+
+.polaroid-back-mark {
+  margin-top: 0.35rem;
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  opacity: 0.65;
+  text-align: right;
+}
+
+.polaroid-flip-btn {
+  border: 1px solid rgba(154, 122, 92, 0.28);
+  border-radius: 6px;
+  padding: 0.12rem 0.38rem;
+  background: rgba(154, 122, 92, 0.08);
+  color: var(--muted);
+  font-size: 0.72rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.polaroid-flip-btn:hover {
+  background: rgba(196, 146, 86, 0.2);
+  color: var(--text-strong);
+  border-color: rgba(196, 146, 86, 0.5);
+}
+
+.polaroid-flip-btn.has-note::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #C44736;
+  box-shadow: 0 0 0 1.5px #FDFBF7;
+}
+
+body.dark-mode .polaroid-flip-btn.has-note::after {
+  box-shadow: 0 0 0 1.5px #2C241E;
+}
+
+.polaroid-flip-btn.is-back-return {
+  font-family: var(--font-serif);
+  font-size: 0.68rem;
+  padding: 0.14rem 0.44rem;
+}
+
+.polaroid-wall-card .polaroid-face-front img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 2px;
+  cursor: zoom-in;
+}
+
+.polaroid-wall-card .polaroid-face-front figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+
+.polaroid-wall-card .polaroid-face-front figcaption strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  color: var(--text-strong);
+}
+
+.polaroid-wall-card .polaroid-face-front figcaption span {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+/* ============================================================================
+   3. SILK BOOKMARK RIBBON & DIRECT DIARY VOICE DICTATION (丝绸书签带 & 语音落墨)
+   ============================================================================ */
+.diary-paper-sheet {
+  position: relative;
+}
+
+.diary-silk-ribbon {
+  position: absolute;
+  top: -4px;
+  right: 26px;
+  z-index: 6;
+  width: 22px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  cursor: pointer;
+  background: linear-gradient(180deg, #A23228 0%, #86251D 76%, #6C1C16 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+  filter: drop-shadow(0 5px 8px rgba(42, 16, 12, 0.28));
+  transform: translateY(-4px);
+  transition: transform 320ms var(--spring-ease), height 320ms var(--spring-ease), filter 260ms ease;
+}
+
+body.dark-mode .diary-silk-ribbon {
+  background: linear-gradient(180deg, #3D5A73 0%, #2B4258 76%, #1D2E3F 100%);
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.56));
+}
+
+.diary-silk-ribbon:hover {
+  transform: translateY(1px);
+  height: 50px;
+}
+
+.diary-silk-ribbon.is-pinned {
+  height: 58px;
+  transform: translateY(2px);
+  filter: drop-shadow(0 7px 12px rgba(140, 34, 24, 0.42));
+}
+
+body.dark-mode .diary-silk-ribbon.is-pinned {
+  background: linear-gradient(180deg, #B54132 0%, #8E2C20 76%, #6B1E16 100%);
+}
+
+.silk-ribbon-stitch {
+  position: absolute;
+  inset: 4px 5px 12px;
+  border-left: 1px dashed rgba(250, 224, 174, 0.45);
+  border-right: 1px dashed rgba(250, 224, 174, 0.45);
+  pointer-events: none;
+}
+
+.silk-ribbon-tip {
+  position: absolute;
+  top: 100%;
+  right: -6px;
+  margin-top: 6px;
+  padding: 0.24rem 0.56rem;
+  border-radius: 8px;
+  background: rgba(34, 24, 18, 0.9);
+  color: #FAF0E2;
+  font-family: var(--font-serif);
+  font-size: 0.69rem;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 180ms ease, transform 180ms ease;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.26);
+}
+
+.diary-silk-ribbon:hover .silk-ribbon-tip,
+.diary-silk-ribbon:focus-visible .silk-ribbon-tip {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.diary-voice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+}
+
+.diary-voice-chip .voice-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.52;
+  transition: background 180ms ease, opacity 180ms ease;
+}
+
+.diary-voice-chip.is-listening {
+  border-color: rgba(196, 66, 52, 0.56) !important;
+  background: rgba(196, 66, 52, 0.14) !important;
+  color: #B4372A !important;
+}
+
+body.dark-mode .diary-voice-chip.is-listening {
+  color: #F49B8E !important;
+  background: rgba(212, 78, 62, 0.2) !important;
+}
+
+.diary-voice-chip.is-listening .voice-dot {
+  background: #D64030;
+  opacity: 1;
+  animation: voice-pulse-dot 1.15s ease-in-out infinite;
+}
+
+@keyframes voice-pulse-dot {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(214, 64, 48, 0.55); }
+  50% { transform: scale(1.25); box-shadow: 0 0 0 5px rgba(214, 64, 48, 0); }
+}
+
+/* ============================================================================
+   4. DATED CINNABAR MARGIN NOTES (重读旧日记 · 隔年眉批)
+   ============================================================================ */
+.diary-margin-notes-rail {
+  margin-top: 1.05rem;
+  padding: 0.82rem 0.96rem;
+  border-radius: 13px;
+  border: 1px dashed rgba(176, 62, 48, 0.28);
+  border-left: 3px solid rgba(176, 62, 48, 0.62);
+  background: rgba(176, 62, 48, 0.035);
+}
+
+body.dark-mode .diary-margin-notes-rail {
+  border-color: rgba(224, 114, 96, 0.24);
+  border-left-color: rgba(224, 114, 96, 0.68);
+  background: rgba(212, 86, 68, 0.055);
+}
+
+.margin-notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.margin-notes-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.44rem;
+  flex-wrap: wrap;
+}
+
+.margin-seal-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: rgba(176, 56, 42, 0.88);
+  color: #FFF4EC;
+  font-family: var(--font-serif);
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.margin-notes-title strong {
+  font-family: var(--font-serif);
+  font-size: 0.82rem;
+  color: #9A2F23;
+}
+
+body.dark-mode .margin-notes-title strong {
+  color: #EB9A8C;
+}
+
+.margin-notes-title small {
+  font-size: 0.71rem;
+  color: var(--muted);
+}
+
+.diary-margin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+  margin-top: 0.62rem;
+}
+
+.diary-margin-list:empty {
+  margin-top: 0;
+}
+
+.margin-note-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.48rem 0.65rem;
+  border-radius: 9px;
+  background: rgba(255, 250, 245, 0.72);
+  border: 1px solid rgba(176, 62, 48, 0.14);
+}
+
+body.dark-mode .margin-note-item {
+  background: rgba(34, 24, 20, 0.72);
+  border-color: rgba(224, 114, 96, 0.16);
+}
+
+.margin-note-body {
+  font-family: var(--font-serif);
+  font-size: 0.82rem;
+  line-height: 1.62;
+  color: #8D2B20;
+}
+
+body.dark-mode .margin-note-body {
+  color: #F0ABA0;
+}
+
+.margin-note-date {
+  display: inline-block;
+  margin-right: 0.42rem;
+  font-size: 0.7rem;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  opacity: 0.76;
+}
+
+.margin-note-del {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 0.1rem 0.3rem;
+  opacity: 0.65;
+}
+
+.margin-note-del:hover {
+  opacity: 1;
+  color: #B4372A;
+}
+
+.diary-margin-form {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.62rem;
+}
+
+.diary-margin-form[hidden] {
+  display: none !important;
+}
+
+.diary-margin-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.44rem 0.72rem;
+  border-radius: 9px;
+  border: 1px solid rgba(176, 62, 48, 0.28);
+  background: var(--surface-solid);
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 0.82rem;
+}
+
+/* ============================================================================
+   5. TOPIC STORYLINE VERTICAL SCROLL (回顾页 · 主题脉络长卷)
+   ============================================================================ */
+.thread-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.thread-panel[hidden] {
+  display: none !important;
+}
+
+.thread-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+
+.thread-head h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.06rem;
+  color: var(--text-strong);
+}
+
+.thread-controls-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.62rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.thread-keyword-input {
+  width: 100%;
+  padding: 0.52rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  color: var(--text);
+  font-size: 0.86rem;
+}
+
+.thread-topic-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+
+.thread-summary-bar {
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  color: var(--muted);
+  padding: 0 0.2rem;
+}
+
+.thread-timeline-list {
+  position: relative;
+  padding-left: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.thread-timeline-list::before {
+  content: "";
+  position: absolute;
+  left: 0.52rem;
+  top: 0.65rem;
+  bottom: 0.65rem;
+  width: 1.5px;
+  background: linear-gradient(180deg, rgba(196, 146, 86, 0.62), rgba(154, 122, 92, 0.24) 85%, transparent);
+}
+
+.thread-node {
+  position: relative;
+  padding: 0.92rem 1.08rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+  transition: transform 200ms var(--spring-ease), border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.thread-node:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.thread-node::before {
+  content: "";
+  position: absolute;
+  left: -1.52rem;
+  top: 1.18rem;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #C99652;
+  box-shadow: 0 0 0 3px var(--bg-top), 0 0 10px rgba(201, 150, 82, 0.45);
+}
+
+.thread-node.is-diary::before {
+  background: #5F8FA0;
+  box-shadow: 0 0 0 3px var(--bg-top), 0 0 10px rgba(95, 143, 160, 0.42);
+}
+
+.thread-node-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.32rem;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.thread-node-title {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-serif);
+  font-size: 0.96rem;
+  color: var(--text-strong);
+}
+
+.thread-node-excerpt {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.66;
+  color: var(--text);
+}
+
+/* ============================================================================
+   6. TIME CAPSULE WAX-SEAL CRACK UNFOLD & REPLY MECHANISM (时光慢递拆信与回信)
+   ============================================================================ */
+.capsule-letter-paper.is-unfolding {
+  transform-origin: top center;
+  animation: capsule-paper-unfold 760ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes capsule-paper-unfold {
+  0% { opacity: 0; transform: perspective(900px) rotateX(-24deg) scaleY(0.84); }
+  65% { opacity: 1; transform: perspective(900px) rotateX(3deg) scaleY(1.01); }
+  100% { opacity: 1; transform: perspective(900px) rotateX(0deg) scaleY(1); }
+}
+
+.capsule-unseal-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.78rem;
+  padding: 0.46rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(182, 58, 42, 0.1);
+  border: 1px solid rgba(182, 58, 42, 0.25);
+  color: #9E3022;
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+}
+
+body.dark-mode .capsule-unseal-banner {
+  background: rgba(212, 78, 62, 0.14);
+  color: #F3A294;
+}
+
+.capsule-reply-section {
+  margin-top: 1.15rem;
+  padding-top: 1rem;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.capsule-reply-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.65rem;
+}
+
+.capsule-reply-head strong {
+  font-family: var(--font-serif);
+  font-size: 0.88rem;
+  color: var(--text-strong);
+}
+
+.capsule-reply-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+.capsule-reply-card {
+  padding: 0.72rem 0.9rem;
+  border-radius: 12px;
+  border-left: 3px solid #5F8FA0;
+  background: rgba(95, 143, 160, 0.08);
+  font-family: var(--font-serif);
+  font-size: 0.86rem;
+  line-height: 1.66;
+  color: var(--text);
+}
+
+.capsule-reply-text {
+  white-space: pre-wrap;
+}
+
+.capsule-reply-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.32rem;
+  font-size: 0.71rem;
+  color: var(--muted);
+}
+
+.capsule-reply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.capsule-reply-form textarea {
+  width: 100%;
+  padding: 0.65rem 0.82rem;
+  border-radius: 11px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 0.85rem;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+/* ============================================================================
+   7. WALNUT PHYSICAL BOOKSHELF SPINE VIEW (胡桃木实体书脊书架)
+   ============================================================================ */
+.books-panel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.books-panel-top .vault-subtitle {
+  margin: 0;
+}
+
+.bookshelf-spine-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 1.65rem;
+  padding-top: 0.45rem;
+}
+
+.bookshelf-spine-stage[hidden] {
+  display: none !important;
+}
+
+.walnut-shelf-tier {
+  position: relative;
+}
+
+.walnut-shelf-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.6rem;
+  padding: 0.18rem 0.66rem;
+  border-radius: 6px;
+  border: 1px solid rgba(196, 146, 86, 0.34);
+  background: linear-gradient(135deg, rgba(196, 146, 86, 0.16), rgba(140, 96, 48, 0.06));
+  font-family: var(--font-serif);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--accent-dark);
+  letter-spacing: 0.06em;
+}
+
+body.dark-mode .walnut-shelf-label {
+  color: #EBC991;
+  border-color: rgba(232, 188, 122, 0.3);
+}
+
+.walnut-shelf-row {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 7px 6px;
+  padding: 1.1rem 1.25rem 0;
+  min-height: 220px;
+  border-radius: 14px 14px 4px 4px;
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 100%, rgba(28, 16, 8, 0.12), transparent 72%),
+    linear-gradient(180deg, rgba(114, 82, 54, 0.06), rgba(74, 48, 28, 0.12));
+  border: 1px solid rgba(154, 122, 92, 0.18);
+  border-bottom: none;
+}
+
+body.dark-mode .walnut-shelf-row {
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 100%, rgba(0, 0, 0, 0.45), transparent 72%),
+    linear-gradient(180deg, rgba(24, 18, 14, 0.55), rgba(16, 12, 9, 0.85));
+  border-color: rgba(226, 188, 138, 0.12);
+}
+
+.walnut-shelf-plank {
+  height: 18px;
+  border-radius: 3px 3px 8px 8px;
+  background: linear-gradient(180deg, #7D583B 0%, #563924 44%, #362215 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(244, 210, 162, 0.34),
+    0 12px 24px -8px rgba(24, 12, 6, 0.48);
+}
+
+body.dark-mode .walnut-shelf-plank {
+  background: linear-gradient(180deg, #5C3F2A 0%, #3C2819 46%, #22160E 100%);
+  box-shadow: inset 0 1px 0 rgba(236, 198, 144, 0.22), 0 14px 28px -6px rgba(0, 0, 0, 0.78);
+}
+
+.walnut-book-spine {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 5px 10px;
+  border: none;
+  border-radius: 4px 4px 1px 1px;
+  cursor: pointer;
+  color: #FAF2E6;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.14) 0%, transparent 16%, transparent 82%, rgba(0, 0, 0, 0.28) 100%), var(--spine-bg, #364B44);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 240, 212, 0.22),
+    2px 0 8px rgba(0, 0, 0, 0.28);
+  transform-origin: bottom center;
+  transition: transform 280ms var(--spring-ease), box-shadow 260ms ease, filter 220ms ease;
+}
+
+/* Embossed Twin Gold-Foil Spine Bands */
+.walnut-book-spine::before,
+.walnut-book-spine::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(238, 202, 136, 0.68), transparent);
+  pointer-events: none;
+}
+
+.walnut-book-spine::before { top: 9px; }
+.walnut-book-spine::after { bottom: 22px; }
+
+.walnut-book-spine:hover,
+.walnut-book-spine:focus-visible {
+  transform: translateY(-12px) rotate(-1.2deg);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 244, 218, 0.35),
+    6px 14px 24px rgba(0, 0, 0, 0.42);
+  z-index: 8;
+  outline: none;
+}
+
+.spine-title-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-serif);
+  font-size: 0.77rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  max-height: calc(100% - 30px);
+  max-width: calc(100% - 6px);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
+}
+
+.spine-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 244, 224, 0.42);
+  flex-shrink: 0;
+}
+
+.spine-status-dot.is-reading {
+  background: #F4B350;
+  box-shadow: 0 0 8px rgba(244, 179, 80, 0.85);
+}
+
+.spine-status-dot.is-finished {
+  background: #8CC49E;
+}
+
+.spine-status-dot.is-deep {
+  background: #E87D6B;
+}
+
+/* Spine Category Color Palettes (Song Brocade / Linen / Kraft) */
+.walnut-book-spine[data-book-cat="research"] { --spine-bg: linear-gradient(180deg, #2B4742, #1D322E); }
+.walnut-book-spine[data-book-cat="thinking"] { --spine-bg: linear-gradient(180deg, #2D3E58, #1E2A3D); }
+.walnut-book-spine[data-book-cat="humanities"] { --spine-bg: linear-gradient(180deg, #7A3E32, #572A21); }
+.walnut-book-spine[data-book-cat="biography"] { --spine-bg: linear-gradient(180deg, #5C4330, #3E2C1E); }
+.walnut-book-spine[data-book-cat="tech"] { --spine-bg: linear-gradient(180deg, #424852, #2B2F36); }
+.walnut-book-spine[data-book-cat="life"] { --spine-bg: linear-gradient(180deg, #7B6348, #584531); }
+
+/* Floating Bookplate Tooltip on Spine Hover (Anchored Rightward — Never Overlaps Filter Bar Above!) */
+.spine-bookplate-tip {
+  position: absolute;
+  top: 8px;
+  left: calc(100% + 12px);
+  transform: translateX(-6px);
+  width: 204px;
+  padding: 0.6rem 0.72rem;
+  border-radius: 11px;
+  border: 1px solid rgba(214, 174, 114, 0.46);
+  background: rgba(252, 247, 238, 0.98);
+  color: #2B2018;
+  box-shadow: 0 16px 32px -8px rgba(24, 14, 8, 0.36);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease, transform 200ms var(--spring-ease);
+  text-align: left;
+  z-index: 16;
+}
+
+body.dark-mode .spine-bookplate-tip {
+  background: rgba(30, 24, 19, 0.97);
+  color: #FAF0E2;
+  border-color: rgba(232, 188, 122, 0.38);
+  box-shadow: 0 18px 36px -8px rgba(0, 0, 0, 0.78);
+}
+
+.walnut-book-spine:hover .spine-bookplate-tip,
+.walnut-book-spine:focus-visible .spine-bookplate-tip {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.spine-bookplate-tip strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  margin-bottom: 0.22rem;
+}
+
+.spine-bookplate-tip small {
+  display: block;
+  font-size: 0.7rem;
+  color: #6B5B4D;
+  line-height: 1.48;
+}
+
+body.dark-mode .spine-bookplate-tip small {
+  color: #D2C0AA;
+}
+
+/* ============================================================================
+   8. CONSTELLATION CLUSTER FILTERS & ISLAND INSIGHTS DISCOVERY (星群与孤岛灵感)
+   ============================================================================ */
+.constellation-cat-filters {
+  margin: 0.35rem 0 0.75rem;
+}
+
+.constellation-islands-panel {
+  margin-top: 0.95rem;
+  padding: 0.92rem 1.05rem;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.islands-head strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 0.9rem;
+  color: var(--text-strong);
+}
+
+.islands-head small {
+  display: block;
+  margin-top: 0.14rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.constellation-islands-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.52rem;
+  margin-top: 0.75rem;
+}
+
+.island-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.36rem 0.68rem;
+  border-radius: 999px;
+  border: 1px dashed rgba(196, 146, 86, 0.46);
+  background: rgba(196, 146, 86, 0.08);
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 0.79rem;
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease, transform 150ms var(--spring-ease);
+}
+
+.island-chip:hover {
+  background: rgba(196, 146, 86, 0.2);
+  border-style: solid;
+  border-color: rgba(196, 146, 86, 0.72);
+  transform: translateY(-1px);
+}
+
+.island-chip em {
+  font-style: normal;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.island-chip span {
+  font-size: 0.72rem;
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+body.dark-mode .island-chip span {
+  color: #F2C982;
+}
+
+/* ============================================================================
+   9 & 10. 24H POLAR FLOW RHYTHM CLOCK & WEATHER/SEASON × MOOD INSIGHTS
+   ============================================================================ */
+.polar-peak-badge {
+  padding: 0.22rem 0.64rem;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 146, 86, 0.38);
+  background: rgba(196, 146, 86, 0.12);
+  font-family: var(--font-serif);
+  font-size: 0.73rem;
+  color: var(--accent-dark);
+  white-space: nowrap;
+}
+
+body.dark-mode .polar-peak-badge {
+  color: #F5CF8B;
+}
+
+.polar-clock-stage {
+  display: grid;
+  place-items: center;
+  padding: 0.35rem 0;
+}
+
+.polar-clock-svg {
+  width: min(256px, 100%);
+  height: auto;
+  overflow: visible;
+}
+
+.polar-sector {
+  cursor: pointer;
+  transition: opacity 180ms ease, filter 180ms ease;
+}
+
+.polar-sector:hover {
+  filter: brightness(1.18) drop-shadow(0 0 6px rgba(238, 184, 96, 0.55));
+}
+
+.polar-readout {
+  margin-top: 0.35rem;
+  text-align: center;
+  font-family: var(--font-serif);
+  font-size: 0.77rem;
+  color: var(--muted);
+}
+
+.weather-mood-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.wm-group-title {
+  margin: 0 0 0.42rem;
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.wm-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.46rem;
+}
+
+.wm-row {
+  display: grid;
+  grid-template-columns: 74px 1fr 78px;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.76rem;
+}
+
+.wm-label {
+  font-family: var(--font-serif);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.wm-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(154, 122, 92, 0.14);
+  overflow: hidden;
+}
+
+.wm-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7A9A8B, #D89B4C);
+  transition: width 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wm-fill.is-cool {
+  background: linear-gradient(90deg, #5F8FA0, #88AEC0);
+}
+
+.wm-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.wm-takeaways {
+  margin: 0;
+  padding: 0.62rem 0.78rem;
+  border-radius: 11px;
+  background: rgba(154, 122, 92, 0.07);
+  border: 1px solid var(--line);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+  line-height: 1.56;
+  color: var(--text);
+}
+
+/* ============================================================================
+   11. [[WIKI-LINK]] FLOATING XUAN-PAPER PREVIEW CARD (双链悬停宣纸微预览)
+   ============================================================================ */
+.wikilink-hover-card {
+  position: fixed;
+  z-index: 220;
+  width: min(296px, calc(100vw - 1.5rem));
+  padding: 0.78rem 0.88rem 0.72rem;
+  border-radius: 14px;
+  border: 1px solid rgba(192, 146, 86, 0.4);
+  border-top: 2.5px solid #C6924E;
+  background: rgba(252, 248, 240, 0.96);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  box-shadow: 0 20px 44px -12px rgba(42, 26, 14, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  color: var(--text);
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wikilink-hover-card[hidden] {
+  display: none !important;
+}
+
+.wikilink-hover-card.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+body.dark-mode .wikilink-hover-card {
+  background: rgba(28, 22, 18, 0.96);
+  border-color: rgba(226, 186, 126, 0.3);
+  border-top-color: #DDA557;
+  box-shadow: 0 22px 48px -12px rgba(0, 0, 0, 0.74);
+}
+
+.wl-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-bottom: 0.34rem;
+}
+
+.wl-kind-badge {
+  padding: 0.1rem 0.46rem;
+  border-radius: 999px;
+  background: rgba(198, 146, 74, 0.16);
+  color: var(--accent-dark);
+  font-family: var(--font-serif);
+  font-size: 0.67rem;
+  font-weight: 600;
+}
+
+body.dark-mode .wl-kind-badge {
+  color: #F4CE8A;
+}
+
+.wl-card-date {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.wl-card-title {
+  margin: 0 0 0.32rem;
+  font-family: var(--font-serif);
+  font-size: 0.88rem;
+  color: var(--text-strong);
+  line-height: 1.38;
+}
+
+.wl-card-excerpt {
+  margin: 0 0 0.48rem;
+  font-size: 0.77rem;
+  line-height: 1.58;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.wl-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 0.36rem;
+  border-top: 1px dashed rgba(154, 122, 92, 0.22);
+  font-size: 0.69rem;
+  color: var(--accent);
+}
+
+.wl-card-open-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-serif);
+  font-size: 0.71rem;
+  cursor: pointer;
+  padding: 0;
+}
+
+.wl-card-open-btn:hover {
+  text-decoration: underline;
+}
+
+/* Responsive & Reduced Motion Safeguards */
+@media (max-width: 680px) {
+  .diary-silk-ribbon {
+    right: 14px;
+    width: 19px;
+  }
+
+  .diary-margin-form {
+    flex-direction: column;
+  }
+
+  .walnut-shelf-row {
+    padding: 0.9rem 0.75rem 0;
+    min-height: 190px;
+  }
+
+  .wm-row {
+    grid-template-columns: 64px 1fr 68px;
+    gap: 0.4rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goodnight-moon-halo,
+  .diary-voice-chip.is-listening .voice-dot,
+  .capsule-letter-paper.is-unfolding {
+    animation: none !important;
+  }
+
+  .polaroid-3d-inner {
+    transition-duration: 0.01ms !important;
+  }
+}
