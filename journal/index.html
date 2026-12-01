@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261201k">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261201l">
   </head>
   <body data-time-phase="afternoon">
     <!-- Hidden SVG Filter Library: Xuan-Paper Fiber Noise & Dry-Brush Cinnabar Seal -->
@@ -136,7 +136,7 @@
           </defs>
 
           <!-- Soft Conical Light Beam Radiating Leftward Toward the Writing Cards -->
-          <path d="M 96 92 L 154 114 L 40 256 L -34 256 Z" fill="url(#lampBeamGrad)" filter="url(#lampSoftBlur)"/>
+          <path id="lamp-beam-path" d="M 96 92 L 154 114 L 40 256 L -34 256 Z" fill="url(#lampBeamGrad)" filter="url(#lampSoftBlur)"/>
 
           <!-- Grounded Contact Shadow Under Lamp Pedestal -->
           <ellipse cx="185" cy="245" rx="52" ry="6.5" fill="rgba(0, 0, 0, 0.72)" filter="url(#lampSoftBlur)"/>
@@ -162,8 +162,8 @@
           <!-- Sculpted Vintage Bell Dome Shade (Tilted Gracefully Leftward Toward Desk) -->
           <g transform="rotate(20 128 96)">
             <!-- Inner Warm Illuminated Underside Rim -->
-            <ellipse cx="126" cy="103" rx="34" ry="8.5" fill="url(#lampBulbGlow)"/>
-            <circle cx="126" cy="100" r="6.2" fill="#FFF3CE" opacity="0.95"/>
+            <ellipse id="lamp-bulb-halo" cx="126" cy="103" rx="34" ry="8.5" fill="url(#lampBulbGlow)"/>
+            <circle id="lamp-bulb-core" cx="126" cy="100" r="6.2" fill="#FFF3CE" opacity="0.95"/>
             <!-- Outer Curved Bronze Dome -->
             <path d="M 111 66 C 114 57, 138 57, 141 66 L 159 98 C 142 108, 110 108, 93 98 Z" fill="url(#lampShadeGrad)" stroke="rgba(232, 194, 138, 0.42)" stroke-width="1.15"/>
             <!-- Specular Brass Finial Cap & Rim Trim -->
@@ -724,6 +724,31 @@
                 <small>19:30–06:00 · 复古暖黄聚光</small>
               </span>
             </button>
+          </div>
+          <!-- Night-Only Vintage Brass Lamp Dimmer & Incense Warm Boost Indicator -->
+          <div id="lamp-dimmer-panel" class="lamp-dimmer-panel" hidden>
+            <div class="lamp-dimmer-head">
+              <span>复古台灯亮度</span>
+              <span id="lamp-dimmer-val" class="lamp-dimmer-val">75%</span>
+            </div>
+            <input
+              id="lamp-brightness-slider"
+              class="lamp-dimmer-slider"
+              type="range"
+              min="20"
+              max="100"
+              step="1"
+              value="75"
+              aria-label="调节深夜复古台灯亮度"
+            >
+            <div class="lamp-dimmer-presets" role="group" aria-label="台灯亮度预设">
+              <button type="button" class="lamp-preset-btn" data-lamp-preset="35">微芒</button>
+              <button type="button" class="lamp-preset-btn is-active" data-lamp-preset="75">温润</button>
+              <button type="button" class="lamp-preset-btn" data-lamp-preset="100">明朗</button>
+            </div>
+            <div id="lamp-incense-boost-badge" class="lamp-incense-boost-badge" hidden>
+              ✦ 燃香微映 · 亮度 +10%
+            </div>
           </div>
         </div>
       </div>
@@ -2363,6 +2388,6 @@
     <script src="wisdom-bank.js?v=20261201d"></script>
     <script src="journal.js?v=20261201j"></script>
     <script src="diary.js?v=20261201d"></script>
-    <script src="sanctuary-atelier.js?v=20261201k"></script>
+    <script src="sanctuary-atelier.js?v=20261201l"></script>
   </body>
 </html>

@@ -27,6 +27,129 @@
   }
 
   /* ============================================================================
+     NIGHT-ONLY LAMP DIMMER & INCENSE-LIT WARM BOOST (深夜专属调光 × 点香微映)
+     ============================================================================ */
+  const LAMP_BRIGHTNESS_KEY = "study-lamp-brightness";
+  const INCENSE_NIGHT_BOOST_PCT = 10;
+  let lampBrightnessPct = 75;
+
+  function isNightPhaseActive() {
+    return (
+      document.body.classList.contains("dark-mode") ||
+      document.body.getAttribute("data-time-phase") === "night"
+    );
+  }
+
+  function applyNightLampLuminance() {
+    const isNight = isNightPhaseActive();
+    const isIncenseLit = Boolean(incenseState.burning);
+    const panel = $("lamp-dimmer-panel");
+    const slider = $("lamp-brightness-slider");
+    const valEl = $("lamp-dimmer-val");
+    const boostBadge = $("lamp-incense-boost-badge");
+    const root = document.documentElement;
+
+    if (panel) panel.hidden = !isNight;
+    if (slider && Number(slider.value) !== lampBrightnessPct) {
+      slider.value = String(lampBrightnessPct);
+    }
+
+    document.querySelectorAll("[data-lamp-preset]").forEach((btn) => {
+      btn.classList.toggle("is-active", Number(btn.dataset.lampPreset) === lampBrightnessPct);
+    });
+
+    if (!isNight) {
+      // Strictly inactive during daytime phases (morning / afternoon / dusk)
+      if (boostBadge) boostBadge.hidden = true;
+      document.body.classList.remove("is-night-incense-boost");
+      root.style.removeProperty("--lamp-beam-opacity");
+      root.style.removeProperty("--lamp-bulb-opacity");
+      root.style.removeProperty("--lamp-cone-opacity");
+      root.style.removeProperty("--lamp-pool-opacity");
+      root.style.removeProperty("--night-vignette-opacity");
+      root.style.removeProperty("--night-edge-dark");
+      root.style.removeProperty("--lamp-center-wash");
+      root.style.removeProperty("--lamp-dust-opacity");
+      root.style.removeProperty("--night-glass-refl");
+      root.style.removeProperty("--lamp-paper-sheen");
+      return;
+    }
+
+    const boostPct = isIncenseLit ? INCENSE_NIGHT_BOOST_PCT : 0;
+    const effectivePct = Math.min(112, lampBrightnessPct + boostPct);
+    const norm = effectivePct / 100; // 0.20 .. 1.12
+
+    // Six coordinated physical night-lighting layers
+    const beamOp = Math.min(1.18, 0.22 + norm * 0.88);
+    const bulbOp = Math.min(1.0, 0.36 + norm * 0.64);
+    const coneOp = Math.min(1.22, 0.2 + norm * 0.92);
+    const poolOp = Math.min(1.25, 0.22 + norm * 0.94);
+    const vigOp = Math.max(0.56, Math.min(1.04, 1.16 - norm * 0.5));
+    const edgeDark = Math.max(0.36, Math.min(0.84, 0.84 - norm * 0.4));
+    const centerWash = Math.min(0.18, 0.025 + norm * 0.115);
+    const dustOp = Math.min(1.0, 0.32 + norm * 0.62);
+    const glassRefl = Math.min(0.13, 0.022 + norm * 0.082);
+    const paperSheen = Math.min(0.15, 0.02 + norm * 0.095);
+
+    root.style.setProperty("--lamp-beam-opacity", beamOp.toFixed(3));
+    root.style.setProperty("--lamp-bulb-opacity", bulbOp.toFixed(3));
+    root.style.setProperty("--lamp-cone-opacity", coneOp.toFixed(3));
+    root.style.setProperty("--lamp-pool-opacity", poolOp.toFixed(3));
+    root.style.setProperty("--night-vignette-opacity", vigOp.toFixed(3));
+    root.style.setProperty("--night-edge-dark", edgeDark.toFixed(3));
+    root.style.setProperty("--lamp-center-wash", centerWash.toFixed(3));
+    root.style.setProperty("--lamp-dust-opacity", dustOp.toFixed(3));
+    root.style.setProperty("--night-glass-refl", glassRefl.toFixed(3));
+    root.style.setProperty("--lamp-paper-sheen", paperSheen.toFixed(3));
+
+    document.body.classList.toggle("is-night-incense-boost", isIncenseLit);
+    if (boostBadge) boostBadge.hidden = !isIncenseLit;
+    if (valEl) {
+      valEl.textContent = isIncenseLit
+        ? `${lampBrightnessPct}% (+${boostPct}%)`
+        : `${lampBrightnessPct}%`;
+    }
+  }
+
+  function initNightLampDimmer() {
+    try {
+      const saved = Number(localStorage.getItem(LAMP_BRIGHTNESS_KEY));
+      if (Number.isFinite(saved) && saved >= 20 && saved <= 100) {
+        lampBrightnessPct = Math.round(saved);
+      }
+    } catch {}
+
+    const slider = $("lamp-brightness-slider");
+    if (slider) {
+      slider.value = String(lampBrightnessPct);
+      slider.addEventListener("input", () => {
+        lampBrightnessPct = Math.max(20, Math.min(100, Math.round(Number(slider.value) || 75)));
+        try {
+          localStorage.setItem(LAMP_BRIGHTNESS_KEY, String(lampBrightnessPct));
+        } catch {}
+        applyNightLampLuminance();
+      });
+    }
+
+    document.querySelectorAll("[data-lamp-preset]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const pct = Math.max(20, Math.min(100, Number(btn.dataset.lampPreset) || 75));
+        lampBrightnessPct = pct;
+        try {
+          localStorage.setItem(LAMP_BRIGHTNESS_KEY, String(pct));
+        } catch {}
+        applyNightLampLuminance();
+      });
+    });
+
+    // Automatically activate/deactivate whenever body phase or dark-mode switches (manual or automatic Beijing clock!)
+    const mo = new MutationObserver(() => applyNightLampLuminance());
+    mo.observe(document.body, { attributes: true, attributeFilter: ["class", "data-time-phase"] });
+    applyNightLampLuminance();
+  }
+
+  /* ============================================================================
      STAGE 1: PHOTOREALISTIC PAINTERLY ATMOSPHERIC WINDOW & WIPEABLE GLASS OPTICS
      ============================================================================ */
   const WINDOW_WEATHER_KEY = "study-window-weather";
@@ -1474,6 +1597,7 @@
     }
 
     rebuildStaticAshBed(tip.frac);
+    applyNightLampLuminance();
   }
 
   function initIncenseAtelier() {
@@ -2919,6 +3043,7 @@
     }
 
     initWindowControls();
+    initNightLampDimmer();
     initAdaptiveLayoutEngine();
     syncAtelierVisibility(bridge()?.state?.activeView || "today");
     updateSolarAndLateNight();
