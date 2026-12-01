@@ -376,34 +376,87 @@ body.dark-mode .sill-sound-btn.is-playing {
   font-size: 0.74rem;
 }
 
-/* Night Mode Standing Vintage Brass Study Desk Lamp (Lower-Right Desk Plane — Zero Window Overlap!) */
-.lamp-silhouette {
-  top: auto !important;
-  bottom: 0 !important;
-  right: clamp(0.8rem, 1.9vw, 2.5rem) !important;
-  width: clamp(190px, 14.5vw, 244px) !important;
-  height: auto !important;
-  overflow: visible;
-  transform-origin: bottom right;
-  transition: opacity 420ms ease, transform 420ms var(--spring-ease), visibility 420ms ease;
-  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.62));
+/* ==================== UNIFIED WHOLE-PAGE PHYSICAL ILLUMINATION & WEATHER OPTICS ==================== */
+.study-room-light-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  overflow: hidden;
 }
 
-#lamp-beam-path {
-  opacity: var(--lamp-beam-opacity, 0.92);
-  transition: opacity 720ms ease;
+.room-shade-layer,
+.room-glow-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1), background 680ms ease;
 }
 
-#lamp-bulb-halo,
-#lamp-bulb-core {
-  opacity: var(--lamp-bulb-opacity, 0.95);
-  transition: opacity 720ms ease;
+/* Analog Zero-Lag Optical Tracking While Actively Scrubbing the Brightness Slider */
+body.is-lamp-scrubbing .room-shade-layer,
+body.is-lamp-scrubbing .room-glow-layer,
+body.is-lamp-scrubbing #lamp-beam-path,
+body.is-lamp-scrubbing #lamp-bulb-halo,
+body.is-lamp-scrubbing #lamp-bulb-core,
+body.is-lamp-scrubbing .lamp-cone-halo,
+body.is-lamp-scrubbing .lamp-desk-pool,
+body.is-lamp-scrubbing .study-night-vignette,
+body.is-lamp-scrubbing .diary-paper-sheet,
+body.is-lamp-scrubbing .grid-card {
+  transition-duration: 75ms !important;
+  transition-timing-function: linear !important;
 }
 
-/* Realign Night Warm Glow Cone to Emanate Naturally from the Lower-Right Standing Lamp Leftward Across Desk */
+.room-shade-layer {
+  background: var(--room-shade-color, rgba(16, 22, 30, 0));
+  opacity: var(--room-shade-opacity, 0);
+}
+
+.room-glow-layer {
+  mix-blend-mode: screen;
+  background: var(--room-glow-bg, radial-gradient(ellipse 75% 70% at 72% 72%, rgba(255, 212, 140, 0.24), transparent 72%));
+  opacity: var(--room-glow-opacity, 0);
+}
+
+/* Weather-Linked Sunbeam & Gobo Tree Shadow Attenuation (Rain/Overcast diffuses direct sun rays!) */
+body[data-weather-light="cloudy"] .study-sunbeam-shafts,
+body[data-weather-light="cloudy"] .study-gobo-overlay {
+  opacity: 0.03 !important;
+}
+
+body[data-weather-light="rain"] .study-sunbeam-shafts,
+body[data-weather-light="rain"] .study-gobo-overlay {
+  opacity: 0.008 !important;
+}
+
+body[data-weather-light="snow"] .study-sunbeam-shafts,
+body[data-weather-light="snow"] .study-gobo-overlay {
+  opacity: 0.02 !important;
+}
+
+/* Background Ambient Lamp Projection Layer (z-index 0 behind cards — strictly lit/unlit) */
+body.is-lamp-lit .study-desk-lamp {
+  opacity: var(--desk-lamp-stage-opacity, 1) !important;
+}
+
+body.is-lamp-off .study-desk-lamp {
+  opacity: 0 !important;
+}
+
+body:not(.dark-mode).is-lamp-lit .study-desk-lamp {
+  --desk-lamp-stage-opacity: 0.88;
+}
+
+body:not(.dark-mode).is-lamp-lit .lamp-desk-pool {
+  opacity: calc(var(--lamp-pool-opacity, 0.65) * 0.45);
+}
+
+/* Realign Warm Glow Cone to Emanate Naturally from the Lower-Right Standing Lamp Leftward Across Desk */
 .lamp-cone-halo {
   opacity: var(--lamp-cone-opacity, 0.92);
-  transition: opacity 720ms ease;
+  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1);
   background:
     radial-gradient(
       ellipse 48% 54% at 86% 78%,
@@ -421,7 +474,7 @@ body.dark-mode .sill-sound-btn.is-playing {
 
 body.dark-mode .lamp-desk-pool {
   opacity: var(--lamp-pool-opacity, 0.92);
-  transition: opacity 720ms ease;
+  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 body.dark-mode .study-night-vignette {
@@ -429,7 +482,7 @@ body.dark-mode .study-night-vignette {
   background:
     radial-gradient(ellipse 60% 56% at 50% 44%, rgba(255, 208, 136, var(--lamp-center-wash, 0.09)) 0%, transparent 68%),
     radial-gradient(ellipse 84% 82% at 50% 48%, transparent 42%, rgba(6, 4, 3, var(--night-edge-dark, 0.62)) 100%);
-  transition: opacity 720ms ease, background 720ms ease;
+  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1), background 680ms ease;
 }
 
 body.dark-mode .study-dust-canvas {
@@ -447,22 +500,350 @@ body.dark-mode .grid-card {
   box-shadow:
     inset 0 1px 0 rgba(255, 214, 152, var(--lamp-paper-sheen, 0.075)),
     var(--paper-diffuse) !important;
-  transition: box-shadow 720ms ease;
+  transition: box-shadow 680ms ease;
 }
 
-/* Night-Only Vintage Brass Lamp Dimmer Panel Inside #ambient-light-popover */
-.lamp-dimmer-panel {
-  display: none;
-  margin-top: 0.52rem;
-  padding: 0.68rem 0.62rem 0.56rem;
-  border-top: 1px solid rgba(226, 188, 138, 0.16);
-  border-radius: 11px;
-  background: linear-gradient(180deg, rgba(226, 178, 108, 0.075), rgba(226, 178, 108, 0.025));
+/* ==================== INTERACTIVE STANDING BRASS DESK LAMP & DIEGETIC HOVER HUD ==================== */
+.desk-lamp-fixture-dock {
+  position: fixed;
+  right: clamp(0.8rem, 1.9vw, 2.5rem);
+  bottom: 0;
+  z-index: 42;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(16px, 10px, 0) scale(0.95);
+  transform-origin: bottom right;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms var(--spring-ease), visibility 420ms ease;
 }
 
-body.dark-mode .lamp-dimmer-panel,
-body[data-time-phase="night"] .lamp-dimmer-panel {
+/* Show grounded physical brass desk lamp whenever right gutter & below-sill vertical clearance are guaranteed */
+body[data-lamp-fit="full"]:not(.is-auth-visible):not(.is-zen-typing) .desk-lamp-fixture-dock {
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+@media (max-width: 1359px), (max-height: 680px) {
+  body:not([data-lamp-fit="full"]) .desk-lamp-fixture-dock {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+}
+
+.desk-lamp-fixture-dock .lamp-silhouette {
+  position: relative !important;
+  top: auto !important;
+  bottom: auto !important;
+  right: auto !important;
   display: block;
+  width: clamp(190px, 14.5vw, 244px) !important;
+  height: auto !important;
+  overflow: visible;
+  pointer-events: none;
+  transition: opacity 420ms ease, filter 480ms ease, transform 360ms var(--spring-ease);
+}
+
+/* Physical Materiality Across Day/Night × Lit/Unlit States */
+body:not(.dark-mode).is-lamp-off .desk-lamp-fixture-dock .lamp-silhouette {
+  opacity: 0.78;
+  filter: saturate(0.86) brightness(0.96) drop-shadow(0 8px 18px rgba(42, 30, 18, 0.22));
+}
+
+body:not(.dark-mode).is-lamp-off .desk-lamp-fixture-dock.is-hud-open .lamp-silhouette {
+  opacity: 0.96;
+  filter: saturate(1.02) brightness(1.02) drop-shadow(0 10px 20px rgba(42, 30, 18, 0.28));
+}
+
+body:not(.dark-mode).is-lamp-lit .desk-lamp-fixture-dock .lamp-silhouette {
+  opacity: 0.98;
+  filter: drop-shadow(0 10px 22px rgba(56, 36, 16, 0.34));
+}
+
+body.dark-mode.is-lamp-lit .desk-lamp-fixture-dock .lamp-silhouette {
+  opacity: 1;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.56));
+}
+
+body.dark-mode.is-lamp-off .desk-lamp-fixture-dock .lamp-silhouette {
+  opacity: 0.66;
+  filter: saturate(0.68) brightness(0.76) drop-shadow(0 10px 24px rgba(0, 0, 0, 0.65));
+}
+
+body.dark-mode.is-lamp-off .desk-lamp-fixture-dock.is-hud-open .lamp-silhouette {
+  opacity: 0.92;
+  filter: saturate(0.86) brightness(0.94) drop-shadow(0 10px 26px rgba(0, 0, 0, 0.68));
+}
+
+.lamp-click-target {
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
+}
+
+.lamp-click-target:focus-visible .lamp-dome-shell {
+  stroke: #F6CF8C;
+  stroke-width: 1.9;
+}
+
+/* Tactile Vintage Brass Pull-Chain Spring Tug */
+.lamp-pull-chain {
+  transform-box: fill-box;
+  transform-origin: top center;
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.desk-lamp-fixture-dock.is-hud-open .lamp-pull-chain {
+  filter: drop-shadow(0 0 4px rgba(244, 198, 118, 0.55));
+}
+
+.lamp-pull-chain.is-pulling {
+  transform: translateY(7.5px);
+}
+
+#lamp-beam-path {
+  opacity: var(--lamp-beam-opacity, 0.92);
+  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#lamp-bulb-halo,
+#lamp-bulb-core {
+  opacity: var(--lamp-bulb-opacity, 0.95);
+  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Auto-Revealing Walnut & Brass Hover Control Capsule (Zero-Flicker Hover Bridge) */
+.lamp-hover-hud {
+  position: absolute;
+  bottom: calc(100% - 44px);
+  right: 0;
+  width: 228px;
+  padding: 0.66rem 0.72rem 0.6rem;
+  border-radius: 15px;
+  border: 1px solid rgba(176, 134, 82, 0.34);
+  background: rgba(251, 246, 238, 0.92);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  box-shadow: 0 18px 38px -12px rgba(42, 28, 16, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(0, 10px, 0) scale(0.96);
+  transform-origin: bottom right;
+  transition:
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 220ms ease;
+  z-index: 2;
+}
+
+/* Seamless Invisible Hover Bridge Connecting HUD Directly Down to the Brass Lamp Dome */
+.lamp-hover-hud::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 22px;
+  background: transparent;
+}
+
+body.dark-mode .lamp-hover-hud {
+  background: rgba(30, 24, 19, 0.9);
+  border-color: rgba(226, 186, 126, 0.28);
+  box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 232, 196, 0.1);
+}
+
+.desk-lamp-fixture-dock.is-hud-open .lamp-hover-hud {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.lamp-hud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.lamp-hud-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.34rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.lamp-hud-title strong {
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  color: var(--text-strong);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.lamp-hud-val {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+body.dark-mode .lamp-hud-val {
+  color: #E8BA72;
+}
+
+.lamp-hud-slider-wrap {
+  transition: opacity 220ms ease;
+}
+
+body.is-lamp-off .lamp-hud-slider-wrap {
+  opacity: 0.58;
+}
+
+body.is-lamp-off .lamp-hud-slider-wrap:hover {
+  opacity: 0.95;
+}
+
+.lamp-hud-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-top: 0.44rem;
+  padding-top: 0.36rem;
+  border-top: 1px dashed rgba(154, 122, 92, 0.2);
+}
+
+.lamp-hud-foot small {
+  font-size: 0.67rem;
+  color: var(--muted);
+}
+
+.lamp-hud-tip {
+  font-size: 0.65rem;
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+/* Unified Vintage Brass Desk Lamp Control Panel Inside #ambient-light-popover */
+.lamp-dimmer-panel {
+  display: block;
+  margin-top: 0.52rem;
+  padding: 0.62rem 0.62rem 0.56rem;
+  border-top: 1px solid var(--line);
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(168, 124, 72, 0.08), rgba(168, 124, 72, 0.025));
+}
+
+body.dark-mode .lamp-dimmer-panel {
+  border-top-color: rgba(226, 188, 138, 0.16);
+  background: linear-gradient(180deg, rgba(226, 178, 108, 0.085), rgba(226, 178, 108, 0.025));
+}
+
+.lamp-desktop-cue {
+  margin: 0.38rem 0 0;
+  font-size: 0.68rem;
+  color: var(--muted);
+  opacity: 0.82;
+  display: none;
+}
+
+/* Wide desktop: on-lamp hover HUD is primary; popover stays crisp and uncluttered */
+body[data-lamp-fit="full"] .lamp-desktop-cue {
+  display: block;
+}
+
+body[data-lamp-fit="full"] .popover-dimmer-controls {
+  display: none !important;
+}
+
+.lamp-power-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.lamp-power-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.06rem;
+}
+
+.lamp-power-meta strong {
+  font-family: var(--font-serif);
+  font-size: 0.79rem;
+  color: var(--text-strong);
+}
+
+.lamp-power-meta small {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.lamp-power-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 0.22rem 0.62rem;
+  background: var(--surface-solid);
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 140ms ease;
+}
+
+.lamp-power-switch:active {
+  transform: scale(0.96);
+}
+
+.lamp-power-switch::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+  transition: background 180ms ease, box-shadow 180ms ease, opacity 180ms ease;
+}
+
+.lamp-power-switch.is-on {
+  border-color: rgba(198, 146, 74, 0.52);
+  background: linear-gradient(135deg, rgba(206, 152, 82, 0.2), rgba(164, 106, 62, 0.12));
+  color: var(--accent-dark);
+}
+
+.lamp-power-switch.is-on::before {
+  background: #F4A948;
+  opacity: 1;
+  box-shadow: 0 0 8px rgba(244, 169, 72, 0.85);
+}
+
+body.dark-mode .lamp-power-switch.is-on {
+  color: #FAE0B4;
+  background: rgba(218, 170, 98, 0.22);
+  border-color: rgba(238, 196, 128, 0.48);
+}
+
+.lamp-dimmer-controls {
+  margin-top: 0.54rem;
+  padding-top: 0.46rem;
+  border-top: 1px dashed rgba(154, 122, 92, 0.16);
+}
+
+.lamp-dimmer-controls[hidden] {
+  display: none !important;
 }
 
 .lamp-dimmer-head {
@@ -470,17 +851,25 @@ body[data-time-phase="night"] .lamp-dimmer-panel {
   align-items: center;
   justify-content: space-between;
   gap: 0.4rem;
-  margin-bottom: 0.45rem;
+  margin-bottom: 0.42rem;
   font-family: var(--font-serif);
-  font-size: 0.78rem;
-  color: #EBD8BE;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+body.dark-mode .lamp-dimmer-head {
+  color: #DECAB2;
 }
 
 .lamp-dimmer-val {
   font-variant-numeric: tabular-nums;
   font-size: 0.74rem;
-  color: #E8BA72;
+  color: var(--accent);
   font-weight: 600;
+}
+
+body.dark-mode .lamp-dimmer-val {
+  color: #E8BA72;
 }
 
 .lamp-dimmer-slider {
@@ -489,7 +878,7 @@ body[data-time-phase="night"] .lamp-dimmer-panel {
   width: 100%;
   height: 4px;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(214, 166, 98, 0.25), rgba(246, 198, 118, 0.78));
+  background: linear-gradient(90deg, rgba(168, 124, 72, 0.26), rgba(228, 168, 86, 0.88));
   outline: none;
   cursor: pointer;
 }
@@ -501,13 +890,13 @@ body[data-time-phase="night"] .lamp-dimmer-panel {
   height: 15px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 32%, #FFF0CB, #D69E52 68%, #8F6124 100%);
-  border: 1.5px solid rgba(255, 240, 206, 0.75);
-  box-shadow: 0 0 10px rgba(246, 186, 92, 0.45), 0 2px 5px rgba(0, 0, 0, 0.55);
-  transition: transform 160ms var(--spring-ease);
+  border: 1.5px solid rgba(255, 240, 206, 0.84);
+  box-shadow: 0 0 10px rgba(246, 186, 92, 0.48), 0 2px 5px rgba(0, 0, 0, 0.34);
+  transition: transform 150ms var(--spring-ease);
 }
 
 .lamp-dimmer-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.14);
+  transform: scale(1.16);
 }
 
 .lamp-dimmer-slider::-moz-range-thumb {
@@ -515,66 +904,86 @@ body[data-time-phase="night"] .lamp-dimmer-panel {
   height: 15px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 32%, #FFF0CB, #D69E52 68%, #8F6124 100%);
-  border: 1.5px solid rgba(255, 240, 206, 0.75);
-  box-shadow: 0 0 10px rgba(246, 186, 92, 0.45);
+  border: 1.5px solid rgba(255, 240, 206, 0.84);
+  box-shadow: 0 0 10px rgba(246, 186, 92, 0.48);
 }
 
 .lamp-dimmer-presets {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.3rem;
-  margin-top: 0.52rem;
+  margin-top: 0.48rem;
 }
 
 .lamp-preset-btn {
-  border: 1px solid rgba(226, 188, 138, 0.16);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0.24rem 0.2rem;
-  background: rgba(255, 244, 224, 0.04);
-  color: #BDA890;
+  background: rgba(154, 122, 92, 0.05);
+  color: var(--muted);
   font-family: var(--font-serif);
   font-size: 0.7rem;
   cursor: pointer;
-  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease, transform 120ms ease;
+}
+
+.lamp-preset-btn:active {
+  transform: scale(0.95);
 }
 
 .lamp-preset-btn:hover {
-  color: #F4E4CE;
-  border-color: rgba(235, 194, 132, 0.35);
+  color: var(--text-strong);
+  border-color: var(--line-strong);
 }
 
 .lamp-preset-btn.is-active {
-  background: rgba(218, 170, 98, 0.22);
-  border-color: rgba(238, 196, 128, 0.45);
-  color: #FAE0B4;
+  background: rgba(198, 146, 74, 0.2);
+  border-color: rgba(198, 146, 74, 0.45);
+  color: var(--accent-dark);
   font-weight: 600;
 }
 
+body.dark-mode .lamp-preset-btn {
+  border-color: rgba(226, 188, 138, 0.16);
+  background: rgba(255, 244, 224, 0.04);
+  color: #BDA890;
+}
+
+body.dark-mode .lamp-preset-btn.is-active {
+  background: rgba(218, 170, 98, 0.22);
+  border-color: rgba(238, 196, 128, 0.45);
+  color: #FAE0B4;
+}
+
 .lamp-incense-boost-badge {
-  margin-top: 0.48rem;
-  padding: 0.26rem 0.46rem;
+  margin-top: 0.46rem;
+  padding: 0.24rem 0.44rem;
   border-radius: 7px;
   background: rgba(235, 130, 58, 0.14);
   border: 1px solid rgba(244, 162, 86, 0.28);
   color: #F6C282;
   font-family: var(--font-serif);
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   text-align: center;
   letter-spacing: 0.03em;
 }
 
-/* Hide Physical Lamp Fixture Whenever Right Gutter or Vertical Clearance Below Sill Is Tight (Keep Warm Ambient Light!) */
-body[data-lamp-fit="ambient"] .lamp-silhouette {
-  opacity: 0 !important;
-  visibility: hidden !important;
-  transform: translate3d(18px, 12px, 0) scale(0.94);
+.lamp-weather-hint {
+  margin-top: 0.42rem;
+  padding: 0.24rem 0.44rem;
+  border-radius: 7px;
+  background: rgba(114, 132, 150, 0.13);
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.68rem;
+  text-align: center;
+  line-height: 1.38;
 }
 
-@media (max-width: 1359px), (max-height: 680px) {
-  body:not([data-lamp-fit="full"]) .lamp-silhouette {
-    opacity: 0 !important;
-    visibility: hidden !important;
-  }
+/* Daytime Top-Right Lamp Lit Micro-Glow on Ambient Trigger */
+body:not(.dark-mode).is-lamp-lit .ambient-lamp-trigger {
+  border-color: rgba(214, 158, 78, 0.48);
+  box-shadow: 0 0 14px rgba(242, 184, 92, 0.22), var(--shadow-sm);
 }
 
 /* L2: Procedural SVG Xuan-Paper Fiber Layer */
@@ -1957,6 +2366,12 @@ html[data-time-phase="night"] {
 
 .journal-toast.is-visible {
   transform: translateY(0) !important;
+}
+
+/* Keep Toasts Clear of Lower-Right Standing Desk Lamp & Hover Dimmer HUD on Wide Desktop */
+body[data-lamp-fit="full"] .journal-toast {
+  left: calc(var(--dock-width) + 1.8rem) !important;
+  right: auto !important;
 }
 
 /* Adaptive Arched Window Clearance States (Driven by CSS Baseline + Live ResizeObserver Engine) */

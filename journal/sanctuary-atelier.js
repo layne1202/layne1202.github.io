@@ -27,11 +27,19 @@
   }
 
   /* ============================================================================
-     NIGHT-ONLY LAMP DIMMER & INCENSE-LIT WARM BOOST (深夜专属调光 × 点香微映)
+     UNIFIED PHYSICAL ROOM ILLUMINATION: DIEGETIC HOVER LAMP × WEATHER × INCENSE
+     - Daytime (morning/afternoon/dusk): lamp defaults OFF (physically seated, unlit),
+       weather modulates whole-page daylight & sunbeams; user hovers lamp or clicks
+       pull-chain to switch ON anytime for warm reading fill.
+     - Nighttime (night): lamp defaults ON; dimmer modulates entire room luminance;
+       lighting incense adds a subtle physical +10% candlelight warm lift (night-only).
      ============================================================================ */
   const LAMP_BRIGHTNESS_KEY = "study-lamp-brightness";
   const INCENSE_NIGHT_BOOST_PCT = 10;
   let lampBrightnessPct = 75;
+  let dayLampOn = false;   // Daytime strictly defaults OFF
+  let nightLampOn = true;  // Nighttime strictly defaults ON
+  let lampSwitchAudioCtx = null;
 
   function isNightPhaseActive() {
     return (
@@ -40,75 +48,222 @@
     );
   }
 
-  function applyNightLampLuminance() {
+  function isLampCurrentlyOn() {
+    return isNightPhaseActive() ? nightLampOn : dayLampOn;
+  }
+
+  function setLampPower(nextOn) {
+    if (isNightPhaseActive()) {
+      nightLampOn = Boolean(nextOn);
+    } else {
+      dayLampOn = Boolean(nextOn);
+    }
+  }
+
+  function playBrassSwitchClick(turningOn) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!lampSwitchAudioCtx) lampSwitchAudioCtx = new AC();
+      if (lampSwitchAudioCtx.state === "suspended") {
+        lampSwitchAudioCtx.resume().catch(() => {});
+      }
+      const ctx = lampSwitchAudioCtx;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(turningOn ? 1480 : 1080, now);
+      osc.frequency.exponentialRampToValueAtTime(turningOn ? 520 : 380, now + 0.022);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.028, now + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.032);
+    } catch {}
+  }
+
+  function triggerPullChainAnimation() {
+    const chain = $("lamp-pull-chain");
+    if (!chain || REDUCED_MOTION) return;
+    chain.classList.remove("is-pulling");
+    void chain.getBoundingClientRect();
+    chain.classList.add("is-pulling");
+    window.setTimeout(() => chain.classList.remove("is-pulling"), 230);
+  }
+
+  function applyRoomIllumination() {
     const isNight = isNightPhaseActive();
+    const lampOn = isLampCurrentlyOn();
+    const weather = getCurrentWindowWeather();
     const isIncenseLit = Boolean(incenseState.burning);
-    const panel = $("lamp-dimmer-panel");
-    const slider = $("lamp-brightness-slider");
-    const valEl = $("lamp-dimmer-val");
-    const boostBadge = $("lamp-incense-boost-badge");
+    const incenseBoostActive = isNight && isIncenseLit;
     const root = document.documentElement;
 
-    if (panel) panel.hidden = !isNight;
-    if (slider && Number(slider.value) !== lampBrightnessPct) {
-      slider.value = String(lampBrightnessPct);
-    }
+    document.body.classList.toggle("is-lamp-lit", lampOn);
+    document.body.classList.toggle("is-lamp-off", !lampOn);
+    document.body.classList.toggle("is-night-incense-boost", incenseBoostActive);
+    document.body.setAttribute("data-weather-light", isNight ? "night" : weather);
 
+    const statusText = isNight
+      ? lampOn
+        ? "深夜默认亮灯"
+        : "静夜关灯 · 仅留月色"
+      : lampOn
+        ? "日间手动补光中"
+        : "日间默认关闭";
+
+    document.querySelectorAll("[data-lamp-power-toggle]").forEach((btn) => {
+      btn.classList.toggle("is-on", lampOn);
+      btn.setAttribute("aria-pressed", String(lampOn));
+      btn.textContent = lampOn ? "已点亮" : "已熄灯";
+    });
+    document.querySelectorAll("[data-lamp-status]").forEach((el) => {
+      el.textContent = statusText;
+    });
+    document.querySelectorAll("[data-lamp-controls]").forEach((el) => {
+      el.hidden = !lampOn;
+    });
+    document.querySelectorAll("[data-lamp-slider]").forEach((sl) => {
+      if (Number(sl.value) !== lampBrightnessPct) sl.value = String(lampBrightnessPct);
+    });
     document.querySelectorAll("[data-lamp-preset]").forEach((btn) => {
-      btn.classList.toggle("is-active", Number(btn.dataset.lampPreset) === lampBrightnessPct);
+      btn.classList.toggle("is-active", lampOn && Number(btn.dataset.lampPreset) === lampBrightnessPct);
     });
 
-    if (!isNight) {
-      // Strictly inactive during daytime phases (morning / afternoon / dusk)
-      if (boostBadge) boostBadge.hidden = true;
-      document.body.classList.remove("is-night-incense-boost");
-      root.style.removeProperty("--lamp-beam-opacity");
-      root.style.removeProperty("--lamp-bulb-opacity");
-      root.style.removeProperty("--lamp-cone-opacity");
-      root.style.removeProperty("--lamp-pool-opacity");
-      root.style.removeProperty("--night-vignette-opacity");
-      root.style.removeProperty("--night-edge-dark");
-      root.style.removeProperty("--lamp-center-wash");
-      root.style.removeProperty("--lamp-dust-opacity");
-      root.style.removeProperty("--night-glass-refl");
-      root.style.removeProperty("--lamp-paper-sheen");
+    const boostPct = incenseBoostActive ? INCENSE_NIGHT_BOOST_PCT : 0;
+    const effectivePct = lampOn
+      ? Math.min(112, lampBrightnessPct + boostPct)
+      : incenseBoostActive
+        ? 18
+        : 0;
+    const norm = effectivePct / 100; // 0 .. 1.12
+
+    const valLabel = !lampOn
+      ? "关"
+      : incenseBoostActive
+        ? `${lampBrightnessPct}%+${boostPct}%`
+        : `${lampBrightnessPct}%`;
+
+    document.querySelectorAll("[data-lamp-val]").forEach((el) => {
+      el.textContent = valLabel;
+    });
+    document.querySelectorAll("[data-lamp-boost-badge]").forEach((el) => {
+      el.hidden = !incenseBoostActive;
+    });
+
+    const showRainTip = !isNight && !lampOn && (weather === "rain" || weather === "cloudy");
+    const rainTipText =
+      weather === "rain"
+        ? "窗外阴雨光线偏暗 · 可点亮台灯补光"
+        : "窗外薄雾天光柔和 · 可按需点亮台灯";
+    document.querySelectorAll("[data-lamp-weather-hint]").forEach((el) => {
+      el.hidden = !showRainTip;
+      if (showRainTip) el.textContent = rainTipText;
+    });
+
+    if (isNight) {
+      // === NIGHTTIME: Lamp Power + Dimmer + Incense (+10%) drive ENTIRE page luminance ===
+      if (!lampOn) {
+        const incGlow = incenseBoostActive ? 0.055 : 0;
+        root.style.setProperty("--room-shade-color", "rgba(5, 7, 12, 1)");
+        root.style.setProperty("--room-shade-opacity", incenseBoostActive ? "0.24" : "0.31");
+        root.style.setProperty("--room-glow-bg", "radial-gradient(ellipse 68% 60% at 76% 68%, rgba(244, 152, 72, 0.2), transparent 72%)");
+        root.style.setProperty("--room-glow-opacity", incGlow.toFixed(3));
+        root.style.setProperty("--lamp-beam-opacity", "0");
+        root.style.setProperty("--lamp-bulb-opacity", "0");
+        root.style.setProperty("--lamp-cone-opacity", "0");
+        root.style.setProperty("--lamp-pool-opacity", "0");
+        root.style.setProperty("--night-vignette-opacity", "1");
+        root.style.setProperty("--night-edge-dark", "0.82");
+        root.style.setProperty("--lamp-center-wash", incenseBoostActive ? "0.035" : "0.01");
+        root.style.setProperty("--lamp-dust-opacity", "0.22");
+        root.style.setProperty("--night-glass-refl", "0");
+        root.style.setProperty("--lamp-paper-sheen", "0.015");
+      } else {
+        // Lamp ON (20%..100% + optional 10% night incense lift): whole room smoothly dims & brightens!
+        const roomShadeOp = Math.max(0, Math.min(0.32, (0.76 - norm) * 0.48)); // 20% -> 0.27 dim, 75% -> ~0, 100% -> 0
+        const roomGlowOp = Math.max(0, Math.min(0.28, (norm - 0.54) * 0.48));  // 75% -> 0.10, 100% -> 0.22, 110% -> 0.27
+        root.style.setProperty("--room-shade-color", "rgba(7, 5, 4, 1)");
+        root.style.setProperty("--room-shade-opacity", roomShadeOp.toFixed(3));
+        root.style.setProperty(
+          "--room-glow-bg",
+          "radial-gradient(ellipse 92% 84% at 68% 74%, rgba(255, 212, 138, 0.44) 0%, rgba(242, 178, 92, 0.2) 48%, rgba(226, 158, 76, 0.06) 100%)"
+        );
+        root.style.setProperty("--room-glow-opacity", roomGlowOp.toFixed(3));
+
+        root.style.setProperty("--lamp-beam-opacity", Math.min(1.18, 0.22 + norm * 0.88).toFixed(3));
+        root.style.setProperty("--lamp-bulb-opacity", Math.min(1.0, 0.36 + norm * 0.64).toFixed(3));
+        root.style.setProperty("--lamp-cone-opacity", Math.min(1.22, 0.2 + norm * 0.92).toFixed(3));
+        root.style.setProperty("--lamp-pool-opacity", Math.min(1.25, 0.22 + norm * 0.94).toFixed(3));
+        root.style.setProperty("--night-vignette-opacity", Math.max(0.45, Math.min(1.04, 1.18 - norm * 0.58)).toFixed(3));
+        root.style.setProperty("--night-edge-dark", Math.max(0.28, Math.min(0.84, 0.86 - norm * 0.48)).toFixed(3));
+        root.style.setProperty("--lamp-center-wash", Math.min(0.2, 0.025 + norm * 0.13).toFixed(3));
+        root.style.setProperty("--lamp-dust-opacity", Math.min(1.0, 0.3 + norm * 0.64).toFixed(3));
+        root.style.setProperty("--night-glass-refl", Math.min(0.14, 0.02 + norm * 0.09).toFixed(3));
+        root.style.setProperty("--lamp-paper-sheen", Math.min(0.16, 0.02 + norm * 0.105).toFixed(3));
+      }
       return;
     }
 
-    const boostPct = isIncenseLit ? INCENSE_NIGHT_BOOST_PCT : 0;
-    const effectivePct = Math.min(112, lampBrightnessPct + boostPct);
-    const norm = effectivePct / 100; // 0.20 .. 1.12
+    // === DAYTIME (Morning / Afternoon / Dusk): Weather modulates whole-page daylight + optional manual Desk Lamp ===
+    const phase = document.body.getAttribute("data-time-phase") || "afternoon";
+    let baseShadeColor = "rgba(22, 32, 44, 1)";
+    let baseShadeOp = 0;
+    let baseGlowBg = "radial-gradient(ellipse 88% 78% at 78% 18%, rgba(255, 248, 232, 0.26), transparent 76%)";
+    let baseGlowOp = 0;
 
-    // Six coordinated physical night-lighting layers
-    const beamOp = Math.min(1.18, 0.22 + norm * 0.88);
-    const bulbOp = Math.min(1.0, 0.36 + norm * 0.64);
-    const coneOp = Math.min(1.22, 0.2 + norm * 0.92);
-    const poolOp = Math.min(1.25, 0.22 + norm * 0.94);
-    const vigOp = Math.max(0.56, Math.min(1.04, 1.16 - norm * 0.5));
-    const edgeDark = Math.max(0.36, Math.min(0.84, 0.84 - norm * 0.4));
-    const centerWash = Math.min(0.18, 0.025 + norm * 0.115);
-    const dustOp = Math.min(1.0, 0.32 + norm * 0.62);
-    const glassRefl = Math.min(0.13, 0.022 + norm * 0.082);
-    const paperSheen = Math.min(0.15, 0.02 + norm * 0.095);
-
-    root.style.setProperty("--lamp-beam-opacity", beamOp.toFixed(3));
-    root.style.setProperty("--lamp-bulb-opacity", bulbOp.toFixed(3));
-    root.style.setProperty("--lamp-cone-opacity", coneOp.toFixed(3));
-    root.style.setProperty("--lamp-pool-opacity", poolOp.toFixed(3));
-    root.style.setProperty("--night-vignette-opacity", vigOp.toFixed(3));
-    root.style.setProperty("--night-edge-dark", edgeDark.toFixed(3));
-    root.style.setProperty("--lamp-center-wash", centerWash.toFixed(3));
-    root.style.setProperty("--lamp-dust-opacity", dustOp.toFixed(3));
-    root.style.setProperty("--night-glass-refl", glassRefl.toFixed(3));
-    root.style.setProperty("--lamp-paper-sheen", paperSheen.toFixed(3));
-
-    document.body.classList.toggle("is-night-incense-boost", isIncenseLit);
-    if (boostBadge) boostBadge.hidden = !isIncenseLit;
-    if (valEl) {
-      valEl.textContent = isIncenseLit
-        ? `${lampBrightnessPct}% (+${boostPct}%)`
-        : `${lampBrightnessPct}%`;
+    if (weather === "rain") {
+      baseShadeColor = phase === "dusk" ? "rgba(28, 24, 34, 1)" : "rgba(20, 32, 44, 1)";
+      baseShadeOp = phase === "dusk" ? 0.155 : 0.142; // Rainy overcast dim across the whole page
+    } else if (weather === "cloudy") {
+      baseShadeColor = "rgba(30, 36, 42, 1)";
+      baseShadeOp = 0.072; // Gentle misty overcast dim
+    } else if (weather === "snow") {
+      baseShadeOp = 0;
+      baseGlowBg = "radial-gradient(ellipse 95% 88% at 68% 24%, rgba(226, 238, 252, 0.36), rgba(212, 228, 246, 0.14) 68%, transparent 100%)";
+      baseGlowOp = 0.27; // Crisp silver snow-albedo bounce subtly brightens whole study
+    } else {
+      baseShadeOp = 0;
+      baseGlowOp = phase === "dusk" ? 0.06 : 0.1;
     }
+
+    // If user manually turns ON the desk lamp during daytime, warm tungsten light lifts & warms the whole room!
+    if (lampOn) {
+      const lampLift = norm * 0.68;
+      baseShadeOp = Math.max(0, baseShadeOp - lampLift * 0.12);
+      baseGlowBg =
+        "radial-gradient(ellipse 86% 80% at 72% 76%, rgba(255, 214, 144, 0.36) 0%, rgba(248, 198, 122, 0.15) 55%, transparent 100%)";
+      baseGlowOp = Math.min(0.4, baseGlowOp + 0.09 + norm * 0.23);
+
+      root.style.setProperty("--lamp-beam-opacity", Math.min(0.86, 0.22 + norm * 0.58).toFixed(3));
+      root.style.setProperty("--lamp-bulb-opacity", Math.min(0.96, 0.42 + norm * 0.54).toFixed(3));
+      root.style.setProperty("--lamp-cone-opacity", Math.min(0.74, 0.18 + norm * 0.52).toFixed(3));
+      root.style.setProperty("--lamp-pool-opacity", Math.min(0.66, 0.15 + norm * 0.46).toFixed(3));
+    } else {
+      root.style.setProperty("--lamp-beam-opacity", "0");
+      root.style.setProperty("--lamp-bulb-opacity", "0");
+      root.style.setProperty("--lamp-cone-opacity", "0");
+      root.style.setProperty("--lamp-pool-opacity", "0");
+    }
+
+    root.style.setProperty("--room-shade-color", baseShadeColor);
+    root.style.setProperty("--room-shade-opacity", baseShadeOp.toFixed(3));
+    root.style.setProperty("--room-glow-bg", baseGlowBg);
+    root.style.setProperty("--room-glow-opacity", baseGlowOp.toFixed(3));
+    root.style.removeProperty("--night-vignette-opacity");
+    root.style.removeProperty("--night-edge-dark");
+    root.style.removeProperty("--lamp-center-wash");
+    root.style.removeProperty("--lamp-dust-opacity");
+    root.style.removeProperty("--night-glass-refl");
+    root.style.removeProperty("--lamp-paper-sheen");
+  }
+
+  // Alias preserved for any internal caller
+  function applyNightLampLuminance() {
+    applyRoomIllumination();
   }
 
   function initNightLampDimmer() {
@@ -119,34 +274,202 @@
       }
     } catch {}
 
-    const slider = $("lamp-brightness-slider");
-    if (slider) {
+    const toggleLampPower = (withPullAnim = true) => {
+      const nextOn = !isLampCurrentlyOn();
+      setLampPower(nextOn);
+      if (withPullAnim) triggerPullChainAnimation();
+      playBrassSwitchClick(nextOn);
+      applyRoomIllumination();
+      bridge()?.showToast?.(
+        nextOn
+          ? isNightPhaseActive()
+            ? "已点亮深夜复古台灯"
+            : "已点亮案头台灯 · 暖光补光中"
+          : isNightPhaseActive()
+            ? "已熄灭台灯 · 进入月色静夜"
+            : "已关闭案头台灯",
+        1500
+      );
+    };
+
+    // Synced Power Switches (both on-lamp hover HUD & narrow/mobile popover)
+    document.querySelectorAll("[data-lamp-power-toggle]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        toggleLampPower(true);
+      });
+    });
+
+    // Zero-Lag Analog Slider Scrubbing + Smart Auto-On if currently OFF
+    let isScrubbing = false;
+    let pointerInsideLamp = false;
+    let keyboardNavActive = false;
+    let hideHudTimer = null;
+    const dock = $("desk-lamp-fixture-dock");
+    const hoverHud = $("lamp-hover-hud");
+    const clickTarget = $("lamp-click-target");
+
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key === "Tab") keyboardNavActive = true;
+    }, { passive: true });
+    window.addEventListener("pointerdown", () => {
+      keyboardNavActive = false;
+    }, { passive: true });
+
+    const openHud = () => {
+      if (!dock) return;
+      if (hideHudTimer) {
+        window.clearTimeout(hideHudTimer);
+        hideHudTimer = null;
+      }
+      dock.classList.add("is-hud-open");
+    };
+
+    const scheduleHideHud = (delayMs = 280) => {
+      if (!dock || isScrubbing || pointerInsideLamp) return;
+      if (hideHudTimer) window.clearTimeout(hideHudTimer);
+      hideHudTimer = window.setTimeout(() => {
+        hideHudTimer = null;
+        if (!isScrubbing && !pointerInsideLamp) {
+          const ae = document.activeElement;
+          if (keyboardNavActive && ae && dock.contains(ae)) return;
+          if (ae && dock.contains(ae) && typeof ae.blur === "function") {
+            ae.blur();
+          }
+          dock.classList.remove("is-hud-open");
+        }
+      }, delayMs);
+    };
+
+    const startScrub = () => {
+      isScrubbing = true;
+      document.body.classList.add("is-lamp-scrubbing");
+      openHud();
+    };
+
+    const endScrub = () => {
+      if (!isScrubbing) return;
+      isScrubbing = false;
+      document.body.classList.remove("is-lamp-scrubbing");
+      if (!pointerInsideLamp) scheduleHideHud(320);
+    };
+
+    window.addEventListener("pointerup", endScrub, { passive: true });
+    window.addEventListener("pointercancel", endScrub, { passive: true });
+    window.addEventListener("mouseup", endScrub, { passive: true });
+
+    document.querySelectorAll("[data-lamp-slider]").forEach((slider) => {
       slider.value = String(lampBrightnessPct);
+      slider.addEventListener("pointerdown", startScrub, { passive: true });
       slider.addEventListener("input", () => {
-        lampBrightnessPct = Math.max(20, Math.min(100, Math.round(Number(slider.value) || 75)));
+        const nextPct = Math.max(20, Math.min(100, Math.round(Number(slider.value) || 75)));
+        lampBrightnessPct = nextPct;
+        // Smart Auto-On: dragging the dimmer while lamp is off immediately ignites the lamp!
+        if (!isLampCurrentlyOn()) {
+          setLampPower(true);
+          triggerPullChainAnimation();
+          playBrassSwitchClick(true);
+        }
         try {
           localStorage.setItem(LAMP_BRIGHTNESS_KEY, String(lampBrightnessPct));
         } catch {}
-        applyNightLampLuminance();
+        applyRoomIllumination();
       });
-    }
+    });
 
+    // Presets (微芒 35% / 温润 75% / 明朗 100%) — also Smart Auto-On if currently OFF!
     document.querySelectorAll("[data-lamp-preset]").forEach((btn) => {
       btn.addEventListener("click", (ev) => {
         ev.stopPropagation();
         const pct = Math.max(20, Math.min(100, Number(btn.dataset.lampPreset) || 75));
         lampBrightnessPct = pct;
+        if (!isLampCurrentlyOn()) {
+          setLampPower(true);
+          triggerPullChainAnimation();
+          playBrassSwitchClick(true);
+        }
         try {
           localStorage.setItem(LAMP_BRIGHTNESS_KEY, String(pct));
         } catch {}
-        applyNightLampLuminance();
+        applyRoomIllumination();
       });
     });
 
-    // Automatically activate/deactivate whenever body phase or dark-mode switches (manual or automatic Beijing clock!)
-    const mo = new MutationObserver(() => applyNightLampLuminance());
-    mo.observe(document.body, { attributes: true, attributeFilter: ["class", "data-time-phase"] });
-    applyNightLampLuminance();
+    // Diegetic On-Lamp Hover, Pull-Chain Click, Focus & Outside-Tap Dismissal
+    if (dock && clickTarget) {
+      const onEnter = () => {
+        pointerInsideLamp = true;
+        openHud();
+      };
+      const onLeave = () => {
+        pointerInsideLamp = false;
+        scheduleHideHud(280);
+      };
+
+      clickTarget.addEventListener("mouseenter", onEnter);
+      clickTarget.addEventListener("mouseleave", onLeave);
+      hoverHud?.addEventListener("mouseenter", onEnter);
+      hoverHud?.addEventListener("mouseleave", onLeave);
+
+      dock.addEventListener("focusin", openHud);
+      dock.addEventListener("focusout", () => {
+        window.setTimeout(() => {
+          if (!dock.contains(document.activeElement) && !pointerInsideLamp) {
+            scheduleHideHud(180);
+          }
+        }, 40);
+      });
+
+      clickTarget.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        toggleLampPower(true);
+        openHud();
+      });
+
+      clickTarget.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          toggleLampPower(true);
+          openHud();
+        }
+      });
+
+      document.addEventListener("click", (ev) => {
+        if (dock.classList.contains("is-hud-open") && !dock.contains(ev.target)) {
+          pointerInsideLamp = false;
+          dock.classList.remove("is-hud-open");
+        }
+      });
+
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && dock.classList.contains("is-hud-open")) {
+          pointerInsideLamp = false;
+          dock.classList.remove("is-hud-open");
+        }
+      });
+    }
+
+    // React automatically to light phase transitions (Day <-> Night) AND weather changes
+    let prevIsNight = isNightPhaseActive();
+    const moBody = new MutationObserver(() => {
+      const nowNight = isNightPhaseActive();
+      if (nowNight !== prevIsNight) {
+        // Respect natural daily habit on phase transitions: Day defaults OFF, Night defaults ON
+        if (!nowNight) dayLampOn = false;
+        else nightLampOn = true;
+        prevIsNight = nowNight;
+      }
+      applyRoomIllumination();
+    });
+    moBody.observe(document.body, { attributes: true, attributeFilter: ["class", "data-time-phase"] });
+
+    const fxEl = $("arch-weather-fx");
+    if (fxEl) {
+      const moWeather = new MutationObserver(() => applyRoomIllumination());
+      moWeather.observe(fxEl, { attributes: true, attributeFilter: ["data-weather"] });
+    }
+
+    applyRoomIllumination();
   }
 
   /* ============================================================================
