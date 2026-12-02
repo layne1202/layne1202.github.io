@@ -1,5 +1,5 @@
 import { stripInlineFormatting } from '@/lib/markdown';
-import type { ResumeVersion } from '@/types/resume';
+import type { RedactOptions, ResumeVersion } from '@/types/resume';
 
 export interface BulletQualityReport {
   charCount: number;
@@ -183,32 +183,52 @@ function redactEmail(email: string): string {
 
 const SENSITIVE_CUSTOM_LABEL_REGEX = /(微信|wechat|qq|籍贯|住址|地址|身份证|学号|导师|出生|生日|年龄)/i;
 
+export const DEFAULT_REDACT_OPTIONS: RedactOptions = {
+  maskName: true,
+  maskContact: true,
+  blurMedia: true,
+};
+
 /**
  * Pure non-mutating view projection for safe screen-sharing, mentor review, or public screenshots.
  * Never mutates the underlying Zustand store or Cloudflare D1 data.
  */
-export function createRedactedResumeVersion(version: ResumeVersion): ResumeVersion {
+export function createRedactedResumeVersion(
+  version: ResumeVersion,
+  options: RedactOptions = DEFAULT_REDACT_OPTIONS
+): ResumeVersion {
   const { basics } = version;
+  const maskName = options.maskName;
+  const maskContact = options.maskContact;
+  const blurMedia = options.blurMedia;
+
   return {
     ...version,
     basics: {
       ...basics,
-      name: redactName(basics.name),
-      phone: redactPhone(basics.phone),
-      email: redactEmail(basics.email),
-      birthMonth: basics.birthMonth ? '199*-**' : basics.birthMonth,
-      website: basics.website ? 'portfolio.example.org' : basics.website,
-      github: basics.github ? 'github.com/candidate' : basics.github,
-      qrCodeUrl: basics.qrCodeUrl ? 'https://portfolio.example.org' : basics.qrCodeUrl,
-      wechatQrPayload: basics.wechatQrPayload
-        ? 'https://example.org/wechat-redacted'
-        : basics.wechatQrPayload,
-      wechatQrSubLabel: basics.wechatQrSubLabel ? '***' : basics.wechatQrSubLabel,
-      customFields: (basics.customFields ?? []).map((cf) =>
-        SENSITIVE_CUSTOM_LABEL_REGEX.test(cf.label)
-          ? { ...cf, value: '***' }
-          : cf
-      ),
+      name: maskName ? redactName(basics.name) : basics.name,
+      phone: maskContact ? redactPhone(basics.phone) : basics.phone,
+      email: maskContact ? redactEmail(basics.email) : basics.email,
+      birthMonth: maskContact && basics.birthMonth ? '199*-**' : basics.birthMonth,
+      website: maskContact && basics.website ? 'portfolio.example.org' : basics.website,
+      github: maskContact && basics.github ? 'github.com/candidate' : basics.github,
+      qrCodeUrl:
+        (maskContact || blurMedia) && basics.qrCodeUrl
+          ? 'https://portfolio.example.org'
+          : basics.qrCodeUrl,
+      wechatQrPayload:
+        (maskContact || blurMedia) && basics.wechatQrPayload
+          ? 'https://example.org/wechat-redacted'
+          : basics.wechatQrPayload,
+      wechatQrSubLabel:
+        maskContact && basics.wechatQrSubLabel ? '***' : basics.wechatQrSubLabel,
+      customFields: maskContact
+        ? (basics.customFields ?? []).map((cf) =>
+            SENSITIVE_CUSTOM_LABEL_REGEX.test(cf.label)
+              ? { ...cf, value: '***' }
+              : cf
+          )
+        : basics.customFields,
     },
   };
 }

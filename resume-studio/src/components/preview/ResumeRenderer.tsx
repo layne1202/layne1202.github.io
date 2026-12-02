@@ -127,8 +127,14 @@ export function ResumeRenderer({
       break;
   }
 
+  const paperSize = version.themeConfig.paperSize ?? 'a4';
+  const hideContactIcons = version.themeConfig.showContactIcons === false;
+
   return (
-    <div className="relative">
+    <div
+      data-paper-size={paperSize}
+      className={`relative${hideContactIcons ? ' hide-contact-icons' : ''}`}
+    >
       {templateNode}
       <ResumeQrBadge
         version={version}

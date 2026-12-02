@@ -67,15 +67,16 @@ export function SharedResumeViewer({ token }: SharedResumeViewerProps): React.Re
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const widthMm = version?.themeConfig.paperSize === 'letter' ? 215.9 : 210;
     const fit = (): void => {
-      const a4Px = (210 / 25.4) * 96;
+      const paperPx = (widthMm / 25.4) * 96;
       const avail = Math.max(280, window.innerWidth - 32);
-      setZoom(Number(Math.min(1, avail / a4Px).toFixed(2)));
+      setZoom(Number(Math.min(1, avail / paperPx).toFixed(2)));
     };
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, []);
+  }, [version?.themeConfig.paperSize]);
 
   const handleUnlock = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
@@ -166,7 +167,8 @@ export function SharedResumeViewer({ token }: SharedResumeViewerProps): React.Re
 
   if (!version) return <div />;
 
-  const a4Px = (210 / 25.4) * 96;
+  const paperSize = version.themeConfig.paperSize ?? 'a4';
+  const paperWidthPx = ((paperSize === 'letter' ? 215.9 : 210) / 25.4) * 96;
 
   return (
     <>
@@ -231,12 +233,15 @@ export function SharedResumeViewer({ token }: SharedResumeViewerProps): React.Re
           </div>
         </header>
 
-        {/* Centered A4 Read-Only Stage */}
-        <main className="flex flex-1 flex-col items-center gap-6 overflow-auto px-3 py-6 sm:px-6">
+        {/* Centered Read-Only Stage */}
+        <main
+          data-paper-size={paperSize}
+          className="flex flex-1 flex-col items-center gap-6 overflow-auto px-3 py-6 sm:px-6"
+        >
           {version.coverLetter?.enabled && (
             <div
               className="mac-paper-shadow-light origin-top rounded-[3px] bg-white"
-              style={{ width: `${a4Px}px`, transform: `scale(${zoom})` }}
+              style={{ width: `${paperWidthPx}px`, transform: `scale(${zoom})` }}
             >
               <CoverLetterSheet version={version} interactive={false} />
             </div>
@@ -245,7 +250,7 @@ export function SharedResumeViewer({ token }: SharedResumeViewerProps): React.Re
             className={`mac-paper-shadow-light origin-top rounded-[3px] bg-white ${
               meta?.redacted ? 'privacy-redact-active' : ''
             }`}
-            style={{ width: `${a4Px}px`, transform: `scale(${zoom})` }}
+            style={{ width: `${paperWidthPx}px`, transform: `scale(${zoom})` }}
           >
             <ResumeRenderer version={version} interactive={false} />
           </div>

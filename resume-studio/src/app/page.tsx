@@ -33,7 +33,11 @@ import {
   type ExportModalTrigger,
 } from '@/components/toolbar/TopStyleBar';
 import { useResumePrint } from '@/hooks/useResumePrint';
-import { exportResumeAsMarkdown } from '@/lib/exportUtils';
+import {
+  exportResumeAsMarkdown,
+  loadExportFilenamePattern,
+  saveExportFilenamePattern,
+} from '@/lib/exportUtils';
 import { exportResumeAsLatex, exportResumeAsRenderCvYaml } from '@/lib/latexExport';
 import {
   broadcastSsoEvent,
@@ -46,14 +50,22 @@ import {
 } from '@/lib/resumeCloudApi';
 import { measureLiveLayoutState, runLiveLayoutOptimization } from '@/lib/liveLayoutRunner';
 import type { OptimizationMode } from '@/lib/layoutOptimizer';
-import { createRedactedResumeVersion } from '@/lib/writingCopilot';
+import { createRedactedResumeVersion, DEFAULT_REDACT_OPTIONS } from '@/lib/writingCopilot';
 import { selectActiveVersion, useResumeStore } from '@/stores/useResumeStore';
-import type { MasterLibrary, ResumeSectionType, ResumeVersion } from '@/types/resume';
+import type {
+  ExportFilenamePattern,
+  MasterLibrary,
+  RedactOptions,
+  ResumeSectionType,
+  ResumeVersion,
+} from '@/types/resume';
 
 type AuthStage = 'checking' | 'locked' | 'loading-cloud' | 'ready';
 
 const DESK_THEME_STORAGE_KEY = 'resume-studio-desk-theme';
 const LAYOUT_MODE_STORAGE_KEY = 'resume-studio-layout-mode';
+const REDACT_OPTIONS_STORAGE_KEY = 'resume-studio-redact-options';
+const AUTO_SCROLL_STORAGE_KEY = 'resume-studio-auto-scroll';
 
 export default function ResumeStudioPage(): React.ReactElement {
   const activeVersion = useResumeStore(selectActiveVersion);
@@ -86,11 +98,16 @@ export default function ResumeStudioPage(): React.ReactElement {
   const [layoutMode, setLayoutMode] = useState<WorkspaceLayoutMode>('bottom');
   const [isDesktopWide, setIsDesktopWide] = useState<boolean>(false);
   const [privacyMode, setPrivacyMode] = useState<boolean>(false);
+  const [redactOptions, setRedactOptions] = useState<RedactOptions>(DEFAULT_REDACT_OPTIONS);
   const [scanMode, setScanMode] = useState<boolean>(false);
   const [showPageGuides, setShowPageGuides] = useState<boolean>(true);
+  const [autoScrollToSection, setAutoScrollToSection] = useState<boolean>(true);
+  const [filenamePattern, setFilenamePattern] = useState<ExportFilenamePattern>('name-title-date');
+  const [manualSyncing, setManualSyncing] = useState<boolean>(false);
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
   const [externalTemplateOpenSeq, setExternalTemplateOpenSeq] = useState<number>(0);
+  const [externalIoModalSeq, setExternalIoModalSeq] = useState<number>(0);
   const [exportModalTrigger, setExportModalTrigger] = useState<ExportModalTrigger | null>(null);
 
   const [versionDrawerOpen, setVersionDrawerOpen] = useState<boolean>(false);
@@ -116,8 +133,8 @@ export default function ResumeStudioPage(): React.ReactElement {
   const syncTimerRef = useRef<number | null>(null);
 
   const previewVersion = useMemo(
-    () => (privacyMode ? createRedactedResumeVersion(activeVersion) : activeVersion),
-    [activeVersion, privacyMode]
+    () => (privacyMode ? createRedactedResumeVersion(activeVersion, redactOptions) : activeVersion),
+    [activeVersion, privacyMode, redactOptions]
   );
 
   const effectiveLayoutMode: WorkspaceLayoutMode =
@@ -153,6 +170,20 @@ export default function ResumeStudioPage(): React.ReactElement {
       if (savedLayout === 'split' || savedLayout === 'bottom') {
         setLayoutMode(savedLayout);
       }
+      const savedRedact = window.localStorage.getItem(REDACT_OPTIONS_STORAGE_KEY);
+      if (savedRedact) {
+        const parsed = JSON.parse(savedRedact) as Partial<RedactOptions>;
+        setRedactOptions({
+          maskName: typeof parsed.maskName === 'boolean' ? parsed.maskName : true,
+          maskContact: typeof parsed.maskContact === 'boolean' ? parsed.maskContact : true,
+          blurMedia: typeof parsed.blurMedia === 'boolean' ? parsed.blurMedia : true,
+        });
+      }
+      const savedAutoScroll = window.localStorage.getItem(AUTO_SCROLL_STORAGE_KEY);
+      if (savedAutoScroll === '0' || savedAutoScroll === 'false') {
+        setAutoScrollToSection(false);
+      }
+      setFilenamePattern(loadExportFilenamePattern());
     } catch {
       // ignore storage errors
     }
@@ -439,6 +470,77 @@ export default function ResumeStudioPage(): React.ReactElement {
     });
   }, [showToast]);
 
+  const updateRedactOptions = useCallback((patch: Partial<RedactOptions>) => {
+    setRedactOptions((prev) => {
+      const next: RedactOptions = { ...prev, ...patch };
+      try {
+        window.localStorage.setItem(REDACT_OPTIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleAutoScroll = useCallback(() => {
+    setAutoScrollToSection((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(AUTO_SCROLL_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const applyFilenamePattern = useCallback(
+    (pattern: ExportFilenamePattern) => {
+      setFilenamePattern(pattern);
+      saveExportFilenamePattern(pattern);
+      showToast('已更新导出文件命名规则');
+    },
+    [showToast]
+  );
+
+  const handleManualCloudSync = useCallback(async () => {
+    if (!cloudEnabledRef.current || manualSyncing) return;
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    setManualSyncing(true);
+    setCloudSyncStatus('syncing');
+    const state = useResumeStore.getState();
+    const sentRevision = state.cloudRevision;
+    const res = await saveCloudWorkspace({
+      schemaVersion: 1,
+      masterLibrary: state.masterLibrary,
+      versions: state.versions,
+      activeVersionId: state.activeVersionId,
+      snapshots: state.snapshots,
+      applications: state.applications,
+      updatedAt: state.lastSavedAt,
+    });
+    setManualSyncing(false);
+
+    if (res.status === 401) {
+      cloudEnabledRef.current = false;
+      setCloudSyncStatus('offline');
+      setAuthStage('locked');
+      showToast('登录会话已过期，请重新验证身份');
+      return;
+    }
+    if (res.ok) {
+      lastSyncedRevisionRef.current = Math.max(lastSyncedRevisionRef.current, sentRevision);
+      setCloudSyncStatus('synced');
+      showToast('已立即同步最新简历数据至 Cloudflare D1 云端');
+    } else {
+      setCloudSyncStatus('error');
+      showToast(res.error || '云端同步失败，本地修改已安全保留');
+    }
+  }, [manualSyncing, showToast]);
+
   // Global keyboard shortcuts (⌘K Spotlight, ⌘\ Split-Screen, ⌘E Toggle Editor, ⌘Z/⇧⌘Z Undo/Redo)
   useEffect(() => {
     if (authStage !== 'ready') return;
@@ -528,9 +630,11 @@ export default function ResumeStudioPage(): React.ReactElement {
     (tab: ActiveEditorTab) => {
       setActiveTab(tab);
       setDrawerOpen(true);
-      triggerCanvasFocus(tab);
+      if (autoScrollToSection) {
+        triggerCanvasFocus(tab);
+      }
     },
-    [triggerCanvasFocus]
+    [autoScrollToSection, triggerCanvasFocus]
   );
 
   const handleCanvasBasicsClick = useCallback(() => {
@@ -662,26 +766,32 @@ export default function ResumeStudioPage(): React.ReactElement {
           activeVersion={activeVersion}
           exportVersion={previewVersion}
           privacyMode={privacyMode}
+          redactOptions={redactOptions}
           scanMode={scanMode}
           layoutMode={effectiveLayoutMode}
           deskTheme={deskTheme}
-          drawerOpen={drawerOpen}
           showPageGuides={showPageGuides}
+          autoScrollToSection={autoScrollToSection}
+          filenamePattern={filenamePattern}
           savePulse={savePulse}
           cloudSyncStatus={cloudSyncStatus}
+          cloudConnected={cloudEnabledRef.current}
+          manualSyncing={manualSyncing}
           externalTemplateOpenSeq={externalTemplateOpenSeq}
+          externalIoModalSeq={externalIoModalSeq}
           exportModalTrigger={exportModalTrigger}
           onStylePopoverOpen={handleStylePopoverOpen}
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
           onSetLayoutMode={applyLayoutMode}
           onSetDeskTheme={applyDeskTheme}
           onTogglePrivacyMode={togglePrivacyMode}
+          onUpdateRedactOptions={updateRedactOptions}
           onToggleScanMode={toggleScanMode}
-          onToggleDrawer={() => setDrawerOpen((v) => !v)}
           onTogglePageGuides={() => setShowPageGuides((v) => !v)}
-          onOpenAppCopier={() =>
-            setExportModalTrigger((prev) => ({ tab: 'copier', seq: (prev?.seq ?? 0) + 1 }))
-          }
+          onToggleAutoScroll={toggleAutoScroll}
+          onSetFilenamePattern={applyFilenamePattern}
+          onManualCloudSync={() => void handleManualCloudSync()}
+          onOpenIoModal={() => setExternalIoModalSeq((n) => n + 1)}
           onOpenVersions={() => setVersionDrawerOpen(true)}
           onOpenLibrary={() => handleOpenLibrary()}
           onOpenJdMatch={() => setJdMatchOpen(true)}
@@ -689,7 +799,6 @@ export default function ResumeStudioPage(): React.ReactElement {
           onOpenTracker={() => setTrackerOpen(true)}
           onOpenAiInterview={() => setAiModalOpen(true)}
           onOpenShareLinks={() => setShareModalOpen(true)}
-          onOpenPublicationImport={() => handleOpenPublicationImport()}
           onLogout={cloudEnabledRef.current ? handleLogout : undefined}
           onNotify={showToast}
         />
@@ -706,6 +815,8 @@ export default function ResumeStudioPage(): React.ReactElement {
                 layoutMode={effectiveLayoutMode}
                 onToggleLayoutMode={toggleLayoutMode}
                 privacyMode={privacyMode}
+                redactOptions={redactOptions}
+                blurMedia={redactOptions.blurMedia}
                 onTogglePrivacyMode={togglePrivacyMode}
                 scanMode={scanMode}
                 onToggleScanMode={toggleScanMode}
@@ -740,6 +851,8 @@ export default function ResumeStudioPage(): React.ReactElement {
                 layoutMode={effectiveLayoutMode}
                 onToggleLayoutMode={toggleLayoutMode}
                 privacyMode={privacyMode}
+                redactOptions={redactOptions}
+                blurMedia={redactOptions.blurMedia}
                 onTogglePrivacyMode={togglePrivacyMode}
                 scanMode={scanMode}
                 onToggleScanMode={toggleScanMode}
@@ -802,6 +915,7 @@ export default function ResumeStudioPage(): React.ReactElement {
         onOpenTracker={() => setTrackerOpen(true)}
         onOpenAiInterview={() => setAiModalOpen(true)}
         onOpenShareLinks={() => setShareModalOpen(true)}
+        onOpenIoModal={() => setExternalIoModalSeq((n) => n + 1)}
         onPrintPdf={() => triggerPrint(previewVersion)}
         onExportMarkdown={() => {
           const file = exportResumeAsMarkdown(previewVersion);
@@ -888,14 +1002,19 @@ export default function ResumeStudioPage(): React.ReactElement {
         onNotify={showToast}
       />
 
-      {/* Dedicated Lossless A4 Print Target (Visible ONLY under @media print) */}
-      <PrintContainer version={previewVersion} privacyMode={privacyMode} />
+      {/* Dedicated Lossless Print Target (Visible ONLY under @media print) */}
+      <PrintContainer
+        version={previewVersion}
+        privacyMode={privacyMode}
+        blurMedia={redactOptions.blurMedia}
+      />
 
       {/* Subtle macOS Floating HUD Toast Feedback */}
       {toastMessage && (
         <div
           role="status"
           aria-live="polite"
+          data-testid="studio-toast"
           className="no-print pointer-events-none fixed right-5 bottom-16 z-[60] max-w-[min(90vw,440px)]"
         >
           <div className="animate-mac-toast flex items-center gap-2 rounded-2xl bg-[#1D1D1F]/92 px-4 py-2 text-xs leading-snug font-medium text-white shadow-[0_12px_32px_-8px_rgba(0,0,0,0.38)] ring-1 ring-white/15 backdrop-blur-xl">

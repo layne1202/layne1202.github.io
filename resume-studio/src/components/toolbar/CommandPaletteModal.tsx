@@ -11,6 +11,7 @@ import {
   Database,
   EyeOff,
   FileCode2,
+  FileJson,
   FileText,
   GitCompareArrows,
   GraduationCap,
@@ -76,6 +77,7 @@ interface CommandPaletteModalProps {
   onOpenTracker?: () => void;
   onOpenAiInterview?: () => void;
   onOpenShareLinks?: () => void;
+  onOpenIoModal?: () => void;
   onPrintPdf: () => void;
   onExportMarkdown: () => void;
   onExportLatex?: () => void;
@@ -111,6 +113,7 @@ export function CommandPaletteModal({
   onOpenTracker,
   onOpenAiInterview,
   onOpenShareLinks,
+  onOpenIoModal,
   onPrintPdf,
   onExportMarkdown,
   onExportLatex,
@@ -382,6 +385,18 @@ export function CommandPaletteModal({
       });
     }
 
+    if (onOpenIoModal) {
+      items.push({
+        id: 'act-json-backup',
+        group: 'action',
+        title: '打开 JSON 数据备份 / 导入恢复中心',
+        subtitle: '导出单版本或全库 JSON 归档，或通过 Zod 强校验安全恢复备份',
+        keywords: 'json backup restore import export 备份 导入 恢复 迁移',
+        icon: <FileJson className="h-4 w-4 text-[#0071E3]" strokeWidth={1.85} />,
+        onSelect: onOpenIoModal,
+      });
+    }
+
     if (onExportLatex) {
       items.push({
         id: 'act-export-latex',
@@ -455,6 +470,7 @@ export function CommandPaletteModal({
     onOpenTracker,
     onOpenAiInterview,
     onOpenShareLinks,
+    onOpenIoModal,
     onPrintPdf,
     onExportMarkdown,
     onExportLatex,

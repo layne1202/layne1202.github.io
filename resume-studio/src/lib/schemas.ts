@@ -30,6 +30,8 @@ export const FontPresetSchema = z.enum([
 
 export const ResumeLocaleSchema = z.enum(['zh', 'en']);
 
+export const PaperSizeSchema = z.enum(['a4', 'letter']);
+
 export const EntryHeaderLayoutSchema = z.enum(['two-col', 'three-col']);
 
 export const AvatarShapeSchema = z.enum(['rect', 'rounded', 'circle']);
@@ -44,7 +46,7 @@ export const QrPositionPresetSchema = z.enum([
 
 export const QrCodePositionSchema = z.object({
   preset: QrPositionPresetSchema,
-  xMm: z.number().min(0).max(210).optional(),
+  xMm: z.number().min(0).max(220).optional(),
   yMm: z.number().min(0).max(1200).optional(),
   compact: z.boolean().optional(),
   showLabel: z.boolean().optional(),
@@ -113,6 +115,9 @@ export const ThemeConfigSchema = z.object({
   pagePadding: z.number().min(6).max(32),
   sectionGap: z.number().min(4).max(40),
   locale: ResumeLocaleSchema.optional(),
+  paperSize: PaperSizeSchema.optional(),
+  showPageNumbers: z.boolean().optional(),
+  showContactIcons: z.boolean().optional(),
   entryLayout: EntryHeaderLayoutSchema.optional(),
   showItemTags: z.boolean().optional(),
 });

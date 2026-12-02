@@ -64,7 +64,7 @@ pre,
   font-family: "Helvetica Neue", "Inter", "Arial", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
 }
 
-/* True A4 physical paper container with editorial CJK + Latin kerning */
+/* True physical paper container (A4 default: 210x297mm; US Letter override via data-paper-size) */
 .resume-paper {
   width: 210mm;
   min-height: 297mm;
@@ -78,6 +78,17 @@ pre,
   hanging-punctuation: allow-end;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
+}
+
+[data-paper-size="letter"] .resume-paper {
+  width: 215.9mm !important;
+  min-height: 279.4mm !important;
+}
+
+/* Optional Zero-Icon Academic Contact Mode (hides decorative contact row icons & circular badges) */
+.hide-contact-icons .resume-contact-icon,
+.hide-contact-icons span:has(> .resume-contact-icon:only-child) {
+  display: none !important;
 }
 
 /* Defensive text wrapping so long URLs, emails, or unbroken tech tokens never overflow A4 bounds */
@@ -269,11 +280,11 @@ pre,
   }
 }
 
-/* Zero-mutation Privacy Redact Mode: softly blurs portrait photos & QR badges on screen & PDF print */
-.privacy-redact-active img[alt*="证件照"],
-.privacy-redact-active img[alt*="portrait"],
-.privacy-redact-active [data-resume-qr="true"] svg,
-.privacy-redact-active [data-resume-qr="true"] img {
+/* Zero-mutation Privacy Redact Mode: softly blurs portrait photos & QR badges unless blurMedia is off */
+.privacy-redact-active:not(.privacy-no-blur) img[alt*="证件照"],
+.privacy-redact-active:not(.privacy-no-blur) img[alt*="portrait"],
+.privacy-redact-active:not(.privacy-no-blur) [data-resume-qr="true"] svg,
+.privacy-redact-active:not(.privacy-no-blur) [data-resume-qr="true"] img {
   filter: blur(8px) saturate(0.82);
   transform: scale(1.06);
 }

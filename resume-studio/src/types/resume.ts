@@ -41,6 +41,16 @@ export type FontPreset = 'yahei' | 'songti' | 'heiti' | 'kaiti' | 'pingfang' | '
 
 export type ResumeLocale = 'zh' | 'en';
 
+export type PaperSize = 'a4' | 'letter';
+
+export type ExportFilenamePattern = 'name-role' | 'name-title-date' | 'title-only';
+
+export interface RedactOptions {
+  maskName: boolean;
+  maskContact: boolean;
+  blurMedia: boolean;
+}
+
 export type EntryHeaderLayout = 'two-col' | 'three-col';
 
 export type AvatarShape = 'rect' | 'rounded' | 'circle';
@@ -126,6 +136,9 @@ export interface ThemeConfig {
   pagePadding: number; // 单位 mm
   sectionGap: number; // 单位 px
   locale?: ResumeLocale; // 'zh' | 'en' 双语排版语言
+  paperSize?: PaperSize; // 'a4' (210×297mm) | 'letter' (215.9×279.4mm)
+  showPageNumbers?: boolean; // 多页简历（≥2 页）自动显示页码 1 / 2
+  showContactIcons?: boolean; // 是否显示联系方式小图标（学术纯文本风可关闭）
   entryLayout?: EntryHeaderLayout; // 'two-col' | 'three-col'
   showItemTags?: boolean; // 全局开关：是否渲染条目底部的关键词/技术栈标签
 }
@@ -354,6 +367,9 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   pagePadding: 13,
   sectionGap: 12,
   locale: 'zh',
+  paperSize: 'a4',
+  showPageNumbers: false,
+  showContactIcons: true,
   entryLayout: 'two-col',
   showItemTags: true,
 };

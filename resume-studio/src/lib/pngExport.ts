@@ -1,8 +1,9 @@
 import { toCanvas } from 'html-to-image';
-import { safeFileSlug, todayStamp } from '@/lib/utils';
+import { buildExportFilenameBase } from '@/lib/exportUtils';
 import type { ResumeVersion } from '@/types/resume';
 
 const A4_ASPECT_RATIO = 297 / 210; // 1.4142857
+const LETTER_ASPECT_RATIO = 279.4 / 215.9; // 1.2941176
 
 function triggerCanvasDownload(canvas: HTMLCanvasElement, filename: string): void {
   const dataUrl = canvas.toDataURL('image/png', 1.0);
@@ -60,8 +61,8 @@ export async function exportResumeAsLongPng(
 ): Promise<{ filename: string; width: number; height: number }> {
   const ratio = options?.pixelRatio ?? 2.5;
   const canvas = await captureResumeCanvas(ratio);
-  const slug = safeFileSlug(version.title || version.basics.name || 'resume');
-  const filename = `${slug}_${todayStamp()}_HD.png`;
+  const base = buildExportFilenameBase(version);
+  const filename = `${base}_HD.png`;
   triggerCanvasDownload(canvas, filename);
   return { filename, width: canvas.width, height: canvas.height };
 }
@@ -72,9 +73,11 @@ export async function exportResumeAsPagedPngs(
 ): Promise<{ filenames: string[]; pageCount: number }> {
   const ratio = options?.pixelRatio ?? 2.5;
   const fullCanvas = await captureResumeCanvas(ratio);
+  const isLetter = version.themeConfig.paperSize === 'letter';
+  const aspectRatio = isLetter ? LETTER_ASPECT_RATIO : A4_ASPECT_RATIO;
 
   const pageWidthPx = fullCanvas.width;
-  const pageHeightPx = Math.round(pageWidthPx * A4_ASPECT_RATIO);
+  const pageHeightPx = Math.round(pageWidthPx * aspectRatio);
   const totalHeight = fullCanvas.height;
 
   // Treat tiny < 18px spillover as single page to prevent near-empty tail image
@@ -82,8 +85,7 @@ export async function exportResumeAsPagedPngs(
   const pageCount =
     rawPages <= 1.02 ? 1 : Math.max(1, Math.ceil((totalHeight - Math.round(18 * ratio)) / pageHeightPx));
 
-  const slug = safeFileSlug(version.title || version.basics.name || 'resume');
-  const stamp = todayStamp();
+  const base = buildExportFilenameBase(version);
   const filenames: string[] = [];
 
   for (let p = 0; p < pageCount; p += 1) {
@@ -102,8 +104,8 @@ export async function exportResumeAsPagedPngs(
 
     const filename =
       pageCount === 1
-        ? `${slug}_${stamp}_A4.png`
-        : `${slug}_${stamp}_P${p + 1}.png`;
+        ? `${base}_${isLetter ? 'Letter' : 'A4'}.png`
+        : `${base}_P${p + 1}.png`;
     triggerCanvasDownload(pageCanvas, filename);
     filenames.push(filename);
 

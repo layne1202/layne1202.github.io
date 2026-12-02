@@ -20,7 +20,7 @@ export function buildContactItems(basics: ResumeBasics, isEn: boolean): ContactD
   if (basics.phone.trim()) {
     list.push({
       key: 'phone',
-      icon: <Phone className="h-[0.9em] w-[0.9em]" />,
+      icon: <Phone className="resume-contact-icon h-[0.9em] w-[0.9em]" />,
       label: isEn ? 'Tel' : '电话',
       value: basics.phone.trim(),
     });
@@ -28,7 +28,7 @@ export function buildContactItems(basics: ResumeBasics, isEn: boolean): ContactD
   if (basics.email.trim()) {
     list.push({
       key: 'email',
-      icon: <Mail className="h-[0.9em] w-[0.9em]" />,
+      icon: <Mail className="resume-contact-icon h-[0.9em] w-[0.9em]" />,
       label: isEn ? 'Email' : '邮箱',
       value: basics.email.trim(),
     });
@@ -36,7 +36,7 @@ export function buildContactItems(basics: ResumeBasics, isEn: boolean): ContactD
   if (basics.location.trim()) {
     list.push({
       key: 'loc',
-      icon: <MapPin className="h-[0.9em] w-[0.9em]" />,
+      icon: <MapPin className="resume-contact-icon h-[0.9em] w-[0.9em]" />,
       label: isEn ? 'City' : '城市',
       value: basics.location.trim(),
     });
@@ -44,7 +44,7 @@ export function buildContactItems(basics: ResumeBasics, isEn: boolean): ContactD
   if (basics.website?.trim()) {
     list.push({
       key: 'web',
-      icon: <Globe className="h-[0.9em] w-[0.9em]" />,
+      icon: <Globe className="resume-contact-icon h-[0.9em] w-[0.9em]" />,
       label: isEn ? 'Web' : '主页',
       value: cleanDisplayUrl(basics.website.trim()),
     });
@@ -52,7 +52,7 @@ export function buildContactItems(basics: ResumeBasics, isEn: boolean): ContactD
   if (basics.github?.trim()) {
     list.push({
       key: 'gh',
-      icon: <Github className="h-[0.9em] w-[0.9em]" />,
+      icon: <Github className="resume-contact-icon h-[0.9em] w-[0.9em]" />,
       label: 'GitHub',
       value: cleanDisplayUrl(basics.github.trim()),
     });

@@ -1,6 +1,59 @@
 import { stripInlineFormatting } from '@/lib/markdown';
 import { normalizeHex, safeFileSlug, todayStamp } from '@/lib/utils';
-import type { ResumeBasics, ResumeVersion } from '@/types/resume';
+import type { ExportFilenamePattern, ResumeBasics, ResumeVersion } from '@/types/resume';
+
+export const EXPORT_FILENAME_PATTERN_KEY = 'resume-studio-filename-pattern';
+
+export function loadExportFilenamePattern(): ExportFilenamePattern {
+  if (typeof window === 'undefined') return 'name-title-date';
+  try {
+    const raw = window.localStorage.getItem(EXPORT_FILENAME_PATTERN_KEY);
+    if (raw === 'name-role' || raw === 'name-title-date' || raw === 'title-only') {
+      return raw;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'name-title-date';
+}
+
+export function saveExportFilenamePattern(pattern: ExportFilenamePattern): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(EXPORT_FILENAME_PATTERN_KEY, pattern);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Unified filename base builder honored across PDF Print (document.title),
+ * Word (.doc), Offline HTML, HD PNG, LaTeX (.tex), RenderCV (.yaml), Markdown, and ATS TXT.
+ */
+export function buildExportFilenameBase(
+  version: ResumeVersion,
+  explicitPattern?: ExportFilenamePattern
+): string {
+  const pattern = explicitPattern ?? loadExportFilenamePattern();
+  const nameSlug = safeFileSlug(version.basics.name.trim() || '简历');
+  const titleSlug = safeFileSlug(version.title.trim() || '默认版本');
+  const rawRole =
+    version.targetRole?.trim() ||
+    version.basics.label
+      .replace(/^(?:求职意向|应聘岗位|Target Role|Target)\s*[:：]\s*/i, '')
+      .trim() ||
+    version.title.trim() ||
+    '简历';
+  const roleSlug = safeFileSlug(rawRole);
+
+  if (pattern === 'name-role') {
+    return `${nameSlug}-${roleSlug}`;
+  }
+  if (pattern === 'title-only') {
+    return titleSlug;
+  }
+  return `${nameSlug}-${titleSlug}-${todayStamp()}`;
+}
 
 function escapeHtml(raw: string): string {
   return raw
@@ -209,6 +262,9 @@ function buildInlineResumeDocumentHtml(version: ResumeVersion, forWord: boolean)
   const htmlAttrs = forWord
     ? 'xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"'
     : 'lang="zh-CN"';
+  const isLetter = themeConfig.paperSize === 'letter';
+  const pageWidthMm = isLetter ? '215.9mm' : '210mm';
+  const pageHeightMm = isLetter ? '279.4mm' : '297mm';
 
   return `<!DOCTYPE html>
 <html ${htmlAttrs}>
@@ -216,7 +272,7 @@ function buildInlineResumeDocumentHtml(version: ResumeVersion, forWord: boolean)
   <meta charset="utf-8" />
   <title>${escapeHtml(basics.name || '个人简历')} - ${escapeHtml(version.title)}</title>
   <style>
-    @page { size: A4 portrait; margin: 12mm 0 0 0; }
+    @page { size: ${isLetter ? 'letter' : 'A4'} portrait; margin: 12mm 0 0 0; }
     @page :first { margin-top: 0; }
     body {
       margin: 0;
@@ -229,8 +285,8 @@ function buildInlineResumeDocumentHtml(version: ResumeVersion, forWord: boolean)
       color: #2c333d;
     }
     .sheet {
-      width: 210mm;
-      min-height: 297mm;
+      width: ${pageWidthMm};
+      min-height: ${pageHeightMm};
       margin: ${forWord ? '0' : '20px auto'};
       background: #ffffff;
       box-shadow: ${forWord ? 'none' : '0 10px 30px rgba(0,0,0,0.12)'};
@@ -314,9 +370,7 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
 export function exportResumeAsWordDoc(version: ResumeVersion): string {
   const html = buildInlineResumeDocumentHtml(version, true);
   const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
-  const filename = `${safeFileSlug(version.basics.name || '简历')}_${safeFileSlug(
-    version.title
-  )}_${todayStamp()}.doc`;
+  const filename = `${buildExportFilenameBase(version)}.doc`;
   triggerBlobDownload(blob, filename);
   return filename;
 }
@@ -324,9 +378,7 @@ export function exportResumeAsWordDoc(version: ResumeVersion): string {
 export function exportResumeAsOfflineHtml(version: ResumeVersion): string {
   const html = buildInlineResumeDocumentHtml(version, false);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-  const filename = `${safeFileSlug(version.basics.name || '简历')}_${safeFileSlug(
-    version.title
-  )}_${todayStamp()}.html`;
+  const filename = `${buildExportFilenameBase(version)}.html`;
   triggerBlobDownload(blob, filename);
   return filename;
 }
@@ -462,9 +514,7 @@ export function buildResumePlainText(version: ResumeVersion): string {
 export function exportResumeAsMarkdown(version: ResumeVersion): string {
   const md = buildResumeMarkdown(version);
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-  const filename = `${safeFileSlug(version.basics.name || '简历')}_${safeFileSlug(
-    version.title
-  )}_${todayStamp()}.md`;
+  const filename = `${buildExportFilenameBase(version)}.md`;
   triggerBlobDownload(blob, filename);
   return filename;
 }
@@ -472,9 +522,7 @@ export function exportResumeAsMarkdown(version: ResumeVersion): string {
 export function exportResumeAsPlainText(version: ResumeVersion): string {
   const txt = buildResumePlainText(version);
   const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
-  const filename = `${safeFileSlug(version.basics.name || '简历')}_${safeFileSlug(
-    version.title
-  )}_ATS_${todayStamp()}.txt`;
+  const filename = `${buildExportFilenameBase(version)}_ATS.txt`;
   triggerBlobDownload(blob, filename);
   return filename;
 }

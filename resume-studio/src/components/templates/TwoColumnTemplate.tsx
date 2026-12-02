@@ -45,14 +45,14 @@ export function TwoColumnTemplate({
   const mainPadH = Math.min(18, Math.max(9, Math.round(padMm * 0.85)));
 
   const rawContacts: Array<{ key: string; icon: React.ReactNode; value: string } | null> = [
-    basics.phone ? { key: 'phone', icon: <Phone className="h-[0.95em] w-[0.95em]" />, value: basics.phone } : null,
-    basics.email ? { key: 'email', icon: <Mail className="h-[0.95em] w-[0.95em]" />, value: basics.email } : null,
-    basics.location ? { key: 'loc', icon: <MapPin className="h-[0.95em] w-[0.95em]" />, value: basics.location } : null,
+    basics.phone ? { key: 'phone', icon: <Phone className="resume-contact-icon h-[0.95em] w-[0.95em]" />, value: basics.phone } : null,
+    basics.email ? { key: 'email', icon: <Mail className="resume-contact-icon h-[0.95em] w-[0.95em]" />, value: basics.email } : null,
+    basics.location ? { key: 'loc', icon: <MapPin className="resume-contact-icon h-[0.95em] w-[0.95em]" />, value: basics.location } : null,
     basics.website
-      ? { key: 'web', icon: <Globe className="h-[0.95em] w-[0.95em]" />, value: cleanDisplayUrl(basics.website) }
+      ? { key: 'web', icon: <Globe className="resume-contact-icon h-[0.95em] w-[0.95em]" />, value: cleanDisplayUrl(basics.website) }
       : null,
     basics.github
-      ? { key: 'gh', icon: <Github className="h-[0.95em] w-[0.95em]" />, value: cleanDisplayUrl(basics.github) }
+      ? { key: 'gh', icon: <Github className="resume-contact-icon h-[0.95em] w-[0.95em]" />, value: cleanDisplayUrl(basics.github) }
       : null,
   ];
   const contactItems = rawContacts.filter(

@@ -65,6 +65,7 @@ function getCornerStyle(
 
 interface DraggableQrCardProps {
   kind: QrKind;
+  paperWidthMm: number;
   interactive: boolean;
   position: QrCodePosition;
   containerStyle?: React.CSSProperties;
@@ -85,6 +86,7 @@ interface DraggableQrCardProps {
 
 function DraggableQrCard({
   kind,
+  paperWidthMm,
   interactive,
   position,
   containerStyle,
@@ -127,8 +129,8 @@ function DraggableQrCard({
     const cardRect = cardEl.getBoundingClientRect();
     if (stageRect.width < 100) return;
 
-    // A4 physical width is strictly 210mm regardless of CSS zoom scale
-    const mmPerPx = 210 / stageRect.width;
+    // Paper physical width (210mm A4 or 215.9mm US Letter) regardless of CSS zoom scale
+    const mmPerPx = paperWidthMm / stageRect.width;
     const stageHeightMm = stageRect.height * mmPerPx;
     const cardWidthMm = cardRect.width * mmPerPx;
     const cardHeightMm = cardRect.height * mmPerPx;
@@ -150,7 +152,7 @@ function DraggableQrCard({
       if (!movedEnough && Math.hypot(dxPx, dyPx) < 4) return;
       movedEnough = true;
 
-      const maxX = Math.max(4, 210 - cardWidthMm - 3);
+      const maxX = Math.max(4, paperWidthMm - cardWidthMm - 3);
       const maxY = Math.max(4, stageHeightMm - cardHeightMm - 3);
       latestXMm = roundMm(Math.max(3, Math.min(maxX, initialXMm + dxPx * mmPerPx)));
       latestYMm = roundMm(Math.max(3, Math.min(maxY, initialYMm + dyPx * mmPerPx)));
@@ -399,10 +401,13 @@ export function ResumeQrBadge({
     homePos.preset !== 'custom' &&
     homePos.preset === wechatPos.preset;
 
+  const paperWidthMm = themeConfig.paperSize === 'letter' ? 215.9 : 210;
+
   const renderHomeCard = (standaloneStyle?: React.CSSProperties): React.ReactElement | null =>
     homeQrData ? (
       <DraggableQrCard
         kind="home"
+        paperWidthMm={paperWidthMm}
         interactive={interactive}
         position={homePos}
         containerStyle={standaloneStyle}
@@ -425,6 +430,7 @@ export function ResumeQrBadge({
     hasWechatBadge ? (
       <DraggableQrCard
         kind="wechat"
+        paperWidthMm={paperWidthMm}
         interactive={interactive}
         position={wechatPos}
         containerStyle={standaloneStyle}

@@ -53,6 +53,8 @@ interface ActionButtonsProps {
   activeVersion: ResumeVersion;
   privacyMode?: boolean;
   externalExportTrigger?: ExportModalTrigger | null;
+  externalIoModalSeq?: number;
+  hideBackupButton?: boolean;
   onOpenLibrary: () => void;
   onNotify?: (message: string) => void;
   compact?: boolean;
@@ -64,6 +66,8 @@ export function ActionButtons({
   activeVersion,
   privacyMode = false,
   externalExportTrigger = null,
+  externalIoModalSeq = 0,
+  hideBackupButton = false,
   onOpenLibrary,
   onNotify,
   compact = false,
@@ -98,6 +102,17 @@ export function ActionButtons({
       setExportModalOpen(true);
     }
   }, [externalExportTrigger]);
+
+  useEffect(() => {
+    if (externalIoModalSeq > 0) {
+      setImportErrors([]);
+      setPendingFullImport(null);
+      setConfirmReset(false);
+      setIoModalOpen(true);
+    }
+  }, [externalIoModalSeq]);
+
+  const paperLabel = activeVersion.themeConfig.paperSize === 'letter' ? 'US Letter' : 'A4';
 
   const copyBlocks = useMemo(
     () => (exportModalOpen && exportTab === 'copier' ? buildApplicationCopyBlocks(activeVersion) : []),
@@ -261,21 +276,23 @@ export function ActionButtons({
           </Button>
         )}
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setImportErrors([]);
-            setPendingFullImport(null);
-            setConfirmReset(false);
-            setIoModalOpen(true);
-          }}
-          title="导出或导入单版本 / 全库 JSON 备份"
-          className="h-8 shrink-0 rounded-full border-black/[0.08] bg-black/[0.04] px-2.5 text-[#1D1D1F] shadow-none whitespace-nowrap hover:bg-black/[0.075] sm:px-3"
-        >
-          <FileJson className="h-3.5 w-3.5 text-[#515154]" strokeWidth={1.75} />
-          <span className="hidden md:inline">备份 / 导入</span>
-        </Button>
+        {!hideBackupButton && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setImportErrors([]);
+              setPendingFullImport(null);
+              setConfirmReset(false);
+              setIoModalOpen(true);
+            }}
+            title="导出或导入单版本 / 全库 JSON 备份"
+            className="h-8 shrink-0 rounded-full border-black/[0.08] bg-black/[0.04] px-2.5 text-[#1D1D1F] shadow-none whitespace-nowrap hover:bg-black/[0.075] sm:px-3"
+          >
+            <FileJson className="h-3.5 w-3.5 text-[#515154]" strokeWidth={1.75} />
+            <span className="hidden md:inline">备份 / 导入</span>
+          </Button>
+        )}
 
         <Button
           variant="primary"
@@ -357,7 +374,7 @@ export function ActionButtons({
               ) : (
                 <div className="flex items-center gap-2 rounded-xl border border-[#34C759]/25 bg-[#34C759]/[0.07] px-3 py-2 text-[#1D7A36]">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-[#248A3D]" />
-                  <span>联系方式完整，已就绪无损 A4 排版与背景色精确渲染。</span>
+                  <span>联系方式完整，已就绪无损 {paperLabel} 排版与背景色精确渲染。</span>
                 </div>
               )}
 
@@ -478,7 +495,7 @@ export function ActionButtons({
                       ) : (
                         <Download className="h-3 w-3 text-[#0071E3]" />
                       )}
-                      {exportingPng === 'paged' ? '正在逐页切片…' : '按 A4 逐页切片 PNG'}
+                      {exportingPng === 'paged' ? '正在逐页切片…' : `按 ${paperLabel} 逐页切片 PNG`}
                     </Button>
                   </div>
                 </div>

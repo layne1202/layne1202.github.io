@@ -9,6 +9,7 @@ import type { ResumeVersion } from '@/types/resume';
 interface PrintContainerProps {
   version: ResumeVersion;
   privacyMode?: boolean;
+  blurMedia?: boolean;
 }
 
 /**
@@ -18,10 +19,17 @@ interface PrintContainerProps {
 export function PrintContainer({
   version,
   privacyMode = false,
+  blurMedia = true,
 }: PrintContainerProps): React.ReactElement {
+  const paperSize = version.themeConfig.paperSize ?? 'a4';
   return (
     <div
-      className={cn('print-only', privacyMode && 'privacy-redact-active')}
+      data-paper-size={paperSize}
+      className={cn(
+        'print-only',
+        privacyMode && 'privacy-redact-active',
+        privacyMode && !blurMedia && 'privacy-no-blur'
+      )}
       aria-hidden="true"
     >
       <CoverLetterSheet version={version} interactive={false} />

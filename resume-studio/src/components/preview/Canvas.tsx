@@ -24,7 +24,7 @@ import { CoverLetterSheet } from '@/components/templates/SharedParts';
 import { usePageBreak } from '@/hooks/usePageBreak';
 import { runLiveLayoutOptimization } from '@/lib/liveLayoutRunner';
 import { cn } from '@/lib/utils';
-import type { ResumeVersion } from '@/types/resume';
+import type { RedactOptions, ResumeVersion } from '@/types/resume';
 
 export type DeskTheme = 'light' | 'dark';
 export type WorkspaceLayoutMode = 'bottom' | 'split';
@@ -42,6 +42,8 @@ interface CanvasProps {
   layoutMode: WorkspaceLayoutMode;
   onToggleLayoutMode: () => void;
   privacyMode: boolean;
+  redactOptions?: RedactOptions;
+  blurMedia?: boolean;
   onTogglePrivacyMode: () => void;
   scanMode?: boolean;
   onToggleScanMode?: () => void;
@@ -54,6 +56,7 @@ interface CanvasProps {
 }
 
 const A4_WIDTH_FALLBACK_PX = (210 / 25.4) * 96; // 793.7px at 96dpi
+const LETTER_WIDTH_FALLBACK_PX = (215.9 / 25.4) * 96; // 816px at 96dpi
 const MIN_ZOOM = 0.32;
 const MAX_ZOOM = 1.35;
 
@@ -65,6 +68,8 @@ export function Canvas({
   layoutMode,
   onToggleLayoutMode,
   privacyMode,
+  redactOptions,
+  blurMedia = true,
   onTogglePrivacyMode,
   scanMode = false,
   onToggleScanMode,
@@ -80,9 +85,13 @@ export function Canvas({
   const probeRef = useRef<HTMLDivElement | null>(null);
   const flashTimerRef = useRef<number | null>(null);
 
+  const paperSize = version.themeConfig.paperSize ?? 'a4';
+  const isLetter = paperSize === 'letter';
+  const fallbackWidthPx = isLetter ? LETTER_WIDTH_FALLBACK_PX : A4_WIDTH_FALLBACK_PX;
+
   const [autoFit, setAutoFit] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(1);
-  const [paperWidthPx, setPaperWidthPx] = useState<number>(A4_WIDTH_FALLBACK_PX);
+  const [paperWidthPx, setPaperWidthPx] = useState<number>(fallbackWidthPx);
   const [optimizing, setOptimizing] = useState<boolean>(false);
 
   const depsKey = useMemo(
@@ -97,7 +106,7 @@ export function Canvas({
 
   const pageMetrics = usePageBreak(paperRef, probeRef, depsKey);
 
-  // Compute generous full-scale auto-fit zoom (targets crisp 100% A4 readability on desktop)
+  // Compute generous full-scale auto-fit zoom (targets crisp 100% A4 / US Letter readability on desktop)
   useEffect(() => {
     const viewport = viewportRef.current;
     const probe = probeRef.current;
@@ -105,22 +114,27 @@ export function Canvas({
 
     const recalc = (): void => {
       const measuredW = probe?.getBoundingClientRect().width ?? 0;
-      const realA4Width = measuredW > 400 ? measuredW : A4_WIDTH_FALLBACK_PX;
-      setPaperWidthPx(realA4Width);
+      const realPaperWidth = measuredW > 400 ? measuredW : fallbackWidthPx;
+      setPaperWidthPx(realPaperWidth);
 
       if (autoFit) {
         const horizontalPad = viewport.clientWidth < 640 ? 20 : 72;
         const availableWidth = Math.max(260, viewport.clientWidth - horizontalPad);
-        const computed = Math.min(1.02, Math.max(MIN_ZOOM, availableWidth / realA4Width));
+        const computed = Math.min(1.02, Math.max(MIN_ZOOM, availableWidth / realPaperWidth));
         setZoom(Number(computed.toFixed(2)));
       }
     };
 
     recalc();
+    const rafId = window.requestAnimationFrame(recalc);
     const observer = new ResizeObserver(recalc);
     observer.observe(viewport);
-    return () => observer.disconnect();
-  }, [autoFit]);
+    if (probe) observer.observe(probe);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+  }, [autoFit, fallbackWidthPx, paperSize]);
 
   const handleZoomStep = useCallback((delta: number) => {
     setAutoFit(false);
@@ -273,13 +287,18 @@ export function Canvas({
         isDarkDesk ? 'canvas-backdrop-dark' : 'canvas-backdrop-light'
       )}
     >
-      {/* Hidden exact physical A4 probe (210mm x 297mm) */}
+      {/* Hidden exact physical paper probe (A4: 210x297mm | US Letter: 215.9x279.4mm) */}
       <div
         ref={probeRef}
         data-a4-probe="true"
+        data-paper-size={paperSize}
         aria-hidden="true"
         className="pointer-events-none invisible fixed top-0 left-0 -z-50"
-        style={{ width: '210mm', height: '297mm' }}
+        style={
+          isLetter
+            ? { width: '215.9mm', height: '279.4mm' }
+            : { width: '210mm', height: '297mm' }
+        }
       />
 
       {/* macOS Frosted Glass Zoom & Desk Pill: static strip on mobile, floating top-right on desktop */}
@@ -523,7 +542,17 @@ export function Canvas({
           <div className="flex flex-wrap items-center justify-center gap-2">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#5E5CE6]" />
             <span>
-              <strong>隐私脱敏模式已开启</strong>：姓名、电话、邮箱与照片已自动掩码（仅影响预览与导出，真实云端数据安全保留）
+              <strong>隐私脱敏模式已开启</strong>：
+              {(() => {
+                const maskedItems = [
+                  redactOptions?.maskName !== false ? '姓名' : '',
+                  redactOptions?.maskContact !== false ? '电话/邮箱' : '',
+                  (redactOptions?.blurMedia ?? blurMedia) ? '照片/二维码' : '',
+                ].filter(Boolean);
+                return maskedItems.length > 0
+                  ? `${maskedItems.join('、')}已自动掩码（仅影响预览与导出，真实云端数据安全保留）`
+                  : '当前未勾选掩码项（可在「设置 → 工作台」勾选脱敏范围）';
+              })()}
             </span>
             <button
               type="button"
@@ -560,17 +589,19 @@ export function Canvas({
         </div>
       )}
 
-      {/* Centered Full-Scale A4 Paper Stage */}
+      {/* Centered Full-Scale Paper Stage (A4 / US Letter) */}
       <div
         ref={viewportRef}
+        data-paper-size={paperSize}
         className={cn(
           'workbench-scroll relative flex-1 overflow-auto px-2.5 pt-3.5 pb-24 sm:px-6 sm:pt-8 sm:pb-28',
           privacyMode && 'privacy-redact-active',
+          privacyMode && !blurMedia && 'privacy-no-blur',
           scanMode && 'scan-review-active'
         )}
       >
         <div className="mx-auto flex flex-col items-center gap-6">
-          {/* Optional Standalone A4 Cover Letter Page (when enabled) */}
+          {/* Optional Standalone Cover Letter Page (when enabled) */}
           {version.coverLetter?.enabled && (
             <div className="flex flex-col items-center gap-2.5">
               <span
@@ -630,6 +661,7 @@ export function Canvas({
               <div
                 ref={paperRef}
                 data-resume-paper-stage="true"
+                data-paper-size={paperSize}
                 className="relative overflow-hidden rounded-[3px] bg-white"
               >
                 <ResumeRenderer
@@ -642,6 +674,11 @@ export function Canvas({
               <PageDivider
                 breakPositionsPx={pageMetrics.breakPositionsPx}
                 visible={showPageGuides}
+                paperSize={paperSize}
+                pageHeightPx={pageMetrics.pageHeightPx}
+                pageCount={pageMetrics.pageCount}
+                showPageNumbers={Boolean(version.themeConfig.showPageNumbers)}
+                isEn={version.themeConfig.locale === 'en'}
               />
             </div>
           </div>
