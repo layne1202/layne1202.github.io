@@ -26,11 +26,18 @@
   const J2000 = 2451545;
   const OBLIQUITY = 23.4397 * RAD; // Earth's axial tilt
 
-  const GEO_STORAGE_KEY = "study-astro-geo-v1";
+  const GEO_STORAGE_KEY = "study-astro-geo-v2";
   const DEFAULT_GEO = {
     lat: 31.336,       // Fudan Jiangwan Campus, Shanghai
     lon: 121.503,
     city: "上海",
+    timezone: "Asia/Shanghai",
+    utcOffsetSeconds: 28800
+  };
+  const BEIJING_GEO = {
+    lat: 31.336,
+    lon: 121.503,
+    city: "北京",
     timezone: "Asia/Shanghai",
     utcOffsetSeconds: 28800
   };
@@ -417,6 +424,15 @@
     return getLocalClock(dateObj, geo).hhmm;
   }
 
+  function getBeijingClock(date = new Date()) {
+    return getLocalClock(date, BEIJING_GEO);
+  }
+
+  function formatBeijingHHMM(dateObj) {
+    if (!(dateObj instanceof Date) || !Number.isFinite(dateObj.getTime())) return "--:--";
+    return getLocalClock(dateObj, BEIJING_GEO).hhmm;
+  }
+
   /**
    * Determines authentic circadian study phase from REAL solar altitude at (lat, lon):
    * - night:     sun < -5.5° (past civil twilight after sunset until civil dawn before sunrise)
@@ -497,12 +513,15 @@
     getLunarPositionAndPhase,
     projectToWindow,
     getLocalClock,
+    getBeijingClock,
     formatLocalHHMM,
+    formatBeijingHHMM,
     getAutoLightPhase,
     getEffectiveAstroDate,
     getCompassLabel,
     updateGeo,
     getGeo,
-    DEFAULT_GEO
+    DEFAULT_GEO,
+    BEIJING_GEO
   };
 });

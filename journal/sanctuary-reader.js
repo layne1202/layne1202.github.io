@@ -1643,7 +1643,7 @@ function exportBookHighlightsMarkdown(bookKey) {
     `- **作者**：${book?.author || "未填"}`,
     `- **进度**：${Math.round(book?.progressPct || 0)}%`,
     `- **累计阅读时长**：${Math.round((book?.readingSeconds || 0) / 60)} 分钟`,
-    `- **导出时间**：${new Date().toISOString().slice(0, 10)}`,
+    `- **导出时间**：${bridge()?.getTodayStr?.() || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)} (北京时间)`,
     "",
     `## 四色划线与想法（共 ${hls.length} 条）`,
     ""

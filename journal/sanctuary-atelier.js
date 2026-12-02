@@ -605,10 +605,11 @@
     const geo = astro?.getGeo?.() || { lat: 31.2304, lon: 121.4737, city: "上海" };
 
     const sunEl = $("window-astro-sun");
-    if (sunEl && astro?.getSunTimes && astro?.formatLocalHHMM) {
+    if (sunEl && astro?.getSunTimes) {
       const times = astro.getSunTimes(now, geo.lat, geo.lon);
-      const rise = times?.sunrise ? astro.formatLocalHHMM(times.sunrise, geo) : "--:--";
-      const set = times?.sunset ? astro.formatLocalHHMM(times.sunset, geo) : "--:--";
+      const fmtBj = typeof astro.formatBeijingHHMM === "function" ? astro.formatBeijingHHMM : (dt) => astro.formatLocalHHMM?.(dt, geo) || "--:--";
+      const rise = times?.sunrise ? fmtBj(times.sunrise) : "--:--";
+      const set = times?.sunset ? fmtBj(times.sunset) : "--:--";
       sunEl.textContent = `日出 ${rise} · 日落 ${set}`;
     }
 
@@ -1666,7 +1667,12 @@
 
       // 4 & 5. Modular Registered Window Landscape (Default: Jiangwan Campus Watercolor | Extensible Registry)
       const astroClk = astro ? astro.getLocalClock(astroDate, geo) : clk;
-      const rawHr = astroClk ? astroClk.hour + astroClk.minute / 60 : new Date().getHours() + new Date().getMinutes() / 60;
+      const bjFallback = bridge()?.getStudyClockNow?.();
+      const rawHr = astroClk
+        ? astroClk.hour + astroClk.minute / 60
+        : bjFallback
+          ? bjFallback.hour + bjFallback.minute / 60
+          : new Date(Date.now() + 8 * 3600 * 1000).getUTCHours() + new Date(Date.now() + 8 * 3600 * 1000).getUTCMinutes() / 60;
       const nightHr = rawHr < 7 ? rawHr + 24 : rawHr;
 
       if (activeScene && typeof activeScene.drawLandscape === "function") {

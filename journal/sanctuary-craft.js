@@ -113,7 +113,8 @@
     }
     const poemEl = $("goodnight-poem");
     if (poemEl) {
-      const idx = new Date().getDate() % GOODNIGHT_POEMS.length;
+      const bjDay = bridge()?.getStudyClockNow?.().day || new Date(Date.now() + 8 * 3600 * 1000).getUTCDate();
+      const idx = bjDay % GOODNIGHT_POEMS.length;
       poemEl.textContent = GOODNIGHT_POEMS[idx];
     }
 

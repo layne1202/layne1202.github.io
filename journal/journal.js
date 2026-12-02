@@ -152,14 +152,15 @@
     return `<span>${escapeHtml(habit.icon || "✦")}</span>`;
   }
 
+  const _initBjNow = new Date(Date.now() + 8 * 3600 * 1000);
   const state = {
     authenticated: false,
     user: null,
     activeView: "today",
     vaultTab: "books",
     reviewMode: "cards",
-    calendarYear: new Date().getFullYear(),
-    calendarMonth: new Date().getMonth(),
+    calendarYear: _initBjNow.getUTCFullYear(),
+    calendarMonth: _initBjNow.getUTCMonth(),
     trendRange: 14,
     zenMode: false,
     zenGridIndex: null,
@@ -240,18 +241,11 @@
     return document.getElementById(id);
   }
 
-  // Compute local time for the active study geolocation/timezone (defaults cleanly to Shanghai UTC+8)
+  // Authoritative Study Clock: strictly Beijing Time (Asia/Shanghai, UTC+8) computed from Unix epoch,
+  // immune to browser OS timezone or foreign VPN/proxy IP shifts.
   function getStudyClockNow(date = new Date()) {
-    if (window.StudyAstronomy && typeof window.StudyAstronomy.getLocalClock === "function") {
-      const loc = window.StudyAstronomy.getLocalClock(date);
-      const geo = window.StudyAstronomy.getGeo();
-      return {
-        ...loc,
-        city: geo.city || "上海",
-        timeZone: geo.timezone ? `${geo.timezone} (${loc.utcLabel})` : loc.utcLabel
-      };
-    }
-    const bj = new Date(date.getTime() + 8 * 3600 * 1000);
+    const d = date instanceof Date ? date : new Date(date || Date.now());
+    const bj = new Date(d.getTime() + 8 * 3600 * 1000);
     const year = bj.getUTCFullYear();
     const month = bj.getUTCMonth() + 1;
     const day = bj.getUTCDate();
@@ -272,11 +266,12 @@
       minute,
       second,
       mins: hour * 60 + minute,
+      offsetMinutes: 480,
       hhmm: `${hh}:${mm}`,
       hhmmss: `${hh}:${mm}:${ss}`,
-      city: "上海",
+      city: "北京",
       utcLabel: "UTC+8",
-      timeZone: "Asia/Shanghai (UTC+8)"
+      timeZone: "北京时间 (Asia/Shanghai, UTC+8)"
     };
   }
 
@@ -656,17 +651,18 @@
 
     const clockEl = $("ambient-clock-readout");
     if (clockEl) {
-      const suffix = state.lightMode === "auto" ? cityLabel : `${cityLabel} · 手动`;
+      const suffix = state.lightMode === "auto" ? "北京时间" : "北京时间 · 手动";
       clockEl.textContent = `${now.hhmmss} · ${suffix}`;
       clockEl.title = `当前时区：${now.timeZone}（${now.dateStr} ${now.hhmmss}）`;
     }
 
     if (astro) {
       const sunTimes = astro.getSunTimes(dNow, geo.lat, geo.lon);
-      const riseStr = astro.formatLocalHHMM(sunTimes.sunrise, geo);
-      const noonStr = astro.formatLocalHHMM(sunTimes.solarNoon, geo);
-      const setStr = astro.formatLocalHHMM(sunTimes.sunset, geo);
-      const civilDuskStr = astro.formatLocalHHMM(sunTimes.civilDusk, geo);
+      const fmtBj = typeof astro.formatBeijingHHMM === "function" ? astro.formatBeijingHHMM : (dt) => astro.formatLocalHHMM(dt, geo);
+      const riseStr = fmtBj(sunTimes.sunrise);
+      const noonStr = fmtBj(sunTimes.solarNoon);
+      const setStr = fmtBj(sunTimes.sunset);
+      const civilDuskStr = fmtBj(sunTimes.civilDusk);
       const moon = astro.getLunarPositionAndPhase(dNow, geo.lat, geo.lon);
       const moonNote =
         moon.altDeg > 2
@@ -3468,9 +3464,8 @@
     container.innerHTML = "";
     if (monthsRow) monthsRow.innerHTML = "";
 
-    const today = new Date();
     const totalWeeks = 38;
-    const endDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const endDay = parseDateStr(getTodayStr());
     const startDay = new Date(endDay);
     startDay.setDate(startDay.getDate() - (totalWeeks * 7 - 1) - startDay.getDay());
 
@@ -5516,13 +5511,21 @@
           : lon;
 
       if (window.StudyAstronomy && typeof window.StudyAstronomy.updateGeo === "function") {
-        window.StudyAstronomy.updateGeo({
-          lat: resolvedLat,
-          lon: resolvedLon,
-          city: displayCity,
-          timezone: resolved.timezone || "",
-          utcOffsetSeconds: resolved.utcOffsetSeconds
-        });
+        // Protect Beijing-Time default circadian phase against foreign VPN/proxy edge IPs:
+        // only shift astronomy coordinates away from UTC+8 when explicitly selected by user (city/gps).
+        const isExplicitGeo = mode === "city" || mode === "gps";
+        const isBeijingTz =
+          Number(resolved.utcOffsetSeconds) === 28800 ||
+          resolved.timezone === "Asia/Shanghai";
+        if (isExplicitGeo || isBeijingTz) {
+          window.StudyAstronomy.updateGeo({
+            lat: resolvedLat,
+            lon: resolvedLon,
+            city: displayCity,
+            timezone: resolved.timezone || "Asia/Shanghai",
+            utcOffsetSeconds: Number.isFinite(Number(resolved.utcOffsetSeconds)) ? Number(resolved.utcOffsetSeconds) : 28800
+          });
+        }
         // Re-sync sunrise/sunset circadian phase immediately whenever city or timezone updates!
         if (state.lightMode === "auto") {
           const nextAuto = getAutoTimePhase();

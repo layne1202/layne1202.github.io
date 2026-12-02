@@ -1498,7 +1498,7 @@ async function handleCreateEntry(request, env) {
 
   const entryDate = isValidDateString(body.entryDate)
     ? body.entryDate
-    : new Date().toISOString().slice(0, 10);
+    : getBeijingToday();
   const templateType = VALID_TEMPLATES.has(body.templateType) ? body.templateType : "daily";
   const title = sanitizeString(body.title || "", 200);
   const mood = Math.max(0, Math.min(5, Number(body.mood) || 0));
@@ -1621,7 +1621,7 @@ async function handleQuickCapture(request, env) {
   const text = sanitizeString(body.text || "", 8000);
   if (!text) return jsonResponse({ error: "请输入想要记录的内容" }, 400);
 
-  const entryDate = isValidDateString(body.entryDate) ? body.entryDate : new Date().toISOString().slice(0, 10);
+  const entryDate = isValidDateString(body.entryDate) ? body.entryDate : getBeijingToday();
   const targetPrompt = sanitizeString(body.prompt || "今日微光 · 关键推进", 120);
   const timeStamp = sanitizeString(body.timeLabel || "", 20);
   const tag = sanitizeString(body.tag || "", 24);
@@ -1771,7 +1771,7 @@ async function handleCreateInsight(request, env) {
   const category = VALID_CATEGORIES.has(body.category) ? body.category : "principle";
   const mastery = VALID_MASTERY.has(body.mastery) ? body.mastery : "seed";
   const sourceEntryId = body.sourceEntryId ? sanitizeString(body.sourceEntryId, 80) : null;
-  const sourceDate = isValidDateString(body.sourceDate) ? body.sourceDate : new Date().toISOString().slice(0, 10);
+  const sourceDate = isValidDateString(body.sourceDate) ? body.sourceDate : getBeijingToday();
   const sourceLabel = sanitizeString(body.sourceLabel || "", 120);
   const tags = sanitizeTags(body.tags);
   const isPinned = body.isPinned ? 1 : 0;
@@ -2159,10 +2159,11 @@ async function handleSavePreferences(request, env) {
 }
 
 function buildMarkdownExport(entries, habits, habitLogs, insights) {
+  const bjStamp = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
   const lines = [
     "# 每日反思与知识沉淀归档",
     "",
-    `> 导出时间：${new Date().toISOString()}`,
+    `> 导出时间：${bjStamp} (北京时间 UTC+8)`,
     `> 共计 ${entries.length} 篇记录 · ${insights.length} 张知识与原则卡`,
     ""
   ];
@@ -2220,7 +2221,7 @@ async function handleExport(request, env) {
   const format = url.searchParams.get("format") || "json";
   const bootstrapResp = await handleBootstrap(env);
   const payload = await bootstrapResp.json();
-  const dateStamp = new Date().toISOString().slice(0, 10);
+  const dateStamp = getBeijingToday();
 
   if (format === "markdown" || format === "md") {
     let md = buildMarkdownExport(payload.entries, payload.habits, payload.habitLogs, payload.insights);
