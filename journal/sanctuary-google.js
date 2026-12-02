@@ -22,7 +22,7 @@
       syncEncryptedDiaries: "skip",
       autoSyncBooks: true,
       calendarWriteFocus: false,
-      allowGoogleQuickLogin: false
+      allowGoogleQuickLogin: true
     },
     callbackUrl: "",
     lastDriveSyncAt: null,
@@ -45,8 +45,7 @@
 
   function getApiBase() {
     if (typeof bridge()?.getApiBase === "function") return bridge().getApiBase();
-    const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-    return isLocal ? "/api/journal" : "https://zhenguowang.dpdns.org/api/journal";
+    return (window.SanctuarySSO && window.SanctuarySSO.API_BASE) || "/api/journal";
   }
 
   function formatSyncTimestamp(iso) {
@@ -842,7 +841,7 @@
   function syncQuickLoginGate(healthData) {
     const wrap = $("google-quick-login-wrap");
     const btn = $("google-quick-login-btn");
-    if (btn) btn.href = `${getApiBase()}/google/auth-start?intent=login`;
+    if (btn) btn.href = `${getApiBase()}/google/auth-start?intent=login&next=%2Fjournal%2F`;
     if (wrap) wrap.hidden = !Boolean(healthData?.googleQuickLoginEnabled);
     consumePendingOAuthToast(false);
   }

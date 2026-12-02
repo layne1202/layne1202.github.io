@@ -13,9 +13,12 @@ import {
   FileJson,
   FileText,
   FileType,
+  Image as ImageIcon,
+  Loader2,
   Printer,
   RotateCcw,
   ShieldCheck,
+  Terminal,
   Upload,
 } from 'lucide-react';
 import type { ExportModalTrigger } from '@/components/toolbar/TopStyleBar';
@@ -30,6 +33,13 @@ import {
   exportResumeAsPlainText,
   exportResumeAsWordDoc,
 } from '@/lib/exportUtils';
+import {
+  buildRenderCvYaml,
+  buildResumeLatex,
+  exportResumeAsLatex,
+  exportResumeAsRenderCvYaml,
+} from '@/lib/latexExport';
+import { exportResumeAsLongPng, exportResumeAsPagedPngs } from '@/lib/pngExport';
 import {
   createFullWorkspaceExport,
   createSingleVersionExport,
@@ -61,6 +71,8 @@ export function ActionButtons({
   const masterLibrary = useResumeStore((s) => s.masterLibrary);
   const versions = useResumeStore((s) => s.versions);
   const activeVersionId = useResumeStore((s) => s.activeVersionId);
+  const snapshots = useResumeStore((s) => s.snapshots);
+  const applications = useResumeStore((s) => s.applications);
   const importSingleVersion = useResumeStore((s) => s.importSingleVersion);
   const importFullWorkspace = useResumeStore((s) => s.importFullWorkspace);
   const resetToDemoData = useResumeStore((s) => s.resetToDemoData);
@@ -70,6 +82,7 @@ export function ActionButtons({
   const [ioModalOpen, setIoModalOpen] = useState<boolean>(false);
   const [exportModalOpen, setExportModalOpen] = useState<boolean>(false);
   const [exportTab, setExportTab] = useState<'files' | 'copier'>('files');
+  const [exportingPng, setExportingPng] = useState<'long' | 'paged' | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pasteText, setPasteText] = useState<string>('');
   const [importErrors, setImportErrors] = useState<string[]>([]);
@@ -112,10 +125,37 @@ export function ActionButtons({
   };
 
   const handleExportFull = (): void => {
-    const payload = createFullWorkspaceExport(masterLibrary, versions, activeVersionId);
+    const payload = createFullWorkspaceExport(masterLibrary, versions, activeVersionId, {
+      snapshots,
+      applications,
+    });
     const filename = `resume-studio_full-backup_${todayStamp()}.json`;
     downloadJsonFile(payload, filename);
-    onNotify?.(`已导出全库备份 JSON（含 ${versions.length} 个版本与 ${masterLibrary.items.length} 条履历）`);
+    onNotify?.(
+      `已导出全库备份 JSON（含 ${versions.length} 个版本、${masterLibrary.items.length} 条履历、${snapshots.length} 个快照、${applications.length} 条投递）`
+    );
+  };
+
+  const handleExportPng = async (mode: 'long' | 'paged'): Promise<void> => {
+    setExportingPng(mode);
+    try {
+      if (mode === 'long') {
+        const res = await exportResumeAsLongPng(activeVersion);
+        onNotify?.(`已导出高清长图 PNG (${res.width}×${res.height})：${res.filename}`);
+      } else {
+        const res = await exportResumeAsPagedPngs(activeVersion);
+        onNotify?.(
+          res.pageCount > 1
+            ? `已按 A4 切分为 ${res.pageCount} 张高清 PNG 图片并开始下载`
+            : `已导出 A4 高清 PNG：${res.filenames[0]}`
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '高清 PNG 导出失败，请重试';
+      onNotify?.(msg);
+    } finally {
+      setExportingPng(null);
+    }
   };
 
   const processRawJsonText = (rawText: string): void => {
@@ -276,7 +316,7 @@ export function ActionButtons({
               )}
             >
               <Download className="h-3.5 w-3.5" />
-              <span>多格式文件导出 (5)</span>
+              <span>多格式文件导出 (8)</span>
             </button>
             <button
               type="button"
@@ -392,6 +432,153 @@ export function ActionButtons({
                     </div>
                   </div>
                 </button>
+
+                {/* Retina HD PNG Export (Long Image + A4 Per-Page Slice) */}
+                <div className="flex flex-col gap-2.5 rounded-2xl border border-black/[0.08] bg-white p-3.5">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#AF52DE]/12 text-[#8944AB]">
+                      <ImageIcon className="h-4.5 w-4.5" strokeWidth={1.8} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-[#1D1D1F]">导出高清图片 (.png)</span>
+                        <span className="rounded-full bg-[#AF52DE]/12 px-2 py-0.5 text-[10px] font-medium text-[#8944AB]">
+                          Retina 2.5×
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">
+                        纯本地渲染高清无水印图片，便于微信直发导师/内推人预览，或按 A4 比例逐页切分。
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pl-12">
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      disabled={exportingPng !== null}
+                      onClick={() => void handleExportPng('long')}
+                      data-testid="btn-export-png-long"
+                    >
+                      {exportingPng === 'long' ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <ImageIcon className="h-3 w-3 text-[#8944AB]" />
+                      )}
+                      {exportingPng === 'long' ? '正在渲染高清长图…' : '下载高清长图 PNG'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      disabled={exportingPng !== null}
+                      onClick={() => void handleExportPng('paged')}
+                      data-testid="btn-export-png-paged"
+                    >
+                      {exportingPng === 'paged' ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Download className="h-3 w-3 text-[#0071E3]" />
+                      )}
+                      {exportingPng === 'paged' ? '正在逐页切片…' : '按 A4 逐页切片 PNG'}
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Compact 2-Col Academic & Developer Formats: LaTeX (.tex) + RenderCV (.yaml) */}
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="flex flex-col justify-between gap-2.5 rounded-2xl border border-black/[0.08] bg-white p-3.5">
+                    <div className="flex items-start gap-2.5">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0071E3]/10 text-[#0071E3]">
+                        <Terminal className="h-4 w-4" strokeWidth={1.8} />
+                      </div>
+                      <div>
+                        <span className="font-semibold text-[#1D1D1F]">LaTeX 学术源码 (.tex)</span>
+                        <p className="mt-0.5 text-[10.5px] leading-snug text-[#6E6E73]">
+                          Overleaf / XeLaTeX 开箱即编，自动含 xeCJK 中文支持
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        className="flex-1"
+                        data-testid="btn-export-latex"
+                        onClick={() => {
+                          const file = exportResumeAsLatex(activeVersion);
+                          onNotify?.(`已导出 Overleaf / XeLaTeX 源码：${file}`);
+                        }}
+                      >
+                        <Download className="h-3 w-3" />
+                        下载 .tex
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() =>
+                          void handleCopyText(
+                            'latex-all',
+                            buildResumeLatex(activeVersion),
+                            'LaTeX (.tex) 源码'
+                          )
+                        }
+                      >
+                        {copiedId === 'latex-all' ? (
+                          <Check className="h-3 w-3 text-[#248A3D]" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        复制
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col justify-between gap-2.5 rounded-2xl border border-black/[0.08] bg-white p-3.5">
+                    <div className="flex items-start gap-2.5">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#10B981]/12 text-[#047857]">
+                        <FileCode2 className="h-4 w-4" strokeWidth={1.8} />
+                      </div>
+                      <div>
+                        <span className="font-semibold text-[#1D1D1F]">RenderCV (.yaml)</span>
+                        <p className="mt-0.5 text-[10.5px] leading-snug text-[#6E6E73]">
+                          Git 友好结构化 YAML，适配开源 RenderCV Typst/LaTeX 引擎
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        className="flex-1"
+                        data-testid="btn-export-rendercv"
+                        onClick={() => {
+                          const file = exportResumeAsRenderCvYaml(activeVersion);
+                          onNotify?.(`已导出 RenderCV YAML：${file}`);
+                        }}
+                      >
+                        <Download className="h-3 w-3" />
+                        下载 .yaml
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() =>
+                          void handleCopyText(
+                            'yaml-all',
+                            buildRenderCvYaml(activeVersion),
+                            'RenderCV YAML 配置'
+                          )
+                        }
+                      >
+                        {copiedId === 'yaml-all' ? (
+                          <Check className="h-3 w-3 text-[#248A3D]" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        复制
+                      </Button>
+                    </div>
+                  </div>
+                </div>
 
                 {/* Compact 2-Col Developer & AI-Ready Formats: Markdown (.md) + ATS Plain Text (.txt) */}
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">

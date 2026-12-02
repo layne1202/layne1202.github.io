@@ -12,6 +12,7 @@ import {
   Moon,
   PanelBottom,
   Plus,
+  ScanEye,
   Shield,
   ShieldCheck,
   Sparkles,
@@ -42,6 +43,8 @@ interface CanvasProps {
   onToggleLayoutMode: () => void;
   privacyMode: boolean;
   onTogglePrivacyMode: () => void;
+  scanMode?: boolean;
+  onToggleScanMode?: () => void;
   showPageGuides: boolean;
   onTogglePageGuides: () => void;
   onSelectBasics?: () => void;
@@ -63,6 +66,8 @@ export function Canvas({
   onToggleLayoutMode,
   privacyMode,
   onTogglePrivacyMode,
+  scanMode = false,
+  onToggleScanMode,
   showPageGuides,
   onTogglePageGuides,
   onSelectBasics,
@@ -281,7 +286,11 @@ export function Canvas({
       <div
         className={cn(
           'z-20 flex shrink-0 items-center justify-center border-b px-2.5 py-1.5 md:pointer-events-none md:absolute md:right-4 md:border-0 md:bg-transparent md:p-0',
-          privacyMode ? 'md:top-12' : 'md:top-3.5',
+          privacyMode && scanMode
+            ? 'md:top-[84px]'
+            : privacyMode || scanMode
+              ? 'md:top-12'
+              : 'md:top-3.5',
           isDarkDesk
             ? 'border-white/10 bg-[#1C1E24]/75'
             : 'border-black/[0.06] bg-white/60 backdrop-blur-md'
@@ -433,6 +442,30 @@ export function Canvas({
             <span>{layoutMode === 'split' ? '上下' : '分屏'}</span>
           </button>
 
+          {onToggleScanMode && (
+            <button
+              type="button"
+              data-testid="btn-toggle-scan-mode"
+              onClick={onToggleScanMode}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 font-medium transition-colors',
+                scanMode
+                  ? 'bg-[#FF9F0A] text-white shadow-2xs'
+                  : isDarkDesk
+                    ? 'text-slate-300 hover:bg-white/10'
+                    : 'text-[#515154] hover:bg-black/[0.06]'
+              )}
+              title={
+                scanMode
+                  ? '关闭 6 秒 HR 扫读热区模拟'
+                  : '开启 6 秒 HR 扫读热区模拟（弱化普通正文，检验大标题、机构与加粗数据是否一眼抓眼球）'
+              }
+            >
+              <ScanEye className="h-3 w-3" strokeWidth={1.9} />
+              <span className="hidden sm:inline">{scanMode ? '扫读中' : '6s扫读'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             data-testid="btn-toggle-privacy-mode"
@@ -503,12 +536,37 @@ export function Canvas({
         </div>
       )}
 
+      {/* 6-Second HR Scan Review Mode Banner */}
+      {scanMode && (
+        <div
+          data-testid="scan-mode-banner"
+          className="z-10 flex shrink-0 items-center justify-center border-b border-[#FF9F0A]/25 bg-[#FF9F0A]/[0.12] px-3 py-1.5 text-[11px] text-[#8A4B00] backdrop-blur-md"
+        >
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <ScanEye className="h-3.5 w-3.5 shrink-0 text-[#D97706]" />
+            <span>
+              <strong>6 秒 HR 扫读热区模拟</strong>：普通正文已淡化，请检验姓名、模块标题与 <strong className="rounded bg-amber-200/80 px-1">加粗核心数据</strong> 能否在 6 秒内传递核心卖点
+            </span>
+            {onToggleScanMode && (
+              <button
+                type="button"
+                onClick={onToggleScanMode}
+                className="cursor-pointer rounded-full bg-[#D97706] px-2.5 py-0.5 text-[10.5px] font-semibold text-white transition-opacity hover:opacity-90"
+              >
+                退出扫读模拟
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Centered Full-Scale A4 Paper Stage */}
       <div
         ref={viewportRef}
         className={cn(
           'workbench-scroll relative flex-1 overflow-auto px-2.5 pt-3.5 pb-24 sm:px-6 sm:pt-8 sm:pb-28',
-          privacyMode && 'privacy-redact-active'
+          privacyMode && 'privacy-redact-active',
+          scanMode && 'scan-review-active'
         )}
       >
         <div className="mx-auto flex flex-col items-center gap-6">

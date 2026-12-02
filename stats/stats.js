@@ -1,10 +1,8 @@
 (function () {
   "use strict";
 
-  const IS_LOCAL_HOST = ["127.0.0.1", "localhost"].includes(window.location.hostname);
-  const API_BASE = IS_LOCAL_HOST
-    ? "/api/journal"
-    : "https://journal-api.zhenguowang.dpdns.org/api/journal";
+  const SSO = window.SanctuarySSO || null;
+  const API_BASE = (SSO && SSO.API_BASE) || "/api/journal";
   const DARK_STORAGE_KEY = "homepage-dark-mode";
   const IGNORE_KEY = "site-analytics-ignore";
 
@@ -562,6 +560,7 @@
           return;
         }
         $("login-password").value = "";
+        SSO?.broadcastLogin();
         showDashboard();
         await loadDashboard();
       } catch (_) {
@@ -617,9 +616,14 @@
     });
 
     $("btn-logout").addEventListener("click", async () => {
-      await apiFetch("/auth/logout", { method: "POST" });
+      try {
+        await apiFetch("/auth/logout", { method: "POST" });
+      } catch (_) {}
+      state.data = null;
+      SSO?.broadcastLogout();
       showAuthGate();
-      showToast("已安全退出观测台");
+      refreshGoogleLoginUi();
+      showToast("已安全退出并锁定全部空间");
     });
 
     // UTM / ?src= Builder
@@ -703,11 +707,55 @@
     $("btn-clear-all").addEventListener("click", () => clearAction("all", "清空全部统计数据"));
   }
 
+  function applyGoogleLoginUi(enabled) {
+    const wrap = $("stats-google-wrap");
+    const btn = $("stats-google-btn");
+    if (btn && SSO) btn.href = SSO.getGoogleLoginUrl("/stats/");
+    if (wrap) wrap.hidden = !Boolean(enabled);
+  }
+
+  function refreshGoogleLoginUi() {
+    apiFetch("/health")
+      .then((h) => {
+        if (h.ok && h.data) applyGoogleLoginUi(h.data.googleQuickLoginEnabled);
+      })
+      .catch(() => {});
+  }
+
   async function init() {
     bindEvents();
     updateSrcPreview();
+
+    SSO?.subscribe({
+      onLogout: () => {
+        state.data = null;
+        showAuthGate();
+        const errEl = $("login-error");
+        if (errEl) {
+          errEl.textContent = "已在其他空间退出登录，观测台已同步锁定。";
+          errEl.hidden = false;
+        }
+        refreshGoogleLoginUi();
+      },
+      onLogin: async () => {
+        if (!$("dashboard-shell").hidden) return;
+        try {
+          const h = await apiFetch("/health");
+          if (h.ok && h.data?.authenticated) {
+            showDashboard();
+            await loadDashboard();
+          }
+        } catch (_) {}
+      }
+    });
+
+    const googleStatus = SSO ? SSO.consumeGoogleAuthStatus() : { code: "", errorMessage: "" };
+
     try {
       const h = await apiFetch("/health");
+      if (h.ok && h.data) {
+        applyGoogleLoginUi(h.data.googleQuickLoginEnabled);
+      }
       if (h.ok && h.data?.authenticated) {
         showDashboard();
         await loadDashboard();
@@ -715,6 +763,13 @@
       }
     } catch (_) {}
     showAuthGate();
+    if (googleStatus.errorMessage) {
+      const errEl = $("login-error");
+      if (errEl) {
+        errEl.textContent = googleStatus.errorMessage;
+        errEl.hidden = false;
+      }
+    }
   }
 
   init();

@@ -30,8 +30,40 @@ export const DEFAULT_GOOGLE_SETTINGS = {
   syncEncryptedDiaries: "skip", // "skip" | "ciphertext"
   autoSyncBooks: true,
   calendarWriteFocus: true,
-  allowGoogleQuickLogin: false
+  allowGoogleQuickLogin: true,
+  googleLoginDisabled: false
 };
+
+const ALLOWED_NEXT_PATHS = new Map([
+  ["/", "/"],
+  ["/index.html", "/"],
+  ["/journal", "/journal/"],
+  ["/journal/", "/journal/"],
+  ["/journal/index.html", "/journal/"],
+  ["/resume", "/resume/"],
+  ["/resume/", "/resume/"],
+  ["/resume/index.html", "/resume/"],
+  ["/stats", "/stats/"],
+  ["/stats/", "/stats/"],
+  ["/stats/index.html", "/stats/"]
+]);
+
+const NEXT_PATH_LABELS = {
+  "/": "学术主页",
+  "/journal/": "午后书房",
+  "/resume/": "简历工坊",
+  "/stats/": "访客观测台"
+};
+
+export function sanitizeNextPath(raw, fallback = "/journal/") {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed || !trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return fallback;
+  }
+  const pathOnly = trimmed.split(/[?#]/)[0];
+  return ALLOWED_NEXT_PATHS.get(pathOnly) || fallback;
+}
 
 function securityHeaders(extra = {}) {
   return {
@@ -138,6 +170,18 @@ function resolveJournalReturnOrigin(request, env) {
   return reqUrl.origin;
 }
 
+function resolveCookieDomainAttr(request, env) {
+  try {
+    const reqHost = new URL(request.url).hostname;
+    if (!env.ALLOWED_ORIGIN || reqHost === "127.0.0.1" || reqHost === "localhost") return "";
+    const allowedHost = new URL(env.ALLOWED_ORIGIN).hostname;
+    if (reqHost === allowedHost || reqHost.endsWith(`.${allowedHost}`)) {
+      return `Domain=${allowedHost}`;
+    }
+  } catch {}
+  return "";
+}
+
 /* ============================================================================
    1. AES-256-GCM TOKEN ENCRYPTION AT REST
    ============================================================================ */
@@ -225,10 +269,29 @@ export async function ensureGoogleTables(db) {
         state TEXT PRIMARY KEY,
         nonce TEXT NOT NULL,
         intent TEXT NOT NULL,
+        next_path TEXT NOT NULL DEFAULT '/journal/',
         created_at INTEGER NOT NULL
       )`
     )
     .run();
+
+  try {
+    const cols = await db.prepare("PRAGMA table_info(oauth_states)").all();
+    const hasNextPath = (cols.results || []).some((c) => c && c.name === "next_path");
+    if (!hasNextPath) {
+      await db
+        .prepare("ALTER TABLE oauth_states ADD COLUMN next_path TEXT NOT NULL DEFAULT '/journal/'")
+        .run();
+    }
+  } catch {
+    try {
+      await db
+        .prepare("ALTER TABLE oauth_states ADD COLUMN next_path TEXT NOT NULL DEFAULT '/journal/'")
+        .run();
+    } catch {
+      // Column already exists
+    }
+  }
 }
 
 function hydrateConnection(row) {
@@ -240,7 +303,13 @@ function hydrateConnection(row) {
   } catch {}
   try {
     const parsed = row.sync_settings_json ? JSON.parse(row.sync_settings_json) : {};
-    settings = { ...DEFAULT_GOOGLE_SETTINGS, ...parsed };
+    const explicitDisabled = parsed.googleLoginDisabled === true;
+    settings = {
+      ...DEFAULT_GOOGLE_SETTINGS,
+      ...parsed,
+      allowGoogleQuickLogin: !explicitDisabled,
+      googleLoginDisabled: explicitDisabled
+    };
   } catch {}
   return {
     id: row.id,
@@ -269,7 +338,7 @@ export async function isGoogleQuickLoginEnabled(env) {
   if (!isGoogleConfigured(env) || !env.DB) return false;
   try {
     const conn = await getPrimaryConnection(env.DB);
-    return Boolean(conn && conn.settings?.allowGoogleQuickLogin);
+    return Boolean(conn && conn.settings?.allowGoogleQuickLogin !== false);
   } catch {
     return false;
   }
@@ -336,6 +405,7 @@ export async function handleGoogleAuthStart(request, env, session) {
   }
   const reqUrl = new URL(request.url);
   const intent = reqUrl.searchParams.get("intent") === "login" ? "login" : "bind";
+  const nextPath = intent === "login" ? sanitizeNextPath(reqUrl.searchParams.get("next"), "/journal/") : "/journal/";
 
   if (intent === "bind" && !session) {
     return jsonResponse({ error: "请先登录书房后再绑定 Google 账号" }, 401);
@@ -355,8 +425,8 @@ export async function handleGoogleAuthStart(request, env, session) {
   const state = bytesToHex(crypto.getRandomValues(new Uint8Array(24)));
   const nonce = bytesToHex(crypto.getRandomValues(new Uint8Array(24)));
   await env.DB
-    .prepare("INSERT INTO oauth_states (state, nonce, intent, created_at) VALUES (?, ?, ?, ?)")
-    .bind(state, nonce, intent, now)
+    .prepare("INSERT INTO oauth_states (state, nonce, intent, next_path, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(state, nonce, intent, nextPath, now)
     .run();
 
   const callbackUrl = resolveGoogleCallbackUrl(request, env);
@@ -371,12 +441,14 @@ export async function handleGoogleAuthStart(request, env, session) {
   authUrl.searchParams.set("state", state);
 
   const isHttps = reqUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
+  const domainAttr = resolveCookieDomainAttr(request, env);
   const nonceCookie = [
     `${OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonce)}`,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
     "Max-Age=600",
+    ...(domainAttr ? [domainAttr] : []),
     ...(isHttps ? ["Secure"] : [])
   ].join("; ");
 
@@ -389,10 +461,11 @@ export async function handleGoogleAuthStart(request, env, session) {
   });
 }
 
-function htmlRedirectPage(targetUrl, extraHeaders = {}) {
+function htmlRedirectPage(targetUrl, extraHeaders = {}, label = "午后书房") {
   const safeHref = String(targetUrl || "/journal/").replace(/"/g, "&quot;");
+  const safeLabel = String(label || "午后书房").replace(/[<>]/g, "");
   return new Response(
-    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${safeHref}"><title>正在返回书房…</title></head><body style="font-family:serif;background:#F6F1EA;color:#2E241C;display:grid;place-items:center;height:100vh;margin:0;"><p>正在返回午后书房…</p><script>window.location.replace(${JSON.stringify(targetUrl)});</script></body></html>`,
+    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${safeHref}"><title>正在返回${safeLabel}…</title></head><body style="font-family:serif;background:#F6F1EA;color:#2E241C;display:grid;place-items:center;height:100vh;margin:0;"><p>正在返回${safeLabel}…</p><script>window.location.replace(${JSON.stringify(targetUrl)});</script></body></html>`,
     {
       status: 200,
       headers: securityHeaders({
@@ -407,33 +480,52 @@ export async function handleGoogleCallback(request, env, deps) {
   const returnOrigin = resolveJournalReturnOrigin(request, env);
   const reqUrl = new URL(request.url);
   const isHttps = reqUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
-  const clearNonce = `${OAUTH_NONCE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? "; Secure" : ""}`;
+  const domainAttr = resolveCookieDomainAttr(request, env);
+  const clearNonce = [
+    `${OAUTH_NONCE_COOKIE}=`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    "Max-Age=0",
+    ...(domainAttr ? [domainAttr] : []),
+    ...(isHttps ? ["Secure"] : [])
+  ].join("; ");
 
   const errorParam = reqUrl.searchParams.get("error");
-  if (errorParam) {
-    return htmlRedirectPage(`${returnOrigin}/journal/?google=cancelled`, { "Set-Cookie": clearNonce });
-  }
-
   const code = reqUrl.searchParams.get("code") || "";
   const state = reqUrl.searchParams.get("state") || "";
-  if (!code || !state || !isGoogleConfigured(env)) {
-    return htmlRedirectPage(`${returnOrigin}/journal/?google=error`, { "Set-Cookie": clearNonce });
-  }
 
   await ensureGoogleTables(env.DB);
-  const stateRow = await env.DB.prepare("SELECT * FROM oauth_states WHERE state = ?").bind(state).first();
-  if (stateRow) {
-    await env.DB.prepare("DELETE FROM oauth_states WHERE state = ?").bind(state).run();
+  let stateRow = null;
+  if (state) {
+    stateRow = await env.DB.prepare("SELECT * FROM oauth_states WHERE state = ?").bind(state).first();
+    if (stateRow) {
+      await env.DB.prepare("DELETE FROM oauth_states WHERE state = ?").bind(state).run();
+    }
   }
   const cookies = parseCookies(request.headers.get("cookie") || "");
   const cookieNonce = cookies[OAUTH_NONCE_COOKIE] || "";
+  const isStateAuthentic = Boolean(
+    stateRow &&
+      Date.now() - Number(stateRow.created_at) <= OAUTH_STATE_TTL_MS &&
+      timingSafeEqualString(stateRow.nonce, cookieNonce)
+  );
+  const targetPath =
+    isStateAuthentic && stateRow?.intent === "login"
+      ? sanitizeNextPath(stateRow.next_path, "/journal/")
+      : "/journal/";
+  const targetLabel = NEXT_PATH_LABELS[targetPath] || "午后书房";
 
-  if (
-    !stateRow ||
-    Date.now() - Number(stateRow.created_at) > OAUTH_STATE_TTL_MS ||
-    !timingSafeEqualString(stateRow.nonce, cookieNonce)
-  ) {
-    return htmlRedirectPage(`${returnOrigin}/journal/?google=state_invalid`, { "Set-Cookie": clearNonce });
+  if (errorParam) {
+    return htmlRedirectPage(`${returnOrigin}${targetPath}?google=cancelled`, { "Set-Cookie": clearNonce }, targetLabel);
+  }
+
+  if (!code || !state || !isGoogleConfigured(env)) {
+    return htmlRedirectPage(`${returnOrigin}${targetPath}?google=error`, { "Set-Cookie": clearNonce }, targetLabel);
+  }
+
+  if (!isStateAuthentic) {
+    return htmlRedirectPage(`${returnOrigin}/journal/?google=state_invalid`, { "Set-Cookie": clearNonce }, "午后书房");
   }
 
   const fetcher = getGoogleFetcher(env);
@@ -453,12 +545,12 @@ export async function handleGoogleCallback(request, env, deps) {
   });
 
   if (!tokenRes.ok) {
-    return htmlRedirectPage(`${returnOrigin}/journal/?google=token_failed`, { "Set-Cookie": clearNonce });
+    return htmlRedirectPage(`${returnOrigin}${targetPath}?google=token_failed`, { "Set-Cookie": clearNonce }, targetLabel);
   }
   const tokenData = await tokenRes.json();
   const accessToken = tokenData.access_token || "";
   if (!accessToken) {
-    return htmlRedirectPage(`${returnOrigin}/journal/?google=token_failed`, { "Set-Cookie": clearNonce });
+    return htmlRedirectPage(`${returnOrigin}${targetPath}?google=token_failed`, { "Set-Cookie": clearNonce }, targetLabel);
   }
 
   // Fetch Google user profile
@@ -466,13 +558,13 @@ export async function handleGoogleCallback(request, env, deps) {
     headers: { Authorization: `Bearer ${accessToken}` }
   });
   if (!userRes.ok) {
-    return htmlRedirectPage(`${returnOrigin}/journal/?google=profile_failed`, { "Set-Cookie": clearNonce });
+    return htmlRedirectPage(`${returnOrigin}${targetPath}?google=profile_failed`, { "Set-Cookie": clearNonce }, targetLabel);
   }
   const profile = await userRes.json();
   const googleSub = String(profile.sub || "").trim();
   const email = String(profile.email || "").trim().toLowerCase();
   if (!googleSub || !email) {
-    return htmlRedirectPage(`${returnOrigin}/journal/?google=profile_failed`, { "Set-Cookie": clearNonce });
+    return htmlRedirectPage(`${returnOrigin}${targetPath}?google=profile_failed`, { "Set-Cookie": clearNonce }, targetLabel);
   }
 
   const existing = await getPrimaryConnection(env.DB);
@@ -481,23 +573,25 @@ export async function handleGoogleCallback(request, env, deps) {
   if (stateRow.intent === "login") {
     if (
       !existing ||
-      !existing.settings?.allowGoogleQuickLogin ||
+      existing.settings?.allowGoogleQuickLogin === false ||
       !timingSafeEqualString(existing.googleSub, googleSub) ||
       !timingSafeEqualString(existing.email.toLowerCase(), email)
     ) {
-      return htmlRedirectPage(`${returnOrigin}/journal/?google=unauthorized`, { "Set-Cookie": clearNonce });
+      return htmlRedirectPage(`${returnOrigin}${targetPath}?google=unauthorized`, { "Set-Cookie": clearNonce }, targetLabel);
     }
     const { token } = await deps.createSessionToken(
       env.JOURNAL_USERNAME.trim(),
       env.SESSION_SECRET,
       deps.rememberSeconds
     );
-    const sessionCookie = deps.buildSessionCookie(token, deps.rememberSeconds, isHttps, false);
+    const baseSessionCookie = deps.buildSessionCookie(token, deps.rememberSeconds, isHttps, Boolean(domainAttr));
+    const sessionCookie = domainAttr ? `${baseSessionCookie}; ${domainAttr}` : baseSessionCookie;
     const headers = new Headers(securityHeaders({ "Content-Type": "text/html; charset=utf-8" }));
     headers.append("Set-Cookie", clearNonce);
     headers.append("Set-Cookie", sessionCookie);
+    const destUrl = `${returnOrigin}${targetPath}`;
     return new Response(
-      `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${returnOrigin}/journal/"><title>欢迎归来…</title></head><body style="font-family:serif;background:#F6F1EA;color:#2E241C;display:grid;place-items:center;height:100vh;margin:0;"><p>身份已核验，正在推开书房木门…</p><script>window.location.replace(${JSON.stringify(`${returnOrigin}/journal/`)});</script></body></html>`,
+      `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${destUrl.replace(/"/g, "&quot;")}"><title>欢迎归来…</title></head><body style="font-family:serif;background:#F6F1EA;color:#2E241C;display:grid;place-items:center;height:100vh;margin:0;"><p>身份已核验，正在进入${targetLabel}…</p><script>try{if(typeof BroadcastChannel!=="undefined"){var ch=new BroadcastChannel("sanctuary-sso-v1");ch.postMessage({type:"login",ts:Date.now()});ch.close();}localStorage.setItem("sanctuary-sso-event",JSON.stringify({type:"login",ts:Date.now(),r:Math.random()}));}catch(e){}window.location.replace(${JSON.stringify(destUrl)});</script></body></html>`,
       { status: 200, headers }
     );
   }
@@ -553,7 +647,7 @@ export async function handleGoogleCallback(request, env, deps) {
     )
     .run();
 
-  return htmlRedirectPage(`${returnOrigin}/journal/?google=connected`, { "Set-Cookie": clearNonce });
+  return htmlRedirectPage(`${returnOrigin}/journal/?google=connected`, { "Set-Cookie": clearNonce }, "午后书房");
 }
 
 export async function handleGoogleSettingsSave(request, env, readJsonBody) {
@@ -564,6 +658,11 @@ export async function handleGoogleSettingsSave(request, env, readJsonBody) {
   if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
   const body = parsed.data || {};
 
+  const nextAllowQuickLogin =
+    body.allowGoogleQuickLogin !== undefined
+      ? Boolean(body.allowGoogleQuickLogin)
+      : conn.settings.allowGoogleQuickLogin;
+
   const next = {
     autoDriveSync: body.autoDriveSync !== undefined ? Boolean(body.autoDriveSync) : conn.settings.autoDriveSync,
     syncEncryptedDiaries:
@@ -573,10 +672,8 @@ export async function handleGoogleSettingsSave(request, env, readJsonBody) {
     autoSyncBooks: body.autoSyncBooks !== undefined ? Boolean(body.autoSyncBooks) : conn.settings.autoSyncBooks,
     calendarWriteFocus:
       body.calendarWriteFocus !== undefined ? Boolean(body.calendarWriteFocus) : conn.settings.calendarWriteFocus,
-    allowGoogleQuickLogin:
-      body.allowGoogleQuickLogin !== undefined
-        ? Boolean(body.allowGoogleQuickLogin)
-        : conn.settings.allowGoogleQuickLogin
+    allowGoogleQuickLogin: nextAllowQuickLogin,
+    googleLoginDisabled: !nextAllowQuickLogin
   };
 
   await env.DB

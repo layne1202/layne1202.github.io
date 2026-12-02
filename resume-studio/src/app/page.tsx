@@ -4,11 +4,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FileText } from 'lucide-react';
 import { ResumeAuthGate } from '@/components/auth/ResumeAuthGate';
 import {
+  ApplicationTrackerDrawer,
+  type ApplicationDraftSeed,
+} from '@/components/editor/ApplicationTrackerDrawer';
+import {
   BottomEditorDrawer,
   type ActiveEditorTab,
 } from '@/components/editor/BottomEditorDrawer';
 import { JdMatchDrawer } from '@/components/editor/JdMatchDrawer';
 import { MasterLibraryDrawer } from '@/components/editor/MasterLibraryDrawer';
+import { PublicationImportModal } from '@/components/editor/PublicationImportModal';
 import { VersionDrawer } from '@/components/editor/VersionDrawer';
 import {
   Canvas,
@@ -17,8 +22,11 @@ import {
   type WorkspaceLayoutMode,
 } from '@/components/preview/Canvas';
 import { PrintContainer } from '@/components/preview/PrintContainer';
+import { SharedResumeViewer } from '@/components/preview/SharedResumeViewer';
+import { AiInterviewModal } from '@/components/toolbar/AiInterviewModal';
 import { CommandPaletteModal } from '@/components/toolbar/CommandPaletteModal';
 import { CoverLetterModal } from '@/components/toolbar/CoverLetterModal';
+import { ShareLinkModal } from '@/components/toolbar/ShareLinkModal';
 import {
   TopStyleBar,
   type CloudSyncStatus,
@@ -26,11 +34,15 @@ import {
 } from '@/components/toolbar/TopStyleBar';
 import { useResumePrint } from '@/hooks/useResumePrint';
 import { exportResumeAsMarkdown } from '@/lib/exportUtils';
+import { exportResumeAsLatex, exportResumeAsRenderCvYaml } from '@/lib/latexExport';
 import {
+  broadcastSsoEvent,
   checkAuthHealth,
+  consumeGoogleAuthError,
   fetchCloudWorkspace,
   logoutPrivateVault,
   saveCloudWorkspace,
+  subscribeSsoEvents,
 } from '@/lib/resumeCloudApi';
 import { measureLiveLayoutState, runLiveLayoutOptimization } from '@/lib/liveLayoutRunner';
 import type { OptimizationMode } from '@/lib/layoutOptimizer';
@@ -58,8 +70,11 @@ export default function ResumeStudioPage(): React.ReactElement {
   const { triggerPrint } = useResumePrint();
 
   const [mounted, setMounted] = useState<boolean>(false);
+  const [shareToken, setShareToken] = useState<string | null>(null);
   const [authStage, setAuthStage] = useState<AuthStage>('checking');
   const [apiUnreachable, setApiUnreachable] = useState<boolean>(false);
+  const [googleQuickLoginEnabled, setGoogleQuickLoginEnabled] = useState<boolean>(false);
+  const [gateError, setGateError] = useState<string>('');
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>('offline');
 
   const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
@@ -71,6 +86,7 @@ export default function ResumeStudioPage(): React.ReactElement {
   const [layoutMode, setLayoutMode] = useState<WorkspaceLayoutMode>('bottom');
   const [isDesktopWide, setIsDesktopWide] = useState<boolean>(false);
   const [privacyMode, setPrivacyMode] = useState<boolean>(false);
+  const [scanMode, setScanMode] = useState<boolean>(false);
   const [showPageGuides, setShowPageGuides] = useState<boolean>(true);
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
@@ -82,6 +98,14 @@ export default function ResumeStudioPage(): React.ReactElement {
   const [jdMatchOpen, setJdMatchOpen] = useState<boolean>(false);
   const [coverLetterOpen, setCoverLetterOpen] = useState<boolean>(false);
   const [libraryCategory, setLibraryCategory] = useState<ResumeSectionType | 'all'>('all');
+
+  const [pubImportOpen, setPubImportOpen] = useState<boolean>(false);
+  const [pubImportSectionId, setPubImportSectionId] = useState<string | undefined>(undefined);
+  const [trackerOpen, setTrackerOpen] = useState<boolean>(false);
+  const [trackerDraftSeed, setTrackerDraftSeed] = useState<ApplicationDraftSeed | null>(null);
+  const [aiModalOpen, setAiModalOpen] = useState<boolean>(false);
+  const [aiInitialJd, setAiInitialJd] = useState<string>('');
+  const [shareModalOpen, setShareModalOpen] = useState<boolean>(false);
 
   const [savePulse, setSavePulse] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -102,6 +126,15 @@ export default function ResumeStudioPage(): React.ReactElement {
   useEffect(() => {
     setMounted(true);
     if (typeof window === 'undefined') return;
+    try {
+      const shareParam = new URLSearchParams(window.location.search).get('share')?.trim() || '';
+      if (shareParam) {
+        setShareToken(shareParam);
+        return;
+      }
+    } catch {
+      // ignore URL parse error
+    }
     if (window.innerWidth < 768) {
       setDrawerOpen(false);
     }
@@ -156,6 +189,15 @@ export default function ResumeStudioPage(): React.ReactElement {
       optimize: (mode: OptimizationMode) =>
         runLiveLayoutOptimization(mode, { commitToHistory: false }),
       getActiveVersion: () => selectActiveVersion(useResumeStore.getState()),
+      getStoreState: () => {
+        const s = useResumeStore.getState();
+        return {
+          versionsCount: s.versions.length,
+          snapshotsCount: s.snapshots.length,
+          applicationsCount: s.applications.length,
+          activeVersionId: s.activeVersionId,
+        };
+      },
     };
 
     (window as unknown as Record<string, unknown>).__RESUME_BENCHMARK__ = benchApi;
@@ -193,6 +235,8 @@ export default function ResumeStudioPage(): React.ReactElement {
         masterLibrary: ws.masterLibrary,
         versions: ws.versions,
         activeVersionId: ws.activeVersionId,
+        snapshots: ws.snapshots,
+        applications: ws.applications,
         updatedAt: stamp,
       });
       cloudEnabledRef.current = true;
@@ -209,17 +253,24 @@ export default function ResumeStudioPage(): React.ReactElement {
     setAuthStage('ready');
   }, [hydrateFromCloud]);
 
-  // Zero-flash parallel auth boot matching /journal/ & /stats/
+  // Zero-flash parallel auth boot matching /, /journal/, & /stats/
   useEffect(() => {
-    if (!mounted || !hasHydrated) return;
+    if (!mounted || !hasHydrated || shareToken) return;
     let cancelled = false;
+
+    const oauthErr = consumeGoogleAuthError();
+    if (oauthErr) {
+      setGateError(oauthErr);
+    }
 
     const boot = async (): Promise<void> => {
       const health = await checkAuthHealth();
       if (cancelled) return;
 
       setApiUnreachable(health.unreachable);
+      setGoogleQuickLoginEnabled(health.googleQuickLoginEnabled);
       if (health.authenticated) {
+        setGateError('');
         await loadCloudAndEnter();
         return;
       }
@@ -233,7 +284,36 @@ export default function ResumeStudioPage(): React.ReactElement {
     return () => {
       cancelled = true;
     };
-  }, [mounted, hasHydrated, loadCloudAndEnter]);
+  }, [mounted, hasHydrated, shareToken, loadCloudAndEnter]);
+
+  // Cross-tab SSO sync: logout in any other tab locks & wipes local state; login auto-unlocks
+  useEffect(() => {
+    if (!mounted) return;
+    return subscribeSsoEvents({
+      onLogout: () => {
+        if (syncTimerRef.current !== null) {
+          window.clearTimeout(syncTimerRef.current);
+        }
+        cloudEnabledRef.current = false;
+        lastSyncedRevisionRef.current = 0;
+        clearPrivateSession();
+        setCloudSyncStatus('offline');
+        setGateError('已在其他空间退出登录，简历工坊已同步锁定。');
+        setAuthStage('locked');
+        void checkAuthHealth().then((h) => setGoogleQuickLoginEnabled(h.googleQuickLoginEnabled));
+      },
+      onLogin: () => {
+        if (authStage === 'ready' || authStage === 'loading-cloud') return;
+        void checkAuthHealth().then((h) => {
+          setGoogleQuickLoginEnabled(h.googleQuickLoginEnabled);
+          if (h.authenticated) {
+            setGateError('');
+            void loadCloudAndEnter();
+          }
+        });
+      },
+    });
+  }, [mounted, authStage, clearPrivateSession, loadCloudAndEnter]);
 
   // Debounced cloud auto-sync to Cloudflare D1 on any user edit or version switch
   useEffect(() => {
@@ -253,6 +333,8 @@ export default function ResumeStudioPage(): React.ReactElement {
         masterLibrary: state.masterLibrary,
         versions: state.versions,
         activeVersionId: state.activeVersionId,
+        snapshots: state.snapshots,
+        applications: state.applications,
         updatedAt: state.lastSavedAt,
       });
 
@@ -417,9 +499,12 @@ export default function ResumeStudioPage(): React.ReactElement {
     lastSyncedRevisionRef.current = 0;
     await logoutPrivateVault();
     clearPrivateSession();
+    broadcastSsoEvent('logout');
     setCloudSyncStatus('offline');
+    setGateError('');
     setAuthStage('locked');
-    showToast('已安全退出私密会话并清理本机缓存');
+    void checkAuthHealth().then((h) => setGoogleQuickLoginEnabled(h.googleQuickLoginEnabled));
+    showToast('已安全退出并锁定全部空间');
   }, [clearPrivateSession, showToast]);
 
   const handleEnterLocalOffline = useCallback(() => {
@@ -487,6 +572,49 @@ export default function ResumeStudioPage(): React.ReactElement {
     }
   }, [showToast]);
 
+  const toggleScanMode = useCallback(() => {
+    setScanMode((prev) => {
+      const next = !prev;
+      showToast(
+        next
+          ? '已开启 6 秒 HR 扫读热区模拟（检验标题、机构与加粗数据是否一眼抓眼球）'
+          : '已退出 6 秒扫读模拟'
+      );
+      return next;
+    });
+  }, [showToast]);
+
+  const handleOpenPublicationImport = useCallback((sectionId?: string) => {
+    setPubImportSectionId(sectionId);
+    setPubImportOpen(true);
+  }, []);
+
+  const handleSaveJdToTracker = useCallback(
+    (seed: { jdText: string; matchScore: number }) => {
+      setTrackerDraftSeed((prev) => ({
+        company: activeVersion.targetCompany,
+        role: activeVersion.targetRole,
+        jdText: seed.jdText,
+        matchScore: seed.matchScore,
+        versionId: activeVersion.id,
+        versionTitle: activeVersion.title,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+      setTrackerOpen(true);
+    },
+    [activeVersion.id, activeVersion.targetCompany, activeVersion.targetRole, activeVersion.title]
+  );
+
+  const handleOpenAiWithJd = useCallback((jdText: string) => {
+    setAiInitialJd(jdText);
+    setAiModalOpen(true);
+  }, []);
+
+  // Public Read-Only Share Link Mode (`?share=<token>`) — completely isolated from private vault
+  if (mounted && shareToken) {
+    return <SharedResumeViewer token={shareToken} />;
+  }
+
   // Calm macOS Sequoia Boot Veil (Zero login gate flash when session cookie is already valid)
   if (!mounted || !hasHydrated || authStage === 'checking' || authStage === 'loading-cloud') {
     return (
@@ -513,7 +641,11 @@ export default function ResumeStudioPage(): React.ReactElement {
     return (
       <ResumeAuthGate
         apiUnreachable={apiUnreachable}
+        googleQuickLoginEnabled={googleQuickLoginEnabled}
+        initialError={gateError}
         onAuthenticated={() => {
+          setGateError('');
+          broadcastSsoEvent('login');
           void loadCloudAndEnter();
         }}
         onEnterLocalOffline={handleEnterLocalOffline}
@@ -530,6 +662,7 @@ export default function ResumeStudioPage(): React.ReactElement {
           activeVersion={activeVersion}
           exportVersion={previewVersion}
           privacyMode={privacyMode}
+          scanMode={scanMode}
           layoutMode={effectiveLayoutMode}
           deskTheme={deskTheme}
           drawerOpen={drawerOpen}
@@ -543,6 +676,7 @@ export default function ResumeStudioPage(): React.ReactElement {
           onSetLayoutMode={applyLayoutMode}
           onSetDeskTheme={applyDeskTheme}
           onTogglePrivacyMode={togglePrivacyMode}
+          onToggleScanMode={toggleScanMode}
           onToggleDrawer={() => setDrawerOpen((v) => !v)}
           onTogglePageGuides={() => setShowPageGuides((v) => !v)}
           onOpenAppCopier={() =>
@@ -552,6 +686,10 @@ export default function ResumeStudioPage(): React.ReactElement {
           onOpenLibrary={() => handleOpenLibrary()}
           onOpenJdMatch={() => setJdMatchOpen(true)}
           onOpenCoverLetter={() => setCoverLetterOpen(true)}
+          onOpenTracker={() => setTrackerOpen(true)}
+          onOpenAiInterview={() => setAiModalOpen(true)}
+          onOpenShareLinks={() => setShareModalOpen(true)}
+          onOpenPublicationImport={() => handleOpenPublicationImport()}
           onLogout={cloudEnabledRef.current ? handleLogout : undefined}
           onNotify={showToast}
         />
@@ -569,6 +707,8 @@ export default function ResumeStudioPage(): React.ReactElement {
                 onToggleLayoutMode={toggleLayoutMode}
                 privacyMode={privacyMode}
                 onTogglePrivacyMode={togglePrivacyMode}
+                scanMode={scanMode}
+                onToggleScanMode={toggleScanMode}
                 showPageGuides={showPageGuides}
                 onTogglePageGuides={() => setShowPageGuides((v) => !v)}
                 onSelectBasics={handleCanvasBasicsClick}
@@ -585,6 +725,7 @@ export default function ResumeStudioPage(): React.ReactElement {
               onToggleOpen={() => setDrawerOpen((v) => !v)}
               onSelectTab={handleSelectTab}
               onOpenLibrary={handleOpenLibrary}
+              onOpenPublicationImport={handleOpenPublicationImport}
               onNotify={showToast}
             />
           </div>
@@ -600,6 +741,8 @@ export default function ResumeStudioPage(): React.ReactElement {
                 onToggleLayoutMode={toggleLayoutMode}
                 privacyMode={privacyMode}
                 onTogglePrivacyMode={togglePrivacyMode}
+                scanMode={scanMode}
+                onToggleScanMode={toggleScanMode}
                 showPageGuides={showPageGuides}
                 onTogglePageGuides={() => setShowPageGuides((v) => !v)}
                 onSelectBasics={handleCanvasBasicsClick}
@@ -617,6 +760,7 @@ export default function ResumeStudioPage(): React.ReactElement {
               onToggleOpen={() => setDrawerOpen((v) => !v)}
               onSelectTab={handleSelectTab}
               onOpenLibrary={handleOpenLibrary}
+              onOpenPublicationImport={handleOpenPublicationImport}
               onNotify={showToast}
             />
           </>
@@ -632,6 +776,7 @@ export default function ResumeStudioPage(): React.ReactElement {
         layoutMode={effectiveLayoutMode}
         deskTheme={deskTheme}
         privacyMode={privacyMode}
+        scanMode={scanMode}
         drawerOpen={drawerOpen}
         onSelectTab={handleSelectTab}
         onSwitchVersion={(verId) => {
@@ -641,20 +786,34 @@ export default function ResumeStudioPage(): React.ReactElement {
         onToggleLayoutMode={toggleLayoutMode}
         onToggleDeskTheme={toggleDeskTheme}
         onTogglePrivacyMode={togglePrivacyMode}
+        onToggleScanMode={toggleScanMode}
         onToggleDrawer={() => setDrawerOpen((v) => !v)}
         onRunAutoOptimize={() => void handleSpotlightAutoOptimize()}
         onRunTwoPageOptimize={() => void handleSpotlightTwoPageOptimize()}
         onOpenTemplates={() => setExternalTemplateOpenSeq((n) => n + 1)}
+        onOpenVersions={() => setVersionDrawerOpen(true)}
         onOpenLibrary={() => handleOpenLibrary()}
         onOpenJdMatch={() => setJdMatchOpen(true)}
         onOpenCoverLetter={() => setCoverLetterOpen(true)}
         onOpenAppCopier={() =>
           setExportModalTrigger((prev) => ({ tab: 'copier', seq: (prev?.seq ?? 0) + 1 }))
         }
+        onOpenPublicationImport={() => handleOpenPublicationImport()}
+        onOpenTracker={() => setTrackerOpen(true)}
+        onOpenAiInterview={() => setAiModalOpen(true)}
+        onOpenShareLinks={() => setShareModalOpen(true)}
         onPrintPdf={() => triggerPrint(previewVersion)}
         onExportMarkdown={() => {
           const file = exportResumeAsMarkdown(previewVersion);
           showToast(`已导出 Markdown 简历：${file}`);
+        }}
+        onExportLatex={() => {
+          const file = exportResumeAsLatex(previewVersion);
+          showToast(`已导出 Overleaf / XeLaTeX 源码：${file}`);
+        }}
+        onExportRenderCv={() => {
+          const file = exportResumeAsRenderCvYaml(previewVersion);
+          showToast(`已导出 RenderCV YAML：${file}`);
         }}
       />
 
@@ -676,6 +835,8 @@ export default function ResumeStudioPage(): React.ReactElement {
         open={jdMatchOpen}
         onClose={() => setJdMatchOpen(false)}
         version={activeVersion}
+        onSaveToTracker={handleSaveJdToTracker}
+        onOpenAiPrep={handleOpenAiWithJd}
         onNotify={showToast}
       />
 
@@ -683,6 +844,47 @@ export default function ResumeStudioPage(): React.ReactElement {
         open={coverLetterOpen}
         onClose={() => setCoverLetterOpen(false)}
         version={activeVersion}
+        onNotify={showToast}
+      />
+
+      <PublicationImportModal
+        open={pubImportOpen}
+        onClose={() => setPubImportOpen(false)}
+        version={activeVersion}
+        defaultSectionId={pubImportSectionId}
+        onImportedSection={(secId) => {
+          setActiveTab(secId);
+          setDrawerOpen(true);
+          triggerCanvasFocus(secId);
+        }}
+        onNotify={showToast}
+      />
+
+      <ApplicationTrackerDrawer
+        open={trackerOpen}
+        onClose={() => setTrackerOpen(false)}
+        draftSeed={trackerDraftSeed}
+        onJumpToVersion={(verId) => {
+          setActiveVersion(verId);
+          showToast('已切换至该投递绑定的简历版本');
+        }}
+        onOpenAiPrep={handleOpenAiWithJd}
+        onNotify={showToast}
+      />
+
+      <AiInterviewModal
+        open={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        version={activeVersion}
+        initialJdText={aiInitialJd}
+        onNotify={showToast}
+      />
+
+      <ShareLinkModal
+        open={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        version={activeVersion}
+        cloudConnected={cloudEnabledRef.current}
         onNotify={showToast}
       />
 

@@ -1,10 +1,8 @@
 (function () {
   "use strict";
 
-  const IS_LOCAL_HOST = ["127.0.0.1", "localhost"].includes(window.location.hostname);
-  const API_BASE = IS_LOCAL_HOST
-    ? "/api/journal"
-    : "https://journal-api.zhenguowang.dpdns.org/api/journal";
+  const SSO = window.SanctuarySSO || null;
+  const API_BASE = (SSO && SSO.API_BASE) || "/api/journal";
   const DARK_STORAGE_KEY = "homepage-dark-mode";
   const LIGHT_OVERRIDE_KEY = "study-light-override";
   const DRAFT_PREFIX = "journal-draft-v1:";
@@ -388,7 +386,7 @@
 
   async function apiFetch(pathname, options = {}) {
     const opts = {
-      credentials: IS_LOCAL_HOST ? "same-origin" : "include",
+      credentials: "include",
       headers: {
         ...(options.body ? { "Content-Type": "application/json" } : {}),
         ...(options.headers || {})
@@ -758,7 +756,7 @@
           setSessionHint(false);
           const healthCheck = await apiFetch("/health").catch(() => null);
           if (healthCheck?.ok && healthCheck.data) {
-            window.StudyGoogle?.syncQuickLoginGate?.(healthCheck.data);
+            applyGoogleQuickLoginUi(healthCheck.data);
           }
           showAuthGate();
           showAuthBanner("上次登录凭证已过期，请重新验证身份进入书房。", true);
@@ -787,7 +785,7 @@
         return;
       }
       if (health.ok && health.data) {
-        window.StudyGoogle?.syncQuickLoginGate?.(health.data);
+        applyGoogleQuickLoginUi(health.data);
       }
       if (health.ok && health.data && !health.data.configured) {
         setSessionHint(false);
@@ -812,6 +810,38 @@
     }
     setSessionHint(false);
     showAuthGate();
+  }
+
+  function applyGoogleQuickLoginUi(healthData) {
+    const wrap = $("google-quick-login-wrap");
+    const btn = $("google-quick-login-btn");
+    if (btn) {
+      btn.href = SSO ? SSO.getGoogleLoginUrl("/journal/") : `${API_BASE}/google/auth-start?intent=login&next=%2Fjournal%2F`;
+    }
+    if (wrap) wrap.hidden = !Boolean(healthData?.googleQuickLoginEnabled);
+    window.StudyGoogle?.syncQuickLoginGate?.(healthData);
+  }
+
+  function applyRemoteLogoutLock() {
+    if (!state.authenticated) return;
+    state.authenticated = false;
+    state.user = null;
+    state.entries = [];
+    state.habits = [];
+    state.habitLogs = [];
+    state.insights = [];
+    state.diaries = [];
+    state.annotations = [];
+    state.capsules = [];
+    setSessionHint(false);
+    closeAllModals();
+    showAuthGate();
+    showAuthBanner("已在其他空间退出登录，书房已同步锁定。", true);
+    apiFetch("/health")
+      .then((h) => {
+        if (h?.ok && h.data) applyGoogleQuickLoginUi(h.data);
+      })
+      .catch(() => {});
   }
 
   async function handleLoginSubmit(event) {
@@ -846,6 +876,7 @@
       state.authenticated = true;
       state.user = res.data.user;
       setSessionHint(true);
+      SSO?.broadcastLogin();
       if (window.StudyAtelier && typeof window.StudyAtelier.playDoorTransition === "function") {
         window.StudyAtelier.playDoorTransition(() => bootstrapWorkspace());
       } else {
@@ -866,14 +897,25 @@
     } catch {
       // ignore
     }
+    state.authenticated = false;
+    state.user = null;
     setSessionHint(false);
+    SSO?.broadcastLogout();
     state.entries = [];
     state.habits = [];
     state.habitLogs = [];
     state.insights = [];
+    state.diaries = [];
+    state.annotations = [];
+    state.capsules = [];
     closeAllModals();
     showAuthGate();
-    showToast("已安全退出登录");
+    apiFetch("/health")
+      .then((h) => {
+        if (h?.ok && h.data) applyGoogleQuickLoginUi(h.data);
+      })
+      .catch(() => {});
+    showToast("已安全退出并锁定全部空间");
   }
 
   /* ======================== BOOTSTRAP & SYNC ======================== */
@@ -6797,5 +6839,13 @@
   if (window.StudyDiary && typeof window.StudyDiary.init === "function") {
     window.StudyDiary.init();
   }
+  SSO?.subscribe({
+    onLogout: applyRemoteLogoutLock,
+    onLogin: () => {
+      if (!state.authenticated) {
+        checkSessionOnBoot().then(() => window.requestAnimationFrame(syncAllSliders));
+      }
+    }
+  });
   checkSessionOnBoot().then(() => window.requestAnimationFrame(syncAllSliders));
 })();

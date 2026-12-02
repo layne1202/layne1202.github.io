@@ -11,12 +11,14 @@ import {
   SECTION_TYPE_META,
   type CoverLetterConfig,
   type FullWorkspaceExportPayload,
+  type JobApplicationRecord,
   type MasterLibrary,
   type MasterLibraryItem,
   type ResumeBasics,
   type ResumeItem,
   type ResumeSection,
   type ResumeSectionType,
+  type ResumeSnapshot,
   type ResumeTitleBarConfig,
   type ResumeVersion,
   type ThemeConfig,
@@ -26,16 +28,23 @@ interface HistorySnapshot {
   masterLibrary: MasterLibrary;
   versions: ResumeVersion[];
   activeVersionId: string;
+  snapshots: ResumeSnapshot[];
+  applications: JobApplicationRecord[];
 }
 
 const MAX_HISTORY_LENGTH = 40;
 const COALESCE_WINDOW_MS = 700;
+const MAX_CLOUD_SNAPSHOTS = 25;
+const MAX_APPLICATIONS = 120;
+const SHARED_AVATAR_REF = '__MASTER_SHARED_AVATAR__';
 
 interface ResumeStoreState {
   // Persisted domain data
   masterLibrary: MasterLibrary;
   versions: ResumeVersion[];
   activeVersionId: string;
+  snapshots: ResumeSnapshot[];
+  applications: JobApplicationRecord[];
   lastSavedAt: string;
 
   // Ephemeral UI & History state (not persisted)
@@ -134,6 +143,33 @@ interface ResumeStoreState {
   ) => string | null;
   syncAllActiveItemsToMaster: () => { added: number; updated: number };
 
+  // Cloud Named Snapshots & Cross-Version Merge
+  createSnapshot: (label: string, versionId?: string) => string | null;
+  restoreSnapshot: (snapshotId: string) => boolean;
+  deleteSnapshot: (snapshotId: string) => void;
+  mergeItemAcrossVersions: (
+    sourceVersionId: string,
+    sourceSectionId: string,
+    sourceItemId: string,
+    targetVersionId: string
+  ) => boolean;
+
+  // Job Application Tracker CRM
+  addApplication: (record: Omit<JobApplicationRecord, 'id' | 'updatedAt'>) => string;
+  updateApplication: (id: string, patch: Partial<Omit<JobApplicationRecord, 'id'>>) => void;
+  deleteApplication: (id: string) => void;
+
+  // Academic Publication Batch Import
+  importPublicationBullets: (params: {
+    targetSectionId: string | 'new-custom';
+    sectionTitle?: string;
+    itemTitle: string;
+    subtitle?: string;
+    dateRange: string;
+    bullets: string[];
+    tags?: string[];
+  }) => string;
+
   // JSON Import / Cloud Sync / Session Reset
   importSingleVersion: (version: ResumeVersion) => string;
   importFullWorkspace: (payload: FullWorkspaceExportPayload) => void;
@@ -141,6 +177,8 @@ interface ResumeStoreState {
     masterLibrary: MasterLibrary;
     versions: ResumeVersion[];
     activeVersionId: string;
+    snapshots?: ResumeSnapshot[];
+    applications?: JobApplicationRecord[];
     updatedAt?: string;
   }) => void;
   clearPrivateSession: () => void;
@@ -151,11 +189,39 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+function dehydrateVersionForSnapshot(
+  version: ResumeVersion,
+  masterAvatar?: string
+): ResumeVersion {
+  const cloned = deepClone(version);
+  if (
+    cloned.basics.avatar &&
+    masterAvatar &&
+    cloned.basics.avatar === masterAvatar
+  ) {
+    cloned.basics.avatar = SHARED_AVATAR_REF;
+  }
+  return cloned;
+}
+
+export function hydrateSnapshotVersion(
+  snapshotVersion: ResumeVersion,
+  masterAvatar?: string
+): ResumeVersion {
+  const cloned = deepClone(snapshotVersion);
+  if (cloned.basics.avatar === SHARED_AVATAR_REF) {
+    cloned.basics.avatar = masterAvatar || '';
+  }
+  return cloned;
+}
+
 function captureSnapshot(state: ResumeStoreState): HistorySnapshot {
   return deepClone({
     masterLibrary: state.masterLibrary,
     versions: state.versions,
     activeVersionId: state.activeVersionId,
+    snapshots: state.snapshots,
+    applications: state.applications,
   });
 }
 
@@ -272,6 +338,8 @@ export const useResumeStore = create<ResumeStoreState>()(
       masterLibrary: deepClone(INITIAL_MASTER_LIBRARY),
       versions: deepClone(INITIAL_RESUME_VERSIONS),
       activeVersionId: INITIAL_RESUME_VERSIONS[0].id,
+      snapshots: [],
+      applications: [],
       lastSavedAt: INITIAL_RESUME_VERSIONS[0].updatedAt,
 
       hasHydrated: false,
@@ -296,6 +364,8 @@ export const useResumeStore = create<ResumeStoreState>()(
           masterLibrary: deepClone(previous.masterLibrary),
           versions: deepClone(previous.versions),
           activeVersionId: previous.activeVersionId,
+          snapshots: deepClone(previous.snapshots),
+          applications: deepClone(previous.applications),
           past: nextPast,
           future: nextFuture,
           lastHistoryKey: null,
@@ -317,6 +387,8 @@ export const useResumeStore = create<ResumeStoreState>()(
           masterLibrary: deepClone(next.masterLibrary),
           versions: deepClone(next.versions),
           activeVersionId: next.activeVersionId,
+          snapshots: deepClone(next.snapshots),
+          applications: deepClone(next.applications),
           past: nextPast,
           future: nextFuture,
           lastHistoryKey: null,
@@ -608,6 +680,8 @@ export const useResumeStore = create<ResumeStoreState>()(
               v.id === state.activeVersionId ? { ...v, themeConfig: safeOriginal } : v
             ),
             activeVersionId: state.activeVersionId,
+            snapshots: state.snapshots,
+            applications: state.applications,
           });
           const nextPast = [...state.past, originalSnapshot];
           if (nextPast.length > MAX_HISTORY_LENGTH) {
@@ -1390,6 +1464,241 @@ export const useResumeStore = create<ResumeStoreState>()(
         return { added, updated };
       },
 
+      createSnapshot: (label, versionId) => {
+        const stateNow = get();
+        const targetId = versionId ?? stateNow.activeVersionId;
+        const source = stateNow.versions.find((v) => v.id === targetId);
+        if (!source) return null;
+
+        const snapId = createId('snap');
+        const createdAt = nowIso();
+        const snapshot: ResumeSnapshot = {
+          id: snapId,
+          label: label.trim() || `${source.title} · 快照`,
+          versionId: source.id,
+          versionTitle: source.title,
+          createdAt,
+          version: dehydrateVersionForSnapshot(source, stateNow.masterLibrary.basics.avatar),
+        };
+
+        set((state) => ({
+          ...nextHistoryFields(state),
+          snapshots: [snapshot, ...state.snapshots].slice(0, MAX_CLOUD_SNAPSHOTS),
+        }));
+        return snapId;
+      },
+
+      restoreSnapshot: (snapshotId) => {
+        const stateNow = get();
+        const snap = stateNow.snapshots.find((s) => s.id === snapshotId);
+        if (!snap) return false;
+
+        const hydratedVersion = hydrateSnapshotVersion(
+          snap.version,
+          stateNow.masterLibrary.basics.avatar
+        );
+        hydratedVersion.updatedAt = nowIso();
+
+        const existingTarget = stateNow.versions.some((v) => v.id === snap.versionId);
+
+        if (existingTarget) {
+          hydratedVersion.id = snap.versionId;
+          set((state) => ({
+            ...nextHistoryFields(state),
+            versions: state.versions.map((v) =>
+              v.id === snap.versionId ? hydratedVersion : v
+            ),
+            activeVersionId: snap.versionId,
+            focusedSectionId: null,
+          }));
+        } else {
+          const restoredCopy = rekeyImportedVersion(hydratedVersion);
+          restoredCopy.title = `${snap.versionTitle} (快照恢复)`;
+          set((state) => ({
+            ...nextHistoryFields(state),
+            versions: [restoredCopy, ...state.versions],
+            activeVersionId: restoredCopy.id,
+            focusedSectionId: null,
+          }));
+        }
+        return true;
+      },
+
+      deleteSnapshot: (snapshotId) => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          snapshots: state.snapshots.filter((s) => s.id !== snapshotId),
+        }));
+      },
+
+      mergeItemAcrossVersions: (
+        sourceVersionId,
+        sourceSectionId,
+        sourceItemId,
+        targetVersionId
+      ) => {
+        if (sourceVersionId === targetVersionId) return false;
+        const stateNow = get();
+        const sourceVer = stateNow.versions.find((v) => v.id === sourceVersionId);
+        const targetVer = stateNow.versions.find((v) => v.id === targetVersionId);
+        if (!sourceVer || !targetVer) return false;
+
+        const sourceSec = sourceVer.sections.find((s) => s.id === sourceSectionId);
+        const sourceItem = sourceSec?.items.find((i) => i.id === sourceItemId);
+        if (!sourceSec || !sourceItem) return false;
+
+        const copiedItem: ResumeItem = {
+          ...deepClone(sourceItem),
+          id: createId('item'),
+          enabled: true,
+        };
+
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: state.versions.map((v) => {
+            if (v.id !== targetVersionId) return v;
+            const nextSections = deepClone(v.sections);
+            const matchedSection =
+              nextSections.find(
+                (s) =>
+                  s.type === sourceSec.type &&
+                  s.title.trim().toLowerCase() === sourceSec.title.trim().toLowerCase()
+              ) ?? nextSections.find((s) => s.type === sourceSec.type);
+
+            if (matchedSection) {
+              matchedSection.enabled = true;
+              const existingIdx = matchedSection.items.findIndex(
+                (it) =>
+                  it.title.trim().toLowerCase() === sourceItem.title.trim().toLowerCase() &&
+                  (it.subtitle ?? '').trim().toLowerCase() ===
+                    (sourceItem.subtitle ?? '').trim().toLowerCase()
+              );
+              if (existingIdx >= 0) {
+                matchedSection.items[existingIdx] = {
+                  ...copiedItem,
+                  id: matchedSection.items[existingIdx].id,
+                };
+              } else {
+                matchedSection.items.push(copiedItem);
+              }
+            } else {
+              nextSections.push({
+                id: createId('sec'),
+                type: sourceSec.type,
+                title: sourceSec.title,
+                enabled: true,
+                items: [copiedItem],
+              });
+            }
+
+            return {
+              ...v,
+              updatedAt: nowIso(),
+              sections: nextSections,
+            };
+          }),
+        }));
+
+        return true;
+      },
+
+      addApplication: (record) => {
+        const newId = createId('app');
+        const created: JobApplicationRecord = {
+          ...deepClone(record),
+          id: newId,
+          updatedAt: nowIso(),
+        };
+        set((state) => ({
+          ...nextHistoryFields(state),
+          applications: [created, ...state.applications].slice(0, MAX_APPLICATIONS),
+        }));
+        return newId;
+      },
+
+      updateApplication: (id, patch) => {
+        const safePatch = deepClone(patch);
+        set((state) => ({
+          ...nextHistoryFields(state, `app:${id}:${Object.keys(safePatch).join(',')}`),
+          applications: state.applications.map((a) =>
+            a.id === id ? { ...a, ...safePatch, updatedAt: nowIso() } : a
+          ),
+        }));
+      },
+
+      deleteApplication: (id) => {
+        set((state) => ({
+          ...nextHistoryFields(state),
+          applications: state.applications.filter((a) => a.id !== id),
+        }));
+      },
+
+      importPublicationBullets: ({
+        targetSectionId,
+        sectionTitle,
+        itemTitle,
+        subtitle,
+        dateRange,
+        bullets,
+        tags,
+      }) => {
+        const cleanBullets = bullets.map((b) => b.trim()).filter(Boolean);
+        const newItemId = createId('item');
+        const newItem: ResumeItem = {
+          id: newItemId,
+          title: itemTitle.trim() || '代表性学术论文与科研成果',
+          subtitle: subtitle?.trim() || '',
+          dateRange: dateRange.trim() || '',
+          location: '',
+          description: cleanBullets.length > 0 ? cleanBullets : [''],
+          tags: tags ?? [],
+          enabled: true,
+        };
+
+        let destinationSectionId = targetSectionId;
+
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => {
+            if (targetSectionId !== 'new-custom') {
+              const existing = v.sections.find((s) => s.id === targetSectionId);
+              if (existing) {
+                destinationSectionId = existing.id;
+                return {
+                  ...v,
+                  sections: v.sections.map((s) =>
+                    s.id === existing.id
+                      ? { ...s, enabled: true, items: [...s.items, newItem] }
+                      : s
+                  ),
+                };
+              }
+            }
+
+            const newSecId = createId('sec');
+            destinationSectionId = newSecId;
+            return {
+              ...v,
+              sections: [
+                ...v.sections,
+                {
+                  id: newSecId,
+                  type: 'custom',
+                  title:
+                    sectionTitle?.trim() ||
+                    (v.themeConfig.locale === 'en' ? 'Publications & Research' : '学术论文与科研成果'),
+                  enabled: true,
+                  items: [newItem],
+                },
+              ],
+            };
+          }),
+          focusedSectionId: destinationSectionId === 'new-custom' ? null : destinationSectionId,
+        }));
+
+        return destinationSectionId;
+      },
+
       importSingleVersion: (version) => {
         const rekeyed = rekeyImportedVersion(version);
         set((state) => ({
@@ -1404,6 +1713,12 @@ export const useResumeStore = create<ResumeStoreState>()(
       importFullWorkspace: (payload) => {
         const clonedMaster = deepClone(payload.masterLibrary);
         const clonedVersions = deepClone(payload.versions);
+        const clonedSnapshots = Array.isArray(payload.snapshots)
+          ? deepClone(payload.snapshots).slice(0, MAX_CLOUD_SNAPSHOTS)
+          : [];
+        const clonedApplications = Array.isArray(payload.applications)
+          ? deepClone(payload.applications).slice(0, MAX_APPLICATIONS)
+          : [];
         const validActiveId = clonedVersions.some((v) => v.id === payload.activeVersionId)
           ? payload.activeVersionId
           : clonedVersions[0].id;
@@ -1413,6 +1728,8 @@ export const useResumeStore = create<ResumeStoreState>()(
           masterLibrary: clonedMaster,
           versions: clonedVersions,
           activeVersionId: validActiveId,
+          snapshots: clonedSnapshots,
+          applications: clonedApplications,
           focusedSectionId: null,
         }));
       },
@@ -1429,6 +1746,12 @@ export const useResumeStore = create<ResumeStoreState>()(
           masterLibrary: clonedMaster,
           versions: clonedVersions,
           activeVersionId: validActiveId,
+          snapshots: Array.isArray(payload.snapshots)
+            ? deepClone(payload.snapshots).slice(0, MAX_CLOUD_SNAPSHOTS)
+            : [],
+          applications: Array.isArray(payload.applications)
+            ? deepClone(payload.applications).slice(0, MAX_APPLICATIONS)
+            : [],
           focusedSectionId: null,
           past: [],
           future: [],
@@ -1445,6 +1768,8 @@ export const useResumeStore = create<ResumeStoreState>()(
           masterLibrary: deepClone(INITIAL_MASTER_LIBRARY),
           versions: blankVersions,
           activeVersionId: blankVersions[0].id,
+          snapshots: [],
+          applications: [],
           focusedSectionId: null,
           past: [],
           future: [],
@@ -1467,37 +1792,45 @@ export const useResumeStore = create<ResumeStoreState>()(
           masterLibrary: deepClone(INITIAL_MASTER_LIBRARY),
           versions: freshVersions,
           activeVersionId: freshVersions[0].id,
+          snapshots: [],
+          applications: [],
           focusedSectionId: null,
         }));
       },
     }),
     {
       name: 'resume-studio-storage-v1',
-      version: 5,
+      version: 6,
       storage: createJSONStorage(() => localStorage),
       migrate: (persistedState: unknown, persistedVersion: number) => {
-        if (
-          persistedVersion < 5 &&
-          typeof persistedState === 'object' &&
-          persistedState !== null
-        ) {
+        if (typeof persistedState === 'object' && persistedState !== null) {
           const stateRecord = persistedState as Partial<{
             masterLibrary: MasterLibrary;
             versions: ResumeVersion[];
             activeVersionId: string;
+            snapshots: ResumeSnapshot[];
+            applications: JobApplicationRecord[];
             lastSavedAt: string;
           }>;
-          const isOldFakeDemo =
-            stateRecord.masterLibrary?.basics?.email === 'zhiyuan.lin@example.edu.cn';
-          if (isOldFakeDemo) {
+          if (
+            persistedVersion < 5 &&
+            stateRecord.masterLibrary?.basics?.email === 'zhiyuan.lin@example.edu.cn'
+          ) {
             const freshVersions = deepClone(INITIAL_RESUME_VERSIONS);
             return {
               masterLibrary: deepClone(INITIAL_MASTER_LIBRARY),
               versions: freshVersions,
               activeVersionId: freshVersions[0].id,
+              snapshots: [],
+              applications: [],
               lastSavedAt: nowIso(),
             };
           }
+          return {
+            ...stateRecord,
+            snapshots: Array.isArray(stateRecord.snapshots) ? stateRecord.snapshots : [],
+            applications: Array.isArray(stateRecord.applications) ? stateRecord.applications : [],
+          } as ResumeStoreState;
         }
         return persistedState as ResumeStoreState;
       },
@@ -1505,6 +1838,8 @@ export const useResumeStore = create<ResumeStoreState>()(
         masterLibrary: state.masterLibrary,
         versions: state.versions,
         activeVersionId: state.activeVersionId,
+        snapshots: state.snapshots,
+        applications: state.applications,
         lastSavedAt: state.lastSavedAt,
       }),
       onRehydrateStorage: () => (state) => {

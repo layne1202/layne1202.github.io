@@ -1080,35 +1080,78 @@ test("Google OAuth, Calendar, Drive Mirror, Two-Way Diary Pull & E-Book Vault Su
   const dlBytes = new Uint8Array(await dlBook.arrayBuffer());
   assert.deepEqual(Array.from(dlBytes), Array.from(bookPayload));
 
-  // Google Quick Login whitelist check
-  await api("/api/journal/google/settings", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json", Cookie: sessionCookie },
-    body: JSON.stringify({ allowGoogleQuickLogin: true })
-  });
-  const qStart = await api("/api/journal/google/auth-start?intent=login");
+  // Google Quick Login is automatically enabled as soon as a Google account is bound!
+  const healthAfterBind = await (await api("/api/journal/health")).json();
+  assert.equal(healthAfterBind.googleQuickLoginEnabled, true);
+  assert.equal("email" in healthAfterBind, false); // Zero PII leak on unauthenticated /health
+
+  // Multi-space next redirect: Resume Studio (/resume/) + unauthorized rejection returns to /resume/?google=unauthorized
+  const qStart = await api("/api/journal/google/auth-start?intent=login&next=%2Fresume%2F");
   assert.equal(qStart.status, 302);
   const qState = new URL(qStart.headers.get("location")).searchParams.get("state");
   const qNonce = extractCookie(qStart.headers.get("set-cookie"));
 
-  // Unauthorized Google user must be rejected
+  // Unauthorized Google user must be rejected back to /resume/?google=unauthorized
   mockProfile = { sub: "stranger-sub-999", email: "stranger@evil.example", name: "Stranger" };
   const rejectLogin = await api(`/api/journal/google/callback?code=c&state=${qState}`, {
     headers: { Cookie: qNonce }
   });
-  assert.match(await rejectLogin.text(), /google=unauthorized/);
+  const rejectHtml = await rejectLogin.text();
+  assert.match(rejectHtml, /\/resume\/\?google=unauthorized/);
 
-  // Bound owner Google account gets valid session cookie
+  // Cancelled OAuth from Homepage (/) redirects back to /?google=cancelled
+  const qStartHomeCancel = await api("/api/journal/google/auth-start?intent=login&next=%2F");
+  const qStateHomeCancel = new URL(qStartHomeCancel.headers.get("location")).searchParams.get("state");
+  const qNonceHomeCancel = extractCookie(qStartHomeCancel.headers.get("set-cookie"));
+  const cancelRes = await api(`/api/journal/google/callback?error=access_denied&state=${qStateHomeCancel}`, {
+    headers: { Cookie: qNonceHomeCancel }
+  });
+  assert.match(await cancelRes.text(), /\/\?google=cancelled/);
+
+  // Open-redirect attack in `next` parameter is strictly sanitized back to /journal/
   mockProfile = { sub: "google-owner-sub-001", email: "owner@example.com", name: "Zhenguo Wang" };
-  const qStart2 = await api("/api/journal/google/auth-start?intent=login");
+  const qStartEvil = await api("/api/journal/google/auth-start?intent=login&next=https%3A%2F%2Fevil.example%2Fphish");
+  const qStateEvil = new URL(qStartEvil.headers.get("location")).searchParams.get("state");
+  const qNonceEvil = extractCookie(qStartEvil.headers.get("set-cookie"));
+  const evilCb = await api(`/api/journal/google/callback?code=c&state=${qStateEvil}`, {
+    headers: { Cookie: qNonceEvil }
+  });
+  const evilHtml = await evilCb.text();
+  assert.equal(evilHtml.includes("evil.example"), false);
+  assert.match(evilHtml, /\/journal\//);
+
+  // Bound owner Google account logging in from /resume/ gets valid session cookie & redirects to /resume/
+  const qStart2 = await api("/api/journal/google/auth-start?intent=login&next=%2Fresume%2F");
   const qState2 = new URL(qStart2.headers.get("location")).searchParams.get("state");
   const qNonce2 = extractCookie(qStart2.headers.get("set-cookie"));
   const okLogin = await api(`/api/journal/google/callback?code=c&state=${qState2}`, {
     headers: { Cookie: qNonce2 }
   });
   assert.equal(okLogin.status, 200);
+  const okLoginHtml = await okLogin.text();
+  assert.match(okLoginHtml, /\/resume\//);
   const setCookies = okLogin.headers.getSetCookie ? okLogin.headers.getSetCookie().join(";") : (okLogin.headers.get("set-cookie") || "");
   assert.match(setCookies, /journal_session=/);
+
+  // Explicit opt-out disables Google Quick Login cleanly
+  await api("/api/journal/google/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+    body: JSON.stringify({ allowGoogleQuickLogin: false })
+  });
+  const healthDisabled = await (await api("/api/journal/health")).json();
+  assert.equal(healthDisabled.googleQuickLoginEnabled, false);
+  const blockedStart = await api("/api/journal/google/auth-start?intent=login&next=%2F");
+  assert.equal(blockedStart.status, 403);
+
+  // Re-enable cleanly
+  await api("/api/journal/google/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+    body: JSON.stringify({ allowGoogleQuickLogin: true })
+  });
+  const healthReenabled = await (await api("/api/journal/health")).json();
+  assert.equal(healthReenabled.googleQuickLoginEnabled, true);
 
   // Disconnect cleans up cleanly
   const discRes = await api("/api/journal/google/disconnect", {
@@ -1118,4 +1161,77 @@ test("Google OAuth, Calendar, Drive Mirror, Two-Way Diary Pull & E-Book Vault Su
   assert.equal(discRes.status, 200);
   const stAfter = await (await api("/api/journal/google/status", { headers: { Cookie: sessionCookie } })).json();
   assert.equal(stAfter.connected, false);
+  const healthAfterDisc = await (await api("/api/journal/health")).json();
+  assert.equal(healthAfterDisc.googleQuickLoginEnabled, false);
+});
+
+test("Sliding 14-day session renewal refreshes remembered tokens with <7d left, leaves 24h tokens untouched", async () => {
+  const secret = "sliding-session-test-secret-0123456789abcdef";
+  const env = {
+    DB: {
+      prepare() {
+        return {
+          bind() { return this; },
+          async first() { return null; },
+          async all() { return { results: [] }; },
+          async run() { return { success: true }; }
+        };
+      }
+    },
+    JOURNAL_USERNAME: "layne",
+    JOURNAL_PASSWORD_HASH: "a".repeat(64),
+    JOURNAL_PASSWORD_SALT: "0123456789abcdef0123456789abcdef",
+    SESSION_SECRET: secret,
+    RUNTIME_MODE: "test"
+  };
+
+  async function mintToken(iatOffsetSec, ttlSec) {
+    const now = Math.floor(Date.now() / 1000);
+    const payload = { sub: "layne", iat: now + iatOffsetSec, exp: now + iatOffsetSec + ttlSec, v: 1 };
+    const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+    const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(encoded)));
+    return `${encoded}.${Buffer.from(sig).toString("base64url")}`;
+  }
+
+  // Case 1: 14-day remembered token that is 10 days old (4 days left < 7d threshold) -> MUST slide/renew!
+  const agingRemembered = await mintToken(-10 * 86400, 14 * 86400);
+  const resRenew = await worker.fetch(
+    new Request("http://127.0.0.1:8788/api/journal/health", {
+      headers: { Cookie: `journal_session=${agingRemembered}` }
+    }),
+    env
+  );
+  assert.equal(resRenew.status, 200);
+  assert.equal((await resRenew.json()).authenticated, true);
+  assert.match(resRenew.headers.get("set-cookie") || "", /journal_session=/);
+  assert.match(resRenew.headers.get("set-cookie") || "", /Max-Age=1209600/);
+
+  // Case 2: Fresh 14-day remembered token (13 days left) -> NO redundant Set-Cookie
+  const freshRemembered = await mintToken(-1 * 86400, 14 * 86400);
+  const resFresh = await worker.fetch(
+    new Request("http://127.0.0.1:8788/api/journal/health", {
+      headers: { Cookie: `journal_session=${freshRemembered}` }
+    }),
+    env
+  );
+  assert.equal(resFresh.headers.get("set-cookie"), null);
+
+  // Case 3: Short 24h non-remembered token (6 hours left) -> MUST NOT silently extend!
+  const shortSession = await mintToken(-18 * 3600, 24 * 3600);
+  const resShort = await worker.fetch(
+    new Request("http://127.0.0.1:8788/api/journal/health", {
+      headers: { Cookie: `journal_session=${shortSession}` }
+    }),
+    env
+  );
+  assert.equal(resShort.status, 200);
+  assert.equal((await resShort.json()).authenticated, true);
+  assert.equal(resShort.headers.get("set-cookie"), null);
 });

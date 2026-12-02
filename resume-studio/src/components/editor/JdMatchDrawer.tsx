@@ -3,13 +3,17 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Briefcase,
   CheckCircle2,
   ClipboardCheck,
   Copy,
+  Cpu,
+  MessageSquareQuote,
   Sparkles,
   Target,
 } from 'lucide-react';
 import { Button, Drawer } from '@/components/ui/primitives';
+import { simulateAtsParse } from '@/lib/atsParser';
 import { cn } from '@/lib/utils';
 import { useResumeStore } from '@/stores/useResumeStore';
 import type { ResumeVersion } from '@/types/resume';
@@ -18,6 +22,8 @@ interface JdMatchDrawerProps {
   open: boolean;
   version: ResumeVersion;
   onClose: () => void;
+  onSaveToTracker?: (seed: { jdText: string; matchScore: number }) => void;
+  onOpenAiPrep?: (jdText: string) => void;
   onNotify?: (message: string) => void;
 }
 
@@ -275,6 +281,8 @@ export function JdMatchDrawer({
   open,
   version,
   onClose,
+  onSaveToTracker,
+  onOpenAiPrep,
   onNotify,
 }: JdMatchDrawerProps): React.ReactElement {
   const autoBoldAllMetricsInActiveVersion = useResumeStore(
@@ -282,10 +290,11 @@ export function JdMatchDrawer({
   );
 
   const [jdText, setJdText] = useState<string>('');
-  const [tab, setTab] = useState<'jd' | 'health'>('jd');
+  const [tab, setTab] = useState<'jd' | 'ats' | 'health'>('jd');
 
   const corpus = useMemo(() => buildResumeSearchCorpus(version), [version]);
   const healthChecks = useMemo(() => evaluateResumeHealth(version), [version]);
+  const atsReport = useMemo(() => (open ? simulateAtsParse(version) : null), [open, version]);
 
   const jdAnalysis = useMemo(() => {
     const keywords = extractJdKeywords(jdText);
@@ -335,33 +344,49 @@ export function JdMatchDrawer({
       description={`实时诊断「${version.title}」（仅统计当前开启展示的模块与条目，纯本地计算）`}
     >
       <div className="space-y-4 p-5 text-xs">
-        {/* Apple Segmented Control */}
-        <div className="grid grid-cols-2 gap-0.5 rounded-[11px] bg-black/[0.055] p-1">
+        {/* Apple Segmented Control (3-Tab: JD Match | ATS Parser | Health Audit) */}
+        <div className="grid grid-cols-3 gap-0.5 rounded-[11px] bg-black/[0.055] p-1">
           <button
             type="button"
+            data-testid="tab-jd-match"
             onClick={() => setTab('jd')}
             className={cn(
-              'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 font-medium transition-all duration-150',
+              'flex cursor-pointer items-center justify-center gap-1 rounded-[8px] py-1.5 text-[11.5px] font-medium transition-all duration-150',
               tab === 'jd'
                 ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
                 : 'text-[#6E6E73] hover:text-[#1D1D1F]'
             )}
           >
             <Target className="h-3.5 w-3.5 text-[#0071E3]" />
-            <span>JD 关键词匹配</span>
+            <span>JD 匹配</span>
           </button>
           <button
             type="button"
+            data-testid="tab-ats-parser"
+            onClick={() => setTab('ats')}
+            className={cn(
+              'flex cursor-pointer items-center justify-center gap-1 rounded-[8px] py-1.5 text-[11.5px] font-medium transition-all duration-150',
+              tab === 'ats'
+                ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+            )}
+          >
+            <Cpu className="h-3.5 w-3.5 text-[#5E5CE6]" />
+            <span>ATS 机筛透视</span>
+          </button>
+          <button
+            type="button"
+            data-testid="tab-resume-health"
             onClick={() => setTab('health')}
             className={cn(
-              'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 font-medium transition-all duration-150',
+              'flex cursor-pointer items-center justify-center gap-1 rounded-[8px] py-1.5 text-[11.5px] font-medium transition-all duration-150',
               tab === 'health'
                 ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
                 : 'text-[#6E6E73] hover:text-[#1D1D1F]'
             )}
           >
             <ClipboardCheck className="h-3.5 w-3.5 text-[#248A3D]" />
-            <span>专业度体检 ({passCount}/{healthChecks.length})</span>
+            <span>体检 ({passCount}/{healthChecks.length})</span>
           </button>
         </div>
 
@@ -491,12 +516,176 @@ export function JdMatchDrawer({
             )}
 
             {jdText && (
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {onSaveToTracker && (
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      data-testid="btn-jd-save-tracker"
+                      onClick={() => {
+                        onSaveToTracker({ jdText, matchScore: jdAnalysis.score });
+                        onClose();
+                      }}
+                    >
+                      <Briefcase className="h-3.5 w-3.5" />
+                      记入投递看板
+                    </Button>
+                  )}
+                  {onOpenAiPrep && (
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      data-testid="btn-jd-ai-interview"
+                      onClick={() => {
+                        onOpenAiPrep(jdText);
+                        onClose();
+                      }}
+                    >
+                      <MessageSquareQuote className="h-3.5 w-3.5 text-[#5E5CE6]" />
+                      生成面试深挖题
+                    </Button>
+                  )}
+                </div>
                 <Button variant="ghost" size="xs" onClick={() => setJdText('')}>
                   清空 JD 文本
                 </Button>
               </div>
             )}
+          </div>
+        ) : tab === 'ats' && atsReport ? (
+          <div className="space-y-4" data-testid="ats-parser-view">
+            {/* ATS Parseability Score Card */}
+            <div className="flex items-center justify-between rounded-2xl border border-black/[0.07] bg-[#F5F5F7]/85 p-3.5">
+              <div>
+                <p className="text-[11px] font-medium text-[#6E6E73]">
+                  ATS 机筛可解析度评分（模拟北森 / Moka / Workday）
+                </p>
+                <p className="mt-0.5 font-mono text-xl font-bold text-[#1D1D1F]">
+                  {atsReport.score}
+                  <span className="text-xs font-normal text-[#86868B]"> / 100</span>
+                </p>
+              </div>
+              <span
+                className={cn(
+                  'rounded-full px-2.5 py-1 text-[11px] font-semibold',
+                  atsReport.score >= 90
+                    ? 'bg-[#34C759]/15 text-[#1D7A36]'
+                    : atsReport.score >= 78
+                      ? 'bg-[#0071E3]/12 text-[#0071E3]'
+                      : 'bg-[#FF9F0A]/15 text-[#9A4200]'
+                )}
+              >
+                {atsReport.grade}
+              </span>
+            </div>
+
+            {/* Diagnostic Rules */}
+            <div className="space-y-2">
+              {atsReport.diagnostics.map((d) => (
+                <div
+                  key={d.id}
+                  className={cn(
+                    'flex items-start gap-2 rounded-2xl border p-3',
+                    d.level === 'pass'
+                      ? 'border-[#34C759]/25 bg-[#34C759]/[0.05]'
+                      : d.level === 'warn'
+                        ? 'border-[#FF9F0A]/30 bg-[#FF9F0A]/[0.07]'
+                        : 'border-[#FF3B30]/30 bg-[#FF3B30]/[0.06]'
+                  )}
+                >
+                  {d.level === 'pass' ? (
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#248A3D]" />
+                  ) : (
+                    <AlertTriangle
+                      className={cn(
+                        'mt-0.5 h-3.5 w-3.5 shrink-0',
+                        d.level === 'risk' ? 'text-[#D70015]' : 'text-[#D97706]'
+                      )}
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#1D1D1F]">{d.title}</p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#515154]">{d.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Structured Field Extraction Preview */}
+            <div className="space-y-2 rounded-2xl border border-black/[0.08] bg-white p-3.5">
+              <p className="font-semibold text-[#1D1D1F]">ATS 提取出的结构化候选人档案</p>
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#FBFBFD] p-2.5 text-[11px]">
+                <div>
+                  <span className="text-[#86868B]">姓名：</span>
+                  <strong className="text-[#1D1D1F]">{atsReport.parsedContact.name || '未识别'}</strong>
+                </div>
+                <div>
+                  <span className="text-[#86868B]">城市：</span>
+                  <strong className="text-[#1D1D1F]">{atsReport.parsedContact.location || '未填'}</strong>
+                </div>
+                <div className="truncate">
+                  <span className="text-[#86868B]">电话：</span>
+                  <strong className="font-mono text-[#1D1D1F]">{atsReport.parsedContact.phone || '缺失'}</strong>
+                </div>
+                <div className="truncate">
+                  <span className="text-[#86868B]">邮箱：</span>
+                  <strong className="font-mono text-[#1D1D1F]">{atsReport.parsedContact.email || '缺失'}</strong>
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pt-1">
+                {atsReport.sections.map((sec) => (
+                  <div key={sec.title} className="rounded-xl border border-black/[0.06] px-2.5 py-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-[#1D1D1F]">{sec.title}</span>
+                      <span className="rounded bg-[#5E5CE6]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#4338CA]">
+                        映射 → {sec.mappedStandardCategory}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[10.5px] text-[#6E6E73]">
+                      识别 {sec.entries.length} 条记录 ·{' '}
+                      {sec.entries.map((e) => e.organization).slice(0, 3).join(' / ')}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Top Extracted Keywords */}
+            {atsReport.topKeywords.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="font-semibold text-[#1D1D1F]">ATS 词频索引（高频检索词 Top 14）</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {atsReport.topKeywords.map((kw) => (
+                    <span
+                      key={kw.word}
+                      className="rounded-full border border-black/[0.08] bg-[#F5F5F7] px-2.5 py-0.5 text-[10.5px] font-medium text-[#424245]"
+                    >
+                      {kw.word} <span className="font-mono text-[#86868B]">×{kw.count}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Linear Raw Text Stream */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <p className="font-semibold text-[#1D1D1F]">ATS 线性原始文本流（机器人真实所见）</p>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => void handleCopyKeyword(atsReport.linearTextStream)}
+                >
+                  <Copy className="h-3 w-3" />
+                  复制纯文本流
+                </Button>
+              </div>
+              <pre className="workbench-scroll max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-black/[0.08] bg-[#1D1D1F] p-3 font-mono text-[10.5px] leading-relaxed text-[#E5E7EB]">
+                {atsReport.linearTextStream}
+              </pre>
+            </div>
           </div>
         ) : (
           <div className="space-y-2.5">

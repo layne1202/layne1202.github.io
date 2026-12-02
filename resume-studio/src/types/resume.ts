@@ -130,6 +130,10 @@ export interface ResumeBasics {
   expectedSalary?: string; // 如 "面议" / "25k-35k"
   availability?: string; // 如 "随时到岗" / "一个月内到岗"
   customFields?: CustomBasicField[]; // 自定义附加信息
+  // 可选：纸质简历个人主页 / ORCID 矢量二维码微件
+  showQrCode?: boolean;
+  qrCodeUrl?: string;
+  qrCodeLabel?: string;
 }
 
 export interface ResumeVersion {
@@ -144,6 +148,76 @@ export interface ResumeVersion {
   titleBar?: ResumeTitleBarConfig; // 可选顶部装饰标题条（仿英才「标题/封面」）
   coverLetter?: CoverLetterConfig; // 可选独立 A4 自荐信（每个投递版本独立维护）
 }
+
+export interface ResumeSnapshot {
+  id: string;
+  versionId: string;
+  versionTitle: string;
+  label: string;
+  createdAt: string;
+  version: ResumeVersion;
+}
+
+export type ApplicationStatus =
+  | 'wishlist'
+  | 'applied'
+  | 'screening'
+  | 'interview'
+  | 'offer'
+  | 'archived';
+
+export interface JobApplicationRecord {
+  id: string;
+  company: string;
+  role: string;
+  status: ApplicationStatus;
+  versionId?: string;
+  versionTitle?: string;
+  appliedAt?: string;
+  deadline?: string;
+  location?: string;
+  compensation?: string;
+  jdText?: string;
+  matchScore?: number;
+  notes?: string;
+  updatedAt: string;
+}
+
+export const APPLICATION_STATUS_META: Record<
+  ApplicationStatus,
+  { label: string; badgeClass: string; dotClass: string }
+> = {
+  wishlist: {
+    label: '待投递',
+    badgeClass: 'bg-black/[0.06] text-[#515154]',
+    dotClass: 'bg-[#86868B]',
+  },
+  applied: {
+    label: '已投递',
+    badgeClass: 'bg-[#0071E3]/12 text-[#0071E3]',
+    dotClass: 'bg-[#0071E3]',
+  },
+  screening: {
+    label: '笔试 / 初审',
+    badgeClass: 'bg-[#5E5CE6]/12 text-[#4338CA]',
+    dotClass: 'bg-[#5E5CE6]',
+  },
+  interview: {
+    label: '面试中',
+    badgeClass: 'bg-[#FF9F0A]/15 text-[#9A4200]',
+    dotClass: 'bg-[#FF9F0A]',
+  },
+  offer: {
+    label: '已获 Offer',
+    badgeClass: 'bg-[#34C759]/15 text-[#1D7A36]',
+    dotClass: 'bg-[#34C759]',
+  },
+  archived: {
+    label: '已归档',
+    badgeClass: 'bg-black/[0.04] text-[#86868B]',
+    dotClass: 'bg-[#AEAEB2]',
+  },
+};
 
 export interface MasterLibraryItem extends ResumeItem {
   category: ResumeSectionType;
@@ -171,6 +245,8 @@ export interface FullWorkspaceExportPayload {
   masterLibrary: MasterLibrary;
   versions: ResumeVersion[];
   activeVersionId: string;
+  snapshots?: ResumeSnapshot[];
+  applications?: JobApplicationRecord[];
 }
 
 export type ResumeExportPayload = SingleVersionExportPayload | FullWorkspaceExportPayload;

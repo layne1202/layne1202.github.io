@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Briefcase,
   Check,
   ClipboardList,
   Columns2,
@@ -11,16 +12,22 @@ import {
   EyeOff,
   FileCode2,
   FileText,
+  GitCompareArrows,
+  GraduationCap,
   LayoutTemplate,
   MailOpen,
+  MessageSquareQuote,
   Moon,
   PanelBottom,
   Printer,
+  ScanEye,
   Search,
+  Share2,
   Shield,
   Sparkles,
   Sun,
   Target,
+  Terminal,
   Wand2,
 } from 'lucide-react';
 import type { ActiveEditorTab } from '@/components/editor/BottomEditorDrawer';
@@ -48,22 +55,31 @@ interface CommandPaletteModalProps {
   layoutMode: 'bottom' | 'split';
   deskTheme: 'light' | 'dark';
   privacyMode: boolean;
+  scanMode?: boolean;
   drawerOpen: boolean;
   onSelectTab: (tab: ActiveEditorTab) => void;
   onSwitchVersion: (versionId: string) => void;
   onToggleLayoutMode: () => void;
   onToggleDeskTheme: () => void;
   onTogglePrivacyMode: () => void;
+  onToggleScanMode?: () => void;
   onToggleDrawer: () => void;
   onRunAutoOptimize: () => void;
   onRunTwoPageOptimize: () => void;
   onOpenTemplates: () => void;
+  onOpenVersions?: () => void;
   onOpenLibrary: () => void;
   onOpenJdMatch: () => void;
   onOpenCoverLetter: () => void;
   onOpenAppCopier: () => void;
+  onOpenPublicationImport?: () => void;
+  onOpenTracker?: () => void;
+  onOpenAiInterview?: () => void;
+  onOpenShareLinks?: () => void;
   onPrintPdf: () => void;
   onExportMarkdown: () => void;
+  onExportLatex?: () => void;
+  onExportRenderCv?: () => void;
 }
 
 export function CommandPaletteModal({
@@ -74,22 +90,31 @@ export function CommandPaletteModal({
   layoutMode,
   deskTheme,
   privacyMode,
+  scanMode = false,
   drawerOpen,
   onSelectTab,
   onSwitchVersion,
   onToggleLayoutMode,
   onToggleDeskTheme,
   onTogglePrivacyMode,
+  onToggleScanMode,
   onToggleDrawer,
   onRunAutoOptimize,
   onRunTwoPageOptimize,
   onOpenTemplates,
+  onOpenVersions,
   onOpenLibrary,
   onOpenJdMatch,
   onOpenCoverLetter,
   onOpenAppCopier,
+  onOpenPublicationImport,
+  onOpenTracker,
+  onOpenAiInterview,
+  onOpenShareLinks,
   onPrintPdf,
   onExportMarkdown,
+  onExportLatex,
+  onExportRenderCv,
 }: CommandPaletteModalProps): React.ReactElement | null {
   const [query, setQuery] = useState<string>('');
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
@@ -284,6 +309,103 @@ export function CommandPaletteModal({
       }
     );
 
+    if (onOpenPublicationImport) {
+      items.push({
+        id: 'act-pub-import',
+        group: 'action',
+        title: '导入科研论文 / 成果 (DOI / BibTeX / ORCID)',
+        subtitle: '自动拉取 Crossref / DataCite / ORCID 元数据，本人加粗、期刊斜体',
+        keywords: 'doi bibtex orcid 论文 文献 成果 导入 publication paper scholar',
+        icon: <GraduationCap className="h-4 w-4 text-[#0071E3]" strokeWidth={1.85} />,
+        onSelect: onOpenPublicationImport,
+      });
+    }
+
+    if (onOpenTracker) {
+      items.push({
+        id: 'act-tracker',
+        group: 'action',
+        title: '打开投递进度追踪看板 (CRM)',
+        subtitle: '看板/列表追踪目标单位、绑定简历版本、JD 归档与面经备注',
+        keywords: 'tracker crm 投递 看板 进度 面试 offer application',
+        icon: <Briefcase className="h-4 w-4 text-[#15803D]" strokeWidth={1.85} />,
+        onSelect: onOpenTracker,
+      });
+    }
+
+    if (onOpenVersions) {
+      items.push({
+        id: 'act-version-diff',
+        group: 'action',
+        title: '打开版本对比 (Diff) 与云端快照',
+        subtitle: '可视化对比不同版本差异、一键跨版本同步条目与恢复历史里程碑',
+        keywords: 'diff snapshot 版本 对比 快照 恢复 历史 merge',
+        icon: <GitCompareArrows className="h-4 w-4 text-[#0071E3]" strokeWidth={1.85} />,
+        onSelect: onOpenVersions,
+      });
+    }
+
+    if (onToggleScanMode) {
+      items.push({
+        id: 'act-scan-mode',
+        group: 'action',
+        title: scanMode ? '关闭 6 秒 HR 扫读热区模拟' : '开启 6 秒 HR 扫读热区模拟',
+        subtitle: '弱化普通正文，检验大标题与加粗成果能否在 6 秒内抓眼球',
+        keywords: 'scan hr 6s 扫读 热区 审阅 锚点',
+        badge: scanMode ? '已开启' : undefined,
+        icon: <ScanEye className="h-4 w-4 text-[#D97706]" strokeWidth={1.85} />,
+        onSelect: onToggleScanMode,
+      });
+    }
+
+    if (onOpenAiInterview) {
+      items.push({
+        id: 'act-ai-interview',
+        group: 'action',
+        title: '打开智能面试深挖与 AI 协同工作台',
+        subtitle: '本地简历深挖题库 + 脱敏高精度提示词包 + 自带 API Key 调用',
+        keywords: 'ai interview 面试 深挖 提示词 prompt byok deepseek',
+        icon: <MessageSquareQuote className="h-4 w-4 text-[#5E5CE6]" strokeWidth={1.85} />,
+        onSelect: onOpenAiInterview,
+      });
+    }
+
+    if (onOpenShareLinks) {
+      items.push({
+        id: 'act-share-links',
+        group: 'action',
+        title: '管理可控只读分享外链 & 阅览统计',
+        subtitle: '设置有效期、访问口令、脱敏与实时查看导师/HR 打开次数',
+        keywords: 'share link 分享 外链 链接 口令 阅览 统计',
+        icon: <Share2 className="h-4 w-4 text-[#0071E3]" strokeWidth={1.85} />,
+        onSelect: onOpenShareLinks,
+      });
+    }
+
+    if (onExportLatex) {
+      items.push({
+        id: 'act-export-latex',
+        group: 'action',
+        title: '导出学术 LaTeX 源码 (.tex)',
+        subtitle: 'Overleaf / XeLaTeX 开箱即编，自动包含 xeCJK 中文支持',
+        keywords: 'latex tex overleaf xelatex 学术 导出',
+        icon: <Terminal className="h-4 w-4 text-[#0071E3]" strokeWidth={1.85} />,
+        onSelect: onExportLatex,
+      });
+    }
+
+    if (onExportRenderCv) {
+      items.push({
+        id: 'act-export-rendercv',
+        group: 'action',
+        title: '导出 RenderCV 配置文件 (.yaml)',
+        subtitle: '结构化 YAML，适配 Git 版本管理与 RenderCV Typst/LaTeX 引擎',
+        keywords: 'rendercv yaml typst git 导出',
+        icon: <FileCode2 className="h-4 w-4 text-[#047857]" strokeWidth={1.85} />,
+        onSelect: onExportRenderCv,
+      });
+    }
+
     // 3. Switch resume versions
     for (const ver of versions) {
       const isActive = ver.id === activeVersion.id;
@@ -312,22 +434,31 @@ export function CommandPaletteModal({
     layoutMode,
     deskTheme,
     privacyMode,
+    scanMode,
     drawerOpen,
     onSelectTab,
     onSwitchVersion,
     onToggleLayoutMode,
     onToggleDeskTheme,
     onTogglePrivacyMode,
+    onToggleScanMode,
     onToggleDrawer,
     onRunAutoOptimize,
     onRunTwoPageOptimize,
     onOpenTemplates,
+    onOpenVersions,
     onOpenLibrary,
     onOpenJdMatch,
     onOpenCoverLetter,
     onOpenAppCopier,
+    onOpenPublicationImport,
+    onOpenTracker,
+    onOpenAiInterview,
+    onOpenShareLinks,
     onPrintPdf,
     onExportMarkdown,
+    onExportLatex,
+    onExportRenderCv,
   ]);
 
   const filtered = useMemo(() => {

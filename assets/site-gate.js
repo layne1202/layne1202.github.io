@@ -6,16 +6,13 @@
 (function () {
   "use strict";
 
-  const IS_LOCAL_HOST =
-    window.location.hostname === "127.0.0.1" ||
-    window.location.hostname === "localhost" ||
-    window.location.hostname === "::1";
-  const API_BASE = IS_LOCAL_HOST
-    ? "/api/journal"
-    : "https://journal-api.zhenguowang.dpdns.org/api/journal";
+  const SSO = window.SanctuarySSO || null;
+  const API_BASE = (SSO && SSO.API_BASE) || "/api/journal";
   const DARK_KEY = "homepage-dark-mode";
   const SESSION_HINT_KEY = "study-session-hint";
   const FRAGMENT_URL = "assets/home-shell.fragment.json?v=20261201b";
+  let isMounted = false;
+  let isMounting = false;
 
   const $ = (id) => document.getElementById(id);
 
@@ -119,54 +116,76 @@
   }
 
   async function mountPrivateHomepage() {
-    const resp = await fetch(FRAGMENT_URL, { cache: "no-store" });
-    if (!resp.ok) throw new Error("Failed to load homepage content");
-    const payload = await resp.json();
-
-    // Load homepage stylesheet BEFORE swapping DOM to prevent any unstyled flash
-    if (payload.stylesheet) {
-      await loadStylesheet(payload.stylesheet);
-    }
-
-    // Update page title & remove gate-specific stylesheet and body class
-    document.title = payload.title || "Zhenguo Wang | Academic Homepage";
-    document.documentElement.lang = "en";
-    document.body.classList.remove("is-site-locked", "gate-dark");
+    if (isMounted || isMounting) return;
+    isMounting = true;
     try {
-      const isDark = localStorage.getItem(DARK_KEY) === "1";
-      document.body.classList.toggle("dark-mode", isDark);
-      document.documentElement.classList.toggle("dark-mode-init", isDark);
-    } catch {}
-    document.body.id = "page-top";
-    $("site-gate-css")?.remove();
+      const resp = await fetch(FRAGMENT_URL, { cache: "no-store" });
+      if (!resp.ok) throw new Error("Failed to load homepage content");
+      const payload = await resp.json();
 
-    // Swap DOM cleanly with the authenticated homepage markup
-    document.body.innerHTML = payload.bodyHtml;
+      // Load homepage stylesheet BEFORE swapping DOM to prevent any unstyled flash
+      if (payload.stylesheet) {
+        await loadStylesheet(payload.stylesheet);
+      }
 
-    // Add a subtle one-click Lock / Sign-out button inside .quick-actions
-    const quickActions = document.querySelector(".quick-actions");
-    if (quickActions) {
-      const lockBtn = document.createElement("button");
-      lockBtn.type = "button";
-      lockBtn.className = "tool-button";
-      lockBtn.id = "site-lock-logout-btn";
-      lockBtn.title = "退出登录并重新锁定主页 / Lock Homepage";
-      lockBtn.textContent = "Lock";
-      lockBtn.addEventListener("click", async () => {
-        lockBtn.disabled = true;
-        lockBtn.textContent = "...";
-        try {
-          await apiFetch("/auth/logout", { method: "POST" });
-        } catch {}
-        setSessionHint(false);
-        window.location.reload();
-      });
-      quickActions.appendChild(lockBtn);
-    }
+      // Update page title & remove gate-specific stylesheet and body class
+      document.title = payload.title || "Zhenguo Wang | Academic Homepage";
+      document.documentElement.lang = "en";
+      document.body.classList.remove("is-site-locked", "gate-dark");
+      try {
+        const isDark = localStorage.getItem(DARK_KEY) === "1";
+        document.body.classList.toggle("dark-mode", isDark);
+        document.documentElement.classList.toggle("dark-mode-init", isDark);
+      } catch {}
+      document.body.id = "page-top";
+      $("site-gate-css")?.remove();
 
-    // Sequentially execute visitor-map.js and script.js to initialize all homepage features
-    for (const src of payload.scripts || []) {
-      await loadScript(src);
+      // Swap DOM cleanly with the authenticated homepage markup
+      document.body.innerHTML = payload.bodyHtml;
+      isMounted = true;
+
+      // Add Stats link + one-click Lock / Sign-out button inside .quick-actions for complete 4-space SSO navigation
+      const quickActions = document.querySelector(".quick-actions");
+      if (quickActions) {
+        if (!quickActions.querySelector('a[href="stats/"]')) {
+          const statsLink = document.createElement("a");
+          statsLink.className = "tool-button tool-stats-link";
+          statsLink.href = "stats/";
+          statsLink.setAttribute("aria-label", "Visitor Analytics Observatory");
+          statsLink.title = "Visitor Observatory / 访客观测台（私人登录）";
+          statsLink.innerHTML =
+            '<svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' +
+            "<span>Stats</span>";
+          const darkToggle = quickActions.querySelector("[data-dark-toggle]");
+          if (darkToggle) quickActions.insertBefore(statsLink, darkToggle);
+          else quickActions.appendChild(statsLink);
+        }
+
+        const lockBtn = document.createElement("button");
+        lockBtn.type = "button";
+        lockBtn.className = "tool-button";
+        lockBtn.id = "site-lock-logout-btn";
+        lockBtn.title = "退出登录并锁定所有空间 / Lock All Spaces";
+        lockBtn.textContent = "Lock";
+        lockBtn.addEventListener("click", async () => {
+          lockBtn.disabled = true;
+          lockBtn.textContent = "...";
+          try {
+            await apiFetch("/auth/logout", { method: "POST" });
+          } catch {}
+          setSessionHint(false);
+          SSO?.broadcastLogout();
+          window.location.reload();
+        });
+        quickActions.appendChild(lockBtn);
+      }
+
+      // Sequentially execute visitor-map.js and script.js to initialize all homepage features
+      for (const src of payload.scripts || []) {
+        await loadScript(src);
+      }
+    } finally {
+      isMounting = false;
     }
   }
 
@@ -202,6 +221,7 @@
         return;
       }
       setSessionHint(true);
+      SSO?.broadcastLogin();
       if (btn) btn.textContent = "正在展开主页……";
       await mountPrivateHomepage();
     } catch {
@@ -213,8 +233,45 @@
     }
   }
 
+  function updateGoogleQuickLoginUi(enabled) {
+    const wrap = $("gate-google-wrap");
+    const btn = $("gate-google-btn");
+    if (!wrap) return;
+    wrap.hidden = !enabled;
+    if (btn && SSO) {
+      btn.href = SSO.getGoogleLoginUrl("/");
+    }
+  }
+
   async function bootGate() {
     initGateTheme();
+
+    // Cross-tab SSO sync: logout in any other tab locks immediately; login in any other tab unlocks automatically
+    SSO?.subscribe({
+      onLogout: () => {
+        setSessionHint(false);
+        try { sessionStorage.setItem("site-remote-locked", "1"); } catch {}
+        window.location.reload();
+      },
+      onLogin: async () => {
+        if (isMounted || isMounting) return;
+        try {
+          const check = await apiFetch("/health");
+          if (check.ok && check.data?.authenticated) {
+            setSessionHint(true);
+            await mountPrivateHomepage();
+          }
+        } catch {}
+      }
+    });
+
+    let wasRemoteLocked = false;
+    try {
+      wasRemoteLocked = sessionStorage.getItem("site-remote-locked") === "1";
+      if (wasRemoteLocked) sessionStorage.removeItem("site-remote-locked");
+    } catch {}
+
+    const googleStatus = SSO ? SSO.consumeGoogleAuthStatus() : { code: "", errorMessage: "" };
 
     $("gate-form")?.addEventListener("submit", handleLoginSubmit);
     $("gate-pwd-eye")?.addEventListener("click", () => {
@@ -229,29 +286,34 @@
       ev.currentTarget.classList.toggle("is-open");
     });
 
-    // Silent SSO verification: if already logged in on /journal/, /stats/, or /resume/, unlock with zero flash!
+    // Single-RTT SSO health check: verifies session, applies sliding renewal, and reveals Google Quick Login if bound
     try {
-      const me = await apiFetch("/auth/me");
-      if (me.ok && me.data?.authenticated) {
-        setSessionHint(true);
-        await mountPrivateHomepage();
-        return;
-      }
-      if (me.status === 401) {
+      const health = await apiFetch("/health");
+      if (health.ok && health.data) {
+        updateGoogleQuickLoginUi(Boolean(health.data.googleQuickLoginEnabled));
+        if (health.data.authenticated) {
+          setSessionHint(true);
+          await mountPrivateHomepage();
+          return;
+        }
         let hadHint = false;
         try { hadHint = localStorage.getItem(SESSION_HINT_KEY) === "1"; } catch {}
         setSessionHint(false);
         revealGate();
-        if (hadHint) {
+        if (googleStatus.errorMessage) {
+          showGateBanner(googleStatus.errorMessage);
+        } else if (wasRemoteLocked) {
+          showGateBanner("已在其他空间退出登录，主页已同步锁定。", true);
+        } else if (hadHint) {
           showGateBanner("上次登录凭证已过期，请重新验证身份。", true);
         }
         return;
       }
       revealGate();
-      showGateBanner("身份验证服务暂时不可用，请稍后重试。", true);
+      showGateBanner(googleStatus.errorMessage || "身份验证服务暂时不可用，请稍后重试。", !googleStatus.errorMessage);
     } catch {
       revealGate();
-      showGateBanner("无法连接身份验证服务，请检查网络后重试。", true);
+      showGateBanner(googleStatus.errorMessage || "无法连接身份验证服务，请检查网络后重试。", !googleStatus.errorMessage);
     }
   }
 

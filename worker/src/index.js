@@ -24,6 +24,13 @@ import {
   handleGoogleDriveUploadBook,
   handleGoogleDriveDownloadBook
 } from "./google-sync.js";
+import {
+  handleListResumeShares,
+  handleCreateResumeShare,
+  handleRevokeResumeShare,
+  handleGetPublicResumeShare,
+  handleUnlockPublicResumeShare
+} from "./resume-shares.js";
 
 function scheduleBg(ctx, promise) {
   if (ctx && typeof ctx.waitUntil === "function") {
@@ -39,6 +46,7 @@ const MAX_LOGIN_FAILURES = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 const SHORT_SESSION_SECONDS = 24 * 60 * 60; // 24 hours
 const REMEMBER_SESSION_SECONDS = 14 * 24 * 60 * 60; // 14 days
+const SLIDING_RENEW_THRESHOLD_SECONDS = 7 * 24 * 60 * 60; // Silently refresh remembered sessions when < 7 days remain
 
 const DEFAULT_HABITS = [
   { id: "habit_research", name: "深度科研", icon: "◈", color: "#2f6f8f", sort_order: 1 },
@@ -275,6 +283,43 @@ function buildClearCookie(isHttps, crossSubdomain = false) {
   ];
   if (isHttps) attrs.push("Secure");
   return attrs.join("; ");
+}
+
+function resolveCookieDomainAttr(request, env) {
+  try {
+    const reqHost = new URL(request.url).hostname;
+    if (!env.ALLOWED_ORIGIN || reqHost === "127.0.0.1" || reqHost === "localhost") return "";
+    const allowedHost = new URL(env.ALLOWED_ORIGIN).hostname;
+    if (reqHost === allowedHost || reqHost.endsWith(`.${allowedHost}`)) {
+      return `Domain=${allowedHost}`;
+    }
+  } catch {}
+  return "";
+}
+
+function buildScopedSessionCookie(request, env, token, maxAgeSeconds) {
+  const isHttps = isRequestHttps(request);
+  const domainAttr = resolveCookieDomainAttr(request, env);
+  const crossSubdomain = Boolean(
+    domainAttr || (env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN)
+  );
+  const base = buildSessionCookie(token, maxAgeSeconds, isHttps, crossSubdomain);
+  return domainAttr ? `${base}; ${domainAttr}` : base;
+}
+
+async function maybeBuildSlidingSessionCookie(request, env, session) {
+  if (!session || typeof session.exp !== "number" || typeof session.iat !== "number") return "";
+  const totalTtl = session.exp - session.iat;
+  if (totalTtl < SLIDING_RENEW_THRESHOLD_SECONDS) return "";
+  const nowSec = Math.floor(Date.now() / 1000);
+  const remaining = session.exp - nowSec;
+  if (remaining <= 0 || remaining >= SLIDING_RENEW_THRESHOLD_SECONDS) return "";
+  const { token } = await createSessionToken(
+    env.JOURNAL_USERNAME.trim(),
+    env.SESSION_SECRET,
+    REMEMBER_SESSION_SECONDS
+  );
+  return buildScopedSessionCookie(request, env, token, REMEMBER_SESSION_SECONDS);
 }
 
 function isRequestHttps(request) {
@@ -571,8 +616,7 @@ async function handleLogin(request, env) {
 
   const ttl = remember ? REMEMBER_SESSION_SECONDS : SHORT_SESSION_SECONDS;
   const { token, expiresAt } = await createSessionToken(env.JOURNAL_USERNAME.trim(), env.SESSION_SECRET, ttl);
-  const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
-  const cookie = buildSessionCookie(token, ttl, isRequestHttps(request), crossSubdomain);
+  const cookie = buildScopedSessionCookie(request, env, token, ttl);
 
   return jsonResponse(
     {
@@ -1125,11 +1169,13 @@ async function handleSaveResumeWorkspace(request, env) {
     masterLibrary: data.masterLibrary,
     versions: data.versions,
     activeVersionId: data.activeVersionId,
+    ...(Array.isArray(data.snapshots) ? { snapshots: data.snapshots.slice(0, 25) } : {}),
+    ...(Array.isArray(data.applications) ? { applications: data.applications.slice(0, 120) } : {}),
     updatedAt: now
   };
   const serialized = JSON.stringify(payload);
-  if (serialized.length > 1800000) {
-    return jsonResponse({ error: "简历工作区体积超过云端单条上限（1.8MB），请先压缩证件照后重试。" }, 413);
+  if (serialized.length > 2000000) {
+    return jsonResponse({ error: "简历工作区体积超过云端单条上限（2.0MB），请先压缩证件照或精简历史快照后重试。" }, 413);
   }
 
   await env.DB
@@ -3549,14 +3595,19 @@ export default {
       if (path === "/api/journal/health" && method === "GET") {
         const session = isServerConfigured(env) ? await checkAuth(request, env) : null;
         const googleQuickLoginEnabled = isServerConfigured(env) ? await isGoogleQuickLoginEnabled(env) : false;
+        const renewedCookie = session ? await maybeBuildSlidingSessionCookie(request, env, session) : "";
         return withCors(
-          jsonResponse({
-            ok: true,
-            configured: isServerConfigured(env),
-            authenticated: Boolean(session),
-            googleQuickLoginEnabled,
-            runtime: env.RUNTIME_MODE || "cloudflare-d1"
-          })
+          jsonResponse(
+            {
+              ok: true,
+              configured: isServerConfigured(env),
+              authenticated: Boolean(session),
+              googleQuickLoginEnabled,
+              runtime: env.RUNTIME_MODE || "cloudflare-d1"
+            },
+            200,
+            renewedCookie ? { "Set-Cookie": renewedCookie } : {}
+          )
         );
       }
 
@@ -3605,6 +3656,26 @@ export default {
         });
       }
 
+      // Public Read-Only Resume Share Endpoints (No Private Vault Session Required)
+      const publicShareUnlockMatch = path.match(/^\/api\/journal\/resume-share\/([^/]+)\/unlock$/);
+      if (publicShareUnlockMatch && method === "POST") {
+        return withCors(
+          await handleUnlockPublicResumeShare(
+            request,
+            env,
+            decodeURIComponent(publicShareUnlockMatch[1]),
+            readJsonBody
+          )
+        );
+      }
+
+      const publicShareMatch = path.match(/^\/api\/journal\/resume-share\/([^/]+)$/);
+      if (publicShareMatch && method === "GET") {
+        return withCors(
+          await handleGetPublicResumeShare(env, decodeURIComponent(publicShareMatch[1]))
+        );
+      }
+
       // All endpoints below require a valid authenticated session
       if (!isServerConfigured(env)) {
         return withCors(jsonResponse({ error: "服务尚未完成密钥配置" }, 503));
@@ -3616,12 +3687,20 @@ export default {
       }
 
       if (path === "/api/journal/auth/me" && method === "GET") {
+        const renewedCookie = await maybeBuildSlidingSessionCookie(request, env, session);
+        const expiresAt = renewedCookie
+          ? (Math.floor(Date.now() / 1000) + REMEMBER_SESSION_SECONDS) * 1000
+          : session.exp * 1000;
         return withCors(
-          jsonResponse({
-            authenticated: true,
-            user: { username: session.sub },
-            expiresAt: session.exp * 1000
-          })
+          jsonResponse(
+            {
+              authenticated: true,
+              user: { username: session.sub },
+              expiresAt
+            },
+            200,
+            renewedCookie ? { "Set-Cookie": renewedCookie } : {}
+          )
         );
       }
 
@@ -3823,6 +3902,21 @@ export default {
 
       if (path === "/api/journal/resume-workspace" && method === "PUT") {
         return withCors(await handleSaveResumeWorkspace(request, env));
+      }
+
+      if (path === "/api/journal/resume-shares" && method === "GET") {
+        return withCors(await handleListResumeShares(env));
+      }
+
+      if (path === "/api/journal/resume-shares" && method === "POST") {
+        return withCors(await handleCreateResumeShare(request, env, readJsonBody));
+      }
+
+      const shareRevokeMatch = path.match(/^\/api\/journal\/resume-shares\/([^/]+)$/);
+      if (shareRevokeMatch && method === "DELETE") {
+        return withCors(
+          await handleRevokeResumeShare(env, decodeURIComponent(shareRevokeMatch[1]))
+        );
       }
 
       if (path === "/api/journal/reader/state" && method === "GET") {

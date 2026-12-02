@@ -89,11 +89,11 @@ export const ThemeConfigSchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/, '主题色必须为 6 位 HEX 色值，例如 #0F3D73'),
   fontFamily: FontFamilySchema,
   fontPreset: FontPresetSchema.optional(),
-  fontSize: z.number().min(12).max(16),
-  lineHeight: z.number().min(1.2).max(2.0),
+  fontSize: z.number().min(10).max(18),
+  lineHeight: z.number().min(1.1).max(2.1),
   letterSpacing: z.number().min(0).max(2).optional(),
-  itemGap: z.number().min(4).max(24).optional(),
-  pagePadding: z.number().min(10).max(30),
+  itemGap: z.number().min(3).max(24).optional(),
+  pagePadding: z.number().min(6).max(32),
   sectionGap: z.number().min(4).max(40),
   locale: ResumeLocaleSchema.optional(),
   entryLayout: EntryHeaderLayoutSchema.optional(),
@@ -120,6 +120,9 @@ export const ResumeBasicsSchema = z.object({
   expectedSalary: z.string().optional(),
   availability: z.string().optional(),
   customFields: z.array(CustomBasicFieldSchema).optional(),
+  showQrCode: z.boolean().optional(),
+  qrCodeUrl: z.string().optional(),
+  qrCodeLabel: z.string().optional(),
 });
 
 export const ResumeVersionSchema = z.object({
@@ -133,6 +136,32 @@ export const ResumeVersionSchema = z.object({
   sections: z.array(ResumeSectionSchema),
   titleBar: ResumeTitleBarConfigSchema.optional(),
   coverLetter: CoverLetterConfigSchema.optional(),
+});
+
+export const ResumeSnapshotSchema = z.object({
+  id: z.string().min(1),
+  versionId: z.string().min(1),
+  versionTitle: z.string(),
+  label: z.string(),
+  createdAt: z.string(),
+  version: ResumeVersionSchema,
+});
+
+export const JobApplicationSchema = z.object({
+  id: z.string().min(1),
+  company: z.string(),
+  role: z.string(),
+  status: z.enum(['wishlist', 'applied', 'screening', 'interview', 'offer', 'archived']),
+  versionId: z.string().optional(),
+  versionTitle: z.string().optional(),
+  appliedAt: z.string().optional(),
+  deadline: z.string().optional(),
+  location: z.string().optional(),
+  compensation: z.string().optional(),
+  jdText: z.string().optional(),
+  matchScore: z.number().optional(),
+  notes: z.string().optional(),
+  updatedAt: z.string(),
 });
 
 export const MasterLibraryItemSchema = ResumeItemSchema.extend({
@@ -161,6 +190,8 @@ export const FullWorkspaceExportSchema = z.object({
   masterLibrary: MasterLibrarySchema,
   versions: z.array(ResumeVersionSchema).min(1, '全库导出至少需要包含一个简历版本'),
   activeVersionId: z.string().min(1),
+  snapshots: z.array(ResumeSnapshotSchema).optional(),
+  applications: z.array(JobApplicationSchema).optional(),
 });
 
 export type ParsedImportResult =
@@ -235,7 +266,11 @@ export function createSingleVersionExport(version: ResumeVersion): SingleVersion
 export function createFullWorkspaceExport(
   masterLibrary: MasterLibrary,
   versions: ResumeVersion[],
-  activeVersionId: string
+  activeVersionId: string,
+  extra?: {
+    snapshots?: FullWorkspaceExportPayload['snapshots'];
+    applications?: FullWorkspaceExportPayload['applications'];
+  }
 ): FullWorkspaceExportPayload {
   return {
     schemaVersion: 1,
@@ -244,5 +279,9 @@ export function createFullWorkspaceExport(
     masterLibrary,
     versions,
     activeVersionId,
+    ...(extra?.snapshots && extra.snapshots.length > 0 ? { snapshots: extra.snapshots } : {}),
+    ...(extra?.applications && extra.applications.length > 0
+      ? { applications: extra.applications }
+      : {}),
   };
 }

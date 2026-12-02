@@ -27,6 +27,7 @@ import {
   ChevronRight,
   ChevronUp,
   Database,
+  GraduationCap,
   GripVertical,
   Pencil,
   Plus,
@@ -55,6 +56,7 @@ interface BottomEditorDrawerProps {
   onToggleOpen: () => void;
   onSelectTab: (tab: ActiveEditorTab) => void;
   onOpenLibrary: (category?: ResumeSectionType) => void;
+  onOpenPublicationImport?: (sectionId?: string) => void;
   onNotify?: (message: string) => void;
 }
 
@@ -240,6 +242,7 @@ export function BottomEditorDrawer({
   onToggleOpen,
   onSelectTab,
   onOpenLibrary,
+  onOpenPublicationImport,
   onNotify,
 }: BottomEditorDrawerProps): React.ReactElement {
   const toggleSectionEnabled = useResumeStore((s) => s.toggleSectionEnabled);
@@ -543,7 +546,17 @@ export function BottomEditorDrawer({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onOpenPublicationImport && (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => onOpenPublicationImport(activeSection.id)}
+                >
+                  <GraduationCap className="h-3.5 w-3.5 text-[#0071E3]" />
+                  {isSplit ? '导入论文' : '导入论文 / DOI'}
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="xs"

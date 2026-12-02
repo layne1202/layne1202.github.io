@@ -8,6 +8,7 @@ import { ExecutiveTemplate } from '@/components/templates/ExecutiveTemplate';
 import { FormalSuiteTemplate } from '@/components/templates/FormalSuiteTemplate';
 import { MinimalGridTemplate } from '@/components/templates/MinimalGridTemplate';
 import { ModernTemplate } from '@/components/templates/ModernTemplate';
+import { ResumeQrBadge } from '@/components/templates/QrBadge';
 import { SidebarSuiteTemplate } from '@/components/templates/SidebarSuiteTemplate';
 import { TimelineSuiteTemplate } from '@/components/templates/TimelineSuiteTemplate';
 import { TwoColumnTemplate } from '@/components/templates/TwoColumnTemplate';
@@ -36,67 +37,104 @@ export function ResumeRenderer({
     onSectionClick,
   };
 
+  let templateNode: React.ReactElement;
+
   switch (version.themeConfig.templateId) {
     // Existing 5 core templates
     case 'modern':
-      return <ModernTemplate {...commonProps} />;
+      templateNode = <ModernTemplate {...commonProps} />;
+      break;
     case 'two-column':
-      return <TwoColumnTemplate {...commonProps} />;
+      templateNode = <TwoColumnTemplate {...commonProps} />;
+      break;
     case 'executive':
-      return <ExecutiveTemplate {...commonProps} />;
+      templateNode = <ExecutiveTemplate {...commonProps} />;
+      break;
     case 'minimal-grid':
-      return <MinimalGridTemplate {...commonProps} />;
+      templateNode = <MinimalGridTemplate {...commonProps} />;
+      break;
 
     // Classic Single-Column Suite (6 new)
     case 'formal-badge':
-      return <ClassicSuiteTemplate {...commonProps} variant="formal-badge" />;
+      templateNode = <ClassicSuiteTemplate {...commonProps} variant="formal-badge" />;
+      break;
     case 'capsule-banner':
-      return <ClassicSuiteTemplate {...commonProps} variant="capsule-banner" />;
+      templateNode = <ClassicSuiteTemplate {...commonProps} variant="capsule-banner" />;
+      break;
     case 'dual-header':
-      return <ClassicSuiteTemplate {...commonProps} variant="dual-header" />;
+      templateNode = <ClassicSuiteTemplate {...commonProps} variant="dual-header" />;
+      break;
     case 'slashed-flag':
-      return <ClassicSuiteTemplate {...commonProps} variant="slashed-flag" />;
+      templateNode = <ClassicSuiteTemplate {...commonProps} variant="slashed-flag" />;
+      break;
     case 'wall-street':
-      return <ClassicSuiteTemplate {...commonProps} variant="wall-street" />;
+      templateNode = <ClassicSuiteTemplate {...commonProps} variant="wall-street" />;
+      break;
     case 'top-accent-clean':
-      return <ClassicSuiteTemplate {...commonProps} variant="top-accent-clean" />;
+      templateNode = <ClassicSuiteTemplate {...commonProps} variant="top-accent-clean" />;
+      break;
 
     // Banner Suite (2 new)
     case 'diagonal-banner':
-      return <BannerSuiteTemplate {...commonProps} variant="diagonal-banner" />;
+      templateNode = <BannerSuiteTemplate {...commonProps} variant="diagonal-banner" />;
+      break;
     case 'banner-split':
-      return <BannerSuiteTemplate {...commonProps} variant="banner-split" />;
+      templateNode = <BannerSuiteTemplate {...commonProps} variant="banner-split" />;
+      break;
 
     // Sidebar Suite (6 new)
     case 'clash-executive':
-      return <SidebarSuiteTemplate {...commonProps} variant="clash-executive" />;
+      templateNode = <SidebarSuiteTemplate {...commonProps} variant="clash-executive" />;
+      break;
     case 'deep-icon-sidebar':
-      return <SidebarSuiteTemplate {...commonProps} variant="deep-icon-sidebar" />;
+      templateNode = <SidebarSuiteTemplate {...commonProps} variant="deep-icon-sidebar" />;
+      break;
     case 'right-sidebar':
-      return <SidebarSuiteTemplate {...commonProps} variant="right-sidebar" />;
+      templateNode = <SidebarSuiteTemplate {...commonProps} variant="right-sidebar" />;
+      break;
     case 'folded-ribbon':
-      return <SidebarSuiteTemplate {...commonProps} variant="folded-ribbon" />;
+      templateNode = <SidebarSuiteTemplate {...commonProps} variant="folded-ribbon" />;
+      break;
     case 'chevron-sidebar':
-      return <SidebarSuiteTemplate {...commonProps} variant="chevron-sidebar" />;
+      templateNode = <SidebarSuiteTemplate {...commonProps} variant="chevron-sidebar" />;
+      break;
     case 'notched-sidebar':
-      return <SidebarSuiteTemplate {...commonProps} variant="notched-sidebar" />;
+      templateNode = <SidebarSuiteTemplate {...commonProps} variant="notched-sidebar" />;
+      break;
 
     // Timeline Suite (3 new)
     case 'diamond-timeline':
-      return <TimelineSuiteTemplate {...commonProps} variant="diamond-timeline" />;
+      templateNode = <TimelineSuiteTemplate {...commonProps} variant="diamond-timeline" />;
+      break;
     case 'boxed-timeline':
-      return <TimelineSuiteTemplate {...commonProps} variant="boxed-timeline" />;
+      templateNode = <TimelineSuiteTemplate {...commonProps} variant="boxed-timeline" />;
+      break;
     case 'icon-spine':
-      return <TimelineSuiteTemplate {...commonProps} variant="icon-spine" />;
+      templateNode = <TimelineSuiteTemplate {...commonProps} variant="icon-spine" />;
+      break;
 
     // Formal Table & Artistic Frame Suite (2 new)
     case 'table-grid':
-      return <FormalSuiteTemplate {...commonProps} variant="table-grid" />;
+      templateNode = <FormalSuiteTemplate {...commonProps} variant="table-grid" />;
+      break;
     case 'framed-artistic':
-      return <FormalSuiteTemplate {...commonProps} variant="framed-artistic" />;
+      templateNode = <FormalSuiteTemplate {...commonProps} variant="framed-artistic" />;
+      break;
 
     case 'academic':
     default:
-      return <AcademicTemplate {...commonProps} />;
+      templateNode = <AcademicTemplate {...commonProps} />;
+      break;
   }
+
+  return (
+    <div className="relative">
+      {templateNode}
+      <ResumeQrBadge
+        version={version}
+        interactive={interactive}
+        onClick={onBasicsClick}
+      />
+    </div>
+  );
 }

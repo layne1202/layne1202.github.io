@@ -360,6 +360,69 @@ body.gate-dark .gate-submit-btn {
   cursor: not-allowed;
 }
 
+.gate-google-wrap {
+  margin-top: 0.9rem;
+}
+
+.gate-google-wrap[hidden] {
+  display: none !important;
+}
+
+.gate-or {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.72rem;
+  font-size: 0.75rem;
+  color: var(--gate-muted);
+}
+
+.gate-or::before,
+.gate-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--gate-card-border);
+}
+
+.gate-google-btn {
+  width: 100%;
+  min-height: 2.7rem;
+  padding: 0.56rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--gate-input-border);
+  background: var(--gate-input-bg);
+  color: var(--gate-text);
+  font-family: var(--gate-font-serif);
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  box-shadow: 0 4px 14px -6px rgba(66, 42, 20, 0.16);
+  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+.gate-google-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(184, 139, 74, 0.52);
+  box-shadow: 0 8px 20px -8px rgba(66, 42, 20, 0.24);
+}
+
+body.gate-dark .gate-google-btn {
+  background: rgba(34, 28, 23, 0.92);
+  border-color: rgba(226, 190, 140, 0.26);
+  color: #F4E9DB;
+}
+
+body.gate-dark .gate-google-btn:hover {
+  background: rgba(46, 37, 30, 0.96);
+  border-color: rgba(226, 190, 140, 0.5);
+}
+
 .gate-rule {
   display: flex;
   align-items: center;

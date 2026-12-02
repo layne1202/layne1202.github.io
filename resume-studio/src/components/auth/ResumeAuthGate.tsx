@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  BarChart3,
   BookOpen,
   Eye,
   EyeOff,
@@ -11,16 +12,24 @@ import {
   Lock,
   ShieldCheck,
 } from 'lucide-react';
-import { isLocalHostname, loginPrivateVault } from '@/lib/resumeCloudApi';
+import {
+  getGoogleQuickLoginUrl,
+  isLocalHostname,
+  loginPrivateVault,
+} from '@/lib/resumeCloudApi';
 
 interface ResumeAuthGateProps {
   apiUnreachable?: boolean;
+  googleQuickLoginEnabled?: boolean;
+  initialError?: string;
   onAuthenticated: () => void;
   onEnterLocalOffline?: () => void;
 }
 
 export function ResumeAuthGate({
   apiUnreachable = false,
+  googleQuickLoginEnabled = false,
+  initialError = '',
   onAuthenticated,
   onEnterLocalOffline,
 }: ResumeAuthGateProps): React.ReactElement {
@@ -29,7 +38,13 @@ export function ResumeAuthGate({
   const [remember, setRemember] = useState<boolean>(true);
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
-  const [errorMsg, setErrorMsg] = useState<string>('');
+  const [errorMsg, setErrorMsg] = useState<string>(initialError);
+
+  useEffect(() => {
+    if (initialError) {
+      setErrorMsg(initialError);
+    }
+  }, [initialError]);
 
   const allowLocalFallback = isLocalHostname() && apiUnreachable && Boolean(onEnterLocalOffline);
 
@@ -161,6 +176,42 @@ export function ResumeAuthGate({
           </button>
         </form>
 
+        {/* Bound Owner Google One-Click Login */}
+        {googleQuickLoginEnabled && (
+          <div id="resume-google-wrap" className="mt-4">
+            <div className="mb-3 flex items-center gap-2.5 text-[11px] text-[#86868B]">
+              <span className="h-px flex-1 bg-black/[0.08]" />
+              <span>或使用已绑定账号</span>
+              <span className="h-px flex-1 bg-black/[0.08]" />
+            </div>
+            <a
+              id="resume-google-btn"
+              href={getGoogleQuickLoginUrl('/resume/')}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-black/[0.1] bg-white px-4 py-2.5 text-sm font-medium text-[#1D1D1F] shadow-[0_2px_8px_-3px_rgba(15,23,42,0.12)] transition-all duration-150 hover:border-[#0071E3]/40 hover:bg-[#F8FAFF] active:scale-[0.985]"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.27 14.29A7.12 7.12 0 0 1 4.9 12c0-.79.14-1.56.37-2.29V6.62H1.29A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.98-3.09z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                />
+              </svg>
+              <span>使用已绑定的 Google 账号一键进入</span>
+            </a>
+          </div>
+        )}
+
         {/* Security Assurance Strip */}
         <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-[#86868B]">
           <ShieldCheck className="h-3.5 w-3.5 text-[#34C759]" strokeWidth={2} />
@@ -183,21 +234,28 @@ export function ResumeAuthGate({
           </div>
         )}
 
-        {/* Footer Links Matching /stats/ & /journal/ */}
-        <div className="mt-5 flex items-center justify-between border-t border-black/[0.07] pt-4 text-xs font-medium text-[#6E6E73]">
+        {/* Footer Links Matching /, /journal/, and /stats/ */}
+        <div className="mt-5 flex items-center justify-between gap-2 border-t border-black/[0.07] pt-4 text-xs font-medium text-[#6E6E73]">
           <a
             href="../"
             className="inline-flex items-center gap-1 transition-colors hover:text-[#0071E3]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>返回学术主页</span>
+            <span>学术主页</span>
           </a>
           <a
             href="../journal/"
             className="inline-flex items-center gap-1 transition-colors hover:text-[#0071E3]"
           >
             <BookOpen className="h-3.5 w-3.5" />
-            <span>前往午后书房</span>
+            <span>午后书房</span>
+          </a>
+          <a
+            href="../stats/"
+            className="inline-flex items-center gap-1 transition-colors hover:text-[#0071E3]"
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            <span>访客观测台</span>
           </a>
         </div>
       </section>

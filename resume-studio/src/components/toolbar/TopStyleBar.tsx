@@ -2,6 +2,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BarChart3,
+  BookOpen,
+  Briefcase,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -12,6 +15,8 @@ import {
   Copy,
   Database,
   FileText,
+  GraduationCap,
+  Home,
   Keyboard,
   LayoutTemplate,
   Layers,
@@ -24,7 +29,9 @@ import {
   RotateCcw,
   Search,
   Settings,
+  Share2,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   Target,
   Type,
@@ -50,7 +57,7 @@ import {
   type TemplateId,
 } from '@/types/resume';
 
-type ActivePopover = 'optimize' | 'spacing' | 'font' | 'skin' | 'version' | 'workspace' | null;
+type ActivePopover = 'optimize' | 'spacing' | 'font' | 'skin' | 'version' | 'workspace' | 'spaces' | null;
 
 const THREE_COL_SUPPORTED_TEMPLATES = new Set<TemplateId>([
   'academic',
@@ -78,6 +85,7 @@ interface TopStyleBarProps {
   activeVersion: ResumeVersion;
   exportVersion?: ResumeVersion;
   privacyMode?: boolean;
+  scanMode?: boolean;
   layoutMode?: WorkspaceLayoutMode;
   deskTheme?: DeskTheme;
   drawerOpen?: boolean;
@@ -91,6 +99,7 @@ interface TopStyleBarProps {
   onSetLayoutMode?: (mode: WorkspaceLayoutMode) => void;
   onSetDeskTheme?: (theme: DeskTheme) => void;
   onTogglePrivacyMode?: () => void;
+  onToggleScanMode?: () => void;
   onToggleDrawer?: () => void;
   onTogglePageGuides?: () => void;
   onOpenAppCopier?: () => void;
@@ -98,6 +107,10 @@ interface TopStyleBarProps {
   onOpenLibrary: () => void;
   onOpenJdMatch: () => void;
   onOpenCoverLetter: () => void;
+  onOpenTracker?: () => void;
+  onOpenAiInterview?: () => void;
+  onOpenShareLinks?: () => void;
+  onOpenPublicationImport?: () => void;
   onLogout?: () => void;
   onNotify: (message: string) => void;
 }
@@ -108,6 +121,7 @@ export function TopStyleBar({
   activeVersion,
   exportVersion,
   privacyMode = false,
+  scanMode = false,
   layoutMode = 'bottom',
   deskTheme = 'light',
   drawerOpen = true,
@@ -121,6 +135,7 @@ export function TopStyleBar({
   onSetLayoutMode,
   onSetDeskTheme,
   onTogglePrivacyMode,
+  onToggleScanMode,
   onToggleDrawer,
   onTogglePageGuides,
   onOpenAppCopier,
@@ -128,11 +143,16 @@ export function TopStyleBar({
   onOpenLibrary,
   onOpenJdMatch,
   onOpenCoverLetter,
+  onOpenTracker,
+  onOpenAiInterview,
+  onOpenShareLinks,
+  onOpenPublicationImport,
   onLogout,
   onNotify,
 }: TopStyleBarProps): React.ReactElement {
   const versions = useResumeStore((s) => s.versions);
   const masterCount = useResumeStore((s) => s.masterLibrary.items.length);
+  const applicationsCount = useResumeStore((s) => s.applications.length);
   const lastSavedAt = useResumeStore((s) => s.lastSavedAt);
   const pastLength = useResumeStore((s) => s.past.length);
   const futureLength = useResumeStore((s) => s.future.length);
@@ -185,7 +205,7 @@ export function TopStyleBar({
     };
   }, [popover]);
 
-  const toggleStylePopover = (target: Exclude<ActivePopover, null | 'version'>): void => {
+  const toggleStylePopover = (target: Exclude<ActivePopover, null | 'version' | 'spaces'>): void => {
     setPopover((prev) => {
       const next = prev === target ? null : target;
       if (next !== null) {
@@ -228,25 +248,90 @@ export function TopStyleBar({
       >
         {/* Mobile Row 1 (Primary Identity + Actions) — Unwraps cleanly on xl desktop */}
         <div className="flex h-12 items-center justify-between gap-2 px-2.5 sm:px-3 xl:contents">
-          {/* Left: Brand + Active Version Quick Switcher */}
+          {/* Left: Brand 4-Space Switcher + Active Version Quick Switcher */}
           <div className="flex min-w-0 items-center gap-2 xl:order-1">
-            <a
-              href="../"
-              className="group flex shrink-0 items-center gap-2.5 rounded-xl transition-opacity hover:opacity-95"
-              title="返回个人主页 (zhenguowang.dpdns.org)"
-            >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-b from-[#1682F6] to-[#0071E3] text-white shadow-[0_1px_4px_rgba(0,113,227,0.34),inset_0_1px_0_rgba(255,255,255,0.28)] transition-transform duration-150 group-hover:scale-[1.04]">
-                <FileText className="h-4 w-4" strokeWidth={1.9} />
-              </div>
-              <div className="hidden 2xl:block">
-                <h1 className="text-[13.5px] leading-none font-semibold tracking-[-0.015em] text-[#1D1D1F]">
-                  Resume Studio
-                </h1>
-                <p className="mt-0.5 text-[10px] font-medium text-[#86868B] transition-colors group-hover:text-[#0071E3]">
-                  ← 返回主页
-                </p>
-              </div>
-            </a>
+            <div className="relative">
+              <button
+                type="button"
+                id="resume-space-switcher-btn"
+                onClick={() => setPopover((p) => (p === 'spaces' ? null : 'spaces'))}
+                aria-expanded={popover === 'spaces'}
+                className={cn(
+                  'group flex shrink-0 cursor-pointer items-center gap-2 rounded-xl px-1 py-0.5 transition-all hover:bg-black/[0.04]',
+                  popover === 'spaces' && 'bg-black/[0.05]'
+                )}
+                title="切换个人空间（学术主页 / 午后书房 / 简历工坊 / 访客观测台）"
+              >
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-b from-[#1682F6] to-[#0071E3] text-white shadow-[0_1px_4px_rgba(0,113,227,0.34),inset_0_1px_0_rgba(255,255,255,0.28)] transition-transform duration-150 group-hover:scale-[1.04]">
+                  <FileText className="h-4 w-4" strokeWidth={1.9} />
+                </div>
+                <div className="hidden text-left 2xl:block">
+                  <h1 className="text-[13.5px] leading-none font-semibold tracking-[-0.015em] text-[#1D1D1F]">
+                    Resume Studio
+                  </h1>
+                  <p className="mt-0.5 text-[10px] font-medium text-[#86868B] transition-colors group-hover:text-[#0071E3]">
+                    切换空间
+                  </p>
+                </div>
+                <ChevronDown
+                  className={cn(
+                    'h-3.5 w-3.5 text-[#86868B] transition-transform duration-150',
+                    popover === 'spaces' && 'rotate-180 text-[#0071E3]'
+                  )}
+                />
+              </button>
+
+              {popover === 'spaces' && (
+                <div
+                  id="resume-space-switcher-menu"
+                  className="mac-popover animate-mac-pop absolute top-full left-0 z-50 mt-2 w-56 rounded-2xl border border-black/[0.08] p-2 text-xs shadow-xl"
+                >
+                  <p className="px-2.5 pt-1 pb-1.5 text-[10.5px] font-semibold tracking-wide text-[#86868B] uppercase">
+                    统一私密空间 · SSO
+                  </p>
+                  <div className="space-y-0.5">
+                    <a
+                      href="../"
+                      className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[#1D1D1F] transition-colors hover:bg-black/[0.05]"
+                    >
+                      <Home className="h-3.5 w-3.5 text-[#0071E3]" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium">学术主页</div>
+                        <div className="text-[10px] text-[#86868B]">zhenguowang.dpdns.org</div>
+                      </div>
+                    </a>
+                    <a
+                      href="../journal/"
+                      className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[#1D1D1F] transition-colors hover:bg-black/[0.05]"
+                    >
+                      <BookOpen className="h-3.5 w-3.5 text-[#9A5E35]" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium">午后书房</div>
+                        <div className="text-[10px] text-[#86868B]">日记 · 书架 · 反思手札</div>
+                      </div>
+                    </a>
+                    <div className="flex items-center gap-2.5 rounded-xl bg-[#0071E3]/[0.08] px-2.5 py-2 text-[#0071E3]">
+                      <FileText className="h-3.5 w-3.5" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold">简历工坊</div>
+                        <div className="text-[10px] text-[#0071E3]/80">当前所在空间</div>
+                      </div>
+                      <Check className="h-3.5 w-3.5 shrink-0" />
+                    </div>
+                    <a
+                      href="../stats/"
+                      className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[#1D1D1F] transition-colors hover:bg-black/[0.05]"
+                    >
+                      <BarChart3 className="h-3.5 w-3.5 text-[#2F6F8F]" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium">访客观测台</div>
+                        <div className="text-[10px] text-[#86868B]">第一方匿名地理统计</div>
+                      </div>
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="hidden h-4 w-[1px] bg-black/[0.1] sm:block" />
 
@@ -546,11 +631,74 @@ export function TopStyleBar({
               onOpenJdMatch();
             }}
             className={toolBtnClass(false)}
-            title="粘贴目标公司 JD 诊断关键词匹配度与简历健康度"
+            title="粘贴目标公司 JD 诊断关键词匹配度、ATS 机筛透视与简历健康度"
           >
             <Target className="h-3.5 w-3.5 shrink-0 xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
-            <span>JD 匹配</span>
+            <span>JD/ATS</span>
           </button>
+
+          {/* 9. 投递看板 (Application Tracker CRM) */}
+          {onOpenTracker && (
+            <button
+              type="button"
+              data-testid="btn-open-tracker"
+              onClick={() => {
+                setPopover(null);
+                onOpenTracker();
+              }}
+              className={toolBtnClass(false)}
+              title="打开投递进度追踪看板（记录目标单位、绑定版本与面试复盘）"
+            >
+              <span className="relative flex items-center">
+                <Briefcase className="h-3.5 w-3.5 shrink-0 xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
+                {applicationsCount > 0 && (
+                  <span className="hidden rounded-full bg-[#34C759]/18 px-1 text-[9px] leading-[14px] font-semibold text-[#15803D] ring-[1.5px] ring-white xl:absolute xl:-top-1.5 xl:-right-3.5 xl:inline-block">
+                    {applicationsCount}
+                  </span>
+                )}
+              </span>
+              <span>投递</span>
+              {applicationsCount > 0 && (
+                <span className="rounded-full bg-[#34C759]/15 px-1.5 text-[10px] font-semibold text-[#15803D] xl:hidden">
+                  {applicationsCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {/* 10. AI 面试深挖 */}
+          {onOpenAiInterview && (
+            <button
+              type="button"
+              data-testid="btn-open-ai-interview"
+              onClick={() => {
+                setPopover(null);
+                onOpenAiInterview();
+              }}
+              className={toolBtnClass(false)}
+              title="本地简历深挖面试题 + 零成本脱敏 AI 提示词包 + 自带 Key 调用"
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#5E5CE6] xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
+              <span>AI 面试</span>
+            </button>
+          )}
+
+          {/* 11. 可控只读分享外链 */}
+          {onOpenShareLinks && (
+            <button
+              type="button"
+              data-testid="btn-open-share-links"
+              onClick={() => {
+                setPopover(null);
+                onOpenShareLinks();
+              }}
+              className={toolBtnClass(false)}
+              title="生成可控只读分享外链（支持有效期、口令、脱敏与阅览次数统计）"
+            >
+              <Share2 className="h-3.5 w-3.5 shrink-0 xl:h-[15px] xl:w-[15px]" strokeWidth={1.75} />
+              <span>分享</span>
+            </button>
+          )}
 
           {/* Mobile-only Undo / Redo quick pills inside scroll strip */}
           <button
@@ -1067,6 +1215,20 @@ export function TopStyleBar({
 
                 <div className="flex items-center justify-between gap-2">
                   <div>
+                    <div className="text-[11.5px] font-medium text-[#1D1D1F]">6 秒 HR 扫读热区模拟</div>
+                    <div className="text-[10px] text-[#86868B]">弱化正文检验标题与加粗成果抓眼度</div>
+                  </div>
+                  <Switch
+                    checked={scanMode}
+                    onCheckedChange={() => onToggleScanMode?.()}
+                    ariaLabel="开启或关闭 6 秒 HR 扫读热区模拟"
+                  />
+                </div>
+
+                <div className="h-[1px] bg-black/[0.05]" />
+
+                <div className="flex items-center justify-between gap-2">
+                  <div>
                     <div className="text-[11.5px] font-medium text-[#1D1D1F]">显示 A4 分页参考线</div>
                     <div className="text-[10px] text-[#86868B]">实时标注跨页断点，确保打印零截断</div>
                   </div>
@@ -1078,23 +1240,41 @@ export function TopStyleBar({
                 </div>
               </div>
 
-              {/* 4. Quick Mouse Utility Button */}
-              {onOpenAppCopier && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPopover(null);
-                    onOpenAppCopier();
-                  }}
-                  className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-left transition-colors hover:border-[#0071E3]/35 hover:bg-[#0071E3]/[0.04]"
-                >
-                  <span className="inline-flex items-center gap-2 font-medium text-[#1D1D1F]">
-                    <ClipboardList className="h-3.5 w-3.5 text-[#248A3D]" />
-                    <span>打开网申极速分块复制中心</span>
-                  </span>
-                  <span className="text-[10.5px] text-[#0071E3]">前往 →</span>
-                </button>
-              )}
+              {/* 4. Quick Mouse Utility Buttons */}
+              <div className="space-y-1.5">
+                {onOpenPublicationImport && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPopover(null);
+                      onOpenPublicationImport();
+                    }}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-left transition-colors hover:border-[#0071E3]/35 hover:bg-[#0071E3]/[0.04]"
+                  >
+                    <span className="inline-flex items-center gap-2 font-medium text-[#1D1D1F]">
+                      <GraduationCap className="h-3.5 w-3.5 text-[#0071E3]" />
+                      <span>导入科研论文 (DOI / BibTeX / ORCID)</span>
+                    </span>
+                    <span className="text-[10.5px] text-[#0071E3]">前往 →</span>
+                  </button>
+                )}
+                {onOpenAppCopier && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPopover(null);
+                      onOpenAppCopier();
+                    }}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-left transition-colors hover:border-[#0071E3]/35 hover:bg-[#0071E3]/[0.04]"
+                  >
+                    <span className="inline-flex items-center gap-2 font-medium text-[#1D1D1F]">
+                      <ClipboardList className="h-3.5 w-3.5 text-[#248A3D]" />
+                      <span>打开网申极速分块复制中心</span>
+                    </span>
+                    <span className="text-[10.5px] text-[#0071E3]">前往 →</span>
+                  </button>
+                )}
+              </div>
 
               {/* 5. Compact Keyboard Shortcut Legend */}
               <div className="border-t border-black/[0.06] pt-2.5">

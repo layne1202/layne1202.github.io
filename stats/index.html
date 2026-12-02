@@ -18,7 +18,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="stats.css?v=20261130g">
+    <link rel="stylesheet" href="stats.css?v=20261202a">
   </head>
   <body>
     <div class="telemetry-bg" aria-hidden="true"></div>
@@ -31,7 +31,7 @@
         </div>
         <p class="auth-eyebrow">FIRST-PARTY OCEAN TELEMETRY</p>
         <h1>主页访客罗盘</h1>
-        <p class="auth-sub">与「午后书房」共用同一私密会话密钥，零第三方追踪。</p>
+        <p class="auth-sub">与主页、书房、简历工坊共用同一私密会话密钥，零第三方追踪。</p>
 
         <form id="login-form" class="auth-form" autocomplete="on">
           <label class="field">
@@ -44,15 +44,29 @@
           </label>
           <label class="check-row">
             <input id="login-remember" type="checkbox" checked>
-            <span>保持 14 天登录状态</span>
+            <span>保持 14 天登录状态（全站四空间互通）</span>
           </label>
           <p id="login-error" class="auth-error" hidden></p>
           <button id="login-submit" class="btn btn-primary btn-block" type="submit">验证进入观测台</button>
         </form>
 
+        <div id="stats-google-wrap" class="auth-google-wrap" hidden>
+          <div class="auth-or"><span>或使用已绑定账号</span></div>
+          <a id="stats-google-btn" class="auth-google-btn" href="/api/journal/google/auth-start?intent=login&amp;next=%2Fstats%2F">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 14.29A7.12 7.12 0 0 1 4.9 12c0-.79.14-1.56.37-2.29V6.62H1.29A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.98-3.09z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            <span>使用已绑定的 Google 账号一键进入</span>
+          </a>
+        </div>
+
         <div class="auth-links">
-          <a href="../">← 返回学术主页</a>
-          <a href="../journal/">前往午后书房 →</a>
+          <a href="../">← 学术主页</a>
+          <a href="../journal/">午后书房</a>
+          <a href="../resume/">简历工坊 →</a>
         </div>
       </section>
     </main>
@@ -69,8 +83,9 @@
             </div>
           </div>
           <nav class="topbar-nav" aria-label="站点导航">
-            <a class="nav-pill" href="../">← 主页</a>
+            <a class="nav-pill" href="../">← 学术主页</a>
             <a class="nav-pill" href="../journal/">午后书房</a>
+            <a class="nav-pill" href="../resume/">简历工坊</a>
           </nav>
         </div>
 
@@ -311,7 +326,8 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+    <script src="../assets/site-sso.js?v=20261202a"></script>
     <script src="../assets/visitor-map.js?v=20261130g"></script>
-    <script src="stats.js?v=20261130g"></script>
+    <script src="stats.js?v=20261202a"></script>
   </body>
 </html>

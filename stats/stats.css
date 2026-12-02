@@ -309,12 +309,58 @@ html.dark-mode .btn-primary {
   font-size: 0.84rem;
 }
 
+.auth-google-wrap {
+  margin-top: 0.95rem;
+}
+
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.auth-google-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.6rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-strong);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 150ms ease, border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.auth-google-btn:hover {
+  text-decoration: none;
+  border-color: var(--accent);
+  box-shadow: 0 6px 18px -8px rgba(47, 111, 143, 0.28);
+  transform: translateY(-1px);
+}
+
 .auth-links {
   margin-top: 1.35rem;
   padding-top: 1rem;
   border-top: 1px solid var(--border);
   display: flex;
   justify-content: space-between;
+  gap: 0.5rem;
   font-size: 0.84rem;
 }
 

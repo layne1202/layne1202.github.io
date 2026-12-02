@@ -10,6 +10,7 @@ import {
   Download,
   ImagePlus,
   Plus,
+  QrCode,
   RefreshCw,
   Trash2,
   Upload,
@@ -631,6 +632,70 @@ export function BasicsForm({
                 添加自定义信息
               </Button>
             </div>
+          </div>
+
+          {/* Paper-Edition Vector SVG QR Code Widget */}
+          <div className="space-y-2.5 rounded-xl border border-black/[0.07] bg-white p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <QrCode className="h-3.5 w-3.5 text-[#0071E3]" />
+                <span className="text-[11.5px] font-semibold text-[#1D1D1F]">
+                  纸质版主页 / ORCID 矢量二维码微件
+                </span>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#0071E3] select-none">
+                <input
+                  type="checkbox"
+                  data-testid="toggle-qr-code"
+                  checked={Boolean(basics.showQrCode)}
+                  onChange={(e) => {
+                    const enabled = e.target.checked;
+                    const fallbackUrl =
+                      basics.qrCodeUrl?.trim() ||
+                      basics.website?.trim() ||
+                      basics.github?.trim() ||
+                      'https://zhenguowang.dpdns.org';
+                    updateBasics({
+                      showQrCode: enabled,
+                      ...(enabled && !basics.qrCodeUrl ? { qrCodeUrl: fallbackUrl } : {}),
+                    });
+                  }}
+                  className="h-3.5 w-3.5 cursor-pointer rounded accent-[#0071E3]"
+                />
+                <span>{basics.showQrCode ? '已在页脚启用矢量码' : '在页脚显示二维码'}</span>
+              </label>
+            </div>
+            <p className="text-[10.5px] text-[#86868B]">
+              离线纯 SVG 矢量生成，自动同步当前模板主题色，线下打印/面试官扫码直达您的学术主页或作品集（不增加页高、不引发跨页）。
+            </p>
+            {basics.showQrCode && (
+              <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
+                    扫码跳转链接 (URL)
+                  </span>
+                  <input
+                    data-testid="input-qr-url"
+                    value={basics.qrCodeUrl ?? ''}
+                    onChange={(e) => updateBasics({ qrCodeUrl: e.target.value })}
+                    placeholder="https://zhenguowang.dpdns.org 或 ORCID 链接"
+                    className={secondaryInputClass}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
+                    引导说明文字（短文案）
+                  </span>
+                  <input
+                    data-testid="input-qr-label"
+                    value={basics.qrCodeLabel ?? ''}
+                    onChange={(e) => updateBasics({ qrCodeLabel: e.target.value })}
+                    placeholder="扫码查阅在线主页与论文"
+                    className={secondaryInputClass}
+                  />
+                </label>
+              </div>
+            )}
           </div>
 
           {/* Personal Summary */}

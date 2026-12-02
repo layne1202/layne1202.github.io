@@ -19,7 +19,7 @@
         } catch (e) {}
       })();
     </script>
-    <link id="site-gate-css" rel="stylesheet" href="assets/site-gate.css?v=20261201a">
+    <link id="site-gate-css" rel="stylesheet" href="assets/site-gate.css?v=20261202a">
   </head>
   <body class="is-site-locked">
     <!-- Silent Boot Veil while verifying existing HttpOnly SSO session -->
@@ -80,11 +80,24 @@
 
           <label class="gate-remember">
             <input id="gate-remember" type="checkbox" checked>
-            <span>在此设备保持登录 14 天（与书房/统计页互通）</span>
+            <span>在此设备保持登录 14 天（全站四空间互通）</span>
           </label>
 
           <button id="gate-submit" class="gate-submit-btn" type="submit">验证身份并进入</button>
         </form>
+
+        <div id="gate-google-wrap" class="gate-google-wrap" hidden>
+          <div class="gate-or"><span>或使用已绑定账号</span></div>
+          <a id="gate-google-btn" class="gate-google-btn" href="/api/journal/google/auth-start?intent=login&amp;next=%2F">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 14.29A7.12 7.12 0 0 1 4.9 12c0-.79.14-1.56.37-2.29V6.62H1.29A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.98-3.09z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            <span>使用已绑定的 Google 账号一键进入</span>
+          </a>
+        </div>
 
         <div class="gate-rule" aria-hidden="true"><span>✦</span></div>
 
@@ -100,6 +113,7 @@
       </section>
     </main>
 
-    <script src="assets/site-gate.js?v=20261201b"></script>
+    <script src="assets/site-sso.js?v=20261202a"></script>
+    <script src="assets/site-gate.js?v=20261202a"></script>
   </body>
 </html>

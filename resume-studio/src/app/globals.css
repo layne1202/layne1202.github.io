@@ -269,11 +269,39 @@ pre,
   }
 }
 
-/* Zero-mutation Privacy Redact Mode: softly blurs portrait photos on screen & PDF print */
+/* Zero-mutation Privacy Redact Mode: softly blurs portrait photos & QR badges on screen & PDF print */
 .privacy-redact-active img[alt*="证件照"],
-.privacy-redact-active img[alt*="portrait"] {
+.privacy-redact-active img[alt*="portrait"],
+.privacy-redact-active [data-resume-qr="true"] svg {
   filter: blur(8px) saturate(0.82);
   transform: scale(1.06);
+}
+
+/* 6-Second HR Scan Review Mode: softens dense prose while spotlighting visual anchors
+   (name, section titles, organization headers, bold quantified achievements) — screen only */
+@media screen {
+  .scan-review-active .resume-paper li,
+  .scan-review-active .resume-paper p {
+    color: rgba(30, 41, 59, 0.24) !important;
+    transition: color 180ms ease, filter 180ms ease;
+  }
+
+  .scan-review-active .resume-paper h1,
+  .scan-review-active .resume-paper h2,
+  .scan-review-active .resume-paper h3,
+  .scan-review-active .resume-paper .section-heading,
+  .scan-review-active .resume-paper .section-heading * {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+
+  .scan-review-active .resume-paper li strong,
+  .scan-review-active .resume-paper p strong {
+    color: #0f172a !important;
+    background: linear-gradient(180deg, transparent 58%, rgba(250, 204, 21, 0.42) 58%);
+    border-radius: 2px;
+    padding: 0 2px;
+  }
 }
 
 /* macOS Tactile Hairline Range Slider */
