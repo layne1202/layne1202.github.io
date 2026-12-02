@@ -380,10 +380,31 @@
     };
   }
 
-  function showToast(msg, duration = 2200) {
+  function showToast(msg, duration = 2200, opts = null) {
     const el = $("journal-toast");
     if (!el) return;
-    el.textContent = msg;
+    el.innerHTML = "";
+    const span = document.createElement("span");
+    span.className = "toast-msg";
+    span.textContent = msg;
+    el.appendChild(span);
+
+    const hasAction = opts && typeof opts.onAction === "function" && opts.actionLabel;
+    el.classList.toggle("has-action", Boolean(hasAction));
+    if (hasAction) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast-action-btn";
+      btn.textContent = opts.actionLabel;
+      btn.addEventListener("click", () => {
+        window.clearTimeout(showToast._timer);
+        el.classList.remove("is-visible", "has-action");
+        el.hidden = true;
+        opts.onAction();
+      });
+      el.appendChild(btn);
+    }
+
     el.hidden = false;
     el.classList.add("is-visible");
     window.clearTimeout(showToast._timer);
@@ -391,8 +412,132 @@
       el.classList.remove("is-visible");
       window.setTimeout(() => {
         el.hidden = true;
+        el.classList.remove("has-action");
       }, 200);
     }, duration);
+  }
+
+  /* Accurate Caret Viewport Coordinates inside <textarea> (for non-occluding Slash & WikiLink Popovers) */
+  function getTextareaCaretViewportRect(textarea, pos) {
+    const rect = textarea.getBoundingClientRect();
+    const cs = window.getComputedStyle(textarea);
+    const mirror = document.createElement("div");
+    const props = [
+      "boxSizing", "width", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+      "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth",
+      "fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "lineHeight",
+      "textTransform", "wordSpacing", "tabSize", "whiteSpace", "overflowWrap", "wordBreak"
+    ];
+    mirror.style.position = "fixed";
+    mirror.style.top = "-9999px";
+    mirror.style.left = "-9999px";
+    mirror.style.visibility = "hidden";
+    mirror.style.pointerEvents = "none";
+    mirror.style.whiteSpace = "pre-wrap";
+    mirror.style.wordWrap = "break-word";
+    props.forEach((p) => {
+      mirror.style[p] = cs[p];
+    });
+    mirror.style.width = `${textarea.clientWidth}px`;
+    const before = textarea.value.slice(0, pos);
+    mirror.textContent = before;
+    const marker = document.createElement("span");
+    marker.textContent = textarea.value.slice(pos, pos + 1) || "\u200b";
+    mirror.appendChild(marker);
+    document.body.appendChild(mirror);
+    const mRect = marker.getBoundingClientRect();
+    const bRect = mirror.getBoundingClientRect();
+    const relX = mRect.left - bRect.left;
+    const relY = mRect.top - bRect.top;
+    const lineH = Math.max(18, parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 15) * 1.5);
+    document.body.removeChild(mirror);
+
+    const left = rect.left + Math.max(8, Math.min(rect.width - 24, relX - textarea.scrollLeft));
+    const top = rect.top + Math.max(4, Math.min(rect.height - lineH, relY - textarea.scrollTop));
+    return { left, top, bottom: top + lineH, lineHeight: lineH };
+  }
+
+  /* Smart Markdown Checklist / Bullet / Numbered List Continuation on Enter & Tab */
+  function attachSmartListGuards(textarea) {
+    if (!textarea || textarea._smartListGuardsBound) return;
+    textarea._smartListGuardsBound = true;
+    textarea.addEventListener("keypress", (ev) => {
+      if (ev.key === "Enter" && performance.now() - (textarea._smartListHandledAt || 0) < 80) {
+        ev.preventDefault();
+      }
+    });
+    textarea.addEventListener("beforeinput", (ev) => {
+      if (
+        (ev.inputType === "insertLineBreak" || ev.inputType === "insertParagraph" || ev.data === "\n") &&
+        performance.now() - (textarea._smartListHandledAt || 0) < 80
+      ) {
+        ev.preventDefault();
+      }
+    });
+  }
+
+  function handleSmartListEnter(ev, textarea, onValueChanged) {
+    if (!textarea || ev.isComposing) return false;
+    attachSmartListGuards(textarea);
+    if (ev.key === "Enter" && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      if (textarea.selectionStart !== textarea.selectionEnd) return false;
+      const pos = textarea.selectionStart;
+      const val = textarea.value;
+      const lineStart = val.lastIndexOf("\n", pos - 1) + 1;
+      const lineBeforeCaret = val.slice(lineStart, pos);
+      const m = lineBeforeCaret.match(/^(\s*)(?:([-*•]\s+\[[ xX]\]\s+)|([-*•]\s+)|(\d+)(\.\s+))(.*)$/);
+      if (!m) return false;
+
+      const [, indent, taskPfx, bulletPfx, numStr, numDot, rest] = m;
+      const fullLineEnd = val.indexOf("\n", pos);
+      const restAfterCaret = val.slice(pos, fullLineEnd === -1 ? val.length : fullLineEnd);
+
+      ev.preventDefault();
+      ev.stopPropagation();
+      textarea._smartListHandledAt = performance.now();
+      if (!rest.trim() && !restAfterCaret.trim()) {
+        // Pressing Enter on an empty list item exits the list cleanly
+        const nextVal = val.slice(0, lineStart) + val.slice(pos);
+        textarea.value = nextVal;
+        textarea.setSelectionRange(lineStart, lineStart);
+      } else {
+        const nextPrefix = taskPfx
+          ? `${indent}- [ ] `
+          : bulletPfx
+            ? `${indent}${bulletPfx}`
+            : `${indent}${Number(numStr) + 1}${numDot}`;
+        const insert = `\n${nextPrefix}`;
+        textarea.value = val.slice(0, pos) + insert + val.slice(pos);
+        const nextPos = pos + insert.length;
+        textarea.setSelectionRange(nextPos, nextPos);
+      }
+      if (typeof onValueChanged === "function") onValueChanged();
+      return true;
+    }
+
+    if (ev.key === "Tab" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      const pos = textarea.selectionStart;
+      const val = textarea.value;
+      const lineStart = val.lastIndexOf("\n", pos - 1) + 1;
+      const lineEnd = val.indexOf("\n", pos);
+      const line = val.slice(lineStart, lineEnd === -1 ? val.length : lineEnd);
+      if (!/^\s*(?:[-*•]\s+|\d+\.\s+)/.test(line)) return false;
+      ev.preventDefault();
+      if (ev.shiftKey) {
+        if (line.startsWith("  ")) {
+          textarea.value = val.slice(0, lineStart) + line.slice(2) + val.slice(lineEnd === -1 ? val.length : lineEnd);
+          const nextPos = Math.max(lineStart, pos - 2);
+          textarea.setSelectionRange(nextPos, nextPos);
+          if (typeof onValueChanged === "function") onValueChanged();
+        }
+      } else {
+        textarea.value = val.slice(0, lineStart) + "  " + val.slice(lineStart);
+        textarea.setSelectionRange(pos + 2, pos + 2);
+        if (typeof onValueChanged === "function") onValueChanged();
+      }
+      return true;
+    }
+    return false;
   }
 
   async function apiFetch(pathname, options = {}) {
@@ -1056,6 +1201,47 @@
     }, 2200);
   }
 
+  /* Flush unsaved edits immediately to cloud in background before switching dates/templates/tabs */
+  function flushDirtyEditorInBackground() {
+    if (!state.authenticated || !state.isDirty || state.isSaving || !state.editor) return;
+    const wc = countWords(state.editor);
+    const hasBook = Boolean(state.editor.bookMeta && state.editor.bookMeta.bookTitle);
+    if (wc === 0 && !hasBook) return;
+
+    if (state.autoSaveTimer) {
+      window.clearTimeout(state.autoSaveTimer);
+      state.autoSaveTimer = null;
+    }
+    saveLocalDraft();
+    const snap = {
+      id: state.editor.id || undefined,
+      entryDate: state.editor.entryDate,
+      templateType: state.editor.templateType,
+      title: state.editor.title,
+      mood: state.editor.mood,
+      energy: state.editor.energy,
+      tags: [...(state.editor.tags || [])],
+      isStarred: Boolean(state.editor.isStarred),
+      grids: (state.editor.grids || []).map(({ id, prompt, content }) => ({ id, prompt, content })),
+      bookMeta: state.editor.templateType === "reading" && state.editor.bookMeta ? { ...state.editor.bookMeta } : null
+    };
+    const endpoint = snap.id ? `/entries/${encodeURIComponent(snap.id)}` : "/entries";
+    const method = snap.id ? "PUT" : "POST";
+    apiFetch(endpoint, { method, body: JSON.stringify(snap) })
+      .then((res) => {
+        if (res.ok && res.data?.entry) {
+          const saved = res.data.entry;
+          upsertLocalEntry(saved);
+          clearLocalDraft(saved.entryDate, saved.templateType);
+          if (state.editor && state.editor.entryDate === saved.entryDate && state.editor.templateType === saved.templateType && !state.isDirty) {
+            state.editor.id = saved.id;
+          }
+          renderAllAuxiliaryViews();
+        }
+      })
+      .catch(() => {});
+  }
+
   function draftKey(dateStr, templateType) {
     return `${DRAFT_PREFIX}${dateStr}:${templateType}`;
   }
@@ -1264,6 +1450,15 @@
 
   /* ======================== TODAY EDITOR & GRID DIARY ======================== */
   function loadDateIntoEditor(dateStr, preferredEntryId = null, forceNewTemplate = null) {
+    if (
+      state.isDirty &&
+      state.editor &&
+      (state.editor.entryDate !== dateStr ||
+        (preferredEntryId && state.editor.id !== preferredEntryId) ||
+        (forceNewTemplate && state.editor.templateType !== forceNewTemplate))
+    ) {
+      flushDirtyEditorInBackground();
+    }
     state.selectedDate = dateStr;
     const dayEntries = state.entries.filter((e) => e.entryDate === dateStr);
 
@@ -1293,12 +1488,15 @@
           energy: target.energy || 0,
           tags: [...(target.tags || [])],
           isStarred: Boolean(target.isStarred),
-          grids: (target.grids && target.grids.length ? target.grids : tpl.grids).map((g, i) => ({
-            id: g.id || `g_${i + 1}`,
-            prompt: g.prompt || "",
-            placeholder: tpl.grids[i]?.placeholder || "写下你的思考与感悟……",
-            content: g.content || ""
-          })),
+          grids: (target.grids && target.grids.length ? target.grids : tpl.grids).map((g, i) => {
+            const matchedTpl = tpl.grids.find((tg) => (g.id && tg.id === g.id) || (g.prompt && tg.prompt === g.prompt));
+            return {
+              id: g.id || `g_${i + 1}`,
+              prompt: g.prompt || "",
+              placeholder: matchedTpl?.placeholder || "写下你的思考与感悟……",
+              content: g.content || ""
+            };
+          }),
           bookMeta: target.bookMeta
             ? { ...target.bookMeta }
             : target.templateType === "reading"
@@ -1465,29 +1663,38 @@
     ta.style.height = Math.max(minHeight, ta.scrollHeight) + "px";
   }
 
-  function getEditorialCardLayout(idx, total) {
-    if (idx === 0) {
+  function getEditorialCardLayout(idx, total, grid = null) {
+    const promptText = String(grid?.prompt || "");
+    const gridId = String(grid?.id || "");
+    const isHero = idx === 0 && (gridId === "g1" || gridId === "r1" || gridId === "b1" || gridId === "w1" || /微光|关键推进|核心进展|核心洞察|高光|进展/.test(promptText));
+    const isMit = gridId === "g6" || /明日|MIT|锚点|行动|下阶段|下一步/.test(promptText);
+
+    if (isHero) {
       return {
         cls: "grid-card--hero",
-        tag: "HERO · 今日微光",
-        minH: 122
+        tag: /微光/.test(promptText) ? "HERO · 今日微光" : "HERO · 核心主线",
+        minH: 112
+      };
+    }
+    if (isMit && idx === total - 1) {
+      return {
+        cls: "grid-card--anchor",
+        tag: /明日|MIT/.test(promptText) ? "MIT · 明日落锚" : "ANCHOR · 行动落锚",
+        minH: 90
       };
     }
     if (total >= 6) {
-      if (idx === 1 || idx === 2) return { cls: "grid-card--pair", tag: "", minH: 102 };
-      if (idx === 3) return { cls: "grid-card--secondary grid-card--secondary-narrow", tag: "", minH: 94 };
-      if (idx === 4) return { cls: "grid-card--secondary grid-card--secondary-wide", tag: "", minH: 94 };
-      if (idx === 5) return { cls: "grid-card--anchor", tag: "MIT · 明日落锚", minH: 92 };
-      return { cls: "grid-card--extra", tag: "", minH: 96 };
+      if (idx === 1 || idx === 2) return { cls: "grid-card--pair", tag: "", minH: 98 };
+      if (idx === 3) return { cls: "grid-card--secondary grid-card--secondary-narrow", tag: "", minH: 92 };
+      if (idx === 4) return { cls: "grid-card--secondary grid-card--secondary-wide", tag: "", minH: 92 };
+      if (idx === 5) return { cls: isMit ? "grid-card--anchor" : "grid-card--extra", tag: isMit ? "MIT · 明日落锚" : "", minH: 90 };
+      return { cls: "grid-card--extra", tag: "", minH: 94 };
     }
     if (total === 4) {
-      if (idx === 1 || idx === 2) return { cls: "grid-card--pair", tag: "", minH: 102 };
-      if (idx === 3) return { cls: "grid-card--anchor", tag: "ANCHOR · 行动落锚", minH: 92 };
+      if (idx === 1 || idx === 2) return { cls: "grid-card--pair", tag: "", minH: 98 };
+      if (idx === 3) return { cls: isMit ? "grid-card--anchor" : "grid-card--pair", tag: isMit ? "ANCHOR · 行动落锚" : "", minH: 90 };
     }
-    if (total >= 2 && idx === total - 1) {
-      return { cls: "grid-card--anchor", tag: "ANCHOR · 落锚", minH: 92 };
-    }
-    return { cls: "grid-card--pair", tag: "", minH: 102 };
+    return { cls: "grid-card--pair", tag: "", minH: 98 };
   }
 
   function renderGridDiaryBoard() {
@@ -1496,9 +1703,10 @@
     const total = state.editor.grids.length;
 
     state.editor.grids.forEach((grid, idx) => {
-      const layout = getEditorialCardLayout(idx, total);
+      const layout = getEditorialCardLayout(idx, total, grid);
       const card = document.createElement("article");
       card.className = `grid-card ${layout.cls}${grid.content && grid.content.trim() ? " has-content" : ""}${state.zenGridIndex === idx ? " is-focused-grid" : ""}`;
+      card.dataset.gridIdx = String(idx);
 
       const numStr = String(idx + 1).padStart(2, "0");
       const roleTagHtml = layout.tag ? `<span class="grid-role-tag">${escapeHtml(layout.tag)}</span>` : "";
@@ -1506,6 +1714,7 @@
       const gcalMitBtnHtml = isMitAnchor
         ? `<button class="grid-tool-btn grid-gcal-mit-btn" type="button" data-gcal-mit title="将此明日最关键事项排入 Google 日历"${window.StudyGoogle?.isConnected?.() ? "" : " hidden"}>排入日历</button>`
         : "";
+      const initCardWc = (grid.content || "").replace(/\s+/g, "").length;
       card.innerHTML = `
         <div class="grid-card-head">
           <span class="grid-index">${numStr}</span>
@@ -1522,17 +1731,32 @@
             <button class="grid-tool-btn" type="button" data-focus-grid title="书房单格专注写作" aria-label="单格专注">${SVG_ICONS.expand}</button>
             <button class="grid-tool-btn" type="button" data-dice title="随机换一个反思问题" aria-label="换一个问题">${SVG_ICONS.shuffle}</button>
             <button class="grid-tool-btn" type="button" data-distill title="提炼为个人知识/原则卡" aria-label="提炼为知识卡">${SVG_ICONS.sparkle}</button>
-            ${total > 1 ? `<button class="grid-tool-btn" type="button" data-remove title="移除此便笺" aria-label="移除此便笺">${SVG_ICONS.close}</button>` : ""}
+            ${total > 1 ? `<button class="grid-tool-btn" type="button" data-remove title="移除此便笺（支持撤销）" aria-label="移除此便笺">${SVG_ICONS.close}</button>` : ""}
           </div>
         </div>
         <textarea
           class="grid-textarea"
-          placeholder="${escapeHtml(grid.placeholder || "落笔写下一两句此刻的思考与收获……（输入 / 呼出快捷插入）")}"
+          placeholder="${escapeHtml(grid.placeholder || "落笔写下一两句此刻的思考与收获……（输入 / 快捷插入 · Ctrl+Enter 跳转下一格）")}"
         >${escapeHtml(grid.content || "")}</textarea>
+        <span class="grid-card-wc" aria-hidden="true"${initCardWc ? "" : " hidden"}>${initCardWc} 字</span>
       `;
 
       const promptInput = card.querySelector(".grid-prompt-input");
       const textarea = card.querySelector(".grid-textarea");
+      const cardWcEl = card.querySelector(".grid-card-wc");
+
+      const syncTextareaChanged = () => {
+        state.editor.grids[idx].content = textarea.value;
+        const cardWc = textarea.value.replace(/\s+/g, "").length;
+        card.classList.toggle("has-content", cardWc > 0);
+        if (cardWcEl) {
+          cardWcEl.hidden = cardWc === 0;
+          cardWcEl.textContent = `${cardWc} 字`;
+        }
+        autoResizeTextarea(textarea, layout.minH);
+        setDirtyState(true);
+        updateWordStat();
+      };
 
       promptInput.addEventListener("input", () => {
         state.editor.grids[idx].prompt = promptInput.value;
@@ -1540,18 +1764,27 @@
       });
 
       textarea.addEventListener("input", () => {
-        state.editor.grids[idx].content = textarea.value;
-        card.classList.toggle("has-content", Boolean(textarea.value.trim()));
-        autoResizeTextarea(textarea, layout.minH);
-        setDirtyState(true);
-        updateWordStat();
+        syncTextareaChanged();
         handleSlashCheck(textarea, idx);
         handleWikiLinkCheck(textarea, idx);
       });
 
       textarea.addEventListener("keydown", (ev) => {
         if (handleWikiLinkKeydown(ev, textarea, idx)) return;
-        handleSlashKeydown(ev, textarea, idx);
+        if (handleSlashKeydown(ev, textarea, idx)) return;
+        if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+          ev.preventDefault();
+          const allTas = [...board.querySelectorAll(".grid-textarea")];
+          const nextTa = allTas[idx + 1];
+          if (nextTa) {
+            nextTa.focus();
+            nextTa.scrollIntoView({ behavior: "smooth", block: "center" });
+          } else {
+            saveCurrentEntry();
+          }
+          return;
+        }
+        handleSmartListEnter(ev, textarea, syncTextareaChanged);
       });
 
       const gcalMitBtn = card.querySelector("[data-gcal-mit]");
@@ -1614,10 +1847,26 @@
       const removeBtn = card.querySelector("[data-remove]");
       if (removeBtn) {
         removeBtn.addEventListener("click", () => {
+          const removedGrid = { ...state.editor.grids[idx] };
+          const removedIdx = idx;
           state.editor.grids.splice(idx, 1);
           setDirtyState(true);
           renderGridDiaryBoard();
           updateWordStat();
+          const label = (removedGrid.prompt || `第 ${removedIdx + 1} 格`).slice(0, 14);
+          showToast(`已移除「${label}」`, 6000, {
+            actionLabel: "撤销",
+            onAction: () => {
+              const restoreAt = Math.min(removedIdx, state.editor.grids.length);
+              state.editor.grids.splice(restoreAt, 0, removedGrid);
+              setDirtyState(true);
+              renderGridDiaryBoard();
+              updateWordStat();
+              const restoredTa = $("grid-diary-board")?.querySelectorAll(".grid-textarea")?.[restoreAt];
+              if (restoredTa) restoredTa.focus();
+              showToast(`已恢复「${label}」✦`, 1500);
+            }
+          });
         });
       }
 
@@ -1634,6 +1883,27 @@
     else if (wc >= 40 && wc < 180) gentleMsg = "思绪清澈，持续沉淀中";
     else if (wc >= 180) gentleMsg = "今日深度反思已非常丰盈";
     $("editor-word-stat").textContent = `${wc} 字 · 已写 ${filledGrids}/${state.editor.grids.length} 格 · ${gentleMsg}`;
+
+    const dotsWrap = $("editor-grid-dots");
+    if (dotsWrap) {
+      dotsWrap.innerHTML = "";
+      state.editor.grids.forEach((g, idx) => {
+        const filled = Boolean(g.content && g.content.trim());
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = `editor-grid-dot${filled ? " is-filled" : ""}`;
+        dot.title = `跳至 0${idx + 1} ${g.prompt || "便笺"} (Alt+${idx + 1})`;
+        dot.setAttribute("aria-label", dot.title);
+        dot.addEventListener("click", () => {
+          const ta = $("grid-diary-board")?.querySelectorAll(".grid-textarea")?.[idx];
+          if (ta) {
+            ta.scrollIntoView({ behavior: "smooth", block: "center" });
+            window.setTimeout(() => ta.focus(), 160);
+          }
+        });
+        dotsWrap.appendChild(dot);
+      });
+    }
   }
 
   function switchTemplate(nextType) {
@@ -3478,6 +3748,7 @@
   function openModal(id) {
     const el = $(id);
     if (!el) return;
+    if (id === "quick-modal") syncQuickCapturePromptOptions();
     el.hidden = false;
     document.body.classList.add("is-modal-open");
   }
@@ -4161,7 +4432,21 @@
     state.slashTarget = null;
   }
 
-  function handleSlashCheck(textarea, gridIdx) {
+  function positionFloatingTextMenu(menu, textarea, pos, menuWidth = 236, menuHeightEst = 230) {
+    const caret = getTextareaCaretViewportRect(textarea, pos);
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    const left = Math.max(12, Math.min(vw - menuWidth - 12, caret.left));
+    const roomBelow = vh - caret.bottom - 14;
+    const top =
+      roomBelow >= menuHeightEst || roomBelow >= caret.top - 24
+        ? Math.min(vh - 60, caret.bottom + 6)
+        : Math.max(12, caret.top - menuHeightEst - 6);
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(top)}px`;
+  }
+
+  function handleSlashCheck(textarea, gridIdx, customCommands = null, onApplied = null) {
     const pos = textarea.selectionStart;
     const before = textarea.value.slice(0, pos);
     const match = before.match(/(?:^|\s)(\/[a-z]*)$/i);
@@ -4170,13 +4455,14 @@
       return;
     }
     const query = match[1].toLowerCase();
-    const list = SLASH_COMMANDS.filter((c) => c.key.startsWith(query));
+    const pool = Array.isArray(customCommands) ? customCommands : SLASH_COMMANDS;
+    const list = pool.filter((c) => c.key.startsWith(query));
     if (!list.length) {
       hideSlashMenu();
       return;
     }
 
-    state.slashTarget = { textarea, gridIdx, tokenStart: pos - match[1].length, tokenEnd: pos, list };
+    state.slashTarget = { textarea, gridIdx, tokenStart: pos - match[1].length, tokenEnd: pos, list, onApplied };
     state.slashIndex = 0;
 
     const menu = $("slash-menu");
@@ -4193,44 +4479,52 @@
       menu.appendChild(btn);
     });
 
-    const rect = textarea.getBoundingClientRect();
-    menu.style.left = `${Math.max(12, Math.min(window.innerWidth - 240, rect.left + 12))}px`;
-    menu.style.top = `${Math.max(12, Math.min(window.innerHeight - 220, rect.top + 34))}px`;
     menu.hidden = false;
+    const estH = Math.min(250, list.length * 36 + 18);
+    positionFloatingTextMenu(menu, textarea, pos, 232, estH);
   }
 
   function handleSlashKeydown(ev, textarea, gridIdx) {
-    if (!state.slashTarget || $("slash-menu").hidden) return;
+    if (!state.slashTarget || $("slash-menu").hidden) return false;
     const { list } = state.slashTarget;
     if (ev.key === "ArrowDown") {
       ev.preventDefault();
       state.slashIndex = (state.slashIndex + 1) % list.length;
       $("slash-menu").querySelectorAll(".slash-item").forEach((el, i) => el.classList.toggle("is-selected", i === state.slashIndex));
+      return true;
     } else if (ev.key === "ArrowUp") {
       ev.preventDefault();
       state.slashIndex = (state.slashIndex - 1 + list.length) % list.length;
       $("slash-menu").querySelectorAll(".slash-item").forEach((el, i) => el.classList.toggle("is-selected", i === state.slashIndex));
+      return true;
     } else if (ev.key === "Enter" || ev.key === "Tab") {
       ev.preventDefault();
       applySlashCommand(list[state.slashIndex]);
+      return true;
     } else if (ev.key === "Escape") {
       ev.preventDefault();
       hideSlashMenu();
+      return true;
     }
+    return false;
   }
 
   function applySlashCommand(cmd) {
     if (!state.slashTarget || !cmd) return;
-    const { textarea, gridIdx, tokenStart, tokenEnd } = state.slashTarget;
+    const { textarea, gridIdx, tokenStart, tokenEnd, onApplied } = state.slashTarget;
     const insertText = cmd.insert();
     const val = textarea.value;
     textarea.value = val.slice(0, tokenStart) + insertText + val.slice(tokenEnd);
     const nextPos = insertText === "《》" ? tokenStart + 1 : tokenStart + insertText.length;
     textarea.setSelectionRange(nextPos, nextPos);
-    state.editor.grids[gridIdx].content = textarea.value;
-    autoResizeTextarea(textarea);
-    setDirtyState(true);
-    updateWordStat();
+    if (typeof onApplied === "function") {
+      onApplied(textarea);
+    } else if (typeof gridIdx === "number" && state.editor.grids[gridIdx]) {
+      state.editor.grids[gridIdx].content = textarea.value;
+      autoResizeTextarea(textarea);
+      setDirtyState(true);
+      updateWordStat();
+    }
     hideSlashMenu();
     textarea.focus();
   }
@@ -5299,10 +5593,9 @@
       });
       menu.appendChild(btn);
     });
-    const rect = textarea.getBoundingClientRect();
-    menu.style.left = `${Math.max(12, Math.min(window.innerWidth - 295, rect.left + 12))}px`;
-    menu.style.top = `${Math.max(12, Math.min(window.innerHeight - 250, rect.top + 36))}px`;
     menu.hidden = false;
+    const estH = Math.min(250, items.length * 38 + 18);
+    positionFloatingTextMenu(menu, textarea, pos, 286, estH);
   }
 
   function handleWikiLinkKeydown(ev, textarea, gridIdx) {
@@ -5752,6 +6045,33 @@
   }
 
   /* ======================== QUICK CAPTURE & ICS REMINDER ======================== */
+  function syncQuickCapturePromptOptions() {
+    const sel = $("quick-prompt-select");
+    if (!sel) return;
+    const today = getTodayStr();
+    let prompts = [];
+    if (state.editor && state.editor.entryDate === today && Array.isArray(state.editor.grids) && state.editor.grids.length) {
+      prompts = state.editor.grids.map((g) => String(g.prompt || "").trim()).filter(Boolean);
+    } else {
+      const todayEntry = state.entries.find((e) => e.entryDate === today && e.templateType === "daily")
+        || state.entries.find((e) => e.entryDate === today);
+      if (todayEntry && Array.isArray(todayEntry.grids) && todayEntry.grids.length) {
+        prompts = todayEntry.grids.map((g) => String(g.prompt || "").trim()).filter(Boolean);
+      }
+    }
+    if (!prompts.length) {
+      prompts = TEMPLATE_META.daily.grids.map((g) => g.prompt);
+    }
+    const prevVal = sel.value;
+    const uniquePrompts = [...new Set(prompts)];
+    sel.innerHTML = uniquePrompts
+      .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
+      .join("");
+    if (prevVal && uniquePrompts.includes(prevVal)) {
+      sel.value = prevVal;
+    }
+  }
+
   async function handleQuickCaptureSubmit(event) {
     event.preventDefault();
     const text = $("quick-text-input").value.trim();
@@ -6717,16 +7037,48 @@
       $("generate-scholar-letter-btn").addEventListener("click", generateScholarLetter);
     }
 
+    // Mobile dual-slip ("今日一箴 / 往日回响") toggle so first-screen writing sits above the fold on phones
+    $("mobile-slip-toggle")?.addEventListener("click", () => {
+      const box = $("memory-echo-box");
+      const btn = $("mobile-slip-toggle");
+      if (!box || !btn) return;
+      const nextOpen = !box.classList.contains("is-mobile-open");
+      box.classList.toggle("is-mobile-open", nextOpen);
+      btn.setAttribute("aria-expanded", String(nextOpen));
+      btn.textContent = nextOpen ? "收起箴言 ▴" : "今日一箴 ▾";
+    });
+
+    // Quick Capture Ctrl/Cmd+Enter instant submit
+    $("quick-text-input")?.addEventListener("keydown", (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+        ev.preventDefault();
+        $("quick-capture-form")?.requestSubmit?.();
+      }
+    });
+
     // Sync sliders on segmented clicks & window resize
     document.querySelectorAll(".template-tabs button, .vault-subtabs button, .range-switch button").forEach((btn) => {
       btn.addEventListener("click", () => window.requestAnimationFrame(syncAllSliders));
     });
     window.addEventListener("resize", () => window.requestAnimationFrame(syncAllSliders));
-    window.addEventListener("beforeunload", () => {
-      if (state.authenticated && state.isDirty) saveLocalDraft();
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && state.authenticated) {
+        if (state.isDirty) flushDirtyEditorInBackground();
+        window.StudyDiary?.flushDirtyDiary?.();
+      }
+    });
+    window.addEventListener("beforeunload", (ev) => {
+      if (!state.authenticated) return;
+      const todayDirty = Boolean(state.isDirty && countWords(state.editor) > 0);
+      const diaryDirty = Boolean(window.StudyDiary?.dState?.isDirty);
+      if (todayDirty) saveLocalDraft();
+      if (todayDirty || diaryDirty) {
+        ev.preventDefault();
+        ev.returnValue = "";
+      }
     });
     document.addEventListener("click", (ev) => {
-      if (!ev.target.closest?.("#slash-menu") && !ev.target.closest?.(".grid-textarea")) hideSlashMenu();
+      if (!ev.target.closest?.("#slash-menu") && !ev.target.closest?.(".grid-textarea") && !ev.target.closest?.("#diary-content-input")) hideSlashMenu();
       if (!ev.target.closest?.("#wikilink-menu") && !ev.target.closest?.(".grid-textarea")) hideWikiLinkMenu();
       const lightPop = $("ambient-light-popover");
       const lightBtn = $("ambient-lamp-btn");
@@ -6769,6 +7121,24 @@
         if (state.authenticated && state.activeView === "today" && $("entry-modal").hidden && $("insight-modal").hidden) {
           ev.preventDefault();
           saveCurrentEntry();
+        }
+      }
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.key.toLowerCase() === "n") {
+        if (state.authenticated) {
+          ev.preventDefault();
+          openModal("quick-modal");
+          window.setTimeout(() => $("quick-text-input")?.focus(), 60);
+        }
+      }
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && /^[1-6]$/.test(ev.key)) {
+        if (state.authenticated && state.activeView === "today" && !document.body.classList.contains("is-modal-open")) {
+          const targetIdx = Number(ev.key) - 1;
+          const ta = $("grid-diary-board")?.querySelectorAll(".grid-textarea")?.[targetIdx];
+          if (ta) {
+            ev.preventDefault();
+            ta.scrollIntoView({ behavior: "smooth", block: "center" });
+            window.setTimeout(() => ta.focus(), 100);
+          }
         }
       }
       if (ev.key === "Escape") {
@@ -6885,10 +7255,16 @@
     openEntryModal,
     openBookDossier,
     openQuickModal: () => {
-      $("quick-capture-input").value = "";
+      const inp = $("quick-text-input");
+      if (inp) inp.value = "";
       openModal("quick-modal");
-      window.setTimeout(() => $("quick-capture-input")?.focus(), 60);
+      window.setTimeout(() => $("quick-text-input")?.focus(), 60);
     },
+    handleSlashCheck,
+    handleSlashKeydown,
+    hideSlashMenu,
+    handleSmartListEnter,
+    getTextareaCaretViewportRect,
     toggleVoiceCapture,
     openFlashcardModal: openFlashcardDeck,
     appendToTodayGlimmer,

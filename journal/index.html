@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202g">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202h">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -1272,6 +1272,13 @@
               <div class="companion-greeting-row">
                 <span class="companion-kicker" id="companion-time-label">午后暖阳 · AFTERNOON STUDY</span>
                 <span class="sync-pill" id="sync-status-pill">已同步</span>
+                <button
+                  type="button"
+                  class="mobile-slip-toggle"
+                  id="mobile-slip-toggle"
+                  aria-expanded="false"
+                  aria-controls="memory-echo-box"
+                >今日一箴 ▾</button>
               </div>
               <h2 class="companion-greeting" id="companion-greeting">午后日光正好，慢下来落墨几行思绪。</h2>
               <p class="companion-whisper" id="companion-whisper">不必面面俱到，写下今天最触动你的一个片段即可。</p>
@@ -1589,6 +1596,7 @@
           <div class="editor-footer-bar">
             <div class="editor-footer-left">
               <button class="btn-ghost-sm" type="button" id="add-grid-card-btn">+ 增补便笺</button>
+              <div class="editor-grid-dots" id="editor-grid-dots" role="group" aria-label="快速跳转至对应便笺"></div>
               <span class="editor-word-stat" id="editor-word-stat">0 字 · 落笔一句即刻落锚</span>
             </div>
             <div class="editor-footer-right">
@@ -1689,9 +1697,18 @@
               <div class="diary-letterhead">
                 <div class="diary-mood-row">
                   <span class="diary-letter-date" id="diary-letter-date">2026 年 12 月 1 日 · 丙午年十月廿三</span>
-                  <div class="diary-swatches" id="diary-mood-swatches" role="radiogroup" aria-label="当日心境色票"></div>
+                  <div class="diary-mood-right">
+                    <div class="diary-swatches" id="diary-mood-swatches" role="radiogroup" aria-label="当日心境色票"></div>
+                    <button
+                      type="button"
+                      class="diary-sensory-toggle"
+                      id="diary-sensory-toggle"
+                      aria-expanded="false"
+                      aria-controls="diary-sensory-row"
+                    >天气/地点 ▾</button>
+                  </div>
                 </div>
-                <div class="diary-sensory-row">
+                <div class="diary-sensory-row" id="diary-sensory-row">
                   <label class="diary-sensory-pill">
                     <span class="sensory-ico" aria-hidden="true">☁</span>
                     <input id="diary-weather-input" type="text" maxlength="60" placeholder="此刻天气（如 晴 · 17°C）">
@@ -2480,6 +2497,7 @@
             <textarea id="quick-text-input" rows="4" required placeholder="随手记下一句话或点击「语音低语」，自动附上当前时间归档到今日手札……"></textarea>
           </div>
           <div class="modal-footer modal-footer-end flush-footer">
+            <span class="quick-shortcut-hint" aria-hidden="true">Ctrl/⌘ + Enter 快速记入</span>
             <button class="btn-ghost-sm" type="button" data-close-modal="quick-modal">取消</button>
             <button class="btn-primary btn-sm" type="submit">立即记入今日</button>
           </div>
@@ -3359,12 +3377,12 @@
     <script src="../assets/site-sso.js?v=20261202a"></script>
     <script src="sanctuary-astronomy.js?v=20261202a"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261202l"></script>
-    <script src="diary.js?v=20261202a"></script>
+    <script src="journal.js?v=20261202m"></script>
+    <script src="diary.js?v=20261202b"></script>
     <script src="sanctuary-window-scenes.js?v=20261202d"></script>
     <script src="sanctuary-atelier.js?v=20261202g"></script>
     <script src="sanctuary-craft.js?v=20261202g"></script>
-    <script src="sanctuary-google.js?v=20261202d"></script>
+    <script src="sanctuary-google.js?v=20261202e"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202g"></script>
   </body>
 </html>

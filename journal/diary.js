@@ -75,6 +75,7 @@
     lockTargetId: null,
     isDirty: false,
     isSaving: false,
+    autoSaveTimer: null,
     postcardExpanded: false
   };
 
@@ -653,11 +654,74 @@
     return wc;
   }
 
+  function canAutoSyncCurrentDiary() {
+    if (!bridge()?.state?.authenticated) return false;
+    const current = dState.activeDiaryId ? getDiaries().find((d) => d.id === dState.activeDiaryId) : null;
+    if (current?.isLocked && !dState.unlockedPins.has(current.id)) return false;
+    const plain = collectCurrentPlainPayload();
+    return Boolean(plain.title || plain.content.trim() || plain.photos.length);
+  }
+
+  function scheduleDiaryAutoSave() {
+    if (dState.autoSaveTimer) window.clearTimeout(dState.autoSaveTimer);
+    dState.autoSaveTimer = window.setTimeout(() => {
+      if (!dState.isDirty || dState.isSaving) return;
+      if (canAutoSyncCurrentDiary()) {
+        saveCurrentDiary({ silent: true });
+      }
+    }, 2400);
+  }
+
+  function flushDirtyDiary() {
+    if (!dState.isDirty || dState.isSaving) return;
+    if (dState.autoSaveTimer) {
+      window.clearTimeout(dState.autoSaveTimer);
+      dState.autoSaveTimer = null;
+    }
+    if (!canAutoSyncCurrentDiary()) return;
+    const current = dState.activeDiaryId ? getDiaries().find((d) => d.id === dState.activeDiaryId) : null;
+    // Flush only unencrypted diaries synchronously via snapshot to keep date switching 0ms instant
+    if (current?.isLocked) return;
+
+    const plain = collectCurrentPlainPayload();
+    const targetId = dState.activeDiaryId;
+    const targetDate = dState.selectedDate || getTodayStr();
+    const reqBody = {
+      diaryDate: targetDate,
+      paperStyle: dState.paperStyle,
+      moodColor: dState.moodColor,
+      moodLabel: dState.moodLabel,
+      isThreeLine: dState.isThreeLine,
+      isStarred: dState.isStarred,
+      isLocked: false,
+      ...plain
+    };
+    const isUpdate = Boolean(targetId);
+    const endpoint = isUpdate ? `/diaries/${encodeURIComponent(targetId)}` : "/diaries";
+    dState.isDirty = false;
+    bridge()
+      ?.apiFetch?.(endpoint, { method: isUpdate ? "PUT" : "POST", body: JSON.stringify(reqBody) })
+      .then((res) => {
+        if (res?.ok && res.data?.diary) {
+          const saved = res.data.diary;
+          const list = bridge().state.diaries;
+          const idx = list.findIndex((x) => x.id === saved.id);
+          if (idx >= 0) list[idx] = saved;
+          else list.unshift(saved);
+          list.sort((a, b) => b.diaryDate.localeCompare(a.diaryDate) || (b.createdAt || "").localeCompare(a.createdAt || ""));
+          clearDraft(targetId || targetDate);
+          updateDockDiaryBadge();
+          if (dState.selectedDate === saved.diaryDate) renderDayEntriesStrip();
+        }
+      })
+      .catch(() => {});
+  }
+
   function markDirty() {
     dState.isDirty = true;
     updateWordCount();
     const status = $("diary-draft-status");
-    if (status) status.textContent = "草稿已暂存本地";
+    if (status) status.textContent = "编辑中…";
     try {
       const key = `${DRAFT_KEY_PREFIX}${dState.activeDiaryId || dState.selectedDate}`;
       localStorage.setItem(
@@ -676,6 +740,7 @@
         })
       );
     } catch {}
+    scheduleDiaryAutoSave();
   }
 
   function clearDraft(idOrDate) {
@@ -685,6 +750,7 @@
   }
 
   function loadBlankDiaryForDate(dateStr) {
+    if (dState.isDirty) flushDirtyDiary();
     dState.selectedDate = dateStr || getTodayStr();
     dState.activeDiaryId = null;
     dState.paperStyle = "xuan";
@@ -756,6 +822,7 @@
 
   function loadDiaryIntoEditor(diary) {
     if (!diary) return;
+    if (dState.isDirty && diary.id !== dState.activeDiaryId) flushDirtyDiary();
     dState.selectedDate = diary.diaryDate;
     dState.activeDiaryId = diary.id;
     dState.paperStyle = diary.paperStyle || "xuan";
@@ -835,16 +902,21 @@
   }
 
   async function saveCurrentDiary(options = {}) {
+    const silent = Boolean(options && options.silent);
     if (dState.isSaving) return;
+    if (dState.autoSaveTimer) {
+      window.clearTimeout(dState.autoSaveTimer);
+      dState.autoSaveTimer = null;
+    }
     const current = dState.activeDiaryId ? getDiaries().find((d) => d.id === dState.activeDiaryId) : null;
     if (current?.isLocked && !dState.unlockedCache.has(current.id) && !options.pinForLock) {
-      openLockModal("unlock", current.id);
+      if (!silent) openLockModal("unlock", current.id);
       return;
     }
 
     const plain = collectCurrentPlainPayload();
     if (!plain.title && !plain.content.trim() && !plain.photos.length) {
-      bridge().showToast("请先写下几行文字或贴上一张拍立得照片", 1800);
+      if (!silent) bridge().showToast("请先写下几行文字或贴上一张拍立得照片", 1800);
       return;
     }
 
@@ -874,7 +946,9 @@
 
     dState.isSaving = true;
     const btn = $("diary-save-btn");
-    if (btn) {
+    const draftStatus = $("diary-draft-status");
+    if (draftStatus) draftStatus.textContent = "同步中…";
+    if (btn && !silent) {
       btn.disabled = true;
       btn.textContent = shouldLock ? "火漆封缄中…" : "落墨保存中…";
     }
@@ -886,7 +960,8 @@
         body: JSON.stringify(reqBody)
       });
       if (!res.ok || !res.data?.diary) {
-        bridge().showToast(res.data?.error || "保存失败，请重试", 2200);
+        if (draftStatus) draftStatus.textContent = "草稿已暂存本地";
+        if (!silent) bridge().showToast(res.data?.error || "保存失败，请重试", 2200);
         return;
       }
 
@@ -902,6 +977,7 @@
       dState.isDirty = false;
       dState.isLocked = Boolean(saved.isLocked);
 
+      const hm = bridge()?.getStudyClockNow?.().hhmm || "";
       if (saved.isLocked && options.sealImmediately) {
         dState.unlockedCache.delete(saved.id);
         dState.unlockedPins.delete(saved.id);
@@ -916,11 +992,17 @@
           dState.unlockedPins.delete(saved.id);
         }
         $("diary-delete-btn").hidden = false;
-        $("diary-draft-status").textContent = saved.isLocked ? "已加密同步云端" : "已落墨归档";
+        if (draftStatus) {
+          draftStatus.textContent = saved.isLocked
+            ? `已加密同步${hm ? ` · ${hm}` : ""}`
+            : `已同步${hm ? ` · ${hm}` : ""}`;
+        }
         renderDayEntriesStrip();
         renderOnThisDayPostcard();
         applySheetAppearance();
-        bridge().showToast(saved.isLocked ? "加密日记已同步更新" : "日记已妥帖归档", 1600);
+        if (!silent) {
+          bridge().showToast(saved.isLocked ? "加密日记已同步更新" : "日记已妥帖归档", 1600);
+        }
       }
       updateDockDiaryBadge();
     } finally {
@@ -1617,21 +1699,51 @@
     // Insert /now timestamp button
     $("diary-insert-now-btn")?.addEventListener("click", () => insertTimestampFragment(false));
 
-    // Auto-detect /now inside textarea + auto-grow + typewriter centering
+    // Mobile sensory letterhead toggle (keeps weather/location/BGM tucked neatly on phones)
+    $("diary-sensory-toggle")?.addEventListener("click", () => {
+      const row = $("diary-sensory-row");
+      const btn = $("diary-sensory-toggle");
+      if (!row || !btn) return;
+      const nextOpen = !row.classList.contains("is-mobile-open");
+      row.classList.toggle("is-mobile-open", nextOpen);
+      btn.setAttribute("aria-expanded", String(nextOpen));
+      btn.textContent = nextOpen ? "收起 ▴" : "天气/地点 ▾";
+    });
+
+    // Unified Caret-Tracked Slash Commands inside Free Diary + Smart List Continuation
+    const DIARY_SLASH_COMMANDS = [
+      { key: "/now", label: "落此时刻地标", insert: () => `\n—— ${bridge()?.getStudyClockNow?.().hhmm || ""} · ` },
+      { key: "/time", label: "当前时间", insert: () => `[${bridge()?.getStudyClockNow?.().hhmm || ""}] ` },
+      { key: "/todo", label: "清单事项", insert: () => "- [ ] " },
+      { key: "/quote", label: "摘录引用", insert: () => "> " },
+      { key: "/book", label: "书名标记", insert: () => "《》" },
+      { key: "/idea", label: "灵感火花", insert: () => "**灵感**：" },
+      { key: "/hr", label: "雅致分隔线", insert: () => "\n\n---\n\n" }
+    ];
+
+    // Auto-detect /now + unified slash menu + smart list Enter + auto-grow + typewriter centering
     const contentTa = $("diary-content-input");
-    contentTa?.addEventListener("input", () => {
+    const syncDiaryTaChanged = () => {
       autoGrowTextarea(contentTa);
       markDirty();
       if (dState.typewriterMode) centerTypewriterCaret();
+    };
+    contentTa?.addEventListener("input", () => {
+      syncDiaryTaChanged();
+      bridge()?.handleSlashCheck?.(contentTa, null, DIARY_SLASH_COMMANDS, () => syncDiaryTaChanged());
     });
     contentTa?.addEventListener("keydown", (ev) => {
+      if (bridge()?.handleSlashKeydown?.(ev, contentTa, null)) return;
       if ((ev.key === " " || ev.key === "Enter") && contentTa.selectionStart === contentTa.selectionEnd) {
         const before = contentTa.value.slice(0, contentTa.selectionStart);
         if (/(^|\s)\/now$/i.test(before)) {
           ev.preventDefault();
+          bridge()?.hideSlashMenu?.();
           insertTimestampFragment(true);
+          return;
         }
       }
+      bridge()?.handleSmartListEnter?.(ev, contentTa, syncDiaryTaChanged);
     });
 
     // Other field change listeners
@@ -1772,6 +1884,7 @@
     renderDiaryBookPreview,
     switchSubTab,
     insertTimestampFragment,
+    flushDirtyDiary,
     getDiaries,
     resolveDiaryForDisplay,
     getLunarAndSolar,

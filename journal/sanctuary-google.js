@@ -391,10 +391,12 @@
   }
 
   function updateCollapseButtonLabel() {
+    const strip = $("gcal-agenda-strip");
+    const isCollapsed = strip ? strip.classList.contains("is-collapsed") : gState.isCollapsed;
     const btn = $("gcal-toggle-btn");
     const trigger = $("gcal-agenda-trigger");
-    if (btn) btn.textContent = gState.isCollapsed ? "展开日程" : "收起";
-    if (trigger) trigger.setAttribute("aria-expanded", String(!gState.isCollapsed));
+    if (btn) btn.textContent = isCollapsed ? "展开" : "收起";
+    if (trigger) trigger.setAttribute("aria-expanded", String(!isCollapsed));
   }
 
   function updateNextEventCountdown() {
@@ -441,8 +443,10 @@
   }
 
   function renderDayAgenda() {
+    const strip = $("gcal-agenda-strip");
     const countEl = $("gcal-count-pill");
     const listEl = $("gcal-agenda-list");
+    const form = $("gcal-quick-add-form");
     if (!listEl) return;
 
     if (countEl) {
@@ -452,7 +456,17 @@
 
     if (!gState.dayEvents.length) {
       listEl.innerHTML = `<p class="gcal-empty-note">当日在 Google 日历暂无安排。可点击右上角「+ 排入日程」为专注事项预留时间块。</p>`;
+      // On calm blank days, collapse to a slim 1-line ribbon so the writing canvas sits immediately above the fold!
+      if (strip && (!form || form.hidden)) {
+        strip.classList.add("is-collapsed");
+        updateCollapseButtonLabel();
+      }
       return;
+    }
+
+    if (strip && !gState.isCollapsed) {
+      strip.classList.remove("is-collapsed");
+      updateCollapseButtonLabel();
     }
 
     const now = Date.now();
@@ -785,9 +799,11 @@
 
     // Agenda Strip toggle & controls
     const toggleCollapse = () => {
-      saveCollapsePref(!gState.isCollapsed);
       const strip = $("gcal-agenda-strip");
-      if (strip) strip.classList.toggle("is-collapsed", gState.isCollapsed);
+      const currentlyCollapsed = strip ? strip.classList.contains("is-collapsed") : gState.isCollapsed;
+      const nextCollapsed = !currentlyCollapsed;
+      if (gState.dayEvents.length > 0) saveCollapsePref(nextCollapsed);
+      if (strip) strip.classList.toggle("is-collapsed", nextCollapsed);
       updateCollapseButtonLabel();
     };
     $("gcal-agenda-trigger")?.addEventListener("click", toggleCollapse);
