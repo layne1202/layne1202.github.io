@@ -705,6 +705,30 @@
     $("btn-clear-demo").addEventListener("click", () => clearAction("demo", "清理演示样本"));
     $("btn-clear-today").addEventListener("click", () => clearAction("today", "清理今日访问记录"));
     $("btn-clear-all").addEventListener("click", () => clearAction("all", "清空全部统计数据"));
+
+    // Unified 4-Space SSO Dropdown Switcher
+    const spaceBtn = $("stats-space-btn");
+    const spaceMenu = $("stats-space-menu");
+    const setSpaceOpen = (open) => {
+      if (!spaceBtn || !spaceMenu) return;
+      const isOpen = Boolean(open);
+      spaceMenu.hidden = !isOpen;
+      spaceBtn.setAttribute("aria-expanded", String(isOpen));
+    };
+    if (spaceBtn && spaceMenu) {
+      spaceBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        setSpaceOpen(spaceMenu.hidden);
+      });
+      document.addEventListener("click", (ev) => {
+        if (!spaceMenu.hidden && !spaceMenu.contains(ev.target) && !spaceBtn.contains(ev.target)) {
+          setSpaceOpen(false);
+        }
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && !spaceMenu.hidden) setSpaceOpen(false);
+      });
+    }
   }
 
   function applyGoogleLoginUi(enabled) {

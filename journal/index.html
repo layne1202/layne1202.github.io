@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261202a">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202j">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202k">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202f">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -579,12 +579,23 @@
     <div id="app-shell" class="app-shell" hidden>
       <!-- Slim Floating Study Dock (Desktop Left Navigation) -->
       <aside class="journal-sidebar study-dock" aria-label="书房悬浮导航">
-        <a class="dock-brand" href="../" title="返回 Zhenguo Wang 学术主页">
+        <button
+          class="dock-brand study-space-trigger"
+          id="study-space-btn"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="study-space-menu"
+          title="切换私密空间 · 学术主页 / 书房 / 简历 / 观测台"
+        >
           <span class="sidebar-avatar">
             <img src="../assets/wzg.png" alt="Zhenguo Wang">
           </span>
+          <span class="dock-brand-caret" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+          </span>
           <span class="sr-only" id="sidebar-username">@layne · 午后书房</span>
-        </a>
+        </button>
 
         <div class="dock-divider" aria-hidden="true"></div>
 
@@ -653,19 +664,6 @@
               <span data-theme-label>切换深夜台灯</span>
             </button>
             <div class="dock-pop-sep" aria-hidden="true"></div>
-            <a class="dock-pop-item" href="../">
-              <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
-              <span>学术主页</span>
-            </a>
-            <a class="dock-pop-item" href="../resume/">
-              <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-              <span>简历工坊</span>
-            </a>
-            <a class="dock-pop-item" href="../stats/">
-              <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-              <span>访客观测台</span>
-            </a>
-            <div class="dock-pop-sep" aria-hidden="true"></div>
             <button class="dock-pop-item is-danger" type="button" data-logout>
               <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
               <span>安全登出</span>
@@ -677,9 +675,19 @@
       <!-- Mobile Sticky Header -->
       <header class="mobile-header">
         <div class="mobile-header-left">
-          <a class="icon-btn mobile-home-btn" href="../" aria-label="返回学术主页" title="返回学术主页">
-            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
-          </a>
+          <button
+            class="mobile-space-btn study-space-trigger"
+            id="mobile-space-btn"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="study-space-menu"
+            aria-label="切换私密空间"
+            title="切换私密空间"
+          >
+            <img class="mobile-space-avatar" src="../assets/wzg.png" alt="">
+            <svg class="mobile-space-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
           <span class="mobile-dot" id="mobile-sync-dot" title="已与云端同步"></span>
           <span class="mobile-brand" id="mobile-view-title">今日手札</span>
         </div>
@@ -701,6 +709,50 @@
           </button>
         </div>
       </header>
+
+      <!-- Unified 4-Space SSO Switcher Popover (Warm Xuan-Paper / Dark Walnut Silk-Glass) -->
+      <div id="study-space-menu" class="study-space-menu" role="menu" aria-label="私密空间切换" hidden>
+        <div class="study-space-kicker">统一私密空间 · SSO</div>
+        <div class="study-space-list">
+          <a class="study-space-item" href="../" role="menuitem">
+            <span class="study-space-ico is-home" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+            </span>
+            <span class="study-space-copy">
+              <strong>学术主页</strong>
+              <small>zhenguowang.dpdns.org</small>
+            </span>
+          </a>
+          <div class="study-space-item is-current" role="menuitem" aria-current="page">
+            <span class="study-space-ico is-journal" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M2 5.5A2.5 2.5 0 014.5 3H10a2 2 0 012 2v14a1.5 1.5 0 00-1.5-1.5H4.5A2.5 2.5 0 012 15V5.5z"/><path d="M22 5.5A2.5 2.5 0 0019.5 3H14a2 2 0 00-2 2v14a1.5 1.5 0 011.5-1.5h6A2.5 2.5 0 0022 15V5.5z"/></svg>
+            </span>
+            <span class="study-space-copy">
+              <strong>午后书房</strong>
+              <small>当前所在空间</small>
+            </span>
+            <svg class="study-space-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+          </div>
+          <a class="study-space-item" href="../resume/" role="menuitem">
+            <span class="study-space-ico is-resume" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            </span>
+            <span class="study-space-copy">
+              <strong>简历工坊</strong>
+              <small>多版本简历 · 排版导出</small>
+            </span>
+          </a>
+          <a class="study-space-item" href="../stats/" role="menuitem">
+            <span class="study-space-ico is-stats" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M7 15v-4M12 15V7M17 15v-6"/></svg>
+            </span>
+            <span class="study-space-copy">
+              <strong>访客观测台</strong>
+              <small>第一方匿名地理统计</small>
+            </span>
+          </a>
+        </div>
+      </div>
 
       <!-- Top-Right Ambient Light, Study Desk Tools & Privacy Veil Controls -->
       <div class="ambient-light-dock" id="ambient-light-dock">
@@ -3535,7 +3587,7 @@
     <script src="sanctuary-astronomy.js?v=20261202a"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
     <script src="sanctuary-seal.js?v=20261202a"></script>
-    <script src="journal.js?v=20261202p"></script>
+    <script src="journal.js?v=20261202q"></script>
     <script src="diary.js?v=20261202c"></script>
     <script src="sanctuary-window-scenes.js?v=20261202d"></script>
     <script src="sanctuary-atelier.js?v=20261202h"></script>

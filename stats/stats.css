@@ -1293,3 +1293,184 @@ html.dark-mode .vmap-halo {
     margin-left: 0;
   }
 }
+
+/* Unified 4-Space SSO Dropdown Switcher (Ocean Telemetry Slate/Teal) */
+.stats-space-switcher {
+  position: relative;
+}
+
+.stats-space-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.38rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.stats-space-btn:hover,
+.stats-space-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.stats-space-trigger-ico,
+.stats-space-caret {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stats-space-caret {
+  opacity: 0.72;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stats-space-btn[aria-expanded="true"] .stats-space-caret {
+  transform: rotate(180deg);
+  opacity: 1;
+}
+
+.stats-space-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  z-index: 90;
+  width: min(17.2rem, calc(100vw - 1.5rem));
+  padding: 0.45rem;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  box-shadow: 0 22px 48px -14px rgba(10, 28, 42, 0.28);
+  transform-origin: top left;
+  animation: stats-space-pop 185ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html.dark-mode .stats-space-menu {
+  background: rgba(10, 22, 33, 0.96);
+  border-color: rgba(125, 198, 232, 0.2);
+  box-shadow: 0 24px 54px -12px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+@keyframes stats-space-pop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.stats-space-kicker {
+  padding: 0.3rem 0.62rem 0.4rem;
+  font-size: 0.69rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.stats-space-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+}
+
+.stats-space-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.54rem 0.64rem;
+  border-radius: 12px;
+  color: var(--text);
+  text-decoration: none;
+  transition: background 150ms ease;
+}
+
+.stats-space-item:hover {
+  background: var(--surface-soft);
+  text-decoration: none;
+}
+
+.stats-space-item.is-current {
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: default;
+}
+
+.stats-space-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+
+.stats-space-ico svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stats-space-ico.is-home { background: rgba(47, 111, 143, 0.12); color: #2f6f8f; }
+.stats-space-ico.is-journal { background: rgba(154, 94, 53, 0.12); color: #9a5e35; }
+.stats-space-ico.is-resume { background: rgba(0, 113, 227, 0.11); color: #0071e3; }
+.stats-space-ico.is-stats { background: rgba(15, 118, 110, 0.13); color: #0f766e; }
+
+html.dark-mode .stats-space-ico.is-home { color: #7ec8e8; }
+html.dark-mode .stats-space-ico.is-journal { color: #e5b876; }
+html.dark-mode .stats-space-ico.is-resume { color: #7cc0ff; }
+html.dark-mode .stats-space-ico.is-stats { color: #5eead4; }
+
+.stats-space-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.stats-space-copy strong {
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.stats-space-copy small {
+  margin-top: 0.08rem;
+  font-size: 0.71rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stats-space-item.is-current .stats-space-copy small {
+  color: var(--accent);
+  opacity: 0.82;
+}
+
+.stats-space-check {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

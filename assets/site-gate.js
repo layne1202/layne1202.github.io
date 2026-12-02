@@ -10,7 +10,7 @@
   const API_BASE = (SSO && SSO.API_BASE) || "/api/journal";
   const DARK_KEY = "homepage-dark-mode";
   const SESSION_HINT_KEY = "study-session-hint";
-  const FRAGMENT_URL = "assets/home-shell.fragment.json?v=20261201b";
+  const FRAGMENT_URL = "assets/home-shell.fragment.json?v=20261202a";
   let isMounted = false;
   let isMounting = false;
 
@@ -144,32 +144,12 @@
       document.body.innerHTML = payload.bodyHtml;
       isMounted = true;
 
-      // Add Stats link + one-click Lock / Sign-out button inside .quick-actions for complete 4-space SSO navigation
+      // Inject one-click Lock / Sign-out action neatly inside #home-space-menu (keeps mobile & desktop bar uncluttered)
+      const spaceMenu = document.getElementById("home-space-menu");
       const quickActions = document.querySelector(".quick-actions");
-      if (quickActions) {
-        if (!quickActions.querySelector('a[href="stats/"]')) {
-          const statsLink = document.createElement("a");
-          statsLink.className = "tool-button tool-stats-link";
-          statsLink.href = "stats/";
-          statsLink.setAttribute("aria-label", "Visitor Analytics Observatory");
-          statsLink.title = "Visitor Observatory / 访客观测台（私人登录）";
-          statsLink.innerHTML =
-            '<svg class="tool-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' +
-            "<span>Stats</span>";
-          const darkToggle = quickActions.querySelector("[data-dark-toggle]");
-          if (darkToggle) quickActions.insertBefore(statsLink, darkToggle);
-          else quickActions.appendChild(statsLink);
-        }
-
-        const lockBtn = document.createElement("button");
-        lockBtn.type = "button";
-        lockBtn.className = "tool-button";
-        lockBtn.id = "site-lock-logout-btn";
-        lockBtn.title = "退出登录并锁定所有空间 / Lock All Spaces";
-        lockBtn.textContent = "Lock";
-        lockBtn.addEventListener("click", async () => {
-          lockBtn.disabled = true;
-          lockBtn.textContent = "...";
+      const bindLockAction = (btn) => {
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
           try {
             await apiFetch("/auth/logout", { method: "POST" });
           } catch {}
@@ -177,6 +157,34 @@
           SSO?.broadcastLogout();
           window.location.reload();
         });
+      };
+
+      if (spaceMenu && !document.getElementById("site-lock-logout-btn")) {
+        const sep = document.createElement("div");
+        sep.className = "space-menu-sep";
+        sep.setAttribute("aria-hidden", "true");
+        const lockItem = document.createElement("button");
+        lockItem.type = "button";
+        lockItem.className = "space-menu-item is-danger";
+        lockItem.id = "site-lock-logout-btn";
+        lockItem.setAttribute("role", "menuitem");
+        lockItem.title = "退出登录并锁定所有空间 / Lock All Spaces";
+        lockItem.innerHTML =
+          '<span class="space-item-ico is-danger" aria-hidden="true">' +
+          '<svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>' +
+          "</span>" +
+          '<span class="space-item-copy"><strong data-i18n="space.lock">退出并锁定全站</strong><small data-i18n="space.lockSub">四空间同步安全登出</small></span>';
+        bindLockAction(lockItem);
+        spaceMenu.appendChild(sep);
+        spaceMenu.appendChild(lockItem);
+      } else if (quickActions && !document.getElementById("site-lock-logout-btn")) {
+        const lockBtn = document.createElement("button");
+        lockBtn.type = "button";
+        lockBtn.className = "tool-button";
+        lockBtn.id = "site-lock-logout-btn";
+        lockBtn.title = "退出登录并锁定所有空间 / Lock All Spaces";
+        lockBtn.textContent = "Lock";
+        bindLockAction(lockBtn);
         quickActions.appendChild(lockBtn);
       }
 

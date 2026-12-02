@@ -6883,6 +6883,51 @@
     });
     $("poster-download-btn").addEventListener("click", downloadPosterPng);
 
+    // Unified 4-Space SSO Dropdown Switcher (Desktop Avatar + Mobile Header)
+    const studySpaceBtn = $("study-space-btn");
+    const mobileSpaceBtn = $("mobile-space-btn");
+    const studySpaceMenu = $("study-space-menu");
+    const setStudySpaceOpen = (open) => {
+      if (!studySpaceMenu) return;
+      const isOpen = Boolean(open);
+      studySpaceMenu.hidden = !isOpen;
+      if (studySpaceBtn) studySpaceBtn.setAttribute("aria-expanded", String(isOpen));
+      if (mobileSpaceBtn) mobileSpaceBtn.setAttribute("aria-expanded", String(isOpen));
+      if (isOpen) {
+        setDockMoreOpen(false);
+        const lightPop = $("ambient-light-popover");
+        if (lightPop) lightPop.hidden = true;
+        $("ambient-lamp-btn")?.setAttribute("aria-expanded", "false");
+        const dPop = $("study-desk-popover");
+        if (dPop) dPop.hidden = true;
+        $("study-desk-btn")?.setAttribute("aria-expanded", "false");
+        window.StudyAtelier?.closeWindowPopover?.();
+      }
+    };
+    const toggleStudySpace = (ev) => {
+      ev.stopPropagation();
+      if (!studySpaceMenu) return;
+      setStudySpaceOpen(studySpaceMenu.hidden);
+    };
+    if (studySpaceBtn) studySpaceBtn.addEventListener("click", toggleStudySpace);
+    if (mobileSpaceBtn) mobileSpaceBtn.addEventListener("click", toggleStudySpace);
+    if (studySpaceMenu) {
+      studySpaceMenu.querySelectorAll("a.study-space-item").forEach((item) => {
+        item.addEventListener("click", () => setStudySpaceOpen(false));
+      });
+    }
+    document.addEventListener("click", (ev) => {
+      if (
+        studySpaceMenu &&
+        !studySpaceMenu.hidden &&
+        !studySpaceMenu.contains(ev.target) &&
+        !studySpaceBtn?.contains(ev.target) &&
+        !mobileSpaceBtn?.contains(ev.target)
+      ) {
+        setStudySpaceOpen(false);
+      }
+    });
+
     // Slim floating dock "more" utility menu
     const dockMoreBtn = $("dock-more-btn");
     const dockMoreMenu = $("dock-more-menu");
@@ -6893,6 +6938,11 @@
       if (dockMoreBtn) dockMoreBtn.setAttribute("aria-expanded", String(isOpen));
       document.body.classList.toggle("is-dock-menu-open", isOpen);
       if (isOpen) {
+        if (studySpaceMenu && !studySpaceMenu.hidden) {
+          studySpaceMenu.hidden = true;
+          studySpaceBtn?.setAttribute("aria-expanded", "false");
+          mobileSpaceBtn?.setAttribute("aria-expanded", "false");
+        }
         $("desk-tea-dock")?.classList.remove("is-hud-open");
         window.StudyAtelier?.closeWindowPopover?.();
       }
@@ -7354,6 +7404,10 @@
       if (ev.key === "Escape") {
         if (privacyVeilOpen) {
           togglePrivacyVeil(false);
+          return;
+        }
+        if (studySpaceMenu && !studySpaceMenu.hidden) {
+          setStudySpaceOpen(false);
           return;
         }
         const lightPop = $("ambient-light-popover");

@@ -145,7 +145,19 @@
       "footprint.visitors": "Visitors",
       "tool.resume": "Resume",
       "tool.journal": "Journal",
-      "tool.stats": "Stats"
+      "tool.stats": "Stats",
+      "tool.spaces": "Spaces",
+      "space.kicker": "PRIVATE SPACES · SSO",
+      "space.home": "Academic Home",
+      "space.current": "Current space",
+      "space.journal": "Warm Study",
+      "space.journalSub": "Diary · Bookshelf · Reflections",
+      "space.resume": "Resume Studio",
+      "space.resumeSub": "Multi-version CV · Export",
+      "space.stats": "Visitor Observatory",
+      "space.statsSub": "First-party anonymous telemetry",
+      "space.lock": "Lock All Spaces",
+      "space.lockSub": "Sign out across all 4 spaces"
     },
     zh: {
       "nav.about": "简介",
@@ -292,7 +304,19 @@
       "footprint.visitors": "访客坐标",
       "tool.resume": "简历工坊",
       "tool.journal": "反思手札",
-      "tool.stats": "访客"
+      "tool.stats": "访客",
+      "tool.spaces": "空间",
+      "space.kicker": "统一私密空间 · SSO",
+      "space.home": "学术主页",
+      "space.current": "当前所在空间",
+      "space.journal": "午后书房",
+      "space.journalSub": "日记 · 书架 · 反思手札",
+      "space.resume": "简历工坊",
+      "space.resumeSub": "多版本简历 · 排版导出",
+      "space.stats": "访客观测台",
+      "space.statsSub": "第一方匿名地理统计",
+      "space.lock": "退出并锁定全站",
+      "space.lockSub": "四空间同步安全登出"
     }
   };
 
@@ -362,10 +386,37 @@
     });
   });
 
+  const homeSpaceBtn = document.getElementById("home-space-btn");
+  const homeSpaceMenu = document.getElementById("home-space-menu");
+  const setHomeSpaceOpen = function (open) {
+    if (!homeSpaceBtn || !homeSpaceMenu) return;
+    const isOpen = Boolean(open);
+    homeSpaceMenu.hidden = !isOpen;
+    homeSpaceBtn.setAttribute("aria-expanded", String(isOpen));
+    if (isOpen && nav && navToggle) {
+      nav.classList.remove("is-open");
+      navToggle.setAttribute("aria-expanded", "false");
+    }
+  };
+
+  if (homeSpaceBtn && homeSpaceMenu) {
+    homeSpaceBtn.addEventListener("click", function (event) {
+      event.stopPropagation();
+      setHomeSpaceOpen(homeSpaceMenu.hidden);
+    });
+    homeSpaceMenu.addEventListener("click", function (event) {
+      if (event.target instanceof Element && event.target.closest("a.space-menu-item")) {
+        setHomeSpaceOpen(false);
+      }
+    });
+  }
+
   if (navToggle && nav) {
-    navToggle.addEventListener("click", function () {
+    navToggle.addEventListener("click", function (event) {
+      event.stopPropagation();
       const isOpen = nav.classList.toggle("is-open");
       navToggle.setAttribute("aria-expanded", String(isOpen));
+      if (isOpen) setHomeSpaceOpen(false);
     });
 
     nav.addEventListener("click", function (event) {
@@ -375,6 +426,27 @@
       }
     });
   }
+
+  document.addEventListener("click", function (event) {
+    const t = event.target;
+    if (homeSpaceMenu && !homeSpaceMenu.hidden && !(t instanceof Node && (homeSpaceMenu.contains(t) || homeSpaceBtn?.contains(t)))) {
+      setHomeSpaceOpen(false);
+    }
+    if (nav && nav.classList.contains("is-open") && !(t instanceof Node && (nav.contains(t) || navToggle?.contains(t)))) {
+      nav.classList.remove("is-open");
+      navToggle?.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      if (homeSpaceMenu && !homeSpaceMenu.hidden) setHomeSpaceOpen(false);
+      if (nav && nav.classList.contains("is-open")) {
+        nav.classList.remove("is-open");
+        navToggle?.setAttribute("aria-expanded", "false");
+      }
+    }
+  });
 
   document.querySelectorAll('a[href^="#"]:not([href="#"])').forEach(function (link) {
     link.addEventListener("click", function (event) {
