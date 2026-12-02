@@ -109,15 +109,27 @@
     return `${y} 年 ${m} 月 ${d} 日 · 星期${wd}`;
   }
 
-  function getLunarAndSolar(dateStr) {
+  const CHINESE_LUNAR_FMT = (() => {
     try {
-      const [y, m, d] = (dateStr || getTodayStr()).split("-").map(Number);
-      const dt = new Date(y, m - 1, d, 12, 0, 0);
-      const raw = new Intl.DateTimeFormat("zh-CN-u-ca-chinese", {
+      return new Intl.DateTimeFormat("zh-CN-u-ca-chinese", {
         year: "numeric",
         month: "long",
         day: "numeric"
-      }).format(dt);
+      });
+    } catch {
+      return null;
+    }
+  })();
+  const lunarSolarCache = new Map();
+
+  function getLunarAndSolar(dateStr) {
+    const key = dateStr || getTodayStr();
+    if (lunarSolarCache.has(key)) return lunarSolarCache.get(key);
+    try {
+      if (!CHINESE_LUNAR_FMT) return "";
+      const [y, m, d] = key.split("-").map(Number);
+      const dt = new Date(y, m - 1, d, 12, 0, 0);
+      const raw = CHINESE_LUNAR_FMT.format(dt);
       // Format like "2026丙午年十月23" or "2026丙午年闰六月4"
       const match = raw.match(/([甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]年)(闰?[^0-9]+)(\d+)/);
       let lunar = raw;
@@ -127,9 +139,10 @@
       }
       // Find nearest solar term
       let termText = "";
-      const dayOfYear = Math.floor((dt - new Date(y, 0, 1)) / 86400000);
+      const jan1 = new Date(y, 0, 1).getTime();
+      const dayOfYear = Math.floor((dt.getTime() - jan1) / 86400000);
       for (const [tm, td, tname] of SOLAR_TERMS) {
-        const termDoy = Math.floor((new Date(y, tm - 1, td) - new Date(y, 0, 1)) / 86400000);
+        const termDoy = Math.floor((new Date(y, tm - 1, td).getTime() - jan1) / 86400000);
         const diff = dayOfYear - termDoy;
         if (diff === 0) {
           termText = `今日${tname}`;
@@ -144,7 +157,10 @@
           break;
         }
       }
-      return termText ? `${lunar} · ${termText}` : lunar;
+      const res = termText ? `${lunar} · ${termText}` : lunar;
+      if (lunarSolarCache.size > 400) lunarSolarCache.clear();
+      lunarSolarCache.set(key, res);
+      return res;
     } catch {
       return "";
     }
@@ -459,13 +475,19 @@
       });
     });
 
+    let backNoteSaveTimer = 0;
     strip.querySelectorAll("[data-backnote-idx]").forEach((ta) => {
       ta.addEventListener("input", () => {
         const idx = Number(ta.dataset.backnoteIdx);
         if (dState.photos[idx]) {
-          savePhotoBackNote(dState.photos[idx], ta.value);
+          const val = ta.value;
           const frontFlip = ta.closest(".polaroid-card")?.querySelector(".polaroid-face-front .polaroid-flip-btn");
-          if (frontFlip) frontFlip.classList.toggle("has-note", Boolean(ta.value.trim()));
+          if (frontFlip) frontFlip.classList.toggle("has-note", Boolean(val.trim()));
+          if (backNoteSaveTimer) window.clearTimeout(backNoteSaveTimer);
+          backNoteSaveTimer = window.setTimeout(() => {
+            backNoteSaveTimer = 0;
+            if (dState.photos[idx]) savePhotoBackNote(dState.photos[idx], val);
+          }, 320);
         }
       });
     });
@@ -478,7 +500,12 @@
         const cur = Number(dState.photos[idx].angle || 0);
         const next = angles.find((a) => a > cur + 0.4) ?? angles[0];
         dState.photos[idx].angle = next;
-        renderPolaroidStrip();
+        const card = btn.closest(".polaroid-card");
+        if (card) {
+          card.style.setProperty("--tilt", `${next}deg`);
+        } else {
+          renderPolaroidStrip();
+        }
         markDirty();
       });
     });
@@ -1652,9 +1679,14 @@
       });
     });
 
+    let diarySearchTimer = 0;
     $("diary-archive-search")?.addEventListener("input", (ev) => {
       dState.archiveSearch = ev.target.value || "";
-      renderArchiveList();
+      if (diarySearchTimer) window.clearTimeout(diarySearchTimer);
+      diarySearchTimer = window.setTimeout(() => {
+        diarySearchTimer = 0;
+        renderArchiveList();
+      }, 150);
     });
 
     // Date navigation

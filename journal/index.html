@@ -50,10 +50,10 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="journal.css?v=20261202b">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261203a">
-    <link rel="stylesheet" href="sanctuary-craft.css?v=20261203a">
-    <link rel="stylesheet" href="sanctuary-reader.css?v=20261203a">
+    <link rel="stylesheet" href="journal.css?v=20261203c">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261203c">
+    <link rel="stylesheet" href="sanctuary-craft.css?v=20261203c">
+    <link rel="stylesheet" href="sanctuary-reader.css?v=20261203c">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
   </head>
   <body data-time-phase="afternoon">
@@ -337,30 +337,30 @@
             <stop offset="48%" stop-color="#F7BC62" stop-opacity="0.62"/>
             <stop offset="100%" stop-color="#E58F36" stop-opacity="0"/>
           </radialGradient>
-          <!-- Oversized User-Space Blur Filters Prevent Any Rectangular Filter-Box Clipping -->
-          <filter id="lampBeamOuterBlur" filterUnits="userSpaceOnUse" x="-280" y="-40" width="620" height="400">
-            <feGaussianBlur stdDeviation="13"/>
-          </filter>
-          <filter id="lampBeamCoreBlur" filterUnits="userSpaceOnUse" x="-240" y="-40" width="560" height="380">
-            <feGaussianBlur stdDeviation="6.2"/>
-          </filter>
-          <filter id="lampSoftBlur" filterUnits="userSpaceOnUse" x="-220" y="-40" width="540" height="360">
-            <feGaussianBlur stdDeviation="8.5"/>
-          </filter>
+          <!-- Grounded Soft Contact Shadow Radial Gradient (Zero SVG Blur Filter Cost) -->
+          <radialGradient id="lampPedestalShadowGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#000000" stop-opacity="0.54"/>
+            <stop offset="58%" stop-color="#000000" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+          </radialGradient>
         </defs>
 
-        <!-- True Conical Funnel Light Beam Extending Along Exact Shade-Wall Tangents (Strictly Non-Interactive) -->
+        <!-- True Conical Funnel Light Beam Extending Along Exact Shade-Wall Tangents (Feathered 5-Layer Gradients — Zero Blur Jank!) -->
         <g id="lamp-beam-group" class="lamp-beam-group" pointer-events="none">
-          <!-- Outer Wide Diffusion Funnel (Expands ~5.2x From Shade Mouth to Desk Surface) -->
-          <path id="lamp-beam-outer" d="M 94.5 86 L 156.5 108.5 L 196 254 Q 24 278 -152 254 Z" fill="url(#lampBeamOuterGrad)" filter="url(#lampBeamOuterBlur)"/>
-          <!-- Inner Focused Luminous Funnel Core (Follows Geometric Shade Cone Walls) -->
-          <path id="lamp-beam-path" d="M 99 88 L 152 106.5 L 172 249 Q 48 264 -84 249 Z" fill="url(#lampBeamCoreGrad)" filter="url(#lampBeamCoreBlur)"/>
+          <!-- Widest Atmospheric Feather Halo -->
+          <path d="M 86 81 L 165 112 L 236 264 Q 18 294 -204 260 Z" fill="url(#lampBeamOuterGrad)" opacity="0.14"/>
+          <!-- Soft Penumbra Outer Feather -->
+          <path d="M 90 83.5 L 161 110.5 L 216 259 Q 22 286 -178 257 Z" fill="url(#lampBeamOuterGrad)" opacity="0.22"/>
+          <!-- Outer Wide Diffusion Funnel -->
+          <path id="lamp-beam-outer" d="M 94.5 86 L 156.5 108.5 L 196 254 Q 24 278 -152 254 Z" fill="url(#lampBeamOuterGrad)" opacity="0.38"/>
+          <!-- Inner Focused Luminous Funnel Core -->
+          <path id="lamp-beam-path" d="M 99 88 L 152 106.5 L 172 249 Q 48 264 -84 249 Z" fill="url(#lampBeamCoreGrad)" opacity="0.52"/>
           <!-- Soft Warm Bounce Pool Where the Funnel Meets the Desk Surface -->
-          <ellipse id="lamp-beam-pool" cx="46" cy="246" rx="154" ry="20" fill="url(#lampDeskPoolGrad)" filter="url(#lampSoftBlur)"/>
+          <ellipse id="lamp-beam-pool" cx="46" cy="246" rx="164" ry="26" fill="url(#lampDeskPoolGrad)"/>
         </g>
 
         <!-- Grounded Contact Shadow Under Lamp Pedestal -->
-        <ellipse cx="185" cy="245" rx="52" ry="6.5" fill="rgba(0, 0, 0, 0.54)" filter="url(#lampSoftBlur)" pointer-events="none"/>
+        <ellipse cx="185" cy="245" rx="64" ry="12" fill="url(#lampPedestalShadowGrad)" pointer-events="none"/>
 
         <!-- Interactive Physical Brass Lamp Fixture & Pull-Chain Hit Group -->
         <g id="lamp-click-target" class="lamp-click-target" role="button" tabindex="0" aria-label="左键开关案头台灯，右键打开调光面板">
@@ -3768,17 +3768,17 @@
     <script src="sanctuary-astronomy.js?v=20261202b"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
     <script src="sanctuary-seal.js?v=20261202a"></script>
-    <script src="journal.js?v=20261203a"></script>
-    <script src="diary.js?v=20261202c"></script>
+    <script src="journal.js?v=20261203c"></script>
+    <script src="diary.js?v=20261203c"></script>
     <script src="sanctuary-window-scenes.js?v=20261203b"></script>
     <script src="sanctuary-window-gallery.js?v=20261203b"></script>
     <script src="sanctuary-window-gallery-world.js?v=20261203b"></script>
     <script src="sanctuary-birds-data.js?v=20261203b"></script>
     <script src="sanctuary-pigeon-letters.js?v=20261203a"></script>
-    <script src="sanctuary-birds.js?v=20261203b"></script>
-    <script src="sanctuary-atelier.js?v=20261203a"></script>
-    <script src="sanctuary-craft.js?v=20261203a"></script>
+    <script src="sanctuary-birds.js?v=20261203c"></script>
+    <script src="sanctuary-atelier.js?v=20261203d"></script>
+    <script src="sanctuary-craft.js?v=20261203c"></script>
     <script src="sanctuary-google.js?v=20261202e"></script>
-    <script type="module" src="sanctuary-reader.js?v=20261203a"></script>
+    <script type="module" src="sanctuary-reader.js?v=20261203c"></script>
   </body>
 </html>

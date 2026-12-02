@@ -544,14 +544,15 @@ body.dark-mode .diary-voice-chip.is-listening {
 }
 
 .diary-voice-chip.is-listening .voice-dot {
+  position: relative;
   background: #D64030;
   opacity: 1;
   animation: voice-pulse-dot 1.15s ease-in-out infinite;
 }
 
 @keyframes voice-pulse-dot {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(214, 64, 48, 0.55); }
-  50% { transform: scale(1.25); box-shadow: 0 0 0 5px rgba(214, 64, 48, 0); }
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.38); opacity: 0.62; }
 }
 
 /* ============================================================================
@@ -1236,11 +1237,24 @@ body.dark-mode .spine-palette-trigger {
   background: var(--modal-bg, #FCF8F2);
   color: var(--text-strong);
   box-shadow: 0 22px 48px -10px rgba(32, 20, 10, 0.36), 0 0 0 1px rgba(214, 174, 114, 0.25);
-  z-index: 1200;
+  z-index: 190;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.68rem;
   overflow: hidden;
+  transform-origin: top center;
+  animation: spine-pop-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes spine-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 .spine-color-popover > * {

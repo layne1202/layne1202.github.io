@@ -611,9 +611,14 @@
   function initReviewThread() {
     const inp = $("thread-keyword-input");
     if (inp) {
+      let threadSearchTimer = 0;
       inp.addEventListener("input", () => {
         activeThreadQuery = inp.value;
-        renderReviewThread();
+        if (threadSearchTimer) window.clearTimeout(threadSearchTimer);
+        threadSearchTimer = window.setTimeout(() => {
+          threadSearchTimer = 0;
+          renderReviewThread();
+        }, 160);
       });
     }
     $("thread-export-md-btn")?.addEventListener("click", () => {
@@ -1017,14 +1022,26 @@
   }
 
   let activeColorPopoverBookKey = null;
+  let activeColorPreviewSnapshot = null;
 
-  function closeSpineColorPopover() {
+  function closeSpineColorPopover(revertPreview = true) {
+    if (revertPreview && activeColorPreviewSnapshot) {
+      const { bookKey, prevBg, prevIsLight } = activeColorPreviewSnapshot;
+      const el = document.querySelector(`.walnut-book-spine[data-spine-book-key="${CSS.escape(bookKey)}"]`);
+      if (el) {
+        if (prevBg) el.style.setProperty("--spine-bg", prevBg);
+        else el.style.removeProperty("--spine-bg");
+        el.classList.toggle("is-light-spine", Boolean(prevIsLight));
+      }
+    }
+    activeColorPreviewSnapshot = null;
     const pop = $("spine-color-popover");
     if (pop) pop.hidden = true;
     activeColorPopoverBookKey = null;
   }
 
   async function saveBookSpineStyle(bookKey, spineColorMode, spineColor = "") {
+    activeColorPreviewSnapshot = null;
     const br = bridge();
     const books = br?.buildGroupedBooks?.() || [];
     const book = books.find((b) => b.key === bookKey);
@@ -1047,11 +1064,22 @@
     const br = bridge();
     if (!pop || !br) return;
 
+    closeSpineColorPopover(true);
+    br.closeAllPopovers?.("spine-color-popover");
+
     const books = br.buildGroupedBooks?.() || [];
     const book = books.find((b) => b.key === bookKey);
     if (!book) return;
 
     activeColorPopoverBookKey = bookKey;
+    const liveSpineEl = document.querySelector(`.walnut-book-spine[data-spine-book-key="${CSS.escape(bookKey)}"]`);
+    if (liveSpineEl) {
+      activeColorPreviewSnapshot = {
+        bookKey,
+        prevBg: liveSpineEl.style.getPropertyValue("--spine-bg"),
+        prevIsLight: liveSpineEl.classList.contains("is-light-spine")
+      };
+    }
     const coverUrl = book.readerBook?.coverDataUrl || "";
     const extractedHex = coverUrl ? (getCachedCoverColor(coverUrl) || (await extractCoverDominantColor(coverUrl))) : "";
     const currentMode = book.spineColorMode || (book.spineColor ? "custom" : "auto");
@@ -1211,7 +1239,7 @@
     if (label) label.textContent = autoCoverSpineEnabled ? "封面自适应色" : "统一分类色";
   }
 
-  function applyBookshelfViewMode() {
+  function applyBookshelfViewMode(skipRerender = false) {
     const grid = $("bookshelf-grid");
     const spines = $("bookshelf-spine-stage");
     const isSpines = shelfViewMode === "spines";
@@ -1221,7 +1249,7 @@
       btn.classList.toggle("is-active", btn.dataset.shelfView === shelfViewMode);
     });
     syncAutoCoverToggleUi();
-    if (isSpines) renderBookshelfSpines();
+    if (isSpines && !skipRerender) renderBookshelfSpines();
     bridge()?.syncAllSliders?.();
   }
 
@@ -1408,15 +1436,25 @@
 
     stage.innerHTML = tiers.join("");
 
-    // Adaptively fit every book spine title (single-column shrink -> multi-column wrap) once visible & fonts loaded!
-    fitBookshelfSpineTitles(stage);
-    window.requestAnimationFrame(() => fitBookshelfSpineTitles(stage));
-    if (document.fonts && document.fonts.ready) {
+    // Adaptively fit every book spine title once cleanly on next frame (avoiding 3-4x redundant synchronous reflow storms!)
+    if (stage._spineFitRaf) cancelAnimationFrame(stage._spineFitRaf);
+    stage._spineFitRaf = window.requestAnimationFrame(() => {
+      stage._spineFitRaf = 0;
+      fitBookshelfSpineTitles(stage);
+    });
+    if (!stage._spineFontsBound && document.fonts && document.fonts.status !== "loaded" && document.fonts.ready) {
+      stage._spineFontsBound = true;
       document.fonts.ready.then(() => fitBookshelfSpineTitles(stage)).catch(() => {});
     }
     if (!stage._spineFitRo && typeof ResizeObserver === "function") {
+      let roTimer = 0;
       stage._spineFitRo = new ResizeObserver(() => {
-        if (stage.offsetParent !== null) fitBookshelfSpineTitles(stage);
+        if (stage.offsetParent === null) return;
+        if (roTimer) window.clearTimeout(roTimer);
+        roTimer = window.setTimeout(() => {
+          roTimer = 0;
+          if (stage.offsetParent !== null) fitBookshelfSpineTitles(stage);
+        }, 120);
       });
       stage._spineFitRo.observe(stage);
     }
@@ -1485,12 +1523,19 @@
       const pop = $("spine-color-popover");
       if (!pop || pop.hidden) return;
       if (pop.contains(ev.target) || ev.target.closest?.("[data-spine-color-btn]")) return;
-      closeSpineColorPopover();
+      closeSpineColorPopover(true);
+    });
+
+    document.addEventListener("contextmenu", (ev) => {
+      const pop = $("spine-color-popover");
+      if (!pop || pop.hidden) return;
+      if (pop.contains(ev.target) || ev.target.closest?.("[data-spine-book-key]")) return;
+      closeSpineColorPopover(true);
     });
 
     document.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape" && $("spine-color-popover") && !$("spine-color-popover").hidden) {
-        closeSpineColorPopover();
+        closeSpineColorPopover(true);
       }
     });
 
@@ -2021,6 +2066,7 @@
     resolveBookSpineAppearance,
     saveBookSpineStyle,
     openSpineColorPopover,
+    closeSpineColorPopover,
     onBootstrap() {
       syncSilkRibbonUi();
       renderDiaryMarginNotes();
@@ -2035,7 +2081,7 @@
       } else if (viewName === "review" && bridge()?.state?.reviewMode === "thread") {
         renderReviewThread();
       } else if (viewName === "vault") {
-        applyBookshelfViewMode();
+        applyBookshelfViewMode(true);
         renderConstellationIslands();
       } else if (viewName === "stats") {
         renderCraftStats();

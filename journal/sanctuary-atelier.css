@@ -328,11 +328,13 @@ body.dark-mode .sill-sound-btn.is-playing {
 .sill-sound-wave i {
   display: block;
   width: 1.8px;
-  height: 3.5px;
+  height: 9px;
   border-radius: 999px;
   background: currentColor;
   opacity: 0.55;
-  transition: height 180ms ease, opacity 180ms ease;
+  transform-origin: bottom center;
+  transform: scaleY(0.36);
+  transition: transform 180ms ease, opacity 180ms ease;
 }
 
 .sill-sound-btn.is-playing .sill-sound-wave i {
@@ -349,8 +351,8 @@ body.dark-mode .sill-sound-btn.is-playing {
 }
 
 @keyframes sill-wave-bar {
-  0%, 100% { height: 3px; }
-  50% { height: 9px; }
+  0%, 100% { transform: scaleY(0.34); }
+  50% { transform: scaleY(1); }
 }
 
 /* ==================== INTERACTIVE ARCHED WINDOW HITBOX & DEDICATED WINDOW POPOVER ==================== */
@@ -414,35 +416,35 @@ body.is-printing-diary-book .window-click-trigger {
 .window-click-cue {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  margin-bottom: 16px;
-  padding: 0.26rem 0.66rem;
+  gap: 0.24rem;
+  margin-bottom: 6px;
+  padding: 0.18rem 0.52rem;
   border-radius: 999px;
-  border: 1px solid rgba(255, 246, 232, 0.38);
-  background: rgba(34, 24, 16, 0.56);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: #FAF1E2;
+  border: 1px solid rgba(255, 246, 232, 0.3);
+  background: rgba(28, 20, 14, 0.44);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: rgba(250, 241, 226, 0.94);
   font-family: var(--font-serif);
-  font-size: 0.71rem;
-  letter-spacing: 0.04em;
-  box-shadow: 0 6px 18px -6px rgba(18, 11, 6, 0.45);
+  font-size: 0.65rem;
+  letter-spacing: 0.03em;
+  box-shadow: 0 4px 12px -4px rgba(18, 11, 6, 0.35);
   opacity: 0;
-  transform: translate3d(0, 6px, 0);
+  transform: translate3d(0, 5px, 0);
   pointer-events: none;
-  transition: opacity 220ms ease, transform 240ms var(--spring-ease);
+  transition: opacity 200ms ease, transform 220ms var(--spring-ease);
 }
 
 .window-click-cue svg {
-  width: 12px;
-  height: 12px;
-  opacity: 0.92;
+  width: 11px;
+  height: 11px;
+  opacity: 0.88;
   flex-shrink: 0;
 }
 
 .window-click-trigger:hover .window-click-cue,
 .window-click-trigger:focus-visible .window-click-cue {
-  opacity: 1;
+  opacity: 0.92;
   transform: translate3d(0, 0, 0);
 }
 
@@ -465,9 +467,9 @@ body.is-printing-diary-book .window-click-trigger {
   padding: 0.9rem 0.94rem 0.86rem;
   border-radius: 18px;
   border: 1px solid rgba(172, 134, 92, 0.3);
-  background: rgba(251, 247, 240, 0.94);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  background: rgba(251, 247, 240, 0.95);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
   box-shadow:
     0 24px 52px -16px rgba(48, 30, 14, 0.24),
     0 4px 14px -4px rgba(48, 30, 14, 0.08),
@@ -1328,6 +1330,7 @@ body[data-window-fit="full"] .desk-window-compact-section {
   z-index: 40;
   pointer-events: none;
   overflow: hidden;
+  contain: strict;
 }
 
 .room-shade-layer,
@@ -1335,28 +1338,34 @@ body[data-window-fit="full"] .desk-window-compact-section {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  will-change: opacity;
-  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Real Multiplicative Brightness Lift Layer — Static backdrop-filter, Opacity-Only (Zero Flicker & Window-Isolated!) */
+/* Pure GPU-Composited Warm Desk Lamp Lift Layer (Zero Full-Viewport backdrop-filter Readback on Scroll!) */
 .room-lamp-brighten-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  will-change: opacity;
-  backdrop-filter: brightness(1.18) saturate(1.06);
-  -webkit-backdrop-filter: brightness(1.18) saturate(1.06);
-  mask-image: radial-gradient(ellipse 104% 96% at 64% 64%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.9) 58%, rgba(0, 0, 0, 0.58) 100%);
-  -webkit-mask-image: radial-gradient(ellipse 104% 96% at 64% 64%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.9) 58%, rgba(0, 0, 0, 0.58) 100%);
+  mix-blend-mode: soft-light;
+  background: radial-gradient(
+    ellipse 104% 96% at 64% 64%,
+    rgba(255, 248, 228, 0.44) 0%,
+    rgba(255, 236, 194, 0.24) 52%,
+    rgba(246, 212, 152, 0.08) 100%
+  );
   clip-path: var(--lamp-window-clip, none);
   opacity: var(--lamp-brighten-opacity, 0);
-  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: opacity 240ms cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 body.dark-mode .room-lamp-brighten-layer {
-  backdrop-filter: brightness(1.38) contrast(1.02) saturate(1.07);
-  -webkit-backdrop-filter: brightness(1.38) contrast(1.02) saturate(1.07);
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    ellipse 102% 94% at 64% 66%,
+    rgba(255, 234, 188, 0.22) 0%,
+    rgba(248, 212, 148, 0.12) 50%,
+    rgba(232, 184, 114, 0.03) 100%
+  );
 }
 
 /* Pure Additive Desk Lamp Illumination Layer — Static Gradient, Opacity-Only & Strictly Clipped Away From Outdoor Window Scenery */
@@ -1364,7 +1373,6 @@ body.dark-mode .room-lamp-brighten-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  will-change: opacity;
   mix-blend-mode: screen;
   clip-path: var(--lamp-window-clip, none);
   background: radial-gradient(
@@ -1375,10 +1383,10 @@ body.dark-mode .room-lamp-brighten-layer {
     rgba(236, 174, 96, 0.045) 100%
   );
   opacity: var(--lamp-room-glow-opacity, 0);
-  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: opacity 240ms cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
-/* Analog Zero-Lag Optical Tracking While Actively Scrubbing the Brightness Slider */
+/* Analog Zero-Lag Optical Tracking While Actively Scrubbing the Brightness Slider (Opacity-Only — Zero Card Shadow Thrash!) */
 body.is-lamp-scrubbing .room-lamp-brighten-layer,
 body.is-lamp-scrubbing .room-lamp-glow-layer,
 body.is-lamp-scrubbing #lamp-beam-group,
@@ -1388,10 +1396,9 @@ body.is-lamp-scrubbing #lamp-bulb-core,
 body.is-lamp-scrubbing .lamp-cone-halo,
 body.is-lamp-scrubbing .lamp-desk-pool,
 body.is-lamp-scrubbing .study-night-vignette,
-body.is-lamp-scrubbing .study-dust-canvas,
-body.is-lamp-scrubbing .diary-paper-sheet,
-body.is-lamp-scrubbing .grid-card {
-  transition-duration: 65ms !important;
+body.is-lamp-scrubbing .study-dust-canvas {
+  will-change: opacity;
+  transition-duration: 60ms !important;
   transition-timing-function: linear !important;
 }
 
@@ -1406,20 +1413,27 @@ body.is-lamp-scrubbing .grid-card {
   opacity: var(--room-glow-opacity, 0);
 }
 
-/* Weather-Linked Sunbeam & Gobo Tree Shadow Attenuation (Rain/Overcast diffuses direct sun rays!) */
+/* Weather-Linked Sunbeam & Gobo Tree Shadow Attenuation + Pause Animations When Diffused Away */
 body[data-weather-light="cloudy"] .study-sunbeam-shafts,
 body[data-weather-light="cloudy"] .study-gobo-overlay {
   opacity: 0.03 !important;
+  animation-play-state: paused !important;
 }
 
 body[data-weather-light="rain"] .study-sunbeam-shafts,
 body[data-weather-light="rain"] .study-gobo-overlay {
   opacity: 0.008 !important;
+  animation-play-state: paused !important;
 }
 
 body[data-weather-light="snow"] .study-sunbeam-shafts,
 body[data-weather-light="snow"] .study-gobo-overlay {
   opacity: 0.02 !important;
+  animation-play-state: paused !important;
+}
+
+body.dark-mode .study-sunbeam-shafts {
+  animation-play-state: paused !important;
 }
 
 /* Keep Desk Lamp Wrapper Constant (Opacity = 1) & Clipped Away From Outdoor Arched Window Scenery */
@@ -1429,11 +1443,11 @@ body[data-weather-light="snow"] .study-gobo-overlay {
   clip-path: var(--lamp-window-clip, none);
 }
 
-/* Realign Warm Glow Cone to Fan Downward-Left From Lower-Right Standing Lamp Across Desk */
+/* Realign Warm Glow Cone to Fan Downward-Left From Lower-Right Standing Lamp Across Desk (Pure Soft Gradient — Zero Blur!) */
 .lamp-cone-halo {
   opacity: var(--lamp-cone-opacity, 0);
-  will-change: opacity;
-  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
+  filter: none !important;
+  transition: opacity 240ms cubic-bezier(0.25, 0.8, 0.25, 1);
   background:
     radial-gradient(
       ellipse 46% 44% at 83% 88%,
@@ -1532,38 +1546,32 @@ body[data-lamp-fit="full"]:not(.is-auth-visible):not(.is-zen-typing) .desk-lamp-
   height: auto !important;
   overflow: visible;
   pointer-events: none;
-  transition: opacity 420ms ease, filter 480ms ease, transform 360ms var(--spring-ease);
+  transition: opacity 280ms ease, transform 280ms var(--spring-ease);
 }
 
-/* Physical Materiality Across Day/Night × Lit/Unlit States */
+/* Physical Materiality Across Day/Night × Lit/Unlit States (Opacity-Driven — Zero SVG Filter Re-rasterization!) */
 body:not(.dark-mode).is-lamp-off .desk-lamp-fixture-dock .lamp-silhouette {
   opacity: 0.78;
-  filter: saturate(0.86) brightness(0.96) drop-shadow(0 8px 18px rgba(42, 30, 18, 0.22));
 }
 
 body:not(.dark-mode).is-lamp-off .desk-lamp-fixture-dock.is-hud-open .lamp-silhouette {
   opacity: 0.96;
-  filter: saturate(1.02) brightness(1.02) drop-shadow(0 10px 20px rgba(42, 30, 18, 0.28));
 }
 
 body:not(.dark-mode).is-lamp-lit .desk-lamp-fixture-dock .lamp-silhouette {
   opacity: 0.98;
-  filter: drop-shadow(0 10px 22px rgba(56, 36, 16, 0.34));
 }
 
 body.dark-mode.is-lamp-lit .desk-lamp-fixture-dock .lamp-silhouette {
   opacity: 1;
-  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.56));
 }
 
 body.dark-mode.is-lamp-off .desk-lamp-fixture-dock .lamp-silhouette {
-  opacity: 0.66;
-  filter: saturate(0.68) brightness(0.76) drop-shadow(0 10px 24px rgba(0, 0, 0, 0.65));
+  opacity: 0.64;
 }
 
 body.dark-mode.is-lamp-off .desk-lamp-fixture-dock.is-hud-open .lamp-silhouette {
   opacity: 0.92;
-  filter: saturate(0.86) brightness(0.94) drop-shadow(0 10px 26px rgba(0, 0, 0, 0.68));
 }
 
 .lamp-click-target {
@@ -2605,11 +2613,24 @@ body.dark-mode .vinyl-mixer-trigger.is-spinning {
   padding: 0.85rem 0.88rem 0.82rem;
   border-radius: 18px;
   border: 1px solid var(--line-strong);
-  background: rgba(252, 248, 241, 0.94);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  background: rgba(252, 248, 241, 0.95);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
   box-shadow: 0 22px 48px -14px rgba(42, 28, 16, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.72);
   z-index: 60;
+  transform-origin: top right;
+  animation: pop-drop-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pop-drop-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 body.dark-mode .vinyl-mixer-popover {
@@ -2774,22 +2795,9 @@ body.dark-mode .vinyl-window-row {
   color: var(--muted);
 }
 
-/* L2: Procedural SVG Xuan-Paper Fiber Layer */
+/* L2: Subtle Xuan-Paper Warmth Layer (Duplicate Full-Viewport feTurbulence Removed for 120Hz Scroll Fluidity!) */
 .study-xuan-fiber {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-  background: rgba(120, 88, 56, 0.32);
-  filter: url(#xuan-paper-noise);
-  opacity: 0.92;
-  mix-blend-mode: multiply;
-}
-
-body.dark-mode .study-xuan-fiber {
-  background: rgba(242, 224, 198, 0.16);
-  mix-blend-mode: soft-light;
-  opacity: 0.52;
+  display: none !important;
 }
 
 /* L2 Night Vignette & Floating Dust Motes Canvas (Static Gradient, Opacity-Only — Zero Flicker) */
@@ -3857,7 +3865,7 @@ body.dark-mode .brass-bead-shadow { fill: rgba(0, 0, 0, 0.56); }
 
 .whisper-lantern {
   color: var(--brass);
-  animation: ember-breathe 3.6s ease-in-out infinite;
+  animation: ember-pulse 3.6s ease-in-out infinite;
 }
 
 /* Vintage Library Index Card (复古图书馆借阅索引卡) */
@@ -5060,25 +5068,22 @@ body.dark-mode .editor-grid-dots {
   justify-content: space-between;
   padding: clamp(1.85rem, 4.8vh, 3.2rem) clamp(1.25rem, 4vw, 2.5rem);
   overflow: hidden;
+  contain: strict;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
   background: linear-gradient(
     162deg,
-    rgba(249, 245, 238, 0.91) 0%,
-    rgba(242, 236, 226, 0.93) 54%,
-    rgba(247, 242, 234, 0.91) 100%
+    rgba(249, 245, 238, 0.94) 0%,
+    rgba(242, 236, 226, 0.96) 54%,
+    rgba(247, 242, 234, 0.94) 100%
   );
-  backdrop-filter: blur(56px) saturate(165%) brightness(1.02);
-  -webkit-backdrop-filter: blur(56px) saturate(165%) brightness(1.02);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.76);
   animation: none !important;
   opacity: 0;
-  transform: translate3d(0, -14px, 0) scale(1.012);
-  will-change: opacity, transform;
-  transition:
-    opacity 400ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .privacy-veil[hidden] {
@@ -5087,28 +5092,24 @@ body.dark-mode .editor-grid-dots {
 
 .privacy-veil.is-open {
   opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
 }
 
 .privacy-veil.is-closing {
   opacity: 0;
-  transform: translate3d(0, -12px, 0) scale(1.008);
   pointer-events: none;
-  transition:
-    opacity 250ms cubic-bezier(0.32, 0.72, 0, 1),
-    transform 270ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: opacity 210ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 body.dark-mode .privacy-veil,
 body[data-time-phase="night"] .privacy-veil {
   background: radial-gradient(
     ellipse 94% 80% at 50% 30%,
-    rgba(36, 28, 22, 0.89) 0%,
-    rgba(16, 13, 11, 0.94) 68%,
-    rgba(10, 8, 7, 0.97) 100%
+    rgba(36, 28, 22, 0.93) 0%,
+    rgba(16, 13, 11, 0.96) 68%,
+    rgba(10, 8, 7, 0.98) 100%
   );
-  backdrop-filter: blur(58px) saturate(150%) brightness(0.92);
-  -webkit-backdrop-filter: blur(58px) saturate(150%) brightness(0.92);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
   box-shadow: inset 0 1px 0 rgba(255, 226, 184, 0.09);
 }
 
@@ -5124,8 +5125,8 @@ body[data-time-phase="night"] .privacy-veil {
 .privacy-veil-aurora {
   position: absolute;
   border-radius: 50%;
-  filter: blur(78px);
-  will-change: transform, opacity;
+  filter: blur(32px);
+  will-change: transform;
 }
 
 .privacy-veil-aurora.is-a {
@@ -6024,15 +6025,15 @@ body.dark-mode .arch-open-breeze {
   bottom: 0;
   width: 50%;
   transform-style: preserve-3d;
-  will-change: transform, box-shadow;
   border: 2.5px solid #4A3526;
   box-shadow:
     inset 0 0 0 1px rgba(255, 232, 200, 0.16),
     0 2px 5px rgba(20, 12, 6, 0.16);
-  transition:
-    transform 1080ms cubic-bezier(0.22, 1, 0.32, 1) 115ms,
-    box-shadow 920ms ease 115ms,
-    filter 720ms ease;
+  transition: transform 960ms cubic-bezier(0.22, 1, 0.32, 1) 90ms;
+}
+
+.study-arch-window.is-window-open .arch-casement-leaf {
+  will-change: transform;
 }
 
 .arch-casement-leaf.is-left {
@@ -6049,20 +6050,16 @@ body.dark-mode .arch-open-breeze {
   border-left-width: 2px;
   transform-origin: right center;
   transform: rotateY(0deg);
-  transition-delay: 175ms;
+  transition-delay: 140ms;
 }
 
 /* Closing delay flips so sashes pull shut first, then brass latch clicks into locked position */
 .study-arch-window:not(.is-window-open) .arch-casement-leaf.is-left {
-  transition:
-    transform 820ms cubic-bezier(0.32, 0.08, 0.24, 1) 45ms,
-    box-shadow 700ms ease 45ms;
+  transition: transform 760ms cubic-bezier(0.32, 0.08, 0.24, 1) 40ms;
 }
 
 .study-arch-window:not(.is-window-open) .arch-casement-leaf.is-right {
-  transition:
-    transform 780ms cubic-bezier(0.32, 0.08, 0.24, 1) 0ms,
-    box-shadow 680ms ease 0ms;
+  transition: transform 720ms cubic-bezier(0.32, 0.08, 0.24, 1) 0ms;
 }
 
 body.dark-mode .arch-casement-leaf {
@@ -6939,6 +6936,178 @@ body.dark-mode .pigeon-letter-seal {
   color: #EB8072;
   border-color: rgba(235, 128, 114, 0.72);
   background: rgba(235, 128, 114, 0.1);
+}
+
+/* ==================== 120HZ SILKY FLUIDITY, COMPOSITOR HYGIENE & UX POLISH ==================== */
+
+/* 1. Pause All Background Ambient Animations When Fullscreen Reader, Privacy Curtain, or Modal Covers Workspace */
+body.is-reader-open .study-sunbeam-shafts,
+body.is-reader-open .study-gobo-overlay,
+body.is-reader-open .arch-weather-fx,
+body.is-reader-open .arch-open-breeze,
+body.is-reader-open .arch-casement-leaf,
+body.is-reader-open .tea-ready-cue,
+body.is-reader-open .tea-ready-dot,
+body.is-reader-open .vinyl-disc-svg,
+body.is-reader-open .vinyl-mini-platter,
+body.is-reader-open .sill-sound-wave i,
+body.is-privacy-veil-open .study-sunbeam-shafts,
+body.is-privacy-veil-open .study-gobo-overlay,
+body.is-privacy-veil-open .arch-weather-fx,
+body.is-privacy-veil-open .arch-open-breeze,
+body.is-privacy-veil-open .arch-casement-leaf,
+body.is-privacy-veil-open .tea-ready-cue,
+body.is-privacy-veil-open .tea-ready-dot,
+body.is-privacy-veil-open .vinyl-disc-svg,
+body.is-privacy-veil-open .vinyl-mini-platter,
+body.is-privacy-veil-open .sill-sound-wave i,
+body.is-modal-open .study-sunbeam-shafts,
+body.is-modal-open .study-gobo-overlay,
+body.is-modal-open .arch-open-breeze,
+body.is-modal-open .arch-casement-leaf,
+body.is-modal-open .tea-ready-cue {
+  animation-play-state: paused !important;
+}
+
+/* 2. Remove Expensive backdrop-filter From Repeated In-Flow Scrollable Cards & Buttons (Crisp Warm Xuan-Paper Fill -> Locked 120fps Scroll!) */
+.grid-card,
+.review-card,
+.insight-card,
+.book-card,
+.kpi-card,
+.stats-panel,
+.capsule-card,
+.diary-paper-sheet,
+.editor-meta-card,
+.filter-bar,
+.calendar-panel,
+.capsules-head,
+.shelf-add-book-form,
+.daily-wisdom-strip,
+.yesterday-mit-strip,
+.companion-echo,
+.gcal-agenda-strip,
+.btn-ghost-sm,
+.ghost-pill,
+.btn-icon-soft,
+.date-picker-label,
+.template-tabs,
+.vault-subtabs,
+.range-switch {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body:not(.dark-mode) .grid-card,
+body:not(.dark-mode) .review-card,
+body:not(.dark-mode) .insight-card,
+body:not(.dark-mode) .book-card,
+body:not(.dark-mode) .kpi-card,
+body:not(.dark-mode) .stats-panel,
+body:not(.dark-mode) .capsule-card,
+body:not(.dark-mode) .diary-paper-sheet,
+body:not(.dark-mode) .editor-meta-card,
+body:not(.dark-mode) .filter-bar,
+body:not(.dark-mode) .calendar-panel {
+  background-color: rgba(255, 252, 246, 0.94);
+}
+
+body.dark-mode .grid-card,
+body.dark-mode .review-card,
+body.dark-mode .insight-card,
+body.dark-mode .book-card,
+body.dark-mode .kpi-card,
+body.dark-mode .stats-panel,
+body.dark-mode .capsule-card,
+body.dark-mode .diary-paper-sheet,
+body.dark-mode .editor-meta-card,
+body.dark-mode .filter-bar,
+body.dark-mode .calendar-panel {
+  background-color: rgba(34, 27, 21, 0.93);
+}
+
+/* 3. Strict Containment on Fixed Atmosphere & Weather FX Layers (Zero Scroll Repaints) */
+.study-atmosphere {
+  contain: strict;
+}
+
+/* 4. Smooth Downward Spring Entrance on Top-Right Popovers & Sub-Panel Transitions */
+.ambient-light-popover:not([hidden]),
+.study-desk-popover:not([hidden]),
+.brass-clip-popover:not([hidden]) {
+  transform-origin: top right;
+  animation: pop-drop-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.modal-overlay:not([hidden]) .modal-backdrop {
+  animation: modal-backdrop-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes modal-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.vault-panel:not([hidden]),
+.diary-subview:not([hidden]),
+#bookshelf-spine-stage:not([hidden]),
+#bookshelf-grid:not([hidden]),
+.reader-drawer-panel:not([hidden]) {
+  animation: subpanel-soft-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes subpanel-soft-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* 5. Prevent Lamp HUD From Colliding With Window Sill Dock on Compact 700-820px Laptop Viewports */
+@media (max-height: 820px) and (min-width: 961px) {
+  .lamp-hover-hud {
+    bottom: 24px;
+    right: calc(100% - 26px);
+    transform-origin: bottom right;
+  }
+}
+
+/* 6. Fix Mobile Diary Swatches Flex Alignment + Vinyl Mixer Popover Top Alignment */
+@media (max-width: 960px) {
+  .vinyl-mixer-popover {
+    top: 0;
+    right: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .diary-swatches {
+    display: flex !important;
+    width: auto !important;
+  }
+}
+
+/* 7. Cohesive Global Keyboard Focus-Visible Brass Ring & Cross-Browser Thin Scrollbars */
+:root {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 108, 72, 0.34) transparent;
+}
+
+body.dark-mode {
+  scrollbar-color: rgba(214, 174, 118, 0.30) transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible,
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--brass, #B88746);
+  outline-offset: 2px;
 }
 
 /* ==================== REDUCED MOTION GRACEFUL DEGRADATION ==================== */

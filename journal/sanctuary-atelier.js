@@ -319,6 +319,7 @@
 
     const openHud = () => {
       if (!dock) return;
+      bridge()?.closeAllPopovers?.("lamp-hover-hud");
       dock.classList.add("is-hud-open");
     };
 
@@ -353,11 +354,21 @@
     window.addEventListener("pointercancel", endScrub, { passive: true });
     window.addEventListener("mouseup", endScrub, { passive: true });
 
+    let lampIllumRaf = 0;
+    const scheduleLampIllum = () => {
+      if (lampIllumRaf) return;
+      lampIllumRaf = requestAnimationFrame(() => {
+        lampIllumRaf = 0;
+        applyRoomIllumination();
+      });
+    };
+
     document.querySelectorAll("[data-lamp-slider]").forEach((slider) => {
       slider.value = String(lampBrightnessPct);
       slider.addEventListener("pointerdown", startScrub, { passive: true });
       slider.addEventListener("input", () => {
         const nextPct = Math.max(15, Math.min(100, Math.round(Number(slider.value) || 65)));
+        if (nextPct === lampBrightnessPct && isLampCurrentlyOn()) return;
         lampBrightnessPct = nextPct;
         // Smart Auto-On: dragging the dimmer while lamp is off immediately ignites the lamp!
         if (!isLampCurrentlyOn()) {
@@ -365,10 +376,12 @@
           triggerPullChainAnimation();
           playBrassSwitchClick(true);
         }
+        scheduleLampIllum();
+      });
+      slider.addEventListener("change", () => {
         try {
           localStorage.setItem(LAMP_BRIGHTNESS_KEY, String(lampBrightnessPct));
         } catch {}
-        applyRoomIllumination();
       });
     });
 
@@ -462,9 +475,16 @@
       });
     }
 
-    // React automatically to light phase transitions (Day <-> Night) AND weather changes
+    // React automatically ONLY when light phase (Day <-> Night / data-time-phase) actually changes!
     let prevIsNight = isNightPhaseActive();
+    let prevPhaseAttr = document.body.getAttribute("data-time-phase") || "";
+    let prevDarkCls = document.body.classList.contains("dark-mode");
     const moBody = new MutationObserver(() => {
+      const nextPhaseAttr = document.body.getAttribute("data-time-phase") || "";
+      const nextDarkCls = document.body.classList.contains("dark-mode");
+      if (nextPhaseAttr === prevPhaseAttr && nextDarkCls === prevDarkCls) return;
+      prevPhaseAttr = nextPhaseAttr;
+      prevDarkCls = nextDarkCls;
       const nowNight = isNightPhaseActive();
       if (nowNight !== prevIsNight) {
         // Respect natural daily habit on phase transitions: Day defaults OFF, Night defaults ON
@@ -1055,7 +1075,8 @@
     const pop = $("window-scene-popover");
     const trigger = $("window-click-trigger");
     if (!pop) return;
-    // Mutual exclusion with top-right utility popovers
+    // Complete mutual exclusion with ALL study popovers & HUDs
+    bridge()?.closeAllPopovers?.("window-scene-popover");
     const deskPop = $("study-desk-popover");
     if (deskPop) deskPop.hidden = true;
     $("study-desk-btn")?.setAttribute("aria-expanded", "false");
@@ -1107,14 +1128,15 @@
         downPt = { x: ev.clientX, y: ev.clientY };
         draggedDuringPress = false;
       });
+      let lastCasementToggleAt = 0;
       winTrigger.addEventListener("pointermove", (ev) => {
         if (!downPt) return;
         const dist = Math.hypot(ev.clientX - downPt.x, ev.clientY - downPt.y);
         if (dist >= 10) draggedDuringPress = true;
-      });
+      }, { passive: true });
       winTrigger.addEventListener("pointerup", () => {
         downPt = null;
-      });
+      }, { passive: true });
       winTrigger.addEventListener("click", (ev) => {
         ev.stopPropagation();
         if (ev.detail > 0 && draggedDuringPress && !windowCasementOpen) {
@@ -1126,6 +1148,9 @@
         if (studyBirdsCtrl?.tryClickAt?.(ev.clientX, ev.clientY)) {
           return;
         }
+        const nowToggle = performance.now();
+        if (nowToggle - lastCasementToggleAt < 360) return;
+        lastCasementToggleAt = nowToggle;
         toggleWindowCasement();
       });
       winTrigger.addEventListener("contextmenu", (ev) => {
@@ -1669,12 +1694,30 @@
       return "rgba(52, 62, 54, 0.64)"; // Winter ink-pine
     }
 
+    let lastPaintAt = 0;
+    let lastAstroComputeAt = 0;
+    let lastAstroCacheKey = "";
+    let cachedAstroData = null;
+    let lastStateSig = "";
+    let transitionBoostUntil = 0;
+    let scrollYieldUntil = 0;
+    window.addEventListener(
+      "scroll",
+      () => {
+        scrollYieldUntil = performance.now() + 100;
+      },
+      { passive: true }
+    );
+
     function draw(now) {
       rafId = requestAnimationFrame(draw);
-      const isPausedByBook =
-        document.body.classList.contains("is-book-launching") ||
-        document.body.classList.contains("is-reader-open");
-      if (document.hidden || !w || !h || (isPausedByBook && !needsWindowPaint)) {
+      const bCls = document.body.classList;
+      const isPausedOverlay =
+        bCls.contains("is-book-launching") ||
+        bCls.contains("is-reader-open") ||
+        bCls.contains("is-privacy-veil-open") ||
+        bCls.contains("is-modal-open");
+      if (document.hidden || !w || !h || (isPausedOverlay && !needsWindowPaint)) {
         lastNow = now;
         return;
       }
@@ -1682,18 +1725,36 @@
         lastNow = now;
         return;
       }
-      needsWindowPaint = false;
-
-      const dt = Math.min(0.05, Math.max(0.008, (now - lastNow) / 1000));
-      lastNow = now;
-      const t = now * 0.001;
 
       const phase = document.body.getAttribute("data-time-phase") || "afternoon";
       const weather = getCurrentWindowWeather();
-      const clk = bridge()?.getStudyClockNow?.();
-      const bjMonth = clk?.month || new Date().getMonth() + 1;
       const scApi = window.StudyWindowScenes;
       const activeScene = scApi?.getActiveScene?.() || null;
+      const sceneId = activeScene?.id || "campus_jiangwan";
+      const stateSig = `${phase}|${weather}|${sceneId}|${w}x${h}`;
+      const stateChanged = stateSig !== lastStateSig;
+      if (stateChanged) {
+        lastStateSig = stateSig;
+        transitionBoostUntil = now + 2600;
+      }
+
+      // Skip redundant frames under reduced-motion or fast scrolling, and adapt FPS by weather/transition
+      if (!needsWindowPaint && !stateChanged) {
+        if (REDUCED_MOTION) return;
+        if (now < scrollYieldUntil) return;
+        const needHighFps = weather === "rain" || weather === "snow" || now < transitionBoostUntil || windowCasementOpen;
+        const minIntervalMs = needHighFps ? 16 : 42; // 60fps when raining/snowing/transitioning, 24fps on calm vistas
+        if (now - lastPaintAt < minIntervalMs) return;
+      }
+      needsWindowPaint = false;
+      lastPaintAt = now;
+
+      const dt = Math.min(0.08, Math.max(0.008, (now - lastNow) / 1000));
+      lastNow = now;
+      const t = now * 0.001;
+
+      const clk = bridge()?.getStudyClockNow?.();
+      const bjMonth = clk?.month || new Date().getMonth() + 1;
       const season =
         scApi?.resolveEffectiveSeason?.(bjMonth) ||
         (bjMonth >= 3 && bjMonth <= 5
@@ -1719,48 +1780,54 @@
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // 2. True Astronomical Celestial Optics: Window Compass Orientation × Real Solar/Lunar Ephemeris
+      // 2. True Astronomical Celestial Optics (Cached 15s / Invalidated on Phase, Scene, Mode or Geo Change!)
       const astro = window.StudyAstronomy;
       const geo = astro?.getGeo?.() || { lat: 31.336, lon: 121.503, city: "上海" };
       const lightMode = bridge()?.getLightMode?.() || "auto";
-      const nowDate = new Date();
-      const astroDate = astro
-        ? astro.getEffectiveAstroDate(lightMode, phase, nowDate, geo)
-        : nowDate;
-      const winOpts = activeScene?.windowOptics || {
-        facingAzDeg: 180,
-        halfFovXDeg: 76,
-        minAltDeg: 4,
-        moonMinAltDeg: 4.5,
-        maxAltDeg: 84,
-        skyBottomY: 0.68,
-        skyTopY: 0.11,
-        allowDirectSun: true
-      };
-      const sun = astro ? astro.getSolarPosition(astroDate, geo.lat, geo.lon) : null;
-      const moon = astro ? astro.getLunarPositionAndPhase(astroDate, geo.lat, geo.lon) : null;
-      const sunProj =
-        astro && sun ? astro.projectToWindow(sun.altDeg, sun.azDeg, winOpts) : null;
-      const moonProj =
-        astro && moon
-          ? astro.projectToWindow(moon.altDeg, moon.azDeg, {
-              ...winOpts,
-              minAltDeg: winOpts.moonMinAltDeg ?? winOpts.minAltDeg
-            })
-          : null;
-
-      latestAstroSnapshot = {
-        geo,
-        astroDate: astroDate.toISOString(),
-        lightMode,
-        phase,
-        sceneId: activeScene?.id || "campus_jiangwan",
-        facingLabel: activeScene?.facingLabel || "朝南",
-        sun,
-        sunProj,
-        moon,
-        moonProj
-      };
+      const astroCacheKey = `${lightMode}|${phase}|${sceneId}|${geo.lat}|${geo.lon}`;
+      if (!cachedAstroData || astroCacheKey !== lastAstroCacheKey || now - lastAstroComputeAt > 15000) {
+        const nowDate = new Date();
+        const astroDate = astro
+          ? astro.getEffectiveAstroDate(lightMode, phase, nowDate, geo)
+          : nowDate;
+        const winOpts = activeScene?.windowOptics || {
+          facingAzDeg: 180,
+          halfFovXDeg: 76,
+          minAltDeg: 4,
+          moonMinAltDeg: 4.5,
+          maxAltDeg: 84,
+          skyBottomY: 0.68,
+          skyTopY: 0.11,
+          allowDirectSun: true
+        };
+        const sun = astro ? astro.getSolarPosition(astroDate, geo.lat, geo.lon) : null;
+        const moon = astro ? astro.getLunarPositionAndPhase(astroDate, geo.lat, geo.lon) : null;
+        const sunProj =
+          astro && sun ? astro.projectToWindow(sun.altDeg, sun.azDeg, winOpts) : null;
+        const moonProj =
+          astro && moon
+            ? astro.projectToWindow(moon.altDeg, moon.azDeg, {
+                ...winOpts,
+                minAltDeg: winOpts.moonMinAltDeg ?? winOpts.minAltDeg
+              })
+            : null;
+        cachedAstroData = { astroDate, winOpts, sun, moon, sunProj, moonProj };
+        lastAstroCacheKey = astroCacheKey;
+        lastAstroComputeAt = now;
+        latestAstroSnapshot = {
+          geo,
+          astroDate: astroDate.toISOString(),
+          lightMode,
+          phase,
+          sceneId,
+          facingLabel: activeScene?.facingLabel || "朝南",
+          sun,
+          sunProj,
+          moon,
+          moonProj
+        };
+      }
+      const { astroDate, winOpts, sun, moon, sunProj, moonProj } = cachedAstroData;
 
       const weatherClearMul =
         weather === "rain" ? 0.18 : weather === "cloudy" ? 0.44 : weather === "snow" ? 0.34 : 1.0;
@@ -2089,12 +2156,12 @@
 
       if (branchMode !== "none") {
         ctx.save();
-        ctx.filter = "blur(0.75px)";
         if (branchMode === "subtle") {
-          // For architectural campus vista, frame only the upper-right sky gently so buildings remain crystal clear!
-          ctx.globalAlpha = 0.56;
+          // For architectural campus vista, frame only the upper-right sky gently (zero ctx.filter GPU blur pass!)
+          ctx.globalAlpha = 0.52;
           drawBotanicalBranch(w + 8, h * 0.14, w * 0.64, h * 0.30, w * 0.84, h * 0.19, rightBranchLeaves.slice(0, 6), foliageCol, -swayR, isWinter, phase);
         } else {
+          ctx.globalAlpha = 0.84;
           drawBotanicalBranch(-6, h * 0.34, w * 0.38, h * 0.44, w * 0.16, h * 0.35, leftBranchLeaves, foliageCol, swayL, isWinter, phase);
           drawBotanicalBranch(w + 6, h * 0.18, w * 0.56, h * 0.38, w * 0.8, h * 0.24, rightBranchLeaves, foliageCol, -swayR, isWinter, phase);
           drawBotanicalBranch(w + 4, h * 0.36, w * 0.74, h * 0.52, w * 0.88, h * 0.42, rightBranchLeaves.slice(0, 5), foliageCol, swayR * 0.85, isWinter, phase);
@@ -2532,7 +2599,18 @@
     }
 
     resize();
-    window.addEventListener("resize", resize);
+    let winResizeTimer = 0;
+    window.addEventListener(
+      "resize",
+      () => {
+        if (winResizeTimer) window.clearTimeout(winResizeTimer);
+        winResizeTimer = window.setTimeout(() => {
+          winResizeTimer = 0;
+          resize();
+        }, 120);
+      },
+      { passive: true }
+    );
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
   }
@@ -2545,6 +2623,8 @@
 
     let w = 0;
     let h = 0;
+    let dustRaf = 0;
+    let lastDustAt = 0;
     const motes = Array.from({ length: 24 }, () => ({
       x: 0.24 + Math.random() * 0.56,
       y: 0.14 + Math.random() * 0.72,
@@ -2553,6 +2633,18 @@
       vy: -(0.00008 + Math.random() * 0.00022),
       phase: Math.random() * Math.PI * 2
     }));
+
+    function shouldAnimateDust() {
+      const bCls = document.body.classList;
+      return (
+        !document.hidden &&
+        bCls.contains("dark-mode") &&
+        !bCls.contains("is-book-launching") &&
+        !bCls.contains("is-reader-open") &&
+        !bCls.contains("is-privacy-veil-open") &&
+        !bCls.contains("is-modal-open")
+      );
+    }
 
     function resize() {
       w = window.innerWidth;
@@ -2564,19 +2656,17 @@
     }
 
     function draw(now) {
-      requestAnimationFrame(draw);
-      if (
-        document.hidden ||
-        !document.body.classList.contains("dark-mode") ||
-        document.body.classList.contains("is-book-launching") ||
-        document.body.classList.contains("is-reader-open")
-      ) {
+      if (!shouldAnimateDust()) {
+        dustRaf = 0;
         return;
       }
+      dustRaf = requestAnimationFrame(draw);
+      if (now - lastDustAt < 33) return; // Smooth 30fps dust drift
+      lastDustAt = now;
       ctx.clearRect(0, 0, w, h);
       for (const m of motes) {
-        m.x += m.vx + Math.sin(now * 0.0004 + m.phase) * 0.00009;
-        m.y += m.vy;
+        m.x += m.vx * 1.9 + Math.sin(now * 0.0004 + m.phase) * 0.00016;
+        m.y += m.vy * 1.9;
         if (m.y < 0.08) {
           m.y = 0.88;
           m.x = 0.24 + Math.random() * 0.56;
@@ -2589,9 +2679,32 @@
       }
     }
 
+    const syncDustLoop = () => {
+      if (shouldAnimateDust()) {
+        if (!dustRaf) dustRaf = requestAnimationFrame(draw);
+      } else if (dustRaf) {
+        cancelAnimationFrame(dustRaf);
+        dustRaf = 0;
+      }
+    };
+
     resize();
-    window.addEventListener("resize", resize);
-    requestAnimationFrame(draw);
+    let dustResizeTimer = 0;
+    window.addEventListener(
+      "resize",
+      () => {
+        if (dustResizeTimer) window.clearTimeout(dustResizeTimer);
+        dustResizeTimer = window.setTimeout(() => {
+          dustResizeTimer = 0;
+          resize();
+        }, 150);
+      },
+      { passive: true }
+    );
+    document.addEventListener("visibilitychange", syncDustLoop);
+    const moDust = new MutationObserver(syncDustLoop);
+    moDust.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    syncDustLoop();
   }
 
   /* ============================================================================
@@ -3240,7 +3353,12 @@
     }
 
     rebuildStaticAshBed(tip.frac);
-    applyNightLampLuminance();
+    if (wasBurning !== incenseState.burning) {
+      applyNightLampLuminance();
+    }
+    if (typeof incenseState.wakeLoop === "function") {
+      incenseState.wakeLoop();
+    }
   }
 
   function initIncenseAtelier() {
@@ -3631,23 +3749,45 @@
       ctx.restore();
     }
 
-    function stepSimulation(now) {
-      requestAnimationFrame(stepSimulation);
+    let incenseRafId = 0;
+    let canvasSized = false;
+    let lastTrayAlpha = -1;
+
+    function shouldStepIncense() {
+      const bCls = document.body.classList;
       if (
         document.hidden ||
-        document.body.classList.contains("is-book-launching") ||
-        document.body.classList.contains("is-reader-open")
+        bCls.contains("is-book-launching") ||
+        bCls.contains("is-reader-open") ||
+        bCls.contains("is-privacy-veil-open")
       ) {
-        lastFrame = now;
-        return;
+        return false;
       }
       const pop = $("study-desk-popover");
-      if (pop && pop.hidden) {
+      return Boolean(pop && !pop.hidden);
+    }
+
+    function stepSimulation(now) {
+      if (!shouldStepIncense()) {
+        incenseRafId = 0;
         lastFrame = now;
         return;
       }
+      const stillAnimating =
+        incenseState.burning ||
+        incenseState.emberHeat > 0.008 ||
+        incenseState.igniteFlash > 0.008 ||
+        incenseState.smokeChain.length > 0 ||
+        incenseState.wisps.length > 0 ||
+        incenseState.fallingAsh.length > 0;
+      if (stillAnimating && !REDUCED_MOTION) {
+        incenseRafId = requestAnimationFrame(stepSimulation);
+      } else {
+        incenseRafId = 0;
+      }
 
-      if (!syncCanvasSize()) return;
+      if (!canvasSized && !syncCanvasSize()) return;
+      canvasSized = true;
       const dt = Math.min(0.05, Math.max(0.008, (now - lastFrame) / 1000));
       lastFrame = now;
 
@@ -3657,15 +3797,19 @@
       // Smooth ember heating & extinguishing cool-down
       const targetHeat = incenseState.burning ? 1 : 0;
       incenseState.emberHeat += (targetHeat - incenseState.emberHeat) * Math.min(1, dt * (incenseState.burning ? 6.5 : 2.6));
+      if (incenseState.emberHeat < 0.004 && !incenseState.burning) incenseState.emberHeat = 0;
       if (incenseState.igniteFlash > 0) {
         incenseState.igniteFlash = Math.max(0, incenseState.igniteFlash - dt * 1.9);
       }
 
-      // Live warm reflection pool on celadon trough below ember
+      // Live warm reflection pool on celadon trough below ember (only mutate DOM when visibly changed!)
       const trayGlow = $("incense-tray-glow");
       if (trayGlow) {
         const reflAlpha = incenseState.emberHeat * (isDark ? 0.74 : 0.46);
-        trayGlow.setAttribute("opacity", reflAlpha.toFixed(3));
+        if (Math.abs(reflAlpha - lastTrayAlpha) > 0.005) {
+          lastTrayAlpha = reflAlpha;
+          trayGlow.setAttribute("opacity", reflAlpha.toFixed(3));
+        }
       }
 
       // Grow curved ash tip slowly & periodically calve delicate ash flakes into trough
@@ -3780,8 +3924,29 @@
       ctx.restore();
     }
 
+    const wakeIncenseLoop = () => {
+      if (!shouldStepIncense()) return;
+      canvasSized = false;
+      if (!incenseRafId) {
+        lastFrame = performance.now();
+        incenseRafId = requestAnimationFrame(stepSimulation);
+      }
+    };
+    incenseState.wakeLoop = wakeIncenseLoop;
+
+    const deskPop = $("study-desk-popover");
+    if (deskPop) {
+      const moDeskPop = new MutationObserver(() => {
+        if (!deskPop.hidden) wakeIncenseLoop();
+      });
+      moDeskPop.observe(deskPop, { attributes: true, attributeFilter: ["hidden"] });
+    }
+    window.addEventListener("resize", () => { canvasSized = false; }, { passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) wakeIncenseLoop();
+    });
+
     updateIncenseStickGeometry(25 * 60, 25 * 60, false);
-    requestAnimationFrame(stepSimulation);
   }
 
   /* Cinnabar Habit Stamp Tilt & Press Spring */
@@ -4020,14 +4185,17 @@
       if (!(target instanceof Element)) return;
       if (!target.matches(".grid-textarea, #diary-content-input")) return;
       if (ev.key.length > 1 && ev.key !== "Backspace" && ev.key !== "Enter") return;
-      keyTimestamps.push(Date.now());
+      const now = Date.now();
+      keyTimestamps.push(now);
+      if (keyTimestamps.length > 80) keyTimestamps.splice(0, keyTimestamps.length - 60);
     });
 
     window.setInterval(() => {
-      const sound = bridge()?.studySoundscape;
-      if (!sound || !sound.isActive?.()) return;
+      if (document.hidden) return;
       const now = Date.now();
       while (keyTimestamps.length && now - keyTimestamps[0] > 10000) keyTimestamps.shift();
+      const sound = bridge()?.studySoundscape;
+      if (!sound || !sound.isActive?.()) return;
       const rate = keyTimestamps.length; // keys per 10 seconds
 
       if (rate >= 18) {
@@ -4320,10 +4488,30 @@
       buildGraphData();
     }
 
+    let lastConstDrawAt = 0;
     function draw(now) {
-      constellationRaf = requestAnimationFrame(draw);
       const panel = $("vault-panel-constellation");
-      if (!panel || panel.hidden || document.hidden || !w || !h) return;
+      const bCls = document.body.classList;
+      if (
+        !panel ||
+        panel.hidden ||
+        document.hidden ||
+        !w ||
+        !h ||
+        bCls.contains("is-reader-open") ||
+        bCls.contains("is-book-launching") ||
+        bCls.contains("is-privacy-veil-open")
+      ) {
+        constellationRaf = 0;
+        return;
+      }
+      if (!REDUCED_MOTION) {
+        constellationRaf = requestAnimationFrame(draw);
+      } else {
+        constellationRaf = 0;
+      }
+      if (now - lastConstDrawAt < 32) return; // Silky 30fps star orbits
+      lastConstDrawAt = now;
 
       ctx.clearRect(0, 0, w, h);
 
@@ -4448,23 +4636,29 @@
       return best;
     }
 
+    let lastTipNode = null;
     canvas.addEventListener("mousemove", (ev) => {
       const rect = canvas.getBoundingClientRect();
       const mx = ev.clientX - rect.left;
       const my = ev.clientY - rect.top;
       hoverNode = findNodeAt(mx, my);
       if (hoverNode && tip) {
-        tip.innerHTML = `<strong>${escapeHtml(hoverNode.label)}</strong><small>${escapeHtml(hoverNode.sub)}</small>`;
+        if (lastTipNode !== hoverNode) {
+          lastTipNode = hoverNode;
+          tip.innerHTML = `<strong>${escapeHtml(hoverNode.label)}</strong><small>${escapeHtml(hoverNode.sub)}</small>`;
+        }
         tip.style.left = `${Math.max(90, Math.min(w - 90, hoverNode.x))}px`;
         tip.style.top = `${Math.max(40, hoverNode.y - 12)}px`;
         tip.hidden = false;
       } else if (tip) {
+        lastTipNode = null;
         tip.hidden = true;
       }
-    });
+    }, { passive: true });
 
     canvas.addEventListener("mouseleave", () => {
       hoverNode = null;
+      lastTipNode = null;
       if (tip) tip.hidden = true;
     });
 
@@ -4482,16 +4676,23 @@
       }
     });
 
-    window.addEventListener("resize", () => {
-      const panel = $("vault-panel-constellation");
-      if (panel && !panel.hidden) resize();
-    });
-    if (typeof ResizeObserver === "function" && canvas.parentElement) {
-      const ro = new ResizeObserver(() => {
+    let constResizeTimer = 0;
+    const scheduleConstResize = () => {
+      if (constResizeTimer) window.clearTimeout(constResizeTimer);
+      constResizeTimer = window.setTimeout(() => {
+        constResizeTimer = 0;
         const panel = $("vault-panel-constellation");
-        if (panel && !panel.hidden) resize();
-      });
+        if (panel && !panel.hidden) {
+          resize();
+          if (!constellationRaf) constellationRaf = requestAnimationFrame(draw);
+        }
+      }, 120);
+    };
+    if (typeof ResizeObserver === "function" && canvas.parentElement) {
+      const ro = new ResizeObserver(scheduleConstResize);
       ro.observe(canvas.parentElement);
+    } else {
+      window.addEventListener("resize", scheduleConstResize, { passive: true });
     }
 
     return {
@@ -4966,7 +5167,20 @@
       syncTeaLiquorLevel();
     };
 
+    let sipTimers = [];
+    let wakeTeaSteam = () => {};
+    const cancelInFlightSip = () => {
+      for (const tid of sipTimers) window.clearTimeout(tid);
+      sipTimers = [];
+      isSipping = false;
+      if (dock) {
+        dock.classList.remove("is-sipping");
+        dock.dataset.teaAnim = "idle";
+      }
+    };
+
     const refillTea = (showNotice = true) => {
+      cancelInFlightSip();
       teaState.brewedAt = Date.now();
       teaState.sipsLeft = TEA_MAX_SIPS;
       teaState.readyToastShown = false;
@@ -4974,6 +5188,7 @@
       syncTeaUi(false);
       triggerTeaRipples();
       steamBoostUntil = performance.now() + 1400;
+      wakeTeaSteam();
       bridge()?.studySoundscape?.playTeaPour?.();
       if (showNotice) {
         const p = getCurrentTeaProfile();
@@ -4992,6 +5207,7 @@
       if (nowReady) teaState.readyToastShown = true;
       saveTeaState();
       steamBlowUntil = performance.now() + 920;
+      wakeTeaSteam();
       triggerTeaRipples();
       bridge()?.studySoundscape?.playTeaBlow?.();
       if (nowReady) {
@@ -5009,6 +5225,7 @@
     };
 
     const cycleTea = () => {
+      cancelInFlightSip();
       const cur = getCurrentTeaProfile();
       const idx = TEA_CATALOG.findIndex((t) => t.key === cur.key);
       const next = TEA_CATALOG[(idx + 1) % TEA_CATALOG.length];
@@ -5021,6 +5238,7 @@
       syncTeaUi(false);
       triggerTeaRipples();
       steamBoostUntil = performance.now() + 1200;
+      wakeTeaSteam();
       bridge()?.studySoundscape?.playTeaPour?.();
       const waitMin = getMinutesUntilDrinkable();
       bridge()?.showToast?.(`已换茶「${next.name}」（${next.initialTemp}°C）· 约 ${waitMin} 分钟后适饮`, 2200);
@@ -5064,35 +5282,38 @@
       bridge()?.studySoundscape?.playTeaSip?.();
 
       // Beat 2 (~820ms, peak tilt): visibly drop cup water level (3->2->1->0 empty) + float whisper
-      window.setTimeout(() => {
-        teaState.sipsLeft = Math.max(0, teaState.sipsLeft - 1);
-        saveTeaState();
-        syncTeaLiquorLevel();
-        if (dock) dock.dataset.teaSips = String(teaState.sipsLeft);
-        showSipWhisper(`「${sipWhisperText}」`);
-      }, 820);
+      sipTimers = [
+        window.setTimeout(() => {
+          teaState.sipsLeft = Math.max(0, teaState.sipsLeft - 1);
+          saveTeaState();
+          syncTeaLiquorLevel();
+          if (dock) dock.dataset.teaSips = String(teaState.sipsLeft);
+          showSipWhisper(`「${sipWhisperText}」`);
+        }, 820),
 
-      // Beat 4 (~1980ms, cup settles back onto walnut coaster): concentric surface ripples if tea remains
-      window.setTimeout(() => {
-        if (teaState.sipsLeft > 0) triggerTeaRipples();
-      }, 1980);
+        // Beat 4 (~1980ms, cup settles back onto walnut coaster): concentric surface ripples if tea remains
+        window.setTimeout(() => {
+          if (teaState.sipsLeft > 0) triggerTeaRipples();
+        }, 1980),
 
-      // Ritual complete (~2320ms): unlock and refresh state
-      window.setTimeout(() => {
-        isSipping = false;
-        if (dock) {
-          dock.classList.remove("is-sipping");
-          dock.dataset.teaAnim = "idle";
-        }
-        syncTeaUi(false);
-        const rem = teaState.sipsLeft;
-        bridge()?.showToast?.(
-          rem > 0
-            ? `轻啜一口${isCoolTea ? "微凉" : ""}「${profile.name}」（${tempC}°C）· ${sipWhisperText} · 余 ${rem} 口`
-            : `三口饮尽「${profile.name}」· 空盏余香，可随时新沏热茶 ✦`,
-          2300
-        );
-      }, 2320);
+        // Ritual complete (~2320ms): unlock and refresh state
+        window.setTimeout(() => {
+          sipTimers = [];
+          isSipping = false;
+          if (dock) {
+            dock.classList.remove("is-sipping");
+            dock.dataset.teaAnim = "idle";
+          }
+          syncTeaUi(false);
+          const rem = teaState.sipsLeft;
+          bridge()?.showToast?.(
+            rem > 0
+              ? `轻啜一口${isCoolTea ? "微凉" : ""}「${profile.name}」（${tempC}°C）· ${sipWhisperText} · 余 ${rem} 口`
+              : `三口饮尽「${profile.name}」· 空盏余香，可随时新沏热茶 ✦`,
+            2300
+          );
+        }, 2320)
+      ];
 
       return true;
     };
@@ -5230,23 +5451,41 @@
         }));
 
         let lastT = performance.now();
-        function drawSteam(now) {
-          requestAnimationFrame(drawSteam);
-          const dt = Math.min(0.05, Math.max(0.008, (now - lastT) / 1000));
-          lastT = now;
+        let lastSteamPaint = 0;
+        let steamRafId = 0;
+
+        function shouldDrawSteam(now) {
+          const bCls = document.body.classList;
           if (
             document.hidden ||
             document.body.dataset.teaFit !== "full" ||
-            document.body.classList.contains("is-book-launching") ||
-            document.body.classList.contains("is-reader-open")
+            bCls.contains("is-book-launching") ||
+            bCls.contains("is-reader-open") ||
+            bCls.contains("is-privacy-veil-open") ||
+            bCls.contains("is-modal-open")
           ) {
+            return false;
+          }
+          return currentWarmth > 0.03 || now < steamBlowUntil;
+        }
+
+        function drawSteam(now) {
+          if (!shouldDrawSteam(now)) {
+            ctx.clearRect(0, 0, cw, ch);
+            steamRafId = 0;
+            lastT = now;
             return;
           }
+          steamRafId = requestAnimationFrame(drawSteam);
+          if (now - lastSteamPaint < 33) return; // Smooth 30fps rising tea steam
+          lastSteamPaint = now;
+
+          const dt = Math.min(0.08, Math.max(0.008, (now - lastT) / 1000));
+          lastT = now;
 
           ctx.clearRect(0, 0, cw, ch);
           const hotBurst = now < steamBoostUntil ? 1.55 : 1.0;
           const blowWind = now < steamBlowUntil ? (steamBlowUntil - now) / 920 : 0;
-          if (currentWarmth <= 0.03 && blowWind <= 0) return;
 
           const isNight = isNightPhaseActive();
           const weather = getCurrentWindowWeather();
@@ -5280,19 +5519,49 @@
             ctx.fill();
           }
         }
-        requestAnimationFrame(drawSteam);
+
+        wakeTeaSteam = () => {
+          if (!steamRafId && shouldDrawSteam(performance.now())) {
+            lastT = performance.now();
+            steamRafId = requestAnimationFrame(drawSteam);
+          }
+        };
+        wakeTeaSteam();
       }
     }
 
-    // Automatically re-pair tea when Day/Night phase transitions (unless manually chosen)
-    const moTea = new MutationObserver(() => syncTeaUi(false));
-    moTea.observe(document.body, { attributes: true, attributeFilter: ["data-time-phase", "class"] });
+    // Automatically re-pair tea ONLY when Day/Night phase or teaFit changes (zero cascade on unrelated classes!)
+    let prevTeaPhase = document.body.getAttribute("data-time-phase") || "";
+    let prevTeaDark = document.body.classList.contains("dark-mode");
+    let prevTeaFit = document.body.dataset.teaFit || "";
+    const moTea = new MutationObserver(() => {
+      const nextPhase = document.body.getAttribute("data-time-phase") || "";
+      const nextDark = document.body.classList.contains("dark-mode");
+      const nextFit = document.body.dataset.teaFit || "";
+      if (nextPhase !== prevTeaPhase || nextDark !== prevTeaDark) {
+        prevTeaPhase = nextPhase;
+        prevTeaDark = nextDark;
+        syncTeaUi(false);
+      }
+      if (nextFit !== prevTeaFit) {
+        prevTeaFit = nextFit;
+      }
+      wakeTeaSteam();
+    });
+    moTea.observe(document.body, { attributes: true, attributeFilter: ["data-time-phase", "class", "data-tea-fit"] });
 
     syncTeaUi(false);
+    wakeTeaSteam();
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) syncTeaUi(true);
+      if (!document.hidden) {
+        syncTeaUi(true);
+        wakeTeaSteam();
+      }
     });
-    window.setInterval(() => syncTeaUi(true), 10 * 1000);
+    window.setInterval(() => {
+      if (document.hidden) return;
+      syncTeaUi(true);
+    }, 10 * 1000);
   }
 
   let activeVinylPreset = "";
@@ -5348,13 +5617,7 @@
       pop.hidden = !nextOpen;
       btn.setAttribute("aria-expanded", String(nextOpen));
       if (nextOpen) {
-        const deskPop = $("study-desk-popover");
-        if (deskPop) deskPop.hidden = true;
-        $("study-desk-btn")?.setAttribute("aria-expanded", "false");
-        const lightPop = $("ambient-light-popover");
-        if (lightPop) lightPop.hidden = true;
-        $("ambient-lamp-btn")?.setAttribute("aria-expanded", "false");
-        closeWindowPopover();
+        bridge()?.closeAllPopovers?.("vinyl-mixer-popover");
         syncWindowAudioUi();
         syncVinylMixerUi();
       }

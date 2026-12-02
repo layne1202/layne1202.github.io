@@ -2363,3 +2363,33 @@ body.is-reader-open .journal-toast.is-visible {
     justify-content: center;
   }
 }
+
+.reader-typo-popover:not([hidden]) {
+  transform-origin: top right;
+  animation: reader-pop-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reader-mobile-sheet:not([hidden]) {
+  transform-origin: bottom center;
+  animation: reader-sheet-up 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes reader-pop-in {
+  from { opacity: 0; transform: translate3d(0, -6px, 0) scale(0.975); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes reader-sheet-up {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-typo-popover,
+  .reader-mobile-sheet,
+  .reader-loading-spinner,
+  .b3d-handoff-seal-mark {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

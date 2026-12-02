@@ -3065,8 +3065,13 @@ function handleEscape() {
     return;
   }
   const right = $("reader-right-drawer");
-  if (right && !right.hidden && isMobileViewport()) {
+  if (right && !right.hidden) {
     toggleRightDrawer(false);
+    return;
+  }
+  const mobSheet = $("reader-mobile-progress-sheet");
+  if (mobSheet && !mobSheet.hidden) {
+    mobSheet.hidden = true;
     return;
   }
   closeReader();
@@ -3344,7 +3349,14 @@ function bindUIEvents() {
   $("reader-prev-edge")?.addEventListener("click", () => readerState.activeView?.goLeft?.());
   $("reader-next-edge")?.addEventListener("click", () => readerState.activeView?.goRight?.());
 
-  // Progress Scrubber (Desktop + Mobile)
+  // Progress Scrubber (Desktop + Mobile — Live % Preview on Drag + Commit on Release!)
+  const onScrubPreview = (val) => {
+    const pct = Math.max(0, Math.min(100, Math.round(Number(val) / 10)));
+    const deskPct = $("reader-progress-pct");
+    const mobPct = $("reader-mobile-prog-pct");
+    if (deskPct) deskPct.textContent = `${pct}%`;
+    if (mobPct) mobPct.textContent = `${pct}%`;
+  };
   const onScrub = (val) => {
     const frac = Math.max(0, Math.min(1, Number(val) / 1000));
     const view = readerState.activeView;
@@ -3356,6 +3368,8 @@ function bindUIEvents() {
       view.goToFraction(frac);
     }
   };
+  $("reader-progress-slider")?.addEventListener("input", (ev) => onScrubPreview(ev.target.value));
+  $("reader-mobile-slider")?.addEventListener("input", (ev) => onScrubPreview(ev.target.value));
   $("reader-progress-slider")?.addEventListener("change", (ev) => onScrub(ev.target.value));
   $("reader-mobile-slider")?.addEventListener("change", (ev) => onScrub(ev.target.value));
 

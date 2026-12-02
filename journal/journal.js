@@ -848,13 +848,7 @@
       pop.hidden = !nextOpen;
       if (btn) btn.setAttribute("aria-expanded", String(nextOpen));
       if (nextOpen) {
-        const deskPop = $("study-desk-popover");
-        if (deskPop) deskPop.hidden = true;
-        $("study-desk-btn")?.setAttribute("aria-expanded", "false");
-        const vinylPop = $("vinyl-mixer-popover");
-        if (vinylPop) vinylPop.hidden = true;
-        $("vinyl-mixer-btn")?.setAttribute("aria-expanded", "false");
-        window.StudyAtelier?.closeWindowPopover?.();
+        closeAllPopovers("ambient-light-popover");
         startLiveClock();
       } else {
         stopLiveClock();
@@ -2079,10 +2073,13 @@
         }
       }
 
-      // Avoid interrupting focus/caret on silent auto-save; only refresh auxiliary chrome
+      // Avoid interrupting focus/caret on silent auto-save; only refresh visible Today chrome
+      // (Review / Vault / Stats re-render fresh on tab switch, eliminating hidden-view DOM churn while typing!)
       renderHabitStrip();
       renderDayEntriesStrip();
-      renderAllAuxiliaryViews();
+      if (!silent) {
+        renderAllAuxiliaryViews();
+      }
       hideGentleCallout();
       if (!silent) {
         renderTodayWorkspace();
@@ -4000,14 +3997,27 @@
 
   function initSpecularSheen() {
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    let sheenRaf = 0;
+    let pendingCard = null;
+    let pendingX = 0;
+    let pendingY = 0;
     document.addEventListener(
       "pointermove",
       (ev) => {
         const card = ev.target.closest?.(".grid-card, .review-card, .insight-card, .book-card, .kpi-card");
         if (!card) return;
-        const rect = card.getBoundingClientRect();
-        card.style.setProperty("--mx", `${(ev.clientX - rect.left).toFixed(0)}px`);
-        card.style.setProperty("--my", `${(ev.clientY - rect.top).toFixed(0)}px`);
+        pendingCard = card;
+        pendingX = ev.clientX;
+        pendingY = ev.clientY;
+        if (sheenRaf) return;
+        sheenRaf = requestAnimationFrame(() => {
+          sheenRaf = 0;
+          if (!pendingCard) return;
+          const rect = pendingCard.getBoundingClientRect();
+          pendingCard.style.setProperty("--mx", `${(pendingX - rect.left).toFixed(0)}px`);
+          pendingCard.style.setProperty("--my", `${(pendingY - rect.top).toFixed(0)}px`);
+          pendingCard = null;
+        });
       },
       { passive: true }
     );
@@ -4953,6 +4963,7 @@
         }
         return buf;
       };
+      this.createNoiseBuffer = (seconds, mode = "paper") => makeNoiseBuffer(seconds, mode);
 
       const buildTrack = (key, filterType, freq, q) => {
         const src = ctx.createBufferSource();
@@ -6324,8 +6335,8 @@
     const weatherEl = $("privacy-veil-weather");
     const weatherDot = $("privacy-veil-weather-dot");
     if (weatherEl) {
-      const wLabel = $("weather-status-label")?.textContent?.trim() || "";
-      const hasWeather = Boolean(wLabel && !/同步|定位/.test(wLabel));
+      const wLabel = ($("weather-live-badge") || $("weather-status-label"))?.textContent?.trim() || "";
+      const hasWeather = Boolean(wLabel && !/同步|定位|感知中|未开启|刷新中|加载/.test(wLabel));
       weatherEl.hidden = !hasWeather;
       if (weatherDot) weatherDot.hidden = !hasWeather;
       if (hasWeather) weatherEl.textContent = wLabel.replace(/\s*·\s*/g, " ");
@@ -7155,10 +7166,15 @@
       openEntryModal([previewObj], 0);
     });
 
-    // Review filters
+    // Review filters (debounced 150ms for butter-smooth typing!)
+    let reviewSearchTimer = 0;
     $("review-search-input").addEventListener("input", (ev) => {
       state.reviewSearch = ev.target.value;
-      renderReviewWall();
+      if (reviewSearchTimer) window.clearTimeout(reviewSearchTimer);
+      reviewSearchTimer = window.setTimeout(() => {
+        reviewSearchTimer = 0;
+        renderReviewWall();
+      }, 150);
     });
     document.querySelectorAll("#review-type-filters button").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -7571,14 +7587,7 @@
       if (studySpaceBtn) studySpaceBtn.setAttribute("aria-expanded", String(isOpen));
       if (mobileSpaceBtn) mobileSpaceBtn.setAttribute("aria-expanded", String(isOpen));
       if (isOpen) {
-        setDockMoreOpen(false);
-        const lightPop = $("ambient-light-popover");
-        if (lightPop) lightPop.hidden = true;
-        $("ambient-lamp-btn")?.setAttribute("aria-expanded", "false");
-        const dPop = $("study-desk-popover");
-        if (dPop) dPop.hidden = true;
-        $("study-desk-btn")?.setAttribute("aria-expanded", "false");
-        window.StudyAtelier?.closeWindowPopover?.();
+        closeAllPopovers("study-space-menu");
       }
     };
     const toggleStudySpace = (ev) => {
@@ -7615,13 +7624,7 @@
       if (dockMoreBtn) dockMoreBtn.setAttribute("aria-expanded", String(isOpen));
       document.body.classList.toggle("is-dock-menu-open", isOpen);
       if (isOpen) {
-        if (studySpaceMenu && !studySpaceMenu.hidden) {
-          studySpaceMenu.hidden = true;
-          studySpaceBtn?.setAttribute("aria-expanded", "false");
-          mobileSpaceBtn?.setAttribute("aria-expanded", "false");
-        }
-        $("desk-tea-dock")?.classList.remove("is-hud-open");
-        window.StudyAtelier?.closeWindowPopover?.();
+        closeAllPopovers("dock-more-menu");
       }
     };
     if (dockMoreBtn && dockMoreMenu) {
@@ -7645,14 +7648,8 @@
       const nextOpen = deskPop.hidden;
       deskPop.hidden = !nextOpen;
       if (deskBtn) deskBtn.setAttribute("aria-expanded", String(nextOpen));
-      const lightPop = $("ambient-light-popover");
-      if (nextOpen && lightPop) lightPop.hidden = true;
       if (nextOpen) {
-        $("ambient-lamp-btn")?.setAttribute("aria-expanded", "false");
-        const vinylPop = $("vinyl-mixer-popover");
-        if (vinylPop) vinylPop.hidden = true;
-        $("vinyl-mixer-btn")?.setAttribute("aria-expanded", "false");
-        window.StudyAtelier?.closeWindowPopover?.();
+        closeAllPopovers("study-desk-popover");
       }
     };
     if (deskBtn) deskBtn.addEventListener("click", toggleDeskPopover);
@@ -7808,11 +7805,16 @@
       });
     }
 
-    // Bookshelf Search & Book Dossier Composer Toggle
+    // Bookshelf Search & Book Dossier Composer Toggle (debounced 160ms)
     if ($("book-search-input")) {
+      let bookSearchTimer = 0;
       $("book-search-input").addEventListener("input", (ev) => {
         state.bookSearch = ev.target.value;
-        renderVaultView();
+        if (bookSearchTimer) window.clearTimeout(bookSearchTimer);
+        bookSearchTimer = window.setTimeout(() => {
+          bookSearchTimer = 0;
+          renderVaultView();
+        }, 160);
       });
     }
     if ($("dossier-toggle-composer-btn")) {
@@ -8093,25 +8095,15 @@
           togglePrivacyVeil(false);
           return;
         }
-        if (studySpaceMenu && !studySpaceMenu.hidden) {
-          setStudySpaceOpen(false);
+        const goodnightVeil = $("goodnight-ritual-veil");
+        if (goodnightVeil && !goodnightVeil.hidden) {
+          goodnightVeil.hidden = true;
+          document.body.classList.remove("is-modal-open");
           return;
         }
-        const lightPop = $("ambient-light-popover");
-        if (lightPop && !lightPop.hidden) {
-          lightPop.hidden = true;
-          const lightBtn = $("ambient-lamp-btn");
-          if (lightBtn) lightBtn.setAttribute("aria-expanded", "false");
-          return;
-        }
-        if (deskPop && !deskPop.hidden) {
-          deskPop.hidden = true;
-          if (deskBtn) deskBtn.setAttribute("aria-expanded", "false");
-          return;
-        }
-        if (dockMoreMenu && !dockMoreMenu.hidden) {
-          dockMoreMenu.hidden = true;
-          if (dockMoreBtn) dockMoreBtn.setAttribute("aria-expanded", "false");
+        // 1. Dismiss ANY active floating popover / HUD / inline menu first (never leaks into Privacy Veil or Reader!)
+        if (closeAllPopovers(null)) {
+          state.lastEscTime = 0;
           return;
         }
         if (!$("wikilink-menu").hidden) {
@@ -8122,7 +8114,28 @@
           hideSlashMenu();
           return;
         }
-        const order = ["book-delete-modal", "public-essay-modal", "diary-photo-modal", "diary-lock-modal", "diary-burn-modal", "diary-book-modal", "book-dossier-modal", "chronicle-modal", "capsule-modal", "cmd-modal", "poster-modal", "flashcard-modal", "insight-modal", "quick-modal", "habit-modal", "settings-modal", "entry-modal"];
+        // 2. Dismiss topmost modal (including bird-journal-modal & pigeon-letter-modal!)
+        const order = [
+          "pigeon-letter-modal",
+          "bird-journal-modal",
+          "book-delete-modal",
+          "public-essay-modal",
+          "diary-photo-modal",
+          "diary-lock-modal",
+          "diary-burn-modal",
+          "diary-book-modal",
+          "book-dossier-modal",
+          "chronicle-modal",
+          "capsule-modal",
+          "cmd-modal",
+          "poster-modal",
+          "flashcard-modal",
+          "insight-modal",
+          "quick-modal",
+          "habit-modal",
+          "settings-modal",
+          "entry-modal"
+        ];
         let closedAny = false;
         for (const id of order) {
           if ($(id) && !$(id).hidden) {
@@ -8131,13 +8144,29 @@
             break;
           }
         }
-        if (!closedAny && $("sanctuary-reader-overlay") && !$("sanctuary-reader-overlay").hidden) {
+        if (closedAny) {
+          state.lastEscTime = 0;
+          return;
+        }
+        // 3. Reader overlay (closes right-drawer / TOC / typo first, then reader)
+        if ($("sanctuary-reader-overlay") && !$("sanctuary-reader-overlay").hidden) {
+          state.lastEscTime = 0;
           window.StudyReader?.handleEscape?.();
           return;
         }
-        if (!closedAny && state.zenMode) {
+        // 4. Zen focus or typing mode
+        if (state.zenMode) {
+          state.lastEscTime = 0;
           exitZenMode();
-        } else if (!closedAny && state.authenticated) {
+          return;
+        }
+        if (document.body.classList.contains("is-zen-typing")) {
+          state.lastEscTime = 0;
+          document.body.classList.remove("is-zen-typing");
+          return;
+        }
+        // 5. Only when workspace is completely clear, arm 480ms double-Esc Privacy Curtain
+        if (state.authenticated) {
           const now = Date.now();
           if (now - state.lastEscTime < 480) {
             state.lastEscTime = 0;
@@ -8177,9 +8206,62 @@
     showToast("已摘录至今日六格「01 今日微光」，别忘了保存手札", 2200);
   }
 
+  function closeAllPopovers(exceptId = null) {
+    let closedAny = false;
+    const hidePair = (popId, btnIds = [], bodyClass = "") => {
+      if (exceptId === popId) return;
+      const pop = $(popId);
+      if (pop && !pop.hidden) {
+        pop.hidden = true;
+        closedAny = true;
+        for (const bid of btnIds) $(bid)?.setAttribute("aria-expanded", "false");
+        if (bodyClass) document.body.classList.remove(bodyClass);
+      }
+    };
+
+    hidePair("study-space-menu", ["study-space-btn", "mobile-space-btn"]);
+    hidePair("ambient-light-popover", ["ambient-lamp-btn"]);
+    hidePair("study-desk-popover", ["study-desk-btn"]);
+    hidePair("dock-more-menu", ["dock-more-btn"], "is-dock-menu-open");
+    hidePair("vinyl-mixer-popover", ["vinyl-mixer-btn"]);
+    hidePair("brass-clip-popover");
+
+    if (exceptId !== "window-scene-popover") {
+      const winPop = $("window-scene-popover");
+      if (winPop && !winPop.hidden) {
+        closedAny = true;
+        if (window.StudyAtelier?.closeWindowPopover) window.StudyAtelier.closeWindowPopover();
+        else winPop.hidden = true;
+      }
+    }
+    if (exceptId !== "spine-color-popover") {
+      const spinePop = $("spine-color-popover");
+      if (spinePop && !spinePop.hidden) {
+        closedAny = true;
+        if (window.StudyCraft?.closeSpineColorPopover) window.StudyCraft.closeSpineColorPopover(true);
+        else spinePop.hidden = true;
+      }
+    }
+    if (exceptId !== "lamp-hover-hud") {
+      const lampDock = $("desk-lamp-fixture-dock");
+      if (lampDock && lampDock.classList.contains("is-hud-open")) {
+        lampDock.classList.remove("is-hud-open");
+        closedAny = true;
+      }
+    }
+    if (exceptId !== "tea-hover-hud") {
+      const teaDock = $("desk-tea-dock");
+      if (teaDock && teaDock.classList.contains("is-hud-open")) {
+        teaDock.classList.remove("is-hud-open");
+        closedAny = true;
+      }
+    }
+    return closedAny;
+  }
+
   function getCurrentWeatherText() {
-    const label = $("weather-status-label")?.textContent?.trim() || "";
-    if (!label || /未开启|刷新中|加载/.test(label)) return "";
+    const label = ($("weather-live-badge") || $("weather-status-label"))?.textContent?.trim() || "";
+    if (!label || /未开启|刷新中|加载|感知中|同步|定位/.test(label)) return "";
     return label;
   }
 
@@ -8259,6 +8341,7 @@
     getApiBase: () => API_BASE,
     getSelectedDate: () => state.selectedDate,
     getLightMode: () => state.lightMode,
+    closeAllPopovers,
     showAuthBanner
   };
 

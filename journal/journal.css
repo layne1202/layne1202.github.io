@@ -305,8 +305,7 @@ body {
   position: relative;
   margin: 0;
   min-height: 100vh;
-  background: linear-gradient(150deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
-  background-attachment: fixed;
+  background-color: var(--bg-mid);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -314,7 +313,7 @@ body {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  transition: background 850ms var(--ease-light), color 650ms var(--ease-light);
+  transition: background-color 520ms var(--ease-light), color 520ms var(--ease-light);
 }
 
 body.is-modal-open {
@@ -407,6 +406,8 @@ select {
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+  contain: strict;
+  background: linear-gradient(150deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
 }
 
 /* Fine Xuan-Paper / Linen Grain Texture */
@@ -3571,6 +3572,10 @@ body[data-time-phase="night"] .filter-pill.is-active {
   padding: 1.25rem;
 }
 
+.modal-overlay.modal-overlay-top {
+  z-index: 135;
+}
+
 .modal-backdrop {
   position: absolute;
   inset: 0;
@@ -4742,6 +4747,7 @@ body.is-zen-single .grid-card.is-focused-grid .grid-textarea {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

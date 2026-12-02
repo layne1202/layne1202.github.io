@@ -920,10 +920,22 @@
       canvas.height = Math.round(vh * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
+    let birdResizeTimer = 0;
     canvas.width = Math.round(vw * dpr);
     canvas.height = Math.round(vh * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    window.addEventListener("resize", resize);
+    window.addEventListener(
+      "resize",
+      () => {
+        if (birdResizeTimer) window.clearTimeout(birdResizeTimer);
+        birdResizeTimer = window.setTimeout(() => {
+          birdResizeTimer = 0;
+          resize();
+          if (seeds.length && !rafId) ensureLoop();
+        }, 120);
+      },
+      { passive: true }
+    );
 
     function ensureDailyRosterFresh() {
       const today = getBeijingDateStr();
@@ -1204,7 +1216,11 @@
         return;
       }
 
-      for (const sp of list) {
+      const renderToken = (journalGrid._renderToken = (journalGrid._renderToken || 0) + 1);
+      const frag = document.createDocumentFragment();
+      const pendingPortraits = [];
+      for (let i = 0; i < list.length; i++) {
+        const sp = list[i];
         const rec = journal.species[sp.id] || null;
         const discovered = Boolean(rec);
         const card = document.createElement("article");
@@ -1232,8 +1248,27 @@
             }
           </div>
         `;
-        journalGrid.appendChild(card);
-        renderSpeciesPortrait(card.querySelector("canvas"), sp, discovered, isDark);
+        frag.appendChild(card);
+        const cvs = card.querySelector("canvas");
+        if (i < 10) {
+          renderSpeciesPortrait(cvs, sp, discovered, isDark);
+        } else {
+          pendingPortraits.push({ cvs, sp, discovered });
+        }
+      }
+      journalGrid.appendChild(frag);
+      if (pendingPortraits.length) {
+        let cursor = 0;
+        const paintBatch = () => {
+          if (journalGrid._renderToken !== renderToken) return;
+          const end = Math.min(cursor + 8, pendingPortraits.length);
+          for (; cursor < end; cursor++) {
+            const item = pendingPortraits[cursor];
+            renderSpeciesPortrait(item.cvs, item.sp, item.discovered, isDark);
+          }
+          if (cursor < pendingPortraits.length) requestAnimationFrame(paintBatch);
+        };
+        requestAnimationFrame(paintBatch);
       }
 
       journalGrid.querySelectorAll("[data-bird-voice]").forEach((btn) => {
@@ -1513,23 +1548,35 @@
     }
 
     function isCanvasSuppressed() {
+      const bCls = document.body.classList;
       return (
         document.hidden ||
-        document.body.classList.contains("is-auth-visible") ||
-        document.body.classList.contains("is-printing-diary-book") ||
-        document.body.classList.contains("is-book-launching") ||
-        document.body.classList.contains("is-reader-open") ||
-        document.body.classList.contains("is-privacy-veiled") ||
+        bCls.contains("is-auth-visible") ||
+        bCls.contains("is-printing-diary-book") ||
+        bCls.contains("is-book-launching") ||
+        bCls.contains("is-reader-open") ||
+        bCls.contains("is-privacy-veil-open") ||
         document.body.dataset.windowFit !== "full"
       );
     }
 
     function ensureLoop() {
       if (rafId) return;
+      if (isCanvasSuppressed()) return;
       if (!birds.length && !motes.length && !notes.length && !droplets.length && !seeds.length && !feathers.length) return;
       lastTs = performance.now();
       rafId = requestAnimationFrame(tick);
     }
+
+    const moBirdSuppress = new MutationObserver(() => {
+      if (!isCanvasSuppressed() && !rafId && (birds.length || seeds.length || feathers.length || motes.length || notes.length || droplets.length)) {
+        ensureLoop();
+      }
+    });
+    moBirdSuppress.observe(document.body, { attributes: true, attributeFilter: ["class", "data-window-fit"] });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) ensureLoop();
+    });
 
     function evalCubicBezier(p0, p1, p2, p3, t) {
       const omt = 1 - t;
@@ -2217,16 +2264,28 @@
 
     let lastScrollY = window.scrollY || 0;
     const onAnyScroll = (ev) => {
-      if (!birds.length) return;
-      const curY = ev.target === document || ev.target === window ? window.scrollY : ev.target?.scrollTop || 0;
+      if (!birds.length) {
+        if (ev.target === document || ev.target === window || ev.target === document.documentElement) {
+          lastScrollY = window.scrollY || 0;
+        }
+        return;
+      }
+      // Only startle page-perched birds on genuine main-page scroll (never inner textarea or modal scrolling!)
+      if (ev.target !== document && ev.target !== window && ev.target !== document.documentElement && ev.target !== document.body) {
+        return;
+      }
+      const curY = window.scrollY || 0;
       const delta = curY - lastScrollY;
       lastScrollY = curY;
       startlePagePerchedBirds(delta);
     };
-    window.addEventListener("scroll", onAnyScroll, { passive: true, capture: true });
+    window.addEventListener("scroll", onAnyScroll, { passive: true });
 
     /* -------------------- 14. HOVER PILL & CLICK HIT-TESTING -------------------- */
+    let hoverPillShown = false;
     function hideHoverPill() {
+      if (!hoverPillShown) return;
+      hoverPillShown = false;
       if (hoverPill) {
         hoverPill.hidden = true;
         hoverPill.classList.remove("is-visible");
@@ -2240,6 +2299,7 @@
         hideHoverPill();
         return;
       }
+      hoverPillShown = true;
       const sp = target.species;
       const x = Math.max(108, Math.min(vw - 108, target.x));
       const y = Math.max(54, target.y - (isFeather ? 26 : 44));
@@ -2353,7 +2413,9 @@
       const targetEl = ev.target;
       if (
         targetEl instanceof Element &&
-        targetEl.closest("button, a, input, textarea, select, [role='button'], .modal-dialog, .window-scene-popover, .vinyl-mixer-popover")
+        targetEl.closest(
+          "button, a, input, textarea, select, [role='button'], .modal-dialog, .window-scene-popover, .vinyl-mixer-popover, #ambient-light-popover, #study-desk-popover, #study-space-menu, #dock-more-menu, #brass-clip-popover, #spine-color-popover, #tea-hover-hud, #lamp-hover-hud"
+        )
       ) {
         return;
       }
@@ -2711,22 +2773,22 @@
       return false;
     }
 
+    let lastTelemetryKey = "";
+    let lastTelemetryWriteAt = 0;
+
     function tick(now) {
       const dt = Math.min(0.05, Math.max(0.004, (now - lastTs) / 1000));
       lastTs = now;
       const nowSec = now * 0.001;
 
-      ctx.clearRect(0, 0, vw, vh);
-
       if (isCanvasSuppressed()) {
+        ctx.clearRect(0, 0, vw, vh);
         hideHoverPill();
-        if (!birds.length && !motes.length && !notes.length && !droplets.length && !seeds.length && !feathers.length) {
-          rafId = null;
-          return;
-        }
-        rafId = requestAnimationFrame(tick);
+        rafId = null;
         return;
       }
+
+      ctx.clearRect(0, 0, vw, vh);
 
       const arch = getArchRect();
       const isDark =
@@ -2890,15 +2952,21 @@
         ctx.restore();
       }
 
-      // Sync lightweight DOM telemetry attributes
+      // Sync lightweight DOM telemetry attributes ONLY when state changes or every 250ms (cuts 360 DOM writes/sec -> ~2/sec!)
       if (birds.length > 0) {
-        canvas.dataset.activeBirds = String(birds.length);
-        canvas.dataset.birdPhases = birds.map((b) => b.phase).join(",");
-        canvas.dataset.birdSpecies = birds.map((b) => b.species.id).join(",");
-        canvas.dataset.birdPerches = birds.map((b) => b.perch?.kind || "").join(",");
-        canvas.dataset.birdZones = birds.map((b) => b.perch?.zone || "").join(",");
-        canvas.dataset.birdCoords = birds.map((b) => `${Math.round(b.x)},${Math.round(b.y)}`).join(";");
-      } else {
+        const tKey = `${birds.length}|${birds.map((b) => `${b.species.id}:${b.phase}:${b.perch?.kind || ""}`).join(",")}`;
+        if (tKey !== lastTelemetryKey || now - lastTelemetryWriteAt > 260) {
+          lastTelemetryKey = tKey;
+          lastTelemetryWriteAt = now;
+          canvas.dataset.activeBirds = String(birds.length);
+          canvas.dataset.birdPhases = birds.map((b) => b.phase).join(",");
+          canvas.dataset.birdSpecies = birds.map((b) => b.species.id).join(",");
+          canvas.dataset.birdPerches = birds.map((b) => b.perch?.kind || "").join(",");
+          canvas.dataset.birdZones = birds.map((b) => b.perch?.zone || "").join(",");
+          canvas.dataset.birdCoords = birds.map((b) => `${Math.round(b.x)},${Math.round(b.y)}`).join(";");
+        }
+      } else if (lastTelemetryKey !== "0") {
+        lastTelemetryKey = "0";
         canvas.dataset.activeBirds = "0";
         canvas.dataset.birdPhases = "";
         canvas.dataset.birdSpecies = "";
@@ -2907,8 +2975,12 @@
         canvas.dataset.birdCoords = "";
       }
 
-      if (birds.length || motes.length || notes.length || droplets.length || seeds.length || feathers.length) {
+      const hasMovingSeeds = seeds.some((s) => !s.settled);
+      if (birds.length || motes.length || notes.length || droplets.length || feathers.length || hasMovingSeeds) {
         rafId = requestAnimationFrame(tick);
+      } else if (seeds.length) {
+        // Static settled millet grains remain visibly painted on the sill at 0% idle CPU!
+        rafId = null;
       } else {
         // GUARANTEED CLEAN CLEAR ON LOOP TERMINATION -> ZERO WINDOW GHOST AFTERIMAGE EVER!
         ctx.clearRect(0, 0, vw, vh);
