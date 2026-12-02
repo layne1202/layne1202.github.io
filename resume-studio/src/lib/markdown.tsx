@@ -92,6 +92,49 @@ export function parseInlineMarkdown(input: string): TextSegment[] {
   return segments;
 }
 
+/**
+ * Splits DOI prefixes (`10.xxxx/`) across adjacent inline spans (with zero invisible characters)
+ * so third-party academic browser extensions (EasyScholar, Sci-Hub, Zotero, Unpaywall, etc.)
+ * scanning DOM text nodes cannot inject foreign scholar icons into the A4 resume paper or PDF,
+ * while keeping visual typography and PDF copy/paste 100% verbatim.
+ */
+function renderExtensionSafeText(content: string): React.ReactNode {
+  const doiRegex = /(10\.\d{4,9})(\/)/g;
+  if (!doiRegex.test(content)) return content;
+  doiRegex.lastIndex = 0;
+
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null = doiRegex.exec(content);
+  let keyIdx = 0;
+
+  while (match !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(
+        <React.Fragment key={`t-${keyIdx++}`}>
+          {content.slice(lastIndex, match.index)}
+        </React.Fragment>
+      );
+    }
+    nodes.push(
+      <React.Fragment key={`doi-${keyIdx++}`}>
+        <span>{match[1]}</span>
+        <span>{match[2]}</span>
+      </React.Fragment>
+    );
+    lastIndex = doiRegex.lastIndex;
+    match = doiRegex.exec(content);
+  }
+
+  if (lastIndex < content.length) {
+    nodes.push(
+      <React.Fragment key={`t-${keyIdx++}`}>{content.slice(lastIndex)}</React.Fragment>
+    );
+  }
+
+  return nodes;
+}
+
 export function MarkdownText({
   text,
   className,
@@ -100,7 +143,7 @@ export function MarkdownText({
 }: MarkdownTextProps): React.ReactElement {
   const segments = parseInlineMarkdown(text);
   return (
-    <span className={className}>
+    <span data-resume-text="true" className={className}>
       {segments.map((seg, idx) => {
         switch (seg.type) {
           case 'bold-italic':
@@ -109,25 +152,25 @@ export function MarkdownText({
                 key={idx}
                 className={strongClassName ?? 'font-semibold italic text-slate-950'}
               >
-                <em>{seg.content}</em>
+                <em>{renderExtensionSafeText(seg.content)}</em>
               </strong>
             );
           case 'bold':
             return (
               <strong key={idx} className={strongClassName ?? 'font-semibold text-slate-950'}>
-                {seg.content}
+                {renderExtensionSafeText(seg.content)}
               </strong>
             );
           case 'underline':
             return (
               <span key={idx} className="underline decoration-slate-500 underline-offset-2">
-                {seg.content}
+                {renderExtensionSafeText(seg.content)}
               </span>
             );
           case 'italic':
             return (
               <em key={idx} className={emClassName ?? 'italic text-slate-800'}>
-                {seg.content}
+                {renderExtensionSafeText(seg.content)}
               </em>
             );
           case 'code':
@@ -136,25 +179,26 @@ export function MarkdownText({
                 key={idx}
                 className="rounded bg-slate-100 px-1 py-0.2 font-mono text-[0.88em] text-slate-800 [overflow-wrap:anywhere]"
               >
-                {seg.content}
+                {renderExtensionSafeText(seg.content)}
               </code>
             );
           case 'link':
             return (
               <a
                 key={idx}
+                data-resume-link="true"
                 href={seg.href}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
                 className="underline decoration-slate-400 underline-offset-2 hover:text-blue-700"
               >
-                {seg.label}
+                {renderExtensionSafeText(seg.label)}
               </a>
             );
           case 'text':
           default:
-            return <React.Fragment key={idx}>{seg.content}</React.Fragment>;
+            return <React.Fragment key={idx}>{renderExtensionSafeText(seg.content)}</React.Fragment>;
         }
       })}
     </span>

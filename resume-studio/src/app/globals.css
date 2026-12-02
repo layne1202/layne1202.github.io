@@ -91,6 +91,36 @@ pre,
   word-break: break-word;
 }
 
+/* Shield A4 paper & print output against third-party browser extension injections
+   (e.g., EasyScholar, Sci-Hub, Zotero, Unpaywall, Scholarscope DOI/journal badges) */
+.resume-paper img:not([data-resume-avatar="true"]),
+.resume-paper a:not([data-resume-link="true"]),
+.resume-paper iframe,
+.resume-paper li br,
+.resume-paper [style*="chrome-extension://" i],
+.resume-paper [style*="moz-extension://" i],
+.resume-paper li :is(div, span, p):not([data-resume-text="true"]):has(> img:not([data-resume-avatar="true"])),
+.resume-paper li :is(div, span, p):not([data-resume-text="true"]):has(> a:not([data-resume-link="true"])),
+.resume-paper [class*="easyscholar" i],
+.resume-paper [id*="easyscholar" i],
+.resume-paper [class*="scholarscope" i],
+.resume-paper [class*="scihub" i],
+.resume-paper [class*="unpaywall" i],
+.resume-paper [class*="libkey" i],
+.resume-paper [class*="kopernio" i],
+.resume-paper [class*="zotero" i],
+.resume-paper [class*="readpaper" i],
+.resume-paper [class*="pubpeer" i],
+.resume-paper [class*="altmetric" i] {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 /* ================================================================
    macOS Sequoia Translucent Vibrancy Surfaces & Studio Desk Themes
    ================================================================ */

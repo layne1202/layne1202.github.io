@@ -95,6 +95,7 @@ export function AdaptiveAvatarBox({
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
+        data-resume-avatar="true"
         src={basics.avatar}
         alt={`${basics.name || '个人'}证件照`}
         className="h-full w-full object-cover object-top"
