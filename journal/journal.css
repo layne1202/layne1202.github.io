@@ -803,6 +803,80 @@ body[data-time-phase="night"] .btn-primary {
   background: var(--cinnabar-tint);
 }
 
+.btn-danger-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.15rem;
+  padding: 0.32rem 1.05rem;
+  border: 1px solid rgba(154, 46, 32, 0.34);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #C44736 0%, #A83526 100%);
+  color: #FFFBF6;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -10px rgba(168, 53, 38, 0.65);
+  transition: filter 160ms ease, transform 160ms var(--ease-spring), opacity 160ms ease;
+}
+
+.btn-danger-solid:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.btn-danger-solid:disabled {
+  opacity: 0.62;
+  cursor: wait;
+  transform: none;
+}
+
+.text-btn.is-danger {
+  color: var(--danger);
+}
+
+.text-btn.is-danger:hover {
+  background: var(--cinnabar-tint);
+}
+
+.modal-overlay-top {
+  z-index: 115;
+}
+
+.book-delete-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.book-delete-lead {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--text);
+}
+
+.book-delete-list {
+  margin: 0;
+  padding: 0.72rem 0.95rem 0.72rem 1.45rem;
+  border-radius: 12px;
+  border: 1px solid rgba(179, 66, 48, 0.22);
+  background: var(--cinnabar-tint);
+  color: var(--text-strong);
+  font-size: 0.82rem;
+  line-height: 1.7;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.book-delete-drive-note {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
 .text-btn {
   display: inline-flex;
   align-items: center;

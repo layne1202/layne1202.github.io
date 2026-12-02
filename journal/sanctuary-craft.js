@@ -1105,6 +1105,7 @@
               : ""
             : ""
         }
+        <button type="button" class="text-btn is-danger" id="spine-pop-delete-book" style="margin-left:auto;" title="从书架永久下架并丢弃此书">下架丢弃</button>
       </div>
     `;
 
@@ -1193,6 +1194,11 @@
     pop.querySelector("#spine-pop-bind-google")?.addEventListener("click", () => {
       closeSpineColorPopover();
       br.openModal?.("settings-modal");
+    });
+
+    pop.querySelector("#spine-pop-delete-book")?.addEventListener("click", () => {
+      closeSpineColorPopover();
+      br.openDeleteBookModal?.(bookKey);
     });
   }
 
@@ -1287,7 +1293,7 @@
                   <strong>《${escapeHtml(book.bookTitle)}》</strong>
                   <small>${escapeHtml(book.author || "作者未填")} · ${escapeHtml(statusText)}${hasEbook ? ` · ${escapeHtml(fmt)}` : ""}${book.readerBook?.driveFileId ? " · ☁云盘" : ""}${colorHint}</small>
                   <small>共 ${book.notes.length} 篇心得${hlCount ? ` · ${hlCount} 条划线` : ""}${pct > 0 ? ` · 已读 ${pct}%` : book.progress ? ` · ${escapeHtml(book.progress)}` : ""}</small>
-                  <small class="spine-tip-action">${hasEbook ? "点击展开沉浸阅读 · 右键换书脊色 ✦" : "点击打开读书档案 · 右键换书脊色 →"}</small>
+                  <small class="spine-tip-action">${hasEbook ? "点击展开沉浸阅读 · 右键换色/下架 ✦" : "点击打开读书档案 · 右键换色/下架 →"}</small>
                 </span>
               </button>
               <button

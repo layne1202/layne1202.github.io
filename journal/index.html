@@ -50,7 +50,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="journal.css?v=20261202a">
+    <link rel="stylesheet" href="journal.css?v=20261202b">
     <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202l">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202h">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202f">
@@ -2996,6 +2996,7 @@
             </div>
           </div>
           <div class="modal-action-group">
+            <button class="btn-danger-ghost" type="button" id="dossier-delete-book-btn" title="从书架永久下架并丢弃此书">下架此书</button>
             <button class="btn-ghost-sm" type="button" id="dossier-public-essay-btn" title="脱敏整理本书心得为公开随笔 Markdown">脱敏推入公开随笔</button>
             <button class="btn-primary btn-sm" type="button" id="dossier-toggle-composer-btn">+ 续写心得</button>
             <button class="modal-close-btn" type="button" data-close-modal="book-dossier-modal" aria-label="关闭">
@@ -3044,6 +3045,31 @@
           <div class="dossier-notes-section">
             <h4 class="dossier-section-title" id="dossier-notes-heading">本书历次心得 (0)</h4>
             <div id="dossier-notes-list" class="dossier-notes-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================== MODAL 11B: DISCARD / DELETE BOOK CONFIRMATION ======================== -->
+    <div id="book-delete-modal" class="modal-overlay modal-overlay-top" role="dialog" aria-modal="true" aria-labelledby="book-delete-modal-title" hidden>
+      <div class="modal-backdrop" data-close-modal="book-delete-modal"></div>
+      <div class="modal-dialog modal-sm">
+        <header class="modal-header">
+          <div>
+            <div class="modal-kicker">DISCARD BOOK · 书架整理</div>
+            <h3 class="modal-title" id="book-delete-modal-title">将此书下架并丢弃？</h3>
+          </div>
+          <button class="modal-close-btn" type="button" data-close-modal="book-delete-modal" aria-label="关闭">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </header>
+        <div class="modal-body book-delete-body">
+          <p class="book-delete-lead" id="book-delete-lead">确认后将把这本书从胡桃木书架上彻底移出并清除以下关联数据（操作不可撤销）：</p>
+          <ul class="book-delete-list" id="book-delete-summary-list"></ul>
+          <p class="book-delete-drive-note" id="book-delete-drive-note" hidden></p>
+          <div class="modal-footer modal-footer-end flush-footer">
+            <button class="btn-ghost-sm" type="button" data-close-modal="book-delete-modal">先留着</button>
+            <button class="btn-danger-solid" type="button" id="book-delete-confirm-btn">确认下架丢弃</button>
           </div>
         </div>
       </div>
@@ -3393,6 +3419,7 @@
               <div class="reader-relink-actions">
                 <button type="button" class="btn-primary btn-sm" id="reader-relink-pick-btn">选择本地电子书继续阅读</button>
                 <button type="button" class="btn-ghost-sm" id="reader-relink-dossier-btn">查看本书读书档案与笔记</button>
+                <button type="button" class="btn-danger-ghost" id="reader-relink-delete-btn">下架丢弃此书</button>
               </div>
             </div>
           </div>
@@ -3605,13 +3632,13 @@
     <script src="sanctuary-astronomy.js?v=20261202b"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
     <script src="sanctuary-seal.js?v=20261202a"></script>
-    <script src="journal.js?v=20261202r"></script>
+    <script src="journal.js?v=20261202s"></script>
     <script src="diary.js?v=20261202c"></script>
     <script src="sanctuary-window-scenes.js?v=20261202e"></script>
     <script src="sanctuary-window-gallery.js?v=20261202c"></script>
     <script src="sanctuary-atelier.js?v=20261202k"></script>
-    <script src="sanctuary-craft.js?v=20261202k"></script>
+    <script src="sanctuary-craft.js?v=20261202l"></script>
     <script src="sanctuary-google.js?v=20261202e"></script>
-    <script type="module" src="sanctuary-reader.js?v=20261202k"></script>
+    <script type="module" src="sanctuary-reader.js?v=20261202l"></script>
   </body>
 </html>

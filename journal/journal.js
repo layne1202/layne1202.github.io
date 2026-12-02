@@ -2827,12 +2827,19 @@
         <div class="book-card-action-btns">
           ${book.readerBook ? `<button class="text-btn is-read-cta" type="button" data-open-ebook-reader>沉浸阅读 →</button>` : ""}
           <button class="text-btn" type="button" data-quick-book-note>+ 写心得</button>
+          <button class="text-btn is-danger" type="button" data-delete-book title="从书架永久下架并丢弃此书">下架</button>
         </div>
       </div>
     `;
 
     card.addEventListener("click", (ev) => {
-      if (ev.target.closest?.("[data-quick-book-note]") || ev.target.closest?.("[data-open-ebook-reader]")) return;
+      if (
+        ev.target.closest?.("[data-quick-book-note]") ||
+        ev.target.closest?.("[data-open-ebook-reader]") ||
+        ev.target.closest?.("[data-delete-book]")
+      ) {
+        return;
+      }
       if (book.readerBook && window.StudyReader?.openBook) {
         window.StudyReader.openBook(book.key);
       } else {
@@ -2850,7 +2857,133 @@
       ev.stopPropagation();
       openBookDossier(book.key, true);
     });
+    card.querySelector("[data-delete-book]")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openDeleteBookModal(book.key);
+    });
     return card;
+  }
+
+  let pendingDeleteBookKey = null;
+
+  function openDeleteBookModal(bookKey) {
+    const books = buildGroupedBooks();
+    const normKey = normalizeBookKey(bookKey);
+    const book = books.find(
+      (b) => b.key === bookKey || b.key === normKey || (b.readerBook && b.readerBook.bookKey === bookKey)
+    );
+    if (!book) {
+      showToast("未找到该书目，书架可能已更新");
+      return;
+    }
+
+    pendingDeleteBookKey = book.key;
+    const titleEl = $("book-delete-modal-title");
+    const listEl = $("book-delete-summary-list");
+    const driveNoteEl = $("book-delete-drive-note");
+    const confirmBtn = $("book-delete-confirm-btn");
+
+    if (titleEl) titleEl.textContent = `将《${book.bookTitle}》下架丢弃？`;
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = "确认下架丢弃";
+    }
+
+    const items = [];
+    if (book.readerBook) {
+      const fmt = escapeHtml(book.ebookFormat || "电子书");
+      const pct = Math.round(book.progressPct || 0);
+      items.push(`<li><strong>${fmt} 电子书</strong>：本机原书缓存与云端阅读进度${pct > 0 ? `（当前已读 ${pct}%）` : ""}</li>`);
+    }
+    if (book.highlightCount > 0) {
+      items.push(`<li><strong>${book.highlightCount} 条四色划线与批注</strong>（云端同步记录）</li>`);
+    }
+    if (book.notes.length > 0) {
+      items.push(`<li><strong>${book.notes.length} 篇读书心得</strong>${book.totalWords ? `（累计 ${book.totalWords} 字）` : ""}</li>`);
+    }
+    items.push(`<li><strong>书架目录项</strong>（分类、评分、阅读状态与书脊装帧色）</li>`);
+    if (listEl) listEl.innerHTML = items.join("");
+
+    if (driveNoteEl) {
+      if (book.readerBook?.driveFileId) {
+        driveNoteEl.textContent = "提示：你先前备份至 Google 云盘中的原书副本不会被删除，仅从本地书房与云端书架记录移除。";
+        driveNoteEl.hidden = false;
+      } else {
+        driveNoteEl.hidden = true;
+      }
+    }
+
+    openModal("book-delete-modal");
+  }
+
+  async function executeDeleteBook() {
+    const targetKey = pendingDeleteBookKey;
+    if (!targetKey) return;
+    const books = buildGroupedBooks();
+    const book = books.find((b) => b.key === targetKey);
+    if (!book) {
+      closeModal("book-delete-modal");
+      pendingDeleteBookKey = null;
+      return;
+    }
+
+    const confirmBtn = $("book-delete-confirm-btn");
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "正在下架…";
+    }
+
+    try {
+      // 1. Delete synced reader book(s), local IndexedDB blob, and highlights
+      const readerKeys = new Set();
+      if (book.readerBook?.bookKey) readerKeys.add(book.readerBook.bookKey);
+      if (book.key) readerKeys.add(book.key);
+      for (const rk of readerKeys) {
+        if (window.StudyReader?.deleteBook) {
+          await window.StudyReader.deleteBook(rk, { withHighlights: true });
+        }
+      }
+
+      // 2. Delete all associated reading note entries so the book does not resurrect from entries
+      const noteIdsToRemove = new Set();
+      for (const note of book.notes || []) {
+        if (!note?.id) continue;
+        const delRes = await apiFetch(`/entries/${encodeURIComponent(note.id)}`, { method: "DELETE" });
+        if (delRes.ok) {
+          noteIdsToRemove.add(note.id);
+        }
+      }
+      if (noteIdsToRemove.size > 0) {
+        state.entries = state.entries.filter((e) => !noteIdsToRemove.has(e.id));
+      }
+
+      // 3. Remove from explicit bookCatalog preferences
+      const prevCatalog = Array.isArray(state.preferences.bookCatalog) ? state.preferences.bookCatalog : [];
+      const nextCatalog = prevCatalog.filter((c) => normalizeBookKey(c?.bookTitle) !== book.key);
+      if (nextCatalog.length !== prevCatalog.length) {
+        state.preferences.bookCatalog = nextCatalog;
+        await apiFetch("/preferences", { method: "PUT", body: JSON.stringify({ bookCatalog: nextCatalog }) });
+      }
+
+      // 4. Close modals & clean active dossier reference
+      closeModal("book-delete-modal");
+      if (state.activeDossierBookKey === book.key) {
+        state.activeDossierBookKey = null;
+        closeModal("book-dossier-modal");
+      }
+      pendingDeleteBookKey = null;
+
+      renderAllAuxiliaryViews();
+      renderVaultView();
+      showToast(`已将《${book.bookTitle}》从书架下架丢弃`, 2200);
+    } catch (err) {
+      console.error("[executeDeleteBook]", err);
+      showToast("下架书籍时遇到异常，请稍后重试");
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = "确认下架丢弃";
+      }
+    }
   }
 
   function openBookDossier(bookKey, focusComposer = false) {
@@ -7152,6 +7285,16 @@
         if (nextOpen) $("dossier-note-content")?.focus();
       });
     }
+    if ($("dossier-delete-book-btn")) {
+      $("dossier-delete-book-btn").addEventListener("click", () => {
+        if (state.activeDossierBookKey) {
+          openDeleteBookModal(state.activeDossierBookKey);
+        }
+      });
+    }
+    if ($("book-delete-confirm-btn")) {
+      $("book-delete-confirm-btn").addEventListener("click", executeDeleteBook);
+    }
 
     // Metadata Lookup & Voice Capture
     if ($("metadata-lookup-btn")) $("metadata-lookup-btn").addEventListener("click", handleMetadataLookupClick);
@@ -7438,7 +7581,7 @@
           hideSlashMenu();
           return;
         }
-        const order = ["public-essay-modal", "diary-photo-modal", "diary-lock-modal", "diary-burn-modal", "diary-book-modal", "book-dossier-modal", "chronicle-modal", "capsule-modal", "cmd-modal", "poster-modal", "flashcard-modal", "insight-modal", "quick-modal", "habit-modal", "settings-modal", "entry-modal"];
+        const order = ["book-delete-modal", "public-essay-modal", "diary-photo-modal", "diary-lock-modal", "diary-burn-modal", "diary-book-modal", "book-dossier-modal", "chronicle-modal", "capsule-modal", "cmd-modal", "poster-modal", "flashcard-modal", "insight-modal", "quick-modal", "habit-modal", "settings-modal", "entry-modal"];
         let closedAny = false;
         for (const id of order) {
           if ($(id) && !$(id).hidden) {
@@ -7521,6 +7664,7 @@
     openInsightModal,
     openEntryModal,
     openBookDossier,
+    openDeleteBookModal,
     openQuickModal: () => {
       const inp = $("quick-text-input");
       if (inp) inp.value = "";

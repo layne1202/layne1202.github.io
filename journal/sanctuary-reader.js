@@ -2567,6 +2567,39 @@ async function closeReader() {
   bridge()?.renderVaultView?.();
 }
 
+async function deleteBook(bookKey, { withHighlights = true } = {}) {
+  const key = String(bookKey || "").trim();
+  if (!key) return { ok: false };
+
+  if (readerState.activeBookKey === key) {
+    await closeReader();
+  }
+
+  // 1. Remove local IndexedDB cached e-book file blob
+  try {
+    await BookFileStore.remove(key);
+  } catch (err) {
+    console.warn("[StudyReader.deleteBook IndexedDB]", err);
+  }
+
+  // 2. Remove cloud D1 synced metadata & highlights
+  const br = bridge();
+  let apiOk = true;
+  if (br?.apiFetch) {
+    const qs = withHighlights ? "?withHighlights=1" : "";
+    const res = await br.apiFetch(`/reader/books/${encodeURIComponent(key)}${qs}`, { method: "DELETE" });
+    if (!res.ok) apiOk = false;
+  }
+
+  // 3. Purge in-memory reader maps cleanly
+  readerState.syncedBooks.delete(key);
+  readerState.localKeys.delete(key);
+  if (withHighlights) {
+    readerState.highlights = readerState.highlights.filter((h) => h.bookKey !== key);
+  }
+  return { ok: apiOk };
+}
+
 function handleEscape() {
   const selPop = $("reader-selection-pop");
   if (selPop && !selPop.hidden) {
@@ -3062,6 +3095,10 @@ function bindUIEvents() {
     const key = readerState.activeBookKey;
     if (key) bridge()?.openBookDossier?.(key, false);
   });
+  $("reader-relink-delete-btn")?.addEventListener("click", () => {
+    const key = readerState.activeBookKey;
+    if (key) bridge()?.openDeleteBookModal?.(key);
+  });
 
   // Inline Reading Note Composer -> Saves straight into Book Dossier (POST /api/journal/entries)
   const submitInlineDossierNote = async (ev) => {
@@ -3219,6 +3256,7 @@ window.StudyReader = {
   syncFromCloud,
   openBook,
   closeReader,
+  deleteBook,
   handleEscape,
   importFiles,
   backupBookToGoogleDrive,
