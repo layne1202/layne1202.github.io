@@ -1657,7 +1657,16 @@
 
     function draw(now) {
       rafId = requestAnimationFrame(draw);
-      if (document.hidden || !w || !h) return;
+      if (
+        document.hidden ||
+        !w ||
+        !h ||
+        document.body.classList.contains("is-book-launching") ||
+        document.body.classList.contains("is-reader-open")
+      ) {
+        lastNow = now;
+        return;
+      }
       if (document.body.dataset.windowFit === "hidden") {
         lastNow = now;
         return;
@@ -2544,7 +2553,14 @@
 
     function draw(now) {
       requestAnimationFrame(draw);
-      if (document.hidden || !document.body.classList.contains("dark-mode")) return;
+      if (
+        document.hidden ||
+        !document.body.classList.contains("dark-mode") ||
+        document.body.classList.contains("is-book-launching") ||
+        document.body.classList.contains("is-reader-open")
+      ) {
+        return;
+      }
       ctx.clearRect(0, 0, w, h);
       for (const m of motes) {
         m.x += m.vx + Math.sin(now * 0.0004 + m.phase) * 0.00009;
@@ -3605,7 +3621,11 @@
 
     function stepSimulation(now) {
       requestAnimationFrame(stepSimulation);
-      if (document.hidden) {
+      if (
+        document.hidden ||
+        document.body.classList.contains("is-book-launching") ||
+        document.body.classList.contains("is-reader-open")
+      ) {
         lastFrame = now;
         return;
       }
@@ -5164,7 +5184,14 @@
           requestAnimationFrame(drawSteam);
           const dt = Math.min(0.05, Math.max(0.008, (now - lastT) / 1000));
           lastT = now;
-          if (document.hidden || document.body.dataset.teaFit !== "full") return;
+          if (
+            document.hidden ||
+            document.body.dataset.teaFit !== "full" ||
+            document.body.classList.contains("is-book-launching") ||
+            document.body.classList.contains("is-reader-open")
+          ) {
+            return;
+          }
 
           ctx.clearRect(0, 0, cw, ch);
           const hotBurst = now < steamBoostUntil ? 1.55 : 1.0;

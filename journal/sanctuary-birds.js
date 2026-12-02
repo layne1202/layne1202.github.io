@@ -1204,6 +1204,7 @@
         document.hidden ||
         document.body.classList.contains("is-auth-visible") ||
         document.body.classList.contains("is-printing-diary-book") ||
+        document.body.classList.contains("is-book-launching") ||
         document.body.classList.contains("is-reader-open") ||
         document.body.classList.contains("is-privacy-veiled") ||
         document.body.dataset.windowFit !== "full"

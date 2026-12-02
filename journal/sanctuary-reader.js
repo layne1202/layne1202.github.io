@@ -2012,6 +2012,7 @@ function cleanupActiveBookLaunch() {
   const st = activeBookLaunch;
   activeBookLaunch = null;
   for (const timer of st.timers || []) clearTimeout(timer);
+  for (const raf of st.rafs || []) cancelAnimationFrame(raf);
   for (const anim of st.anims || []) {
     try {
       anim.cancel();
@@ -2024,8 +2025,14 @@ function cleanupActiveBookLaunch() {
     st.sourceSpineEl.classList.remove("is-pulled-from-shelf");
     st.sourceSpineEl.closest(".walnut-spine-slot")?.classList.remove("has-pulled-gap");
   }
+  document.body.classList.remove("is-book-launching");
   const overlay = $("sanctuary-reader-overlay");
   overlay?.classList.remove("is-launch-staging", "is-launch-revealed");
+}
+
+function smootherstep01(a, b, x) {
+  const t = Math.max(0, Math.min(1, (x - a) / Math.max(1e-5, b - a)));
+  return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
 function startBookPullAndOpenAnimation(sourceSpineEl, syncedBook) {
@@ -2054,22 +2061,27 @@ function startBookPullAndOpenAnimation(sourceSpineEl, syncedBook) {
   const edgeA = isEbony ? "#352C25" : "#F5EDE0";
   const edgeB = isEbony ? "#261F1A" : "#E1D3BA";
 
-  const T = Math.max(36, Math.min(68, Math.round(sourceSpineEl.offsetWidth || rect.width)));
-  const H = Math.max(180, Math.min(244, Math.round(sourceSpineEl.offsetHeight || rect.height)));
-  const W = Math.round(H * 0.72);
-  const halfT = T / 2;
+  // Author 3D geometry at 2x native pixels (scales 0.5 -> ~1.34) so Chromium rasterizes ONCE before frame 0
+  // with ZERO mid-flight multi-megapixel texture re-rasterization!
+  const T_raw = Math.max(36, Math.min(68, Math.round(sourceSpineEl.offsetWidth || rect.width)));
+  const H_raw = Math.max(180, Math.min(244, Math.round(sourceSpineEl.offsetHeight || rect.height)));
+  const W_raw = Math.round(H_raw * 0.72);
+  const W_nat = W_raw * 2;
+  const H_nat = H_raw * 2;
+  const T_nat = T_raw * 2;
+  const halfT = T_raw;
 
+  const startScale = 0.5;
   const startX = rect.left + rect.width * 0.5;
-  const startY = rect.top + rect.height * 0.5 - H * 0.5;
+  const startY = rect.top + rect.height * 0.5 - H_raw;
 
-  const midScale = Math.min(2.12, Math.max(1.45, (vh * 0.56) / H));
-  const midX = vw * 0.5 - (W * midScale) * 0.5;
-  const midY = vh * 0.5 - H * 0.5;
+  const midScale = Math.min(1.08, Math.max(0.76, (vh * 0.56) / H_nat));
+  const midX = vw * 0.5 - (W_nat * midScale) * 0.5;
+  const midY = vh * 0.5 - H_raw;
 
-  const openScale = Math.min(5.2, Math.max((vw * 0.54) / W, (vh * 1.05) / H));
-  const midOpenScale = midScale + (openScale - midScale) * 0.52;
+  const openScale = Math.min(1.48, Math.max(1.08, Math.max((vw * 0.44) / W_nat, (vh * 0.88) / H_nat)));
   const openX = vw * 0.5;
-  const openY = vh * 0.5 - H * 0.5;
+  const openY = vh * 0.5 - H_raw;
 
   const title = syncedBook?.bookTitle || sourceSpineEl.querySelector(".spine-title-vertical")?.textContent?.trim() || "未命名书目";
   const author = syncedBook?.author || "";
@@ -2084,9 +2096,10 @@ function startBookPullAndOpenAnimation(sourceSpineEl, syncedBook) {
   stageEl.id = "book-launch-stage";
   stageEl.className = "book-launch-stage";
   stageEl.setAttribute("aria-hidden", "true");
-  stageEl.style.setProperty("--b3d-w", `${W}px`);
-  stageEl.style.setProperty("--b3d-h", `${H}px`);
-  stageEl.style.setProperty("--b3d-t", `${T}px`);
+  stageEl.dataset.launchMode = "gpu-spline-28";
+  stageEl.style.setProperty("--b3d-w", `${W_nat}px`);
+  stageEl.style.setProperty("--b3d-h", `${H_nat}px`);
+  stageEl.style.setProperty("--b3d-t", `${T_nat}px`);
   stageEl.style.setProperty("--b3d-half-t", `${halfT}px`);
   stageEl.style.setProperty("--b3d-cover-bg", coverBg);
   stageEl.style.setProperty("--launch-paper-bg", pal.bg);
@@ -2097,7 +2110,7 @@ function startBookPullAndOpenAnimation(sourceSpineEl, syncedBook) {
   stageEl.style.setProperty("--launch-edge-b", edgeB);
 
   const frontCoverHtml = coverUrl
-    ? `<img src="${escapeHtml(coverUrl)}" alt="">`
+    ? `<img src="${escapeHtml(coverUrl)}" alt="" decoding="async">`
     : `<div class="b3d-cover-frame">
          <span class="b3d-cover-seal">藏</span>
          <strong class="b3d-cover-title">${escapeHtml(title)}</strong>
@@ -2106,6 +2119,10 @@ function startBookPullAndOpenAnimation(sourceSpineEl, syncedBook) {
 
   stageEl.innerHTML = `
     <div class="b3d-backdrop"></div>
+    <div class="b3d-handoff-seal" aria-hidden="true">
+      <span class="b3d-handoff-seal-mark">卷</span>
+      <span>正在展卷……</span>
+    </div>
     <div class="b3d-book">
       <div class="b3d-floor-shadow"></div>
       <div class="b3d-cover-back"></div>
@@ -2120,7 +2137,7 @@ function startBookPullAndOpenAnimation(sourceSpineEl, syncedBook) {
           <i style="width:88%"></i>
           <i style="width:96%"></i>
           <i style="width:76%"></i>
-          <i style="width:92%;margin-top:6px"></i>
+          <i style="width:92%;margin-top:12px"></i>
           <i style="width:86%"></i>
           <i style="width:90%"></i>
           <i style="width:68%"></i>
@@ -2149,7 +2166,7 @@ function startBookPullAndOpenAnimation(sourceSpineEl, syncedBook) {
       <div class="b3d-spine${isLightSpine ? " is-light-spine" : ""}">
         <span class="b3d-spine-fmt">${escapeHtml(fmt)}</span>
         <span class="b3d-spine-title">${escapeHtml(title)}</span>
-        <span style="width:6px;height:6px;border-radius:50%;background:rgba(242,206,142,0.52);"></span>
+        <span style="width:12px;height:12px;border-radius:50%;background:rgba(242,206,142,0.52);"></span>
       </div>
       <div class="b3d-cover-front">
         <div class="b3d-front-outer${isLightSpine ? " is-light-spine" : ""}${coverUrl ? " has-cover-img" : ""}">
@@ -2160,12 +2177,8 @@ function startBookPullAndOpenAnimation(sourceSpineEl, syncedBook) {
     </div>
   `;
 
-  // Mark original spine pulled from its walnut shelf slot & mount 3D stage on top
-  sourceSpineEl.classList.add("is-pulled-from-shelf");
-  sourceSpineEl.closest(".walnut-spine-slot")?.classList.add("has-pulled-gap");
-  overlay.classList.add("is-launch-staging");
-  overlay.classList.remove("is-launch-revealed");
-  document.body.appendChild(stageEl);
+  // Pause background Study canvases immediately so 100% of GPU fill-rate serves the 3D book
+  document.body.classList.add("is-book-launching");
 
   const bookEl = stageEl.querySelector(".b3d-book");
   const frontEl = stageEl.querySelector(".b3d-cover-front");
@@ -2173,115 +2186,175 @@ function startBookPullAndOpenAnimation(sourceSpineEl, syncedBook) {
   const backdropEl = stageEl.querySelector(".b3d-backdrop");
   const shadowEl = stageEl.querySelector(".b3d-floor-shadow");
 
-  const TOTAL_MS = 880;
+  // Pre-position exact Frame-0 shelf transform inline so GPU layer upload has ZERO visual jump
+  bookEl.style.transform = `translate3d(${startX.toFixed(2)}px, ${startY.toFixed(2)}px, 0px) rotateY(90deg) rotateX(0deg) rotateZ(0deg) scale3d(${startScale}, ${startScale}, ${startScale})`;
+
+  sourceSpineEl.classList.add("is-pulled-from-shelf");
+  sourceSpineEl.closest(".walnut-spine-slot")?.classList.add("has-pulled-gap");
+  overlay.classList.add("is-launch-staging");
+  overlay.classList.remove("is-launch-revealed");
+  document.body.appendChild(stageEl);
+
+  const TOTAL_MS = 740;
+  const STEPS = 28;
   const anims = [];
   const timers = [];
+  const rafs = [];
 
-  // Continuous 4-act 3D trajectory: shelf pull-out -> glide & turn to center -> unfold & zoom into spread
-  anims.push(
-    bookEl.animate(
-      [
-        {
-          offset: 0,
-          transform: `translate3d(${startX}px, ${startY}px, 0px) rotateY(90deg) rotateX(0deg) rotateZ(-1.2deg) scale3d(1, 1, 1)`,
-          easing: "cubic-bezier(0.22, 1, 0.36, 1)"
-        },
-        {
-          offset: 0.24,
-          transform: `translate3d(${startX + (midX - startX) * 0.14}px, ${startY - 16}px, 130px) rotateY(66deg) rotateX(4deg) rotateZ(-1.6deg) scale3d(1.1, 1.1, 1.1)`,
-          easing: "cubic-bezier(0.32, 0.08, 0.24, 1)"
-        },
-        {
-          offset: 0.54,
-          transform: `translate3d(${midX}px, ${midY}px, 165px) rotateY(12deg) rotateX(2.5deg) rotateZ(0deg) scale3d(${midScale}, ${midScale}, ${midScale})`,
-          easing: "cubic-bezier(0.25, 0.85, 0.28, 1)"
-        },
-        {
-          offset: 0.78,
-          transform: `translate3d(${openX}px, ${openY}px, 110px) rotateY(2deg) rotateX(0.8deg) rotateZ(0deg) scale3d(${midOpenScale}, ${midOpenScale}, 1)`,
-          easing: "cubic-bezier(0.22, 1, 0.36, 1)"
-        },
-        {
-          offset: 1,
-          transform: `translate3d(${openX}px, ${openY}px, 0px) rotateY(0deg) rotateX(0deg) rotateZ(0deg) scale3d(${openScale}, ${openScale}, 1)`
-        }
-      ],
-      { duration: TOTAL_MS, fill: "forwards" }
-    )
-  );
+  // Build dense 28-sample C2-continuous GPU compositor keyframes (zero velocity kinks, native 60/120/144Hz interpolation!)
+  const bookFrames = [];
+  const frontFrames = [];
+  const flyleafFrames = [];
+  const backdropFrames = [];
+  const shadowFrames = [];
 
-  // Hardcover front leaf swings smoothly open to the left once centered
-  anims.push(
-    frontEl.animate(
-      [
-        { offset: 0, transform: `translateZ(${halfT}px) rotateY(0deg)` },
-        { offset: 0.49, transform: `translateZ(${halfT}px) rotateY(0deg)`, easing: "cubic-bezier(0.26, 0.92, 0.32, 1)" },
-        { offset: 0.76, transform: `translateZ(${halfT}px) rotateY(-128deg)`, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        { offset: 1, transform: `translateZ(${halfT}px) rotateY(-174deg)` }
-      ],
-      { duration: TOTAL_MS, fill: "forwards" }
-    )
-  );
+  for (let i = 0; i <= STEPS; i++) {
+    const p = i / STEPS;
+    const uPull = smootherstep01(0.0, 0.56, p);
+    const uOpen = smootherstep01(0.4, 0.96, p);
+    const uRot = smootherstep01(0.04, 0.62, p);
+    const uScaleMid = smootherstep01(0.05, 0.56, p);
+    const uScaleOpen = smootherstep01(0.44, 1.0, p);
 
-  // Inner cream flyleaf trails 55ms behind front cover for crisp tactile page-turn physics
-  anims.push(
-    flyleafEl.animate(
-      [
-        { offset: 0, transform: `translateZ(${halfT - 2}px) rotateY(0deg)` },
-        { offset: 0.55, transform: `translateZ(${halfT - 2}px) rotateY(0deg)`, easing: "cubic-bezier(0.24, 0.9, 0.3, 1)" },
-        { offset: 0.82, transform: `translateZ(${halfT - 2}px) rotateY(-118deg)`, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        { offset: 1, transform: `translateZ(${halfT - 2}px) rotateY(-170deg)` }
-      ],
-      { duration: TOTAL_MS, fill: "forwards" }
-    )
-  );
+    const xBase = startX + (midX - startX) * uPull;
+    const x = xBase + (openX - midX) * uOpen;
+    const yBase = startY + (midY - startY) * uPull;
+    const y = yBase + (openY - midY) * uOpen - Math.sin(uPull * Math.PI) * 14;
+    const z = Math.sin(Math.pow(p, 0.84) * Math.PI) * 145;
 
-  // Paper backdrop blooms smoothly into the exact active reader background color
-  anims.push(
-    backdropEl.animate(
-      [
-        { offset: 0, opacity: 0 },
-        { offset: 0.24, opacity: 0.16 },
-        { offset: 0.54, opacity: 0.54 },
-        { offset: 0.82, opacity: 0.96 },
-        { offset: 1, opacity: 1 }
-      ],
-      { duration: TOTAL_MS, fill: "forwards" }
-    )
-  );
+    const rotY = 90 * (1 - uRot);
+    const rotX = Math.sin(p * Math.PI) * 3.6;
+    const rotZ = -1.3 * Math.sin(smootherstep01(0, 0.56, p) * Math.PI);
 
-  // Floating hardcover shadow deepens in mid-flight and softens away as the open spread merges with the page
-  anims.push(
-    shadowEl.animate(
-      [
-        { offset: 0, opacity: 0.18 },
-        { offset: 0.52, opacity: 0.72 },
-        { offset: 0.84, opacity: 0.16 },
-        { offset: 1, opacity: 0 }
-      ],
-      { duration: TOTAL_MS, fill: "forwards" }
-    )
-  );
+    const scMid = startScale + (midScale - startScale) * uScaleMid;
+    const sc = scMid + (openScale - midScale) * uScaleOpen;
+    const scZ = scMid * (1 - uScaleOpen) + 1.0 * uScaleOpen;
 
-  // Cross-dissolve seamlessly into the preloaded live reader overlay right as open pages fill the canvas!
-  timers.push(
-    setTimeout(() => {
+    const bookOp = 1 - smootherstep01(0.76, 1.0, p);
+    const frontRotY = -175 * smootherstep01(0.35, 0.94, p);
+    const flyRotY = -171 * smootherstep01(0.42, 0.98, p);
+    const bgOp = smootherstep01(0.14, 0.86, p);
+    const shOp = 0.16 + Math.sin(smootherstep01(0, 0.88, p) * Math.PI) * 0.48 * (1 - smootherstep01(0.68, 0.94, p));
+
+    bookFrames.push({
+      offset: p,
+      transform: `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(1)}px) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg) scale3d(${sc.toFixed(4)}, ${sc.toFixed(4)}, ${scZ.toFixed(4)})`,
+      opacity: Number(bookOp.toFixed(4)),
+      easing: "linear"
+    });
+    frontFrames.push({
+      offset: p,
+      transform: `translateZ(${halfT}px) rotateY(${frontRotY.toFixed(2)}deg)`,
+      easing: "linear"
+    });
+    flyleafFrames.push({
+      offset: p,
+      transform: `translateZ(${halfT - 4}px) rotateY(${flyRotY.toFixed(2)}deg)`,
+      easing: "linear"
+    });
+    backdropFrames.push({
+      offset: p,
+      opacity: Number(bgOp.toFixed(4)),
+      easing: "linear"
+    });
+    shadowFrames.push({
+      offset: p,
+      opacity: Number(Math.max(0, shOp).toFixed(4)),
+      easing: "linear"
+    });
+  }
+
+  let resolveFinished;
+  const finishedPromise = new Promise((resolve) => {
+    resolveFinished = resolve;
+  });
+  let isDismissed = false;
+  let awaitingSealTimer = null;
+
+  const revealAndDismiss = () => {
+    if (isDismissed) return;
+    isDismissed = true;
+    if (awaitingSealTimer) {
+      clearTimeout(awaitingSealTimer);
+      awaitingSealTimer = null;
+    }
+    if (!activeBookLaunch || activeBookLaunch.stageEl !== stageEl) return;
+    overlay.classList.remove("is-launch-staging");
+    overlay.classList.add("is-launch-revealed");
+    // Wait one paint frame so live reader has composited cleanly before dissolving paper backdrop
+    const r = requestAnimationFrame(() => {
       if (!activeBookLaunch || activeBookLaunch.stageEl !== stageEl) return;
-      overlay.classList.remove("is-launch-staging");
-      overlay.classList.add("is-launch-revealed");
       stageEl.classList.add("is-fading-out");
-    }, 750)
-  );
+      timers.push(
+        setTimeout(() => {
+          if (!activeBookLaunch || activeBookLaunch.stageEl !== stageEl) return;
+          cleanupActiveBookLaunch();
+        }, 250)
+      );
+    });
+    rafs.push(r);
+  };
 
-  timers.push(
-    setTimeout(() => {
-      if (!activeBookLaunch || activeBookLaunch.stageEl !== stageEl) return;
-      cleanupActiveBookLaunch();
-    }, 1020)
-  );
+  // Pre-warm cover image decode & GPU texture upload (double-rAF) BEFORE t=0 starts -> ZERO cold-start frame skip!
+  const coverImg = stageEl.querySelector(".b3d-front-outer img");
+  const decodeWait =
+    coverImg && typeof coverImg.decode === "function"
+      ? Promise.race([coverImg.decode().catch(() => {}), new Promise((res) => setTimeout(res, 45))])
+      : Promise.resolve();
 
-  activeBookLaunch = { stageEl, sourceSpineEl, anims, timers };
-  return activeBookLaunch;
+  const stateObj = {
+    stageEl,
+    sourceSpineEl,
+    anims,
+    timers,
+    rafs,
+    finishedPromise,
+    revealAndDismiss
+  };
+  activeBookLaunch = stateObj;
+
+  decodeWait.then(() => {
+    const r1 = requestAnimationFrame(() => {
+      if (!activeBookLaunch || activeBookLaunch.stageEl !== stageEl) {
+        resolveFinished();
+        return;
+      }
+      const r2 = requestAnimationFrame(() => {
+        if (!activeBookLaunch || activeBookLaunch.stageEl !== stageEl) {
+          resolveFinished();
+          return;
+        }
+        const opt = { duration: TOTAL_MS, fill: "forwards" };
+        const mainAnim = bookEl.animate(bookFrames, opt);
+        anims.push(
+          mainAnim,
+          frontEl.animate(frontFrames, opt),
+          flyleafEl.animate(flyleafFrames, opt),
+          backdropEl.animate(backdropFrames, opt),
+          shadowEl.animate(shadowFrames, opt)
+        );
+        let done = false;
+        const finishNow = () => {
+          if (done) return;
+          done = true;
+          // Show subtle calligraphic breathing seal ONLY if book mount behind paper takes >180ms
+          awaitingSealTimer = setTimeout(() => {
+            if (!isDismissed && activeBookLaunch?.stageEl === stageEl) {
+              stageEl.classList.add("is-awaiting-book");
+            }
+          }, 180);
+          timers.push(awaitingSealTimer);
+          resolveFinished();
+        };
+        mainAnim.finished.then(finishNow).catch(finishNow);
+        timers.push(setTimeout(finishNow, TOTAL_MS + 140));
+      });
+      rafs.push(r2);
+    });
+    rafs.push(r1);
+  });
+
+  return stateObj;
 }
 
 async function openBook(bookKey, options = {}) {
@@ -2313,11 +2386,18 @@ async function openBook(bookKey, options = {}) {
       bookmarks: []
     };
 
-  // Trigger desktop-only 3D pull-out & unfold animation while reader preloads silently underneath!
+  // STRICT ANIMATION-FIRST PIPELINE (Desktop):
+  // Let the 740ms GPU-compositor 3D unfold complete with 100% IDLE main thread (zero EPUB/PDF/reflow contention!)
+  // before mounting the heavy reader overlay cleanly behind the calm paper veil!
   const sourceSpineEl = options?.sourceSpineEl || null;
   const scrollbarCompPx = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+  let launchCtrl = null;
   if (shouldPlayBookLaunchAnimation(sourceSpineEl)) {
-    startBookPullAndOpenAnimation(sourceSpineEl, syncedBook);
+    launchCtrl = startBookPullAndOpenAnimation(sourceSpineEl, syncedBook);
+    if (launchCtrl) {
+      await launchCtrl.finishedPromise;
+      if (readerState.activeBookKey !== bookKey) return;
+    }
   } else {
     cleanupActiveBookLaunch();
   }
@@ -2361,6 +2441,7 @@ async function openBook(bookKey, options = {}) {
     relinkCard.hidden = true;
     loadingVeil.hidden = false;
     $("reader-loading-text").textContent = `本机尚未缓存原书，正在从你的 Google 云盘拉取《${syncedBook.bookTitle || bookKey}》……`;
+    launchCtrl?.revealAndDismiss?.();
     try {
       const dl = await window.StudyGoogle.downloadBookFromDrive(bookKey);
       if (dl?.ok && dl.blob) {
@@ -2404,11 +2485,12 @@ async function openBook(bookKey, options = {}) {
       : "原书尚未备份至 Google 云盘（请在原设备右键书脊点「☁ 备份原书至云盘」，或在此设备选择原文件）";
     $("reader-relink-meta").textContent = `云端进度 ${Math.round(syncedBook.progressPct || 0)}% · 已同步 ${hlCount} 条划线批注 · ${cloudHint}`;
     applyReaderPreferencesToDOM();
+    launchCtrl?.revealAndDismiss?.();
     return;
   }
 
   relinkCard.hidden = true;
-  loadingVeil.hidden = false;
+  loadingVeil.hidden = Boolean(launchCtrl);
   $("reader-loading-text").textContent = `正在展卷《${syncedBook.bookTitle || bookKey}》…`;
 
   try {
@@ -2546,9 +2628,11 @@ async function openBook(bookKey, options = {}) {
     applyReaderPreferencesToDOM();
     await applyAllAnnotationsToView();
     loadingVeil.hidden = true;
+    launchCtrl?.revealAndDismiss?.();
   } catch (err) {
     console.error("[StudyReader.openBook]", err);
     loadingVeil.hidden = true;
+    launchCtrl?.revealAndDismiss?.();
     bridge()?.showToast?.(`打开电子书失败：${err?.message || "文件可能已损坏或格式受加密保护"}`, 3600);
   }
 }
