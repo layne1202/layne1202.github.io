@@ -607,6 +607,38 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     assert.equal(loadedBody.workspace.masterLibrary.basics.name, "王振国");
   });
 
+  await t.test("protects live-weather behind auth and resolves auto, gps, and manual city modes", async () => {
+    const unauth = await api("/api/journal/live-weather?mode=auto");
+    assert.equal(unauth.status, 401);
+
+    const autoRes = await api("/api/journal/live-weather?mode=auto", {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(autoRes.status, 200);
+    const autoData = await autoRes.json();
+    assert.equal(autoData.ok, true);
+    assert.equal(autoData.mode, "auto");
+    assert.ok(["clear", "cloudy", "rain", "snow"].includes(autoData.fx));
+
+    const gpsRes = await api("/api/journal/live-weather?mode=gps&lat=30.2741&lon=120.1551", {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(gpsRes.status, 200);
+    const gpsData = await gpsRes.json();
+    assert.equal(gpsData.source, "gps");
+    assert.equal(gpsData.city, "杭州");
+
+    const prefRes = await api("/api/journal/preferences", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ weatherEnabled: true, weatherMode: "city", weatherCity: "北京", weatherLat: 39.9042, weatherLon: 116.4074 })
+    });
+    assert.equal(prefRes.status, 200);
+    const prefData = await prefRes.json();
+    assert.equal(prefData.preferences.weatherMode, "city");
+    assert.equal(prefData.preferences.weatherCity, "北京");
+  });
+
   await t.test("logout clears session cookie cleanly", async () => {
     const logout = await api("/api/journal/auth/logout", {
       method: "POST",

@@ -558,9 +558,15 @@
       localStorage.setItem(WINDOW_WEATHER_KEY, valid);
     } catch {}
 
+    if (fromUserGesture) {
+      bridge()?.markManualWeatherOverride?.(valid);
+    }
+
     const badge = $("weather-live-badge");
-    if (badge && !$("weather-sync-toggle")?.checked) {
-      badge.textContent = WEATHER_LABELS[valid]?.name || "晴朗微风";
+    if (badge && (fromUserGesture || !$("weather-sync-toggle")?.checked)) {
+      badge.textContent = fromUserGesture && $("weather-sync-toggle")?.checked
+        ? `手动赏景 · ${WEATHER_LABELS[valid]?.name || "晴朗微风"}`
+        : WEATHER_LABELS[valid]?.name || "晴朗微风";
     }
 
     const soundscape = bridge()?.studySoundscape;

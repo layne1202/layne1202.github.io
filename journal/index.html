@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261201q">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202b">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202b">
   </head>
   <body data-time-phase="afternoon">
@@ -860,19 +860,39 @@
             </div>
             <div class="weather-controls-row">
               <label class="checkbox-label">
-                <input type="checkbox" id="weather-sync-toggle">
-                <span>同步实景雨晴</span>
+                <input type="checkbox" id="weather-sync-toggle" checked>
+                <span>同步实景天气</span>
               </label>
-              <select id="weather-city-select" aria-label="选择所在城市">
+              <button type="button" class="weather-refresh-btn" id="weather-refresh-btn" title="立即刷新当前位置实景天气">刷新实景</button>
+            </div>
+            <div class="weather-source-row" id="weather-source-row">
+              <select id="weather-mode-select" aria-label="选择实景定位方式">
+                <option value="auto" selected>自动感知城市（零弹窗）</option>
+                <option value="gps">浏览器精准定位</option>
+                <option value="city">手动指定城市</option>
+              </select>
+              <select id="weather-city-select" aria-label="选择所在城市" hidden>
                 <option value="上海|31.2304|121.4737">上海</option>
                 <option value="北京|39.9042|116.4074">北京</option>
                 <option value="杭州|30.2741|120.1551">杭州</option>
+                <option value="南京|32.0603|118.7969">南京</option>
+                <option value="苏州|31.2989|120.5853">苏州</option>
                 <option value="深圳|22.5431|114.0579">深圳</option>
+                <option value="广州|23.1291|113.2644">广州</option>
                 <option value="成都|30.5728|104.0668">成都</option>
+                <option value="武汉|30.5928|114.3055">武汉</option>
+                <option value="西安|34.3416|108.9398">西安</option>
+                <option value="重庆|29.5630|106.5516">重庆</option>
+                <option value="青岛|36.0671|120.3826">青岛</option>
+                <option value="厦门|24.4798|118.0894">厦门</option>
+                <option value="香港|22.3193|114.1694">香港</option>
                 <option value="东京|35.6762|139.6503">东京</option>
                 <option value="伦敦|51.5074|-0.1278">伦敦</option>
+                <option value="纽约|40.7128|-74.0060">纽约</option>
+                <option value="旧金山|37.7749|-122.4194">旧金山</option>
               </select>
             </div>
+            <p class="weather-sync-meta" id="weather-sync-meta">边缘自动感知所在城市 · 每 30 分钟静默刷新</p>
           </div>
 
           <div class="desk-pop-section desk-tea-compact-section" id="desk-tea-compact-section">
@@ -2728,9 +2748,9 @@
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261202a"></script>
+    <script src="journal.js?v=20261202b"></script>
     <script src="diary.js?v=20261202a"></script>
-    <script src="sanctuary-atelier.js?v=20261202a"></script>
+    <script src="sanctuary-atelier.js?v=20261202b"></script>
     <script src="sanctuary-craft.js?v=20261202b"></script>
   </body>
 </html>

@@ -376,6 +376,70 @@ body.dark-mode .sill-sound-btn.is-playing {
   font-size: 0.74rem;
 }
 
+.weather-refresh-btn {
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 0.16rem 0.56rem;
+  background: rgba(154, 122, 92, 0.08);
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 0.71rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.weather-refresh-btn:hover {
+  background: rgba(196, 146, 86, 0.2);
+  border-color: rgba(196, 146, 86, 0.48);
+  color: var(--accent-dark);
+}
+
+body.dark-mode .weather-refresh-btn {
+  border-color: rgba(226, 188, 138, 0.22);
+  background: rgba(255, 244, 224, 0.06);
+  color: #DFCBB0;
+}
+
+body.dark-mode .weather-refresh-btn:hover {
+  background: rgba(218, 170, 98, 0.22);
+  color: #FAE0B4;
+}
+
+.weather-source-row {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  margin-top: 0.48rem;
+}
+
+.weather-source-row[hidden] {
+  display: none !important;
+}
+
+.weather-source-row select {
+  flex: 1;
+  min-width: 0;
+  padding: 0.3rem 0.48rem;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 0.73rem;
+}
+
+.weather-source-row select[hidden] {
+  display: none !important;
+}
+
+.weather-sync-meta {
+  margin: 0.4rem 0 0;
+  font-size: 0.69rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
 /* ==================== UNIFIED WHOLE-PAGE PHYSICAL ILLUMINATION & WEATHER OPTICS ==================== */
 .study-room-light-veil {
   position: fixed;

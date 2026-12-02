@@ -26,7 +26,8 @@ const DEFAULT_PREFERENCES = {
   defaultTemplate: "daily",
   customDailyPrompts: null,
   goalWordsPerDay: 120,
-  weatherEnabled: false,
+  weatherEnabled: true,
+  weatherMode: "auto",
   weatherCity: "上海",
   weatherLat: 31.2304,
   weatherLon: 121.4737,
@@ -2851,6 +2852,247 @@ async function handleAnalyticsClear(request, env) {
   return jsonResponse({ error: "不支持的清理范围" }, 400);
 }
 
+/* ======================== LIVE LOCATION WEATHER ENGINE (CLOUDFLARE EDGE CF + GPS + CITY) ======================== */
+const CF_CITY_ZH_MAP = {
+  shanghai: "上海",
+  beijing: "北京",
+  hangzhou: "杭州",
+  shenzhen: "深圳",
+  guangzhou: "广州",
+  chengdu: "成都",
+  nanjing: "南京",
+  suzhou: "苏州",
+  wuhan: "武汉",
+  xian: "西安",
+  "xi'an": "西安",
+  chongqing: "重庆",
+  tianjin: "天津",
+  qingdao: "青岛",
+  xiamen: "厦门",
+  ningbo: "宁波",
+  wuxi: "无锡",
+  changsha: "长沙",
+  zhengzhou: "郑州",
+  hefei: "合肥",
+  dalian: "大连",
+  shenyang: "沈阳",
+  harbin: "哈尔滨",
+  kunming: "昆明",
+  fuzhou: "福州",
+  jinan: "济南",
+  zhuhai: "珠海",
+  "hong kong": "香港",
+  macau: "澳门",
+  taipei: "台北",
+  tokyo: "东京",
+  osaka: "大阪",
+  kyoto: "京都",
+  singapore: "新加坡",
+  seoul: "首尔",
+  london: "伦敦",
+  paris: "巴黎",
+  "new york": "纽约",
+  "san francisco": "旧金山",
+  "los angeles": "洛杉矶",
+  seattle: "西雅图",
+  boston: "波士顿",
+  sydney: "悉尼",
+  melbourne: "墨尔本",
+  zurich: "苏黎世",
+  berlin: "柏林",
+  amsterdam: "阿姆斯特丹",
+  toronto: "多伦多",
+  vancouver: "温哥华"
+};
+
+const KNOWN_CITY_ANCHORS = [
+  { name: "上海", lat: 31.2304, lon: 121.4737 },
+  { name: "北京", lat: 39.9042, lon: 116.4074 },
+  { name: "杭州", lat: 30.2741, lon: 120.1551 },
+  { name: "南京", lat: 32.0603, lon: 118.7969 },
+  { name: "苏州", lat: 31.2989, lon: 120.5853 },
+  { name: "深圳", lat: 22.5431, lon: 114.0579 },
+  { name: "广州", lat: 23.1291, lon: 113.2644 },
+  { name: "成都", lat: 30.5728, lon: 104.0668 },
+  { name: "武汉", lat: 30.5928, lon: 114.3055 },
+  { name: "西安", lat: 34.3416, lon: 108.9398 },
+  { name: "重庆", lat: 29.563, lon: 106.5516 },
+  { name: "青岛", lat: 36.0671, lon: 120.3826 },
+  { name: "厦门", lat: 24.4798, lon: 118.0894 },
+  { name: "香港", lat: 22.3193, lon: 114.1694 },
+  { name: "东京", lat: 35.6762, lon: 139.6503 },
+  { name: "伦敦", lat: 51.5074, lon: -0.1278 },
+  { name: "纽约", lat: 40.7128, lon: -74.006 },
+  { name: "旧金山", lat: 37.7749, lon: -122.4194 }
+];
+
+const LIVE_WEATHER_CACHE = new Map();
+const LIVE_WEATHER_TTL_MS = 10 * 60 * 1000;
+
+function translateCfCity(rawCity, rawRegion) {
+  const clean = String(rawCity || "").trim();
+  if (clean) {
+    const mapped = CF_CITY_ZH_MAP[clean.toLowerCase()];
+    if (mapped) return mapped;
+    return clean.slice(0, 32);
+  }
+  const reg = String(rawRegion || "").trim();
+  if (reg) {
+    const mappedReg = CF_CITY_ZH_MAP[reg.toLowerCase()];
+    if (mappedReg) return mappedReg;
+    return reg.slice(0, 32);
+  }
+  return "";
+}
+
+function guessNearestCityLabel(lat, lon) {
+  let bestName = "";
+  let bestDist = Infinity;
+  for (const c of KNOWN_CITY_ANCHORS) {
+    const d = Math.hypot(lat - c.lat, lon - c.lon);
+    if (d < bestDist) {
+      bestDist = d;
+      bestName = c.name;
+    }
+  }
+  return bestDist <= 1.25 ? bestName : "当前定位";
+}
+
+function mapLiveWmoCode(code) {
+  const c = Number(code);
+  if ([95, 96, 99].includes(c)) return { fx: "rain", label: "雷阵雨" };
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(c)) return { fx: "rain", label: "细雨" };
+  if ([51, 53, 55, 56, 57].includes(c)) return { fx: "rain", label: "微雨" };
+  if ([71, 73, 75, 77, 85, 86].includes(c)) return { fx: "snow", label: "微雪" };
+  if ([45, 48].includes(c)) return { fx: "cloudy", label: "薄雾" };
+  if ([2, 3].includes(c)) return { fx: "cloudy", label: "多云" };
+  if (c === 1) return { fx: "clear", label: "少云" };
+  return { fx: "clear", label: "晴朗" };
+}
+
+async function handleLiveWeather(request, env) {
+  const url = new URL(request.url);
+  const rawMode = String(url.searchParams.get("mode") || "auto").toLowerCase();
+  const mode = ["auto", "gps", "city"].includes(rawMode) ? rawMode : "auto";
+  const forceRefresh = url.searchParams.get("refresh") === "1";
+
+  const prefs = await loadPreferences(env.DB);
+  let lat = Number(prefs.weatherLat) || 31.2304;
+  let lon = Number(prefs.weatherLon) || 121.4737;
+  let city = String(prefs.weatherCity || "上海");
+  let cityRaw = "";
+  let source = "edge-fallback";
+
+  const qLat = Number(url.searchParams.get("lat"));
+  const qLon = Number(url.searchParams.get("lon"));
+  const qCity = sanitizeString(url.searchParams.get("city") || "", 40);
+  const hasValidQueryCoords =
+    url.searchParams.has("lat") &&
+    url.searchParams.has("lon") &&
+    Number.isFinite(qLat) &&
+    Number.isFinite(qLon) &&
+    qLat >= -90 &&
+    qLat <= 90 &&
+    qLon >= -180 &&
+    qLon <= 180;
+
+  if (mode === "gps" && hasValidQueryCoords) {
+    lat = Math.round(qLat * 10000) / 10000;
+    lon = Math.round(qLon * 10000) / 10000;
+    city = qCity || guessNearestCityLabel(lat, lon);
+    source = "gps";
+  } else if (mode === "city" && hasValidQueryCoords) {
+    lat = Math.round(qLat * 10000) / 10000;
+    lon = Math.round(qLon * 10000) / 10000;
+    city = qCity || guessNearestCityLabel(lat, lon);
+    source = "manual";
+  } else {
+    // Auto Mode: Zero-popup Cloudflare Edge city/coordinate perception via request.cf!
+    const cf = request.cf || null;
+    const cfLat = cf && cf.latitude !== undefined ? Number(cf.latitude) : NaN;
+    const cfLon = cf && cf.longitude !== undefined ? Number(cf.longitude) : NaN;
+    if (Number.isFinite(cfLat) && Number.isFinite(cfLon) && Math.abs(cfLat) <= 90 && Math.abs(cfLon) <= 180 && (cfLat !== 0 || cfLon !== 0)) {
+      lat = Math.round(cfLat * 10000) / 10000;
+      lon = Math.round(cfLon * 10000) / 10000;
+      cityRaw = String(cf.city || cf.region || "").trim();
+      city = translateCfCity(cf.city, cf.region) || guessNearestCityLabel(lat, lon);
+      source = "edge-auto";
+    } else if (hasValidQueryCoords) {
+      lat = Math.round(qLat * 10000) / 10000;
+      lon = Math.round(qLon * 10000) / 10000;
+      city = qCity || guessNearestCityLabel(lat, lon);
+      source = "edge-fallback";
+    }
+  }
+
+  const cacheKey = `${lat.toFixed(1)},${lon.toFixed(1)}`;
+  const nowMs = Date.now();
+  const cached = !forceRefresh ? LIVE_WEATHER_CACHE.get(cacheKey) : null;
+  if (cached && nowMs - cached.ts < LIVE_WEATHER_TTL_MS) {
+    return jsonResponse({
+      ...cached.payload,
+      mode,
+      source,
+      city,
+      cityRaw: cityRaw || cached.payload.cityRaw || "",
+      cached: true
+    });
+  }
+
+  const basePayload = {
+    ok: true,
+    mode,
+    source,
+    city,
+    cityRaw,
+    latitude: lat,
+    longitude: lon,
+    weatherCode: 0,
+    fx: "clear",
+    label: "晴朗",
+    tempC: null,
+    humidity: null,
+    windKmh: null,
+    fetchedAt: new Date(nowMs).toISOString(),
+    degraded: false
+  };
+
+  if (env.RUNTIME_MODE === "test") {
+    return jsonResponse({ ...basePayload, tempC: 18, humidity: 58, windKmh: 9 });
+  }
+
+  try {
+    const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&timezone=auto`;
+    const resp = await fetch(meteoUrl, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(5500),
+      cf: { cacheTtl: 600, cacheEverything: true }
+    });
+    if (!resp.ok) throw new Error(`open-meteo status ${resp.status}`);
+    const data = await resp.json();
+    const cur = data?.current || {};
+    const code = Number(cur.weather_code ?? 0);
+    const mapped = mapLiveWmoCode(code);
+    const payload = {
+      ...basePayload,
+      weatherCode: code,
+      fx: mapped.fx,
+      label: mapped.label,
+      tempC: typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null,
+      humidity: typeof cur.relative_humidity_2m === "number" ? Math.round(cur.relative_humidity_2m) : null,
+      windKmh: typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : null
+    };
+    LIVE_WEATHER_CACHE.set(cacheKey, { ts: nowMs, payload });
+    if (LIVE_WEATHER_CACHE.size > 48) {
+      const oldestKey = LIVE_WEATHER_CACHE.keys().next().value;
+      if (oldestKey) LIVE_WEATHER_CACHE.delete(oldestKey);
+    }
+    return jsonResponse(payload);
+  } catch {
+    return jsonResponse({ ...basePayload, degraded: true });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -3037,6 +3279,10 @@ export default {
 
       if (path === "/api/journal/metadata" && method === "GET") {
         return withCors(await handleMetadataLookup(request));
+      }
+
+      if (path === "/api/journal/live-weather" && method === "GET") {
+        return withCors(await handleLiveWeather(request, env));
       }
 
       if (path === "/api/journal/scholar-letter" && method === "POST") {
