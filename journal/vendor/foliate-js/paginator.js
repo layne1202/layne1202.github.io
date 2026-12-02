@@ -512,6 +512,29 @@ export class Paginator extends HTMLElement {
             grid-column: 1 / -1;
             grid-row: 1 / -1;
             overflow: auto;
+            padding-block: 26px;
+            box-sizing: border-box;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(132, 104, 76, 0.32) transparent;
+        }
+        :host([flow="scrolled"]) #container::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        :host([flow="scrolled"]) #container::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        :host([flow="scrolled"]) #container::-webkit-scrollbar-thumb {
+            background: rgba(132, 104, 76, 0.32);
+            border-radius: 99px;
+        }
+        @media (max-width: 900px) {
+            :host([flow="scrolled"]) #container {
+                scrollbar-width: none;
+            }
+            :host([flow="scrolled"]) #container::-webkit-scrollbar {
+                display: none;
+            }
         }
         #header {
             grid-column: 3 / 4;

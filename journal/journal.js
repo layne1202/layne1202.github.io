@@ -2288,10 +2288,15 @@
     const progressSuffix = book.progress && book.progress.trim() !== statusLabel ? ` · ${book.progress}` : "";
     const latestNote = book.notes[0] || null;
     const firstGrid = latestNote ? (latestNote.grids || []).find((g) => g.content && g.content.trim()) : null;
+    const latestHl = !firstGrid && !latestNote?.title ? window.StudyReader?.getLatestHighlightForBook?.(book.key) : null;
     const preview = firstGrid
       ? `${firstGrid.prompt}：${firstGrid.content.trim()}`
       : latestNote?.title
       ? latestNote.title
+      : latestHl
+      ? `${latestHl.note ? `${latestHl.note} — ` : ""}${window.StudyReader?.formatDisplayQuote?.(latestHl.quote) || `“${latestHl.quote}”`}`
+      : book.readerBook
+      ? "点击卡片即刻展开沉浸阅读，划选正文自动同步云端笔记。"
       : "尚未落笔心得，点击右侧「+ 写心得」开始第一篇读书思考。";
     const stars = book.rating ? "★".repeat(book.rating) + "☆".repeat(5 - book.rating) : "未评分";
 
@@ -2363,6 +2368,8 @@
     if (form) form.hidden = !focusComposer;
     if (toggleBtn) toggleBtn.textContent = focusComposer ? "收起表单" : "+ 续写心得";
     openModal("book-dossier-modal");
+    const dossierBody = $("book-dossier-modal")?.querySelector(".modal-body");
+    if (dossierBody) dossierBody.scrollTop = 0;
     if (focusComposer) {
       window.setTimeout(() => $("dossier-note-content")?.focus(), 80);
     }

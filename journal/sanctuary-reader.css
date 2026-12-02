@@ -779,6 +779,67 @@ body.dark-mode .book-card-action-btns .is-read-cta {
   user-select: text;
 }
 
+/* Tactile open-book center gutter crease in Desktop 2-Column Spread */
+@media (min-width: 901px) {
+  .sanctuary-reader-overlay[data-reader-layout="spread"]:not(.is-fixed-layout) .reader-viewport::before {
+    content: "";
+    position: absolute;
+    top: 22px;
+    bottom: 22px;
+    left: 50%;
+    width: 34px;
+    transform: translateX(-50%);
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(56, 38, 22, 0.045) 45%,
+      rgba(56, 38, 22, 0.09) 50%,
+      rgba(56, 38, 22, 0.035) 55%,
+      transparent 100%
+    );
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  .sanctuary-reader-overlay[data-reader-theme="ebony"][data-reader-layout="spread"]:not(.is-fixed-layout) .reader-viewport::before {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(0, 0, 0, 0.16) 45%,
+      rgba(0, 0, 0, 0.32) 50%,
+      rgba(255, 232, 196, 0.035) 54%,
+      transparent 100%
+    );
+  }
+}
+
+/* Soft paper top/bottom fade masks in Continuous Scroll mode (prevents harsh mid-glyph clipping) */
+.sanctuary-reader-overlay[data-reader-layout="scroll"] .reader-viewport::before,
+.sanctuary-reader-overlay[data-reader-layout="scroll"] .reader-viewport::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 26px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.sanctuary-reader-overlay[data-reader-layout="scroll"] .reader-viewport::before {
+  top: 0;
+  background: linear-gradient(180deg, var(--r-bg) 18%, transparent 100%);
+}
+
+.sanctuary-reader-overlay[data-reader-layout="scroll"] .reader-viewport::after {
+  bottom: 0;
+  background: linear-gradient(0deg, var(--r-bg) 18%, transparent 100%);
+}
+
+/* Hide horizontal page-turn chevrons in Continuous Scroll mode */
+.sanctuary-reader-overlay[data-reader-layout="scroll"] .reader-edge-nav {
+  display: none !important;
+}
+
 .reader-viewport foliate-view {
   display: block;
   width: 100%;
@@ -923,7 +984,7 @@ body.dark-mode .book-card-action-btns .is-read-cta {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  opacity: 0.24;
+  opacity: 0.44;
   transition: opacity 200ms ease, background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
 }
 

@@ -167,16 +167,58 @@ function extractLangString(val) {
   return "";
 }
 
-function inferCategoryFromBook(title, author, format) {
-  const hay = `${title} ${author}`.toLowerCase();
+function inferCategoryFromBook(title, author, format, subject = "", description = "") {
+  const hay = `${title} ${author} ${subject} ${description}`.toLowerCase();
   if (format === "pdf" || /paper|ocean|carbon|climate|journal|nature|science|论文|文献|研究|模型|算法|统计/.test(hay)) {
     return "research";
   }
   if (/code|python|javascript|rust|system|工程|架构|编程|设计模式/.test(hay)) return "tech";
-  if (/传|回忆录|自传|小说|散文|诗|文学/.test(hay)) return "biography";
-  if (/历史|哲学|社会|人类|经济|心理|文明/.test(hay)) return "humanities";
-  if (/健康|睡眠|运动|生活|饮食|冥想/.test(hay)) return "life";
+  if (/文学|名着|名著|小说|散文|诗集|诗歌|传记|回忆录|自传|作家出版社|余华|莫言|鲁迅|史铁生|汪曾祺|老舍|沈从文|加缪|马尔克斯|陀思妥耶夫斯基|托尔斯泰|川端康成|村上春树/.test(hay)) {
+    return "biography";
+  }
+  if (/历史|哲学|社会|人类|经济|心理|文明|政治|思想史/.test(hay)) return "humanities";
+  if (/健康|睡眠|运动|生活|饮食|冥想|修身/.test(hay)) return "life";
   return "thinking";
+}
+
+function cleanSelectionQuote(raw) {
+  let s = String(raw || "").replace(/\s+/g, " ").trim();
+  // Strip accidental leading closing/sentence-end punctuation from imprecise mouse drags
+  s = s.replace(/^[。！？，、；：”’》】）\.\,\;\:\!\?\)\]]+\s*/, "");
+  // Strip accidental trailing opening punctuation
+  s = s.replace(/\s*[“‘《【（\(\[]+$/, "");
+  return s.trim() || String(raw || "").replace(/\s+/g, " ").trim();
+}
+
+function formatDisplayQuote(quote) {
+  const q = cleanSelectionQuote(quote);
+  if (!q) return "";
+  const startsQuoted = /^[“「『"']/.test(q);
+  const endsQuoted = /[”」』"']$/.test(q);
+  if (startsQuoted && endsQuoted) return q;
+  if (endsQuoted) return `“${q}`;
+  if (startsQuoted) return `${q}”`;
+  return `“${q}”`;
+}
+
+function sanitizeEpubResources(bookObj) {
+  if (!bookObj?.transformTarget || bookObj._studySanitized) return;
+  bookObj._studySanitized = true;
+  bookObj.transformTarget.addEventListener("data", ({ detail }) => {
+    if (detail.type !== "text/css") return;
+    detail.data = Promise.resolve(detail.data).then((css) => {
+      if (typeof css !== "string") return css;
+      // Strip legacy Sony/Duokan/epubBuilder @font-face blocks referencing res://, file://, or missing external font URIs
+      let cleaned = css.replace(/@font-face\s*\{[^}]*\}/gi, (block) => {
+        if (/(res:|file:|android_asset|\/opt\/|\/system\/|\/sdcard\/|\/mnt\/|\/DK_System\/|\/abook\/)/i.test(block)) {
+          return "";
+        }
+        return block;
+      });
+      cleaned = cleaned.replace(/url\(\s*['"]?(?:res:|file:|android_asset)[^)]*\)/gi, "none");
+      return cleaned;
+    });
+  });
 }
 
 async function decodeTextFile(file) {
@@ -366,7 +408,9 @@ async function openAnyBookObject(file, format) {
   if (ext === "txt" || ext === "md") {
     return makeTextBook(file, ext);
   }
-  return makeBook(file);
+  const book = await makeBook(file);
+  sanitizeEpubResources(book);
+  return book;
 }
 
 async function compressCoverBlobToDataUrl(blob) {
@@ -631,11 +675,15 @@ async function importFiles(fileList, bindToBookKey = null) {
 
     let title = cleanFileTitle(file.name);
     let author = "";
+    let subject = "";
+    let description = "";
     let coverDataUrl = null;
     try {
       const tempBook = await openAnyBookObject(file, ext);
       const metaTitle = extractLangString(tempBook.metadata?.title);
       const metaAuthor = extractLangString(tempBook.metadata?.author);
+      subject = extractLangString(tempBook.metadata?.subject);
+      description = `${extractLangString(tempBook.metadata?.description)} ${extractLangString(tempBook.metadata?.publisher)}`.trim();
       if (metaTitle && metaTitle.length >= 1) title = metaTitle;
       if (metaAuthor) author = metaAuthor;
       if (typeof tempBook.getCover === "function") {
@@ -662,7 +710,7 @@ async function importFiles(fileList, bindToBookKey = null) {
         (br?.buildGroupedBooks?.() || []).find((b) => b.key === targetKey);
     }
 
-    const category = existingBook?.category || inferCategoryFromBook(title, author, ext);
+    const category = existingBook?.category || inferCategoryFromBook(title, author, ext, subject, description);
 
     try {
       await BookFileStore.put(targetKey, file, { format: ext, fileName: file.name });
@@ -741,14 +789,18 @@ function buildReflowCSS() {
       text-align: justify;
     }
     p {
-      margin: 0.55em 0 !important;
+      margin: 0.58em 0 !important;
     }
     h1, h2, h3, h4, h5, h6 {
       color: ${pal.fg} !important;
       font-family: ${font} !important;
       line-height: 1.38 !important;
-      margin: 1.15em 0 0.55em !important;
+      margin: 1.15em 0 0.72em !important;
+      letter-spacing: 0.04em;
       break-after: avoid;
+    }
+    h3 {
+      font-size: 1.34em !important;
     }
     a, a:visited {
       color: ${pal.link} !important;
@@ -763,7 +815,14 @@ function buildReflowCSS() {
     }
     img, svg, figure {
       max-width: 100% !important;
+      max-height: 82vh !important;
       height: auto !important;
+      object-fit: contain !important;
+    }
+    img.cover {
+      display: block;
+      margin-inline: auto;
+      border-radius: 4px;
     }
     pre, code {
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace !important;
@@ -781,6 +840,7 @@ function applyReaderPreferencesToDOM() {
   const p = readerState.prefs;
   overlay.dataset.readerTheme = p.theme;
   overlay.dataset.readerLayout = p.layout;
+  overlay.classList.toggle("is-fixed-layout", Boolean(readerState.isFixedLayout));
 
   const isPdfNight = readerState.isFixedLayout && p.theme === "ebony" && p.pdfNightInvert;
   overlay.classList.toggle("is-pdf-night-invert", isPdfNight);
@@ -1300,6 +1360,7 @@ async function runFullTextSearch(query) {
   let count = 0;
 
   try {
+    const seenSnippets = new Set();
     for await (const res of view.search({ query: q, matchCase: false })) {
       if (res === "done") break;
       if (res.progress !== undefined) {
@@ -1307,13 +1368,21 @@ async function runFullTextSearch(query) {
       }
       if (Array.isArray(res.subitems)) {
         for (const sub of res.subitems) {
+          const preText = String(sub.excerpt?.pre || "");
+          const matchText = String(sub.excerpt?.match || q);
+          const postText = String(sub.excerpt?.post || "");
+          // Collapse duplicate overlapping snippets within the exact same short sentence
+          const sig = `${res.label || ""}|${(preText + matchText + postText).replace(/\s+/g, "").slice(0, 42)}`;
+          if (seenSnippets.has(sig)) continue;
+          seenSnippets.add(sig);
+
           count++;
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "reader-search-hit";
           btn.innerHTML = `
-            <small>${escapeHtml(res.label || "正文")}</small>
-            <p>${escapeHtml(sub.excerpt?.pre || "")}<mark>${escapeHtml(sub.excerpt?.match || q)}</mark>${escapeHtml(sub.excerpt?.post || "")}</p>
+            <small>${escapeHtml(res.label || "正文")} · #${count}</small>
+            <p>${escapeHtml(preText)}<mark>${escapeHtml(matchText)}</mark>${escapeHtml(postText)}</p>
           `;
           btn.addEventListener("click", async () => {
             await view.goTo(sub.cfi);
@@ -1376,7 +1445,7 @@ function renderHighlightsWorkbench() {
           <span>${escapeHtml(hl.chapter || book?.bookTitle || "正文")}</span>
           <span>${escapeHtml(hl.pageLabel || "")}</span>
         </div>
-        <p class="reader-hl-quote" data-hl-jump="${escapeHtml(hl.locator)}" title="点击跳回原文位置">“${escapeHtml(hl.quote)}”</p>
+        <p class="reader-hl-quote" data-hl-jump="${escapeHtml(hl.locator)}" title="点击跳回原文位置">${escapeHtml(formatDisplayQuote(hl.quote))}</p>
         ${hl.note ? `<div class="reader-hl-note">${escapeHtml(hl.note)}</div>` : ""}
         <div class="reader-hl-actions">
           <button type="button" data-hl-edit-note="${escapeHtml(hl.id)}">${hl.note ? "改想法" : "+ 写想法"}</button>
@@ -1544,7 +1613,13 @@ function bindSectionIframeEvents(doc, index) {
       openLeftDrawer("search");
       return;
     }
-    if (ev.key === "ArrowLeft" || ev.key === "PageUp") {
+    if (ev.shiftKey && ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      view?.renderer?.prevSection?.();
+    } else if (ev.shiftKey && ev.key === "ArrowRight") {
+      ev.preventDefault();
+      view?.renderer?.nextSection?.();
+    } else if (ev.key === "ArrowLeft" || ev.key === "PageUp") {
       ev.preventDefault();
       view?.goLeft?.();
     } else if (ev.key === "ArrowRight" || ev.key === "PageDown" || (ev.key === " " && !ev.shiftKey)) {
@@ -1601,7 +1676,7 @@ function bindSectionIframeEvents(doc, index) {
     setTimeout(() => {
       const sel = doc.defaultView?.getSelection?.();
       if (!sel || sel.isCollapsed || !sel.rangeCount) return;
-      const quote = sel.toString().replace(/\s+/g, " ").trim();
+      const quote = cleanSelectionQuote(sel.toString());
       if (!quote || quote.length < 1) return;
       const range = sel.getRangeAt(0);
       const rect = range.getBoundingClientRect();
@@ -1987,9 +2062,20 @@ async function openBook(bookKey) {
 
       $("reader-chapter-subtitle").textContent = chapterLabel;
       $("reader-footer-chapter").textContent = chapterLabel;
+      let etaSuffix = "";
+      if (!readerState.isFixedLayout && frac < 0.995) {
+        const totalBytes = (bookObj.sections || []).reduce((sum, s) => sum + (Number(s.size) || 0), 0);
+        if (totalBytes > 2500) {
+          // Estimate CJK + mixed reading speed (~1550 raw HTML bytes per minute of comfortable reading)
+          const remMins = Math.max(1, Math.round(((1 - frac) * totalBytes) / 1550));
+          etaSuffix = remMins >= 60
+            ? ` · 约余 ${Math.floor(remMins / 60)} 小时 ${remMins % 60} 分`
+            : ` · 约余 ${remMins} 分钟`;
+        }
+      }
       $("reader-footer-meta").textContent = readerState.isFixedLayout
         ? `${pageLabel} · ${Math.round(pct)}%`
-        : `${Math.round(pct)}%`;
+        : `${Math.round(pct)}%${isMobileViewport() ? "" : etaSuffix}`;
       const sliderVal = String(Math.round(frac * 1000));
       $("reader-progress-slider").value = sliderVal;
       $("reader-mobile-slider").value = sliderVal;
@@ -2132,7 +2218,7 @@ function renderDossierIntegration(book) {
               <span>${escapeHtml(hl.chapter || book.bookTitle)}</span>
               <span>${escapeHtml(hl.pageLabel || "")}</span>
             </div>
-            <p class="reader-hl-quote">“${escapeHtml(hl.quote)}”</p>
+            <p class="reader-hl-quote">${escapeHtml(formatDisplayQuote(hl.quote))}</p>
             ${hl.note ? `<div class="reader-hl-note">${escapeHtml(hl.note)}</div>` : ""}
           </article>`
         )
@@ -2614,7 +2700,13 @@ function bindUIEvents() {
       openLeftDrawer("search");
       return;
     }
-    if (ev.key === "ArrowLeft" || ev.key === "PageUp") {
+    if (ev.shiftKey && ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      readerState.activeView?.renderer?.prevSection?.();
+    } else if (ev.shiftKey && ev.key === "ArrowRight") {
+      ev.preventDefault();
+      readerState.activeView?.renderer?.nextSection?.();
+    } else if (ev.key === "ArrowLeft" || ev.key === "PageUp") {
       ev.preventDefault();
       readerState.activeView?.goLeft?.();
     } else if (ev.key === "ArrowRight" || ev.key === "PageDown" || (ev.key === " " && !ev.shiftKey)) {
@@ -2623,16 +2715,28 @@ function bindUIEvents() {
     }
   });
 
-  // Flush progress on tab switch / resize re-layout
+  // Flush progress on tab switch / debounced resize re-layout & mobile breakpoint drawer auto-collapse
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && readerState.activeBookKey) {
       flushActiveBookProgress();
     }
   });
+  let resizeTimer = null;
+  let wasMobile = isMobileViewport();
   window.addEventListener("resize", () => {
-    if (!$("sanctuary-reader-overlay")?.hidden) {
-      applyReaderPreferencesToDOM();
+    if ($("sanctuary-reader-overlay")?.hidden) return;
+    const nowMobile = isMobileViewport();
+    if (nowMobile && !wasMobile) {
+      closeReaderDrawers();
+      $("sanctuary-reader-overlay")?.classList.add("is-mobile-chrome-hidden");
+    } else if (!nowMobile && wasMobile) {
+      $("sanctuary-reader-overlay")?.classList.remove("is-mobile-chrome-hidden");
     }
+    wasMobile = nowMobile;
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      window.requestAnimationFrame(() => applyReaderPreferencesToDOM());
+    }, 120);
   });
 }
 
@@ -2653,7 +2757,9 @@ window.StudyReader = {
   renderDossierIntegration,
   exportBookHighlightsMarkdown,
   getSyncedBooks: () => Array.from(readerState.syncedBooks.values()),
-  getHighlightCountForBook: (bookKey) => getBookHighlights(bookKey).length
+  getHighlightCountForBook: (bookKey) => getBookHighlights(bookKey).length,
+  getLatestHighlightForBook: (bookKey) => getBookHighlights(bookKey)[0] || null,
+  formatDisplayQuote
 };
 
 // Initialize immediately if DOM is already ready and authenticated
