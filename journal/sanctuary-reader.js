@@ -169,15 +169,27 @@ function extractLangString(val) {
 
 function inferCategoryFromBook(title, author, format, subject = "", description = "") {
   const hay = `${title} ${author} ${subject} ${description}`.toLowerCase();
-  if (format === "pdf" || /paper|ocean|carbon|climate|journal|nature|science|论文|文献|研究|模型|算法|统计/.test(hay)) {
-    return "research";
+  if (/金融|投资|理财|股票|基金|估值|财务|宏观|货币|资本|巴菲特|芒格|量化|交易|财报|周期|资产配置|华尔街|wealth|invest|finance|stock|trading|econ/.test(hay)) {
+    return "finance";
   }
-  if (/code|python|javascript|rust|system|工程|架构|编程|设计模式/.test(hay)) return "tech";
+  if (
+    format === "pdf" ||
+    /paper|ocean|carbon|climate|journal|nature|science|physics|biology|chemistry|math|astronomy|algorithm|python|code|论文|文献|研究|科研|模型|算法|统计|物理|化学|生物|海洋|气候|地球|天文|宇宙|数学|自然|科学|进化|生态|科普|工程/.test(hay)
+  ) {
+    return "science";
+  }
   if (/文学|名着|名著|小说|散文|诗集|诗歌|传记|回忆录|自传|作家出版社|余华|莫言|鲁迅|史铁生|汪曾祺|老舍|沈从文|加缪|马尔克斯|陀思妥耶夫斯基|托尔斯泰|川端康成|村上春树/.test(hay)) {
     return "biography";
   }
-  if (/历史|哲学|社会|人类|经济|心理|文明|政治|思想史/.test(hay)) return "humanities";
-  if (/健康|睡眠|运动|生活|饮食|冥想|修身/.test(hay)) return "life";
+  if (/哲学|思维|逻辑|认知|方法论|心智|决策|存在主义|美学|柏拉图|亚里士多德|康德|尼采|维特根斯坦|王阳明|庄子|老子|禅/.test(hay)) {
+    return "thinking";
+  }
+  if (/历史|社会|人类|文明|政治|文化|地理|法律|心理|制度|思想史|考古/.test(hay)) {
+    return "humanities";
+  }
+  if (/健康|睡眠|运动|生活|饮食|冥想|修身|养生|习惯|断舍离|茶道|园艺/.test(hay)) {
+    return "life";
+  }
   return "thinking";
 }
 

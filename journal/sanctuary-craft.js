@@ -1232,7 +1232,7 @@
       return;
     }
 
-    const catOrder = br?.BOOK_CATEGORY_ORDER || ["research", "thinking", "humanities", "biography", "tech", "life"];
+    const catOrder = br?.BOOK_CATEGORY_ORDER || ["thinking", "humanities", "biography", "life", "science", "finance"];
     const catLabels = br?.BOOK_CATEGORY_LABELS || {};
     const statusLabels = br?.BOOK_STATUS_LABELS || {};
     const pendingExtractions = [];

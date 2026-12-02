@@ -85,15 +85,36 @@
   };
 
   const BOOK_CATEGORY_LABELS = {
-    research: "科研文献",
-    thinking: "思维方法",
+    thinking: "思维哲学",
     humanities: "人文社科",
     biography: "传记文学",
-    tech: "工程技术",
-    life: "修身生活"
+    life: "修身生活",
+    science: "自然科学",
+    finance: "金融投资"
   };
 
-  const BOOK_CATEGORY_ORDER = ["research", "thinking", "humanities", "biography", "tech", "life"];
+  const BOOK_CATEGORY_ORDER = ["thinking", "humanities", "biography", "life", "science", "finance"];
+
+  const LEGACY_BOOK_CATEGORY_MAP = {
+    research: "science",
+    tech: "science",
+    "思维哲学": "thinking",
+    "思维方法": "thinking",
+    "人文社科": "humanities",
+    "传记文学": "biography",
+    "修身生活": "life",
+    "自然科学": "science",
+    "科研文献": "science",
+    "工程技术": "science",
+    "金融投资": "finance"
+  };
+
+  function normalizeBookCategory(raw) {
+    const key = String(raw || "").trim();
+    if (BOOK_CATEGORY_LABELS[key]) return key;
+    if (LEGACY_BOOK_CATEGORY_MAP[key]) return LEGACY_BOOK_CATEGORY_MAP[key];
+    return "thinking";
+  }
 
   const BOOK_STATUS_LABELS = {
     want: "想读待看",
@@ -1558,7 +1579,7 @@
       }
       $("book-title-input").value = state.editor.bookMeta.bookTitle || "";
       $("book-author-input").value = state.editor.bookMeta.author || "";
-      if ($("book-category-select")) $("book-category-select").value = state.editor.bookMeta.category || "thinking";
+      if ($("book-category-select")) $("book-category-select").value = normalizeBookCategory(state.editor.bookMeta.category);
       $("book-status-select").value = state.editor.bookMeta.status || "reading";
       $("book-progress-input").value = state.editor.bookMeta.progress || "";
       $("book-quote-input").value = state.editor.bookMeta.quote || "";
@@ -2595,13 +2616,16 @@
 
   function inferBookCategory(entry) {
     const metaCat = entry?.bookMeta?.category;
-    if (metaCat && BOOK_CATEGORY_LABELS[metaCat]) return metaCat;
+    if (metaCat && (BOOK_CATEGORY_LABELS[metaCat] || LEGACY_BOOK_CATEGORY_MAP[metaCat])) {
+      return normalizeBookCategory(metaCat);
+    }
     const hay = `${entry?.bookMeta?.bookTitle || ""} ${entry?.title || ""} ${(entry?.tags || []).join(" ")}`.toLowerCase();
-    if (/doi:|arxiv|carbon|ocean|pco2|paper|论文|综述|科研|实验/.test(hay)) return "research";
-    if (/python|code|算法|架构|工程|编程|linux|git/.test(hay)) return "tech";
-    if (/传记|小说|散文|文学|诗/.test(hay)) return "biography";
-    if (/历史|社会|哲学|经济|人类|心理/.test(hay)) return "humanities";
-    if (/养生|健康|运动|生活|饮食/.test(hay)) return "life";
+    if (/金融|投资|理财|股票|基金|估值|财务|宏观|货币|资本|巴菲特|芒格|量化|交易|财报|周期|资产|wealth|invest|finance|stock|trading|econ/.test(hay)) return "finance";
+    if (/doi:|arxiv|carbon|ocean|pco2|paper|nature|science|physics|biology|math|climate|python|code|算法|工程|论文|综述|科研|实验|物理|化学|生物|海洋|气候|天文|宇宙|数学|自然|科学|进化|生态|科普/.test(hay)) return "science";
+    if (/传记|小说|散文|文学|诗|回忆录|自传|名著/.test(hay)) return "biography";
+    if (/哲学|思维|逻辑|认知|方法论|心智|决策|美学|存在主义|禅/.test(hay)) return "thinking";
+    if (/历史|社会|人类|经济|心理|文明|政治|文化|法律|地理|思想史/.test(hay)) return "humanities";
+    if (/养生|健康|运动|生活|饮食|睡眠|冥想|修身|习惯|茶/.test(hay)) return "life";
     return "thinking";
   }
 
@@ -2618,7 +2642,7 @@
         key,
         bookTitle: title,
         author: item.author || "",
-        category: BOOK_CATEGORY_LABELS[item.category] ? item.category : "thinking",
+        category: normalizeBookCategory(item.category),
         status: BOOK_STATUS_LABELS[item.status] ? item.status : "reading",
         rating: Number(item.rating) || 0,
         progress: item.progress || "",
@@ -2664,8 +2688,8 @@
         if (!book.quote && meta.quote) book.quote = meta.quote;
         if (!book.progress && meta.progress) book.progress = meta.progress;
         if (Number(meta.rating) > book.rating) book.rating = Number(meta.rating);
-        if (!book.fromCatalog && meta.category && BOOK_CATEGORY_LABELS[meta.category]) {
-          book.category = meta.category;
+        if (!book.fromCatalog && meta.category && (BOOK_CATEGORY_LABELS[meta.category] || LEGACY_BOOK_CATEGORY_MAP[meta.category])) {
+          book.category = normalizeBookCategory(meta.category);
         }
         if (entry.entryDate && entry.entryDate > book.latestDate) book.latestDate = entry.entryDate;
       }
@@ -2680,7 +2704,7 @@
       if (!rb || !rb.bookTitle) return;
       const key = normalizeBookKey(rb.bookKey || rb.bookTitle);
       let book = map.get(key);
-      const validCat = BOOK_CATEGORY_LABELS[rb.category] ? rb.category : "thinking";
+      const validCat = normalizeBookCategory(rb.category);
       const validStatus = BOOK_STATUS_LABELS[rb.status] ? rb.status : "reading";
       const pctStr = rb.progressPct > 0 ? `${Math.round(rb.progressPct)}%` : "";
       if (!book) {
@@ -2734,7 +2758,7 @@
     const nextItem = {
       bookTitle: title,
       author: bookMeta.author || "",
-      category: BOOK_CATEGORY_LABELS[bookMeta.category] ? bookMeta.category : "thinking",
+      category: normalizeBookCategory(bookMeta.category),
       status: BOOK_STATUS_LABELS[bookMeta.status] ? bookMeta.status : "reading",
       rating: Number(bookMeta.rating) || 0,
       progress: bookMeta.progress || "",
@@ -2853,7 +2877,7 @@
     const book = books.find((b) => b.key === state.activeDossierBookKey);
     if (!book) return;
 
-    $("dossier-book-kicker").textContent = `BOOK DOSSIER · ${BOOK_CATEGORY_LABELS[book.category] || "思维方法"}`;
+    $("dossier-book-kicker").textContent = `BOOK DOSSIER · ${BOOK_CATEGORY_LABELS[book.category] || "思维哲学"}`;
     $("dossier-book-title").textContent = `《${book.bookTitle}》`;
     $("dossier-notes-heading").textContent = `本书历次心得 (${book.notes.length} 篇 · 共 ${book.totalWords} 字)`;
 
@@ -7150,7 +7174,7 @@
             if (m.author) $("shelf-book-author").value = m.author;
             if (m.progress) $("shelf-book-progress").value = m.progress;
             if (res.data.sourceType === "doi" || res.data.sourceType === "arxiv") {
-              $("shelf-book-category").value = "research";
+              $("shelf-book-category").value = "science";
             }
             showToast("已抓取书目元数据 ✦", 1500);
           } else {
@@ -7476,6 +7500,7 @@
     isHabitDoneOn,
     BOOK_CATEGORY_LABELS,
     BOOK_CATEGORY_ORDER,
+    normalizeBookCategory,
     BOOK_STATUS_LABELS,
     navigateWikiLink,
     openCapsuleReader,

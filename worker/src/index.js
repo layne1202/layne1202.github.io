@@ -400,13 +400,33 @@ function sanitizeGrids(grids) {
   return out;
 }
 
-const VALID_BOOK_CATEGORIES = new Set(["research", "thinking", "humanities", "biography", "tech", "life"]);
+const VALID_BOOK_CATEGORIES = new Set(["thinking", "humanities", "biography", "life", "science", "finance"]);
+const LEGACY_BOOK_CATEGORY_MAP = {
+  research: "science",
+  tech: "science",
+  "思维哲学": "thinking",
+  "思维方法": "thinking",
+  "人文社科": "humanities",
+  "传记文学": "biography",
+  "修身生活": "life",
+  "自然科学": "science",
+  "科研文献": "science",
+  "工程技术": "science",
+  "金融投资": "finance"
+};
+
+function normalizeBookCategory(raw) {
+  const key = String(raw || "").trim();
+  if (VALID_BOOK_CATEGORIES.has(key)) return key;
+  if (LEGACY_BOOK_CATEGORY_MAP[key]) return LEGACY_BOOK_CATEGORY_MAP[key];
+  return "thinking";
+}
 
 function sanitizeBookMeta(meta) {
   if (!meta || typeof meta !== "object") return null;
   const bookTitle = sanitizeString(meta.bookTitle || "", 200);
   const author = sanitizeString(meta.author || "", 120);
-  const category = VALID_BOOK_CATEGORIES.has(meta.category) ? meta.category : "thinking";
+  const category = normalizeBookCategory(meta.category);
   const status = ["want", "reading", "finished", "deep"].includes(meta.status) ? meta.status : "reading";
   const rating = Math.max(0, Math.min(5, Number(meta.rating) || 0));
   const progress = sanitizeString(meta.progress || "", 60);

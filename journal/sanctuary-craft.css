@@ -1448,12 +1448,14 @@ body.dark-mode .spine-palette-trigger {
 }
 
 /* Spine Category Color Palettes (Song Brocade / Linen / Kraft) */
-.walnut-book-spine[data-book-cat="research"] { --spine-bg: linear-gradient(180deg, #2B4742, #1D322E); }
 .walnut-book-spine[data-book-cat="thinking"] { --spine-bg: linear-gradient(180deg, #2D3E58, #1E2A3D); }
 .walnut-book-spine[data-book-cat="humanities"] { --spine-bg: linear-gradient(180deg, #7A3E32, #572A21); }
 .walnut-book-spine[data-book-cat="biography"] { --spine-bg: linear-gradient(180deg, #5C4330, #3E2C1E); }
-.walnut-book-spine[data-book-cat="tech"] { --spine-bg: linear-gradient(180deg, #424852, #2B2F36); }
 .walnut-book-spine[data-book-cat="life"] { --spine-bg: linear-gradient(180deg, #7B6348, #584531); }
+.walnut-book-spine[data-book-cat="science"],
+.walnut-book-spine[data-book-cat="research"],
+.walnut-book-spine[data-book-cat="tech"] { --spine-bg: linear-gradient(180deg, #2B4742, #1D322E); }
+.walnut-book-spine[data-book-cat="finance"] { --spine-bg: linear-gradient(180deg, #5A4B2A, #3B3019); }
 
 /* Floating Bookplate Tooltip on Spine Hover (Anchored Rightward — Never Overlaps Filter Bar Above!) */
 .spine-bookplate-tip {

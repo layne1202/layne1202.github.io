@@ -5747,9 +5747,6 @@ body[data-time-phase="night"] .privacy-veil {
 }
 
 /* Category-coded warm leather book spines */
-.book-card[data-book-cat="research"]::before {
-  background: linear-gradient(180deg, #648470 0%, #3E5948 100%);
-}
 .book-card[data-book-cat="thinking"]::before {
   background: linear-gradient(180deg, #B57A44 0%, #6F4524 100%);
 }
@@ -5759,11 +5756,16 @@ body[data-time-phase="night"] .privacy-veil {
 .book-card[data-book-cat="biography"]::before {
   background: linear-gradient(180deg, #B46049 0%, #7C3724 100%);
 }
-.book-card[data-book-cat="tech"]::before {
-  background: linear-gradient(180deg, #6A7C89 0%, #44525D 100%);
-}
 .book-card[data-book-cat="life"]::before {
   background: linear-gradient(180deg, #C29656 0%, #86612D 100%);
+}
+.book-card[data-book-cat="science"]::before,
+.book-card[data-book-cat="research"]::before,
+.book-card[data-book-cat="tech"]::before {
+  background: linear-gradient(180deg, #648470 0%, #3E5948 100%);
+}
+.book-card[data-book-cat="finance"]::before {
+  background: linear-gradient(180deg, #A48642 0%, #695220 100%);
 }
 
 .book-card-actions {
