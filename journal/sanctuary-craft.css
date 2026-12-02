@@ -1031,6 +1031,39 @@ body.dark-mode .walnut-shelf-plank {
   flex-shrink: 0;
 }
 
+.walnut-spine-slot.has-pulled-gap::after {
+  content: "";
+  position: absolute;
+  inset: 6px 2px 0 2px;
+  border-radius: 4px 4px 1px 1px;
+  background: linear-gradient(180deg, rgba(28, 17, 9, 0.16), rgba(20, 12, 6, 0.34));
+  box-shadow: inset 0 4px 12px rgba(16, 9, 4, 0.24);
+  pointer-events: none;
+  animation: pulledSlotFadeIn 180ms ease both;
+}
+
+body.dark-mode .walnut-spine-slot.has-pulled-gap::after {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0.62));
+}
+
+.walnut-book-spine.is-pulled-from-shelf {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: none !important;
+  transition: opacity 70ms ease !important;
+}
+
+.walnut-spine-slot.has-pulled-gap .spine-palette-trigger {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: scale(0.75) !important;
+}
+
+@keyframes pulledSlotFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .walnut-book-spine {
   position: relative;
   display: flex;

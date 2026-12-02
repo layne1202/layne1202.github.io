@@ -1320,7 +1320,7 @@
         const key = btn.dataset.spineBookKey;
         const hasEbook = btn.dataset.hasEbook === "1";
         if (hasEbook && window.StudyReader && typeof window.StudyReader.openBook === "function") {
-          window.StudyReader.openBook(key);
+          window.StudyReader.openBook(key, { sourceSpineEl: btn });
         } else {
           bridge()?.openBookDossier?.(key, false);
         }

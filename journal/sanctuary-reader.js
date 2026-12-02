@@ -1996,9 +1996,298 @@ function destroyActiveView() {
   if (viewport) viewport.innerHTML = "";
 }
 
-async function openBook(bookKey) {
+let activeBookLaunch = null;
+
+function shouldPlayBookLaunchAnimation(sourceSpineEl) {
+  if (!sourceSpineEl || !(sourceSpineEl instanceof Element)) return false;
+  if (isMobileViewport()) return false;
+  if (window.matchMedia?.("(pointer: coarse)")?.matches) return false;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return false;
+  const rect = sourceSpineEl.getBoundingClientRect();
+  return rect.width >= 16 && rect.height >= 60 && rect.bottom > 0 && rect.top < window.innerHeight;
+}
+
+function cleanupActiveBookLaunch() {
+  if (!activeBookLaunch) return;
+  const st = activeBookLaunch;
+  activeBookLaunch = null;
+  for (const timer of st.timers || []) clearTimeout(timer);
+  for (const anim of st.anims || []) {
+    try {
+      anim.cancel();
+    } catch {}
+  }
+  try {
+    st.stageEl?.remove();
+  } catch {}
+  if (st.sourceSpineEl) {
+    st.sourceSpineEl.classList.remove("is-pulled-from-shelf");
+    st.sourceSpineEl.closest(".walnut-spine-slot")?.classList.remove("has-pulled-gap");
+  }
+  const overlay = $("sanctuary-reader-overlay");
+  overlay?.classList.remove("is-launch-staging", "is-launch-revealed");
+}
+
+function startBookPullAndOpenAnimation(sourceSpineEl, syncedBook) {
+  cleanupActiveBookLaunch();
+
+  const overlay = $("sanctuary-reader-overlay");
+  if (!overlay || !sourceSpineEl) return null;
+
+  const rect = sourceSpineEl.getBoundingClientRect();
+  const vw = window.innerWidth || 1440;
+  const vh = window.innerHeight || 900;
+
+  // Resolve exact spine visual style (custom color / cover-extracted color / category Song brocade)
+  const cs = window.getComputedStyle(sourceSpineEl);
+  const spineBgVar = cs.getPropertyValue("--spine-bg").trim();
+  const coverBg =
+    spineBgVar ||
+    (cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" ? cs.backgroundColor : "linear-gradient(180deg, #2D3E58, #1E2A3D)");
+  const isLightSpine = sourceSpineEl.classList.contains("is-light-spine");
+
+  // Match the exact paper palette of the reader theme that is about to appear underneath!
+  const activeThemeKey = readerState.prefs.theme || (document.body.classList.contains("dark-mode") ? "ebony" : "xuan");
+  const pal = THEME_PALETTES[activeThemeKey] || THEME_PALETTES.xuan;
+  const isEbony = activeThemeKey === "ebony";
+  const endpaperBg = isEbony ? "#251E19" : activeThemeKey === "celadon" ? "#D6E3D9" : activeThemeKey === "parchment" ? "#E8D9B8" : "#EFE6D6";
+  const edgeA = isEbony ? "#352C25" : "#F5EDE0";
+  const edgeB = isEbony ? "#261F1A" : "#E1D3BA";
+
+  const T = Math.max(36, Math.min(68, Math.round(sourceSpineEl.offsetWidth || rect.width)));
+  const H = Math.max(180, Math.min(244, Math.round(sourceSpineEl.offsetHeight || rect.height)));
+  const W = Math.round(H * 0.72);
+  const halfT = T / 2;
+
+  const startX = rect.left + rect.width * 0.5;
+  const startY = rect.top + rect.height * 0.5 - H * 0.5;
+
+  const midScale = Math.min(2.12, Math.max(1.45, (vh * 0.56) / H));
+  const midX = vw * 0.5 - (W * midScale) * 0.5;
+  const midY = vh * 0.5 - H * 0.5;
+
+  const openScale = Math.min(5.2, Math.max((vw * 0.54) / W, (vh * 1.05) / H));
+  const midOpenScale = midScale + (openScale - midScale) * 0.52;
+  const openX = vw * 0.5;
+  const openY = vh * 0.5 - H * 0.5;
+
+  const title = syncedBook?.bookTitle || sourceSpineEl.querySelector(".spine-title-vertical")?.textContent?.trim() || "未命名书目";
+  const author = syncedBook?.author || "";
+  const fmt = String(syncedBook?.format || sourceSpineEl.querySelector(".spine-format-tag")?.textContent || "BOOK")
+    .trim()
+    .slice(0, 4)
+    .toUpperCase();
+  const coverUrl = syncedBook?.coverDataUrl || "";
+  const chapterHint = syncedBook?.locator?.chapterLabel || (author ? `${author} · 著` : "午后书房 · 展卷精读");
+
+  const stageEl = document.createElement("div");
+  stageEl.id = "book-launch-stage";
+  stageEl.className = "book-launch-stage";
+  stageEl.setAttribute("aria-hidden", "true");
+  stageEl.style.setProperty("--b3d-w", `${W}px`);
+  stageEl.style.setProperty("--b3d-h", `${H}px`);
+  stageEl.style.setProperty("--b3d-t", `${T}px`);
+  stageEl.style.setProperty("--b3d-half-t", `${halfT}px`);
+  stageEl.style.setProperty("--b3d-cover-bg", coverBg);
+  stageEl.style.setProperty("--launch-paper-bg", pal.bg);
+  stageEl.style.setProperty("--launch-ink", pal.fg);
+  stageEl.style.setProperty("--launch-muted", pal.muted);
+  stageEl.style.setProperty("--launch-endpaper-bg", endpaperBg);
+  stageEl.style.setProperty("--launch-edge-a", edgeA);
+  stageEl.style.setProperty("--launch-edge-b", edgeB);
+
+  const frontCoverHtml = coverUrl
+    ? `<img src="${escapeHtml(coverUrl)}" alt="">`
+    : `<div class="b3d-cover-frame">
+         <span class="b3d-cover-seal">藏</span>
+         <strong class="b3d-cover-title">${escapeHtml(title)}</strong>
+         <small class="b3d-cover-author">${escapeHtml(author || "午后书房藏本")}</small>
+       </div>`;
+
+  stageEl.innerHTML = `
+    <div class="b3d-backdrop"></div>
+    <div class="b3d-book">
+      <div class="b3d-floor-shadow"></div>
+      <div class="b3d-cover-back"></div>
+      <div class="b3d-fore-edge"></div>
+      <div class="b3d-top-edge"></div>
+      <div class="b3d-bottom-edge"></div>
+      <div class="b3d-pages-right">
+        <span class="b3d-page-kicker">${escapeHtml(chapterHint)}</span>
+        <strong class="b3d-page-heading">${escapeHtml(title)}</strong>
+        <div class="b3d-page-lines">
+          <i style="width:94%"></i>
+          <i style="width:88%"></i>
+          <i style="width:96%"></i>
+          <i style="width:76%"></i>
+          <i style="width:92%;margin-top:6px"></i>
+          <i style="width:86%"></i>
+          <i style="width:90%"></i>
+          <i style="width:68%"></i>
+        </div>
+      </div>
+      <div class="b3d-flyleaf">
+        <div class="b3d-flyleaf-outer">
+          <div class="b3d-flyleaf-frame">
+            <span class="b3d-flyleaf-kicker">WARM STUDY SANCTUARY</span>
+            <strong class="b3d-flyleaf-title">${escapeHtml(title)}</strong>
+            <small class="b3d-flyleaf-author">${escapeHtml(author || "午后书房 · 藏本")}</small>
+            <span class="b3d-flyleaf-mark" aria-hidden="true">卷</span>
+          </div>
+        </div>
+        <div class="b3d-flyleaf-inner">
+          <div class="b3d-page-lines">
+            <i style="width:88%"></i>
+            <i style="width:94%"></i>
+            <i style="width:82%"></i>
+            <i style="width:91%"></i>
+            <i style="width:72%"></i>
+          </div>
+          <span class="b3d-page-kicker" style="text-align:right">${escapeHtml(title)}</span>
+        </div>
+      </div>
+      <div class="b3d-spine${isLightSpine ? " is-light-spine" : ""}">
+        <span class="b3d-spine-fmt">${escapeHtml(fmt)}</span>
+        <span class="b3d-spine-title">${escapeHtml(title)}</span>
+        <span style="width:6px;height:6px;border-radius:50%;background:rgba(242,206,142,0.52);"></span>
+      </div>
+      <div class="b3d-cover-front">
+        <div class="b3d-front-outer${isLightSpine ? " is-light-spine" : ""}${coverUrl ? " has-cover-img" : ""}">
+          ${frontCoverHtml}
+        </div>
+        <div class="b3d-front-inner"></div>
+      </div>
+    </div>
+  `;
+
+  // Mark original spine pulled from its walnut shelf slot & mount 3D stage on top
+  sourceSpineEl.classList.add("is-pulled-from-shelf");
+  sourceSpineEl.closest(".walnut-spine-slot")?.classList.add("has-pulled-gap");
+  overlay.classList.add("is-launch-staging");
+  overlay.classList.remove("is-launch-revealed");
+  document.body.appendChild(stageEl);
+
+  const bookEl = stageEl.querySelector(".b3d-book");
+  const frontEl = stageEl.querySelector(".b3d-cover-front");
+  const flyleafEl = stageEl.querySelector(".b3d-flyleaf");
+  const backdropEl = stageEl.querySelector(".b3d-backdrop");
+  const shadowEl = stageEl.querySelector(".b3d-floor-shadow");
+
+  const TOTAL_MS = 880;
+  const anims = [];
+  const timers = [];
+
+  // Continuous 4-act 3D trajectory: shelf pull-out -> glide & turn to center -> unfold & zoom into spread
+  anims.push(
+    bookEl.animate(
+      [
+        {
+          offset: 0,
+          transform: `translate3d(${startX}px, ${startY}px, 0px) rotateY(90deg) rotateX(0deg) rotateZ(-1.2deg) scale3d(1, 1, 1)`,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)"
+        },
+        {
+          offset: 0.24,
+          transform: `translate3d(${startX + (midX - startX) * 0.14}px, ${startY - 16}px, 130px) rotateY(66deg) rotateX(4deg) rotateZ(-1.6deg) scale3d(1.1, 1.1, 1.1)`,
+          easing: "cubic-bezier(0.32, 0.08, 0.24, 1)"
+        },
+        {
+          offset: 0.54,
+          transform: `translate3d(${midX}px, ${midY}px, 165px) rotateY(12deg) rotateX(2.5deg) rotateZ(0deg) scale3d(${midScale}, ${midScale}, ${midScale})`,
+          easing: "cubic-bezier(0.25, 0.85, 0.28, 1)"
+        },
+        {
+          offset: 0.78,
+          transform: `translate3d(${openX}px, ${openY}px, 110px) rotateY(2deg) rotateX(0.8deg) rotateZ(0deg) scale3d(${midOpenScale}, ${midOpenScale}, 1)`,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)"
+        },
+        {
+          offset: 1,
+          transform: `translate3d(${openX}px, ${openY}px, 0px) rotateY(0deg) rotateX(0deg) rotateZ(0deg) scale3d(${openScale}, ${openScale}, 1)`
+        }
+      ],
+      { duration: TOTAL_MS, fill: "forwards" }
+    )
+  );
+
+  // Hardcover front leaf swings smoothly open to the left once centered
+  anims.push(
+    frontEl.animate(
+      [
+        { offset: 0, transform: `translateZ(${halfT}px) rotateY(0deg)` },
+        { offset: 0.49, transform: `translateZ(${halfT}px) rotateY(0deg)`, easing: "cubic-bezier(0.26, 0.92, 0.32, 1)" },
+        { offset: 0.76, transform: `translateZ(${halfT}px) rotateY(-128deg)`, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        { offset: 1, transform: `translateZ(${halfT}px) rotateY(-174deg)` }
+      ],
+      { duration: TOTAL_MS, fill: "forwards" }
+    )
+  );
+
+  // Inner cream flyleaf trails 55ms behind front cover for crisp tactile page-turn physics
+  anims.push(
+    flyleafEl.animate(
+      [
+        { offset: 0, transform: `translateZ(${halfT - 2}px) rotateY(0deg)` },
+        { offset: 0.55, transform: `translateZ(${halfT - 2}px) rotateY(0deg)`, easing: "cubic-bezier(0.24, 0.9, 0.3, 1)" },
+        { offset: 0.82, transform: `translateZ(${halfT - 2}px) rotateY(-118deg)`, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        { offset: 1, transform: `translateZ(${halfT - 2}px) rotateY(-170deg)` }
+      ],
+      { duration: TOTAL_MS, fill: "forwards" }
+    )
+  );
+
+  // Paper backdrop blooms smoothly into the exact active reader background color
+  anims.push(
+    backdropEl.animate(
+      [
+        { offset: 0, opacity: 0 },
+        { offset: 0.24, opacity: 0.16 },
+        { offset: 0.54, opacity: 0.54 },
+        { offset: 0.82, opacity: 0.96 },
+        { offset: 1, opacity: 1 }
+      ],
+      { duration: TOTAL_MS, fill: "forwards" }
+    )
+  );
+
+  // Floating hardcover shadow deepens in mid-flight and softens away as the open spread merges with the page
+  anims.push(
+    shadowEl.animate(
+      [
+        { offset: 0, opacity: 0.18 },
+        { offset: 0.52, opacity: 0.72 },
+        { offset: 0.84, opacity: 0.16 },
+        { offset: 1, opacity: 0 }
+      ],
+      { duration: TOTAL_MS, fill: "forwards" }
+    )
+  );
+
+  // Cross-dissolve seamlessly into the preloaded live reader overlay right as open pages fill the canvas!
+  timers.push(
+    setTimeout(() => {
+      if (!activeBookLaunch || activeBookLaunch.stageEl !== stageEl) return;
+      overlay.classList.remove("is-launch-staging");
+      overlay.classList.add("is-launch-revealed");
+      stageEl.classList.add("is-fading-out");
+    }, 750)
+  );
+
+  timers.push(
+    setTimeout(() => {
+      if (!activeBookLaunch || activeBookLaunch.stageEl !== stageEl) return;
+      cleanupActiveBookLaunch();
+    }, 1020)
+  );
+
+  activeBookLaunch = { stageEl, sourceSpineEl, anims, timers };
+  return activeBookLaunch;
+}
+
+async function openBook(bookKey, options = {}) {
   const overlay = $("sanctuary-reader-overlay");
   if (!overlay) return;
+  if (activeBookLaunch) return;
 
   // Ensure study modal behind reader is closed cleanly
   bridge()?.closeModal?.("book-dossier-modal");
@@ -2024,6 +2313,15 @@ async function openBook(bookKey) {
       bookmarks: []
     };
 
+  // Trigger desktop-only 3D pull-out & unfold animation while reader preloads silently underneath!
+  const sourceSpineEl = options?.sourceSpineEl || null;
+  const scrollbarCompPx = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+  if (shouldPlayBookLaunchAnimation(sourceSpineEl)) {
+    startBookPullAndOpenAnimation(sourceSpineEl, syncedBook);
+  } else {
+    cleanupActiveBookLaunch();
+  }
+
   $("reader-book-title").textContent = syncedBook.bookTitle || bookKey;
   $("reader-format-badge").textContent = String(syncedBook.format || "epub").toUpperCase();
   $("reader-chapter-subtitle").textContent = syncedBook.locator?.chapterLabel || syncedBook.author || "准备展卷……";
@@ -2032,6 +2330,9 @@ async function openBook(bookKey) {
 
   overlay.hidden = false;
   document.body.classList.add("is-reader-open");
+  if (scrollbarCompPx > 0 && !isMobileViewport()) {
+    document.body.style.paddingRight = `${scrollbarCompPx}px`;
+  }
   document.body.style.overflow = "hidden";
   if (isMobileViewport()) {
     overlay.classList.add("is-mobile-chrome-hidden");
@@ -2088,6 +2389,10 @@ async function openBook(bookKey) {
     // Graceful Cross-Device Re-Link Screen (Shows synced progress + highlights immediately!)
     loadingVeil.hidden = true;
     relinkCard.hidden = false;
+    // Never leave mobile users with hidden topbar/back controls on the relink screen!
+    if (isMobileViewport()) {
+      overlay.classList.remove("is-mobile-chrome-hidden");
+    }
     const coverBox = $("reader-relink-cover");
     coverBox.innerHTML = syncedBook.coverDataUrl
       ? `<img src="${escapeHtml(syncedBook.coverDataUrl)}" alt="封面">`
@@ -2249,6 +2554,7 @@ async function openBook(bookKey) {
 }
 
 async function closeReader() {
+  cleanupActiveBookLaunch();
   await flushActiveBookProgress();
   stopReadingSessionTimers();
   destroyActiveView();
@@ -2257,6 +2563,7 @@ async function closeReader() {
   if (overlay) overlay.hidden = true;
   document.body.classList.remove("is-reader-open");
   document.body.style.overflow = "";
+  document.body.style.paddingRight = "";
   bridge()?.renderVaultView?.();
 }
 
@@ -2454,8 +2761,9 @@ function bindUIEvents() {
     });
   }
 
-  // 3. Topbar Controls
+  // 3. Topbar & Mobile Floating Return Controls
   $("reader-close-btn")?.addEventListener("click", closeReader);
+  $("reader-mobile-back-pill")?.addEventListener("click", closeReader);
   $("reader-toc-btn")?.addEventListener("click", () => {
     const left = $("reader-left-drawer");
     if (left.hidden) openLeftDrawer("toc");
@@ -2816,11 +3124,15 @@ function bindUIEvents() {
     }
   });
 
-  // Mobile WeChat Read 4-Button Bottom Bar
+  // Mobile WeChat Read 5-Button Bottom Bar (Includes 1-Thumb Return to Study)
   document.querySelectorAll("#reader-mobile-bar [data-mobile-action]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const action = btn.dataset.mobileAction;
       const progSheet = $("reader-mobile-progress-sheet");
+      if (action === "back") {
+        closeReader();
+        return;
+      }
       if (action === "toc") {
         progSheet.hidden = true;
         openLeftDrawer("toc");
