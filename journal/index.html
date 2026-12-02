@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202h">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202i">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202e">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -232,9 +232,9 @@
       <div class="room-lamp-glow-layer"></div>
     </div>
 
-    <!-- Interactive Standing Vintage Brass Desk Lamp & Diegetic Hover Dimmer HUD (Lower-Right Gutter Below Window Sill, z-index 42) -->
+    <!-- Interactive Standing Vintage Brass Desk Lamp & Right-Click Dimmer HUD (Lower-Right Gutter Below Window Sill, z-index 42) -->
     <aside id="desk-lamp-fixture-dock" class="desk-lamp-fixture-dock" aria-label="案头复古台灯控制">
-      <!-- Auto-Revealing Walnut & Brass Hover Control Capsule (Visible on hover/focus/drag, auto-hides smoothly on leave) -->
+      <!-- Walnut & Brass Dimmer Control Capsule (Opens on right-click; left-click directly toggles lamp) -->
       <div id="lamp-hover-hud" class="lamp-hover-hud" role="region" aria-label="台灯开关与亮度调节">
         <div class="lamp-hud-head">
           <div class="lamp-hud-title">
@@ -265,19 +265,34 @@
         <div class="lamp-hud-foot">
           <small data-lamp-status>日间默认关闭</small>
           <button type="button" class="lamp-goodnight-link" data-goodnight-trigger title="熄香封卷、渐暗台灯，温柔结束今日">休馆安歇 ☾</button>
-          <span class="lamp-hud-tip">点击拉绳开关</span>
+          <span class="lamp-hud-tip">左键开关 · 右键调光</span>
         </div>
       </div>
 
       <!-- Sculpted Standing Vintage Brass Study Desk Lamp (Always physically grounded; lit or unlit) -->
       <svg class="lamp-silhouette" viewBox="0 0 260 250" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="false">
         <defs>
-          <!-- Soft Volumetric Warm Beam Casting Leftward onto Desk -->
-          <linearGradient id="lampBeamGrad" x1="126" y1="88" x2="12" y2="236" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#FFF0C4" stop-opacity="0.58"/>
-            <stop offset="44%" stop-color="#F6BE62" stop-opacity="0.26"/>
-            <stop offset="100%" stop-color="#E89A3C" stop-opacity="0"/>
-          </linearGradient>
+          <!-- Volumetric Conical Funnel Light: Outer Soft Penumbra (Inverse-Square Radial Falloff from Bulb) -->
+          <radialGradient id="lampBeamOuterGrad" cx="122" cy="96" fx="124" fy="96" r="268" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#FFF6D8" stop-opacity="0.62"/>
+            <stop offset="22%" stop-color="#FAD07A" stop-opacity="0.36"/>
+            <stop offset="52%" stop-color="#EEAE50" stop-opacity="0.14"/>
+            <stop offset="80%" stop-color="#DF943B" stop-opacity="0.035"/>
+            <stop offset="100%" stop-color="#D68630" stop-opacity="0"/>
+          </radialGradient>
+          <!-- Volumetric Conical Funnel Light: Inner Luminous Core Beam -->
+          <radialGradient id="lampBeamCoreGrad" cx="124" cy="97" fx="125" fy="97" r="205" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#FFFBEA" stop-opacity="0.76"/>
+            <stop offset="26%" stop-color="#FDE096" stop-opacity="0.40"/>
+            <stop offset="60%" stop-color="#F2B85A" stop-opacity="0.12"/>
+            <stop offset="100%" stop-color="#E59C42" stop-opacity="0"/>
+          </radialGradient>
+          <!-- Warm Elliptical Bounce Pool Where the Conical Funnel Meets the Desk -->
+          <radialGradient id="lampDeskPoolGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#FFE6A8" stop-opacity="0.34"/>
+            <stop offset="48%" stop-color="#F2BA62" stop-opacity="0.13"/>
+            <stop offset="100%" stop-color="#E0963E" stop-opacity="0"/>
+          </radialGradient>
           <!-- Antique Bronze & Brushed Brass Dome Shade -->
           <linearGradient id="lampShadeGrad" x1="94" y1="48" x2="164" y2="96" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stop-color="#5B422C"/>
@@ -302,19 +317,34 @@
             <stop offset="48%" stop-color="#F7BC62" stop-opacity="0.62"/>
             <stop offset="100%" stop-color="#E58F36" stop-opacity="0"/>
           </radialGradient>
-          <filter id="lampSoftBlur" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur stdDeviation="9.5"/>
+          <!-- Oversized User-Space Blur Filters Prevent Any Rectangular Filter-Box Clipping -->
+          <filter id="lampBeamOuterBlur" filterUnits="userSpaceOnUse" x="-280" y="-40" width="620" height="400">
+            <feGaussianBlur stdDeviation="13"/>
+          </filter>
+          <filter id="lampBeamCoreBlur" filterUnits="userSpaceOnUse" x="-240" y="-40" width="560" height="380">
+            <feGaussianBlur stdDeviation="6.2"/>
+          </filter>
+          <filter id="lampSoftBlur" filterUnits="userSpaceOnUse" x="-220" y="-40" width="540" height="360">
+            <feGaussianBlur stdDeviation="8.5"/>
           </filter>
         </defs>
 
-        <!-- Soft Conical Light Beam Radiating Leftward Toward the Writing Cards (Strictly non-interactive) -->
-        <path id="lamp-beam-path" d="M 96 92 L 154 114 L 40 256 L -34 256 Z" fill="url(#lampBeamGrad)" filter="url(#lampSoftBlur)" pointer-events="none"/>
+        <!-- True Conical Funnel Light Beam Extending Along Exact Shade-Wall Tangents (Strictly Non-Interactive) -->
+        <g id="lamp-beam-group" class="lamp-beam-group" pointer-events="none">
+          <!-- Outer Wide Diffusion Funnel (Expands ~5.2x From Shade Mouth to Desk Surface) -->
+          <path id="lamp-beam-outer" d="M 94.5 86 L 156.5 108.5 L 196 254 Q 24 278 -152 254 Z" fill="url(#lampBeamOuterGrad)" filter="url(#lampBeamOuterBlur)"/>
+          <!-- Inner Focused Luminous Funnel Core (Follows Geometric Shade Cone Walls) -->
+          <path id="lamp-beam-path" d="M 99 88 L 152 106.5 L 172 249 Q 48 264 -84 249 Z" fill="url(#lampBeamCoreGrad)" filter="url(#lampBeamCoreBlur)"/>
+          <!-- Soft Warm Bounce Pool Where the Funnel Meets the Desk Surface -->
+          <ellipse id="lamp-beam-pool" cx="46" cy="246" rx="154" ry="20" fill="url(#lampDeskPoolGrad)" filter="url(#lampSoftBlur)"/>
+        </g>
 
         <!-- Grounded Contact Shadow Under Lamp Pedestal -->
         <ellipse cx="185" cy="245" rx="52" ry="6.5" fill="rgba(0, 0, 0, 0.54)" filter="url(#lampSoftBlur)" pointer-events="none"/>
 
         <!-- Interactive Physical Brass Lamp Fixture & Pull-Chain Hit Group -->
-        <g id="lamp-click-target" class="lamp-click-target" role="button" tabindex="0" aria-label="点击拉亮或熄灭案头台灯，悬停可调节亮度">
+        <g id="lamp-click-target" class="lamp-click-target" role="button" tabindex="0" aria-label="左键开关案头台灯，右键打开调光面板">
+          <title>左键开关台灯 · 右键调光</title>
           <!-- Invisible ergonomic hover/click pad strictly wrapping the lamp body & pull-chain (zero spillover left!) -->
           <path d="M 88 52 L 232 52 L 236 248 L 118 248 L 118 148 L 88 124 Z" fill="transparent"/>
 
@@ -3466,7 +3496,7 @@
     <script src="journal.js?v=20261202n"></script>
     <script src="diary.js?v=20261202c"></script>
     <script src="sanctuary-window-scenes.js?v=20261202d"></script>
-    <script src="sanctuary-atelier.js?v=20261202g"></script>
+    <script src="sanctuary-atelier.js?v=20261202h"></script>
     <script src="sanctuary-craft.js?v=20261202h"></script>
     <script src="sanctuary-google.js?v=20261202e"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202g"></script>

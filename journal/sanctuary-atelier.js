@@ -312,45 +312,29 @@
       });
     });
 
-    // Zero-Lag Analog Slider Scrubbing + Smart Auto-On if currently OFF
+    // Zero-Lag Analog Slider Scrubbing + Explicit Right-Click HUD (Left-Click Directly Toggles Lamp)
     let isScrubbing = false;
-    let pointerInsideLamp = false;
-    let keyboardNavActive = false;
-    let hideHudTimer = null;
     const dock = $("desk-lamp-fixture-dock");
-    const hoverHud = $("lamp-hover-hud");
     const clickTarget = $("lamp-click-target");
-
-    window.addEventListener("keydown", (ev) => {
-      if (ev.key === "Tab") keyboardNavActive = true;
-    }, { passive: true });
-    window.addEventListener("pointerdown", () => {
-      keyboardNavActive = false;
-    }, { passive: true });
 
     const openHud = () => {
       if (!dock) return;
-      if (hideHudTimer) {
-        window.clearTimeout(hideHudTimer);
-        hideHudTimer = null;
-      }
       dock.classList.add("is-hud-open");
     };
 
-    const scheduleHideHud = (delayMs = 280) => {
-      if (!dock || isScrubbing || pointerInsideLamp) return;
-      if (hideHudTimer) window.clearTimeout(hideHudTimer);
-      hideHudTimer = window.setTimeout(() => {
-        hideHudTimer = null;
-        if (!isScrubbing && !pointerInsideLamp) {
-          const ae = document.activeElement;
-          if (keyboardNavActive && ae && dock.contains(ae)) return;
-          if (ae && dock.contains(ae) && typeof ae.blur === "function") {
-            ae.blur();
-          }
-          dock.classList.remove("is-hud-open");
-        }
-      }, delayMs);
+    const closeHud = () => {
+      if (!dock) return;
+      const ae = document.activeElement;
+      if (ae && dock.contains(ae) && typeof ae.blur === "function") {
+        ae.blur();
+      }
+      dock.classList.remove("is-hud-open");
+    };
+
+    const toggleHud = () => {
+      if (!dock) return;
+      if (dock.classList.contains("is-hud-open")) closeHud();
+      else openHud();
     };
 
     const startScrub = () => {
@@ -363,7 +347,6 @@
       if (!isScrubbing) return;
       isScrubbing = false;
       document.body.classList.remove("is-lamp-scrubbing");
-      if (!pointerInsideLamp) scheduleHideHud(320);
     };
 
     window.addEventListener("pointerup", endScrub, { passive: true });
@@ -407,56 +390,74 @@
       });
     });
 
-    // Diegetic On-Lamp Hover, Pull-Chain Click, Focus & Outside-Tap Dismissal
+    // Left-Click Directly Toggles Lamp Power; Right-Click Opens/Toggles Dimmer HUD (Zero Hover Auto-Popup!)
     if (dock && clickTarget) {
-      const onEnter = () => {
-        pointerInsideLamp = true;
-        openHud();
-      };
-      const onLeave = () => {
-        pointerInsideLamp = false;
-        scheduleHideHud(280);
-      };
-
-      clickTarget.addEventListener("mouseenter", onEnter);
-      clickTarget.addEventListener("mouseleave", onLeave);
-      hoverHud?.addEventListener("mouseenter", onEnter);
-      hoverHud?.addEventListener("mouseleave", onLeave);
-
-      dock.addEventListener("focusin", openHud);
-      dock.addEventListener("focusout", () => {
-        window.setTimeout(() => {
-          if (!dock.contains(document.activeElement) && !pointerInsideLamp) {
-            scheduleHideHud(180);
-          }
-        }, 40);
-      });
+      let touchHoldTimer = null;
+      let touchHoldTriggered = false;
 
       clickTarget.addEventListener("click", (ev) => {
+        if (touchHoldTriggered) {
+          touchHoldTriggered = false;
+          ev.preventDefault();
+          ev.stopPropagation();
+          return;
+        }
         ev.stopPropagation();
         toggleLampPower(true);
-        openHud();
       });
+
+      clickTarget.addEventListener("contextmenu", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        toggleHud();
+      });
+
+      // Touch convenience: long-press (~460ms) opens dimmer HUD on touch devices
+      clickTarget.addEventListener("touchstart", () => {
+        touchHoldTriggered = false;
+        if (touchHoldTimer) window.clearTimeout(touchHoldTimer);
+        touchHoldTimer = window.setTimeout(() => {
+          touchHoldTimer = null;
+          touchHoldTriggered = true;
+          openHud();
+        }, 460);
+      }, { passive: true });
+
+      const cancelTouchHold = () => {
+        if (touchHoldTimer) {
+          window.clearTimeout(touchHoldTimer);
+          touchHoldTimer = null;
+        }
+      };
+      clickTarget.addEventListener("touchend", cancelTouchHold, { passive: true });
+      clickTarget.addEventListener("touchmove", cancelTouchHold, { passive: true });
+      clickTarget.addEventListener("touchcancel", cancelTouchHold, { passive: true });
 
       clickTarget.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" || ev.key === " ") {
           ev.preventDefault();
           toggleLampPower(true);
-          openHud();
+        } else if (ev.key === "ContextMenu" || (ev.shiftKey && ev.key === "F10")) {
+          ev.preventDefault();
+          toggleHud();
         }
       });
 
       document.addEventListener("click", (ev) => {
         if (dock.classList.contains("is-hud-open") && !dock.contains(ev.target)) {
-          pointerInsideLamp = false;
-          dock.classList.remove("is-hud-open");
+          closeHud();
+        }
+      });
+
+      document.addEventListener("contextmenu", (ev) => {
+        if (dock.classList.contains("is-hud-open") && !dock.contains(ev.target)) {
+          closeHud();
         }
       });
 
       document.addEventListener("keydown", (ev) => {
         if (ev.key === "Escape" && dock.classList.contains("is-hud-open")) {
-          pointerInsideLamp = false;
-          dock.classList.remove("is-hud-open");
+          closeHud();
         }
       });
     }
@@ -472,6 +473,7 @@
         prevIsNight = nowNight;
       }
       applyRoomIllumination();
+      syncLampWindowMask();
     });
     moBody.observe(document.body, { attributes: true, attributeFilter: ["class", "data-time-phase"] });
 
@@ -713,6 +715,77 @@
     trigger.style.removeProperty("right");
     trigger.style.removeProperty("width");
     trigger.style.removeProperty("height");
+  }
+
+  // Punch a pixel-exact arch cutout out of ALL desk-lamp lighting/glow layers so lamp brightness
+  // NEVER brightens, washes out, or tints the outdoor scenery outside the arched window.
+  function syncLampWindowMask() {
+    const root = document.documentElement;
+    const isFull = document.body.dataset.windowFit === "full";
+    const isSuppressed =
+      document.body.classList.contains("is-zen-typing") ||
+      document.body.classList.contains("is-printing-diary-book");
+
+    if (!isFull || isSuppressed) {
+      root.style.setProperty("--lamp-window-clip", "none");
+      return;
+    }
+
+    const vw = window.innerWidth || 1440;
+    const vh = window.innerHeight || 900;
+    const winEl = document.querySelector(".study-arch-window");
+    const frameEl = winEl ? winEl.querySelector(".arch-window-frame") : null;
+    const triggerEl = $("window-click-trigger");
+
+    let x = 0;
+    let y = 0;
+    let w = 0;
+    let h = 0;
+
+    if (winEl && frameEl) {
+      const tf = window.getComputedStyle(winEl).transform;
+      const isSettled = !tf || tf === "none" || tf === "matrix(1, 0, 0, 1, 0, 0)";
+      if (isSettled) {
+        const fr = frameEl.getBoundingClientRect();
+        if (fr.width > 40 && fr.height > 40) {
+          // Cut along the centerline of the 4.5px dark walnut frame: zero seam artifact, 100% pure outdoor glass!
+          x = fr.left + 2.5;
+          y = fr.top + 2.5;
+          w = fr.width - 5;
+          h = fr.height - 5;
+        }
+      }
+    }
+
+    if ((w <= 40 || h <= 40) && triggerEl) {
+      const tr = triggerEl.getBoundingClientRect();
+      if (tr.width > 40 && tr.height > 40) {
+        // Fallback matching .study-arch-window (padding: 7px 7px 0) + 2.5px into the 4.5px walnut frame
+        x = tr.left + 9.5;
+        y = tr.top + 9.5;
+        w = tr.width - 19;
+        h = tr.height - 12;
+      }
+    }
+
+    if (w <= 40 || h <= 40) {
+      root.style.setProperty("--lamp-window-clip", "none");
+      return;
+    }
+
+    const r = Math.min(w / 2, h / 2);
+    const rb = 4;
+    const x1 = x.toFixed(1);
+    const x2 = (x + w).toFixed(1);
+    const x1b = (x + rb).toFixed(1);
+    const x2b = (x + w - rb).toFixed(1);
+    const yArch = (y + r).toFixed(1);
+    const yBot = (y + h).toFixed(1);
+    const yBotB = (y + h - rb).toFixed(1);
+    const rad = r.toFixed(1);
+
+    const d = `M 0 0 H ${vw} V ${vh} H 0 Z M ${x1} ${yArch} A ${rad} ${rad} 0 0 1 ${x2} ${yArch} L ${x2} ${yBotB} Q ${x2} ${yBot} ${x2b} ${yBot} L ${x1b} ${yBot} Q ${x1} ${yBot} ${x1} ${yBotB} Z`;
+    root.style.setProperty("--lamp-window-clip", `path(evenodd, "${d}")`);
   }
 
   function positionWindowPopover() {
@@ -2118,6 +2191,7 @@
     document.body.dataset.lampFit = lampFit;
     document.body.dataset.teaFit = teaFit;
     syncWindowTriggerGeometry();
+    syncLampWindowMask();
     positionWindowPopover();
     syncInkDockAutoVisibility();
   }
@@ -2136,6 +2210,15 @@
     window.addEventListener("resize", schedule, { passive: true });
     window.addEventListener("scroll", () => syncInkDockAutoVisibility(), { passive: true });
 
+    const winEl = document.querySelector(".study-arch-window");
+    if (winEl) {
+      winEl.addEventListener("transitionend", (ev) => {
+        if (ev.target === winEl && (ev.propertyName === "transform" || ev.propertyName === "opacity")) {
+          syncLampWindowMask();
+        }
+      });
+    }
+
     if (typeof ResizeObserver === "function") {
       const ro = new ResizeObserver(schedule);
       const main = $("workspace-main");
@@ -2150,6 +2233,7 @@
 
     updateAdaptiveLayout();
     window.setTimeout(updateAdaptiveLayout, 180);
+    window.setTimeout(syncLampWindowMask, 480);
   }
 
   function syncAtelierVisibility(viewName) {
