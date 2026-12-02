@@ -1059,7 +1059,7 @@
 
     pop.innerHTML = `
       <div class="spine-pop-head">
-        <span class="spine-pop-title">装帧书脊 ·《${escapeHtml(book.bookTitle)}》</span>
+        <span class="spine-pop-title" title="装帧书脊 ·《${escapeHtml(book.bookTitle)}》">装帧书脊 ·《${escapeHtml(book.bookTitle)}》</span>
         <button type="button" class="spine-pop-close" id="spine-pop-close-btn" aria-label="关闭">×</button>
       </div>
       <div class="spine-mode-row">
@@ -1092,16 +1092,16 @@
         </label>
         <button type="button" class="btn-primary btn-sm" id="spine-pop-apply-custom">应用</button>
       </div>
-      <div class="spine-custom-picker-row" style="gap:0.4rem;">
+      <div class="spine-custom-picker-row spine-pop-footer-row">
         <button type="button" class="text-btn" id="spine-pop-open-dossier">打开读书档案</button>
         ${
           book.readerBook
             ? book.readerBook.driveFileId
-              ? `<span class="ebook-cloud-pill">☁ 原书已在云盘</span>`
+              ? `<span class="ebook-cloud-pill">☁ 已备云盘</span>`
               : book.hasLocalEbook && window.StudyGoogle?.isConnected?.()
-              ? `<button type="button" class="btn-ghost-sm" id="spine-pop-backup-drive" style="padding:0.2rem 0.56rem;font-size:0.73rem;">☁ 备份原书至云盘</button>`
+              ? `<button type="button" class="btn-ghost-sm" id="spine-pop-backup-drive" style="padding:0.2rem 0.52rem;font-size:0.72rem;">☁ 备份云盘</button>`
               : book.hasLocalEbook
-              ? `<button type="button" class="text-btn" id="spine-pop-bind-google">绑定云盘备份 →</button>`
+              ? `<button type="button" class="text-btn" id="spine-pop-bind-google">绑定云盘 →</button>`
               : ""
             : ""
         }
@@ -1111,9 +1111,9 @@
 
     pop.hidden = false;
 
-    // Position neatly within viewport bounds
-    const popW = 266;
-    const popH = pop.offsetHeight || 210;
+    // Position neatly within viewport bounds using actual rendered popover width/height
+    const popW = pop.offsetWidth || 304;
+    const popH = pop.offsetHeight || 220;
     let left = 24;
     let top = 80;
     if (clientPt && Number.isFinite(clientPt.x) && Number.isFinite(clientPt.y)) {

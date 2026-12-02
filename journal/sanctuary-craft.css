@@ -1210,8 +1210,10 @@ body.dark-mode .spine-palette-trigger {
 /* Floating Xuan-Paper Spine Color Studio Popover */
 .spine-color-popover {
   position: fixed;
-  width: 266px;
-  padding: 0.85rem 0.92rem 0.9rem;
+  width: min(304px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: 0.85rem 0.95rem 0.9rem;
   border-radius: 15px;
   border: 1px solid var(--line-strong);
   background: var(--modal-bg, #FCF8F2);
@@ -1219,7 +1221,14 @@ body.dark-mode .spine-palette-trigger {
   box-shadow: 0 22px 48px -10px rgba(32, 20, 10, 0.36), 0 0 0 1px rgba(214, 174, 114, 0.25);
   z-index: 1200;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.68rem;
+  overflow: hidden;
+}
+
+.spine-color-popover > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .spine-color-popover[hidden] {
@@ -1231,13 +1240,14 @@ body.dark-mode .spine-palette-trigger {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  min-width: 0;
 }
 
 .spine-pop-title {
   flex: 1;
   min-width: 0;
   font-family: var(--font-serif);
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: var(--text-strong);
   white-space: nowrap;
@@ -1330,6 +1340,17 @@ body.dark-mode .spine-palette-trigger {
   gap: 0.5rem;
   padding-top: 0.42rem;
   border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.spine-pop-footer-row {
+  flex-wrap: wrap;
+  gap: 0.36rem 0.52rem;
+}
+
+.spine-pop-footer-row .text-btn,
+.spine-pop-footer-row .ebook-cloud-pill {
+  white-space: nowrap;
 }
 
 .spine-custom-label {
