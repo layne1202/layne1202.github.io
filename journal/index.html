@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261202b">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202o">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202p">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202h">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202f">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -1307,6 +1307,34 @@
           <span class="sill-sound-wave" aria-hidden="true"><i></i><i></i><i></i></span>
           <span id="window-sound-label">窗声</span>
         </button>
+      </div>
+
+      <!-- Open-Window Ecological Bird Companion Bar (Reveals cleanly below sill ONLY when window is open) -->
+      <div id="window-bird-bar" class="window-bird-bar" aria-label="窗畔招鸟与观鸟志">
+        <button type="button" class="sill-bird-btn" id="bird-scatter-seed-btn" title="在胡桃木窗台撒一撮谷米，招引林间稀客来啄食">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3.5 11.5c1.5-2.5 4.2-4.2 8.2-4.8-.6 4-2.3 6.7-4.8 8.2"/>
+            <circle cx="5.2" cy="5.5" r="1.1" fill="currentColor" stroke="none"/>
+            <circle cx="9.2" cy="3.6" r="0.95" fill="currentColor" stroke="none"/>
+            <circle cx="12.4" cy="11.2" r="1.05" fill="currentColor" stroke="none"/>
+          </svg>
+          <span>撒米招鸟</span>
+        </button>
+        <button type="button" class="sill-bird-btn" id="bird-journal-btn" title="打开《书房观鸟志 · 飞羽图鉴》">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13 3.2C9.8 3.6 7 5.8 5.2 9.4l-2 3.4"/>
+            <path d="M5.4 9.2c2.8.5 5.4-.8 7.2-3.2"/>
+            <path d="M6.8 6.8c1.2.4 2.4.1 3.6-.8"/>
+          </svg>
+          <span>观鸟志</span>
+          <em class="bird-journal-count" id="bird-journal-count" style="font-style:normal;">0/8</em>
+        </button>
+      </div>
+
+      <!-- Non-Blocking Floating Hover Tag Above Active Bird / Collectible Feather -->
+      <div id="bird-hover-pill" class="bird-hover-pill" role="status" aria-live="polite" hidden>
+        <span id="bird-hover-name">江南春燕 · 常客</span>
+        <small id="bird-hover-hint">轻触问候</small>
       </div>
 
       <!-- Zen Focus Floating Bar (Visible only in Zen Mode) -->
@@ -3279,6 +3307,26 @@
       </div>
     </div>
 
+    <!-- ======================== MODAL 15: STUDY BIRDING FIELD JOURNAL (书房观鸟志 · 飞羽图鉴) ======================== -->
+    <div id="bird-journal-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="bird-journal-title" hidden>
+      <div class="modal-backdrop" data-close-modal="bird-journal-modal"></div>
+      <div class="modal-dialog modal-lg bird-journal-dialog">
+        <header class="modal-header">
+          <div>
+            <div class="modal-kicker">SANCTUARY AVIAN CHRONICLE · 飞羽图鉴</div>
+            <h3 class="modal-title" id="bird-journal-title">书房观鸟志</h3>
+          </div>
+          <button class="modal-close-btn" id="bird-journal-close-btn" type="button" data-close-modal="bird-journal-modal" aria-label="关闭观鸟志">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <div id="bird-journal-summary" class="bird-journal-summary"></div>
+          <div id="bird-journal-grid" class="bird-journal-grid" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- ======================== MODAL 15: POLAROID PHOTO LIGHTBOX ======================== -->
     <div id="diary-photo-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="diary-photo-caption" hidden>
       <div class="modal-backdrop" data-close-modal="diary-photo-modal"></div>
@@ -3681,11 +3729,12 @@
     <script src="sanctuary-astronomy.js?v=20261202b"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
     <script src="sanctuary-seal.js?v=20261202a"></script>
-    <script src="journal.js?v=20261202u"></script>
+    <script src="journal.js?v=20261202v"></script>
     <script src="diary.js?v=20261202c"></script>
     <script src="sanctuary-window-scenes.js?v=20261202e"></script>
     <script src="sanctuary-window-gallery.js?v=20261202c"></script>
-    <script src="sanctuary-atelier.js?v=20261202n"></script>
+    <script src="sanctuary-birds.js?v=20261202a"></script>
+    <script src="sanctuary-atelier.js?v=20261202o"></script>
     <script src="sanctuary-craft.js?v=20261202l"></script>
     <script src="sanctuary-google.js?v=20261202e"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202l"></script>
