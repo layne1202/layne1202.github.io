@@ -590,6 +590,33 @@
     syncWindowWeatherUi(valid);
   }
 
+  function syncWindowSceneAndSeasonUi() {
+    const scApi = window.StudyWindowScenes;
+    if (!scApi) return;
+
+    const select = $("window-scene-select");
+    if (select) {
+      const scenes = scApi.list();
+      if (select.options.length !== scenes.length) {
+        select.innerHTML = scenes
+          .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`)
+          .join("");
+      }
+      select.value = scApi.getActiveSceneId();
+    }
+
+    const mode = scApi.getSeasonMode();
+    document.querySelectorAll("[data-window-season]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.windowSeason === mode);
+    });
+
+    const meta = $("window-season-meta");
+    if (meta) {
+      const m = bridge()?.getStudyClockNow?.().month || new Date().getMonth() + 1;
+      meta.textContent = scApi.getSeasonStatusText(m);
+    }
+  }
+
   function initWindowControls() {
     // Restore saved manual weather if live city sync is off
     try {
@@ -602,6 +629,34 @@
     document.querySelectorAll("[data-window-weather]").forEach((btn) => {
       btn.addEventListener("click", () => {
         setWindowWeatherScene(btn.dataset.windowWeather, true);
+      });
+    });
+
+    // Multi-scene selector (extensible via StudyWindowScenes.register)
+    $("window-scene-select")?.addEventListener("change", (ev) => {
+      const scApi = window.StudyWindowScenes;
+      if (!scApi) return;
+      if (scApi.setScene(ev.target.value)) {
+        syncWindowSceneAndSeasonUi();
+        const active = scApi.getActiveScene();
+        bridge()?.showToast?.(`窗外已切至「${active?.name || "新窗景"}」✦`, 1700);
+      }
+    });
+
+    // Geolocation-aware 4-season pills (auto / spring / summer / autumn / winter)
+    document.querySelectorAll("[data-window-season]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const scApi = window.StudyWindowScenes;
+        if (!scApi) return;
+        const nextMode = scApi.setSeasonMode(btn.dataset.windowSeason);
+        syncWindowSceneAndSeasonUi();
+        const m = bridge()?.getStudyClockNow?.().month || new Date().getMonth() + 1;
+        bridge()?.showToast?.(
+          nextMode === "auto"
+            ? `已恢复随地理位置自动演进四季（${scApi.getSeasonStatusText(m)}）✦`
+            : `窗外物候已切换为「${scApi.SEASON_FULL_LABELS[nextMode] || nextMode}」✦`,
+          1800
+        );
       });
     });
 
@@ -622,6 +677,7 @@
     $("window-sound-toggle")?.addEventListener("click", toggleWindowAudio);
     $("desk-window-sound-btn")?.addEventListener("click", toggleWindowAudio);
     syncWindowWeatherUi();
+    syncWindowSceneAndSeasonUi();
   }
 
   function initBokehWindow() {
@@ -942,13 +998,13 @@
         : ["#82A2B9", "#B2C5CE", "#DCD4C4", "#EDE2CE"];
     }
 
-    function getSeasonFoliageColor(phase, month, weather) {
+    function getSeasonFoliageColor(phase, season, weather) {
       if (phase === "night") return "rgba(12, 18, 22, 0.84)";
       if (phase === "dusk") return "rgba(42, 29, 24, 0.74)";
       if (weather === "rain") return "rgba(38, 50, 44, 0.68)";
-      if (month >= 3 && month <= 5) return "rgba(62, 86, 60, 0.64)"; // Spring tender olive-willow
-      if (month >= 6 && month <= 8) return "rgba(42, 68, 48, 0.68)"; // Summer lush garden green
-      if (month >= 9 && month <= 11) return "rgba(116, 76, 42, 0.66)"; // Autumn ginkgo-bronze
+      if (season === "spring") return "rgba(62, 86, 60, 0.64)"; // Spring tender olive-willow
+      if (season === "summer") return "rgba(42, 68, 48, 0.68)"; // Summer lush garden green
+      if (season === "autumn") return "rgba(116, 76, 42, 0.66)"; // Autumn ginkgo-bronze
       return "rgba(52, 62, 54, 0.64)"; // Winter ink-pine
     }
 
@@ -966,12 +1022,27 @@
 
       const phase = document.body.getAttribute("data-time-phase") || "afternoon";
       const weather = getCurrentWindowWeather();
-      const bjMonth = bridge()?.getStudyClockNow?.().month || 12;
+      const clk = bridge()?.getStudyClockNow?.();
+      const bjMonth = clk?.month || new Date().getMonth() + 1;
+      const scApi = window.StudyWindowScenes;
+      const activeScene = scApi?.getActiveScene?.() || null;
+      const season =
+        scApi?.resolveEffectiveSeason?.(bjMonth) ||
+        (bjMonth >= 3 && bjMonth <= 5
+          ? "spring"
+          : bjMonth >= 6 && bjMonth <= 8
+            ? "summer"
+            : bjMonth >= 9 && bjMonth <= 11
+              ? "autumn"
+              : "winter");
 
       ctx.clearRect(0, 0, w, h);
 
-      // 1. Physical Atmospheric Sky Gradient
-      const pal = getSkyPalette(phase, weather);
+      // 1. Physical Atmospheric Sky Gradient (scene-aware!)
+      const pal =
+        (activeScene && typeof activeScene.getSkyPalette === "function"
+          ? activeScene.getSkyPalette(phase, weather, season)
+          : null) || getSkyPalette(phase, weather);
       const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.85);
       skyGrad.addColorStop(0, pal[0]);
       skyGrad.addColorStop(0.36, pal[1]);
@@ -1093,80 +1164,64 @@
         }
       }
 
-      // 4. Three-Plane Ink-Wash Mountain Ridges (Authentic Aerial Perspective)
-      if (phase === "night") {
-        drawRidge(0.66, 0.045, 1.2, "#1C2735", "#141D28", 0);
-        drawRidge(0.75, 0.04, 3.7, "#131C26", "#0D131B", 0.008);
-        drawRidge(0.86, 0.03, 6.1, "#0C1117", "#080B10", 0.012);
-      } else if (phase === "dusk") {
-        drawRidge(0.66, 0.045, 1.2, "rgba(120, 92, 96, 0.72)", "rgba(88, 66, 70, 0.85)", 0);
-        drawRidge(0.75, 0.04, 3.7, "rgba(74, 54, 54, 0.85)", "rgba(48, 36, 36, 0.94)", 0.008);
-        drawRidge(0.86, 0.03, 6.1, "rgba(44, 32, 28, 0.92)", "rgba(28, 20, 18, 0.98)", 0.012);
+      // 4 & 5. Modular Registered Window Landscape (Default: Jiangwan Campus Watercolor | Extensible Registry)
+      const rawHr = clk ? clk.hour + clk.minute / 60 : new Date().getHours() + new Date().getMinutes() / 60;
+      const nightHr = rawHr < 7 ? rawHr + 24 : rawHr;
+
+      if (activeScene && typeof activeScene.drawLandscape === "function") {
+        activeScene.drawLandscape(ctx, {
+          w,
+          h,
+          t,
+          dt,
+          now,
+          phase,
+          weather,
+          season,
+          nightHr,
+          reducedMotion: REDUCED_MOTION,
+          drawRidge,
+          nightLights
+        });
       } else {
-        const misty = weather === "rain" || weather === "cloudy" || weather === "snow";
-        drawRidge(0.66, 0.045, 1.2, misty ? "rgba(130, 146, 152, 0.66)" : "rgba(148, 162, 166, 0.62)", misty ? "rgba(112, 128, 134, 0.78)" : "rgba(128, 144, 142, 0.76)", 0);
-        drawRidge(0.75, 0.04, 3.7, misty ? "rgba(92, 108, 108, 0.78)" : "rgba(104, 118, 108, 0.78)", misty ? "rgba(72, 86, 86, 0.88)" : "rgba(82, 96, 86, 0.88)", 0.008);
-        drawRidge(0.86, 0.03, 6.1, misty ? "rgba(56, 68, 66, 0.86)" : "rgba(66, 78, 66, 0.84)", misty ? "rgba(40, 48, 46, 0.95)" : "rgba(48, 56, 46, 0.95)", 0.012);
-      }
-
-      // Rolling Jiangnan Valley Mist Layer between Far & Mid Ridges
-      const mistOpacity = weather === "cloudy" || weather === "rain" ? 0.34 : phase === "morning" ? 0.24 : weather === "snow" ? 0.28 : 0.11;
-      const mistCol = phase === "night" ? "160, 178, 204" : phase === "dusk" ? "238, 198, 166" : "242, 240, 234";
-      const mistDrift = Math.sin(t * 0.22) * w * 0.08;
-      const mistGrad = ctx.createLinearGradient(0, h * 0.58, 0, h * 0.82);
-      mistGrad.addColorStop(0, `rgba(${mistCol}, 0)`);
-      mistGrad.addColorStop(0.5, `rgba(${mistCol}, ${mistOpacity.toFixed(3)})`);
-      mistGrad.addColorStop(1, `rgba(${mistCol}, 0)`);
-      ctx.fillStyle = mistGrad;
-      ctx.fillRect(-20 + mistDrift * 0.3, h * 0.58, w + 40, h * 0.24);
-
-      // 5. Distant Warm Night / Dusk City & Study Lamps with Late-Night Progressive Curfew (深夜远灯渐息)
-      if (phase === "night" || phase === "dusk") {
-        const clk = bridge()?.getStudyClockNow?.();
-        const rawHr = clk ? clk.hour + clk.minute / 60 : new Date().getHours() + new Date().getMinutes() / 60;
-        // Map midnight hours (0..6) onto 24..30 so late-night curfews evaluate monotonically
-        const nightHr = rawHr < 7 ? rawHr + 24 : rawHr;
-        const lampStrength = phase === "night" ? 0.85 : 0.42;
-        for (const nl of nightLights) {
-          // Smoothly dim distant household lights past their late-night curfew (only during actual late-night hours)
-          let curfewFade = 1;
-          if (phase === "night" && nightHr >= 21.5) {
-            const diff = nightHr - nl.curfew;
-            if (diff > 0.35) curfewFade = nl.curfew > 26 ? 0.42 : 0;
-            else if (diff > 0) curfewFade = Math.max(0, 1 - diff / 0.35);
-          }
-          if (curfewFade <= 0.01) continue;
-          const glow = (0.65 + 0.35 * Math.sin(t * 1.1 + nl.phase)) * curfewFade;
-          const lx = nl.x * w;
-          const ly = nl.y * h;
-          const rg = ctx.createRadialGradient(lx, ly, 0.2, lx, ly, nl.r * 3.1);
-          rg.addColorStop(0, `rgba(${nl.hue}, ${(0.88 * glow * lampStrength).toFixed(3)})`);
-          rg.addColorStop(0.45, `rgba(${nl.hue}, ${(0.28 * glow * lampStrength).toFixed(3)})`);
-          rg.addColorStop(1, `rgba(${nl.hue}, 0)`);
-          ctx.fillStyle = rg;
-          ctx.beginPath();
-          ctx.arc(lx, ly, nl.r * 3.1, 0, Math.PI * 2);
-          ctx.fill();
+        // Fallback: classic three-plane ink-wash mountain ridges
+        if (phase === "night") {
+          drawRidge(0.66, 0.045, 1.2, "#1C2735", "#141D28", 0);
+          drawRidge(0.75, 0.04, 3.7, "#131C26", "#0D131B", 0.008);
+          drawRidge(0.86, 0.03, 6.1, "#0C1117", "#080B10", 0.012);
+        } else {
+          drawRidge(0.66, 0.045, 1.2, "rgba(148, 162, 166, 0.62)", "rgba(128, 144, 142, 0.76)", 0);
+          drawRidge(0.75, 0.04, 3.7, "rgba(104, 118, 108, 0.78)", "rgba(82, 96, 86, 0.88)", 0.008);
+          drawRidge(0.86, 0.03, 6.1, "rgba(66, 78, 66, 0.84)", "rgba(48, 56, 46, 0.95)", 0.012);
         }
       }
 
-      // 6. Out-of-Focus Swaying Courtyard Foliage + Winter Plum-Blossom Buds (Natural Pointed Leaves)
+      // 6. Out-of-Focus Swaying Window-Side Foliage + Winter Plum-Blossom Buds
       const windAmp = weather === "rain" ? 0.068 : weather === "cloudy" ? 0.042 : 0.026;
       const swayL = REDUCED_MOTION ? 0 : (Math.sin(t * 1.15) * 0.65 + Math.sin(t * 2.4 + 0.7) * 0.35) * windAmp;
       const swayR = REDUCED_MOTION ? 0 : (Math.cos(t * 0.95 + 1.2) * 0.65 + Math.sin(t * 2.1) * 0.35) * windAmp;
-      const foliageCol = getSeasonFoliageColor(phase, bjMonth, weather);
-      const isWinter = bjMonth === 12 || bjMonth <= 2;
+      const foliageCol = getSeasonFoliageColor(phase, season, weather);
+      const isWinter = season === "winter";
+      const branchMode = activeScene?.showFramingBranches || "full";
 
-      ctx.save();
-      ctx.filter = "blur(0.75px)";
-      drawBotanicalBranch(-6, h * 0.34, w * 0.38, h * 0.44, w * 0.16, h * 0.35, leftBranchLeaves, foliageCol, swayL, isWinter, phase);
-      drawBotanicalBranch(w + 6, h * 0.18, w * 0.56, h * 0.38, w * 0.8, h * 0.24, rightBranchLeaves, foliageCol, -swayR, isWinter, phase);
-      drawBotanicalBranch(w + 4, h * 0.36, w * 0.74, h * 0.52, w * 0.88, h * 0.42, rightBranchLeaves.slice(0, 5), foliageCol, swayR * 0.85, isWinter, phase);
-      ctx.restore();
+      if (branchMode !== "none") {
+        ctx.save();
+        ctx.filter = "blur(0.75px)";
+        if (branchMode === "subtle") {
+          // For architectural campus vista, frame only the upper-right sky gently so buildings remain crystal clear!
+          ctx.globalAlpha = 0.56;
+          drawBotanicalBranch(w + 8, h * 0.14, w * 0.64, h * 0.30, w * 0.84, h * 0.19, rightBranchLeaves.slice(0, 6), foliageCol, -swayR, isWinter, phase);
+        } else {
+          drawBotanicalBranch(-6, h * 0.34, w * 0.38, h * 0.44, w * 0.16, h * 0.35, leftBranchLeaves, foliageCol, swayL, isWinter, phase);
+          drawBotanicalBranch(w + 6, h * 0.18, w * 0.56, h * 0.38, w * 0.8, h * 0.24, rightBranchLeaves, foliageCol, -swayR, isWinter, phase);
+          drawBotanicalBranch(w + 4, h * 0.36, w * 0.74, h * 0.52, w * 0.88, h * 0.42, rightBranchLeaves.slice(0, 5), foliageCol, swayR * 0.85, isWinter, phase);
+        }
+        ctx.restore();
+      }
 
-      // 6.5 Four-Season Courtyard Micro-Life (Spring Cherry Petals / Summer Night Fireflies / Autumn Leaves)
+      // 6.5 Four-Season Geolocation Phenology Micro-Life (Spring Petals / Summer Fireflies / Autumn Leaves)
       if (!REDUCED_MOTION) {
-        if (bjMonth >= 3 && bjMonth <= 5 && weather !== "snow") {
+        if (season === "spring" && weather !== "snow") {
           for (const p of springPetals) {
             p.x += (p.vx + Math.sin(t * 1.1 + p.phase) * 0.00035) * (dt * 60);
             p.y += p.vy * (dt * 60);
@@ -1184,7 +1239,7 @@
             ctx.fill();
             ctx.restore();
           }
-        } else if (bjMonth >= 6 && bjMonth <= 8 && phase === "night" && weather !== "rain") {
+        } else if (season === "summer" && phase === "night" && weather !== "rain") {
           for (const f of summerFireflies) {
             const fx = (f.x + Math.sin(t * f.speed + f.phase) * 0.065) * w;
             const fy = (f.y + Math.cos(t * f.speed * 0.8 + f.phase) * 0.045) * h;
@@ -1200,7 +1255,7 @@
               ctx.fill();
             }
           }
-        } else if (bjMonth >= 9 && bjMonth <= 11 && weather !== "snow") {
+        } else if (season === "autumn" && weather !== "snow") {
           for (const lf of autumnLeaves) {
             lf.x += (lf.vx + Math.sin(t * 0.9 + lf.phase) * 0.00045) * (dt * 60);
             lf.y += lf.vy * (dt * 60);
@@ -4091,8 +4146,12 @@
     setConstellationCategoryFilter(cat) {
       constellationCtrl?.setCategoryFilter?.(cat || "all");
     },
-    onWeatherChanged(weather) {
+    onWeatherChanged(weather, meta) {
       syncWindowWeatherUi(weather);
+      if (meta && typeof meta === "object" && window.StudyWindowScenes?.updateGeoLocation) {
+        window.StudyWindowScenes.updateGeoLocation(meta);
+        syncWindowSceneAndSeasonUi();
+      }
       const soundscape = bridge()?.studySoundscape;
       if (soundscape?.windowAudio?.enabled) {
         soundscape.setWindowAtmosphere(true, weather);
@@ -4107,6 +4166,15 @@
       syncAtelierVisibility(bridge()?.state?.activeView || "today");
       updateAdaptiveLayout();
       syncWindowWeatherUi();
+      const prefs = bridge()?.state?.preferences;
+      if (prefs && window.StudyWindowScenes?.updateGeoLocation) {
+        window.StudyWindowScenes.updateGeoLocation({
+          lat: prefs.weatherLat,
+          lon: prefs.weatherLon,
+          city: prefs.weatherCity
+        });
+      }
+      syncWindowSceneAndSeasonUi();
       const badge = $("vault-stars-count");
       if (badge) badge.textContent = String((bridge()?.state?.insights || []).length);
     },

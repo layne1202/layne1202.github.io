@@ -5020,7 +5020,13 @@
           : `${srcNote} · ${clk.hhmm} 已同步 · 每 30 分钟静默刷新`;
       }
       if (window.StudyAtelier && typeof window.StudyAtelier.onWeatherChanged === "function") {
-        window.StudyAtelier.onWeatherChanged(fx, labelTxt);
+        window.StudyAtelier.onWeatherChanged(fx, {
+          label: labelTxt,
+          city: displayCity,
+          lat: Number.isFinite(Number(resolved.lat)) ? Number(resolved.lat) : lat,
+          lon: Number.isFinite(Number(resolved.lon)) ? Number(resolved.lon) : lon,
+          tempC: typeof resolved.tempC === "number" ? resolved.tempC : null
+        });
       }
       if (!silent) {
         showToast(`窗外已同步「${labelTxt}」✦`, 1900);

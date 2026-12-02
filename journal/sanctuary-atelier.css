@@ -3369,6 +3369,64 @@ body[data-window-fit="hidden"] .study-arch-window {
   50% { transform: scale(1.06); opacity: 1; }
 }
 
+/* ==================== MULTI-SCENE WINDOW & GEOLOCATION SEASON CONTROLS ==================== */
+.window-scene-control-row {
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
+  margin-bottom: 0.45rem;
+}
+
+.window-scene-control-row label {
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.window-scene-control-row select {
+  flex: 1;
+  min-width: 0;
+  padding: 0.32rem 0.52rem;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  color: var(--text-strong);
+  font-size: 0.76rem;
+  font-family: inherit;
+}
+
+.window-season-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.42rem;
+  margin-bottom: 0.48rem;
+  flex-wrap: wrap;
+}
+
+.desk-season-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--track-bg);
+}
+
+.desk-season-pills .sill-tab {
+  min-width: 26px;
+  padding: 0.16rem 0.44rem;
+  font-size: 0.71rem;
+}
+
+.window-season-meta {
+  font-size: 0.69rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 /* ==================== REDUCED MOTION GRACEFUL DEGRADATION ==================== */
 @media (prefers-reduced-motion: reduce) {
   .boot-seal-pulse,

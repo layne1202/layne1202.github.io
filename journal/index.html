@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202b">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202c">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -861,6 +861,23 @@
               <span>窗外景致与轻声</span>
               <small id="weather-live-badge">未开启</small>
             </div>
+            <div class="window-scene-control-row">
+              <label for="window-scene-select">窗景</label>
+              <select id="window-scene-select" aria-label="选择窗外景致">
+                <option value="campus_jiangwan" selected>我的校园窗景（实拍重绘）</option>
+                <option value="courtyard_hills">江南庭院 · 水墨远山</option>
+              </select>
+            </div>
+            <div class="window-season-control-row">
+              <div class="desk-season-pills" role="group" aria-label="选择窗外四季">
+                <button type="button" class="sill-tab is-active" data-window-season="auto" title="根据所在地理位置纬度与日期自动切换四季">自动</button>
+                <button type="button" class="sill-tab" data-window-season="spring">春</button>
+                <button type="button" class="sill-tab" data-window-season="summer">夏</button>
+                <button type="button" class="sill-tab" data-window-season="autumn">秋</button>
+                <button type="button" class="sill-tab" data-window-season="winter">冬</button>
+              </div>
+              <small class="window-season-meta" id="window-season-meta">上海 · 自动冬季</small>
+            </div>
             <div class="desk-weather-scene-row">
               <div class="desk-weather-pills" role="group" aria-label="选择窗外天象">
                 <button type="button" class="sill-tab is-active" data-window-weather="clear">晴</button>
@@ -905,6 +922,8 @@
                 <option value="伦敦|51.5074|-0.1278">伦敦</option>
                 <option value="纽约|40.7128|-74.0060">纽约</option>
                 <option value="旧金山|37.7749|-122.4194">旧金山</option>
+                <option value="悉尼|-33.8688|151.2093">悉尼（南半球）</option>
+                <option value="新加坡|1.3521|103.8198">新加坡（热带常绿）</option>
               </select>
             </div>
             <p class="weather-sync-meta" id="weather-sync-meta">边缘自动感知所在城市 · 每 30 分钟静默刷新</p>
@@ -3220,9 +3239,10 @@
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261202g"></script>
+    <script src="journal.js?v=20261202h"></script>
     <script src="diary.js?v=20261202a"></script>
-    <script src="sanctuary-atelier.js?v=20261202b"></script>
+    <script src="sanctuary-window-scenes.js?v=20261202b"></script>
+    <script src="sanctuary-atelier.js?v=20261202c"></script>
     <script src="sanctuary-craft.js?v=20261202e"></script>
     <script src="sanctuary-google.js?v=20261202a"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202e"></script>
