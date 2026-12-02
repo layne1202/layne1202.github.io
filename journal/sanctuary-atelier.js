@@ -36,7 +36,7 @@
      ============================================================================ */
   const LAMP_BRIGHTNESS_KEY = "study-lamp-brightness";
   const INCENSE_NIGHT_BOOST_PCT = 10;
-  let lampBrightnessPct = 75;
+  let lampBrightnessPct = 65;
   let dayLampOn = false;   // Daytime strictly defaults OFF
   let nightLampOn = true;  // Nighttime strictly defaults ON
   let lampSwitchAudioCtx = null;
@@ -186,33 +186,37 @@
     });
 
     if (isNight) {
-      // === NIGHTTIME: Pure Additive Desk Lamp on Top of Clean Baseline Night Brightness (Zero Darkening on Off, Zero Flicker!) ===
+      // === NIGHTTIME: Pure Additive Desk Lamp on Top of Clean Baseline Night Brightness (Wide Perceptual 3-Tier Range!) ===
       root.style.setProperty("--room-shade-color", "rgba(7, 5, 4, 1)");
       root.style.setProperty("--room-shade-opacity", "0");
       root.style.setProperty("--room-glow-opacity", "0");
 
       if (!lampOn) {
         const incGlow = incenseBoostActive ? 0.045 : 0;
+        root.style.setProperty("--lamp-brighten-opacity", "0");
         root.style.setProperty("--lamp-room-glow-opacity", incGlow.toFixed(3));
         root.style.setProperty("--lamp-beam-opacity", "0");
         root.style.setProperty("--lamp-bulb-opacity", "0");
         root.style.setProperty("--lamp-cone-opacity", "0");
         root.style.setProperty("--lamp-pool-opacity", "0");
-        root.style.setProperty("--night-vignette-opacity", "0.72");
-        root.style.setProperty("--lamp-dust-opacity", "0.32");
-        root.style.setProperty("--lamp-paper-sheen", "0.025");
+        root.style.setProperty("--night-vignette-opacity", "0.76");
+        root.style.setProperty("--lamp-dust-opacity", "0.28");
+        root.style.setProperty("--lamp-paper-sheen", "0.02");
       } else {
-        // Strictly monotonic additive brightness lift on top of baseline night sanctuary (20%..100% + optional 10% incense)
-        const roomLampGlowOp = Math.min(0.38, 0.07 + norm * 0.27); // 20% -> 0.124, 75% -> 0.273, 100% -> 0.34, 110% -> 0.367
+        // Perceptual gamma curve so 微芒 (25%) / 温润 (65%) / 明朗 (100%) have dramatic, unmistakable visual separation!
+        const p = Math.pow(Math.max(0, Math.min(1.12, norm)), 1.58); // 25% -> 0.112, 65% -> 0.506, 100% -> 1.00, 110% -> 1.16
+        const brightenOp = Math.min(1.0, p * 0.96);                   // 25% -> 0.108, 65% -> 0.486, 100% -> 0.96, 110% -> 1.00
+        const roomLampGlowOp = Math.min(0.96, 0.03 + p * 0.85);       // 25% -> 0.125, 65% -> 0.460, 100% -> 0.88, 110% -> 0.96
+        root.style.setProperty("--lamp-brighten-opacity", brightenOp.toFixed(3));
         root.style.setProperty("--lamp-room-glow-opacity", roomLampGlowOp.toFixed(3));
-        root.style.setProperty("--lamp-beam-opacity", Math.min(1.0, 0.24 + norm * 0.72).toFixed(3));
-        root.style.setProperty("--lamp-bulb-opacity", Math.min(1.0, 0.38 + norm * 0.62).toFixed(3));
-        root.style.setProperty("--lamp-cone-opacity", Math.min(1.0, 0.24 + norm * 0.74).toFixed(3));
-        root.style.setProperty("--lamp-pool-opacity", Math.min(0.96, 0.22 + norm * 0.72).toFixed(3));
-        // Softly lifts dark edges as lamp brightens (never darker than baseline 0.72!)
-        root.style.setProperty("--night-vignette-opacity", Math.max(0.32, 0.72 - norm * 0.34).toFixed(3));
-        root.style.setProperty("--lamp-dust-opacity", Math.min(0.94, 0.38 + norm * 0.5).toFixed(3));
-        root.style.setProperty("--lamp-paper-sheen", Math.min(0.16, 0.035 + norm * 0.11).toFixed(3));
+        root.style.setProperty("--lamp-beam-opacity", Math.min(1.0, 0.12 + p * 0.88).toFixed(3));
+        root.style.setProperty("--lamp-bulb-opacity", Math.min(1.0, 0.24 + Math.pow(norm, 1.1) * 0.76).toFixed(3));
+        root.style.setProperty("--lamp-cone-opacity", Math.min(1.0, 0.10 + p * 0.90).toFixed(3));
+        root.style.setProperty("--lamp-pool-opacity", Math.min(1.0, 0.09 + p * 0.91).toFixed(3));
+        // Wide-open perimeter at 100% 明朗 (0.76 -> 0.68 at 微芒 -> 0.42 at 温润 -> 0.08 at 明朗!)
+        root.style.setProperty("--night-vignette-opacity", Math.max(0.06, 0.76 - p * 0.68).toFixed(3));
+        root.style.setProperty("--lamp-dust-opacity", Math.min(0.96, 0.30 + p * 0.64).toFixed(3));
+        root.style.setProperty("--lamp-paper-sheen", Math.min(0.24, 0.025 + p * 0.205).toFixed(3));
       }
       return;
     }
@@ -245,14 +249,17 @@
     root.style.setProperty("--room-glow-bg", baseGlowBg);
     root.style.setProperty("--room-glow-opacity", baseGlowOp.toFixed(3));
 
-    // Pure additive warm tungsten boost on dedicated .room-lamp-glow-layer
+    // Pure additive warm tungsten + multiplicative brightness lift on dedicated layers
     if (lampOn) {
-      root.style.setProperty("--lamp-room-glow-opacity", Math.min(0.36, 0.08 + norm * 0.24).toFixed(3));
-      root.style.setProperty("--lamp-beam-opacity", Math.min(0.86, 0.22 + norm * 0.58).toFixed(3));
-      root.style.setProperty("--lamp-bulb-opacity", Math.min(0.96, 0.42 + norm * 0.54).toFixed(3));
-      root.style.setProperty("--lamp-cone-opacity", Math.min(0.74, 0.18 + norm * 0.52).toFixed(3));
-      root.style.setProperty("--lamp-pool-opacity", Math.min(0.66, 0.15 + norm * 0.46).toFixed(3));
+      const p = Math.pow(Math.max(0, Math.min(1.0, norm)), 1.55); // 25% -> 0.117, 65% -> 0.513, 100% -> 1.00
+      root.style.setProperty("--lamp-brighten-opacity", Math.min(1.0, p * 0.96).toFixed(3));
+      root.style.setProperty("--lamp-room-glow-opacity", Math.min(0.76, 0.04 + p * 0.72).toFixed(3));
+      root.style.setProperty("--lamp-beam-opacity", Math.min(0.95, 0.12 + p * 0.83).toFixed(3));
+      root.style.setProperty("--lamp-bulb-opacity", Math.min(1.0, 0.26 + Math.pow(norm, 1.1) * 0.74).toFixed(3));
+      root.style.setProperty("--lamp-cone-opacity", Math.min(0.9, 0.10 + p * 0.80).toFixed(3));
+      root.style.setProperty("--lamp-pool-opacity", Math.min(0.85, 0.08 + p * 0.77).toFixed(3));
     } else {
+      root.style.setProperty("--lamp-brighten-opacity", "0");
       root.style.setProperty("--lamp-room-glow-opacity", "0");
       root.style.setProperty("--lamp-beam-opacity", "0");
       root.style.setProperty("--lamp-bulb-opacity", "0");
@@ -273,7 +280,7 @@
   function initNightLampDimmer() {
     try {
       const saved = Number(localStorage.getItem(LAMP_BRIGHTNESS_KEY));
-      if (Number.isFinite(saved) && saved >= 20 && saved <= 100) {
+      if (Number.isFinite(saved) && saved >= 15 && saved <= 100) {
         lampBrightnessPct = Math.round(saved);
       }
     } catch {}
@@ -366,7 +373,7 @@
       slider.value = String(lampBrightnessPct);
       slider.addEventListener("pointerdown", startScrub, { passive: true });
       slider.addEventListener("input", () => {
-        const nextPct = Math.max(20, Math.min(100, Math.round(Number(slider.value) || 75)));
+        const nextPct = Math.max(15, Math.min(100, Math.round(Number(slider.value) || 65)));
         lampBrightnessPct = nextPct;
         // Smart Auto-On: dragging the dimmer while lamp is off immediately ignites the lamp!
         if (!isLampCurrentlyOn()) {
@@ -381,11 +388,11 @@
       });
     });
 
-    // Presets (微芒 35% / 温润 75% / 明朗 100%) — also Smart Auto-On if currently OFF!
+    // Presets (微芒 25% / 温润 65% / 明朗 100%) — also Smart Auto-On if currently OFF!
     document.querySelectorAll("[data-lamp-preset]").forEach((btn) => {
       btn.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        const pct = Math.max(20, Math.min(100, Number(btn.dataset.lampPreset) || 75));
+        const pct = Math.max(15, Math.min(100, Number(btn.dataset.lampPreset) || 65));
         lampBrightnessPct = pct;
         if (!isLampCurrentlyOn()) {
           setLampPower(true);

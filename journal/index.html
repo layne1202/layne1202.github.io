@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202d">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202e">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -228,6 +228,7 @@
     <div id="study-room-light-veil" class="study-room-light-veil" aria-hidden="true">
       <div class="room-shade-layer"></div>
       <div class="room-glow-layer"></div>
+      <div class="room-lamp-brighten-layer"></div>
       <div class="room-lamp-glow-layer"></div>
     </div>
 
@@ -238,7 +239,7 @@
         <div class="lamp-hud-head">
           <div class="lamp-hud-title">
             <strong>案头台灯</strong>
-            <span class="lamp-hud-val" data-lamp-val>75%</span>
+            <span class="lamp-hud-val" data-lamp-val>65%</span>
           </div>
           <button type="button" class="lamp-power-switch" data-lamp-power-toggle aria-pressed="false">已关闭</button>
         </div>
@@ -247,15 +248,15 @@
             class="lamp-dimmer-slider"
             data-lamp-slider
             type="range"
-            min="20"
+            min="15"
             max="100"
             step="1"
-            value="75"
+            value="65"
             aria-label="调节台灯与全页亮度"
           >
           <div class="lamp-dimmer-presets" role="group" aria-label="台灯亮度预设">
-            <button type="button" class="lamp-preset-btn" data-lamp-preset="35">微芒</button>
-            <button type="button" class="lamp-preset-btn is-active" data-lamp-preset="75">温润</button>
+            <button type="button" class="lamp-preset-btn" data-lamp-preset="25">微芒</button>
+            <button type="button" class="lamp-preset-btn is-active" data-lamp-preset="65">温润</button>
             <button type="button" class="lamp-preset-btn" data-lamp-preset="100">明朗</button>
           </div>
         </div>
@@ -273,8 +274,8 @@
         <defs>
           <!-- Soft Volumetric Warm Beam Casting Leftward onto Desk -->
           <linearGradient id="lampBeamGrad" x1="126" y1="88" x2="12" y2="236" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#FFE6AE" stop-opacity="0.34"/>
-            <stop offset="42%" stop-color="#F2B254" stop-opacity="0.13"/>
+            <stop offset="0%" stop-color="#FFF0C4" stop-opacity="0.58"/>
+            <stop offset="44%" stop-color="#F6BE62" stop-opacity="0.26"/>
             <stop offset="100%" stop-color="#E89A3C" stop-opacity="0"/>
           </linearGradient>
           <!-- Antique Bronze & Brushed Brass Dome Shade -->
@@ -1009,21 +1010,21 @@
             <div class="lamp-dimmer-controls popover-dimmer-controls" data-lamp-controls hidden>
               <div class="lamp-dimmer-head">
                 <span>台灯与全页亮度</span>
-                <span class="lamp-dimmer-val" data-lamp-val>75%</span>
+                <span class="lamp-dimmer-val" data-lamp-val>65%</span>
               </div>
               <input
                 class="lamp-dimmer-slider"
                 data-lamp-slider
                 type="range"
-                min="20"
+                min="15"
                 max="100"
                 step="1"
-                value="75"
+                value="65"
                 aria-label="调节台灯与全页亮度"
               >
               <div class="lamp-dimmer-presets" role="group" aria-label="台灯亮度预设">
-                <button type="button" class="lamp-preset-btn" data-lamp-preset="35">微芒</button>
-                <button type="button" class="lamp-preset-btn is-active" data-lamp-preset="75">温润</button>
+                <button type="button" class="lamp-preset-btn" data-lamp-preset="25">微芒</button>
+                <button type="button" class="lamp-preset-btn is-active" data-lamp-preset="65">温润</button>
                 <button type="button" class="lamp-preset-btn" data-lamp-preset="100">明朗</button>
               </div>
             </div>
@@ -3241,7 +3242,7 @@
     <script src="journal.js?v=20261202i"></script>
     <script src="diary.js?v=20261202a"></script>
     <script src="sanctuary-window-scenes.js?v=20261202c"></script>
-    <script src="sanctuary-atelier.js?v=20261202d"></script>
+    <script src="sanctuary-atelier.js?v=20261202e"></script>
     <script src="sanctuary-craft.js?v=20261202g"></script>
     <script src="sanctuary-google.js?v=20261202d"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202g"></script>
