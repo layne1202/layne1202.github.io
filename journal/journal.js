@@ -137,7 +137,7 @@
     authenticated: false,
     user: null,
     activeView: "today",
-    vaultTab: "insights",
+    vaultTab: "books",
     reviewMode: "cards",
     calendarYear: new Date().getFullYear(),
     calendarMonth: new Date().getMonth(),
