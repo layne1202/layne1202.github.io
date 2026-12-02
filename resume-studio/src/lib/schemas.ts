@@ -34,6 +34,21 @@ export const EntryHeaderLayoutSchema = z.enum(['two-col', 'three-col']);
 
 export const AvatarShapeSchema = z.enum(['rect', 'rounded', 'circle']);
 
+export const QrPositionPresetSchema = z.enum([
+  'top-right',
+  'top-left',
+  'bottom-right',
+  'bottom-left',
+  'custom',
+]);
+
+export const QrCodePositionSchema = z.object({
+  preset: QrPositionPresetSchema,
+  xMm: z.number().min(0).max(210).optional(),
+  yMm: z.number().min(0).max(1200).optional(),
+  compact: z.boolean().optional(),
+});
+
 export const CustomBasicFieldSchema = z.object({
   id: z.string().min(1),
   label: z.string(),
@@ -123,12 +138,14 @@ export const ResumeBasicsSchema = z.object({
   showQrCode: z.boolean().optional(),
   qrCodeUrl: z.string().optional(),
   qrCodeLabel: z.string().optional(),
+  qrCodePosition: QrCodePositionSchema.optional(),
   showWechatQr: z.boolean().optional(),
   wechatQrPayload: z.string().optional(),
   wechatQrImage: z.string().optional(),
   wechatQrRenderMode: z.enum(['vector', 'image']).optional(),
   wechatQrLabel: z.string().optional(),
   wechatQrSubLabel: z.string().optional(),
+  wechatQrPosition: QrCodePositionSchema.optional(),
 });
 
 export const ResumeVersionSchema = z.object({

@@ -22,10 +22,12 @@ import {
   type ProcessedWechatQrResult,
 } from '@/lib/qrImageUtils';
 import { cn } from '@/lib/utils';
+import type { QrCodePosition, QrPositionPreset } from '@/types/resume';
 
 interface WechatQrImportModalProps {
   open: boolean;
   versionCount: number;
+  defaultPositionPreset?: Exclude<QrPositionPreset, 'custom'>;
   initialLabel?: string;
   initialSubLabel?: string;
   onClose: () => void;
@@ -35,9 +37,20 @@ interface WechatQrImportModalProps {
     wechatQrRenderMode: 'vector' | 'image';
     wechatQrLabel: string;
     wechatQrSubLabel: string;
+    wechatQrPosition: QrCodePosition;
     syncAllVersions: boolean;
   }) => void;
 }
+
+const MODAL_POSITION_PRESETS: ReadonlyArray<{
+  id: Exclude<QrPositionPreset, 'custom'>;
+  label: string;
+}> = [
+  { id: 'top-right', label: '开头右上角' },
+  { id: 'top-left', label: '开头左上角' },
+  { id: 'bottom-right', label: '页脚右下角' },
+  { id: 'bottom-left', label: '页脚左下角' },
+];
 
 function buildPreviewVectorSvg(payload: string): { size: number; pathData: string } | null {
   try {
@@ -59,6 +72,7 @@ function buildPreviewVectorSvg(payload: string): { size: number; pathData: strin
 export function WechatQrImportModal({
   open,
   versionCount,
+  defaultPositionPreset = 'top-right',
   initialLabel = '微信扫码联系',
   initialSubLabel = '',
   onClose,
@@ -74,6 +88,9 @@ export function WechatQrImportModal({
   const [offsetY, setOffsetY] = useState<number>(0);
   const [label, setLabel] = useState<string>(initialLabel);
   const [subLabel, setSubLabel] = useState<string>(initialSubLabel);
+  const [posPreset, setPosPreset] =
+    useState<Exclude<QrPositionPreset, 'custom'>>(defaultPositionPreset);
+  const [compactStyle, setCompactStyle] = useState<boolean>(false);
   const [syncAll, setSyncAll] = useState<boolean>(true);
   const [dragActive, setDragActive] = useState<boolean>(false);
 
@@ -84,8 +101,10 @@ export function WechatQrImportModal({
     setErrorMsg(null);
     setLabel(initialLabel || '微信扫码联系');
     setSubLabel(initialSubLabel || '');
+    setPosPreset(defaultPositionPreset);
+    setCompactStyle(defaultPositionPreset === 'top-right' || defaultPositionPreset === 'top-left');
     setSyncAll(true);
-  }, [open, initialLabel, initialSubLabel]);
+  }, [open, initialLabel, initialSubLabel, defaultPositionPreset]);
 
   const handleFile = async (file: File): Promise<void> => {
     setProcessing(true);
@@ -156,6 +175,10 @@ export function WechatQrImportModal({
       wechatQrRenderMode: result.payload ? renderMode : 'image',
       wechatQrLabel: label.trim() || '微信扫码联系',
       wechatQrSubLabel: subLabel.trim(),
+      wechatQrPosition: {
+        preset: posPreset,
+        compact: compactStyle,
+      },
       syncAllVersions: syncAll,
     });
     setResult(null);
@@ -448,6 +471,44 @@ export function WechatQrImportModal({
                       </div>
                     </div>
                   )}
+                </div>
+              </div>
+
+              {/* Initial Placement Picker (Header Corners or Footer + Compact Toggle) */}
+              <div className="space-y-2 rounded-xl border border-black/[0.07] bg-white p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#1D1D1F]">
+                    初始摆放位置（应用后可在简历纸面上直接按住拖拽到任意位置）
+                  </span>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] font-medium text-[#515154] select-none">
+                    <input
+                      type="checkbox"
+                      checked={compactStyle}
+                      onChange={(e) => setCompactStyle(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded accent-[#07C160]"
+                    />
+                    <span>紧凑竖排（适合开头小空白）</span>
+                  </label>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {MODAL_POSITION_PRESETS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setPosPreset(opt.id);
+                        setCompactStyle(opt.id === 'top-right' || opt.id === 'top-left');
+                      }}
+                      className={cn(
+                        'cursor-pointer rounded-lg py-1.5 text-[11px] font-medium transition-all',
+                        posPreset === opt.id
+                          ? 'bg-[#07C160] text-white shadow-2xs'
+                          : 'bg-[#F5F5F7] text-[#515154] hover:bg-black/[0.08]'
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 

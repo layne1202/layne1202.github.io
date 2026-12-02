@@ -24,7 +24,23 @@ import { formatBirthDisplay } from '@/lib/exportUtils';
 import { DEFAULT_DEMO_AVATAR } from '@/lib/imageUtils';
 import { cn, createId } from '@/lib/utils';
 import { useResumeStore } from '@/stores/useResumeStore';
-import type { AvatarShape, CustomBasicField, ResumeBasics } from '@/types/resume';
+import type {
+  AvatarShape,
+  CustomBasicField,
+  QrCodePosition,
+  QrPositionPreset,
+  ResumeBasics,
+} from '@/types/resume';
+
+const QR_POSITION_OPTIONS: ReadonlyArray<{
+  id: Exclude<QrPositionPreset, 'custom'>;
+  label: string;
+}> = [
+  { id: 'top-right', label: '开头右上' },
+  { id: 'top-left', label: '开头左上' },
+  { id: 'bottom-right', label: '页脚右下' },
+  { id: 'bottom-left', label: '页脚左下' },
+];
 
 interface BasicsFormProps {
   basics: ResumeBasics;
@@ -252,6 +268,92 @@ export function BasicsForm({
       el.focus();
       el.setSelectionRange(nextSelStart, nextSelEnd);
     });
+  };
+
+  const renderQrPositionControls = (
+    pos: QrCodePosition | undefined,
+    onChange: (next: QrCodePosition) => void,
+    accentClass: string,
+    testIdPrefix: string
+  ): React.ReactElement => {
+    const current: QrCodePosition = pos ?? { preset: 'bottom-right' };
+    return (
+      <div className="space-y-1.5 rounded-lg border border-black/[0.06] bg-[#FBFBFD] p-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <span className="text-[10.5px] font-medium text-[#515154]">
+            展示位置（也可在简历纸面上按住二维码自由拖拽）
+          </span>
+          {current.preset === 'custom' &&
+            typeof current.xMm === 'number' &&
+            typeof current.yMm === 'number' && (
+              <span
+                data-testid={`${testIdPrefix}-custom-coords`}
+                className="rounded-full bg-[#0071E3]/10 px-2 py-0.5 font-mono text-[10px] font-medium text-[#0071E3]"
+              >
+                自由位置 {current.xMm}mm, {current.yMm}mm
+              </span>
+            )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1">
+            {QR_POSITION_OPTIONS.map((opt) => {
+              const active = current.preset === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={`${testIdPrefix}-pos-${opt.id}`}
+                  onClick={() =>
+                    onChange({
+                      preset: opt.id,
+                      compact: current.compact,
+                    })
+                  }
+                  className={cn(
+                    'cursor-pointer rounded-md px-2 py-1 text-[10.5px] font-medium transition-all',
+                    active
+                      ? accentClass
+                      : 'bg-white text-[#515154] ring-1 ring-black/[0.08] hover:bg-black/[0.04]'
+                  )}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="inline-flex rounded-md bg-black/[0.05] p-0.5 text-[10px]">
+            <button
+              type="button"
+              data-testid={`${testIdPrefix}-style-card`}
+              onClick={() => onChange({ ...current, compact: false })}
+              className={cn(
+                'cursor-pointer rounded px-1.5 py-0.5 font-medium transition-all',
+                !current.compact
+                  ? 'bg-white text-[#1D1D1F] shadow-2xs'
+                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+              )}
+            >
+              横向名片
+            </button>
+            <button
+              type="button"
+              data-testid={`${testIdPrefix}-style-compact`}
+              onClick={() => onChange({ ...current, compact: true })}
+              className={cn(
+                'cursor-pointer rounded px-1.5 py-0.5 font-medium transition-all',
+                current.compact
+                  ? 'bg-white text-[#1D1D1F] shadow-2xs'
+                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+              )}
+            >
+              紧凑竖排
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   const inputClass =
@@ -708,38 +810,46 @@ export function BasicsForm({
                   }}
                   className="h-3.5 w-3.5 cursor-pointer rounded accent-[#0071E3]"
                 />
-                <span>{basics.showQrCode ? '已在页脚启用矢量码' : '在页脚显示二维码'}</span>
+                <span>{basics.showQrCode ? '已在纸面启用矢量码' : '显示主页二维码'}</span>
               </label>
             </div>
             <p className="text-[10.5px] text-[#86868B]">
               离线纯 SVG 矢量生成，自动同步当前模板主题色，线下打印/面试官扫码直达您的学术主页或作品集（不增加页高、不引发跨页）。
             </p>
             {basics.showQrCode && (
-              <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-2">
-                <label className="block">
-                  <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
-                    扫码跳转链接 (URL)
-                  </span>
-                  <input
-                    data-testid="input-qr-url"
-                    value={basics.qrCodeUrl ?? ''}
-                    onChange={(e) => updateBasics({ qrCodeUrl: e.target.value })}
-                    placeholder="https://zhenguowang.dpdns.org 或 ORCID 链接"
-                    className={secondaryInputClass}
-                  />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
-                    引导说明文字（短文案）
-                  </span>
-                  <input
-                    data-testid="input-qr-label"
-                    value={basics.qrCodeLabel ?? ''}
-                    onChange={(e) => updateBasics({ qrCodeLabel: e.target.value })}
-                    placeholder="扫码查阅在线主页与论文"
-                    className={secondaryInputClass}
-                  />
-                </label>
+              <div className="space-y-2 pt-0.5">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
+                      扫码跳转链接 (URL)
+                    </span>
+                    <input
+                      data-testid="input-qr-url"
+                      value={basics.qrCodeUrl ?? ''}
+                      onChange={(e) => updateBasics({ qrCodeUrl: e.target.value })}
+                      placeholder="https://zhenguowang.dpdns.org 或 ORCID 链接"
+                      className={secondaryInputClass}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
+                      引导说明文字（短文案）
+                    </span>
+                    <input
+                      data-testid="input-qr-label"
+                      value={basics.qrCodeLabel ?? ''}
+                      onChange={(e) => updateBasics({ qrCodeLabel: e.target.value })}
+                      placeholder="扫码查阅在线主页与论文"
+                      className={secondaryInputClass}
+                    />
+                  </label>
+                </div>
+                {renderQrPositionControls(
+                  basics.qrCodePosition,
+                  (next) => updateBasics({ qrCodePosition: next }),
+                  'bg-[#0071E3] text-white shadow-2xs',
+                  'home-qr'
+                )}
               </div>
             )}
           </div>
@@ -782,7 +892,7 @@ export function BasicsForm({
                   className="h-3.5 w-3.5 cursor-pointer rounded accent-[#07C160]"
                 />
                 <span>
-                  {basics.showWechatQr && hasWechatQr ? '已在页脚显示微信码' : '在页脚显示微信码'}
+                  {basics.showWechatQr && hasWechatQr ? '已在纸面显示微信码' : '显示微信二维码'}
                 </span>
               </label>
             </div>
@@ -891,31 +1001,39 @@ export function BasicsForm({
             </p>
 
             {basics.showWechatQr && hasWechatQr && (
-              <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-2">
-                <label className="block">
-                  <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
-                    引导主标题
-                  </span>
-                  <input
-                    data-testid="input-wechat-qr-label"
-                    value={basics.wechatQrLabel ?? ''}
-                    onChange={(e) => updateBasics({ wechatQrLabel: e.target.value })}
-                    placeholder="微信扫码联系"
-                    className={secondaryInputClass}
-                  />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
-                    副标题 / 微信号备注（选填）
-                  </span>
-                  <input
-                    data-testid="input-wechat-qr-sublabel"
-                    value={basics.wechatQrSubLabel ?? ''}
-                    onChange={(e) => updateBasics({ wechatQrSubLabel: e.target.value })}
-                    placeholder="HR / 导师扫码添加"
-                    className={secondaryInputClass}
-                  />
-                </label>
+              <div className="space-y-2 pt-0.5">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
+                      引导主标题
+                    </span>
+                    <input
+                      data-testid="input-wechat-qr-label"
+                      value={basics.wechatQrLabel ?? ''}
+                      onChange={(e) => updateBasics({ wechatQrLabel: e.target.value })}
+                      placeholder="微信扫码联系"
+                      className={secondaryInputClass}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
+                      副标题 / 微信号备注（选填）
+                    </span>
+                    <input
+                      data-testid="input-wechat-qr-sublabel"
+                      value={basics.wechatQrSubLabel ?? ''}
+                      onChange={(e) => updateBasics({ wechatQrSubLabel: e.target.value })}
+                      placeholder="HR / 导师扫码添加"
+                      className={secondaryInputClass}
+                    />
+                  </label>
+                </div>
+                {renderQrPositionControls(
+                  basics.wechatQrPosition,
+                  (next) => updateBasics({ wechatQrPosition: next }),
+                  'bg-[#07C160] text-white shadow-2xs',
+                  'wechat-qr'
+                )}
               </div>
             )}
           </div>
@@ -967,6 +1085,7 @@ export function BasicsForm({
       <WechatQrImportModal
         open={wechatQrModalOpen}
         versionCount={versions.length}
+        defaultPositionPreset={showAvatar ? 'bottom-right' : 'top-right'}
         initialLabel={basics.wechatQrLabel || '微信扫码联系'}
         initialSubLabel={basics.wechatQrSubLabel || ''}
         onClose={() => setWechatQrModalOpen(false)}
@@ -976,6 +1095,7 @@ export function BasicsForm({
           wechatQrRenderMode,
           wechatQrLabel,
           wechatQrSubLabel,
+          wechatQrPosition,
           syncAllVersions,
         }) => {
           const count = applyWechatQrToAllVersions(
@@ -985,15 +1105,16 @@ export function BasicsForm({
               wechatQrRenderMode,
               wechatQrLabel,
               wechatQrSubLabel,
+              wechatQrPosition,
             },
             { syncAll: syncAllVersions }
           );
           if (syncAllVersions && count > 1) {
-            onNotify?.(`微信二维码已导入并同步至全部 ${count} 个投递版本与履历池`);
+            onNotify?.(`微信二维码已导入并同步至全部 ${count} 个投递版本（可在画布上直接拖拽微调位置）`);
           } else if (syncAllVersions) {
-            onNotify?.('微信二维码已导入并存入全局履历池（后续新建版本自动通用）');
+            onNotify?.('微信二维码已导入并存入全局履历池（可在画布上按住二维码自由拖拽）');
           } else {
-            onNotify?.('微信二维码已导入并应用于当前版本');
+            onNotify?.('微信二维码已导入并应用于当前版本（可在画布上按住自由拖拽）');
           }
         }}
       />

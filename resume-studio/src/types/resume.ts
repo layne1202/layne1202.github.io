@@ -45,6 +45,23 @@ export type EntryHeaderLayout = 'two-col' | 'three-col';
 
 export type AvatarShape = 'rect' | 'rounded' | 'circle';
 
+export type QrPositionPreset =
+  | 'top-right'
+  | 'top-left'
+  | 'bottom-right'
+  | 'bottom-left'
+  | 'custom';
+
+export interface QrCodePosition {
+  preset: QrPositionPreset;
+  /** X coordinate in mm from A4 paper left edge (used when preset === 'custom') */
+  xMm?: number;
+  /** Y coordinate in mm from A4 paper top edge (used when preset === 'custom') */
+  yMm?: number;
+  /** Compact vertical micro-badge (ideal for tight header corners) vs horizontal card */
+  compact?: boolean;
+}
+
 export interface CustomBasicField {
   id: string;
   label: string;
@@ -134,6 +151,7 @@ export interface ResumeBasics {
   showQrCode?: boolean;
   qrCodeUrl?: string;
   qrCodeLabel?: string;
+  qrCodePosition?: QrCodePosition;
   // 可选：微信联系二维码（支持自动解码重建矢量码或高清裁剪原图，一次上传全版本通用同步）
   showWechatQr?: boolean;
   wechatQrPayload?: string;
@@ -141,6 +159,7 @@ export interface ResumeBasics {
   wechatQrRenderMode?: 'vector' | 'image';
   wechatQrLabel?: string;
   wechatQrSubLabel?: string;
+  wechatQrPosition?: QrCodePosition;
 }
 
 export interface ResumeVersion {

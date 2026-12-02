@@ -98,6 +98,7 @@ interface ResumeStoreState {
       wechatQrRenderMode: 'vector' | 'image';
       wechatQrLabel?: string;
       wechatQrSubLabel?: string;
+      wechatQrPosition?: ResumeBasics['wechatQrPosition'];
     },
     options?: { syncAll?: boolean }
   ) => number;
@@ -654,6 +655,9 @@ export const useResumeStore = create<ResumeStoreState>()(
           wechatQrRenderMode: qr.wechatQrRenderMode,
           ...(qr.wechatQrLabel !== undefined ? { wechatQrLabel: qr.wechatQrLabel } : {}),
           ...(qr.wechatQrSubLabel !== undefined ? { wechatQrSubLabel: qr.wechatQrSubLabel } : {}),
+          ...(qr.wechatQrPosition !== undefined
+            ? { wechatQrPosition: deepClone(qr.wechatQrPosition) }
+            : {}),
         };
 
         if (!syncAll) {
