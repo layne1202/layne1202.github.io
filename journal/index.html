@@ -52,7 +52,7 @@
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
     <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202h">
-    <link rel="stylesheet" href="sanctuary-craft.css?v=20261202d">
+    <link rel="stylesheet" href="sanctuary-craft.css?v=20261202e">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
   </head>
@@ -1791,11 +1791,24 @@
                       <strong>隔年眉批 · 朱砂注脚</strong>
                       <small id="diary-margin-count">不改原文 · 留存跨时间对话</small>
                     </div>
-                    <button type="button" class="text-btn" id="diary-margin-toggle-btn" aria-expanded="false">+ 落一笔眉批</button>
+                    <div class="margin-notes-actions">
+                      <button
+                        type="button"
+                        class="text-btn margin-seal-config-btn"
+                        data-open-seal-settings
+                        title="在设置中修改或替换你的个人朱砂印章"
+                      >改印</button>
+                      <button type="button" class="text-btn" id="diary-margin-toggle-btn" aria-expanded="false">+ 落一笔眉批</button>
+                    </div>
                   </div>
                   <div id="diary-margin-list" class="diary-margin-list"></div>
                   <form id="diary-margin-form" class="diary-margin-form" hidden>
                     <input id="diary-margin-input" type="text" maxlength="240" placeholder="隔些时日重读此篇，此刻想对当时的自己批注一句……" autocomplete="off">
+                    <label class="margin-seal-toggle" title="落批时自动盖上个人朱砂印章">
+                      <input type="checkbox" id="diary-margin-seal-check" checked>
+                      <span class="margin-seal-preview-mini" data-scholar-seal="xs" data-seal-force="1"></span>
+                      <span>钤印</span>
+                    </label>
                     <button type="submit" class="btn-primary btn-sm">落朱批</button>
                   </form>
                 </section>
@@ -2618,6 +2631,77 @@
             </div>
           </div>
 
+          <!-- Personal Cinnabar Scholar Seal Studio (个人朱砂印章 · 篆刻与替换) -->
+          <div id="seal-settings-block" class="settings-block seal-settings-block">
+            <div class="seal-studio-head">
+              <div>
+                <h4>个人朱砂印章 · 篆刻定制</h4>
+                <p class="settings-desc" style="margin:0.18rem 0 0;">小巧唯美，自动联动落印于朱砂眉批、手札批注、反思海报 PNG、精装日记书、书房月刊、藏书档案与深夜封卷，支持跨设备云端同步。</p>
+              </div>
+              <label class="checkbox-label seal-master-toggle" title="全局开启或暂隐朱砂落印">
+                <input id="seal-enabled-toggle" type="checkbox" checked>
+                <span>启用落印</span>
+              </label>
+            </div>
+
+            <div class="seal-studio-stage">
+              <div class="seal-preview-paper">
+                <div class="seal-preview-box" id="seal-studio-preview" aria-label="当前朱砂印章预览"></div>
+                <div class="seal-preview-demo" id="seal-studio-margin-demo" aria-hidden="true"></div>
+              </div>
+            </div>
+
+            <div class="seal-studio-controls">
+              <div class="seal-input-row">
+                <div class="field-group" style="flex:1;">
+                  <label for="seal-text-input">印文刻字（1–6 字）</label>
+                  <input id="seal-text-input" type="text" maxlength="6" value="王振国" placeholder="例如：王振国">
+                </div>
+                <label class="checkbox-label align-bottom" title="三字姓名用方印时自动补「印」凑成经典二乘二四字章法">
+                  <input id="seal-auto-suffix" type="checkbox" checked>
+                  <span>三字方印自动补「印」</span>
+                </label>
+              </div>
+
+              <div class="seal-control-row">
+                <span class="seal-control-label">印式风格</span>
+                <div class="seal-style-pills" role="group" aria-label="选择印章风格">
+                  <button type="button" class="seal-pill is-active" data-seal-style="zhuhong" aria-pressed="true">朱文方印</button>
+                  <button type="button" class="seal-pill" data-seal-style="baiwen" aria-pressed="false">白文汉印</button>
+                  <button type="button" class="seal-pill" data-seal-style="vertical" aria-pressed="false">竖条斋印</button>
+                  <button type="button" class="seal-pill" data-seal-style="oval" aria-pressed="false">椭圆闲章</button>
+                  <button type="button" class="seal-pill" data-seal-style="custom" aria-pressed="false">自定义印图</button>
+                </div>
+              </div>
+
+              <div class="seal-control-row">
+                <span class="seal-control-label">印泥色泽</span>
+                <div class="seal-ink-pills" role="group" aria-label="选择印泥颜色">
+                  <button type="button" class="seal-ink-btn is-active" data-seal-ink="xiling" aria-pressed="true">
+                    <i style="background:#B83326;"></i><span>西泠朱红</span>
+                  </button>
+                  <button type="button" class="seal-ink-btn" data-seal-ink="zhusha" aria-pressed="false">
+                    <i style="background:#C93B2B;"></i><span>宫廷朱砂</span>
+                  </button>
+                  <button type="button" class="seal-ink-btn" data-seal-ink="chensha" aria-pressed="false">
+                    <i style="background:#942A21;"></i><span>沉砂暗红</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="settings-btn-row seal-studio-actions">
+                <button class="btn-primary btn-sm" type="button" id="seal-save-btn">保存并同步印章</button>
+                <label class="btn-ghost-sm seal-upload-btn" title="上传自定义印章 PNG / JPG / WebP，自动去白底融纸">
+                  上传替换印图
+                  <input id="seal-upload-input" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+                </label>
+                <button class="text-btn" type="button" id="seal-clear-custom-btn" hidden>清除印图</button>
+                <button class="text-btn" type="button" id="seal-reset-btn">恢复默认「王振国印」</button>
+              </div>
+              <p class="gsync-meta-line" id="seal-custom-status">支持上传透明 PNG / 印章扫描图（自动去白底融纸）</p>
+            </div>
+          </div>
+
           <form id="reminder-settings-form" class="settings-block">
             <h4>每日温柔提醒</h4>
             <p class="settings-desc">设定你习惯复盘的时间，页面打开时将轻声提示；也可下载系统日历提醒文件（.ics），在手机日历里每日准时收到温柔提醒。</p>
@@ -2814,9 +2898,12 @@
       <div class="modal-backdrop" data-close-modal="book-dossier-modal"></div>
       <div class="modal-dialog modal-lg">
         <header class="modal-header">
-          <div>
-            <div class="modal-kicker" id="dossier-book-kicker">READING DOSSIER · 思维方法</div>
-            <h3 class="modal-title" id="dossier-book-title">书名</h3>
+          <div class="dossier-head-brand">
+            <span class="dossier-exlibris-slot" id="dossier-exlibris-seal" data-scholar-seal="sm" title="私人书房藏书印 · Ex Libris"></span>
+            <div>
+              <div class="modal-kicker" id="dossier-book-kicker">READING DOSSIER · 思维方法</div>
+              <h3 class="modal-title" id="dossier-book-title">书名</h3>
+            </div>
           </div>
           <div class="modal-action-group">
             <button class="btn-ghost-sm" type="button" id="dossier-public-essay-btn" title="脱敏整理本书心得为公开随笔 Markdown">脱敏推入公开随笔</button>
@@ -3045,9 +3132,7 @@
     <div id="goodnight-ritual-veil" class="goodnight-ritual-veil" role="dialog" aria-modal="true" aria-labelledby="goodnight-title" hidden>
       <div class="goodnight-moon-halo" aria-hidden="true"></div>
       <div class="goodnight-card">
-        <div class="goodnight-seal-emblem" aria-hidden="true">
-          <span>歇</span>
-        </div>
+        <div class="goodnight-seal-emblem is-scholar-seal" id="goodnight-seal-emblem" data-scholar-seal="lg" data-seal-force="1" aria-hidden="true"></div>
         <p class="goodnight-kicker" id="goodnight-date-line">丙午年 · 深夜休馆封卷</p>
         <h2 class="goodnight-title" id="goodnight-title">灯已轻熄，今夜好梦</h2>
         <p class="goodnight-lunar-line" id="goodnight-lunar-line">窗外月色静谧，明日再启新页</p>
@@ -3377,11 +3462,12 @@
     <script src="../assets/site-sso.js?v=20261202a"></script>
     <script src="sanctuary-astronomy.js?v=20261202a"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261202m"></script>
-    <script src="diary.js?v=20261202b"></script>
+    <script src="sanctuary-seal.js?v=20261202a"></script>
+    <script src="journal.js?v=20261202n"></script>
+    <script src="diary.js?v=20261202c"></script>
     <script src="sanctuary-window-scenes.js?v=20261202d"></script>
     <script src="sanctuary-atelier.js?v=20261202g"></script>
-    <script src="sanctuary-craft.js?v=20261202g"></script>
+    <script src="sanctuary-craft.js?v=20261202h"></script>
     <script src="sanctuary-google.js?v=20261202e"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202g"></script>
   </body>

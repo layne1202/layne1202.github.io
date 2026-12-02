@@ -118,6 +118,7 @@
     }
 
     veil.hidden = false;
+    window.StudySeal?.refreshAllLiveSeals?.();
     window.requestAnimationFrame(() => veil.classList.add("is-open"));
   }
 
@@ -328,11 +329,11 @@
   }
 
   /* ============================================================================
-     3. DATED CINNABAR MARGIN NOTES (重读旧日记 · 隔年眉批)
+     3. DATED CINNABAR MARGIN NOTES (重读旧日记 · 隔年眉批 · 落朱砂印)
      ============================================================================ */
   const MARGIN_NOTES_KEY = "study-diary-margin-notes-v1";
 
-  function renderDiaryMarginNotes() {
+  function renderDiaryMarginNotes(freshNoteId = null) {
     const listEl = $("diary-margin-list");
     const countEl = $("diary-margin-count");
     if (!listEl) return;
@@ -353,15 +354,27 @@
     }
 
     listEl.innerHTML = notes
-      .map(
-        (n) => `
+      .map((n) => {
+        const showSeal = n.sealed !== false;
+        const sealHtml =
+          showSeal && window.StudySeal?.renderSealHtml
+            ? window.StudySeal.renderSealHtml({
+                size: "sm",
+                fresh: Boolean(freshNoteId && freshNoteId === n.id),
+                className: "margin-note-seal"
+              })
+            : "";
+        return `
         <div class="margin-note-item" data-margin-id="${escapeHtml(n.id)}">
           <div class="margin-note-body">
             <span class="margin-note-date">「${escapeHtml(n.date)} 眉批」</span>${formatInlineWikiLinks(n.text)}
           </div>
-          <button type="button" class="margin-note-del" data-del-margin="${escapeHtml(n.id)}" title="移除此条眉批" aria-label="移除眉批">×</button>
-        </div>`
-      )
+          <div class="margin-note-tail">
+            ${sealHtml}
+            <button type="button" class="margin-note-del" data-del-margin="${escapeHtml(n.id)}" title="移除此条眉批" aria-label="移除眉批">×</button>
+          </div>
+        </div>`;
+      })
       .join("");
 
     listEl.querySelectorAll("[data-del-margin]").forEach((btn) => {
@@ -386,12 +399,24 @@
     const input = $("diary-margin-input");
     if (!toggleBtn || !form || !input) return;
 
+    document.querySelectorAll("[data-open-seal-settings]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        bridge()?.openModal?.("settings-modal");
+        window.setTimeout(() => {
+          $("seal-settings-block")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 120);
+      });
+    });
+
     toggleBtn.addEventListener("click", () => {
       const nextOpen = form.hidden;
       form.hidden = !nextOpen;
       toggleBtn.setAttribute("aria-expanded", String(nextOpen));
       toggleBtn.textContent = nextOpen ? "收起批注框" : "+ 落一笔眉批";
-      if (nextOpen) input.focus();
+      if (nextOpen) {
+        window.StudySeal?.refreshAllLiveSeals?.();
+        input.focus();
+      }
     });
 
     form.addEventListener("submit", (ev) => {
@@ -402,21 +427,27 @@
       const map = loadJson(MARGIN_NOTES_KEY, {});
       if (!Array.isArray(map[key])) map[key] = [];
       const today = bridge()?.getTodayStr?.() || new Date().toISOString().slice(0, 10);
+      const wantSeal = $("diary-margin-seal-check") ? Boolean($("diary-margin-seal-check").checked) : true;
+      const newId = `mn_${Date.now().toString(36)}`;
       map[key].push({
-        id: `mn_${Date.now().toString(36)}`,
+        id: newId,
         date: today,
-        text: text.slice(0, 240)
+        text: text.slice(0, 240),
+        sealed: wantSeal
       });
       saveJson(MARGIN_NOTES_KEY, map);
       input.value = "";
       form.hidden = true;
       toggleBtn.setAttribute("aria-expanded", "false");
       toggleBtn.textContent = "+ 落一笔眉批";
-      renderDiaryMarginNotes();
-      bridge()?.showToast?.("朱砂眉批已落定 ✦", 1600);
+      renderDiaryMarginNotes(newId);
+      const sealLabel = window.StudySeal?.getSealDisplayLabel?.() || "王振国印";
+      const sealActive = wantSeal && window.StudySeal?.getSeal?.().enabled !== false;
+      bridge()?.showToast?.(sealActive ? `朱砂眉批已落印「${sealLabel}」✦` : "朱砂眉批已落定 ✦", 1800);
     });
 
-    window.addEventListener("study:diary-loaded", renderDiaryMarginNotes);
+    window.addEventListener("study:diary-loaded", () => renderDiaryMarginNotes());
+    window.addEventListener("study:seal-updated", () => renderDiaryMarginNotes());
     renderDiaryMarginNotes();
   }
 

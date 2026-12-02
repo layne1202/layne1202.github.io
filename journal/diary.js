@@ -1558,6 +1558,9 @@
       .map((d, i) => `<li><span>${String(i + 1).padStart(2, "0")}. ${escapeHtml(d.diaryDate)}</span><em>${escapeHtml(d.title || "无题随笔")}</em></li>`)
       .join("");
 
+    const coverSealHtml = window.StudySeal?.renderSealHtml?.({ size: "md", className: "book-cover-seal" }) || "";
+    const entrySealHtml = window.StudySeal?.renderSealHtml?.({ size: "sm", className: "book-entry-seal" }) || "";
+
     const chaptersHtml = items
       .map((d) => {
         const m = MOOD_MAP[d.moodColor] || MOOD_PALETTE[0];
@@ -1584,6 +1587,7 @@
             ${sensory ? `<p class="book-entry-sensory">${escapeHtml(sensory)}</p>` : ""}
             <div class="book-entry-body">${paragraphs}</div>
             ${photosHtml}
+            ${entrySealHtml ? `<footer class="book-entry-colophon">${entrySealHtml}</footer>` : ""}
           </article>`;
       })
       .join("");
@@ -1592,7 +1596,10 @@
       <div class="book-cover">
         <p class="book-cover-kicker">WARM STUDY PERSONAL EDITION</p>
         <h2>案头日记 · ${escapeHtml(periodTitle)}</h2>
-        <p class="book-cover-meta">收录 ${items.length} 篇 · 共 ${totalWords.toLocaleString("en-US")} 字 · 私人珍藏印本</p>
+        <div class="book-cover-colophon">
+          <p class="book-cover-meta">收录 ${items.length} 篇 · 共 ${totalWords.toLocaleString("en-US")} 字 · 私人珍藏印本</p>
+          ${coverSealHtml}
+        </div>
       </div>
       <section class="book-toc">
         <h4>目录 · CONTENTS</h4>

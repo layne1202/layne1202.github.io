@@ -1125,6 +1125,7 @@
     state.capsules = data.capsules || [];
     state.diaries = data.diaries || [];
     state.preferences = { ...state.preferences, ...(data.preferences || {}) };
+    window.StudySeal?.syncFromPreferences?.(state.preferences);
 
     showAppShell();
     updateCompanionHeader();
@@ -2408,38 +2409,85 @@
       `;
     }
 
+    const UNSEALED_ANN_KEY = "study-unsealed-annotations-v1";
+    const getUnsealedAnnSet = () => {
+      try {
+        const arr = JSON.parse(localStorage.getItem(UNSEALED_ANN_KEY) || "[]");
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch {
+        return new Set();
+      }
+    };
+    const markUnsealedAnn = (annId, unsealed) => {
+      try {
+        const s = getUnsealedAnnSet();
+        if (unsealed) s.add(annId);
+        else s.delete(annId);
+        localStorage.setItem(UNSEALED_ANN_KEY, JSON.stringify([...s].slice(-400)));
+      } catch {}
+    };
+
+    const unsealedSet = getUnsealedAnnSet();
     const entryNotes = (state.annotations || []).filter((a) => a.entryId === entry.id);
+    const freshAnnId = state._freshAnnotationId || null;
+    state._freshAnnotationId = null;
+
     html += `
       <div class="margin-annotations-section">
         <div class="margin-annotations-head">
           <h4>朱砂眉批 · 与当时的自己对话 (${entryNotes.length})</h4>
+          <button type="button" class="text-btn margin-seal-config-btn" data-modal-open-seal>改印</button>
         </div>
         <div class="margin-note-list" id="modal-margin-note-list">
           ${
             entryNotes.length
               ? entryNotes
-                  .map(
-                    (note) => `
+                  .map((note) => {
+                    const showSeal = !unsealedSet.has(note.id);
+                    const sealHtml =
+                      showSeal && window.StudySeal?.renderSealHtml
+                        ? window.StudySeal.renderSealHtml({
+                            size: "sm",
+                            fresh: Boolean(freshAnnId && freshAnnId === note.id),
+                            className: "margin-note-seal"
+                          })
+                        : "";
+                    return `
                 <div class="margin-note-item">
-                  <div>
+                  <div class="margin-note-body">
                     <div>${escapeHtml(note.content)}</div>
                     <span class="margin-note-time">批注于 ${escapeHtml((note.createdAt || "").slice(0, 10))}</span>
                   </div>
-                  <button class="text-btn" type="button" data-del-annotation="${escapeHtml(note.id)}" style="color:var(--danger);font-size:0.74rem;">删</button>
-                </div>`
-                  )
+                  <div class="margin-note-tail">
+                    ${sealHtml}
+                    <button class="text-btn" type="button" data-del-annotation="${escapeHtml(note.id)}" style="color:var(--danger);font-size:0.74rem;">删</button>
+                  </div>
+                </div>`;
+                  })
                   .join("")
               : '<div style="font-size:0.82rem;color:var(--muted);font-family:var(--font-serif);">尚未落眉批。隔些时日再回读，留下一句此刻的新感悟吧。</div>'
           }
         </div>
         <form class="margin-note-form" id="modal-margin-note-form">
           <input id="modal-margin-note-input" type="text" maxlength="500" placeholder="写一句朱砂眉批（不改动原文，留给未来的对照）……" required>
+          <label class="margin-seal-toggle" title="落批时自动盖上个人朱砂印章">
+            <input type="checkbox" id="modal-margin-seal-check" checked>
+            <span class="margin-seal-preview-mini">${window.StudySeal?.renderSealHtml?.({ size: "xs", respectEnabled: false }) || ""}</span>
+            <span>钤印</span>
+          </label>
           <button class="btn-ghost-sm" type="submit">落眉批</button>
         </form>
       </div>
     `;
 
     body.innerHTML = html;
+
+    body.querySelector("[data-modal-open-seal]")?.addEventListener("click", () => {
+      openModal("settings-modal");
+      window.setTimeout(() => {
+        $("seal-settings-block")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 120);
+    });
 
     // Bind inline [[wikilink]] chips inside reader markdown
     body.querySelectorAll("[data-wikilink]").forEach((btn) => {
@@ -2460,14 +2508,20 @@
         const input = $("modal-margin-note-input");
         const content = (input?.value || "").trim();
         if (!content) return;
+        const wantSeal = $("modal-margin-seal-check") ? Boolean($("modal-margin-seal-check").checked) : true;
         const res = await apiFetch("/annotations", {
           method: "POST",
           body: JSON.stringify({ entryId: entry.id, content })
         });
         if (res.ok && res.data?.annotation) {
-          state.annotations.push(res.data.annotation);
+          const ann = res.data.annotation;
+          markUnsealedAnn(ann.id, !wantSeal);
+          state._freshAnnotationId = wantSeal ? ann.id : null;
+          state.annotations.push(ann);
           renderEntryModalContent();
-          showToast("已落朱砂眉批 ✦", 1400);
+          const sealLabel = window.StudySeal?.getSealDisplayLabel?.() || "王振国印";
+          const sealActive = wantSeal && window.StudySeal?.getSeal?.().enabled !== false;
+          showToast(sealActive ? `朱砂眉批已落印「${sealLabel}」✦` : "已落朱砂眉批 ✦", 1600);
         } else {
           showToast(res.data?.error || "眉批保存失败");
         }
@@ -4328,11 +4382,22 @@
     ctx.font = '600 24px -apple-system, "PingFang SC", sans-serif';
     ctx.fillText(data.meta || getTodayStr(), 126, H - 142);
 
+    const sealEnabled = window.StudySeal?.getSeal?.().enabled !== false;
     ctx.textAlign = "right";
     ctx.fillStyle = theme.accent;
     ctx.font = '600 24px "Noto Serif SC", Georgia, serif';
-    ctx.fillText("海洋书房 · 反思手札", W - 126, H - 142);
+    ctx.fillText("海洋书房 · 反思手札", sealEnabled ? W - 208 : W - 126, H - 142);
     ctx.textAlign = "left";
+
+    if (sealEnabled && window.StudySeal?.drawSealOnCanvas) {
+      const isDarkTheme = state.posterTheme === "night" || state.posterTheme === "obsidian" || state.posterTheme === "ink";
+      window.StudySeal.drawSealOnCanvas(ctx, W - 156, H - 148, 60, {
+        darkBg: isDarkTheme,
+        paperColor: theme.card,
+        tiltDeg: -3.2,
+        alpha: 0.9
+      });
+    }
   }
 
   function downloadPosterPng() {
@@ -5988,11 +6053,16 @@
 
     const periodTitle = kind === "year" ? `${prefix} 年 · 午后书房年刊` : `${prefix} · 午后书房月刊`;
 
+    const chronicleSealHtml = window.StudySeal?.renderSealHtml?.({ size: "md", className: "chronicle-cover-seal" }) || "";
+
     container.innerHTML = `
       <div class="chronicle-cover">
         <div class="chronicle-cover-kicker">WARM STUDY EDITORIAL CHRONICLE</div>
         <h2>${escapeHtml(periodTitle)}</h2>
-        <p>刊印于 ${getTodayStr()} · 致持续向内生长的自己</p>
+        <div class="chronicle-cover-colophon">
+          <p>刊印于 ${getTodayStr()} · 致持续向内生长的自己</p>
+          ${chronicleSealHtml}
+        </div>
       </div>
       <div class="chronicle-kpis">
         <div class="chronicle-kpi"><strong>${entries.length}</strong><span>手札篇数</span></div>
@@ -7327,6 +7397,10 @@
         checkSessionOnBoot().then(() => window.requestAnimationFrame(syncAllSliders));
       }
     }
+  });
+  window.addEventListener("study:seal-updated", () => {
+    if (!$("entry-modal")?.hidden && state.modalEntryList?.length) renderEntryModalContent();
+    if (!$("poster-modal")?.hidden && state.posterData) renderPosterCanvas();
   });
   checkSessionOnBoot().then(() => window.requestAnimationFrame(syncAllSliders));
 })();

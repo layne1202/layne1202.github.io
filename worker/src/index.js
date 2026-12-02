@@ -71,7 +71,8 @@ const DEFAULT_PREFERENCES = {
   customWisdom: [],
   mitDoneByDate: {},
   bookCatalog: [],
-  scholarAiEnabled: false
+  scholarAiEnabled: false,
+  scholarSeal: null
 };
 
 const VALID_TEMPLATES = new Set(["daily", "research", "reading", "review"]);
@@ -2095,6 +2096,25 @@ async function handleScholarLetter(request, env) {
   });
 }
 
+function sanitizeScholarSeal(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const validStyles = new Set(["zhuhong", "baiwen", "vertical", "oval", "custom"]);
+  const validInks = new Set(["xiling", "zhusha", "chensha"]);
+  const text = String(raw.text || "王振国").replace(/\s+/g, "").slice(0, 6) || "王振国";
+  const style = validStyles.has(raw.style) ? raw.style : "zhuhong";
+  const ink = validInks.has(raw.ink) ? raw.ink : "xiling";
+  const autoSuffix = raw.autoSuffix !== false;
+  const enabled = raw.enabled !== false;
+  const blendMultiply = raw.blendMultiply !== false;
+  let customImage = "";
+  if (typeof raw.customImage === "string" && raw.customImage.length <= 160000) {
+    if (/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(raw.customImage)) {
+      customImage = raw.customImage;
+    }
+  }
+  return { text, style, ink, autoSuffix, enabled, blendMultiply, customImage };
+}
+
 async function handleSavePreferences(request, env) {
   const parsed = await readJsonBody(request);
   if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
@@ -2103,13 +2123,14 @@ async function handleSavePreferences(request, env) {
 
   for (const key of allowedKeys) {
     if (Object.prototype.hasOwnProperty.call(parsed.data, key)) {
+      const value = key === "scholarSeal" ? sanitizeScholarSeal(parsed.data[key]) : parsed.data[key];
       await env.DB
         .prepare(
           `INSERT INTO preferences (key, value_json, updated_at)
            VALUES (?, ?, ?)
            ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
         )
-        .bind(key, JSON.stringify(parsed.data[key]), now)
+        .bind(key, JSON.stringify(value), now)
         .run();
     }
   }

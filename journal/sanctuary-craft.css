@@ -1812,6 +1812,423 @@ body.dark-mode .wl-kind-badge {
   text-decoration: underline;
 }
 
+/* ============================================================================
+   12. PERSONAL CINNABAR SCHOLAR SEAL SYSTEM (王振国印 · 小巧唯美落款与篆刻工坊)
+   ============================================================================ */
+.scholar-seal-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--seal-ink-light, #B83326);
+  --seal-cut: #FBF6EE;
+  --seal-paper: #FCF5EC;
+  opacity: 0.9;
+  transform: rotate(-2.8deg);
+  filter: drop-shadow(0 1px 1px rgba(138, 34, 24, 0.1));
+  user-select: none;
+  vertical-align: middle;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+}
+
+body.dark-mode .scholar-seal-stamp {
+  color: var(--seal-ink-dark, #E06352);
+  --seal-cut: #221914;
+  --seal-paper: #231A15;
+  opacity: 0.94;
+  filter: drop-shadow(0 1px 4px rgba(184, 51, 38, 0.24));
+}
+
+.scholar-seal-stamp:hover {
+  opacity: 1;
+  transform: rotate(-1.2deg) scale(1.04);
+}
+
+.scholar-seal-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.scholar-seal-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 3px;
+}
+
+body:not(.dark-mode) .scholar-seal-img.is-multiply {
+  mix-blend-mode: multiply;
+}
+
+/* Petite Proportional Sizing Tokens */
+.scholar-seal-stamp.is-size-xs {
+  width: 19px;
+  height: 19px;
+}
+.scholar-seal-stamp.is-size-xs.is-style-vertical,
+.scholar-seal-stamp.is-size-xs.is-style-oval {
+  width: 13px;
+  height: 22px;
+}
+
+.scholar-seal-stamp.is-size-sm {
+  width: 27px;
+  height: 27px;
+}
+.scholar-seal-stamp.is-size-sm.is-style-vertical,
+.scholar-seal-stamp.is-size-sm.is-style-oval {
+  width: 18px;
+  height: 32px;
+}
+
+.scholar-seal-stamp.is-size-md {
+  width: 36px;
+  height: 36px;
+}
+.scholar-seal-stamp.is-size-md.is-style-vertical,
+.scholar-seal-stamp.is-size-md.is-style-oval {
+  width: 24px;
+  height: 43px;
+}
+
+.scholar-seal-stamp.is-size-lg {
+  width: 54px;
+  height: 54px;
+}
+.scholar-seal-stamp.is-size-lg.is-style-vertical,
+.scholar-seal-stamp.is-size-lg.is-style-oval {
+  width: 34px;
+  height: 62px;
+}
+
+/* Tactile Soapstone Press-In Animation on Freshly Stamped Margin Notes */
+.scholar-seal-stamp.is-fresh-stamp {
+  animation: scholar-seal-press 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes scholar-seal-press {
+  0% {
+    opacity: 0;
+    transform: scale(1.42) rotate(-8deg);
+  }
+  65% {
+    opacity: 0.96;
+    transform: scale(0.94) rotate(-2deg);
+  }
+  100% {
+    opacity: 0.9;
+    transform: scale(1) rotate(-2.8deg);
+  }
+}
+
+/* Margin Note Stamping Layout (Both Free Diary & Entry Modal) */
+.margin-notes-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.margin-annotations-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.margin-seal-config-btn {
+  font-size: 0.72rem;
+  color: #A4372B;
+  opacity: 0.78;
+}
+
+.margin-seal-config-btn:hover {
+  opacity: 1;
+}
+
+body.dark-mode .margin-seal-config-btn {
+  color: #E79688;
+}
+
+.margin-note-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.margin-seal-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.5rem 0.2rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid rgba(180, 62, 48, 0.24);
+  background: rgba(184, 51, 38, 0.055);
+  color: #9A2F23;
+  font-family: var(--font-serif);
+  font-size: 0.74rem;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  user-select: none;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.margin-seal-toggle:hover {
+  background: rgba(184, 51, 38, 0.11);
+  border-color: rgba(180, 62, 48, 0.42);
+}
+
+.margin-seal-toggle input {
+  width: 13px;
+  height: 13px;
+  accent-color: #B83326;
+  margin: 0;
+  cursor: pointer;
+}
+
+.margin-seal-preview-mini {
+  display: inline-flex;
+  align-items: center;
+}
+
+body.dark-mode .margin-seal-toggle {
+  background: rgba(224, 99, 82, 0.09);
+  border-color: rgba(224, 99, 82, 0.28);
+  color: #F0ABA0;
+}
+
+/* Linked Artifacts: Goodnight Ritual, Book Dossier Ex Libris, Diary Book & Chronicle Covers */
+.goodnight-seal-emblem.is-scholar-seal {
+  width: 68px;
+  height: 68px;
+  border: none;
+  background: radial-gradient(circle at 50% 50%, rgba(208, 76, 58, 0.18), transparent 72%);
+  box-shadow: none;
+}
+
+.goodnight-seal-emblem.is-scholar-seal .scholar-seal-stamp {
+  color: #E87462;
+  --seal-cut: #181416;
+  --seal-paper: #191517;
+  filter: drop-shadow(0 4px 16px rgba(212, 72, 54, 0.42));
+}
+
+.dossier-head-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.68rem;
+  min-width: 0;
+}
+
+.dossier-exlibris-slot {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.dossier-exlibris-slot[hidden] {
+  display: none !important;
+}
+
+.book-cover-colophon,
+.chronicle-cover-colophon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.72rem;
+  flex-wrap: wrap;
+}
+
+.book-cover-colophon p,
+.chronicle-cover-colophon p {
+  margin: 0;
+}
+
+.book-entry-colophon {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.55rem;
+  padding-top: 0.25rem;
+}
+
+/* Settings Modal: Personal Cinnabar Seal Studio */
+.seal-settings-block {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.seal-studio-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.seal-master-toggle {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding-top: 0.1rem;
+}
+
+.seal-studio-stage {
+  border-radius: 14px;
+  border: 1px solid rgba(176, 134, 88, 0.24);
+  background:
+    radial-gradient(ellipse at 18% 50%, rgba(196, 148, 92, 0.1), transparent 64%),
+    rgba(250, 244, 234, 0.85);
+  padding: 0.85rem 1rem;
+}
+
+body.dark-mode .seal-studio-stage {
+  border-color: rgba(226, 186, 126, 0.2);
+  background:
+    radial-gradient(ellipse at 18% 50%, rgba(216, 156, 86, 0.08), transparent 64%),
+    rgba(28, 22, 18, 0.78);
+}
+
+.seal-preview-paper {
+  display: flex;
+  align-items: center;
+  gap: 1.05rem;
+  flex-wrap: wrap;
+}
+
+.seal-preview-box {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  border: 1px dashed rgba(176, 134, 88, 0.34);
+  background: rgba(255, 252, 246, 0.72);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+body.dark-mode .seal-preview-box {
+  background: rgba(20, 16, 13, 0.65);
+  border-color: rgba(226, 186, 126, 0.24);
+}
+
+.seal-preview-demo {
+  flex: 1;
+  min-width: 190px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.54rem 0.72rem;
+  border-radius: 10px;
+  border: 1px solid rgba(176, 62, 48, 0.16);
+  border-left: 2.5px solid rgba(184, 51, 38, 0.62);
+  background: rgba(255, 251, 246, 0.78);
+}
+
+body.dark-mode .seal-preview-demo {
+  background: rgba(34, 24, 20, 0.72);
+  border-color: rgba(224, 114, 96, 0.18);
+  border-left-color: rgba(224, 114, 96, 0.66);
+}
+
+.seal-demo-text {
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: #8D2B20;
+}
+
+body.dark-mode .seal-demo-text {
+  color: #F0ABA0;
+}
+
+.seal-studio-controls {
+  display: grid;
+  gap: 0.62rem;
+}
+
+.seal-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.seal-control-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.seal-control-label {
+  font-size: 0.76rem;
+  color: var(--muted);
+  white-space: nowrap;
+  min-width: 3.8rem;
+}
+
+.seal-style-pills,
+.seal-ink-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.36rem;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.seal-pill,
+.seal-ink-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.28rem 0.62rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.seal-pill:hover,
+.seal-ink-btn:hover {
+  border-color: rgba(184, 51, 38, 0.45);
+  background: rgba(184, 51, 38, 0.06);
+}
+
+.seal-pill.is-active,
+.seal-ink-btn.is-active {
+  border-color: rgba(184, 51, 38, 0.64);
+  background: rgba(184, 51, 38, 0.12);
+  color: #9A2A1F;
+  font-weight: 600;
+}
+
+body.dark-mode .seal-pill.is-active,
+body.dark-mode .seal-ink-btn.is-active {
+  border-color: rgba(232, 114, 96, 0.58);
+  background: rgba(224, 99, 82, 0.16);
+  color: #F6B2A6;
+}
+
+.seal-ink-btn i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+
+.seal-upload-btn {
+  cursor: pointer;
+}
+
 /* Responsive & Reduced Motion Safeguards */
 @media (max-width: 680px) {
   .diary-silk-ribbon {
@@ -1819,8 +2236,19 @@ body.dark-mode .wl-kind-badge {
     width: 19px;
   }
 
-  .diary-margin-form {
+  .diary-margin-form,
+  .margin-note-form {
+    flex-wrap: wrap;
+  }
+
+  .diary-margin-form input,
+  .margin-note-form input {
+    min-width: 100%;
+  }
+
+  .seal-studio-head {
     flex-direction: column;
+    gap: 0.4rem;
   }
 
   .walnut-shelf-row {
@@ -1837,7 +2265,8 @@ body.dark-mode .wl-kind-badge {
 @media (prefers-reduced-motion: reduce) {
   .goodnight-moon-halo,
   .diary-voice-chip.is-listening .voice-dot,
-  .capsule-letter-paper.is-unfolding {
+  .capsule-letter-paper.is-unfolding,
+  .scholar-seal-stamp.is-fresh-stamp {
     animation: none !important;
   }
 
