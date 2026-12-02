@@ -145,16 +145,56 @@
      Terracotta Courtyard Pavilion · Lush Evergreen Camphor & Seasonal Canopy Sea
      ============================================================================ */
 
-  // Deterministic room schedule for 40+ academic windows (natural lab/study curfew hours 22.1 -> 28.5)
+  // Deterministic poetic room schedule for 90+ academic windows:
+  // Restrained, asymmetric clusters with gentle warm color temperatures (never glaring or uniform!)
   function createWindowSchedule(seedOffset, count) {
     return Array.from({ length: count }, (_, idx) => {
-      const n = (idx * 37 + seedOffset * 19 + 11) % 100;
-      const isNightOwl = n >= 91; // ~9% late-night research lab lamps stay gently lit
-      const isEarlyLit = n < 44;  // lights up first at dusk
-      const isEveningLit = n < 72; // lit during prime evening 19:30 - 22:30
-      const curfew = isNightOwl ? 28.5 : 22.1 + (n % 26) * 0.14; // 22:06 .. 01:40
-      const warmTint = n % 5 === 0 ? "244, 232, 206" : n % 3 === 0 ? "255, 206, 128" : "255, 192, 108";
-      return { isNightOwl, isEarlyLit, isEveningLit, curfew, warmTint, phase: (idx + seedOffset) * 0.77 };
+      const h1 = seededRand(idx * 17.31 + seedOffset * 41.17 + 3.1);
+      const h2 = seededRand(idx * 29.73 + seedOffset * 13.53 + 7.9);
+      const h3 = seededRand(idx * 53.11 + seedOffset * 7.19 + 1.4);
+
+      const isNightOwl = h1 > 0.81;        // ~19% late-night companion study/research lamps stay softly lit
+      const isEarlyLit = h1 < 0.27;        // ~27% gently glow first during blue-hour dusk
+      const isEveningLit = h1 < 0.46 || isNightOwl; // ~46–55% poetic staggered glow in evening (never billboard-bright)
+      const isLiveBreathe = !isNightOwl && isEveningLit && h2 > 0.72; // Occasional room slowly dims/brightens over ~35s
+      const curfew = isNightOwl ? 29.0 : 22.3 + h2 * 2.8; // Natural gradual wind-down 22:18 .. 01:06
+
+      // Curated Miyazaki / warm-incandescent architectural palette (soft honey, cream-amber, quiet study lamp)
+      let warmTint = "248, 198, 126"; // Warm honey amber (primary)
+      let coreTint = "255, 238, 202";
+      if (h3 < 0.24) {
+        warmTint = "242, 178, 108";   // Deep cozy tungsten desk lamp
+        coreTint = "255, 224, 172";
+      } else if (h3 < 0.48) {
+        warmTint = "250, 214, 152";   // Soft champagne parchment glow
+        coreTint = "255, 244, 218";
+      } else if (h3 > 0.88) {
+        warmTint = "224, 226, 206";   // Rare quiet neutral-warm studio/lab lamp (low saturation)
+        coreTint = "246, 247, 236";
+      }
+
+      // Natural intensity variation so neighboring rooms never look pasted identically
+      const maxIntensity = 0.56 + h2 * 0.32; // 0.56 .. 0.88
+      const onsetDelay = 0.08 + h3 * 1.95;   // Silky staggered ripple over ~2 seconds when dusk/night arrives
+      const offsetDelay = 0.05 + h2 * 0.85;  // Soft staggered fade-out when daylight returns
+
+      return {
+        isNightOwl,
+        isEarlyLit,
+        isEveningLit,
+        isLiveBreathe,
+        curfew,
+        warmTint,
+        coreTint,
+        maxIntensity,
+        onsetDelay,
+        offsetDelay,
+        phase: (idx + seedOffset) * 0.77,
+        // Live per-window silky smoothing state
+        currentGlow: 0,
+        delayLeft: 0,
+        lastPhase: ""
+      };
     });
   }
 
@@ -162,6 +202,13 @@
   const CORNER_WIN_SCHED = createWindowSchedule(7, 16);
   const BACK_WIN_SCHED = createWindowSchedule(13, 24);
   const FAR_WIN_SCHED = createWindowSchedule(21, 10);
+  const PAVILION_WIN_SCHED = createWindowSchedule(31, 6);
+
+  // Smoothly eased architectural night wash factor (0 = day, 0.45 = dusk, 1.0 = night)
+  const sceneAtmosphereAnim = {
+    nightWash: 0,
+    lastPhase: ""
+  };
 
   // Precomputed metasequoia spires along right-center horizon (matching real photo)
   const METASEQUOIA_TREES = [
@@ -395,24 +442,75 @@
     };
   }
 
-  function evalWindowGlow(sched, phase, nightHr, t) {
-    if (phase !== "night" && phase !== "dusk") return 0;
+  function evalWindowGlow(sched, phase, nightHr, t, dt, reducedMotion) {
+    let target = 0;
     if (phase === "dusk") {
-      return sched.isEarlyLit ? 0.56 : 0;
+      target = sched.isEarlyLit ? sched.maxIntensity * 0.62 : 0;
+    } else if (phase === "night") {
+      if (sched.isEveningLit || sched.isNightOwl) {
+        let base = sched.maxIntensity;
+        // Progressive poetic campus curfew (22:00 -> 01:30): thins gracefully while keeping companion night lamps lit
+        if (nightHr >= 22.0) {
+          const diff = nightHr - sched.curfew;
+          if (diff > 0.45) {
+            base = sched.isNightOwl ? sched.maxIntensity * 0.78 : 0;
+          } else if (diff > 0) {
+            const fade = Math.max(0, 1 - diff / 0.45);
+            base = sched.isNightOwl
+              ? Math.max(sched.maxIntensity * 0.78, fade * sched.maxIntensity)
+              : fade * sched.maxIntensity;
+          }
+        }
+        // Ultra-gentle living campus rhythm: occasional non-fixed room softly dims/brightens over ~38s
+        if (sched.isLiveBreathe && base > 0.1) {
+          const wave = Math.sin(t * 0.082 + sched.phase * 2.1);
+          const norm = Math.max(0, Math.min(1, (wave + 0.5) / 0.85));
+          const smooth = norm * norm * (3 - 2 * norm);
+          base *= 0.22 + 0.78 * smooth;
+        }
+        const subtleBreath = 0.96 + 0.04 * Math.sin(t * 0.55 + sched.phase);
+        target = base * subtleBreath;
+      }
     }
-    if (!sched.isEveningLit && !sched.isNightOwl) return 0;
-    // Progressive realistic late-night campus curfew (22:00 -> 02:00)
-    if (nightHr >= 21.8) {
-      const diff = nightHr - sched.curfew;
-      if (diff > 0.35) return sched.isNightOwl ? 0.65 : 0;
-      if (diff > 0) return Math.max(0, 1 - diff / 0.35) * 0.85;
+
+    if (sched.lastPhase === "") {
+      sched.lastPhase = phase;
+      if (reducedMotion) {
+        sched.currentGlow = target;
+      } else {
+        // Gentle warm-up bloom on initial load at dusk/night instead of hard pop
+        sched.currentGlow = target * 0.42;
+        sched.delayLeft = target > 0.02 ? sched.onsetDelay * 0.35 : 0;
+      }
+      return sched.currentGlow;
     }
-    const subtleBreath = 0.92 + 0.08 * Math.sin(t * 0.7 + sched.phase);
-    return 0.88 * subtleBreath;
+
+    if (sched.lastPhase !== phase) {
+      const turningOn = target > sched.currentGlow;
+      sched.delayLeft = turningOn ? sched.onsetDelay : sched.offsetDelay;
+      sched.lastPhase = phase;
+    }
+
+    if (reducedMotion) {
+      sched.currentGlow = target;
+      return sched.currentGlow;
+    }
+
+    const safeDt = Math.max(0.008, Math.min(0.08, Number(dt) || 0.016));
+    if (sched.delayLeft > 0) {
+      sched.delayLeft = Math.max(0, sched.delayLeft - safeDt);
+      return sched.currentGlow;
+    }
+
+    const easeRate = target > sched.currentGlow ? 1.55 : 2.15;
+    sched.currentGlow += (target - sched.currentGlow) * (1 - Math.exp(-safeDt * easeRate));
+    if (Math.abs(target - sched.currentGlow) < 0.003) {
+      sched.currentGlow = target;
+    }
+    return sched.currentGlow;
   }
 
-  function drawGlowingPane(ctx, x, y, pw, ph, arched, glow, sched, glassDay, weather, phase) {
-    ctx.save();
+  function traceWindowPanePath(ctx, x, y, pw, ph, arched) {
     ctx.beginPath();
     if (arched) {
       const r = pw / 2;
@@ -424,30 +522,112 @@
     } else {
       ctx.rect(x, y, pw, ph);
     }
+  }
 
-    if (glow > 0.05) {
-      ctx.fillStyle = `rgba(${sched.warmTint}, ${Math.min(0.95, glow).toFixed(3)})`;
-      ctx.fill();
-      // Soft atmospheric bokeh glow around lit campus room (stronger in rain mist!)
-      const haloR = Math.max(pw, ph) * (weather === "rain" ? 2.4 : 1.55);
+  function drawGlowingPane(ctx, x, y, pw, ph, arched, glow, sched, glassDay, weather, phase) {
+    ctx.save();
+
+    // 1. Whisper-soft feathered architectural bloom kissing the surrounding limestone reveal
+    if (glow > 0.015) {
+      const haloScale = weather === "rain" ? 2.85 : weather === "snow" ? 2.25 : 1.95;
+      const haloR = Math.max(pw, ph) * haloScale;
       const cx = x + pw * 0.5;
-      const cy = y + ph * 0.5;
-      const rg = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, haloR);
-      const haloAlpha = glow * (weather === "rain" ? 0.34 : 0.2);
-      rg.addColorStop(0, `rgba(${sched.warmTint}, ${haloAlpha.toFixed(3)})`);
+      const cy = y + ph * 0.56;
+      const rg = ctx.createRadialGradient(cx, cy, Math.min(pw, ph) * 0.15, cx, cy, haloR);
+      const innerA = glow * (weather === "rain" ? 0.24 : 0.16);
+      const midA = glow * (weather === "rain" ? 0.09 : 0.052);
+      rg.addColorStop(0, `rgba(${sched.warmTint}, ${innerA.toFixed(3)})`);
+      rg.addColorStop(0.42, `rgba(${sched.warmTint}, ${midA.toFixed(3)})`);
       rg.addColorStop(1, `rgba(${sched.warmTint}, 0)`);
       ctx.fillStyle = rg;
       ctx.beginPath();
       ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // 2. Dark recessed glass backdrop (always present so dim glow blends seamlessly from dark glass)
+    traceWindowPanePath(ctx, x, y, pw, ph, arched);
+    ctx.fillStyle = glassDay;
+    ctx.fill();
+
+    if (glow > 0.015) {
+      // 3. Clipped interior depth gradient (warm cream ceiling -> soft honey amber -> deeper sill falloff)
+      ctx.save();
+      traceWindowPanePath(ctx, x, y, pw, ph, arched);
+      ctx.clip();
+      const ig = ctx.createLinearGradient(x, y, x, y + ph);
+      ig.addColorStop(0, `rgba(${sched.coreTint}, ${Math.min(0.92, glow * 0.94).toFixed(3)})`);
+      ig.addColorStop(0.55, `rgba(${sched.warmTint}, ${Math.min(0.86, glow * 0.86).toFixed(3)})`);
+      ig.addColorStop(1, `rgba(${sched.warmTint}, ${Math.min(0.64, glow * 0.62).toFixed(3)})`);
+      ctx.fillStyle = ig;
+      ctx.fillRect(x, y, pw, ph);
+
+      // Delicate window mullion silhouette inside larger hero panes so glow feels tucked behind glass
+      if (pw >= 5.4 && ph >= 5.4) {
+        ctx.strokeStyle = `rgba(34, 24, 18, ${(0.24 * glow).toFixed(3)})`;
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.moveTo(x + pw * 0.5, y);
+        ctx.lineTo(x + pw * 0.5, y + ph);
+        const crossY = arched ? y + ph * 0.54 : y + ph * 0.48;
+        ctx.moveTo(x, crossY);
+        ctx.lineTo(x + pw, crossY);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Subtle warm reflection rim along the limestone sill ledge
+      ctx.fillStyle = `rgba(${sched.warmTint}, ${(glow * 0.28).toFixed(3)})`;
+      ctx.fillRect(x - 0.3, y + ph, pw + 0.6, 1.0);
     } else {
-      ctx.fillStyle = glassDay;
-      ctx.fill();
-      // Subtle daytime sky reflection hint inside glass panes
-      if (phase !== "night") {
+      // Subtle daytime sky sheen OR whisper-soft moonlight reflection on unlit night glass
+      ctx.save();
+      traceWindowPanePath(ctx, x, y, pw, ph, arched);
+      ctx.clip();
+      if (phase === "night") {
+        ctx.fillStyle = "rgba(154, 182, 218, 0.085)";
+        ctx.fillRect(x, y, pw, Math.max(1, ph * 0.42));
+      } else {
         ctx.fillStyle = "rgba(235, 244, 250, 0.16)";
         ctx.fillRect(x + 0.6, y + (arched ? pw * 0.35 : 0.6), pw - 1.2, Math.max(1, ph * 0.38));
       }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawGlowingOculus(ctx, cx, cy, r, glow, sched, glassDay, weather, phase) {
+    ctx.save();
+    if (glow > 0.015) {
+      const haloR = r * (weather === "rain" ? 4.4 : 3.1);
+      const rg = ctx.createRadialGradient(cx, cy, r * 0.25, cx, cy, haloR);
+      rg.addColorStop(0, `rgba(${sched.warmTint}, ${(glow * (weather === "rain" ? 0.26 : 0.18)).toFixed(3)})`);
+      rg.addColorStop(0.48, `rgba(${sched.warmTint}, ${(glow * 0.06).toFixed(3)})`);
+      rg.addColorStop(1, `rgba(${sched.warmTint}, 0)`);
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = glassDay;
+    ctx.fill();
+
+    if (glow > 0.015) {
+      const ig = ctx.createRadialGradient(cx, cy - r * 0.18, r * 0.1, cx, cy, r);
+      ig.addColorStop(0, `rgba(${sched.coreTint}, ${Math.min(0.92, glow * 0.94).toFixed(3)})`);
+      ig.addColorStop(1, `rgba(${sched.warmTint}, ${Math.min(0.76, glow * 0.76).toFixed(3)})`);
+      ctx.fillStyle = ig;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (phase === "night") {
+      ctx.fillStyle = "rgba(154, 182, 218, 0.09)";
+      ctx.beginPath();
+      ctx.arc(cx - r * 0.15, cy - r * 0.2, r * 0.55, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
@@ -468,10 +648,24 @@
   }
 
   function drawCampusJiangwanScene(ctx, env) {
-    const { w, h, t, phase, weather, season, nightHr, reducedMotion } = env;
+    const { w, h, t, dt, phase, weather, season, nightHr, reducedMotion } = env;
     const p = getCampusPalette(phase, weather, season);
     const snowy = weather === "snow";
     const misty = weather === "cloudy" || weather === "rain" || weather === "snow";
+
+    // Smoothly ease subtle architectural twilight/night ambiance (prevents abrupt pop on phase change)
+    const targetNightWash = phase === "night" ? 1 : phase === "dusk" ? 0.42 : 0;
+    if (sceneAtmosphereAnim.lastPhase === "" || reducedMotion) {
+      sceneAtmosphereAnim.nightWash = targetNightWash;
+      sceneAtmosphereAnim.lastPhase = phase;
+    } else {
+      const safeDt = Math.max(0.008, Math.min(0.08, Number(dt) || 0.016));
+      sceneAtmosphereAnim.nightWash +=
+        (targetNightWash - sceneAtmosphereAnim.nightWash) * (1 - Math.exp(-safeDt * 1.45));
+      sceneAtmosphereAnim.lastPhase = phase;
+    }
+    const nightWash = sceneAtmosphereAnim.nightWash;
+    const sampleGlow = (sched, scale = 1) => evalWindowGlow(sched, phase, nightHr, t, dt, reducedMotion) * scale;
 
     // 1. Subtle High-Altitude Jet Contrails in Clear Afternoon / Morning Sky (authentic echo of user's photo!)
     if (weather === "clear" && (phase === "afternoon" || phase === "morning")) {
@@ -521,10 +715,10 @@
     for (let row = 0; row < 3; row++) {
       for (let col = 0; col < 3; col++) {
         const sc = FAR_WIN_SCHED[(row * 3 + col) % FAR_WIN_SCHED.length];
-        const glow = evalWindowGlow(sc, phase, nightHr, t);
+        const glow = sampleGlow(sc, 0.72);
         const wx = farX + farW * (0.1 + col * 0.3);
         const wy = farY + farH * (0.18 + row * 0.24);
-        drawGlowingPane(ctx, wx, wy, farW * 0.2, farH * 0.12, false, glow * 0.7, sc, p.glassDay, weather, phase);
+        drawGlowingPane(ctx, wx, wy, farW * 0.2, farH * 0.12, false, glow, sc, p.glassDay, weather, phase);
       }
     }
     if (snowy) drawSnowCap(ctx, farX, farY, farW, 2.2);
@@ -637,7 +831,7 @@
         wW,
         bH * 0.14,
         true,
-        evalWindowGlow(scTop, phase, nightHr, t) * 0.82,
+        sampleGlow(scTop, 0.8),
         scTop,
         p.glassDay,
         weather,
@@ -652,7 +846,7 @@
           wW,
           bH * 0.115,
           false,
-          evalWindowGlow(sc, phase, nightHr, t) * 0.82,
+          sampleGlow(sc, 0.8),
           sc,
           p.glassDay,
           weather,
@@ -670,7 +864,7 @@
         bcFrontW * 0.42,
         bcH * 0.125,
         false,
-        evalWindowGlow(sc, phase, nightHr, t) * 0.78,
+        sampleGlow(sc, 0.76),
         sc,
         p.glassDay,
         weather,
@@ -707,6 +901,17 @@
     facadeGrad.addColorStop(1, p.stoneShade);
     ctx.fillStyle = facadeGrad;
     ctx.fillRect(mX, mY, mW, mH);
+
+    // Whisper-soft warm architectural cornice grazing wash at dusk & night (sculpts ivory neoclassical crown gently)
+    if (nightWash > 0.02) {
+      const washH = mH * 0.38;
+      const wg = ctx.createLinearGradient(mX, mY, mX, mY + washH);
+      wg.addColorStop(0, `rgba(246, 204, 146, ${(0.115 * nightWash).toFixed(3)})`);
+      wg.addColorStop(0.55, `rgba(242, 190, 126, ${(0.045 * nightWash).toFixed(3)})`);
+      wg.addColorStop(1, "rgba(242, 190, 126, 0)");
+      ctx.fillStyle = wg;
+      ctx.fillRect(mX, mY, mW, washH);
+    }
 
     // Subtle limestone horizontal floor stringcourses & vertical pilasters
     ctx.strokeStyle = phase === "night" ? "rgba(120, 142, 176, 0.14)" : "rgba(120, 102, 82, 0.18)";
@@ -745,20 +950,15 @@
       const topWinW = bayW * 0.64;
       const topWinH = mH * 0.135;
       const scTop = FRONT_WIN_SCHED[bay];
-      const topGlow = evalWindowGlow(scTop, phase, nightHr, t);
+      const topGlow = sampleGlow(scTop, 1);
       totalLitEnergy += topGlow;
 
       if (bay === 4) {
-        // Signature circular oculus (牛眼圆窗) on right bay top floor!
+        // Signature circular oculus (牛眼圆窗) on right bay top floor with silky radial bloom!
         const ox = bx + bayW * 0.5;
         const oy = mY + mH * 0.15;
         const or = Math.max(2.4, bayW * 0.2);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(ox, oy, or, 0, Math.PI * 2);
-        ctx.fillStyle = topGlow > 0.05 ? `rgba(${scTop.warmTint}, ${topGlow.toFixed(3)})` : p.glassDay;
-        ctx.fill();
-        ctx.restore();
+        drawGlowingOculus(ctx, ox, oy, or, topGlow, scTop, p.glassDay, weather, phase);
       } else {
         drawGlowingPane(
           ctx,
@@ -778,7 +978,7 @@
       // 3 lower stories with paired classic rectangular panes
       for (let row = 0; row < 3; row++) {
         const sc = FRONT_WIN_SCHED[5 + row * 5 + bay];
-        const glow = evalWindowGlow(sc, phase, nightHr, t);
+        const glow = sampleGlow(sc, 1);
         totalLitEnergy += glow;
         const wy = mY + mH * (0.295 + row * 0.195);
         const wh = mH * 0.11;
@@ -802,6 +1002,15 @@
     ctx.fillStyle = cpGrad;
     ctx.fillRect(cpX, cpY, cpFrontW, cpH);
 
+    // Subtle warm crown grazing on corner pavilion too
+    if (nightWash > 0.02) {
+      const cwg = ctx.createLinearGradient(cpX, cpY, cpX, cpY + cpH * 0.36);
+      cwg.addColorStop(0, `rgba(246, 204, 146, ${(0.095 * nightWash).toFixed(3)})`);
+      cwg.addColorStop(1, "rgba(246, 204, 146, 0)");
+      ctx.fillStyle = cwg;
+      ctx.fillRect(cpX, cpY, cpFrontW, cpH * 0.36);
+    }
+
     // Shaded angled side face of corner pavilion
     const cpSideGrad = ctx.createLinearGradient(cpX + cpFrontW, cpY, cpX + cpFrontW + cpSideW, cpY + cpH);
     cpSideGrad.addColorStop(0, p.stoneShade);
@@ -822,15 +1031,23 @@
     ctx.fillRect(cpX + cpFrontW, cpY + 0.5, cpSideW, 2.2);
 
     // Corner pavilion top oculus & slender vertical windows
-    const ocGlow = evalWindowGlow(CORNER_WIN_SCHED[0], phase, nightHr, t);
-    ctx.beginPath();
-    ctx.arc(cpX + cpFrontW * 0.5, cpY + cpH * 0.13, Math.max(2, cpFrontW * 0.17), 0, Math.PI * 2);
-    ctx.fillStyle = ocGlow > 0.05 ? `rgba(${CORNER_WIN_SCHED[0].warmTint}, ${ocGlow.toFixed(3)})` : p.glassDay;
-    ctx.fill();
+    const ocGlow = sampleGlow(CORNER_WIN_SCHED[0], 1);
+    totalLitEnergy += ocGlow;
+    drawGlowingOculus(
+      ctx,
+      cpX + cpFrontW * 0.5,
+      cpY + cpH * 0.13,
+      Math.max(2, cpFrontW * 0.17),
+      ocGlow,
+      CORNER_WIN_SCHED[0],
+      p.glassDay,
+      weather,
+      phase
+    );
 
     for (let r = 0; r < 3; r++) {
       const scF = CORNER_WIN_SCHED[1 + r];
-      const gF = evalWindowGlow(scF, phase, nightHr, t);
+      const gF = sampleGlow(scF, 1);
       totalLitEnergy += gF;
       const wy = cpY + cpH * (0.26 + r * 0.21);
       const wh = cpH * 0.135;
@@ -838,7 +1055,7 @@
       drawGlowingPane(ctx, cpX + cpFrontW * 0.56, wy, cpFrontW * 0.24, wh, false, gF, scF, p.glassDay, weather, phase);
 
       const scS = CORNER_WIN_SCHED[5 + r];
-      const gS = evalWindowGlow(scS, phase, nightHr, t) * 0.72;
+      const gS = sampleGlow(scS, 0.72);
       drawGlowingPane(ctx, cpX + cpFrontW + cpSideW * 0.34, wy + 2, cpSideW * 0.26, wh, false, gS, scS, p.glassDay, weather, phase);
     }
 
@@ -861,18 +1078,26 @@
     ctx.fillRect(brX, brY, brW, brH);
     ctx.fillStyle = p.brickTop;
     ctx.fillRect(brX - 1, brY, brW + 2, 3);
+    // Subtle recessed courtyard windows balancing the lower-right silhouette at dusk/night
+    for (let col = 0; col < 3; col++) {
+      const scP = PAVILION_WIN_SCHED[col];
+      const gP = sampleGlow(scP, 0.78);
+      drawGlowingPane(
+        ctx,
+        brX + brW * (0.14 + col * 0.28),
+        brY + brH * 0.28,
+        brW * 0.16,
+        brH * 0.22,
+        false,
+        gP,
+        scP,
+        p.glassDay,
+        weather,
+        phase
+      );
+    }
     if (snowy) drawSnowCap(ctx, brX - 1, brY, brW + 2, 2.8);
     ctx.restore();
-
-    // Subtle night warm ambient spill from lit academic windows onto tree tops directly below!
-    if ((phase === "night" || phase === "dusk") && totalLitEnergy > 0.5) {
-      const spillAlpha = Math.min(0.18, totalLitEnergy * 0.011);
-      const sg = ctx.createRadialGradient(w * 0.26, h * 0.81, 6, w * 0.26, h * 0.82, w * 0.34);
-      sg.addColorStop(0, `rgba(255, 198, 118, ${spillAlpha.toFixed(3)})`);
-      sg.addColorStop(1, "rgba(255, 198, 118, 0)");
-      ctx.fillStyle = sg;
-      ctx.fillRect(0, h * 0.72, w * 0.65, h * 0.22);
-    }
 
     // 7. Foreground Lush Camphor & Seasonal Mixed Canopy Sea (Continuous Organic Watercolor Tapestry)
     const canopyBreath = reducedMotion ? 0 : Math.sin(t * 0.85) * (weather === "rain" ? 2.0 : 0.65);
@@ -960,6 +1185,18 @@
         ctx.ellipse(fl.x * w + canopyBreath * 0.4, fl.y * h, fl.r * w * 1.15, fl.r * h * 0.55, 0.2, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    // 7d. Whisper-soft warm window bounce kissing the upper camphor tree crowns below the lit hall
+    if (nightWash > 0.02 && totalLitEnergy > 0.25) {
+      const spillAlpha = Math.min(0.135, totalLitEnergy * 0.011 * nightWash);
+      const sg = ctx.createRadialGradient(w * 0.25, h * 0.805, 4, w * 0.25, h * 0.825, w * 0.34);
+      sg.addColorStop(0, `rgba(255, 206, 134, ${spillAlpha.toFixed(3)})`);
+      sg.addColorStop(0.55, `rgba(248, 188, 114, ${(spillAlpha * 0.42).toFixed(3)})`);
+      sg.addColorStop(1, "rgba(248, 188, 114, 0)");
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = sg;
+      ctx.fillRect(0, h * 0.76, w * 0.68, h * 0.2);
     }
     ctx.restore();
 
