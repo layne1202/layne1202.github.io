@@ -2418,7 +2418,6 @@ body.dark-mode .study-gobo-overlay {
 
 .kpi-value,
 .incense-clock,
-.privacy-veil-clock,
 #ambient-clock-readout,
 .diary-letter-date,
 .diary-meta-pill,
@@ -4579,6 +4578,583 @@ body.dark-mode .editor-grid-dots {
   }
 }
 
+/* ==================== MACOS SILK × XUAN-PAPER PRIVACY CURTAIN (防窥宣纸帘幕) ==================== */
+.privacy-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(1.85rem, 4.8vh, 3.2rem) clamp(1.25rem, 4vw, 2.5rem);
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  background: linear-gradient(
+    162deg,
+    rgba(249, 245, 238, 0.91) 0%,
+    rgba(242, 236, 226, 0.93) 54%,
+    rgba(247, 242, 234, 0.91) 100%
+  );
+  backdrop-filter: blur(56px) saturate(165%) brightness(1.02);
+  -webkit-backdrop-filter: blur(56px) saturate(165%) brightness(1.02);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.76);
+  animation: none !important;
+  opacity: 0;
+  transform: translate3d(0, -14px, 0) scale(1.012);
+  will-change: opacity, transform;
+  transition:
+    opacity 400ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.privacy-veil[hidden] {
+  display: none !important;
+}
+
+.privacy-veil.is-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.privacy-veil.is-closing {
+  opacity: 0;
+  transform: translate3d(0, -12px, 0) scale(1.008);
+  pointer-events: none;
+  transition:
+    opacity 250ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 270ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+body.dark-mode .privacy-veil,
+body[data-time-phase="night"] .privacy-veil {
+  background: radial-gradient(
+    ellipse 94% 80% at 50% 30%,
+    rgba(36, 28, 22, 0.89) 0%,
+    rgba(16, 13, 11, 0.94) 68%,
+    rgba(10, 8, 7, 0.97) 100%
+  );
+  backdrop-filter: blur(58px) saturate(150%) brightness(0.92);
+  -webkit-backdrop-filter: blur(58px) saturate(150%) brightness(0.92);
+  box-shadow: inset 0 1px 0 rgba(255, 226, 184, 0.09);
+}
+
+/* Layer 0: Atmospheric Breathing Silk Light, Xuan-Paper Fiber & Cursor Sheen */
+.privacy-veil-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.privacy-veil-aurora {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(78px);
+  will-change: transform, opacity;
+}
+
+.privacy-veil-aurora.is-a {
+  top: -16%;
+  right: -8%;
+  width: clamp(360px, 60vw, 860px);
+  height: clamp(300px, 54vh, 620px);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(244, 206, 148, 0.32) 0%,
+    rgba(236, 190, 126, 0.12) 48%,
+    transparent 74%
+  );
+  animation: privacy-aurora-a 22s ease-in-out infinite alternate;
+}
+
+.privacy-veil-aurora.is-b {
+  bottom: -20%;
+  left: -10%;
+  width: clamp(320px, 54vw, 760px);
+  height: clamp(280px, 48vh, 560px);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(202, 214, 202, 0.28) 0%,
+    rgba(222, 214, 198, 0.12) 52%,
+    transparent 76%
+  );
+  animation: privacy-aurora-b 27s ease-in-out infinite alternate;
+}
+
+body.dark-mode .privacy-veil-aurora.is-a,
+body[data-time-phase="night"] .privacy-veil-aurora.is-a {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(226, 166, 92, 0.14) 0%,
+    rgba(182, 118, 56, 0.05) 52%,
+    transparent 76%
+  );
+}
+
+body.dark-mode .privacy-veil-aurora.is-b,
+body[data-time-phase="night"] .privacy-veil-aurora.is-b {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(96, 126, 174, 0.13) 0%,
+    rgba(62, 84, 122, 0.045) 54%,
+    transparent 76%
+  );
+}
+
+.privacy-veil-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+
+body.dark-mode .privacy-veil-grain,
+body[data-time-phase="night"] .privacy-veil-grain {
+  opacity: 0.042;
+  mix-blend-mode: soft-light;
+}
+
+.privacy-veil-sheen {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    540px circle at var(--veil-mx, 50%) var(--veil-my, 42%),
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 248, 236, 0.10) 36%,
+    transparent 72%
+  );
+  transition: opacity 420ms ease;
+}
+
+body.dark-mode .privacy-veil-sheen,
+body[data-time-phase="night"] .privacy-veil-sheen {
+  background: radial-gradient(
+    520px circle at var(--veil-mx, 50%) var(--veil-my, 42%),
+    rgba(255, 224, 174, 0.085) 0%,
+    rgba(232, 186, 126, 0.025) 40%,
+    transparent 72%
+  );
+}
+
+@keyframes privacy-aurora-a {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-32px, 24px, 0) scale(1.08); }
+}
+
+@keyframes privacy-aurora-b {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(34px, -22px, 0) scale(1.09); }
+}
+
+/* Layer 1: Top macOS Lock-Screen Status Line */
+.privacy-veil-meta {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.52rem;
+  font-family: var(--font-serif);
+  font-size: 0.84rem;
+  letter-spacing: 0.09em;
+  color: rgba(74, 58, 44, 0.72);
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  filter: blur(4px);
+  transition:
+    opacity 460ms cubic-bezier(0.22, 1, 0.36, 1) 55ms,
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1) 55ms,
+    filter 460ms ease 55ms;
+}
+
+body.dark-mode .privacy-veil-meta,
+body[data-time-phase="night"] .privacy-veil-meta {
+  color: rgba(236, 224, 206, 0.64);
+}
+
+.privacy-meta-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.44;
+}
+
+.privacy-meta-dot[hidden],
+.privacy-meta-item[hidden] {
+  display: none !important;
+}
+
+/* Layer 2: Centerpiece Editorial Timepiece, Hairline Rule & Quote + Seal */
+.privacy-veil-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 560px;
+  width: 100%;
+  margin: auto 0;
+  text-align: center;
+}
+
+.privacy-veil-clock {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  font-family: "Newsreader", "Cormorant Garamond", -apple-system, BlinkMacSystemFont, "SF Pro Display", Georgia, serif !important;
+  font-optical-sizing: auto;
+  font-size: clamp(4.6rem, 11.4vw, 7.6rem) !important;
+  font-weight: 400 !important;
+  letter-spacing: -0.028em;
+  line-height: 0.98;
+  font-variant-numeric: lining-nums tabular-nums !important;
+  color: #2B231C;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.72),
+    0 18px 42px rgba(72, 48, 24, 0.08);
+  margin: 0 0 1.45rem;
+  opacity: 0;
+  transform: translate3d(0, 16px, 0) scale(0.975);
+  filter: blur(7px);
+  transition:
+    opacity 500ms cubic-bezier(0.22, 1, 0.36, 1) 95ms,
+    transform 580ms cubic-bezier(0.22, 1, 0.36, 1) 95ms,
+    filter 500ms ease 95ms;
+}
+
+body.dark-mode .privacy-veil-clock,
+body[data-time-phase="night"] .privacy-veil-clock {
+  color: #F4EAD9;
+  background: linear-gradient(180deg, #FBF5EA 0%, #DFC8A6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  filter: blur(7px) drop-shadow(0 16px 38px rgba(0, 0, 0, 0.44));
+}
+
+.privacy-veil.is-open .privacy-veil-clock {
+  filter: blur(0);
+}
+
+body.dark-mode .privacy-veil.is-open .privacy-veil-clock,
+body[data-time-phase="night"] .privacy-veil.is-open .privacy-veil-clock {
+  filter: drop-shadow(0 16px 38px rgba(0, 0, 0, 0.44));
+}
+
+.privacy-clock-sep {
+  display: inline-block;
+  margin: 0 0.045em;
+  transform: translateY(-0.075em);
+  animation: privacy-colon-breathe 2.8s ease-in-out infinite;
+}
+
+@keyframes privacy-colon-breathe {
+  0%, 100% { opacity: 0.88; }
+  50% { opacity: 0.34; }
+}
+
+.privacy-veil-rule {
+  width: 56px;
+  height: 1px;
+  margin: 0 auto 1.45rem;
+  background: linear-gradient(90deg, transparent 0%, rgba(154, 112, 64, 0.58) 50%, transparent 100%);
+  opacity: 0;
+  transform: scaleX(0.3);
+  transition:
+    opacity 460ms ease 145ms,
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1) 145ms;
+}
+
+body.dark-mode .privacy-veil-rule,
+body[data-time-phase="night"] .privacy-veil-rule {
+  background: linear-gradient(90deg, transparent 0%, rgba(232, 190, 128, 0.52) 50%, transparent 100%);
+}
+
+.privacy-veil-quote-wrap {
+  margin: 0;
+  max-width: 470px;
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  filter: blur(5px);
+  transition:
+    opacity 480ms cubic-bezier(0.22, 1, 0.36, 1) 185ms,
+    transform 540ms cubic-bezier(0.22, 1, 0.36, 1) 185ms,
+    filter 460ms ease 185ms;
+}
+
+.privacy-veil.is-open .privacy-veil-quote-wrap.is-swapping {
+  opacity: 0 !important;
+  transform: translate3d(0, 5px, 0) !important;
+  filter: blur(3px) !important;
+  transition-duration: 165ms !important;
+  transition-delay: 0ms !important;
+}
+
+.privacy-veil-quote {
+  margin: 0 0 1.05rem;
+  font-family: var(--font-serif);
+  font-size: clamp(1.04rem, 1.8vw, 1.2rem);
+  font-weight: 400;
+  line-height: 1.98;
+  letter-spacing: 0.045em;
+  text-wrap: balance;
+  color: rgba(48, 39, 31, 0.86);
+}
+
+body.dark-mode .privacy-veil-quote,
+body[data-time-phase="night"] .privacy-veil-quote {
+  color: rgba(242, 232, 218, 0.84);
+}
+
+.privacy-veil-signature {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.56rem;
+}
+
+.privacy-veil-tag {
+  font-family: var(--font-serif);
+  font-size: 0.74rem;
+  letter-spacing: 0.16em;
+  color: rgba(124, 92, 58, 0.76);
+}
+
+body.dark-mode .privacy-veil-tag,
+body[data-time-phase="night"] .privacy-veil-tag {
+  color: rgba(224, 186, 134, 0.72);
+}
+
+.privacy-veil-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.86;
+  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.privacy-veil-seal:hover {
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+.privacy-veil-shuffle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(154, 122, 88, 0.18);
+  background: rgba(255, 255, 255, 0.38);
+  color: rgba(112, 86, 58, 0.64);
+  cursor: pointer;
+  transition:
+    background 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease,
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.privacy-veil-shuffle .sf-ico {
+  width: 12.5px;
+  height: 12.5px;
+}
+
+.privacy-veil-shuffle:hover {
+  background: rgba(255, 255, 255, 0.74);
+  border-color: rgba(154, 114, 68, 0.36);
+  color: rgba(82, 56, 30, 0.92);
+}
+
+.privacy-veil-shuffle.is-spinning .sf-ico {
+  transform: rotate(180deg);
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.dark-mode .privacy-veil-shuffle,
+body[data-time-phase="night"] .privacy-veil-shuffle {
+  border-color: rgba(232, 198, 152, 0.16);
+  background: rgba(255, 248, 236, 0.055);
+  color: rgba(232, 210, 180, 0.56);
+}
+
+body.dark-mode .privacy-veil-shuffle:hover,
+body[data-time-phase="night"] .privacy-veil-shuffle:hover {
+  background: rgba(255, 248, 236, 0.13);
+  border-color: rgba(232, 198, 152, 0.32);
+  color: rgba(248, 232, 208, 0.94);
+}
+
+/* Layer 3: Bottom macOS Liquid-Glass Return Capsule */
+.privacy-veil-foot {
+  position: relative;
+  z-index: 2;
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+  transition:
+    opacity 460ms cubic-bezier(0.22, 1, 0.36, 1) 240ms,
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1) 240ms;
+}
+
+.privacy-veil-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.58rem;
+  padding: 0.46rem 0.92rem 0.46rem 0.82rem;
+  border-radius: 999px;
+  border: 1px solid rgba(162, 134, 102, 0.22);
+  background: rgba(255, 255, 255, 0.52);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    0 10px 28px -14px rgba(58, 40, 22, 0.20),
+    inset 0 1px 0 rgba(255, 255, 255, 0.86);
+  font-size: 0.76rem;
+  letter-spacing: 0.06em;
+  color: rgba(74, 58, 44, 0.78);
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 240ms ease,
+    border-color 240ms ease,
+    box-shadow 260ms ease;
+}
+
+.privacy-veil:hover .privacy-veil-pill {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(162, 126, 86, 0.34);
+  box-shadow:
+    0 14px 32px -14px rgba(58, 40, 22, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+
+body.dark-mode .privacy-veil-pill,
+body[data-time-phase="night"] .privacy-veil-pill {
+  border-color: rgba(236, 202, 158, 0.16);
+  background: rgba(255, 248, 238, 0.068);
+  box-shadow:
+    0 12px 32px -12px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 238, 212, 0.12);
+  color: rgba(236, 224, 208, 0.74);
+}
+
+body.dark-mode .privacy-veil:hover .privacy-veil-pill,
+body[data-time-phase="night"] .privacy-veil:hover .privacy-veil-pill {
+  background: rgba(255, 248, 238, 0.115);
+  border-color: rgba(236, 202, 158, 0.28);
+  color: rgba(248, 238, 224, 0.92);
+}
+
+.privacy-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #B8874A;
+  box-shadow: 0 0 0 3px rgba(184, 135, 74, 0.18);
+  animation: privacy-dot-pulse 3.2s ease-in-out infinite;
+}
+
+body.dark-mode .privacy-pill-dot,
+body[data-time-phase="night"] .privacy-pill-dot {
+  background: #E2B474;
+  box-shadow: 0 0 0 3px rgba(226, 180, 116, 0.16);
+}
+
+@keyframes privacy-dot-pulse {
+  0%, 100% { opacity: 0.9; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.84); }
+}
+
+.privacy-pill-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  margin-left: 0.15rem;
+}
+
+.privacy-pill-keys kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.45rem;
+  height: 1.28rem;
+  padding: 0 0.34rem;
+  border-radius: 5px;
+  border: 1px solid rgba(142, 112, 82, 0.22);
+  background: rgba(255, 255, 255, 0.62);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: rgba(88, 68, 48, 0.8);
+  box-shadow: 0 1px 0 rgba(120, 92, 62, 0.14);
+}
+
+body.dark-mode .privacy-pill-keys kbd,
+body[data-time-phase="night"] .privacy-pill-keys kbd {
+  border-color: rgba(232, 200, 158, 0.18);
+  background: rgba(255, 248, 238, 0.08);
+  color: rgba(236, 224, 208, 0.78);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* Staggered Open Reveal & Zero-Delay Clean Exit */
+.privacy-veil.is-open .privacy-veil-meta,
+.privacy-veil.is-open .privacy-veil-clock,
+.privacy-veil.is-open .privacy-veil-quote-wrap,
+.privacy-veil.is-open .privacy-veil-foot {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0);
+}
+
+.privacy-veil.is-open .privacy-veil-rule {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.privacy-veil.is-closing .privacy-veil-meta,
+.privacy-veil.is-closing .privacy-veil-clock,
+.privacy-veil.is-closing .privacy-veil-rule,
+.privacy-veil.is-closing .privacy-veil-quote-wrap,
+.privacy-veil.is-closing .privacy-veil-foot {
+  opacity: 0;
+  transform: translate3d(0, -8px, 0);
+  transition-delay: 0ms !important;
+  transition-duration: 210ms !important;
+}
+
+@media (max-width: 640px) {
+  .privacy-veil-meta {
+    font-size: 0.76rem;
+    gap: 0.4rem;
+  }
+
+  .privacy-veil-clock {
+    font-size: clamp(3.8rem, 18vw, 5.2rem) !important;
+    margin-bottom: 1.15rem;
+  }
+
+  .privacy-veil-quote {
+    font-size: 0.98rem;
+    line-height: 1.88;
+  }
+
+  .privacy-pill-keys {
+    display: none;
+  }
+}
+
 /* ==================== REDUCED MOTION GRACEFUL DEGRADATION ==================== */
 @media (prefers-reduced-motion: reduce) {
   .boot-seal-pulse,
@@ -4593,8 +5169,22 @@ body.dark-mode .editor-grid-dots {
   .polaroid-card.is-developing .polaroid-dev-sheen,
   .window-scene-popover,
   .weather-refresh-btn.is-refreshing .weather-refresh-ico,
-  .modal-overlay:not([hidden]) .modal-dialog {
+  .modal-overlay:not([hidden]) .modal-dialog,
+  .privacy-veil-aurora,
+  .privacy-clock-sep,
+  .privacy-pill-dot {
     animation: none !important;
+  }
+
+  .privacy-veil,
+  .privacy-veil-meta,
+  .privacy-veil-clock,
+  .privacy-veil-rule,
+  .privacy-veil-quote-wrap,
+  .privacy-veil-foot {
+    transition-duration: 120ms !important;
+    transition-delay: 0ms !important;
+    filter: none !important;
   }
 
   .study-dust-canvas,

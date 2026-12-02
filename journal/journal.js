@@ -4631,9 +4631,11 @@
     const tagEl = $("wisdom-tag");
     const textEl = $("wisdom-text");
     const veilQuote = $("privacy-veil-quote");
+    const veilTag = $("privacy-veil-tag");
     if (tagEl) tagEl.textContent = item.tag || "一箴";
     if (textEl) textEl.textContent = item.text || "";
     if (veilQuote) veilQuote.textContent = item.text || "";
+    if (veilTag) veilTag.textContent = item.tag || "一箴";
   }
 
   /* 2. Yesterday's MIT Hand-off Slip (昨日锚点续接) */
@@ -5580,26 +5582,118 @@
     startLiveWeatherPolling();
   }
 
-  /* 6. One-Click Privacy Veil (防窥宣纸帘幕 · ⌘. / Double Esc) */
+  /* 6. One-Click macOS Silk × Xuan-Paper Privacy Veil (防窥宣纸帘幕 · ⌘. / Double Esc) */
   let privacyClockTimer = null;
+  let privacyCloseTimer = null;
+  let privacyVeilOpen = false;
+  let privacyPointerRaf = 0;
+
+  function updatePrivacyVeilLiveInfo() {
+    const nowInfo = getStudyClockNow();
+    const [hh = "14", mm = "00"] = String(nowInfo.hhmm || "14:00").split(":");
+    const hhEl = $("privacy-clock-hh");
+    const mmEl = $("privacy-clock-mm");
+    if (hhEl) hhEl.textContent = hh;
+    if (mmEl) mmEl.textContent = mm;
+    if (!hhEl && $("privacy-veil-clock")) {
+      $("privacy-veil-clock").textContent = nowInfo.hhmm;
+    }
+
+    const dateEl = $("privacy-veil-date");
+    if (dateEl) {
+      const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+      const d = new Date(Date.UTC(nowInfo.year, (nowInfo.month || 1) - 1, nowInfo.day || 1));
+      const wk = weekdays[d.getUTCDay()] || "";
+      dateEl.textContent = `${nowInfo.month}月${nowInfo.day}日 ${wk}`.trim();
+    }
+
+    const lunarEl = $("privacy-veil-lunar");
+    if (lunarEl) {
+      const solarText = $("solar-prop-text")?.textContent?.trim();
+      const phaseLabels = {
+        morning: "晨光初照",
+        afternoon: "午后暖阳",
+        dusk: "日暮归案",
+        night: "深夜台灯"
+      };
+      const phase = document.body.getAttribute("data-time-phase") || "afternoon";
+      lunarEl.textContent = solarText || phaseLabels[phase] || "岁时静好";
+    }
+
+    const weatherEl = $("privacy-veil-weather");
+    const weatherDot = $("privacy-veil-weather-dot");
+    if (weatherEl) {
+      const wLabel = $("weather-status-label")?.textContent?.trim() || "";
+      const hasWeather = Boolean(wLabel && !/同步|定位/.test(wLabel));
+      weatherEl.hidden = !hasWeather;
+      if (weatherDot) weatherDot.hidden = !hasWeather;
+      if (hasWeather) weatherEl.textContent = wLabel.replace(/\s*·\s*/g, " ");
+    }
+  }
+
+  function onPrivacyVeilPointerMove(ev) {
+    if (!privacyVeilOpen || privacyPointerRaf) return;
+    const x = ev.clientX;
+    const y = ev.clientY;
+    privacyPointerRaf = window.requestAnimationFrame(() => {
+      privacyPointerRaf = 0;
+      const veil = $("privacy-veil");
+      if (!veil || !privacyVeilOpen) return;
+      veil.style.setProperty("--veil-mx", `${Math.round(x)}px`);
+      veil.style.setProperty("--veil-my", `${Math.round(y)}px`);
+    });
+  }
 
   function togglePrivacyVeil(forceState) {
     const veil = $("privacy-veil");
     if (!veil) return;
-    const nextOpen = typeof forceState === "boolean" ? forceState : veil.hidden;
-    veil.hidden = !nextOpen;
+    const nextOpen = typeof forceState === "boolean" ? forceState : !privacyVeilOpen;
+
+    if (privacyCloseTimer) {
+      window.clearTimeout(privacyCloseTimer);
+      privacyCloseTimer = null;
+    }
+
     if (nextOpen) {
-      const tick = () => {
-        const el = $("privacy-veil-clock");
-        if (el) el.textContent = getStudyClockNow().hhmm;
-      };
-      tick();
+      privacyVeilOpen = true;
+      veil.classList.remove("is-closing");
+      veil.hidden = false;
+      updatePrivacyVeilLiveInfo();
       renderDailyWisdom();
+      window.StudySeal?.refreshAll?.(veil);
+      document.body.classList.add("is-privacy-veil-open");
+
+      // Trigger silky macOS curtain drop transition on the next animation frame
+      window.requestAnimationFrame(() => {
+        if (!privacyVeilOpen) return;
+        veil.classList.add("is-open");
+      });
+
       window.clearInterval(privacyClockTimer);
-      privacyClockTimer = window.setInterval(tick, 15000);
+      privacyClockTimer = window.setInterval(updatePrivacyVeilLiveInfo, 15000);
+      veil.addEventListener("pointermove", onPrivacyVeilPointerMove, { passive: true });
     } else {
+      if (!privacyVeilOpen && veil.hidden) return;
+      privacyVeilOpen = false;
+      document.body.classList.remove("is-privacy-veil-open");
+      veil.removeEventListener("pointermove", onPrivacyVeilPointerMove);
+      if (privacyPointerRaf) {
+        window.cancelAnimationFrame(privacyPointerRaf);
+        privacyPointerRaf = 0;
+      }
       window.clearInterval(privacyClockTimer);
       privacyClockTimer = null;
+
+      veil.classList.remove("is-open");
+      veil.classList.add("is-closing");
+      const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      privacyCloseTimer = window.setTimeout(() => {
+        privacyCloseTimer = null;
+        if (!privacyVeilOpen) {
+          veil.classList.remove("is-closing");
+          veil.hidden = true;
+        }
+      }, reduced ? 120 : 280);
     }
   }
 
@@ -6859,7 +6953,29 @@
 
     // Privacy Veil
     if ($("privacy-veil-btn")) $("privacy-veil-btn").addEventListener("click", () => togglePrivacyVeil(true));
-    if ($("privacy-veil")) $("privacy-veil").addEventListener("click", () => togglePrivacyVeil(false));
+    if ($("privacy-veil")) {
+      $("privacy-veil").addEventListener("click", (ev) => {
+        if (ev.target && ev.target.closest("#privacy-veil-shuffle")) return;
+        togglePrivacyVeil(false);
+      });
+    }
+    if ($("privacy-veil-shuffle")) {
+      $("privacy-veil-shuffle").addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const btn = $("privacy-veil-shuffle");
+        const wrap = document.querySelector(".privacy-veil-quote-wrap");
+        const all = getAllWisdomQuotes();
+        if (!all.length) return;
+        btn?.classList.add("is-spinning");
+        wrap?.classList.add("is-swapping");
+        window.setTimeout(() => {
+          state.wisdomIndex = (state.wisdomIndex + 1) % all.length;
+          renderDailyWisdom();
+          wrap?.classList.remove("is-swapping");
+        }, 165);
+        window.setTimeout(() => btn?.classList.remove("is-spinning"), 380);
+      });
+    }
 
     // Daily Life Wisdom controls
     if ($("wisdom-next-btn")) {
@@ -7212,7 +7328,7 @@
         }
       }
       if (ev.key === "Escape") {
-        if ($("privacy-veil") && !$("privacy-veil").hidden) {
+        if (privacyVeilOpen) {
           togglePrivacyVeil(false);
           return;
         }
