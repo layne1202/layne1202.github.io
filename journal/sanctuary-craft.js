@@ -711,7 +711,7 @@
   const COVER_COLOR_CACHE_KEY = "study-cover-dominant-colors-v1";
 
   let shelfViewMode = loadJson(SHELF_VIEW_KEY, "spines") === "cards" ? "cards" : "spines";
-  let autoCoverSpineEnabled = loadJson(AUTO_COVER_SPINE_KEY, true) !== false;
+  let autoCoverSpineEnabled = true;
 
   const SPINE_PRESETS = [
     { name: "松烟青", hex: "#2B4742" },
