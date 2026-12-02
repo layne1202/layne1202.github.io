@@ -37,6 +37,7 @@ const COALESCE_WINDOW_MS = 700;
 const MAX_CLOUD_SNAPSHOTS = 25;
 const MAX_APPLICATIONS = 120;
 const SHARED_AVATAR_REF = '__MASTER_SHARED_AVATAR__';
+const SHARED_WECHAT_QR_REF = '__MASTER_SHARED_WECHAT_QR__';
 
 interface ResumeStoreState {
   // Persisted domain data
@@ -89,6 +90,16 @@ interface ResumeStoreState {
   applyAvatarToAllVersions: (
     avatarDataUrl: string,
     options?: { syncAll?: boolean; avatarShape?: ResumeBasics['avatarShape'] }
+  ) => number;
+  applyWechatQrToAllVersions: (
+    qr: {
+      wechatQrPayload?: string;
+      wechatQrImage?: string;
+      wechatQrRenderMode: 'vector' | 'image';
+      wechatQrLabel?: string;
+      wechatQrSubLabel?: string;
+    },
+    options?: { syncAll?: boolean }
   ) => number;
   syncBasicsFromMaster: () => void;
   pushBasicsToMaster: () => void;
@@ -191,7 +202,8 @@ function nowIso(): string {
 
 function dehydrateVersionForSnapshot(
   version: ResumeVersion,
-  masterAvatar?: string
+  masterAvatar?: string,
+  masterWechatQrImage?: string
 ): ResumeVersion {
   const cloned = deepClone(version);
   if (
@@ -201,16 +213,27 @@ function dehydrateVersionForSnapshot(
   ) {
     cloned.basics.avatar = SHARED_AVATAR_REF;
   }
+  if (
+    cloned.basics.wechatQrImage &&
+    masterWechatQrImage &&
+    cloned.basics.wechatQrImage === masterWechatQrImage
+  ) {
+    cloned.basics.wechatQrImage = SHARED_WECHAT_QR_REF;
+  }
   return cloned;
 }
 
 export function hydrateSnapshotVersion(
   snapshotVersion: ResumeVersion,
-  masterAvatar?: string
+  masterAvatar?: string,
+  masterWechatQrImage?: string
 ): ResumeVersion {
   const cloned = deepClone(snapshotVersion);
   if (cloned.basics.avatar === SHARED_AVATAR_REF) {
     cloned.basics.avatar = masterAvatar || '';
+  }
+  if (cloned.basics.wechatQrImage === SHARED_WECHAT_QR_REF) {
+    cloned.basics.wechatQrImage = masterWechatQrImage || '';
   }
   return cloned;
 }
@@ -613,6 +636,71 @@ export const useResumeStore = create<ResumeStoreState>()(
                 avatar: avatarDataUrl,
                 showAvatar: nextShowAvatar,
                 ...(isActive && shapeOverride ? { avatarShape: shapeOverride } : {}),
+              },
+            };
+          }),
+        }));
+
+        return totalVersions;
+      },
+
+      applyWechatQrToAllVersions: (qr, options) => {
+        const syncAll = options?.syncAll !== false;
+        const stateNow = get();
+
+        const patchFields = {
+          wechatQrPayload: qr.wechatQrPayload,
+          wechatQrImage: qr.wechatQrImage,
+          wechatQrRenderMode: qr.wechatQrRenderMode,
+          ...(qr.wechatQrLabel !== undefined ? { wechatQrLabel: qr.wechatQrLabel } : {}),
+          ...(qr.wechatQrSubLabel !== undefined ? { wechatQrSubLabel: qr.wechatQrSubLabel } : {}),
+        };
+
+        if (!syncAll) {
+          set((state) => ({
+            ...nextHistoryFields(state),
+            versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+              ...v,
+              basics: {
+                ...v.basics,
+                ...patchFields,
+                showWechatQr: true,
+              },
+            })),
+          }));
+          return 1;
+        }
+
+        const stamp = nowIso();
+        const totalVersions = stateNow.versions.length;
+
+        set((state) => ({
+          ...nextHistoryFields(state),
+          masterLibrary: {
+            ...state.masterLibrary,
+            basics: {
+              ...state.masterLibrary.basics,
+              ...patchFields,
+              showWechatQr: true,
+            },
+            updatedAt: stamp,
+          },
+          versions: state.versions.map((v) => {
+            const isActive = v.id === state.activeVersionId;
+            const hadExistingQr = Boolean(v.basics.wechatQrPayload || v.basics.wechatQrImage);
+            const hadExplicitlyHidden = hadExistingQr && v.basics.showWechatQr === false;
+            const nextShow = isActive
+              ? true
+              : hadExplicitlyHidden
+                ? false
+                : v.basics.showWechatQr || v.themeConfig.locale !== 'en';
+            return {
+              ...v,
+              updatedAt: stamp,
+              basics: {
+                ...v.basics,
+                ...patchFields,
+                showWechatQr: nextShow,
               },
             };
           }),
@@ -1478,7 +1566,11 @@ export const useResumeStore = create<ResumeStoreState>()(
           versionId: source.id,
           versionTitle: source.title,
           createdAt,
-          version: dehydrateVersionForSnapshot(source, stateNow.masterLibrary.basics.avatar),
+          version: dehydrateVersionForSnapshot(
+            source,
+            stateNow.masterLibrary.basics.avatar,
+            stateNow.masterLibrary.basics.wechatQrImage
+          ),
         };
 
         set((state) => ({
@@ -1495,7 +1587,8 @@ export const useResumeStore = create<ResumeStoreState>()(
 
         const hydratedVersion = hydrateSnapshotVersion(
           snap.version,
-          stateNow.masterLibrary.basics.avatar
+          stateNow.masterLibrary.basics.avatar,
+          stateNow.masterLibrary.basics.wechatQrImage
         );
         hydratedVersion.updatedAt = nowIso();
 

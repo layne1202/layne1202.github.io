@@ -93,13 +93,13 @@ pre,
 
 /* Shield A4 paper & print output against third-party browser extension injections
    (e.g., EasyScholar, Sci-Hub, Zotero, Unpaywall, Scholarscope DOI/journal badges) */
-.resume-paper img:not([data-resume-avatar="true"]),
+.resume-paper img:not([data-resume-avatar="true"]):not([data-resume-qr-img="true"]),
 .resume-paper a:not([data-resume-link="true"]),
 .resume-paper iframe,
 .resume-paper li br,
 .resume-paper [style*="chrome-extension://" i],
 .resume-paper [style*="moz-extension://" i],
-.resume-paper li :is(div, span, p):not([data-resume-text="true"]):has(> img:not([data-resume-avatar="true"])),
+.resume-paper li :is(div, span, p):not([data-resume-text="true"]):has(> img:not([data-resume-avatar="true"]):not([data-resume-qr-img="true"])),
 .resume-paper li :is(div, span, p):not([data-resume-text="true"]):has(> a:not([data-resume-link="true"])),
 .resume-paper [class*="easyscholar" i],
 .resume-paper [id*="easyscholar" i],
@@ -272,7 +272,8 @@ pre,
 /* Zero-mutation Privacy Redact Mode: softly blurs portrait photos & QR badges on screen & PDF print */
 .privacy-redact-active img[alt*="证件照"],
 .privacy-redact-active img[alt*="portrait"],
-.privacy-redact-active [data-resume-qr="true"] svg {
+.privacy-redact-active [data-resume-qr="true"] svg,
+.privacy-redact-active [data-resume-qr="true"] img {
   filter: blur(8px) saturate(0.82);
   transform: scale(1.06);
 }

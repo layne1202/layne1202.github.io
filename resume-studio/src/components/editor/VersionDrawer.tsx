@@ -534,6 +534,7 @@ export function VersionDrawer({
   const versions = useResumeStore((s) => s.versions);
   const activeVersion = useResumeStore(selectActiveVersion);
   const masterAvatar = useResumeStore((s) => s.masterLibrary.basics.avatar);
+  const masterWechatQrImage = useResumeStore((s) => s.masterLibrary.basics.wechatQrImage);
   const snapshots = useResumeStore((s) => s.snapshots);
   const createSnapshot = useResumeStore((s) => s.createSnapshot);
   const restoreSnapshot = useResumeStore((s) => s.restoreSnapshot);
@@ -572,7 +573,7 @@ export function VersionDrawer({
       const found = snapshots.find((s) => s.id === id);
       return found
         ? {
-            version: hydrateSnapshotVersion(found.version, masterAvatar),
+            version: hydrateSnapshotVersion(found.version, masterAvatar, masterWechatQrImage),
             isLive: false,
             label: `[快照] ${found.label}`,
           }

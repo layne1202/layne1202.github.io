@@ -134,6 +134,13 @@ export interface ResumeBasics {
   showQrCode?: boolean;
   qrCodeUrl?: string;
   qrCodeLabel?: string;
+  // 可选：微信联系二维码（支持自动解码重建矢量码或高清裁剪原图，一次上传全版本通用同步）
+  showWechatQr?: boolean;
+  wechatQrPayload?: string;
+  wechatQrImage?: string;
+  wechatQrRenderMode?: 'vector' | 'image';
+  wechatQrLabel?: string;
+  wechatQrSubLabel?: string;
 }
 
 export interface ResumeVersion {

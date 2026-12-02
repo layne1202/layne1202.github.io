@@ -9,6 +9,7 @@ import {
   Crop,
   Download,
   ImagePlus,
+  MessageCircle,
   Plus,
   QrCode,
   RefreshCw,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { PhotoCropModal } from '@/components/editor/PhotoCropModal';
+import { WechatQrImportModal } from '@/components/editor/WechatQrImportModal';
 import { Button } from '@/components/ui/primitives';
 import { formatBirthDisplay } from '@/lib/exportUtils';
 import { DEFAULT_DEMO_AVATAR } from '@/lib/imageUtils';
@@ -43,14 +45,18 @@ export function BasicsForm({
 }: BasicsFormProps): React.ReactElement {
   const updateBasics = useResumeStore((s) => s.updateBasics);
   const applyAvatarToAllVersions = useResumeStore((s) => s.applyAvatarToAllVersions);
+  const applyWechatQrToAllVersions = useResumeStore((s) => s.applyWechatQrToAllVersions);
   const syncBasicsFromMaster = useResumeStore((s) => s.syncBasicsFromMaster);
   const pushBasicsToMaster = useResumeStore((s) => s.pushBasicsToMaster);
   const versions = useResumeStore((s) => s.versions);
   const masterAvatar = useResumeStore((s) => s.masterLibrary.basics.avatar);
+  const masterWechatPayload = useResumeStore((s) => s.masterLibrary.basics.wechatQrPayload);
+  const masterWechatImage = useResumeStore((s) => s.masterLibrary.basics.wechatQrImage);
 
   const [showMore, setShowMore] = useState<boolean>(false);
   const [cropSourceUrl, setCropSourceUrl] = useState<string | null>(null);
   const [cropIsObjectUrl, setCropIsObjectUrl] = useState<boolean>(false);
+  const [wechatQrModalOpen, setWechatQrModalOpen] = useState<boolean>(false);
   const [newFieldLabel, setNewFieldLabel] = useState<string>('');
   const [newFieldValue, setNewFieldValue] = useState<string>('');
 
@@ -61,12 +67,51 @@ export function BasicsForm({
   const currentShape: AvatarShape = basics.avatarShape ?? 'rect';
   const customFields = basics.customFields ?? [];
   const hasRealAvatar = Boolean(basics.avatar && basics.avatar !== DEFAULT_DEMO_AVATAR);
+  const hasWechatQr = Boolean(basics.wechatQrPayload || basics.wechatQrImage);
 
   // Detect if any other version or masterLibrary still uses a different/missing photo
   const outOfSyncCount = hasRealAvatar
     ? versions.filter((v) => v.basics.avatar !== basics.avatar).length +
       (masterAvatar !== basics.avatar ? 1 : 0)
     : 0;
+
+  const wechatOutOfSyncCount = hasWechatQr
+    ? versions.filter(
+        (v) =>
+          v.basics.wechatQrPayload !== basics.wechatQrPayload ||
+          v.basics.wechatQrImage !== basics.wechatQrImage
+      ).length +
+      (masterWechatPayload !== basics.wechatQrPayload ||
+      masterWechatImage !== basics.wechatQrImage
+        ? 1
+        : 0)
+    : 0;
+
+  const findSharedWechatQr = (): {
+    wechatQrPayload?: string;
+    wechatQrImage?: string;
+    wechatQrRenderMode: 'vector' | 'image';
+    wechatQrLabel?: string;
+    wechatQrSubLabel?: string;
+  } | null => {
+    if (masterWechatPayload || masterWechatImage) {
+      return {
+        wechatQrPayload: masterWechatPayload,
+        wechatQrImage: masterWechatImage,
+        wechatQrRenderMode: masterWechatPayload ? 'vector' : 'image',
+      };
+    }
+    const donor = versions.find((v) => Boolean(v.basics.wechatQrPayload || v.basics.wechatQrImage));
+    if (!donor) return null;
+    return {
+      wechatQrPayload: donor.basics.wechatQrPayload,
+      wechatQrImage: donor.basics.wechatQrImage,
+      wechatQrRenderMode:
+        donor.basics.wechatQrRenderMode ?? (donor.basics.wechatQrPayload ? 'vector' : 'image'),
+      wechatQrLabel: donor.basics.wechatQrLabel,
+      wechatQrSubLabel: donor.basics.wechatQrSubLabel,
+    };
+  };
 
   const findSharedAvatar = (): string | null => {
     if (masterAvatar && masterAvatar !== DEFAULT_DEMO_AVATAR) return masterAvatar;
@@ -401,10 +446,11 @@ export function BasicsForm({
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-2.5">
         <button
           type="button"
+          data-testid="btn-toggle-more-basics"
           onClick={() => setShowMore((v) => !v)}
           className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-medium text-[#0071E3] transition-colors hover:bg-[#0071E3]/[0.08]"
         >
-          <span>{showMore ? '收起更多信息' : '展开更多信息（个人简介 / 主页 / 自定义信息）'}</span>
+          <span>{showMore ? '收起更多信息' : '展开更多信息（个人简介 / 微信二维码 / 主页 / 自定义信息）'}</span>
           {showMore ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
         </button>
 
@@ -698,6 +744,182 @@ export function BasicsForm({
             )}
           </div>
 
+          {/* WeChat Contact QR Code Widget (Auto-Decode Vector / Cropped Image + Cross-Version Sync) */}
+          <div className="space-y-2.5 rounded-xl border border-[#07C160]/25 bg-white p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <MessageCircle className="h-3.5 w-3.5 text-[#07C160]" />
+                <span className="text-[11.5px] font-semibold text-[#1D1D1F]">
+                  微信联系二维码（HR 扫码加微信 · 全版本通用同步）
+                </span>
+                {hasWechatQr && versions.length > 1 && wechatOutOfSyncCount === 0 && (
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#1D7A36]">
+                    <Check className="h-3 w-3" />
+                    全版已同步
+                  </span>
+                )}
+              </div>
+
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#07C160] select-none">
+                <input
+                  type="checkbox"
+                  data-testid="toggle-wechat-qr"
+                  checked={Boolean(basics.showWechatQr && hasWechatQr)}
+                  onChange={(e) => {
+                    const enabled = e.target.checked;
+                    if (enabled && !hasWechatQr) {
+                      const shared = findSharedWechatQr();
+                      if (shared) {
+                        updateBasics({ ...shared, showWechatQr: true });
+                        onNotify?.('已自动复用全局共享微信二维码，无需重复导入');
+                        return;
+                      }
+                      setWechatQrModalOpen(true);
+                      return;
+                    }
+                    updateBasics({ showWechatQr: enabled });
+                  }}
+                  className="h-3.5 w-3.5 cursor-pointer rounded accent-[#07C160]"
+                />
+                <span>
+                  {basics.showWechatQr && hasWechatQr ? '已在页脚显示微信码' : '在页脚显示微信码'}
+                </span>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {basics.wechatQrImage && (
+                <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-black/[0.08] bg-white p-0.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={basics.wechatQrImage}
+                    alt="已导入微信二维码"
+                    className={cn(
+                      'h-full w-full object-contain',
+                      !basics.showWechatQr && 'opacity-40 grayscale'
+                    )}
+                  />
+                </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="btn-open-wechat-qr-import"
+                onClick={() => setWechatQrModalOpen(true)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#07C160] px-2.5 py-1.5 text-[11px] font-medium text-white shadow-2xs transition-all hover:bg-[#06AD56] active:scale-[0.98]"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                <span>{hasWechatQr ? '更换 / 调整微信二维码' : '导入微信二维码图片'}</span>
+              </button>
+
+              {hasWechatQr && basics.wechatQrPayload && basics.wechatQrImage && (
+                <div className="inline-flex rounded-lg bg-black/[0.05] p-0.5 text-[10.5px]">
+                  <button
+                    type="button"
+                    onClick={() => updateBasics({ wechatQrRenderMode: 'vector' })}
+                    className={cn(
+                      'cursor-pointer rounded-md px-2 py-0.5 font-medium transition-all',
+                      basics.wechatQrRenderMode !== 'image'
+                        ? 'bg-white text-[#07C160] shadow-2xs'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    )}
+                  >
+                    矢量清晰版
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateBasics({ wechatQrRenderMode: 'image' })}
+                    className={cn(
+                      'cursor-pointer rounded-md px-2 py-0.5 font-medium transition-all',
+                      basics.wechatQrRenderMode === 'image'
+                        ? 'bg-white text-[#1D1D1F] shadow-2xs'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    )}
+                  >
+                    裁剪原图版
+                  </button>
+                </div>
+              )}
+
+              {hasWechatQr && wechatOutOfSyncCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const count = applyWechatQrToAllVersions(
+                      {
+                        wechatQrPayload: basics.wechatQrPayload,
+                        wechatQrImage: basics.wechatQrImage,
+                        wechatQrRenderMode:
+                          basics.wechatQrRenderMode ??
+                          (basics.wechatQrPayload ? 'vector' : 'image'),
+                        wechatQrLabel: basics.wechatQrLabel,
+                        wechatQrSubLabel: basics.wechatQrSubLabel,
+                      },
+                      { syncAll: true }
+                    );
+                    onNotify?.(`已将微信二维码同步至全部 ${count} 个简历版本与履历池`);
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#07C160]/30 bg-[#07C160]/[0.08] px-2 py-1 text-[11px] font-medium text-[#069E4E] hover:bg-[#07C160]/[0.15]"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  <span>同步全版</span>
+                </button>
+              )}
+
+              {hasWechatQr && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateBasics({
+                      showWechatQr: false,
+                      wechatQrPayload: undefined,
+                      wechatQrImage: undefined,
+                    });
+                    onNotify?.('已清除当前版本微信二维码（其他版本不受影响）');
+                  }}
+                  className="ml-auto cursor-pointer rounded-md p-1 text-[#86868B] transition-colors hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
+                  title="移除当前版本微信二维码"
+                  aria-label="移除当前版本微信二维码"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <p className="text-[10.5px] text-[#86868B]">
+              支持直接上传手机微信「我的二维码」整张保存图或 Ctrl+V 粘贴截图，自动裁掉周围白边；可与个人主页二维码同时并排展示。
+            </p>
+
+            {basics.showWechatQr && hasWechatQr && (
+              <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
+                    引导主标题
+                  </span>
+                  <input
+                    data-testid="input-wechat-qr-label"
+                    value={basics.wechatQrLabel ?? ''}
+                    onChange={(e) => updateBasics({ wechatQrLabel: e.target.value })}
+                    placeholder="微信扫码联系"
+                    className={secondaryInputClass}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
+                    副标题 / 微信号备注（选填）
+                  </span>
+                  <input
+                    data-testid="input-wechat-qr-sublabel"
+                    value={basics.wechatQrSubLabel ?? ''}
+                    onChange={(e) => updateBasics({ wechatQrSubLabel: e.target.value })}
+                    placeholder="HR / 导师扫码添加"
+                    className={secondaryInputClass}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
           {/* Personal Summary */}
           <div>
             <div className="mb-1 flex items-center justify-between">
@@ -739,6 +961,41 @@ export function BasicsForm({
         defaultSyncAll
         onClose={closeCropModal}
         onConfirm={handleCropConfirm}
+      />
+
+      {/* WeChat QR Code Import & Smart Auto-Crop / Vectorize Modal */}
+      <WechatQrImportModal
+        open={wechatQrModalOpen}
+        versionCount={versions.length}
+        initialLabel={basics.wechatQrLabel || '微信扫码联系'}
+        initialSubLabel={basics.wechatQrSubLabel || ''}
+        onClose={() => setWechatQrModalOpen(false)}
+        onConfirm={({
+          wechatQrPayload,
+          wechatQrImage,
+          wechatQrRenderMode,
+          wechatQrLabel,
+          wechatQrSubLabel,
+          syncAllVersions,
+        }) => {
+          const count = applyWechatQrToAllVersions(
+            {
+              wechatQrPayload,
+              wechatQrImage,
+              wechatQrRenderMode,
+              wechatQrLabel,
+              wechatQrSubLabel,
+            },
+            { syncAll: syncAllVersions }
+          );
+          if (syncAllVersions && count > 1) {
+            onNotify?.(`微信二维码已导入并同步至全部 ${count} 个投递版本与履历池`);
+          } else if (syncAllVersions) {
+            onNotify?.('微信二维码已导入并存入全局履历池（后续新建版本自动通用）');
+          } else {
+            onNotify?.('微信二维码已导入并应用于当前版本');
+          }
+        }}
       />
     </div>
   );

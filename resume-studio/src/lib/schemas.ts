@@ -123,6 +123,12 @@ export const ResumeBasicsSchema = z.object({
   showQrCode: z.boolean().optional(),
   qrCodeUrl: z.string().optional(),
   qrCodeLabel: z.string().optional(),
+  showWechatQr: z.boolean().optional(),
+  wechatQrPayload: z.string().optional(),
+  wechatQrImage: z.string().optional(),
+  wechatQrRenderMode: z.enum(['vector', 'image']).optional(),
+  wechatQrLabel: z.string().optional(),
+  wechatQrSubLabel: z.string().optional(),
 });
 
 export const ResumeVersionSchema = z.object({

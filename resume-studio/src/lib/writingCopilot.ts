@@ -199,6 +199,11 @@ export function createRedactedResumeVersion(version: ResumeVersion): ResumeVersi
       birthMonth: basics.birthMonth ? '199*-**' : basics.birthMonth,
       website: basics.website ? 'portfolio.example.org' : basics.website,
       github: basics.github ? 'github.com/candidate' : basics.github,
+      qrCodeUrl: basics.qrCodeUrl ? 'https://portfolio.example.org' : basics.qrCodeUrl,
+      wechatQrPayload: basics.wechatQrPayload
+        ? 'https://example.org/wechat-redacted'
+        : basics.wechatQrPayload,
+      wechatQrSubLabel: basics.wechatQrSubLabel ? '***' : basics.wechatQrSubLabel,
       customFields: (basics.customFields ?? []).map((cf) =>
         SENSITIVE_CUSTOM_LABEL_REGEX.test(cf.label)
           ? { ...cf, value: '***' }
