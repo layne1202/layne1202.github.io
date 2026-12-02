@@ -691,6 +691,7 @@
         const vinylPop = $("vinyl-mixer-popover");
         if (vinylPop) vinylPop.hidden = true;
         $("vinyl-mixer-btn")?.setAttribute("aria-expanded", "false");
+        window.StudyAtelier?.closeWindowPopover?.();
         startLiveClock();
       } else {
         stopLiveClock();
@@ -5006,13 +5007,19 @@
     const toggle = $("weather-sync-toggle");
     const modeSel = $("weather-mode-select");
     const citySel = $("weather-city-select");
+    const cityWrap = $("window-city-select-wrap");
     const sourceRow = $("weather-source-row");
     const refreshBtn = $("weather-refresh-btn");
     if (toggle) toggle.checked = enabled;
     if (modeSel) modeSel.value = mode;
+    document.querySelectorAll("[data-weather-mode]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.weatherMode === mode);
+    });
     if (sourceRow) sourceRow.hidden = !enabled;
+    const hideCity = !enabled || mode !== "city";
+    if (cityWrap) cityWrap.hidden = hideCity;
     if (citySel) {
-      citySel.hidden = !enabled || mode !== "city";
+      citySel.hidden = hideCity;
       if (state.preferences.weatherCity) {
         const match = [...citySel.options].find((o) => o.value.startsWith(`${state.preferences.weatherCity}|`));
         if (match) citySel.value = match.value;
@@ -5027,7 +5034,7 @@
     const metaEl = $("weather-sync-meta");
     const names = { clear: "晴朗微风", cloudy: "微阴薄雾", rain: "细雨轻落", snow: "岁寒飞雪" };
     if (metaEl) {
-      metaEl.textContent = `本次手动赏景（${names[fx] || "自选"}）· 点「刷新实景」恢复自动同步`;
+      metaEl.textContent = `手动赏景（${names[fx] || "自选"}）· 点「刷新实景」恢复`;
     }
   }
 
@@ -5042,7 +5049,7 @@
       const nextFx = ["clear", "cloudy", "rain", "snow"].includes(savedManual) ? savedManual : "clear";
       if (fxEl) fxEl.setAttribute("data-weather", nextFx);
       if (badge) badge.textContent = savedManual ? "手动心境天象" : "手动模式";
-      if (metaEl) metaEl.textContent = "已关闭自动同步 · 可随时在窗台自由切换晴/雾/雨/雪";
+      if (metaEl) metaEl.textContent = "已关闭自动同步 · 可自由切换窗外晴/雾/雨/雪";
       if (window.StudyAtelier && typeof window.StudyAtelier.onWeatherChanged === "function") {
         window.StudyAtelier.onWeatherChanged(nextFx, savedManual ? "" : "静默晴光");
       }
@@ -5108,8 +5115,8 @@
               : "实景天象";
       if (metaEl) {
         metaEl.textContent = resolved.degraded
-          ? `${srcNote} · 气象服务暂时波动，保留当前静景`
-          : `${srcNote} · ${clk.hhmm} 已同步 · 每 30 分钟静默刷新`;
+          ? `${srcNote} · 气象服务波动，保留静景`
+          : `${srcNote} · ${clk.hhmm} 同步 · 30 分刷新`;
       }
       const resolvedLat = Number.isFinite(Number(resolved.latitude))
         ? Number(resolved.latitude)
@@ -6401,6 +6408,7 @@
         const vinylPop = $("vinyl-mixer-popover");
         if (vinylPop) vinylPop.hidden = true;
         $("vinyl-mixer-btn")?.setAttribute("aria-expanded", "false");
+        window.StudyAtelier?.closeWindowPopover?.();
       }
     };
     if (deskBtn) deskBtn.addEventListener("click", toggleDeskPopover);

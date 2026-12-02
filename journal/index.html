@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202e">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202f">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -707,7 +707,7 @@
             type="button"
             aria-expanded="false"
             aria-controls="study-desk-popover"
-            title="书房器物：一炷香深潜计时 · 窗外实景天气 · 案头温茶"
+            title="书房器物：一炷香深潜计时 · 案头器物"
           >
             <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M9 7h6l-1 10H10L9 7z"/><path d="M7 20h10"/><path d="M12 17v3"/></svg>
             <span class="desk-badge-text" id="desk-timer-badge" hidden>25:00</span>
@@ -867,77 +867,16 @@
             </div>
           </div>
 
-          <div class="desk-pop-section">
+          <!-- Compact Window Fallback inside #study-desk-popover (Shown ONLY when physical arched window hides on narrow/mobile) -->
+          <div class="desk-pop-section desk-window-compact-section" id="desk-window-compact-section">
             <div class="ambient-pop-head">
               <span>窗外景致与轻声</span>
-              <small id="weather-live-badge">未开启</small>
+              <small id="desk-window-compact-badge">同步中…</small>
             </div>
-            <div class="window-scene-control-row">
-              <label for="window-scene-select">窗景</label>
-              <select id="window-scene-select" aria-label="选择窗外景致">
-                <option value="campus_jiangwan" selected>我的校园窗景（朝北 · 实拍重绘）</option>
-                <option value="courtyard_hills">江南庭院 · 水墨远山（朝南）</option>
-              </select>
+            <div class="desk-tea-compact-row">
+              <small id="desk-window-compact-meta">四季 · 天象 · 实景定位</small>
+              <button type="button" class="text-btn" id="desk-open-window-pop-btn" data-open-window-popover>调窗景 ›</button>
             </div>
-            <div class="window-season-control-row">
-              <div class="desk-season-pills" role="group" aria-label="选择窗外四季">
-                <button type="button" class="sill-tab is-active" data-window-season="auto" title="根据所在地理位置纬度与日期自动切换四季">自动</button>
-                <button type="button" class="sill-tab" data-window-season="spring">春</button>
-                <button type="button" class="sill-tab" data-window-season="summer">夏</button>
-                <button type="button" class="sill-tab" data-window-season="autumn">秋</button>
-                <button type="button" class="sill-tab" data-window-season="winter">冬</button>
-              </div>
-              <small class="window-season-meta" id="window-season-meta">上海 · 自动冬季</small>
-            </div>
-            <div class="desk-weather-scene-row">
-              <div class="desk-weather-pills" role="group" aria-label="选择窗外天象">
-                <button type="button" class="sill-tab is-active" data-window-weather="clear">晴</button>
-                <button type="button" class="sill-tab" data-window-weather="cloudy">雾</button>
-                <button type="button" class="sill-tab" data-window-weather="rain">雨</button>
-                <button type="button" class="sill-tab" data-window-weather="snow">雪</button>
-              </div>
-              <button type="button" class="sill-sound-btn" id="desk-window-sound-btn" aria-pressed="false" title="开启或静默窗外轻声境">
-                <span class="sill-sound-wave" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span id="desk-window-sound-label">窗外轻声</span>
-              </button>
-            </div>
-            <div class="weather-controls-row">
-              <label class="checkbox-label">
-                <input type="checkbox" id="weather-sync-toggle" checked>
-                <span>同步实景天气</span>
-              </label>
-              <button type="button" class="weather-refresh-btn" id="weather-refresh-btn" title="立即刷新当前位置实景天气">刷新实景</button>
-            </div>
-            <div class="weather-source-row" id="weather-source-row">
-              <select id="weather-mode-select" aria-label="选择实景定位方式">
-                <option value="auto" selected>自动感知城市（零弹窗）</option>
-                <option value="gps">浏览器精准定位</option>
-                <option value="city">手动指定城市</option>
-              </select>
-              <select id="weather-city-select" aria-label="选择所在城市" hidden>
-                <option value="上海|31.2304|121.4737">上海</option>
-                <option value="北京|39.9042|116.4074">北京</option>
-                <option value="杭州|30.2741|120.1551">杭州</option>
-                <option value="南京|32.0603|118.7969">南京</option>
-                <option value="苏州|31.2989|120.5853">苏州</option>
-                <option value="深圳|22.5431|114.0579">深圳</option>
-                <option value="广州|23.1291|113.2644">广州</option>
-                <option value="成都|30.5728|104.0668">成都</option>
-                <option value="武汉|30.5928|114.3055">武汉</option>
-                <option value="西安|34.3416|108.9398">西安</option>
-                <option value="重庆|29.5630|106.5516">重庆</option>
-                <option value="青岛|36.0671|120.3826">青岛</option>
-                <option value="厦门|24.4798|118.0894">厦门</option>
-                <option value="香港|22.3193|114.1694">香港</option>
-                <option value="东京|35.6762|139.6503">东京</option>
-                <option value="伦敦|51.5074|-0.1278">伦敦</option>
-                <option value="纽约|40.7128|-74.0060">纽约</option>
-                <option value="旧金山|37.7749|-122.4194">旧金山</option>
-                <option value="悉尼|-33.8688|151.2093">悉尼（南半球）</option>
-                <option value="新加坡|1.3521|103.8198">新加坡（热带常绿）</option>
-              </select>
-            </div>
-            <p class="weather-sync-meta" id="weather-sync-meta">边缘自动感知所在城市 · 每 30 分钟静默刷新</p>
           </div>
 
           <div class="desk-pop-section desk-tea-compact-section" id="desk-tea-compact-section">
@@ -1034,6 +973,186 @@
             <div class="lamp-weather-hint" data-lamp-weather-hint hidden></div>
             <button type="button" class="popover-goodnight-btn" data-goodnight-trigger>☾ 深夜休馆闭灯 · 封卷安歇</button>
           </div>
+        </div>
+      </div>
+
+      <!-- Interactive Arched Window Hitbox Trigger (Aligned over .study-arch-window when full-width; click opens #window-scene-popover) -->
+      <button
+        type="button"
+        id="window-click-trigger"
+        class="window-click-trigger"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+        aria-controls="window-scene-popover"
+        aria-label="点击窗户调节窗外景致、四季与天气"
+      >
+        <span class="window-click-cue" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 13V7a5 5 0 0 1 10 0v6"/>
+            <path d="M2 13h12M8 2v11M3 8.5h10"/>
+          </svg>
+          <span>轻触调窗景</span>
+        </span>
+      </button>
+
+      <!-- Dedicated Window Atelier Popover (Hidden by default; pops open beside arched window on click) -->
+      <div
+        id="window-scene-popover"
+        class="window-scene-popover"
+        role="dialog"
+        aria-label="窗外景致与气象调节"
+        hidden
+      >
+        <div class="window-pop-header">
+          <div class="window-pop-title-group">
+            <span class="window-pop-title">窗外景致与轻声</span>
+            <small class="window-pop-live-pill" id="weather-live-badge">感知中…</small>
+          </div>
+          <button
+            type="button"
+            class="window-pop-close"
+            id="window-popover-close-btn"
+            aria-label="关闭窗景调节面板"
+            title="关闭 (Esc)"
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M4 4l8 8M12 4l-8 8"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Real-Time Astronomical & Compass Telemetry Strip -->
+        <div class="window-celestial-ribbon" id="window-celestial-ribbon">
+          <span class="celestial-chip" id="window-astro-facing">朝北 · 0°</span>
+          <span class="celestial-sep" aria-hidden="true">·</span>
+          <span class="celestial-chip" id="window-astro-sun">日出 --:-- · 日落 --:--</span>
+          <span class="celestial-sep" aria-hidden="true">·</span>
+          <span class="celestial-chip" id="window-astro-moon">月相 --</span>
+        </div>
+
+        <!-- 1. Visual Window Scene Cards -->
+        <div class="window-pop-group">
+          <div class="window-pop-label-row">
+            <span class="window-pop-label">窗景视野</span>
+            <small class="window-pop-sub" id="window-scene-orientation-note">朝向随窗景自动校准日月</small>
+          </div>
+          <div class="window-scene-cards" id="window-scene-cards" role="radiogroup" aria-label="选择窗外景致">
+            <button type="button" class="window-scene-card is-active" data-window-scene-card="campus_jiangwan" role="radio" aria-checked="true">
+              <span class="scene-card-swatch is-campus" aria-hidden="true">
+                <span class="swatch-roof"></span>
+                <span class="swatch-trees"></span>
+              </span>
+              <span class="scene-card-text">
+                <strong>我的校园窗景</strong>
+                <small>朝北 · 实拍重绘</small>
+              </span>
+            </button>
+            <button type="button" class="window-scene-card" data-window-scene-card="courtyard_hills" role="radio" aria-checked="false">
+              <span class="scene-card-swatch is-courtyard" aria-hidden="true">
+                <span class="swatch-sun"></span>
+                <span class="swatch-hills"></span>
+              </span>
+              <span class="scene-card-text">
+                <strong>江南庭院远山</strong>
+                <small>朝南 · 水墨飞檐</small>
+              </span>
+            </button>
+          </div>
+          <select id="window-scene-select" aria-label="选择窗外景致" hidden>
+            <option value="campus_jiangwan" selected>我的校园窗景（朝北 · 实拍重绘）</option>
+            <option value="courtyard_hills">江南庭院 · 水墨远山（朝南）</option>
+          </select>
+        </div>
+
+        <!-- 2. Four-Season Phenology -->
+        <div class="window-pop-group">
+          <div class="window-pop-label-row">
+            <span class="window-pop-label">四季物候</span>
+            <small class="window-season-meta" id="window-season-meta">上海 · 自动冬季</small>
+          </div>
+          <div class="window-segmented-group is-5" role="group" aria-label="选择窗外四季">
+            <button type="button" class="sill-tab is-active" data-window-season="auto" title="根据所在地理位置纬度与日期自动切换四季">自动</button>
+            <button type="button" class="sill-tab" data-window-season="spring">春</button>
+            <button type="button" class="sill-tab" data-window-season="summer">夏</button>
+            <button type="button" class="sill-tab" data-window-season="autumn">秋</button>
+            <button type="button" class="sill-tab" data-window-season="winter">冬</button>
+          </div>
+        </div>
+
+        <!-- 3. Weather Atmosphere & Acoustic Pairing -->
+        <div class="window-pop-group">
+          <div class="window-pop-label-row">
+            <span class="window-pop-label">天象与轻声</span>
+          </div>
+          <div class="window-weather-sound-row">
+            <div class="window-segmented-group is-4" role="group" aria-label="选择窗外天象">
+              <button type="button" class="sill-tab is-active" data-window-weather="clear">晴</button>
+              <button type="button" class="sill-tab" data-window-weather="cloudy">雾</button>
+              <button type="button" class="sill-tab" data-window-weather="rain">雨</button>
+              <button type="button" class="sill-tab" data-window-weather="snow">雪</button>
+            </div>
+            <button type="button" class="sill-sound-btn window-pop-sound-btn" id="desk-window-sound-btn" aria-pressed="false" title="开启或静默窗外轻声境">
+              <span class="sill-sound-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span id="desk-window-sound-label">窗外轻声</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 4. Live Weather & Geolocation Sync Card -->
+        <div class="window-live-card">
+          <div class="window-live-head">
+            <label class="window-switch-label" for="weather-sync-toggle">
+              <input type="checkbox" id="weather-sync-toggle" class="window-switch-input" checked>
+              <span class="window-switch-track" aria-hidden="true"><span class="window-switch-thumb"></span></span>
+              <span class="window-switch-text">同步实景天气</span>
+            </label>
+            <button type="button" class="weather-refresh-btn" id="weather-refresh-btn" title="立即刷新当前位置实景天气">
+              <svg class="weather-refresh-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.62"/>
+                <path d="M13.5 2.75v2.75h-2.75"/>
+              </svg>
+              <span>刷新实景</span>
+            </button>
+          </div>
+
+          <div class="weather-source-row" id="weather-source-row">
+            <div class="window-mode-pills" role="group" aria-label="选择实景定位方式">
+              <button type="button" class="window-mode-pill is-active" data-weather-mode="auto">自动感知</button>
+              <button type="button" class="window-mode-pill" data-weather-mode="gps">精准定位</button>
+              <button type="button" class="window-mode-pill" data-weather-mode="city">自选城市</button>
+            </div>
+            <select id="weather-mode-select" aria-label="选择实景定位方式" hidden>
+              <option value="auto" selected>自动感知城市（零弹窗）</option>
+              <option value="gps">浏览器精准定位</option>
+              <option value="city">手动指定城市</option>
+            </select>
+            <div class="window-city-select-wrap" id="window-city-select-wrap" hidden>
+              <select id="weather-city-select" aria-label="选择所在城市" hidden>
+                <option value="上海|31.2304|121.4737">上海</option>
+                <option value="北京|39.9042|116.4074">北京</option>
+                <option value="杭州|30.2741|120.1551">杭州</option>
+                <option value="南京|32.0603|118.7969">南京</option>
+                <option value="苏州|31.2989|120.5853">苏州</option>
+                <option value="深圳|22.5431|114.0579">深圳</option>
+                <option value="广州|23.1291|113.2644">广州</option>
+                <option value="成都|30.5728|104.0668">成都</option>
+                <option value="武汉|30.5928|114.3055">武汉</option>
+                <option value="西安|34.3416|108.9398">西安</option>
+                <option value="重庆|29.5630|106.5516">重庆</option>
+                <option value="青岛|36.0671|120.3826">青岛</option>
+                <option value="厦门|24.4798|118.0894">厦门</option>
+                <option value="香港|22.3193|114.1694">香港</option>
+                <option value="东京|35.6762|139.6503">东京</option>
+                <option value="伦敦|51.5074|-0.1278">伦敦</option>
+                <option value="纽约|40.7128|-74.0060">纽约</option>
+                <option value="旧金山|37.7749|-122.4194">旧金山</option>
+                <option value="悉尼|-33.8688|151.2093">悉尼（南半球）</option>
+                <option value="新加坡|1.3521|103.8198">新加坡（热带常绿）</option>
+              </select>
+            </div>
+          </div>
+
+          <p class="weather-sync-meta" id="weather-sync-meta">边缘自动定位 · 每 30 分钟静默刷新</p>
         </div>
       </div>
 
@@ -3240,10 +3359,10 @@
     <script src="../assets/site-sso.js?v=20261202a"></script>
     <script src="sanctuary-astronomy.js?v=20261202a"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261202j"></script>
+    <script src="journal.js?v=20261202k"></script>
     <script src="diary.js?v=20261202a"></script>
     <script src="sanctuary-window-scenes.js?v=20261202d"></script>
-    <script src="sanctuary-atelier.js?v=20261202f"></script>
+    <script src="sanctuary-atelier.js?v=20261202g"></script>
     <script src="sanctuary-craft.js?v=20261202g"></script>
     <script src="sanctuary-google.js?v=20261202d"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202g"></script>

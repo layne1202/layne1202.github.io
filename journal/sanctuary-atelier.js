@@ -578,19 +578,115 @@
     syncWindowWeatherUi(valid);
   }
 
+  function syncWindowCelestialTelemetry() {
+    const astro = window.StudyAstronomy;
+    const scApi = window.StudyWindowScenes;
+    const activeScene = scApi?.getActiveScene?.() || null;
+    const opt = activeScene?.windowOptics || {};
+    const facingAz = Number.isFinite(Number(opt.facingAzDeg)) ? Number(opt.facingAzDeg) : 0;
+    const dirLabel = astro?.getCompassLabel ? astro.getCompassLabel(facingAz) : facingAz === 180 ? "南" : "北";
+
+    const facingEl = $("window-astro-facing");
+    if (facingEl) {
+      facingEl.textContent = `朝${dirLabel} ${Math.round(facingAz)}°`;
+    }
+
+    const noteEl = $("window-scene-orientation-note");
+    if (noteEl) {
+      noteEl.textContent =
+        opt.allowDirectSun === false
+          ? "北窗无直射日光 · 月随方位浮现"
+          : "南窗观日影游移 · 实景月相倾角";
+    }
+
+    const now = new Date();
+    const geo = astro?.getGeo?.() || { lat: 31.2304, lon: 121.4737, city: "上海" };
+
+    const sunEl = $("window-astro-sun");
+    if (sunEl && astro?.getSunTimes && astro?.formatLocalHHMM) {
+      const times = astro.getSunTimes(now, geo.lat, geo.lon);
+      const rise = times?.sunrise ? astro.formatLocalHHMM(times.sunrise, geo) : "--:--";
+      const set = times?.sunset ? astro.formatLocalHHMM(times.sunset, geo) : "--:--";
+      sunEl.textContent = `日出 ${rise} · 日落 ${set}`;
+    }
+
+    const moonEl = $("window-astro-moon");
+    if (moonEl) {
+      const lunar = astro?.getLunarPositionAndPhase
+        ? astro.getLunarPositionAndPhase(now, geo.lat, geo.lon)
+        : computeLunarPhase(now);
+      moonEl.textContent = `${lunar.name} ${Math.round((lunar.illumination || 0) * 100)}%`;
+    }
+
+    // Keep compact narrow/mobile fallback inside #study-desk-popover synced
+    const liveBadge = $("weather-live-badge");
+    const compactBadge = $("desk-window-compact-badge");
+    if (compactBadge && liveBadge) {
+      compactBadge.textContent = liveBadge.textContent || "实景同步";
+    }
+    const compactMeta = $("desk-window-compact-meta");
+    const seasonMeta = $("window-season-meta");
+    if (compactMeta) {
+      const sceneLabel = activeScene?.id === "courtyard_hills" ? "江南庭院" : "校园窗景";
+      const seasonTxt = seasonMeta?.textContent || "";
+      compactMeta.textContent = seasonTxt ? `${sceneLabel} · ${seasonTxt}` : sceneLabel;
+    }
+  }
+
   function syncWindowSceneAndSeasonUi() {
     const scApi = window.StudyWindowScenes;
     if (!scApi) return;
 
+    const scenes = scApi.list();
+    const activeId = scApi.getActiveSceneId();
+
     const select = $("window-scene-select");
     if (select) {
-      const scenes = scApi.list();
       if (select.options.length !== scenes.length) {
         select.innerHTML = scenes
           .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`)
           .join("");
       }
-      select.value = scApi.getActiveSceneId();
+      select.value = activeId;
+    }
+
+    const cardsWrap = $("window-scene-cards");
+    if (cardsWrap) {
+      const existingBtns = cardsWrap.querySelectorAll("[data-window-scene-card]");
+      if (existingBtns.length !== scenes.length) {
+        cardsWrap.innerHTML = scenes
+          .map((s) => {
+            const isCourtyard = s.id === "courtyard_hills";
+            const shortTitle = isCourtyard
+              ? "江南庭院远山"
+              : s.id === "campus_jiangwan"
+                ? "我的校园窗景"
+                : String(s.name || s.id).slice(0, 10);
+            const subLabel = isCourtyard
+              ? "朝南 · 水墨飞檐"
+              : s.id === "campus_jiangwan"
+                ? "朝北 · 实拍重绘"
+                : "自定义窗景";
+            const swatchHtml = isCourtyard
+              ? `<span class="scene-card-swatch is-courtyard" aria-hidden="true"><span class="swatch-sun"></span><span class="swatch-hills"></span></span>`
+              : `<span class="scene-card-swatch is-campus" aria-hidden="true"><span class="swatch-roof"></span><span class="swatch-trees"></span></span>`;
+            return `
+              <button type="button" class="window-scene-card" data-window-scene-card="${escapeHtml(s.id)}" role="radio" aria-checked="false">
+                ${swatchHtml}
+                <span class="scene-card-text">
+                  <strong>${escapeHtml(shortTitle)}</strong>
+                  <small>${escapeHtml(subLabel)}</small>
+                </span>
+              </button>
+            `;
+          })
+          .join("");
+      }
+      cardsWrap.querySelectorAll("[data-window-scene-card]").forEach((btn) => {
+        const active = btn.dataset.windowSceneCard === activeId;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-checked", String(active));
+      });
     }
 
     const mode = scApi.getSeasonMode();
@@ -603,6 +699,95 @@
       const m = bridge()?.getStudyClockNow?.().month || new Date().getMonth() + 1;
       meta.textContent = scApi.getSeasonStatusText(m);
     }
+
+    syncWindowCelestialTelemetry();
+  }
+
+  function syncWindowTriggerGeometry() {
+    // Geometry is driven cleanly by deterministic CSS media queries matching .study-arch-window
+    // (immune to CSS translate3d transition mid-flight drift!). Clear any legacy inline bounds.
+    const trigger = $("window-click-trigger");
+    if (!trigger) return;
+    trigger.style.removeProperty("top");
+    trigger.style.removeProperty("left");
+    trigger.style.removeProperty("right");
+    trigger.style.removeProperty("width");
+    trigger.style.removeProperty("height");
+  }
+
+  function positionWindowPopover() {
+    const pop = $("window-scene-popover");
+    if (!pop || pop.hidden) return;
+    const isFullWindow = document.body.dataset.windowFit === "full";
+    const anchorEl = $("window-click-trigger") || document.querySelector(".study-arch-window");
+    if (isFullWindow && anchorEl) {
+      const wr = anchorEl.getBoundingClientRect();
+      const vw = window.innerWidth || 1440;
+      const vh = window.innerHeight || 900;
+      if (wr.width > 40 && wr.left > 350) {
+        pop.classList.add("is-anchored-window");
+        pop.classList.remove("is-floating-sheet");
+        const rightPx = Math.max(18, Math.round(vw - wr.left + 16));
+        const popH = pop.offsetHeight || 420;
+        const desiredTop = Math.round(wr.top + 6);
+        const clampedTop = Math.max(64, Math.min(desiredTop, vh - popH - 18));
+        const caretY = Math.max(28, Math.min(popH - 36, Math.round(wr.top + wr.height * 0.28 - clampedTop)));
+        pop.style.top = `${clampedTop}px`;
+        pop.style.right = `${rightPx}px`;
+        pop.style.left = "auto";
+        pop.style.setProperty("--window-pop-caret-y", `${caretY}px`);
+        return;
+      }
+    }
+    pop.classList.remove("is-anchored-window");
+    pop.classList.add("is-floating-sheet");
+    pop.style.removeProperty("top");
+    pop.style.removeProperty("right");
+    pop.style.removeProperty("left");
+    pop.style.removeProperty("--window-pop-caret-y");
+  }
+
+  function closeWindowPopover() {
+    const pop = $("window-scene-popover");
+    const trigger = $("window-click-trigger");
+    if (pop && !pop.hidden) {
+      pop.hidden = true;
+    }
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  function openWindowPopover() {
+    const pop = $("window-scene-popover");
+    const trigger = $("window-click-trigger");
+    if (!pop) return;
+    // Mutual exclusion with top-right utility popovers
+    const deskPop = $("study-desk-popover");
+    if (deskPop) deskPop.hidden = true;
+    $("study-desk-btn")?.setAttribute("aria-expanded", "false");
+    const lightPop = $("ambient-light-popover");
+    if (lightPop) lightPop.hidden = true;
+    $("ambient-lamp-btn")?.setAttribute("aria-expanded", "false");
+    const vinylPop = $("vinyl-mixer-popover");
+    if (vinylPop) vinylPop.hidden = true;
+    $("vinyl-mixer-btn")?.setAttribute("aria-expanded", "false");
+
+    pop.hidden = false;
+    if (trigger) trigger.setAttribute("aria-expanded", "true");
+    syncWindowSceneAndSeasonUi();
+    syncWindowWeatherUi();
+    syncWindowAudioUi();
+    syncWindowCelestialTelemetry();
+    positionWindowPopover();
+    window.requestAnimationFrame(positionWindowPopover);
+  }
+
+  function toggleWindowPopover() {
+    const pop = $("window-scene-popover");
+    if (!pop) return;
+    if (pop.hidden) openWindowPopover();
+    else closeWindowPopover();
   }
 
   function initWindowControls() {
@@ -614,21 +799,119 @@
       }
     } catch {}
 
-    document.querySelectorAll("[data-window-weather]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        setWindowWeatherScene(btn.dataset.windowWeather, true);
+    // Clicking the arched window toggles the dedicated Window Atelier Popover (while preserving fog-wipe drag!)
+    const winTrigger = $("window-click-trigger");
+    if (winTrigger) {
+      let downPt = null;
+      let draggedDuringPress = false;
+      winTrigger.addEventListener("pointerdown", (ev) => {
+        downPt = { x: ev.clientX, y: ev.clientY };
+        draggedDuringPress = false;
+      });
+      winTrigger.addEventListener("pointermove", (ev) => {
+        if (!downPt) return;
+        const dist = Math.hypot(ev.clientX - downPt.x, ev.clientY - downPt.y);
+        if (dist >= 10) draggedDuringPress = true;
+      });
+      winTrigger.addEventListener("pointerup", () => {
+        downPt = null;
+      });
+      winTrigger.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (ev.detail > 0 && draggedDuringPress) {
+          draggedDuringPress = false;
+          return;
+        }
+        toggleWindowPopover();
+      });
+    }
+
+    $("window-popover-close-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      closeWindowPopover();
+    });
+
+    document.querySelectorAll("[data-open-window-popover]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        openWindowPopover();
       });
     });
 
-    // Multi-scene selector (extensible via StudyWindowScenes.register)
-    $("window-scene-select")?.addEventListener("change", (ev) => {
+    // Close window popover on outside click or Escape key
+    document.addEventListener("click", (ev) => {
+      const pop = $("window-scene-popover");
+      if (!pop || pop.hidden) return;
+      if (
+        ev.target.closest?.("#window-scene-popover") ||
+        ev.target.closest?.("#window-click-trigger") ||
+        ev.target.closest?.("[data-open-window-popover]")
+      ) {
+        return;
+      }
+      closeWindowPopover();
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      const pop = $("window-scene-popover");
+      if (ev.key === "Escape" && pop && !pop.hidden) {
+        ev.stopImmediatePropagation();
+        closeWindowPopover();
+        $("window-click-trigger")?.focus?.();
+      }
+    });
+
+    document.querySelectorAll("[data-window-weather]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setWindowWeatherScene(btn.dataset.windowWeather, true);
+        syncWindowCelestialTelemetry();
+      });
+    });
+
+    const applySceneChoice = (sceneId) => {
       const scApi = window.StudyWindowScenes;
-      if (!scApi) return;
-      if (scApi.setScene(ev.target.value)) {
+      if (!scApi || !sceneId) return;
+      if (scApi.setScene(sceneId)) {
         syncWindowSceneAndSeasonUi();
         const active = scApi.getActiveScene();
         bridge()?.showToast?.(`窗外已切至「${active?.name || "新窗景"}」✦`, 1700);
       }
+    };
+
+    // Visual scene cards click delegation (auto-supports dynamically registered scenes)
+    $("window-scene-cards")?.addEventListener("click", (ev) => {
+      const card = ev.target.closest?.("[data-window-scene-card]");
+      if (!card) return;
+      applySceneChoice(card.dataset.windowSceneCard);
+    });
+
+    // Synced <select> fallback
+    $("window-scene-select")?.addEventListener("change", (ev) => {
+      applySceneChoice(ev.target.value);
+    });
+
+    // 3-segment geolocation mode pills -> drive synced #weather-mode-select
+    document.querySelectorAll("[data-weather-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.weatherMode;
+        const modeSel = $("weather-mode-select");
+        if (!modeSel || !["auto", "gps", "city"].includes(mode)) return;
+        document.querySelectorAll("[data-weather-mode]").forEach((b) => {
+          b.classList.toggle("is-active", b.dataset.weatherMode === mode);
+        });
+        if (modeSel.value !== mode) {
+          modeSel.value = mode;
+          modeSel.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      });
+    });
+
+    // Subtle spin animation on refresh button
+    $("weather-refresh-btn")?.addEventListener("click", () => {
+      const rBtn = $("weather-refresh-btn");
+      if (!rBtn) return;
+      rBtn.classList.add("is-refreshing");
+      window.setTimeout(() => rBtn.classList.remove("is-refreshing"), 1200);
     });
 
     // Geolocation-aware 4-season pills (auto / spring / summer / autumn / winter)
@@ -666,6 +949,7 @@
     $("desk-window-sound-btn")?.addEventListener("click", toggleWindowAudio);
     syncWindowWeatherUi();
     syncWindowSceneAndSeasonUi();
+    syncWindowTriggerGeometry();
   }
 
   function initBokehWindow() {
@@ -1833,6 +2117,8 @@
     document.body.dataset.windowFit = fit;
     document.body.dataset.lampFit = lampFit;
     document.body.dataset.teaFit = teaFit;
+    syncWindowTriggerGeometry();
+    positionWindowPopover();
     syncInkDockAutoVisibility();
   }
 
@@ -4096,6 +4382,7 @@
         const lightPop = $("ambient-light-popover");
         if (lightPop) lightPop.hidden = true;
         $("ambient-lamp-btn")?.setAttribute("aria-expanded", "false");
+        closeWindowPopover();
         syncWindowAudioUi();
         syncVinylMixerUi();
       }
@@ -4287,6 +4574,9 @@
     updateAdaptiveLayout,
     syncWindowAudioUi,
     syncVinylMixerUi,
+    openWindowPopover,
+    closeWindowPopover,
+    syncWindowCelestialTelemetry,
     computeLunarPhase,
     getAstroSnapshot: () => latestAstroSnapshot,
     setLampPowerExternal(nextOn) {
@@ -4298,9 +4588,12 @@
     },
     onWeatherChanged(weather, meta) {
       syncWindowWeatherUi(weather);
+      $("weather-refresh-btn")?.classList.remove("is-refreshing");
       if (meta && typeof meta === "object" && window.StudyWindowScenes?.updateGeoLocation) {
         window.StudyWindowScenes.updateGeoLocation(meta);
         syncWindowSceneAndSeasonUi();
+      } else {
+        syncWindowCelestialTelemetry();
       }
       const soundscape = bridge()?.studySoundscape;
       if (soundscape?.windowAudio?.enabled) {
