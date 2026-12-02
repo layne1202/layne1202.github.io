@@ -631,7 +631,7 @@ async function backupBookToGoogleDrive(bookKey, fileOrBlob = null, silent = fals
   if (!silent) br?.showToast?.(`正在备份《${synced?.bookTitle || fileName}》至 Google 云盘书库…`, 2200);
   const res = await google.uploadBookToDrive(bookKey, blob, fileName);
   if (!res?.ok) {
-    if (!silent) br?.showToast?.(`云盘备份失败：${res?.error || "请稍后重试"}`, 2600);
+    br?.showToast?.(`《${synced?.bookTitle || fileName}》云盘备份失败：${res?.error || "请右键书脊重试"}`, 3400);
     return false;
   }
 
@@ -2043,7 +2043,8 @@ async function openBook(bookKey) {
   const loadingVeil = $("reader-loading-veil");
 
   // Phase 2: Cross-Device Seamless Pull from Google Drive E-Book Cloud Vault!
-  if (!fileRecord?.blob && syncedBook.driveFileId && window.StudyGoogle?.isConnected?.()) {
+  // Do NOT gate on client StudyGoogle.isConnected() to prevent boot-time race before /google/status resolves.
+  if (!fileRecord?.blob && syncedBook.driveFileId && window.StudyGoogle?.downloadBookFromDrive) {
     relinkCard.hidden = true;
     loadingVeil.hidden = false;
     $("reader-loading-text").textContent = `本机尚未缓存原书，正在从你的 Google 云盘拉取《${syncedBook.bookTitle || bookKey}》……`;
@@ -2063,11 +2064,11 @@ async function openBook(bookKey) {
         bridge()?.renderVaultView?.();
         bridge()?.showToast?.(`已从 Google 云盘拉取《${syncedBook.bookTitle || bookKey}》并缓存至本机 ☁`, 2400);
       } else {
-        bridge()?.showToast?.(dl?.error || "从 Google 云盘拉取原书失败，可手动从本机重新关联", 2800);
+        bridge()?.showToast?.(dl?.error || "从 Google 云盘拉取原书失败，可手动从本机重新关联", 3200);
       }
     } catch (err) {
       console.warn("[openBook Drive pull]", err);
-      bridge()?.showToast?.("从 Google 云盘拉取电子书遇到网络异常，可手动关联本机文件", 2800);
+      bridge()?.showToast?.("从 Google 云盘拉取电子书遇到网络异常，可手动关联本机文件", 3200);
     }
   }
 
@@ -2081,7 +2082,10 @@ async function openBook(bookKey) {
       : `<span>《${escapeHtml(syncedBook.bookTitle || bookKey)}》</span>`;
     $("reader-relink-title").textContent = `《${syncedBook.bookTitle || bookKey}》`;
     const hlCount = getBookHighlights(bookKey).length;
-    $("reader-relink-meta").textContent = `云端进度 ${Math.round(syncedBook.progressPct || 0)}% · 已同步 ${hlCount} 条划线批注 · 原文件名 ${syncedBook.fileName || "未记录"}`;
+    const cloudHint = syncedBook.driveFileId
+      ? "原书已在云盘但本次拉取失败（请稍后重试或先选本机文件）"
+      : "原书尚未备份至 Google 云盘（请在原设备右键书脊点「☁ 备份原书至云盘」，或在此设备选择原文件）";
+    $("reader-relink-meta").textContent = `云端进度 ${Math.round(syncedBook.progressPct || 0)}% · 已同步 ${hlCount} 条划线批注 · ${cloudHint}`;
     applyReaderPreferencesToDOM();
     return;
   }

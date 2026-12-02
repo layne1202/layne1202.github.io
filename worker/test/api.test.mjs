@@ -758,6 +758,8 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     assert.equal(allowedPreflight.status, 204);
     assert.equal(allowedPreflight.headers.get("access-control-allow-origin"), "https://zhenguowang.dpdns.org");
     assert.equal(allowedPreflight.headers.get("access-control-allow-credentials"), "true");
+    assert.match(allowedPreflight.headers.get("access-control-allow-headers") || "", /X-Book-Filename/i);
+    assert.match(allowedPreflight.headers.get("access-control-expose-headers") || "", /X-Book-Filename/i);
 
     const blockedPreflight = await worker.fetch(
       new Request("https://journal-api.zhenguowang.dpdns.org/api/journal/health", {

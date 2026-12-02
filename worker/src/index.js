@@ -245,7 +245,8 @@ function corsHeaders(request, env) {
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Credentials": "true",
       "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Headers": "Content-Type, X-Book-Filename",
+      "Access-Control-Expose-Headers": "X-Book-Filename, Content-Disposition",
       "Vary": "Origin"
     };
   }
@@ -3565,13 +3566,23 @@ export default {
 
       if (path === "/api/journal/auth/logout" && method === "POST") {
         const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
-        return withCors(
-          jsonResponse(
-            { ok: true },
-            200,
-            { "Set-Cookie": buildClearCookie(isRequestHttps(request), crossSubdomain) }
-          )
+        const isHttps = isRequestHttps(request);
+        const headers = new Headers(
+          securityHeaders({
+            "Content-Type": "application/json; charset=utf-8",
+            ...corsHeaders(request, env)
+          })
         );
+        headers.append("Set-Cookie", buildClearCookie(isHttps, crossSubdomain));
+        if (env.ALLOWED_ORIGIN) {
+          try {
+            const allowedHost = new URL(env.ALLOWED_ORIGIN).hostname;
+            if (allowedHost && allowedHost !== "localhost" && allowedHost !== "127.0.0.1") {
+              headers.append("Set-Cookie", `${buildClearCookie(isHttps, true)}; Domain=${allowedHost}`);
+            }
+          } catch {}
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
       }
 
       // Google OAuth 2.0 Start & Callback (auth-start enforces session for intent=bind & bound whitelist for intent=login)

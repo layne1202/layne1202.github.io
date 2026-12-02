@@ -728,46 +728,52 @@
     if (!gState.connected) return { ok: false, error: "未绑定 Google 账号" };
     const name = fileName || fileOrBlob?.name || `${bookKey}.epub`;
     const url = `${getApiBase()}/google/drive/books/${encodeURIComponent(bookKey)}?fileName=${encodeURIComponent(name)}`;
-    const res = await fetch(url, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": fileOrBlob.type || "application/octet-stream",
-        "X-Book-Filename": encodeURIComponent(name)
-      },
-      body: fileOrBlob
-    });
-    let data = null;
     try {
-      data = await res.json();
-    } catch {}
-    if (!res.ok) {
-      return { ok: false, error: data?.error || `上传失败 (${res.status})` };
+      const res = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": fileOrBlob.type || "application/octet-stream"
+        },
+        body: fileOrBlob
+      });
+      let data = null;
+      try {
+        data = await res.json();
+      } catch {}
+      if (!res.ok) {
+        return { ok: false, error: data?.error || `上传失败 (${res.status})` };
+      }
+      gState.lastDriveSyncAt = data?.syncedAt || new Date().toISOString();
+      renderSettingsPanel();
+      return { ok: true, data };
+    } catch (err) {
+      return { ok: false, error: `网络或跨域请求受阻（${err?.message || "fetch error"}）` };
     }
-    gState.lastDriveSyncAt = data?.syncedAt || new Date().toISOString();
-    renderSettingsPanel();
-    return { ok: true, data };
   }
 
   async function downloadBookFromDrive(bookKey) {
-    if (!gState.connected) return { ok: false, error: "未绑定 Google 账号" };
     const url = `${getApiBase()}/google/drive/books/${encodeURIComponent(bookKey)}`;
-    const res = await fetch(url, {
-      method: "GET",
-      credentials: "include"
-    });
-    if (!res.ok) {
-      let msg = "从 Google 云盘拉取电子书失败";
-      try {
-        const err = await res.json();
-        if (err?.error) msg = err.error;
-      } catch {}
-      return { ok: false, error: msg };
+    try {
+      const res = await fetch(url, {
+        method: "GET",
+        credentials: "include"
+      });
+      if (!res.ok) {
+        let msg = "从 Google 云盘拉取电子书失败";
+        try {
+          const err = await res.json();
+          if (err?.error) msg = err.error;
+        } catch {}
+        return { ok: false, error: msg };
+      }
+      const blob = await res.blob();
+      const rawName = res.headers.get("x-book-filename") || "";
+      const fileName = rawName ? decodeURIComponent(rawName) : `${bookKey}.epub`;
+      return { ok: true, blob, fileName, mime: blob.type || "application/octet-stream" };
+    } catch (err) {
+      return { ok: false, error: `拉取云盘原书遇到网络异常（${err?.message || "fetch error"}）` };
     }
-    const blob = await res.blob();
-    const rawName = res.headers.get("x-book-filename") || "";
-    const fileName = rawName ? decodeURIComponent(rawName) : `${bookKey}.epub`;
-    return { ok: true, blob, fileName, mime: blob.type || "application/octet-stream" };
   }
 
   /* ============================================================================
