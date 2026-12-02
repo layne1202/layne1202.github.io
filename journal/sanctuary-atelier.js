@@ -186,53 +186,38 @@
     });
 
     if (isNight) {
-      // === NIGHTTIME: Lamp Power + Dimmer + Incense (+10%) drive ENTIRE page luminance ===
+      // === NIGHTTIME: Pure Additive Desk Lamp on Top of Clean Baseline Night Brightness (Zero Darkening on Off, Zero Flicker!) ===
+      root.style.setProperty("--room-shade-color", "rgba(7, 5, 4, 1)");
+      root.style.setProperty("--room-shade-opacity", "0");
+      root.style.setProperty("--room-glow-opacity", "0");
+
       if (!lampOn) {
-        const lunar = computeLunarPhase(new Date());
-        const moonLift = (weather === "clear" ? lunar.illumination : lunar.illumination * 0.35) * 0.05;
-        const incGlow = incenseBoostActive ? 0.055 : 0;
-        const baseMoonShade = Math.max(0.24, Math.min(0.34, (incenseBoostActive ? 0.255 : 0.325) - moonLift));
-        root.style.setProperty("--room-shade-color", "rgba(5, 7, 12, 1)");
-        root.style.setProperty("--room-shade-opacity", baseMoonShade.toFixed(3));
-        root.style.setProperty("--room-glow-bg", "radial-gradient(ellipse 68% 60% at 76% 68%, rgba(244, 152, 72, 0.2), transparent 72%)");
-        root.style.setProperty("--room-glow-opacity", incGlow.toFixed(3));
+        const incGlow = incenseBoostActive ? 0.045 : 0;
+        root.style.setProperty("--lamp-room-glow-opacity", incGlow.toFixed(3));
         root.style.setProperty("--lamp-beam-opacity", "0");
         root.style.setProperty("--lamp-bulb-opacity", "0");
         root.style.setProperty("--lamp-cone-opacity", "0");
         root.style.setProperty("--lamp-pool-opacity", "0");
-        root.style.setProperty("--night-vignette-opacity", "1");
-        root.style.setProperty("--night-edge-dark", "0.82");
-        root.style.setProperty("--lamp-center-wash", incenseBoostActive ? "0.035" : "0.01");
-        root.style.setProperty("--lamp-dust-opacity", "0.22");
-        root.style.setProperty("--night-glass-refl", "0");
-        root.style.setProperty("--lamp-paper-sheen", "0.015");
+        root.style.setProperty("--night-vignette-opacity", "0.72");
+        root.style.setProperty("--lamp-dust-opacity", "0.32");
+        root.style.setProperty("--lamp-paper-sheen", "0.025");
       } else {
-        // Lamp ON (20%..100% + optional 10% night incense lift): whole room smoothly dims & brightens!
-        const roomShadeOp = Math.max(0, Math.min(0.32, (0.76 - norm) * 0.48)); // 20% -> 0.27 dim, 75% -> ~0, 100% -> 0
-        const roomGlowOp = Math.max(0, Math.min(0.28, (norm - 0.54) * 0.48));  // 75% -> 0.10, 100% -> 0.22, 110% -> 0.27
-        root.style.setProperty("--room-shade-color", "rgba(7, 5, 4, 1)");
-        root.style.setProperty("--room-shade-opacity", roomShadeOp.toFixed(3));
-        root.style.setProperty(
-          "--room-glow-bg",
-          "radial-gradient(ellipse 92% 84% at 68% 74%, rgba(255, 212, 138, 0.44) 0%, rgba(242, 178, 92, 0.2) 48%, rgba(226, 158, 76, 0.06) 100%)"
-        );
-        root.style.setProperty("--room-glow-opacity", roomGlowOp.toFixed(3));
-
-        root.style.setProperty("--lamp-beam-opacity", Math.min(1.18, 0.22 + norm * 0.88).toFixed(3));
-        root.style.setProperty("--lamp-bulb-opacity", Math.min(1.0, 0.36 + norm * 0.64).toFixed(3));
-        root.style.setProperty("--lamp-cone-opacity", Math.min(1.22, 0.2 + norm * 0.92).toFixed(3));
-        root.style.setProperty("--lamp-pool-opacity", Math.min(1.25, 0.22 + norm * 0.94).toFixed(3));
-        root.style.setProperty("--night-vignette-opacity", Math.max(0.45, Math.min(1.04, 1.18 - norm * 0.58)).toFixed(3));
-        root.style.setProperty("--night-edge-dark", Math.max(0.28, Math.min(0.84, 0.86 - norm * 0.48)).toFixed(3));
-        root.style.setProperty("--lamp-center-wash", Math.min(0.2, 0.025 + norm * 0.13).toFixed(3));
-        root.style.setProperty("--lamp-dust-opacity", Math.min(1.0, 0.3 + norm * 0.64).toFixed(3));
-        root.style.setProperty("--night-glass-refl", Math.min(0.14, 0.02 + norm * 0.09).toFixed(3));
-        root.style.setProperty("--lamp-paper-sheen", Math.min(0.16, 0.02 + norm * 0.105).toFixed(3));
+        // Strictly monotonic additive brightness lift on top of baseline night sanctuary (20%..100% + optional 10% incense)
+        const roomLampGlowOp = Math.min(0.38, 0.07 + norm * 0.27); // 20% -> 0.124, 75% -> 0.273, 100% -> 0.34, 110% -> 0.367
+        root.style.setProperty("--lamp-room-glow-opacity", roomLampGlowOp.toFixed(3));
+        root.style.setProperty("--lamp-beam-opacity", Math.min(1.0, 0.24 + norm * 0.72).toFixed(3));
+        root.style.setProperty("--lamp-bulb-opacity", Math.min(1.0, 0.38 + norm * 0.62).toFixed(3));
+        root.style.setProperty("--lamp-cone-opacity", Math.min(1.0, 0.24 + norm * 0.74).toFixed(3));
+        root.style.setProperty("--lamp-pool-opacity", Math.min(0.96, 0.22 + norm * 0.72).toFixed(3));
+        // Softly lifts dark edges as lamp brightens (never darker than baseline 0.72!)
+        root.style.setProperty("--night-vignette-opacity", Math.max(0.32, 0.72 - norm * 0.34).toFixed(3));
+        root.style.setProperty("--lamp-dust-opacity", Math.min(0.94, 0.38 + norm * 0.5).toFixed(3));
+        root.style.setProperty("--lamp-paper-sheen", Math.min(0.16, 0.035 + norm * 0.11).toFixed(3));
       }
       return;
     }
 
-    // === DAYTIME (Morning / Afternoon / Dusk): Weather modulates whole-page daylight + optional manual Desk Lamp ===
+    // === DAYTIME (Morning / Afternoon / Dusk): Ambient Weather Layer + Independent Additive Desk Lamp Layer ===
     const phase = document.body.getAttribute("data-time-phase") || "afternoon";
     let baseShadeColor = "rgba(22, 32, 44, 1)";
     let baseShadeOp = 0;
@@ -254,34 +239,29 @@
       baseGlowOp = phase === "dusk" ? 0.06 : 0.1;
     }
 
-    // If user manually turns ON the desk lamp during daytime, warm tungsten light lifts & warms the whole room!
-    if (lampOn) {
-      const lampLift = norm * 0.68;
-      baseShadeOp = Math.max(0, baseShadeOp - lampLift * 0.12);
-      baseGlowBg =
-        "radial-gradient(ellipse 86% 80% at 72% 76%, rgba(255, 214, 144, 0.36) 0%, rgba(248, 198, 122, 0.15) 55%, transparent 100%)";
-      baseGlowOp = Math.min(0.4, baseGlowOp + 0.09 + norm * 0.23);
+    // Keep ambient weather layer completely untouched when toggling lamp -> zero gradient swap flash!
+    root.style.setProperty("--room-shade-color", baseShadeColor);
+    root.style.setProperty("--room-shade-opacity", baseShadeOp.toFixed(3));
+    root.style.setProperty("--room-glow-bg", baseGlowBg);
+    root.style.setProperty("--room-glow-opacity", baseGlowOp.toFixed(3));
 
+    // Pure additive warm tungsten boost on dedicated .room-lamp-glow-layer
+    if (lampOn) {
+      root.style.setProperty("--lamp-room-glow-opacity", Math.min(0.36, 0.08 + norm * 0.24).toFixed(3));
       root.style.setProperty("--lamp-beam-opacity", Math.min(0.86, 0.22 + norm * 0.58).toFixed(3));
       root.style.setProperty("--lamp-bulb-opacity", Math.min(0.96, 0.42 + norm * 0.54).toFixed(3));
       root.style.setProperty("--lamp-cone-opacity", Math.min(0.74, 0.18 + norm * 0.52).toFixed(3));
       root.style.setProperty("--lamp-pool-opacity", Math.min(0.66, 0.15 + norm * 0.46).toFixed(3));
     } else {
+      root.style.setProperty("--lamp-room-glow-opacity", "0");
       root.style.setProperty("--lamp-beam-opacity", "0");
       root.style.setProperty("--lamp-bulb-opacity", "0");
       root.style.setProperty("--lamp-cone-opacity", "0");
       root.style.setProperty("--lamp-pool-opacity", "0");
     }
 
-    root.style.setProperty("--room-shade-color", baseShadeColor);
-    root.style.setProperty("--room-shade-opacity", baseShadeOp.toFixed(3));
-    root.style.setProperty("--room-glow-bg", baseGlowBg);
-    root.style.setProperty("--room-glow-opacity", baseGlowOp.toFixed(3));
     root.style.removeProperty("--night-vignette-opacity");
-    root.style.removeProperty("--night-edge-dark");
-    root.style.removeProperty("--lamp-center-wash");
     root.style.removeProperty("--lamp-dust-opacity");
-    root.style.removeProperty("--night-glass-refl");
     root.style.removeProperty("--lamp-paper-sheen");
   }
 

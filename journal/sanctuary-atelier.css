@@ -455,21 +455,39 @@ body.dark-mode .weather-refresh-btn:hover {
   inset: 0;
   pointer-events: none;
   will-change: opacity;
-  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1), background 680ms ease;
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Pure Additive Desk Lamp Illumination Layer — Static Gradient, Opacity-Only (Mathematically Zero Flicker!) */
+.room-lamp-glow-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: opacity;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    ellipse 92% 84% at 72% 76%,
+    rgba(255, 220, 154, 0.44) 0%,
+    rgba(246, 188, 108, 0.2) 46%,
+    rgba(232, 166, 86, 0.055) 78%,
+    transparent 100%
+  );
+  opacity: var(--lamp-room-glow-opacity, 0);
+  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 /* Analog Zero-Lag Optical Tracking While Actively Scrubbing the Brightness Slider */
-body.is-lamp-scrubbing .room-shade-layer,
-body.is-lamp-scrubbing .room-glow-layer,
+body.is-lamp-scrubbing .room-lamp-glow-layer,
 body.is-lamp-scrubbing #lamp-beam-path,
 body.is-lamp-scrubbing #lamp-bulb-halo,
 body.is-lamp-scrubbing #lamp-bulb-core,
 body.is-lamp-scrubbing .lamp-cone-halo,
 body.is-lamp-scrubbing .lamp-desk-pool,
 body.is-lamp-scrubbing .study-night-vignette,
+body.is-lamp-scrubbing .study-dust-canvas,
 body.is-lamp-scrubbing .diary-paper-sheet,
 body.is-lamp-scrubbing .grid-card {
-  transition-duration: 75ms !important;
+  transition-duration: 65ms !important;
   transition-timing-function: linear !important;
 }
 
@@ -480,7 +498,7 @@ body.is-lamp-scrubbing .grid-card {
 
 .room-glow-layer {
   mix-blend-mode: screen;
-  background: var(--room-glow-bg, radial-gradient(ellipse 75% 70% at 72% 72%, rgba(255, 212, 140, 0.24), transparent 72%));
+  background: var(--room-glow-bg, radial-gradient(ellipse 88% 78% at 78% 18%, rgba(255, 248, 232, 0.26), transparent 76%));
   opacity: var(--room-glow-opacity, 0);
 }
 
@@ -500,27 +518,17 @@ body[data-weather-light="snow"] .study-gobo-overlay {
   opacity: 0.02 !important;
 }
 
-/* Background Ambient Lamp Projection Layer (z-index 0 behind cards — strictly lit/unlit) */
-body.is-lamp-lit .study-desk-lamp {
-  opacity: var(--desk-lamp-stage-opacity, 1) !important;
-}
-
-body.is-lamp-off .study-desk-lamp {
-  opacity: 0 !important;
-}
-
-body:not(.dark-mode).is-lamp-lit .study-desk-lamp {
-  --desk-lamp-stage-opacity: 0.88;
-}
-
-body:not(.dark-mode).is-lamp-lit .lamp-desk-pool {
-  opacity: calc(var(--lamp-pool-opacity, 0.65) * 0.45);
+/* Keep Desk Lamp Wrapper Constant (Opacity = 1) So Children Fade Monotonically in Lockstep With Zero Parent-Child Double-Fade Flash */
+.study-desk-lamp {
+  opacity: 1 !important;
+  transition: none !important;
 }
 
 /* Realign Warm Glow Cone to Emanate Naturally from the Lower-Right Standing Lamp Leftward Across Desk */
 .lamp-cone-halo {
-  opacity: var(--lamp-cone-opacity, 0.92);
-  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: var(--lamp-cone-opacity, 0);
+  will-change: opacity;
+  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
   background:
     radial-gradient(
       ellipse 48% 54% at 86% 78%,
@@ -536,35 +544,46 @@ body:not(.dark-mode).is-lamp-lit .lamp-desk-pool {
     ) !important;
 }
 
-body.dark-mode .lamp-desk-pool {
-  opacity: var(--lamp-pool-opacity, 0.92);
-  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1);
+/* Pure Additive Warm Desk Pool (Removes journal.css's Dark Outer Ring That Caused Edge Flash on Lamp Off!) */
+.lamp-desk-pool {
+  opacity: var(--lamp-pool-opacity, 0);
+  will-change: opacity;
+  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
+  background: radial-gradient(
+    ellipse 62% 58% at 54% 48%,
+    rgba(255, 206, 124, 0.14) 0%,
+    rgba(236, 166, 84, 0.06) 48%,
+    transparent 76%
+  ) !important;
+}
+
+body:not(.dark-mode) .lamp-desk-pool {
+  opacity: calc(var(--lamp-pool-opacity, 0) * 0.45);
 }
 
 body.dark-mode .study-night-vignette {
-  opacity: var(--night-vignette-opacity, 0.88);
-  background:
-    radial-gradient(ellipse 60% 56% at 50% 44%, rgba(255, 208, 136, var(--lamp-center-wash, 0.09)) 0%, transparent 68%),
-    radial-gradient(ellipse 84% 82% at 50% 48%, transparent 42%, rgba(6, 4, 3, var(--night-edge-dark, 0.62)) 100%);
-  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1), background 680ms ease;
+  opacity: var(--night-vignette-opacity, 0.72);
+  background: radial-gradient(ellipse 86% 84% at 50% 48%, transparent 46%, rgba(6, 4, 3, 0.54) 100%);
+  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 body.dark-mode .study-dust-canvas {
-  opacity: var(--lamp-dust-opacity, 0.88);
+  opacity: var(--lamp-dust-opacity, 0.45);
+  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 body.dark-mode .arch-glass-sheen {
   background:
-    radial-gradient(ellipse 46% 32% at 24% 38%, rgba(255, 206, 134, var(--night-glass-refl, 0.075)), transparent 72%),
+    radial-gradient(ellipse 46% 32% at 24% 38%, rgba(255, 206, 134, 0.06), transparent 72%),
     linear-gradient(126deg, rgba(226, 236, 250, 0.065) 0%, transparent 40%, rgba(255, 210, 142, 0.03) 84%, transparent 100%) !important;
 }
 
 body.dark-mode .diary-paper-sheet,
 body.dark-mode .grid-card {
   box-shadow:
-    inset 0 1px 0 rgba(255, 214, 152, var(--lamp-paper-sheen, 0.075)),
+    inset 0 1px 0 rgba(255, 214, 152, var(--lamp-paper-sheen, 0.04)),
     var(--paper-diffuse) !important;
-  transition: box-shadow 680ms ease;
+  transition: box-shadow 260ms ease;
 }
 
 /* ==================== INTERACTIVE STANDING BRASS DESK LAMP & DIEGETIC HOVER HUD ==================== */
@@ -667,14 +686,14 @@ body.dark-mode.is-lamp-off .desk-lamp-fixture-dock.is-hud-open .lamp-silhouette 
 }
 
 #lamp-beam-path {
-  opacity: var(--lamp-beam-opacity, 0.92);
-  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: var(--lamp-beam-opacity, 0);
+  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 #lamp-bulb-halo,
 #lamp-bulb-core {
-  opacity: var(--lamp-bulb-opacity, 0.95);
-  transition: opacity 680ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: var(--lamp-bulb-opacity, 0);
+  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 /* Auto-Revealing Walnut & Brass Hover Control Capsule (Zero-Flicker Hover Bridge) */
@@ -1542,21 +1561,19 @@ body.dark-mode .study-xuan-fiber {
   opacity: 0.52;
 }
 
-/* L2 Night Vignette & Floating Dust Motes Canvas */
+/* L2 Night Vignette & Floating Dust Motes Canvas (Static Gradient, Opacity-Only — Zero Flicker) */
 .study-night-vignette {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 2;
   opacity: 0;
-  background:
-    radial-gradient(ellipse 56% 52% at 50% 42%, rgba(255, 206, 132, 0.085) 0%, transparent 66%),
-    radial-gradient(ellipse 84% 82% at 50% 48%, transparent 44%, rgba(6, 4, 3, 0.62) 100%);
-  transition: opacity 700ms ease;
+  background: radial-gradient(ellipse 86% 84% at 50% 48%, transparent 46%, rgba(6, 4, 3, 0.54) 100%);
+  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 body.dark-mode .study-night-vignette {
-  opacity: 1;
+  opacity: var(--night-vignette-opacity, 0.72);
 }
 
 .study-dust-canvas {
@@ -1567,11 +1584,11 @@ body.dark-mode .study-night-vignette {
   pointer-events: none;
   z-index: 2;
   opacity: 0;
-  transition: opacity 900ms ease;
+  transition: opacity 260ms cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 body.dark-mode .study-dust-canvas {
-  opacity: 0.9;
+  opacity: var(--lamp-dust-opacity, 0.45);
 }
 
 /* L3: Gobo Dappled Window Mullion & Swaying Foliage Shadow Overlay */
