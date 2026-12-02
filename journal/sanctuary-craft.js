@@ -1245,15 +1245,103 @@
     const pendingExtractions = [];
 
     const tiers = [];
+    function estimateSpineVisualLength(title) {
+      let units = 0;
+      for (const ch of String(title || "")) {
+        units += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? 1.0 : 0.56;
+      }
+      return units;
+    }
+
+    function fitBookshelfSpineTitles(stageEl) {
+      if (!stageEl || stageEl.offsetParent === null) return;
+      stageEl.querySelectorAll(".walnut-book-spine").forEach((spineEl) => {
+        const titleEl = spineEl.querySelector(".spine-title-vertical");
+        if (!titleEl) return;
+        const hasEbook = spineEl.classList.contains("has-ebook");
+        const spineH = spineEl.clientHeight || parseFloat(spineEl.style.height) || 210;
+        const spineW = spineEl.clientWidth || parseFloat(spineEl.style.width) || 44;
+        const maxH = Math.max(110, spineH - (hasEbook ? 50 : 32));
+        const maxW = Math.max(24, spineW - 8);
+
+        titleEl.classList.remove("is-multiline-spine", "is-clamped-fallback");
+        titleEl.style.maxHeight = `${maxH}px`;
+        titleEl.style.maxWidth = `${maxW}px`;
+        titleEl.style.whiteSpace = "nowrap";
+        titleEl.style.lineHeight = "1.08";
+
+        // Stage 1: Try crisp single-column vertical fit from 13px down to 9px
+        let fitted = false;
+        const singleSteps = [
+          { fs: 13.0, ls: "0.06em" },
+          { fs: 12.2, ls: "0.05em" },
+          { fs: 11.4, ls: "0.04em" },
+          { fs: 10.6, ls: "0.03em" },
+          { fs: 9.8, ls: "0.02em" },
+          { fs: 9.0, ls: "0.01em" }
+        ];
+        for (const step of singleSteps) {
+          titleEl.style.fontSize = `${step.fs}px`;
+          titleEl.style.letterSpacing = step.ls;
+          if (titleEl.scrollHeight <= maxH + 1 && titleEl.scrollWidth <= maxW + 1) {
+            titleEl.dataset.spineFit = `1col-${step.fs}px`;
+            fitted = true;
+            break;
+          }
+        }
+        if (fitted) return;
+
+        // Stage 2: Enable authentic multi-column vertical hardcover wrap so ultra-long titles display 100% completely!
+        titleEl.classList.add("is-multiline-spine");
+        titleEl.style.whiteSpace = "normal";
+        titleEl.style.lineHeight = "1.14";
+        const multiSteps = [
+          { fs: 11.0, ls: "0.03em" },
+          { fs: 10.2, ls: "0.02em" },
+          { fs: 9.4, ls: "0.02em" },
+          { fs: 8.8, ls: "0.01em" },
+          { fs: 8.2, ls: "0.01em" },
+          { fs: 7.6, ls: "0em" },
+          { fs: 7.0, ls: "0em" },
+          { fs: 6.4, ls: "0em" }
+        ];
+        for (const step of multiSteps) {
+          titleEl.style.fontSize = `${step.fs}px`;
+          titleEl.style.letterSpacing = step.ls;
+          if (titleEl.scrollHeight <= maxH + 1 && titleEl.scrollWidth <= maxW + 1) {
+            titleEl.dataset.spineFit = `multi-${step.fs}px`;
+            fitted = true;
+            break;
+          }
+        }
+        if (!fitted) {
+          titleEl.dataset.spineFit = "clamped-6.4px";
+          titleEl.classList.add("is-clamped-fallback");
+        }
+      });
+    }
+
     for (const cat of catOrder) {
       const catBooks = allBooks.filter((b) => b.category === cat);
       if (!catBooks.length) continue;
 
       const spinesHtml = catBooks
         .map((book) => {
-          const hash = [...String(book.bookTitle || "book")].reduce((a, ch) => a + ch.charCodeAt(0), 0);
-          const heightPx = 192 + (hash % 36);
-          const widthPx = Math.min(64, Math.max(40, 40 + Math.min(book.notes.length + (book.highlightCount ? 2 : 0), 6) * 4));
+          const titleStr = String(book.bookTitle || "book");
+          const hash = [...titleStr].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+          const visLen = estimateSpineVisualLength(titleStr);
+          const baseHeight = 194 + (hash % 32);
+          const heightPx =
+            visLen > 24
+              ? Math.min(248, Math.max(baseHeight, 224 + (hash % 22)))
+              : visLen > 13
+                ? Math.min(238, Math.max(baseHeight, 212 + (hash % 22)))
+                : baseHeight;
+          const baseWidth = Math.min(64, Math.max(40, 40 + Math.min(book.notes.length + (book.highlightCount ? 2 : 0), 6) * 4));
+          const widthPx = Math.min(
+            68,
+            visLen > 34 ? Math.max(baseWidth, 54) : visLen > 20 ? Math.max(baseWidth, 48) : baseWidth
+          );
           const statusCls = `is-${book.status || "reading"}`;
           const statusText = statusLabels[book.status] || "在读中";
           const hasEbook = Boolean(book.readerBook);
@@ -1319,6 +1407,19 @@
     }
 
     stage.innerHTML = tiers.join("");
+
+    // Adaptively fit every book spine title (single-column shrink -> multi-column wrap) once visible & fonts loaded!
+    fitBookshelfSpineTitles(stage);
+    window.requestAnimationFrame(() => fitBookshelfSpineTitles(stage));
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => fitBookshelfSpineTitles(stage)).catch(() => {});
+    }
+    if (!stage._spineFitRo && typeof ResizeObserver === "function") {
+      stage._spineFitRo = new ResizeObserver(() => {
+        if (stage.offsetParent !== null) fitBookshelfSpineTitles(stage);
+      });
+      stage._spineFitRo.observe(stage);
+    }
 
     stage.querySelectorAll("[data-spine-book-key]").forEach((btn) => {
       btn.addEventListener("click", () => {

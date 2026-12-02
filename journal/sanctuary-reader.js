@@ -2200,6 +2200,15 @@ function buildBook3DStage(spineEl, syncedBook, modeTag = "gpu-spline-28") {
          <small class="b3d-cover-author">${escapeHtml(author || "午后书房藏本")}</small>
        </div>`;
 
+  // Mirror the real shelf spine's adaptively fitted font size & multi-column wrap at 2x native pixels!
+  const realTitleEl = spineEl.querySelector(".spine-title-vertical");
+  const realTitleCs = realTitleEl ? window.getComputedStyle(realTitleEl) : null;
+  const realTitleFs = realTitleCs ? parseFloat(realTitleCs.fontSize) : 12.3;
+  const b3dTitleFs = Number.isFinite(realTitleFs) && realTitleFs > 4 ? (realTitleFs * 2).toFixed(1) : "24.6";
+  const b3dTitleLs = realTitleCs?.letterSpacing && realTitleCs.letterSpacing !== "normal" ? realTitleCs.letterSpacing : "0.06em";
+  const isMultiLineTitle = Boolean(realTitleEl?.classList.contains("is-multiline-spine"));
+  const b3dTitleStyle = `font-size:${b3dTitleFs}px;letter-spacing:${escapeHtml(b3dTitleLs)};`;
+
   stageEl.innerHTML = `
     <div class="b3d-backdrop"></div>
     <div class="b3d-handoff-seal" aria-hidden="true">
@@ -2248,7 +2257,7 @@ function buildBook3DStage(spineEl, syncedBook, modeTag = "gpu-spline-28") {
       </div>
       <div class="b3d-spine${isLightSpine ? " is-light-spine" : ""}">
         <span class="b3d-spine-fmt">${escapeHtml(fmt)}</span>
-        <span class="b3d-spine-title">${escapeHtml(title)}</span>
+        <span class="b3d-spine-title${isMultiLineTitle ? " is-multiline-spine" : ""}" style="${b3dTitleStyle}">${escapeHtml(title)}</span>
         <span style="width:12px;height:12px;border-radius:50%;background:rgba(242,206,142,0.52);"></span>
       </div>
       <div class="b3d-cover-front">

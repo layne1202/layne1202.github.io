@@ -1486,15 +1486,28 @@ body.dark-mode .spine-palette-trigger {
   text-orientation: mixed;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
+  text-align: center;
   font-family: var(--font-serif);
   font-size: 0.77rem;
   font-weight: 600;
   letter-spacing: 0.06em;
-  line-height: 1;
+  line-height: 1.08;
   max-height: calc(100% - 30px);
-  max-width: calc(100% - 6px);
+  max-width: calc(100% - 8px);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
+}
+
+.spine-title-vertical.is-multiline-spine {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.14;
+  text-align: center;
+}
+
+.spine-title-vertical.is-clamped-fallback {
+  text-overflow: ellipsis;
 }
 
 .spine-status-dot {
