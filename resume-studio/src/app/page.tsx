@@ -71,6 +71,7 @@ export default function ResumeStudioPage(): React.ReactElement {
   const [layoutMode, setLayoutMode] = useState<WorkspaceLayoutMode>('bottom');
   const [isDesktopWide, setIsDesktopWide] = useState<boolean>(false);
   const [privacyMode, setPrivacyMode] = useState<boolean>(false);
+  const [showPageGuides, setShowPageGuides] = useState<boolean>(true);
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
   const [externalTemplateOpenSeq, setExternalTemplateOpenSeq] = useState<number>(0);
@@ -297,6 +298,15 @@ export default function ResumeStudioPage(): React.ReactElement {
     return () => window.clearTimeout(id);
   }, [lastSavedAt, mounted, hasHydrated, authStage]);
 
+  const applyDeskTheme = useCallback((next: DeskTheme) => {
+    setDeskTheme(next);
+    try {
+      window.localStorage.setItem(DESK_THEME_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   const toggleDeskTheme = useCallback(() => {
     setDeskTheme((prev) => {
       const next: DeskTheme = prev === 'light' ? 'dark' : 'light';
@@ -309,13 +319,13 @@ export default function ResumeStudioPage(): React.ReactElement {
     });
   }, []);
 
-  const toggleLayoutMode = useCallback(() => {
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      showToast('左右分屏写作模式请在宽度 ≥ 1024px 的桌面端使用');
-      return;
-    }
-    setLayoutMode((prev) => {
-      const next: WorkspaceLayoutMode = prev === 'split' ? 'bottom' : 'split';
+  const applyLayoutMode = useCallback(
+    (next: WorkspaceLayoutMode) => {
+      if (next === 'split' && typeof window !== 'undefined' && window.innerWidth < 1024) {
+        showToast('左右分屏写作模式请在宽度 ≥ 1024px 的桌面端使用');
+        return;
+      }
+      setLayoutMode(next);
       try {
         window.localStorage.setItem(LAYOUT_MODE_STORAGE_KEY, next);
       } catch {
@@ -323,13 +333,17 @@ export default function ResumeStudioPage(): React.ReactElement {
       }
       showToast(
         next === 'split'
-          ? '已切换为左右分屏沉浸写作模式（可拖拽中间分隔线调宽）'
+          ? '已切换为左右分屏模式（左侧简历 · 右侧输入面板，可拖拽中间分隔线调宽）'
           : '已切换为上下分屏模式'
       );
-      return next;
-    });
-    setDrawerOpen(true);
-  }, [showToast]);
+      setDrawerOpen(true);
+    },
+    [showToast]
+  );
+
+  const toggleLayoutMode = useCallback(() => {
+    applyLayoutMode(layoutMode === 'split' ? 'bottom' : 'split');
+  }, [applyLayoutMode, layoutMode]);
 
   const togglePrivacyMode = useCallback(() => {
     setPrivacyMode((prev) => {
@@ -509,12 +523,24 @@ export default function ResumeStudioPage(): React.ReactElement {
           activeVersion={activeVersion}
           exportVersion={previewVersion}
           privacyMode={privacyMode}
+          layoutMode={effectiveLayoutMode}
+          deskTheme={deskTheme}
+          drawerOpen={drawerOpen}
+          showPageGuides={showPageGuides}
           savePulse={savePulse}
           cloudSyncStatus={cloudSyncStatus}
           externalTemplateOpenSeq={externalTemplateOpenSeq}
           exportModalTrigger={exportModalTrigger}
           onStylePopoverOpen={handleStylePopoverOpen}
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onSetLayoutMode={applyLayoutMode}
+          onSetDeskTheme={applyDeskTheme}
+          onTogglePrivacyMode={togglePrivacyMode}
+          onToggleDrawer={() => setDrawerOpen((v) => !v)}
+          onTogglePageGuides={() => setShowPageGuides((v) => !v)}
+          onOpenAppCopier={() =>
+            setExportModalTrigger((prev) => ({ tab: 'copier', seq: (prev?.seq ?? 0) + 1 }))
+          }
           onOpenVersions={() => setVersionDrawerOpen(true)}
           onOpenLibrary={() => handleOpenLibrary()}
           onOpenJdMatch={() => setJdMatchOpen(true)}
@@ -523,19 +549,9 @@ export default function ResumeStudioPage(): React.ReactElement {
           onNotify={showToast}
         />
 
-        {/* 2. Adaptive Workspace Stage: Bottom Drawer OR Desktop Split-Screen Left Inspector */}
+        {/* 2. Adaptive Workspace Stage: Bottom Drawer OR Desktop Split-Screen (Left Resume · Right Editor) */}
         {effectiveLayoutMode === 'split' ? (
           <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
-            <BottomEditorDrawer
-              version={activeVersion}
-              open={drawerOpen}
-              layoutMode="split"
-              activeTab={activeTab}
-              onToggleOpen={() => setDrawerOpen((v) => !v)}
-              onSelectTab={handleSelectTab}
-              onOpenLibrary={handleOpenLibrary}
-              onNotify={showToast}
-            />
             <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
               <Canvas
                 version={previewVersion}
@@ -546,12 +562,24 @@ export default function ResumeStudioPage(): React.ReactElement {
                 onToggleLayoutMode={toggleLayoutMode}
                 privacyMode={privacyMode}
                 onTogglePrivacyMode={togglePrivacyMode}
+                showPageGuides={showPageGuides}
+                onTogglePageGuides={() => setShowPageGuides((v) => !v)}
                 onSelectBasics={handleCanvasBasicsClick}
                 onSelectSection={handleCanvasSectionClick}
                 onOpenCoverLetter={() => setCoverLetterOpen(true)}
                 onNotify={showToast}
               />
             </main>
+            <BottomEditorDrawer
+              version={activeVersion}
+              open={drawerOpen}
+              layoutMode="split"
+              activeTab={activeTab}
+              onToggleOpen={() => setDrawerOpen((v) => !v)}
+              onSelectTab={handleSelectTab}
+              onOpenLibrary={handleOpenLibrary}
+              onNotify={showToast}
+            />
           </div>
         ) : (
           <>
@@ -565,6 +593,8 @@ export default function ResumeStudioPage(): React.ReactElement {
                 onToggleLayoutMode={toggleLayoutMode}
                 privacyMode={privacyMode}
                 onTogglePrivacyMode={togglePrivacyMode}
+                showPageGuides={showPageGuides}
+                onTogglePageGuides={() => setShowPageGuides((v) => !v)}
                 onSelectBasics={handleCanvasBasicsClick}
                 onSelectSection={handleCanvasSectionClick}
                 onOpenCoverLetter={() => setCoverLetterOpen(true)}

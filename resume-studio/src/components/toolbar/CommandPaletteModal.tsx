@@ -157,8 +157,8 @@ export function CommandPaletteModal({
         title: layoutMode === 'split' ? '切换为上下分屏布局' : '切换为左右分屏沉浸写作模式',
         subtitle:
           layoutMode === 'split'
-            ? '编辑器移回底部抽屉，释放完整横向宽度'
-            : '左侧独立编辑面板 + 右侧完整 A4 全高预览（大屏推荐）',
+            ? '编辑面板移回底部抽屉，释放完整横向宽度'
+            : '左侧完整 A4 简历预览 + 右侧独立输入面板（大屏推荐）',
         keywords: 'split 分屏 左右 上下 layout 布局 沉浸',
         shortcut: '⌘\\',
         icon:

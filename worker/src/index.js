@@ -675,6 +675,377 @@ async function ensureResumeWorkspaceTable(db) {
     .run();
 }
 
+const VALID_READER_FORMATS = new Set(["epub", "pdf", "mobi", "azw3", "kf8", "fb2", "cbz", "txt", "md"]);
+const VALID_READER_COLORS = new Set(["cinnabar", "amber", "indigo", "pine"]);
+const VALID_READER_STYLES = new Set(["highlight", "squiggly", "underline"]);
+const VALID_READER_STATUSES = new Set(["want", "reading", "finished"]);
+
+async function ensureReaderTables(db) {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS reader_books (
+        book_key TEXT PRIMARY KEY,
+        book_title TEXT NOT NULL,
+        author TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT '经典阅读',
+        format TEXT NOT NULL DEFAULT 'epub',
+        file_name TEXT NOT NULL DEFAULT '',
+        file_size INTEGER NOT NULL DEFAULT 0,
+        cover_data_url TEXT DEFAULT NULL,
+        locator_json TEXT DEFAULT NULL,
+        progress_pct REAL NOT NULL DEFAULT 0,
+        reading_seconds INTEGER NOT NULL DEFAULT 0,
+        bookmarks_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'reading',
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS reader_highlights (
+        id TEXT PRIMARY KEY,
+        book_key TEXT NOT NULL,
+        locator TEXT NOT NULL,
+        chapter TEXT NOT NULL DEFAULT '',
+        page_label TEXT NOT NULL DEFAULT '',
+        quote TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        color TEXT NOT NULL DEFAULT 'amber',
+        style TEXT NOT NULL DEFAULT 'highlight',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    )
+    .run();
+  await db
+    .prepare("CREATE INDEX IF NOT EXISTS idx_reader_highlights_book ON reader_highlights(book_key, created_at DESC)")
+    .run();
+}
+
+function sanitizeReaderCoverDataUrl(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 280000) return null;
+  if (!/^data:image\/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+function sanitizeReaderBookmarks(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const item of list.slice(0, 120)) {
+    if (!item || typeof item !== "object") continue;
+    const locator = sanitizeString(item.locator || "", 500);
+    if (!locator) continue;
+    out.push({
+      id: sanitizeString(item.id || generateId("bm"), 64) || generateId("bm"),
+      locator,
+      chapter: sanitizeString(item.chapter || "", 180),
+      pageLabel: sanitizeString(item.pageLabel || "", 60),
+      excerpt: sanitizeString(item.excerpt || "", 260),
+      createdAt: sanitizeString(item.createdAt || new Date().toISOString(), 40)
+    });
+  }
+  return out;
+}
+
+function sanitizeReaderLocator(loc) {
+  if (!loc || typeof loc !== "object") return null;
+  const cfi = sanitizeString(loc.cfi || "", 500);
+  const fraction = Number.isFinite(Number(loc.fraction))
+    ? Math.max(0, Math.min(1, Number(loc.fraction)))
+    : null;
+  const pageIndex = Number.isFinite(Number(loc.pageIndex))
+    ? Math.max(0, Math.floor(Number(loc.pageIndex)))
+    : null;
+  const chapterLabel = sanitizeString(loc.chapterLabel || "", 180);
+  const pageLabel = sanitizeString(loc.pageLabel || "", 60);
+  if (!cfi && fraction === null && pageIndex === null) return null;
+  return { cfi, fraction, pageIndex, chapterLabel, pageLabel };
+}
+
+function hydrateReaderBook(row) {
+  let locator = null;
+  let bookmarks = [];
+  try {
+    locator = row.locator_json ? JSON.parse(row.locator_json) : null;
+  } catch {
+    locator = null;
+  }
+  try {
+    const parsed = row.bookmarks_json ? JSON.parse(row.bookmarks_json) : [];
+    bookmarks = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    bookmarks = [];
+  }
+  return {
+    bookKey: row.book_key,
+    bookTitle: row.book_title,
+    author: row.author || "",
+    category: row.category || "经典阅读",
+    format: VALID_READER_FORMATS.has(row.format) ? row.format : "epub",
+    fileName: row.file_name || "",
+    fileSize: Number(row.file_size) || 0,
+    coverDataUrl: row.cover_data_url || null,
+    locator,
+    progressPct: Math.max(0, Math.min(100, Number(row.progress_pct) || 0)),
+    readingSeconds: Math.max(0, Math.floor(Number(row.reading_seconds) || 0)),
+    bookmarks,
+    status: VALID_READER_STATUSES.has(row.status) ? row.status : "reading",
+    updatedAt: row.updated_at
+  };
+}
+
+function hydrateReaderHighlight(row) {
+  return {
+    id: row.id,
+    bookKey: row.book_key,
+    locator: row.locator,
+    chapter: row.chapter || "",
+    pageLabel: row.page_label || "",
+    quote: row.quote || "",
+    note: row.note || "",
+    color: VALID_READER_COLORS.has(row.color) ? row.color : "amber",
+    style: VALID_READER_STYLES.has(row.style) ? row.style : "highlight",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+async function handleGetReaderState(env) {
+  await ensureReaderTables(env.DB);
+  const [booksRes, highlightsRes] = await Promise.all([
+    env.DB.prepare("SELECT * FROM reader_books ORDER BY updated_at DESC").all(),
+    env.DB.prepare("SELECT * FROM reader_highlights ORDER BY created_at DESC").all()
+  ]);
+  return jsonResponse({
+    books: (booksRes.results || []).map(hydrateReaderBook),
+    highlights: (highlightsRes.results || []).map(hydrateReaderHighlight)
+  });
+}
+
+async function handleUpsertReaderBook(request, env, rawBookKey) {
+  await ensureReaderTables(env.DB);
+  const bookKey = sanitizeString(rawBookKey || "", 180);
+  if (!bookKey) return jsonResponse({ error: "书籍标识不能为空" }, 400);
+
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+  const body = parsed.data || {};
+
+  const existingRow = await env.DB
+    .prepare("SELECT * FROM reader_books WHERE book_key = ?")
+    .bind(bookKey)
+    .first();
+  const current = existingRow ? hydrateReaderBook(existingRow) : null;
+
+  const bookTitle =
+    body.bookTitle !== undefined
+      ? sanitizeString(body.bookTitle, 200)
+      : current?.bookTitle || bookKey;
+  if (!bookTitle) return jsonResponse({ error: "书名不能为空" }, 400);
+
+  const author =
+    body.author !== undefined ? sanitizeString(body.author, 160) : current?.author || "";
+  const category =
+    body.category !== undefined
+      ? sanitizeString(body.category, 60) || "经典阅读"
+      : current?.category || "经典阅读";
+  const format =
+    body.format !== undefined && VALID_READER_FORMATS.has(String(body.format).toLowerCase())
+      ? String(body.format).toLowerCase()
+      : current?.format || "epub";
+  const fileName =
+    body.fileName !== undefined ? sanitizeString(body.fileName, 240) : current?.fileName || "";
+  const fileSize =
+    body.fileSize !== undefined
+      ? Math.max(0, Math.floor(Number(body.fileSize) || 0))
+      : current?.fileSize || 0;
+  const coverDataUrl =
+    body.coverDataUrl !== undefined
+      ? body.coverDataUrl === null
+        ? null
+        : sanitizeReaderCoverDataUrl(body.coverDataUrl) ?? current?.coverDataUrl ?? null
+      : current?.coverDataUrl ?? null;
+  const locator =
+    body.locator !== undefined
+      ? sanitizeReaderLocator(body.locator)
+      : current?.locator ?? null;
+  const progressPct =
+    body.progressPct !== undefined
+      ? Math.round(Math.max(0, Math.min(100, Number(body.progressPct) || 0)) * 10) / 10
+      : current?.progressPct || 0;
+  const readingSeconds =
+    body.readingSeconds !== undefined
+      ? Math.max(current?.readingSeconds || 0, Math.floor(Number(body.readingSeconds) || 0))
+      : current?.readingSeconds || 0;
+  const bookmarks =
+    body.bookmarks !== undefined
+      ? sanitizeReaderBookmarks(body.bookmarks)
+      : current?.bookmarks || [];
+  let status =
+    body.status !== undefined && VALID_READER_STATUSES.has(body.status)
+      ? body.status
+      : current?.status || "reading";
+  if (progressPct >= 99) status = "finished";
+
+  const now = new Date().toISOString();
+  await env.DB
+    .prepare(
+      `INSERT INTO reader_books
+       (book_key, book_title, author, category, format, file_name, file_size, cover_data_url,
+        locator_json, progress_pct, reading_seconds, bookmarks_json, status, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(book_key) DO UPDATE SET
+        book_title = excluded.book_title,
+        author = excluded.author,
+        category = excluded.category,
+        format = excluded.format,
+        file_name = excluded.file_name,
+        file_size = excluded.file_size,
+        cover_data_url = excluded.cover_data_url,
+        locator_json = excluded.locator_json,
+        progress_pct = excluded.progress_pct,
+        reading_seconds = excluded.reading_seconds,
+        bookmarks_json = excluded.bookmarks_json,
+        status = excluded.status,
+        updated_at = excluded.updated_at`
+    )
+    .bind(
+      bookKey,
+      bookTitle,
+      author,
+      category,
+      format,
+      fileName,
+      fileSize,
+      coverDataUrl,
+      locator ? JSON.stringify(locator) : null,
+      progressPct,
+      readingSeconds,
+      JSON.stringify(bookmarks),
+      status,
+      now
+    )
+    .run();
+
+  const saved = await env.DB
+    .prepare("SELECT * FROM reader_books WHERE book_key = ?")
+    .bind(bookKey)
+    .first();
+  return jsonResponse({ ok: true, book: hydrateReaderBook(saved) });
+}
+
+async function handleDeleteReaderBook(request, env, rawBookKey) {
+  await ensureReaderTables(env.DB);
+  const bookKey = sanitizeString(rawBookKey || "", 180);
+  if (!bookKey) return jsonResponse({ error: "书籍标识不能为空" }, 400);
+  const url = new URL(request.url);
+  await env.DB.prepare("DELETE FROM reader_books WHERE book_key = ?").bind(bookKey).run();
+  if (url.searchParams.get("withHighlights") === "1") {
+    await env.DB.prepare("DELETE FROM reader_highlights WHERE book_key = ?").bind(bookKey).run();
+  }
+  return jsonResponse({ ok: true, bookKey });
+}
+
+async function handleCreateReaderHighlight(request, env) {
+  await ensureReaderTables(env.DB);
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+  const body = parsed.data || {};
+
+  const bookKey = sanitizeString(body.bookKey || "", 180);
+  const locator = sanitizeString(body.locator || "", 500);
+  const quote = sanitizeString(body.quote || "", 4000);
+  if (!bookKey || !locator || !quote) {
+    return jsonResponse({ error: "划线缺少必要字段（书籍、定位或摘录内容）" }, 400);
+  }
+
+  const id = body.id ? sanitizeString(body.id, 80) : generateId("rhl");
+  const chapter = sanitizeString(body.chapter || "", 180);
+  const pageLabel = sanitizeString(body.pageLabel || "", 60);
+  const note = sanitizeString(body.note || "", 4000);
+  const color = VALID_READER_COLORS.has(body.color) ? body.color : "amber";
+  const style = VALID_READER_STYLES.has(body.style) ? body.style : "highlight";
+  const now = new Date().toISOString();
+
+  const existing = await env.DB
+    .prepare("SELECT id FROM reader_highlights WHERE id = ?")
+    .bind(id)
+    .first();
+
+  if (existing) {
+    await env.DB
+      .prepare(
+        `UPDATE reader_highlights
+         SET locator = ?, chapter = ?, page_label = ?, quote = ?, note = ?, color = ?, style = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(locator, chapter, pageLabel, quote, note, color, style, now, id)
+      .run();
+  } else {
+    await env.DB
+      .prepare(
+        `INSERT INTO reader_highlights
+         (id, book_key, locator, chapter, page_label, quote, note, color, style, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(id, bookKey, locator, chapter, pageLabel, quote, note, color, style, now, now)
+      .run();
+  }
+
+  const saved = await env.DB
+    .prepare("SELECT * FROM reader_highlights WHERE id = ?")
+    .bind(id)
+    .first();
+  return jsonResponse({ ok: true, highlight: hydrateReaderHighlight(saved) }, existing ? 200 : 201);
+}
+
+async function handleUpdateReaderHighlight(request, env, rawId) {
+  await ensureReaderTables(env.DB);
+  const id = sanitizeString(rawId || "", 80);
+  const existing = await env.DB
+    .prepare("SELECT * FROM reader_highlights WHERE id = ?")
+    .bind(id)
+    .first();
+  if (!existing) return jsonResponse({ error: "未找到该条划线笔记" }, 404);
+
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+  const body = parsed.data || {};
+  const current = hydrateReaderHighlight(existing);
+
+  const note = body.note !== undefined ? sanitizeString(body.note, 4000) : current.note;
+  const color = body.color !== undefined && VALID_READER_COLORS.has(body.color) ? body.color : current.color;
+  const style = body.style !== undefined && VALID_READER_STYLES.has(body.style) ? body.style : current.style;
+  const chapter = body.chapter !== undefined ? sanitizeString(body.chapter, 180) : current.chapter;
+  const pageLabel = body.pageLabel !== undefined ? sanitizeString(body.pageLabel, 60) : current.pageLabel;
+  const now = new Date().toISOString();
+
+  await env.DB
+    .prepare(
+      `UPDATE reader_highlights
+       SET chapter = ?, page_label = ?, note = ?, color = ?, style = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .bind(chapter, pageLabel, note, color, style, now, id)
+    .run();
+
+  const saved = await env.DB
+    .prepare("SELECT * FROM reader_highlights WHERE id = ?")
+    .bind(id)
+    .first();
+  return jsonResponse({ ok: true, highlight: hydrateReaderHighlight(saved) });
+}
+
+async function handleDeleteReaderHighlight(env, rawId) {
+  await ensureReaderTables(env.DB);
+  const id = sanitizeString(rawId || "", 80);
+  await env.DB.prepare("DELETE FROM reader_highlights WHERE id = ?").bind(id).run();
+  return jsonResponse({ ok: true, id });
+}
+
 async function handleGetResumeWorkspace(env) {
   await ensureResumeWorkspaceTable(env.DB);
   const row = await env.DB
@@ -3340,6 +3711,28 @@ export default {
 
       if (path === "/api/journal/resume-workspace" && method === "PUT") {
         return withCors(await handleSaveResumeWorkspace(request, env));
+      }
+
+      if (path === "/api/journal/reader/state" && method === "GET") {
+        return withCors(await handleGetReaderState(env));
+      }
+
+      const readerBookMatch = path.match(/^\/api\/journal\/reader\/books\/([^/]+)$/);
+      if (readerBookMatch) {
+        const bookKey = decodeURIComponent(readerBookMatch[1]);
+        if (method === "PUT") return withCors(await handleUpsertReaderBook(request, env, bookKey));
+        if (method === "DELETE") return withCors(await handleDeleteReaderBook(request, env, bookKey));
+      }
+
+      if (path === "/api/journal/reader/highlights" && method === "POST") {
+        return withCors(await handleCreateReaderHighlight(request, env));
+      }
+
+      const readerHighlightMatch = path.match(/^\/api\/journal\/reader\/highlights\/([^/]+)$/);
+      if (readerHighlightMatch) {
+        const hlId = decodeURIComponent(readerHighlightMatch[1]);
+        if (method === "PUT") return withCors(await handleUpdateReaderHighlight(request, env, hlId));
+        if (method === "DELETE") return withCors(await handleDeleteReaderHighlight(env, hlId));
       }
 
       return withCors(jsonResponse({ error: "API 路由不存在" }, 404));

@@ -5,25 +5,33 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ClipboardList,
   Cloud,
   CloudOff,
+  Columns2,
   Copy,
   Database,
   FileText,
+  Keyboard,
   LayoutTemplate,
   Layers,
   LogOut,
   MailOpen,
+  Moon,
   Palette,
+  PanelBottom,
   Redo2,
   RotateCcw,
   Search,
+  Settings,
   SlidersHorizontal,
+  Sun,
   Target,
   Type,
   Undo2,
   Wand2,
 } from 'lucide-react';
+import type { DeskTheme, WorkspaceLayoutMode } from '@/components/preview/Canvas';
 import { ActionButtons } from '@/components/toolbar/ActionButtons';
 import { LayoutOptimizerPopover } from '@/components/toolbar/LayoutOptimizerPopover';
 import { TemplateGalleryModal } from '@/components/toolbar/TemplateGalleryModal';
@@ -41,7 +49,7 @@ import {
   type TemplateId,
 } from '@/types/resume';
 
-type ActivePopover = 'optimize' | 'spacing' | 'font' | 'skin' | 'version' | null;
+type ActivePopover = 'optimize' | 'spacing' | 'font' | 'skin' | 'version' | 'workspace' | null;
 
 const THREE_COL_SUPPORTED_TEMPLATES = new Set<TemplateId>([
   'academic',
@@ -69,12 +77,22 @@ interface TopStyleBarProps {
   activeVersion: ResumeVersion;
   exportVersion?: ResumeVersion;
   privacyMode?: boolean;
+  layoutMode?: WorkspaceLayoutMode;
+  deskTheme?: DeskTheme;
+  drawerOpen?: boolean;
+  showPageGuides?: boolean;
   savePulse: boolean;
   cloudSyncStatus?: CloudSyncStatus;
   externalTemplateOpenSeq?: number;
   exportModalTrigger?: ExportModalTrigger | null;
   onStylePopoverOpen: () => void;
   onOpenCommandPalette: () => void;
+  onSetLayoutMode?: (mode: WorkspaceLayoutMode) => void;
+  onSetDeskTheme?: (theme: DeskTheme) => void;
+  onTogglePrivacyMode?: () => void;
+  onToggleDrawer?: () => void;
+  onTogglePageGuides?: () => void;
+  onOpenAppCopier?: () => void;
   onOpenVersions: () => void;
   onOpenLibrary: () => void;
   onOpenJdMatch: () => void;
@@ -89,12 +107,22 @@ export function TopStyleBar({
   activeVersion,
   exportVersion,
   privacyMode = false,
+  layoutMode = 'bottom',
+  deskTheme = 'light',
+  drawerOpen = true,
+  showPageGuides = true,
   savePulse,
   cloudSyncStatus = 'offline',
   externalTemplateOpenSeq = 0,
   exportModalTrigger = null,
   onStylePopoverOpen,
   onOpenCommandPalette,
+  onSetLayoutMode,
+  onSetDeskTheme,
+  onTogglePrivacyMode,
+  onToggleDrawer,
+  onTogglePageGuides,
+  onOpenAppCopier,
   onOpenVersions,
   onOpenLibrary,
   onOpenJdMatch,
@@ -332,6 +360,23 @@ export function TopStyleBar({
                         : `自动保存 ${formatClockTime(lastSavedAt)}`}
               </span>
             </div>
+
+            {/* Workspace & View Preferences Popover Trigger (GUI controls for all modes & shortcuts) */}
+            <button
+              type="button"
+              data-testid="btn-open-workspace-settings"
+              onClick={() => setPopover((p) => (p === 'workspace' ? null : 'workspace'))}
+              className={cn(
+                'inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-all duration-150',
+                popover === 'workspace'
+                  ? 'border-[#0071E3]/35 bg-[#0071E3]/[0.1] text-[#0071E3]'
+                  : 'border-black/[0.08] bg-black/[0.035] text-[#515154] hover:bg-black/[0.075] hover:text-[#1D1D1F]'
+              )}
+              title="工作台视图设置（分屏方向、明暗桌面、隐私脱敏、分页线与快捷键）"
+              aria-label="工作台视图设置"
+            >
+              <Settings className="h-3.5 w-3.5" strokeWidth={1.85} />
+            </button>
 
             <ActionButtons
               activeVersion={exportVersion ?? activeVersion}
@@ -876,6 +921,208 @@ export function TopStyleBar({
                   一键将模块标题同步为
                   {(themeConfig.locale ?? 'zh') === 'en' ? '英文标准名称' : '中文标准名称'}
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Workspace & View Preferences Popover (Full Mouse Controls + Shortcuts Reference) */}
+        {popover === 'workspace' && (
+          <div
+            data-testid="workspace-settings-popover"
+            className="mac-popover animate-mac-pop fixed inset-x-3 top-[54px] z-50 max-h-[78dvh] overflow-y-auto rounded-2xl border border-black/[0.08] p-4 text-xs xl:absolute xl:inset-x-auto xl:top-full xl:right-4 xl:mt-2.5 xl:w-[356px]"
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-black/[0.06] pb-2.5">
+              <div>
+                <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                  工作台与视图设置
+                </h3>
+                <p className="mt-0.5 text-[10.5px] text-[#86868B]">
+                  全部偏好均支持鼠标一键切换并自动记忆
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPopover(null);
+                  onOpenCommandPalette();
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-black/[0.08] bg-black/[0.03] px-2 py-1 text-[10.5px] font-medium text-[#424245] transition-colors hover:bg-[#0071E3]/[0.08] hover:text-[#0071E3]"
+              >
+                <Search className="h-3 w-3" />
+                <span>聚光灯 ⌘K</span>
+              </button>
+            </div>
+
+            <div className="space-y-3.5">
+              {/* 1. Split Layout Mode */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[11.5px] font-medium text-[#424245]">写作分屏布局</span>
+                  <kbd className="rounded bg-black/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-[#86868B]">
+                    ⌘\
+                  </kbd>
+                </div>
+                <div className="grid grid-cols-2 gap-0.5 rounded-[10px] bg-black/[0.055] p-0.5">
+                  <button
+                    type="button"
+                    data-testid="pref-layout-bottom"
+                    onClick={() => onSetLayoutMode?.('bottom')}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 text-[11px] font-medium transition-all duration-150',
+                      layoutMode === 'bottom'
+                        ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    )}
+                  >
+                    <PanelBottom className="h-3.5 w-3.5" />
+                    <span>上下分屏</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="pref-layout-split"
+                    onClick={() => onSetLayoutMode?.('split')}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 text-[11px] font-medium transition-all duration-150',
+                      layoutMode === 'split'
+                        ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    )}
+                  >
+                    <Columns2 className="h-3.5 w-3.5" />
+                    <span>左简历 · 右编辑</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 2. Studio Desk Theme */}
+              <div>
+                <span className="mb-1.5 block text-[11.5px] font-medium text-[#424245]">
+                  画布桌面氛围（不影响导出白纸）
+                </span>
+                <div className="grid grid-cols-2 gap-0.5 rounded-[10px] bg-black/[0.055] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => onSetDeskTheme?.('light')}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 text-[11px] font-medium transition-all duration-150',
+                      deskTheme === 'light'
+                        ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    )}
+                  >
+                    <Sun className="h-3.5 w-3.5 text-[#F59E0B]" />
+                    <span>明亮工作室</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSetDeskTheme?.('dark')}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 text-[11px] font-medium transition-all duration-150',
+                      deskTheme === 'dark'
+                        ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    )}
+                  >
+                    <Moon className="h-3.5 w-3.5 text-[#5E5CE6]" />
+                    <span>深色沉浸</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. Direct Mouse Toggle Switches */}
+              <div className="space-y-2.5 rounded-xl border border-black/[0.06] bg-black/[0.02] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11.5px] font-medium text-[#1D1D1F]">展开编辑输入面板</div>
+                    <div className="text-[10px] text-[#86868B]">关闭后可全屏沉浸审阅 A4 版式 (⌘E)</div>
+                  </div>
+                  <Switch
+                    checked={drawerOpen}
+                    onCheckedChange={() => onToggleDrawer?.()}
+                    ariaLabel="展开或收起编辑输入面板"
+                  />
+                </div>
+
+                <div className="h-[1px] bg-black/[0.05]" />
+
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11.5px] font-medium text-[#1D1D1F]">一键隐私脱敏预览</div>
+                    <div className="text-[10px] text-[#86868B]">隐藏姓名/手机/邮箱并模糊证件照，不改原数据</div>
+                  </div>
+                  <Switch
+                    checked={privacyMode}
+                    onCheckedChange={() => onTogglePrivacyMode?.()}
+                    ariaLabel="开启或关闭隐私脱敏模式"
+                  />
+                </div>
+
+                <div className="h-[1px] bg-black/[0.05]" />
+
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11.5px] font-medium text-[#1D1D1F]">显示 A4 分页参考线</div>
+                    <div className="text-[10px] text-[#86868B]">实时标注跨页断点，确保打印零截断</div>
+                  </div>
+                  <Switch
+                    checked={showPageGuides}
+                    onCheckedChange={() => onTogglePageGuides?.()}
+                    ariaLabel="显示或隐藏 A4 分页参考线"
+                  />
+                </div>
+              </div>
+
+              {/* 4. Quick Mouse Utility Button */}
+              {onOpenAppCopier && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPopover(null);
+                    onOpenAppCopier();
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-left transition-colors hover:border-[#0071E3]/35 hover:bg-[#0071E3]/[0.04]"
+                >
+                  <span className="inline-flex items-center gap-2 font-medium text-[#1D1D1F]">
+                    <ClipboardList className="h-3.5 w-3.5 text-[#248A3D]" />
+                    <span>打开网申极速分块复制中心</span>
+                  </span>
+                  <span className="text-[10.5px] text-[#0071E3]">前往 →</span>
+                </button>
+              )}
+
+              {/* 5. Compact Keyboard Shortcut Legend */}
+              <div className="border-t border-black/[0.06] pt-2.5">
+                <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold text-[#6E6E73]">
+                  <Keyboard className="h-3 w-3" />
+                  <span>快捷键速查（Mac 用 ⌘ / Win 用 Ctrl）</span>
+                </div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10.5px] text-[#515154]">
+                  <div className="flex items-center justify-between">
+                    <span>聚光灯命令</span>
+                    <kbd className="rounded bg-black/[0.05] px-1.5 py-0.2 font-mono text-[10px]">⌘K</kbd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>切换分屏</span>
+                    <kbd className="rounded bg-black/[0.05] px-1.5 py-0.2 font-mono text-[10px]">⌘\</kbd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>收展编辑区</span>
+                    <kbd className="rounded bg-black/[0.05] px-1.5 py-0.2 font-mono text-[10px]">⌘E</kbd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>画布适应宽度</span>
+                    <kbd className="rounded bg-black/[0.05] px-1.5 py-0.2 font-mono text-[10px]">⌘0</kbd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>加粗 / 斜体</span>
+                    <kbd className="rounded bg-black/[0.05] px-1.5 py-0.2 font-mono text-[10px]">⌘B / I</kbd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>撤销 / 重做</span>
+                    <kbd className="rounded bg-black/[0.05] px-1.5 py-0.2 font-mono text-[10px]">⌘Z / ⇧⌘Z</kbd>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

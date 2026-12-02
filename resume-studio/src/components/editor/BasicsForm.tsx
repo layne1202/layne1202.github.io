@@ -179,7 +179,7 @@ export function BasicsForm({
           !compact && 'lg:grid-cols-4'
         )}
       >
-        <label className="block">
+        <label className={cn('block', compact && 'order-1')}>
           <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">您的姓名</span>
           <input
             value={basics.name}
@@ -189,7 +189,7 @@ export function BasicsForm({
           />
         </label>
 
-        <label className={cn('block', compact ? 'sm:col-span-2' : 'lg:col-span-2')}>
+        <label className={cn('block', compact ? 'order-3 sm:col-span-2' : 'lg:col-span-2')}>
           <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
             求职意向 / 个人定位抬头
           </span>
@@ -201,7 +201,7 @@ export function BasicsForm({
           />
         </label>
 
-        <label className="block">
+        <label className={cn('block', compact && 'order-2')}>
           <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">所在城市</span>
           <input
             value={basics.location}
@@ -211,7 +211,7 @@ export function BasicsForm({
           />
         </label>
 
-        <label className="block">
+        <label className={cn('block', compact && 'order-4')}>
           <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">联系电话</span>
           <input
             value={basics.phone}
@@ -221,7 +221,7 @@ export function BasicsForm({
           />
         </label>
 
-        <label className="block">
+        <label className={cn('block', compact && 'order-5')}>
           <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">电子邮箱</span>
           <input
             type="email"
@@ -233,7 +233,7 @@ export function BasicsForm({
         </label>
 
         {/* Personal Portrait Photo Control Block */}
-        <div className={cn(compact ? 'sm:col-span-2' : 'lg:col-span-2')}>
+        <div className={cn(compact ? 'order-6 sm:col-span-2' : 'lg:col-span-2')}>
           <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
             个人证件照（自适应有无照片排版）
           </span>

@@ -897,6 +897,9 @@
     if (window.StudyCraft && typeof window.StudyCraft.onBootstrap === "function") {
       window.StudyCraft.onBootstrap();
     }
+    if (window.StudyReader && typeof window.StudyReader.onBootstrap === "function") {
+      window.StudyReader.onBootstrap();
+    }
     startGentleReminderLoop();
     window.requestAnimationFrame(syncAllSliders);
   }
@@ -2209,6 +2212,47 @@
       book.totalWords += Number(entry.wordCount) || 0;
     });
 
+    // 3. Merge cloud-synced / locally-imported E-Books from StudyReader
+    const readerBooks = window.StudyReader?.getSyncedBooks?.() || [];
+    const readerHighlightCountFn = window.StudyReader?.getHighlightCountForBook;
+    readerBooks.forEach((rb) => {
+      if (!rb || !rb.bookTitle) return;
+      const key = normalizeBookKey(rb.bookKey || rb.bookTitle);
+      let book = map.get(key);
+      const validCat = BOOK_CATEGORY_LABELS[rb.category] ? rb.category : "thinking";
+      const validStatus = BOOK_STATUS_LABELS[rb.status] ? rb.status : "reading";
+      const pctStr = rb.progressPct > 0 ? `${Math.round(rb.progressPct)}%` : "";
+      if (!book) {
+        book = {
+          key,
+          bookTitle: rb.bookTitle,
+          author: rb.author || "",
+          category: validCat,
+          status: validStatus,
+          rating: 0,
+          progress: pctStr,
+          quote: "",
+          notes: [],
+          totalWords: 0,
+          latestDate: rb.updatedAt ? String(rb.updatedAt).slice(0, 10) : getTodayStr(),
+          fromCatalog: false
+        };
+        map.set(key, book);
+      } else {
+        if (!book.author && rb.author) book.author = rb.author;
+        if (pctStr) book.progress = pctStr;
+        if (rb.progressPct >= 99) book.status = "finished";
+        if (rb.updatedAt && String(rb.updatedAt).slice(0, 10) > (book.latestDate || "")) {
+          book.latestDate = String(rb.updatedAt).slice(0, 10);
+        }
+      }
+      book.readerBook = rb;
+      book.progressPct = Number(rb.progressPct) || 0;
+      book.ebookFormat = String(rb.format || "epub").toUpperCase();
+      book.highlightCount = typeof readerHighlightCountFn === "function" ? readerHighlightCountFn(rb.bookKey || key) : 0;
+      book.hasLocalEbook = Boolean(rb.hasLocalFile);
+    });
+
     const list = [...map.values()];
     list.forEach((b) => {
       b.notes.sort((a, b2) => (b2.entryDate + (b2.updatedAt || "")).localeCompare(a.entryDate + (a.updatedAt || "")));
@@ -2252,30 +2296,58 @@
     const stars = book.rating ? "★".repeat(book.rating) + "☆".repeat(5 - book.rating) : "未评分";
 
     const card = document.createElement("article");
-    card.className = "book-card";
+    card.className = `book-card${book.readerBook ? " has-ebook" : ""}`;
     card.dataset.bookCat = book.category;
     card.tabIndex = 0;
+    const ebookBadgeHtml = book.readerBook
+      ? `<span class="book-format-pill">${escapeHtml(book.ebookFormat || "EPUB")}${book.progressPct > 0 ? ` · ${Math.round(book.progressPct)}%` : ""}</span>`
+      : "";
+    const ebookCoverHtml = book.readerBook?.coverDataUrl
+      ? `<img class="book-card-thumb" src="${escapeHtml(book.readerBook.coverDataUrl)}" alt="《${escapeHtml(book.bookTitle)}》封面" loading="lazy">`
+      : "";
+    const highlightSummary = book.highlightCount ? ` · ${book.highlightCount} 条划线` : "";
     card.innerHTML = `
       <div class="book-card-head">
-        <div>
-          <h3 class="book-card-title">${escapeHtml(book.bookTitle)}</h3>
-          <div class="book-card-author">${escapeHtml(book.author || "作者未填")}${escapeHtml(progressSuffix)}</div>
+        <div class="book-card-head-main">
+          ${ebookCoverHtml}
+          <div>
+            <h3 class="book-card-title">${escapeHtml(book.bookTitle)}</h3>
+            <div class="book-card-author">${escapeHtml(book.author || "作者未填")}${escapeHtml(progressSuffix)}</div>
+          </div>
         </div>
-        <span class="type-badge reading">${escapeHtml(statusLabel)}</span>
+        <div class="book-card-badges">
+          ${ebookBadgeHtml}
+          <span class="type-badge reading">${escapeHtml(statusLabel)}</span>
+        </div>
       </div>
+      ${book.readerBook ? `<div class="book-card-progress-bar" aria-hidden="true"><span style="width:${Math.max(2, Math.min(100, Math.round(book.progressPct || 0)))}%"></span></div>` : ""}
       <div style="color:var(--brass);font-size:0.9rem;">${stars}</div>
       ${book.quote ? `<div class="book-quote-box">“${escapeHtml(book.quote)}”</div>` : ""}
       <div class="review-excerpt-item">${escapeHtml(preview)}</div>
       <div class="book-card-actions">
-        <span class="book-note-count-pill">共 ${book.notes.length} 篇心得${book.totalWords ? ` · ${book.totalWords} 字` : ""}</span>
-        <button class="text-btn" type="button" data-quick-book-note>+ 写心得</button>
+        <span class="book-note-count-pill">共 ${book.notes.length} 篇心得${book.totalWords ? ` · ${book.totalWords} 字` : ""}${highlightSummary}</span>
+        <div class="book-card-action-btns">
+          ${book.readerBook ? `<button class="text-btn is-read-cta" type="button" data-open-ebook-reader>沉浸阅读 →</button>` : ""}
+          <button class="text-btn" type="button" data-quick-book-note>+ 写心得</button>
+        </div>
       </div>
     `;
 
     card.addEventListener("click", (ev) => {
-      if (ev.target.closest?.("[data-quick-book-note]")) return;
-      openBookDossier(book.key, false);
+      if (ev.target.closest?.("[data-quick-book-note]") || ev.target.closest?.("[data-open-ebook-reader]")) return;
+      if (book.readerBook && window.StudyReader?.openBook) {
+        window.StudyReader.openBook(book.key);
+      } else {
+        openBookDossier(book.key, false);
+      }
     });
+    const readBtn = card.querySelector("[data-open-ebook-reader]");
+    if (readBtn) {
+      readBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        window.StudyReader?.openBook?.(book.key);
+      });
+    }
     card.querySelector("[data-quick-book-note]").addEventListener("click", (ev) => {
       ev.stopPropagation();
       openBookDossier(book.key, true);
@@ -2404,6 +2476,10 @@
         });
         listEl.appendChild(noteCard);
       });
+    }
+
+    if (window.StudyReader && typeof window.StudyReader.renderDossierIntegration === "function") {
+      window.StudyReader.renderDossierIntegration(book);
     }
   }
 
@@ -6422,6 +6498,10 @@
             break;
           }
         }
+        if (!closedAny && $("sanctuary-reader-overlay") && !$("sanctuary-reader-overlay").hidden) {
+          window.StudyReader?.handleEscape?.();
+          return;
+        }
         if (!closedAny && state.zenMode) {
           exitZenMode();
         } else if (!closedAny && state.authenticated) {
@@ -6510,6 +6590,16 @@
     syncAllSliders,
     studySoundscape,
     buildGroupedBooks,
+    normalizeBookKey,
+    upsertBookCatalogEntry,
+    upsertLocalEntry,
+    renderVaultView,
+    renderAllAuxiliaryViews,
+    renderBookDossier,
+    renderHabitStrip,
+    renderStatsView,
+    toggleHabit,
+    isHabitDoneOn,
     BOOK_CATEGORY_LABELS,
     BOOK_CATEGORY_ORDER,
     BOOK_STATUS_LABELS,
@@ -6518,6 +6608,9 @@
     renderCapsulesPanel,
     markManualWeatherOverride,
     refreshLiveWeatherNow: () => fetchAndApplyWeather({ forceRefresh: true, silent: false }),
+    toggleIncenseTimer,
+    isIncenseBurning: () => Boolean(state.incenseTimer),
+    getIncenseClockText: () => $("incense-clock")?.textContent?.trim() || "",
     stopIncenseIfBurning: () => {
       if (state.incenseTimer) toggleIncenseTimer();
     }

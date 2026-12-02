@@ -704,10 +704,10 @@
   }
 
   /* ============================================================================
-     6. WALNUT PHYSICAL BOOKSHELF SPINE VIEW (胡桃木实体书脊书架)
+     6. WALNUT PHYSICAL BOOKSHELF SPINE VIEW (胡桃木实体书脊书架 · 默认视图)
      ============================================================================ */
-  const SHELF_VIEW_KEY = "study-bookshelf-view-v1";
-  let shelfViewMode = loadJson(SHELF_VIEW_KEY, "cards") === "spines" ? "spines" : "cards";
+  const SHELF_VIEW_KEY = "study-bookshelf-view-v2";
+  let shelfViewMode = loadJson(SHELF_VIEW_KEY, "spines") === "cards" ? "cards" : "spines";
 
   function applyBookshelfViewMode() {
     const grid = $("bookshelf-grid");
@@ -732,7 +732,7 @@
       : (br?.buildGroupedBooks?.() || []);
 
     if (!allBooks.length) {
-      stage.innerHTML = `<div class="empty-state"><p>书架暂空，点击右上角「+ 上架新书」摆放第一册藏书。</p></div>`;
+      stage.innerHTML = `<div class="empty-state"><p>书架暂空，拖入电子书文件或点击右上角「+ 导入电子书」「+ 上架新书」摆放第一册藏书。</p></div>`;
       return;
     }
 
@@ -748,25 +748,33 @@
       const spinesHtml = catBooks
         .map((book) => {
           const hash = [...String(book.bookTitle || "book")].reduce((a, ch) => a + ch.charCodeAt(0), 0);
-          const heightPx = 186 + (hash % 36);
-          const widthPx = Math.min(62, Math.max(38, 38 + Math.min(book.notes.length, 6) * 4));
+          const heightPx = 192 + (hash % 36);
+          const widthPx = Math.min(64, Math.max(40, 40 + Math.min(book.notes.length + (book.highlightCount ? 2 : 0), 6) * 4));
           const statusCls = `is-${book.status || "reading"}`;
           const statusText = statusLabels[book.status] || "在读中";
+          const hasEbook = Boolean(book.readerBook);
+          const fmt = hasEbook ? String(book.ebookFormat || "EPUB").slice(0, 4) : "";
+          const pct = Math.max(0, Math.min(100, Math.round(Number(book.progressPct) || 0)));
+          const hlCount = Number(book.highlightCount) || 0;
           return `
             <button
               type="button"
-              class="walnut-book-spine"
+              class="walnut-book-spine${hasEbook ? " has-ebook" : ""}"
               data-book-cat="${escapeHtml(book.category || "thinking")}"
               data-spine-book-key="${escapeHtml(book.key)}"
+              data-has-ebook="${hasEbook ? "1" : "0"}"
               style="width:${widthPx}px;height:${heightPx}px;"
-              aria-label="打开《${escapeHtml(book.bookTitle)}》读书档案"
+              aria-label="${hasEbook ? `沉浸阅读《${escapeHtml(book.bookTitle)}》` : `打开《${escapeHtml(book.bookTitle)}》读书档案`}"
             >
+              ${hasEbook ? `<span class="spine-format-tag" aria-hidden="true">${escapeHtml(fmt)}</span>` : ""}
               <span class="spine-title-vertical">${escapeHtml(book.bookTitle)}</span>
               <span class="spine-status-dot ${statusCls}" aria-hidden="true"></span>
+              ${hasEbook && pct > 0 ? `<span class="spine-progress-rail" aria-hidden="true"><i style="width:${pct}%"></i></span>` : ""}
               <span class="spine-bookplate-tip" aria-hidden="true">
                 <strong>《${escapeHtml(book.bookTitle)}》</strong>
-                <small>${escapeHtml(book.author || "作者未填")} · ${escapeHtml(statusText)}</small>
-                <small>共 ${book.notes.length} 篇心得${book.progress ? ` · ${escapeHtml(book.progress)}` : ""}</small>
+                <small>${escapeHtml(book.author || "作者未填")} · ${escapeHtml(statusText)}${hasEbook ? ` · ${escapeHtml(fmt)}` : ""}</small>
+                <small>共 ${book.notes.length} 篇心得${hlCount ? ` · ${hlCount} 条划线` : ""}${pct > 0 ? ` · 已读 ${pct}%` : book.progress ? ` · ${escapeHtml(book.progress)}` : ""}</small>
+                <small class="spine-tip-action">${hasEbook ? "点击展开沉浸阅读 ✦" : "点击打开读书档案 →"}</small>
               </span>
             </button>`;
         })
@@ -784,7 +792,13 @@
     stage.innerHTML = tiers.join("");
     stage.querySelectorAll("[data-spine-book-key]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        bridge()?.openBookDossier?.(btn.dataset.spineBookKey, false);
+        const key = btn.dataset.spineBookKey;
+        const hasEbook = btn.dataset.hasEbook === "1";
+        if (hasEbook && window.StudyReader && typeof window.StudyReader.openBook === "function") {
+          window.StudyReader.openBook(key);
+        } else {
+          bridge()?.openBookDossier?.(key, false);
+        }
       });
     });
   }

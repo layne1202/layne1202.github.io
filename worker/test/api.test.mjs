@@ -639,6 +639,104 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     assert.equal(prefData.preferences.weatherCity, "北京");
   });
 
+  await t.test("protects reader state behind auth and syncs e-book progress, bookmarks, and 4-color highlights", async () => {
+    const unauth = await api("/api/journal/reader/state");
+    assert.equal(unauth.status, 401);
+
+    const bookKey = "原则";
+    const upsertBook = await api(`/api/journal/reader/books/${encodeURIComponent(bookKey)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({
+        bookTitle: "原则",
+        author: "Ray Dalio",
+        category: "思维模型",
+        format: "epub",
+        fileName: "principles.epub",
+        fileSize: 2048000,
+        locator: {
+          cfi: "epubcfi(/6/8!/4/2/1:0)",
+          fraction: 0.42,
+          chapterLabel: "第二章 拥抱现实",
+          pageLabel: "42%"
+        },
+        progressPct: 42.3,
+        readingSeconds: 720,
+        bookmarks: [
+          {
+            id: "bm-1",
+            locator: "epubcfi(/6/8!/4/2/1:0)",
+            chapter: "第二章 拥抱现实",
+            pageLabel: "42%",
+            excerpt: "痛苦+反思=进步"
+          }
+        ]
+      })
+    });
+    assert.equal(upsertBook.status, 200);
+    const savedBookData = await upsertBook.json();
+    assert.equal(savedBookData.book.bookTitle, "原则");
+    assert.equal(savedBookData.book.progressPct, 42.3);
+    assert.equal(savedBookData.book.bookmarks.length, 1);
+
+    const createHl = await api("/api/journal/reader/highlights", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({
+        bookKey,
+        locator: "epubcfi(/6/8!/4/2,/1:0,/1:12)",
+        chapter: "第二章 拥抱现实",
+        pageLabel: "42%",
+        quote: "痛苦+反思=进步。",
+        note: "每次科研实验失败后的复盘都能沉淀系统规律。",
+        color: "cinnabar",
+        style: "squiggly"
+      })
+    });
+    assert.equal(createHl.status, 201);
+    const { highlight } = await createHl.json();
+    assert.equal(highlight.color, "cinnabar");
+    assert.equal(highlight.style, "squiggly");
+
+    const updateHl = await api(`/api/journal/reader/highlights/${encodeURIComponent(highlight.id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({
+        note: "更新后的阅读批注：结合海洋碳通量误差诊断实践。",
+        color: "indigo",
+        style: "highlight"
+      })
+    });
+    assert.equal(updateHl.status, 200);
+    const updatedHlData = await updateHl.json();
+    assert.equal(updatedHlData.highlight.color, "indigo");
+    assert.match(updatedHlData.highlight.note, /海洋碳通量/);
+
+    const stateRes = await api("/api/journal/reader/state", {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(stateRes.status, 200);
+    const stateData = await stateRes.json();
+    assert.equal(stateData.books.length, 1);
+    assert.equal(stateData.highlights.length, 1);
+    assert.equal(stateData.books[0].locator.chapterLabel, "第二章 拥抱现实");
+
+    const delHl = await api(`/api/journal/reader/highlights/${encodeURIComponent(highlight.id)}`, {
+      method: "DELETE",
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(delHl.status, 200);
+
+    const finishBook = await api(`/api/journal/reader/books/${encodeURIComponent(bookKey)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ progressPct: 100 })
+    });
+    assert.equal(finishBook.status, 200);
+    const finishedData = await finishBook.json();
+    assert.equal(finishedData.book.status, "finished");
+  });
+
   await t.test("logout clears session cookie cleanly", async () => {
     const logout = await api("/api/journal/auth/logout", {
       method: "POST",

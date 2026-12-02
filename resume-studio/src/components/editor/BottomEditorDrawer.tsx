@@ -297,7 +297,7 @@ export function BottomEditorDrawer({
     setIsResizing(true);
 
     const handleMove = (e: PointerEvent): void => {
-      const delta = e.clientX - resizeStartXRef.current;
+      const delta = resizeStartXRef.current - e.clientX;
       const maxAllowed = Math.min(680, Math.round(window.innerWidth * 0.54));
       const next = Math.max(360, Math.min(maxAllowed, resizeStartWRef.current + delta));
       setSplitWidth(next);
@@ -661,43 +661,43 @@ export function BottomEditorDrawer({
     </div>
   );
 
-  // Desktop Split-Screen Left macOS Inspector Mode
+  // Desktop Split-Screen Right macOS Inspector Mode (Left: Resume Canvas, Right: Editor Panel)
   if (isSplit) {
     return (
       <aside
         data-testid="split-editor-sidebar"
         style={{ width: open ? `${splitWidth}px` : '0px' }}
         className={cn(
-          'mac-drawer-surface relative z-30 flex h-full shrink-0 flex-col border-r border-black/[0.08] shadow-[10px_0_32px_-18px_rgba(15,23,42,0.16)]',
+          'mac-drawer-surface relative z-30 flex h-full shrink-0 flex-col border-l border-black/[0.08] shadow-[-10px_0_32px_-18px_rgba(15,23,42,0.16)]',
           isResizing
             ? 'transition-none'
             : 'transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
         )}
       >
-        {/* Right-Edge Pull-Tab Toggle (Collapse / Expand Left Inspector) */}
+        {/* Left-Edge Pull-Tab Toggle (Collapse / Expand Right Inspector) */}
         <button
           type="button"
           onClick={onToggleOpen}
-          aria-label={open ? '收起左侧编辑面板' : '展开左侧编辑面板'}
-          title={open ? '收起左侧编辑区，全屏审阅 A4 (⌘E)' : '展开左侧编辑区 (⌘E)'}
-          className="absolute top-1/2 -right-6 z-40 flex h-14 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-r-xl border border-l-0 border-black/[0.12] bg-white/98 text-[#515154] shadow-[4px_0_12px_-3px_rgba(15,23,42,0.14)] backdrop-blur-md transition-all duration-150 hover:bg-white hover:text-[#0071E3]"
+          aria-label={open ? '收起右侧编辑面板' : '展开右侧编辑面板'}
+          title={open ? '收起右侧编辑区，全屏审阅 A4 (⌘E)' : '展开右侧编辑区 (⌘E)'}
+          className="absolute top-1/2 -left-6 z-40 flex h-14 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-l-xl border border-r-0 border-black/[0.12] bg-white/98 text-[#515154] shadow-[-4px_0_12px_-3px_rgba(15,23,42,0.14)] backdrop-blur-md transition-all duration-150 hover:bg-white hover:text-[#0071E3]"
         >
           {open ? (
-            <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.2} />
-          ) : (
             <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.2} />
+          ) : (
+            <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.2} />
           )}
         </button>
 
-        {/* Right-Edge Drag Resize Handle */}
+        {/* Left-Edge Drag Resize Handle */}
         {open && (
           <div
             role="separator"
             aria-orientation="vertical"
-            aria-label="拖拽调整左侧编辑区宽度"
+            aria-label="拖拽调整右侧编辑区宽度"
             onPointerDown={handleSplitWidthPointerDown}
             title="左右拖拽调整编辑面板宽度"
-            className="group absolute top-0 -right-1 bottom-0 z-30 flex w-2.5 cursor-ew-resize items-center justify-center"
+            className="group absolute top-0 bottom-0 -left-1 z-30 flex w-2.5 cursor-ew-resize items-center justify-center"
           >
             <span
               className={cn(

@@ -42,6 +42,8 @@ interface CanvasProps {
   onToggleLayoutMode: () => void;
   privacyMode: boolean;
   onTogglePrivacyMode: () => void;
+  showPageGuides: boolean;
+  onTogglePageGuides: () => void;
   onSelectBasics?: () => void;
   onSelectSection?: (sectionId: string) => void;
   onOpenCoverLetter?: () => void;
@@ -61,6 +63,8 @@ export function Canvas({
   onToggleLayoutMode,
   privacyMode,
   onTogglePrivacyMode,
+  showPageGuides,
+  onTogglePageGuides,
   onSelectBasics,
   onSelectSection,
   onOpenCoverLetter,
@@ -73,7 +77,6 @@ export function Canvas({
 
   const [autoFit, setAutoFit] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(1);
-  const [showPageGuides, setShowPageGuides] = useState<boolean>(true);
   const [paperWidthPx, setPaperWidthPx] = useState<number>(A4_WIDTH_FALLBACK_PX);
   const [optimizing, setOptimizing] = useState<boolean>(false);
 
@@ -377,7 +380,7 @@ export function Canvas({
 
           <button
             type="button"
-            onClick={() => setShowPageGuides((v) => !v)}
+            onClick={onTogglePageGuides}
             className={cn(
               'inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 font-medium transition-colors',
               showPageGuides
@@ -418,8 +421,8 @@ export function Canvas({
             )}
             title={
               layoutMode === 'split'
-                ? '当前为左右分屏写作模式，点击切回上下分屏 (⌘\\)'
-                : '切换为左右分屏沉浸写作模式（左写右看整页 A4 · ⌘\\）'
+                ? '当前为左右分屏模式（左简历 · 右编辑），点击切回上下分屏 (⌘\\)'
+                : '切换为左右分屏写作模式（左侧整页简历 · 右侧输入面板 · ⌘\\）'
             }
           >
             {layoutMode === 'split' ? (

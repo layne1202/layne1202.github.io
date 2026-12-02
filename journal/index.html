@@ -52,7 +52,8 @@
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
     <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202b">
-    <link rel="stylesheet" href="sanctuary-craft.css?v=20261202b">
+    <link rel="stylesheet" href="sanctuary-craft.css?v=20261202c">
+    <link rel="stylesheet" href="sanctuary-reader.css?v=20261202b">
   </head>
   <body data-time-phase="afternoon">
     <!-- Hidden SVG Filter Library: Xuan-Paper Fiber Noise & Dry-Brush Cinnabar Seal -->
@@ -1734,7 +1735,9 @@
               </button>
               <button class="btn-primary btn-sm" type="button" id="new-insight-btn" data-vault-action="insights">+ 新建知识卡</button>
               <button class="btn-ghost-sm" type="button" id="new-reading-shortcut-btn" data-vault-action="books" hidden>+ 记读书心得</button>
-              <button class="btn-primary btn-sm" type="button" id="toggle-add-book-btn" data-vault-action="books" hidden>+ 上架新书</button>
+              <button class="btn-ghost-sm" type="button" id="toggle-add-book-btn" data-vault-action="books" hidden>+ 上架新书</button>
+              <button class="btn-primary btn-sm" type="button" id="import-ebook-btn" data-vault-action="books" hidden>+ 导入电子书</button>
+              <input id="import-ebook-input" type="file" accept=".epub,.pdf,.mobi,.azw3,.kf8,.fb2,.cbz,.txt,.md" multiple hidden>
             </div>
           </div>
 
@@ -1778,11 +1781,18 @@
 
           <!-- Sub-panel B: Categorized Reading Shelf -->
           <div id="vault-panel-books" class="vault-panel" hidden>
+            <div id="bookshelf-drop-veil" class="bookshelf-drop-veil" hidden aria-hidden="true">
+              <div class="bookshelf-drop-inner">
+                <span class="bookshelf-drop-seal">藏</span>
+                <strong>松手即刻上架入柜</strong>
+                <small>支持 EPUB · PDF · MOBI · AZW3 · FB2 · CBZ · TXT · Markdown（本地秒开 + 划线进度云同步）</small>
+              </div>
+            </div>
             <div class="books-panel-top">
-              <p class="vault-subtitle">按书目与分类整洁归架 · 点击任意一本书即可浏览名下所有心得并随时续写</p>
+              <p class="vault-subtitle">胡桃木书脊默认呈列 · 拖入或点击「+ 导入电子书」即可沉浸阅读、四色划线并云端同步笔记</p>
               <div class="range-switch bookshelf-view-switch" id="bookshelf-view-switch" role="tablist" aria-label="书架呈现视图">
-                <button class="is-active" type="button" data-shelf-view="cards">书目卡片</button>
-                <button type="button" data-shelf-view="spines">胡桃木书脊架</button>
+                <button class="is-active" type="button" data-shelf-view="spines">胡桃木书脊架</button>
+                <button type="button" data-shelf-view="cards">书目卡片</button>
               </div>
             </div>
             <div class="filter-bar">
@@ -1854,9 +1864,9 @@
               </div>
             </form>
 
-            <div id="bookshelf-grid" class="bookshelf-sections"></div>
-            <!-- Walnut Physical Bookshelf Spine Stage (胡桃木实体书脊书架) -->
-            <div id="bookshelf-spine-stage" class="bookshelf-spine-stage" hidden></div>
+            <div id="bookshelf-grid" class="bookshelf-sections" hidden></div>
+            <!-- Walnut Physical Bookshelf Spine Stage (胡桃木实体书脊书架 · 默认视图) -->
+            <div id="bookshelf-spine-stage" class="bookshelf-spine-stage"></div>
           </div>
 
           <!-- Sub-panel C: Cognitive Constellation Graph (认知内化星轨图) -->
@@ -2511,6 +2521,7 @@
           </div>
         </header>
         <div class="modal-body dossier-body">
+          <div id="dossier-ebook-strip" class="dossier-ebook-strip" hidden></div>
           <div id="dossier-library-card" class="library-index-card" hidden></div>
           <div id="dossier-book-header" class="dossier-book-header"></div>
 
@@ -2542,6 +2553,9 @@
               <button class="btn-primary btn-sm" type="submit" id="dossier-note-submit-btn">保存至本书心得</button>
             </div>
           </form>
+
+          <!-- Synced E-Book Highlights & Ideas Section -->
+          <div id="dossier-highlights-section" class="dossier-highlights-section" hidden></div>
 
           <!-- Chronological Reading Notes List for This Book -->
           <div class="dossier-notes-section">
@@ -2741,6 +2755,310 @@
       </div>
     </div>
 
+    <!-- ======================== FULLSCREEN STUDY E-BOOK READER (READEST PC + WECHAT READ MOBILE) ======================== -->
+    <div
+      id="sanctuary-reader-overlay"
+      class="sanctuary-reader-overlay"
+      data-reader-theme="xuan"
+      data-reader-layout="spread"
+      role="dialog"
+      aria-modal="true"
+      aria-label="书房沉浸电子书阅读器"
+      hidden
+    >
+      <!-- Hidden single-book relink/bind file input -->
+      <input id="reader-relink-file-input" type="file" accept=".epub,.pdf,.mobi,.azw3,.kf8,.fb2,.cbz,.txt,.md" hidden>
+
+      <!-- Auto-Hiding Top Floating Chrome Bar (PC Readest + Mobile WeChat Read Top Bar) -->
+      <header id="reader-topbar" class="reader-topbar">
+        <div class="reader-top-left">
+          <button type="button" class="reader-icon-btn" id="reader-close-btn" title="返回书架 (Esc)" aria-label="返回书架">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            <span class="reader-btn-label">书架</span>
+          </button>
+          <button type="button" class="reader-icon-btn" id="reader-toc-btn" title="目录 / 书签 / 全文检索" aria-label="打开目录与检索">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h12M4 18h8"/></svg>
+          </button>
+          <div class="reader-title-block">
+            <div class="reader-title-row">
+              <strong id="reader-book-title" class="reader-book-title">未命名电子书</strong>
+              <span id="reader-format-badge" class="reader-format-badge">EPUB</span>
+            </div>
+            <small id="reader-chapter-subtitle" class="reader-chapter-subtitle">加载章节中……</small>
+          </div>
+        </div>
+
+        <div class="reader-top-right">
+          <button type="button" class="reader-pill-btn reader-desktop-only" id="reader-layout-btn" title="切换排版（双栏对开 / 单栏居中 / 连续滚动）">
+            <span id="reader-layout-label">双栏对开</span>
+          </button>
+          <button type="button" class="reader-icon-btn" id="reader-typo-btn" title="排版与纸色主题 (Aa)" aria-expanded="false" aria-controls="reader-typo-popover">
+            <span class="reader-aa-glyph">Aa</span>
+          </button>
+          <button type="button" class="reader-icon-btn" id="reader-search-btn" title="全文搜索 (⌘F / Ctrl+F)" aria-label="全文搜索">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+          </button>
+          <button type="button" class="reader-icon-btn" id="reader-bookmark-btn" title="收藏当前页书签" aria-pressed="false" aria-label="切换书签">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
+          </button>
+          <button type="button" class="reader-pill-btn reader-desktop-only" id="reader-incense-btn" title="一炷香专注计时与书房声景联动">
+            <span class="reader-incense-dot" aria-hidden="true"></span>
+            <span id="reader-incense-label">点香</span>
+          </button>
+          <button type="button" class="reader-pill-btn is-accent" id="reader-notes-btn" title="展开右侧划线与读书笔记工作台" aria-expanded="false">
+            <span>笔记</span>
+            <span id="reader-notes-count" class="reader-notes-count">0</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main 3-Pane Readest Body -->
+      <div id="reader-body" class="reader-body">
+        <!-- Left Slide-out Drawer: TOC / Bookmarks / Full-Text Search -->
+        <aside id="reader-left-drawer" class="reader-drawer reader-left-drawer" aria-label="目录与检索抽屉" hidden>
+          <div class="reader-drawer-head">
+            <div class="reader-drawer-tabs" role="tablist">
+              <button type="button" class="reader-drawer-tab is-active" data-left-tab="toc">目录</button>
+              <button type="button" class="reader-drawer-tab" data-left-tab="bookmarks">书签</button>
+              <button type="button" class="reader-drawer-tab" data-left-tab="search">检索</button>
+            </div>
+            <button type="button" class="reader-icon-btn reader-drawer-close" data-close-reader-drawer="left" aria-label="收起左侧栏">
+              <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <div id="reader-panel-toc" class="reader-drawer-panel">
+            <div id="reader-toc-list" class="reader-toc-list"></div>
+          </div>
+          <div id="reader-panel-bookmarks" class="reader-drawer-panel" hidden>
+            <div class="reader-drawer-subbar">
+              <span>本书书签</span>
+              <button type="button" class="text-btn" id="reader-add-bookmark-inline">+ 记录此刻书签</button>
+            </div>
+            <div id="reader-bookmarks-list" class="reader-bookmarks-list"></div>
+          </div>
+          <div id="reader-panel-search" class="reader-drawer-panel" hidden>
+            <form id="reader-search-form" class="reader-search-form">
+              <input id="reader-search-input" type="search" placeholder="输入关键词搜索全书内容……" autocomplete="off">
+              <button type="submit" class="btn-primary btn-sm">搜</button>
+            </form>
+            <div id="reader-search-status" class="reader-search-status">输入词句回车即可在整本书中精准定位</div>
+            <div id="reader-search-results" class="reader-search-results"></div>
+          </div>
+        </aside>
+
+        <!-- Center Reading Canvas -->
+        <main id="reader-stage-wrap" class="reader-stage-wrap">
+          <div id="reader-loading-veil" class="reader-loading-veil" hidden>
+            <div class="reader-loading-spinner" aria-hidden="true"></div>
+            <p id="reader-loading-text">正在展卷排版……</p>
+          </div>
+
+          <!-- Graceful Cross-Device Re-Link Card (When synced metadata exists in D1 but local file isn't in IndexedDB on this device) -->
+          <div id="reader-relink-card" class="reader-relink-card" hidden>
+            <div class="reader-relink-cover" id="reader-relink-cover"></div>
+            <div class="reader-relink-info">
+              <span class="reader-relink-kicker">CROSS-DEVICE CLOUD SYNC · 进度与划线已就绪</span>
+              <h3 id="reader-relink-title">《书名》</h3>
+              <p id="reader-relink-meta">当前云端进度 0% · 已同步 0 条划线批注</p>
+              <p class="reader-relink-desc">本书原文件暂存于你先前导入的设备浏览器本地仓库中。在此设备选择同名电子书即可瞬间续接上次页码与全部四色划线。</p>
+              <div class="reader-relink-actions">
+                <button type="button" class="btn-primary btn-sm" id="reader-relink-pick-btn">选择本地电子书继续阅读</button>
+                <button type="button" class="btn-ghost-sm" id="reader-relink-dossier-btn">查看本书读书档案与笔记</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtle Desktop Hover Edge Page-Turn Controls -->
+          <button type="button" class="reader-edge-nav is-prev" id="reader-prev-edge" aria-label="上一页" title="上一页 (←)">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+
+          <div id="reader-viewport" class="reader-viewport"></div>
+
+          <button type="button" class="reader-edge-nav is-next" id="reader-next-edge" aria-label="下一页" title="下一页 (→ / Space)">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+
+          <!-- Quiet Footer Status + Scrubber (Desktop subtle / Mobile slim progress) -->
+          <footer id="reader-footer-bar" class="reader-footer-bar">
+            <span id="reader-footer-chapter" class="reader-footer-chapter"></span>
+            <div class="reader-progress-track-wrap">
+              <input id="reader-progress-slider" class="reader-progress-slider" type="range" min="0" max="1000" value="0" aria-label="全书阅读进度">
+            </div>
+            <span id="reader-footer-meta" class="reader-footer-meta">0%</span>
+          </footer>
+        </main>
+
+        <!-- Right Readest Notes & Highlights Workbench -->
+        <aside id="reader-right-drawer" class="reader-drawer reader-right-drawer" aria-label="划线与读书笔记工作台" hidden>
+          <div class="reader-drawer-head">
+            <div class="reader-right-head-title">
+              <strong>划线与读书笔记</strong>
+              <small id="reader-right-submeta">0 条划线 · 云端同步</small>
+            </div>
+            <div class="reader-right-head-actions">
+              <button type="button" class="text-btn" id="reader-export-md-btn" title="导出全书划线与批注为 Markdown">导出 MD</button>
+              <button type="button" class="text-btn" id="reader-open-dossier-btn" title="前往本书读书档案">档案</button>
+              <button type="button" class="reader-icon-btn reader-drawer-close" data-close-reader-drawer="right" aria-label="收起笔记侧栏">
+                <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="reader-color-filter-bar" id="reader-color-filter-bar" role="group" aria-label="按墨色筛选划线">
+            <button type="button" class="reader-color-chip is-active" data-hl-filter="all">全部</button>
+            <button type="button" class="reader-color-chip" data-hl-filter="cinnabar"><i class="ink-dot is-cinnabar"></i>朱砂</button>
+            <button type="button" class="reader-color-chip" data-hl-filter="amber"><i class="ink-dot is-amber"></i>琥珀</button>
+            <button type="button" class="reader-color-chip" data-hl-filter="indigo"><i class="ink-dot is-indigo"></i>黛青</button>
+            <button type="button" class="reader-color-chip" data-hl-filter="pine"><i class="ink-dot is-pine"></i>松烟</button>
+          </div>
+
+          <div id="reader-highlights-list" class="reader-highlights-list"></div>
+
+          <!-- Inline Book Dossier Reading Note Composer (Saves straight into Study Vault) -->
+          <form id="reader-dossier-composer" class="reader-dossier-composer">
+            <div class="reader-composer-head">
+              <span>随手落墨 · 记入本书心得</span>
+              <span id="reader-reading-timer-badge" class="reader-timer-pill" title="本次阅读时长，满 10 分钟或记 1 条批注自动钤「阅读沉淀」印">00:00</span>
+            </div>
+            <textarea id="reader-dossier-note-input" rows="3" placeholder="读到此处的心得、疑问或与科研/生活的联结……（⌘+Enter 保存至书房档案）"></textarea>
+            <div class="reader-composer-actions">
+              <button type="button" class="text-btn" id="reader-bind-new-file-btn" title="替换本地电子书文件">更换文件</button>
+              <button type="submit" class="btn-primary btn-sm" id="reader-dossier-save-btn">存为读书心得</button>
+            </div>
+          </form>
+        </aside>
+      </div>
+
+      <!-- Typography, Paper Theme & PDF Eye-Care Popover -->
+      <div id="reader-typo-popover" class="reader-typo-popover" hidden>
+        <div class="reader-typo-section">
+          <div class="reader-typo-label">纸色与护眼氛围</div>
+          <div class="reader-theme-swatches" role="group" aria-label="选择阅读纸色">
+            <button type="button" class="reader-swatch is-active" data-set-theme="xuan"><i style="background:#F8F4EC;border-color:#D8CCB8;"></i><span>素宣</span></button>
+            <button type="button" class="reader-swatch" data-set-theme="parchment"><i style="background:#F2E7CE;border-color:#CDBB96;"></i><span>羊皮暖黄</span></button>
+            <button type="button" class="reader-swatch" data-set-theme="celadon"><i style="background:#E2ECE4;border-color:#B4C8B8;"></i><span>护眼青瓷</span></button>
+            <button type="button" class="reader-swatch" data-set-theme="ebony"><i style="background:#1B1714;border-color:#4B3E34;"></i><span>深夜乌木</span></button>
+          </div>
+        </div>
+
+        <div id="reader-reflow-controls" class="reader-typo-section">
+          <div class="reader-typo-label">版式与字体</div>
+          <div class="reader-seg-row" role="group" aria-label="阅读布局">
+            <button type="button" class="reader-seg-btn is-active" data-set-layout="spread">双栏对开</button>
+            <button type="button" class="reader-seg-btn" data-set-layout="single">单栏居中</button>
+            <button type="button" class="reader-seg-btn" data-set-layout="scroll">连续滚动</button>
+          </div>
+          <div class="reader-seg-row" role="group" aria-label="正文字体">
+            <button type="button" class="reader-seg-btn is-active" data-set-font="serif">明朝宋体</button>
+            <button type="button" class="reader-seg-btn" data-set-font="kai">书院楷韵</button>
+            <button type="button" class="reader-seg-btn" data-set-font="sans">清朗黑体</button>
+          </div>
+          <div class="reader-stepper-row">
+            <span>字号</span>
+            <div class="reader-stepper">
+              <button type="button" id="reader-font-dec" aria-label="缩小字号">A-</button>
+              <strong id="reader-font-size-val">18px</strong>
+              <button type="button" id="reader-font-inc" aria-label="放大字号">A+</button>
+            </div>
+          </div>
+          <div class="reader-stepper-row">
+            <span>行距</span>
+            <div class="reader-stepper">
+              <button type="button" id="reader-lh-dec" aria-label="减小行距">−</button>
+              <strong id="reader-lh-val">1.80</strong>
+              <button type="button" id="reader-lh-inc" aria-label="增大行距">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PDF Dedicated Controls (Auto-shown for PDF/Fixed-Layout Books) -->
+        <div id="reader-pdf-controls" class="reader-typo-section" hidden>
+          <div class="reader-typo-label">PDF 精读控制</div>
+          <div class="reader-seg-row" role="group" aria-label="PDF 缩放模式">
+            <button type="button" class="reader-seg-btn is-active" data-pdf-zoom="fit-page">适应整页</button>
+            <button type="button" class="reader-seg-btn" data-pdf-zoom="fit-width">适应页宽</button>
+            <button type="button" class="reader-seg-btn" data-pdf-zoom="1.35">135%</button>
+            <button type="button" class="reader-seg-btn" data-pdf-zoom="1.65">165%</button>
+          </div>
+          <div class="reader-pdf-toggles">
+            <label class="checkbox-label">
+              <input type="checkbox" id="reader-pdf-crop-toggle">
+              <span>智能微裁白边（扩大文献正文）</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="reader-pdf-night-toggle" checked>
+              <span>深夜乌木自动暖黑护眼反色</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="reader-pdf-spread-toggle">
+              <span>宽屏双页对开模式</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4-Color Oriental Ink Floating Selection Popover (Works on Desktop & Mobile!) -->
+      <div id="reader-selection-pop" class="reader-selection-pop" hidden>
+        <div class="reader-sel-inks">
+          <button type="button" class="reader-ink-swatch is-cinnabar" data-sel-color="cinnabar" title="朱砂红 · 核心论点" aria-label="朱砂红划线"></button>
+          <button type="button" class="reader-ink-swatch is-amber" data-sel-color="amber" title="琥珀金 · 触动金句" aria-label="琥珀金划线"></button>
+          <button type="button" class="reader-ink-swatch is-indigo" data-sel-color="indigo" title="黛青蓝 · 疑问待查" aria-label="黛青蓝划线"></button>
+          <button type="button" class="reader-ink-swatch is-pine" data-sel-color="pine" title="松烟绿 · 方法行动" aria-label="松烟绿划线"></button>
+          <span class="reader-sel-divider" aria-hidden="true"></span>
+          <button type="button" class="reader-style-toggle" id="reader-sel-style-btn" title="切换荧光底色 / 波浪划线">底色</button>
+        </div>
+        <div class="reader-sel-actions">
+          <button type="button" id="reader-sel-idea-btn">写想法</button>
+          <button type="button" id="reader-sel-principle-btn">✦ 炼成原则卡</button>
+          <button type="button" id="reader-sel-clip-btn">→ 铜夹</button>
+          <button type="button" id="reader-sel-copy-btn">复制引用</button>
+          <button type="button" id="reader-sel-delete-btn" class="is-danger" hidden>删除</button>
+        </div>
+        <div id="reader-idea-box" class="reader-idea-box" hidden>
+          <blockquote id="reader-idea-quote" class="reader-idea-quote"></blockquote>
+          <textarea id="reader-idea-input" rows="3" placeholder="写下这一句触发你的想法或批注……"></textarea>
+          <div class="reader-idea-actions">
+            <button type="button" class="text-btn" id="reader-idea-cancel">取消</button>
+            <button type="button" class="btn-primary btn-sm" id="reader-idea-save">保存划线与想法</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile WeChat Read Minimalist Bottom 4-Button Bar + Progress Sheet -->
+      <div id="reader-mobile-progress-sheet" class="reader-mobile-sheet" hidden>
+        <div class="reader-mobile-prog-head">
+          <button type="button" class="text-btn" id="reader-mobile-prev-chap">← 上一章</button>
+          <strong id="reader-mobile-prog-pct">0%</strong>
+          <button type="button" class="text-btn" id="reader-mobile-next-chap">下一章 →</button>
+        </div>
+        <input id="reader-mobile-slider" class="reader-progress-slider" type="range" min="0" max="1000" value="0" aria-label="移动端全书进度滑块">
+        <div class="reader-mobile-prog-foot">
+          <span id="reader-mobile-chap-name">章节标题</span>
+          <button type="button" class="text-btn" id="reader-mobile-bookmark-btn">收藏书签</button>
+        </div>
+      </div>
+
+      <nav id="reader-mobile-bar" class="reader-mobile-bar" aria-label="移动端极简阅读工具栏">
+        <button type="button" data-mobile-action="toc">
+          <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h12M4 18h8"/></svg>
+          <span>目录</span>
+        </button>
+        <button type="button" data-mobile-action="progress">
+          <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 7l5 5-5 5"/></svg>
+          <span>进度</span>
+        </button>
+        <button type="button" data-mobile-action="notes">
+          <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
+          <span>笔记</span>
+        </button>
+        <button type="button" data-mobile-action="typo">
+          <span class="reader-aa-glyph">Aa</span>
+          <span>排版</span>
+        </button>
+      </nav>
+    </div>
+
     <!-- Floating [[Wiki-Link]] Xuan-Paper Preview Card (双链悬停宣纸微预览) -->
     <div id="wikilink-hover-card" class="wikilink-hover-card" role="tooltip" hidden></div>
 
@@ -2748,9 +3066,10 @@
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261202b"></script>
+    <script src="journal.js?v=20261202c"></script>
     <script src="diary.js?v=20261202a"></script>
     <script src="sanctuary-atelier.js?v=20261202b"></script>
-    <script src="sanctuary-craft.js?v=20261202b"></script>
+    <script src="sanctuary-craft.js?v=20261202c"></script>
+    <script type="module" src="sanctuary-reader.js?v=20261202b"></script>
   </body>
 </html>
