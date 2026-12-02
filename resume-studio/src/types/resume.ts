@@ -60,6 +60,10 @@ export interface QrCodePosition {
   yMm?: number;
   /** Compact vertical micro-badge (ideal for tight header corners) vs horizontal card */
   compact?: boolean;
+  /** Whether to show caption text alongside/underneath the QR code (defaults to false: QR only) */
+  showLabel?: boolean;
+  /** Whether to show card border & subtle frame around the QR code (defaults to false: borderless) */
+  showBorder?: boolean;
 }
 
 export interface CustomBasicField {

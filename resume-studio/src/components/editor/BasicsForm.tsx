@@ -277,22 +277,46 @@ export function BasicsForm({
     testIdPrefix: string
   ): React.ReactElement => {
     const current: QrCodePosition = pos ?? { preset: 'bottom-right' };
+    const showLabel = Boolean(current.showLabel);
+    const showBorder = Boolean(current.showBorder);
     return (
       <div className="space-y-1.5 rounded-lg border border-black/[0.06] bg-[#FBFBFD] p-2">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <span className="text-[10.5px] font-medium text-[#515154]">
-            展示位置（也可在简历纸面上按住二维码自由拖拽）
+            展示位置与外观（也可在画布上按住二维码自由拖拽）
           </span>
-          {current.preset === 'custom' &&
-            typeof current.xMm === 'number' &&
-            typeof current.yMm === 'number' && (
-              <span
-                data-testid={`${testIdPrefix}-custom-coords`}
-                className="rounded-full bg-[#0071E3]/10 px-2 py-0.5 font-mono text-[10px] font-medium text-[#0071E3]"
-              >
-                自由位置 {current.xMm}mm, {current.yMm}mm
-              </span>
-            )}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {current.preset === 'custom' &&
+              typeof current.xMm === 'number' &&
+              typeof current.yMm === 'number' && (
+                <span
+                  data-testid={`${testIdPrefix}-custom-coords`}
+                  className="rounded-full bg-[#0071E3]/10 px-2 py-0.5 font-mono text-[10px] font-medium text-[#0071E3]"
+                >
+                  自由位置 {current.xMm}mm, {current.yMm}mm
+                </span>
+              )}
+            <label className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-medium text-[#424245] select-none">
+              <input
+                type="checkbox"
+                data-testid={`${testIdPrefix}-toggle-label`}
+                checked={showLabel}
+                onChange={(e) => onChange({ ...current, showLabel: e.target.checked })}
+                className="h-3 w-3 cursor-pointer rounded accent-[#0071E3]"
+              />
+              <span>引导标题</span>
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] font-medium text-[#424245] select-none">
+              <input
+                type="checkbox"
+                data-testid={`${testIdPrefix}-toggle-border`}
+                checked={showBorder}
+                onChange={(e) => onChange({ ...current, showBorder: e.target.checked })}
+                className="h-3 w-3 cursor-pointer rounded accent-[#0071E3]"
+              />
+              <span>显示边框</span>
+            </label>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -308,6 +332,8 @@ export function BasicsForm({
                     onChange({
                       preset: opt.id,
                       compact: current.compact,
+                      showLabel: current.showLabel,
+                      showBorder: current.showBorder,
                     })
                   }
                   className={cn(
@@ -323,34 +349,40 @@ export function BasicsForm({
             })}
           </div>
 
-          <div className="inline-flex rounded-md bg-black/[0.05] p-0.5 text-[10px]">
-            <button
-              type="button"
-              data-testid={`${testIdPrefix}-style-card`}
-              onClick={() => onChange({ ...current, compact: false })}
-              className={cn(
-                'cursor-pointer rounded px-1.5 py-0.5 font-medium transition-all',
-                !current.compact
-                  ? 'bg-white text-[#1D1D1F] shadow-2xs'
-                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-              )}
-            >
-              横向名片
-            </button>
-            <button
-              type="button"
-              data-testid={`${testIdPrefix}-style-compact`}
-              onClick={() => onChange({ ...current, compact: true })}
-              className={cn(
-                'cursor-pointer rounded px-1.5 py-0.5 font-medium transition-all',
-                current.compact
-                  ? 'bg-white text-[#1D1D1F] shadow-2xs'
-                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-              )}
-            >
-              紧凑竖排
-            </button>
-          </div>
+          {showLabel ? (
+            <div className="inline-flex rounded-md bg-black/[0.05] p-0.5 text-[10px]">
+              <button
+                type="button"
+                data-testid={`${testIdPrefix}-style-card`}
+                onClick={() => onChange({ ...current, compact: false })}
+                className={cn(
+                  'cursor-pointer rounded px-1.5 py-0.5 font-medium transition-all',
+                  !current.compact
+                    ? 'bg-white text-[#1D1D1F] shadow-2xs'
+                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                )}
+              >
+                横向名片
+              </button>
+              <button
+                type="button"
+                data-testid={`${testIdPrefix}-style-compact`}
+                onClick={() => onChange({ ...current, compact: true })}
+                className={cn(
+                  'cursor-pointer rounded px-1.5 py-0.5 font-medium transition-all',
+                  current.compact
+                    ? 'bg-white text-[#1D1D1F] shadow-2xs'
+                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                )}
+              >
+                紧凑竖排
+              </button>
+            </div>
+          ) : (
+            <span className="rounded-md bg-black/[0.04] px-2 py-0.5 text-[10px] text-[#6E6E73]">
+              {showBorder ? '无字带框方码' : '极简纯二维码'}
+            </span>
+          )}
         </div>
       </div>
     );
@@ -818,7 +850,12 @@ export function BasicsForm({
             </p>
             {basics.showQrCode && (
               <div className="space-y-2 pt-0.5">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div
+                  className={cn(
+                    'grid grid-cols-1 gap-2',
+                    basics.qrCodePosition?.showLabel && 'sm:grid-cols-2'
+                  )}
+                >
                   <label className="block">
                     <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
                       扫码跳转链接 (URL)
@@ -831,18 +868,20 @@ export function BasicsForm({
                       className={secondaryInputClass}
                     />
                   </label>
-                  <label className="block">
-                    <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
-                      引导说明文字（短文案）
-                    </span>
-                    <input
-                      data-testid="input-qr-label"
-                      value={basics.qrCodeLabel ?? ''}
-                      onChange={(e) => updateBasics({ qrCodeLabel: e.target.value })}
-                      placeholder="扫码查阅在线主页与论文"
-                      className={secondaryInputClass}
-                    />
-                  </label>
+                  {basics.qrCodePosition?.showLabel && (
+                    <label className="block">
+                      <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
+                        引导说明文字（短文案）
+                      </span>
+                      <input
+                        data-testid="input-qr-label"
+                        value={basics.qrCodeLabel ?? ''}
+                        onChange={(e) => updateBasics({ qrCodeLabel: e.target.value })}
+                        placeholder="扫码查阅在线主页与论文"
+                        className={secondaryInputClass}
+                      />
+                    </label>
+                  )}
                 </div>
                 {renderQrPositionControls(
                   basics.qrCodePosition,
@@ -1002,32 +1041,34 @@ export function BasicsForm({
 
             {basics.showWechatQr && hasWechatQr && (
               <div className="space-y-2 pt-0.5">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
-                      引导主标题
-                    </span>
-                    <input
-                      data-testid="input-wechat-qr-label"
-                      value={basics.wechatQrLabel ?? ''}
-                      onChange={(e) => updateBasics({ wechatQrLabel: e.target.value })}
-                      placeholder="微信扫码联系"
-                      className={secondaryInputClass}
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
-                      副标题 / 微信号备注（选填）
-                    </span>
-                    <input
-                      data-testid="input-wechat-qr-sublabel"
-                      value={basics.wechatQrSubLabel ?? ''}
-                      onChange={(e) => updateBasics({ wechatQrSubLabel: e.target.value })}
-                      placeholder="HR / 导师扫码添加"
-                      className={secondaryInputClass}
-                    />
-                  </label>
-                </div>
+                {basics.wechatQrPosition?.showLabel && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
+                        引导主标题
+                      </span>
+                      <input
+                        data-testid="input-wechat-qr-label"
+                        value={basics.wechatQrLabel ?? ''}
+                        onChange={(e) => updateBasics({ wechatQrLabel: e.target.value })}
+                        placeholder="微信扫码联系"
+                        className={secondaryInputClass}
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[10.5px] font-medium text-[#6E6E73]">
+                        副标题 / 微信号备注（选填）
+                      </span>
+                      <input
+                        data-testid="input-wechat-qr-sublabel"
+                        value={basics.wechatQrSubLabel ?? ''}
+                        onChange={(e) => updateBasics({ wechatQrSubLabel: e.target.value })}
+                        placeholder="HR / 导师扫码添加"
+                        className={secondaryInputClass}
+                      />
+                    </label>
+                  </div>
+                )}
                 {renderQrPositionControls(
                   basics.wechatQrPosition,
                   (next) => updateBasics({ wechatQrPosition: next }),

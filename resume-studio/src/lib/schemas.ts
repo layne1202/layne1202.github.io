@@ -47,6 +47,8 @@ export const QrCodePositionSchema = z.object({
   xMm: z.number().min(0).max(210).optional(),
   yMm: z.number().min(0).max(1200).optional(),
   compact: z.boolean().optional(),
+  showLabel: z.boolean().optional(),
+  showBorder: z.boolean().optional(),
 });
 
 export const CustomBasicFieldSchema = z.object({

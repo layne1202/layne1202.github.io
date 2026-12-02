@@ -70,6 +70,8 @@ interface DraggableQrCardProps {
   containerStyle?: React.CSSProperties;
   borderColor: string;
   compact: boolean;
+  showLabel: boolean;
+  showBorder: boolean;
   isWechat: boolean;
   caption: string;
   subCaption: string;
@@ -88,6 +90,8 @@ function DraggableQrCard({
   containerStyle,
   borderColor,
   compact,
+  showLabel,
+  showBorder,
   isWechat,
   caption,
   subCaption,
@@ -187,11 +191,11 @@ function DraggableQrCard({
         left: `${position.xMm}mm`,
         top: `${position.yMm}mm`,
         zIndex: 12,
-        borderColor,
+        ...(showBorder ? { borderColor } : {}),
       }
     : {
         ...containerStyle,
-        borderColor,
+        ...(showBorder ? { borderColor } : {}),
       };
 
   const resolvedStyle: React.CSSProperties = isDragging
@@ -199,11 +203,11 @@ function DraggableQrCard({
         ...baseStyle,
         transform: `translate(${dragState.dxMm}mm, ${dragState.dyMm}mm)`,
         zIndex: 35,
-        borderColor: '#0071E3',
+        ...(showBorder ? { borderColor: '#0071E3' } : {}),
       }
     : baseStyle;
 
-  const qrSize = compact ? 42 : 38;
+  const qrSize = !showLabel ? 46 : compact ? 42 : 38;
 
   const qrGraphic = qrSvg ? (
     <svg
@@ -227,24 +231,34 @@ function DraggableQrCard({
     />
   ) : null;
 
+  const frameClass = showBorder
+    ? 'rounded-lg border bg-white/95 shadow-[0_1px_4px_rgba(15,23,42,0.06)]'
+    : 'rounded-[3px] bg-white/95';
+
+  const layoutPaddingClass = !showLabel
+    ? showBorder
+      ? 'flex items-center justify-center p-1.5'
+      : 'flex items-center justify-center p-0.5'
+    : compact
+      ? 'flex flex-col items-center gap-0.5 px-1.5 py-1.5 text-center'
+      : 'flex items-center gap-2 px-2 py-1.5';
+
   return (
     <div
       ref={cardRef}
       data-resume-qr="true"
       data-qr-kind={kind}
+      data-qr-show-label={showLabel ? 'true' : 'false'}
+      data-qr-show-border={showBorder ? 'true' : 'false'}
       data-testid={testId}
       onPointerDown={handlePointerDown}
       title={
         interactive
-          ? '按住可自由拖拽调整位置；单击打开设置面板修改文案或样式'
+          ? '按住可自由拖拽调整位置；单击打开设置面板修改位置、标题或边框'
           : undefined
       }
       style={resolvedStyle}
-      className={`group pointer-events-auto relative rounded-lg border bg-white/95 shadow-[0_1px_4px_rgba(15,23,42,0.06)] select-none ${
-        compact
-          ? 'flex flex-col items-center gap-0.5 px-1.5 py-1.5 text-center'
-          : 'flex items-center gap-2 px-2 py-1.5'
-      } ${
+      className={`group pointer-events-auto relative select-none ${frameClass} ${layoutPaddingClass} ${
         interactive
           ? isDragging
             ? 'cursor-grabbing ring-2 ring-[#0071E3]/35 shadow-lg'
@@ -275,7 +289,9 @@ function DraggableQrCard({
         </div>
       )}
 
-      {compact ? (
+      {!showLabel ? (
+        qrGraphic
+      ) : compact ? (
         <>
           {qrGraphic}
           <p
@@ -392,6 +408,8 @@ export function ResumeQrBadge({
         containerStyle={standaloneStyle}
         borderColor={`${primary}33`}
         compact={Boolean(homePos.compact)}
+        showLabel={Boolean(homePos.showLabel)}
+        showBorder={Boolean(homePos.showBorder)}
         isWechat={false}
         caption={homeCaption}
         subCaption={homeShortHost}
@@ -412,6 +430,8 @@ export function ResumeQrBadge({
         containerStyle={standaloneStyle}
         borderColor="rgba(7, 193, 96, 0.34)"
         compact={Boolean(wechatPos.compact)}
+        showLabel={Boolean(wechatPos.showLabel)}
+        showBorder={Boolean(wechatPos.showBorder)}
         isWechat
         caption={wechatCaption}
         subCaption={wechatSub}

@@ -91,6 +91,8 @@ export function WechatQrImportModal({
   const [posPreset, setPosPreset] =
     useState<Exclude<QrPositionPreset, 'custom'>>(defaultPositionPreset);
   const [compactStyle, setCompactStyle] = useState<boolean>(false);
+  const [showLabel, setShowLabel] = useState<boolean>(false);
+  const [showBorder, setShowBorder] = useState<boolean>(false);
   const [syncAll, setSyncAll] = useState<boolean>(true);
   const [dragActive, setDragActive] = useState<boolean>(false);
 
@@ -103,6 +105,8 @@ export function WechatQrImportModal({
     setSubLabel(initialSubLabel || '');
     setPosPreset(defaultPositionPreset);
     setCompactStyle(defaultPositionPreset === 'top-right' || defaultPositionPreset === 'top-left');
+    setShowLabel(false);
+    setShowBorder(false);
     setSyncAll(true);
   }, [open, initialLabel, initialSubLabel, defaultPositionPreset]);
 
@@ -178,6 +182,8 @@ export function WechatQrImportModal({
       wechatQrPosition: {
         preset: posPreset,
         compact: compactStyle,
+        showLabel,
+        showBorder,
       },
       syncAllVersions: syncAll,
     });
@@ -359,24 +365,40 @@ export function WechatQrImportModal({
                 </div>
               )}
 
-              {/* Live Badge Preview + Optional Manual Crop Adjuster */}
+              {/* Live Badge Preview + Optional Label / Crop Adjuster */}
               <div className="grid grid-cols-1 gap-4 rounded-2xl border border-black/[0.08] bg-[#FBFBFD] p-4 sm:grid-cols-[auto_1fr] sm:items-center">
                 {/* Preview Box */}
                 <div className="flex flex-col items-center gap-2">
-                  <div className="flex items-center gap-2.5 rounded-xl border border-[#07C160]/30 bg-white px-3 py-2 shadow-xs">
-                    <div className="max-w-[120px] text-right leading-tight">
-                      <p className="inline-flex items-center justify-end gap-1 text-[10px] font-semibold text-[#07C160]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#07C160]" />
-                        <span>{label || '微信扫码联系'}</span>
-                      </p>
-                      <p className="mt-0.5 truncate text-[9px] text-[#6E6E73]">
-                        {subLabel || 'HR / 导师扫码加微信'}
-                      </p>
-                    </div>
+                  <div
+                    className={cn(
+                      'bg-white transition-all',
+                      showBorder
+                        ? 'rounded-xl border border-[#07C160]/35 shadow-xs'
+                        : 'rounded-[4px]',
+                      !showLabel
+                        ? showBorder
+                          ? 'p-2'
+                          : 'p-1'
+                        : compactStyle
+                          ? 'flex flex-col items-center gap-1 px-2.5 py-2 text-center'
+                          : 'flex items-center gap-2.5 px-3 py-2'
+                    )}
+                  >
+                    {showLabel && !compactStyle && (
+                      <div className="max-w-[120px] text-right leading-tight">
+                        <p className="inline-flex items-center justify-end gap-1 text-[10px] font-semibold text-[#07C160]">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#07C160]" />
+                          <span>{label || '微信扫码联系'}</span>
+                        </p>
+                        <p className="mt-0.5 truncate text-[9px] text-[#6E6E73]">
+                          {subLabel || 'HR / 导师扫码加微信'}
+                        </p>
+                      </div>
+                    )}
                     {renderMode === 'vector' && vectorSvg ? (
                       <svg
-                        width="58"
-                        height="58"
+                        width="60"
+                        height="60"
                         viewBox={`-1 -1 ${vectorSvg.size + 2} ${vectorSvg.size + 2}`}
                         shapeRendering="crispEdges"
                         className="shrink-0 rounded-[3px] bg-white"
@@ -388,39 +410,87 @@ export function WechatQrImportModal({
                       <img
                         src={croppedPreview}
                         alt="微信二维码预览"
-                        className="h-[58px] w-[58px] shrink-0 rounded-[3px] border border-black/[0.06] bg-white object-contain"
+                        className="h-[60px] w-[60px] shrink-0 rounded-[3px] bg-white object-contain"
                       />
+                    )}
+                    {showLabel && compactStyle && (
+                      <p className="max-w-[78px] truncate text-[9px] font-semibold text-[#07C160]">
+                        <span className="mr-0.5 inline-block h-1.5 w-1.5 rounded-full bg-[#07C160] align-middle" />
+                        {label || '微信扫码联系'}
+                      </p>
                     )}
                   </div>
                   <span className="text-[10px] text-[#86868B]">
-                    实际纸面页脚渲染效果（可用手机立即试扫）
+                    实际纸面渲染效果（默认极简纯码 · 可试扫）
                   </span>
                 </div>
 
-                {/* Label & Optional Crop Sliders */}
+                {/* Display Toggles + Optional Label & Crop Sliders */}
                 <div className="space-y-2.5">
-                  <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-[#515154]">
-                      引导主标题
-                    </span>
-                    <input
-                      value={label}
-                      onChange={(e) => setLabel(e.target.value)}
-                      placeholder="微信扫码联系"
-                      className="h-8 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#1D1D1F] focus:border-[#07C160] focus:outline-none"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-[#515154]">
-                      副标题 / 微信号备注（选填）
-                    </span>
-                    <input
-                      value={subLabel}
-                      onChange={(e) => setSubLabel(e.target.value)}
-                      placeholder="如：扫码添加微信 / WeChat ID"
-                      className="h-8 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#1D1D1F] focus:border-[#07C160] focus:outline-none"
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-black/[0.06] bg-white px-3 py-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#1D1D1F] select-none">
+                      <input
+                        type="checkbox"
+                        checked={showLabel}
+                        onChange={(e) => setShowLabel(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded accent-[#07C160]"
+                      />
+                      <span>显示引导标题</span>
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#1D1D1F] select-none">
+                      <input
+                        type="checkbox"
+                        checked={showBorder}
+                        onChange={(e) => setShowBorder(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded accent-[#07C160]"
+                      />
+                      <span>显示边框</span>
+                    </label>
+                    {showLabel && (
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#515154] select-none">
+                        <input
+                          type="checkbox"
+                          checked={compactStyle}
+                          onChange={(e) => setCompactStyle(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded accent-[#07C160]"
+                        />
+                        <span>紧凑竖排</span>
+                      </label>
+                    )}
+                  </div>
+
+                  {showLabel ? (
+                    <>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-medium text-[#515154]">
+                          引导主标题
+                        </span>
+                        <input
+                          value={label}
+                          onChange={(e) => setLabel(e.target.value)}
+                          placeholder="微信扫码联系"
+                          className="h-8 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#1D1D1F] focus:border-[#07C160] focus:outline-none"
+                        />
+                      </label>
+                      {!compactStyle && (
+                        <label className="block">
+                          <span className="mb-1 block text-[11px] font-medium text-[#515154]">
+                            副标题 / 微信号备注（选填）
+                          </span>
+                          <input
+                            value={subLabel}
+                            onChange={(e) => setSubLabel(e.target.value)}
+                            placeholder="如：扫码添加微信 / WeChat ID"
+                            className="h-8 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#1D1D1F] focus:border-[#07C160] focus:outline-none"
+                          />
+                        </label>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-[11px] leading-relaxed text-[#6E6E73]">
+                      当前为<strong>极简纯二维码</strong>（无标题、无边框），直接融入简历空白处，视觉最干净；如需添加提示文字或外框，可随时勾选上方开关。
+                    </p>
+                  )}
 
                   {renderMode === 'image' && (
                     <div className="space-y-1.5 rounded-xl border border-black/[0.06] bg-white p-2.5">
@@ -474,22 +544,11 @@ export function WechatQrImportModal({
                 </div>
               </div>
 
-              {/* Initial Placement Picker (Header Corners or Footer + Compact Toggle) */}
+              {/* Initial Placement Picker (Header Corners or Footer) */}
               <div className="space-y-2 rounded-xl border border-black/[0.07] bg-white p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-[#1D1D1F]">
-                    初始摆放位置（应用后可在简历纸面上直接按住拖拽到任意位置）
-                  </span>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] font-medium text-[#515154] select-none">
-                    <input
-                      type="checkbox"
-                      checked={compactStyle}
-                      onChange={(e) => setCompactStyle(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded accent-[#07C160]"
-                    />
-                    <span>紧凑竖排（适合开头小空白）</span>
-                  </label>
-                </div>
+                <span className="block text-[11px] font-semibold text-[#1D1D1F]">
+                  初始摆放位置（应用后可在简历纸面上直接按住拖拽到任意位置）
+                </span>
                 <div className="grid grid-cols-4 gap-1.5">
                   {MODAL_POSITION_PRESETS.map((opt) => (
                     <button
