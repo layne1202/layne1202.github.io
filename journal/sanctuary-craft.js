@@ -1060,6 +1060,20 @@
         </label>
         <button type="button" class="btn-primary btn-sm" id="spine-pop-apply-custom">应用</button>
       </div>
+      <div class="spine-custom-picker-row" style="gap:0.4rem;">
+        <button type="button" class="text-btn" id="spine-pop-open-dossier">打开读书档案</button>
+        ${
+          book.readerBook
+            ? book.readerBook.driveFileId
+              ? `<span class="ebook-cloud-pill">☁ 原书已在云盘</span>`
+              : book.hasLocalEbook && window.StudyGoogle?.isConnected?.()
+              ? `<button type="button" class="btn-ghost-sm" id="spine-pop-backup-drive" style="padding:0.2rem 0.56rem;font-size:0.73rem;">☁ 备份原书至云盘</button>`
+              : book.hasLocalEbook
+              ? `<button type="button" class="text-btn" id="spine-pop-bind-google">绑定云盘备份 →</button>`
+              : ""
+            : ""
+        }
+      </div>
     `;
 
     pop.hidden = false;
@@ -1124,6 +1138,29 @@
       await saveBookSpineStyle(bookKey, "custom", hex);
       closeSpineColorPopover();
       br.showToast?.(`《${book.bookTitle}》已应用自选书脊色 ${hex} ✦`, 1700);
+    });
+
+    pop.querySelector("#spine-pop-open-dossier")?.addEventListener("click", () => {
+      closeSpineColorPopover();
+      br.openBookDossier?.(bookKey, false);
+    });
+
+    pop.querySelector("#spine-pop-backup-drive")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "备份中…";
+      const ok = await window.StudyReader?.backupBookToGoogleDrive?.(bookKey, null, false);
+      if (ok) {
+        closeSpineColorPopover();
+      } else {
+        btn.disabled = false;
+        btn.textContent = "☁ 备份原书至云盘";
+      }
+    });
+
+    pop.querySelector("#spine-pop-bind-google")?.addEventListener("click", () => {
+      closeSpineColorPopover();
+      br.openModal?.("settings-modal");
     });
   }
 

@@ -282,10 +282,20 @@
       gState.lastDriveSyncAt = res.data.syncedAt || new Date().toISOString();
       renderSettingsPanel();
       const d = res.data;
+      let booksUploaded = 0;
+      if (gState.settings.autoSyncBooks && window.StudyReader?.backupAllLocalBooksToDrive) {
+        const bookRes = await window.StudyReader.backupAllLocalBooksToDrive({
+          onProgress: (cur, total, title) => {
+            btn.textContent = `正在备份原书 (${cur}/${total})…`;
+          }
+        });
+        booksUploaded = bookRes?.uploaded || 0;
+      }
       const lockedNote = d.skippedLockedDiaries ? `（已自动跳过 ${d.skippedLockedDiaries} 篇火漆加密日记）` : "";
+      const bookNote = booksUploaded ? `、${booksUploaded} 册本机电子书原文件` : "";
       br.showToast?.(
-        `云盘归档完成：${d.syncedEntries} 篇手札、${d.syncedDiaries} 篇日记、${d.syncedInsights} 张原则卡、${d.syncedBookNotes} 册书摘${lockedNote} ✦`,
-        3600
+        `云盘归档完成：${d.syncedEntries} 篇手札、${d.syncedDiaries} 篇日记、${d.syncedInsights} 张原则卡、${d.syncedBookNotes} 册书摘${bookNote}${lockedNote} ✦`,
+        4000
       );
     } finally {
       btn.disabled = false;

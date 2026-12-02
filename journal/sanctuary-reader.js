@@ -647,6 +647,32 @@ async function backupBookToGoogleDrive(bookKey, fileOrBlob = null, silent = fals
   return true;
 }
 
+async function backupAllLocalBooksToDrive({ onProgress } = {}) {
+  const google = window.StudyGoogle;
+  if (!google?.isConnected?.()) return { uploaded: 0, skipped: 0, failed: 0 };
+  const candidates = Array.from(readerState.syncedBooks.values()).filter(
+    (b) => readerState.localKeys.has(b.bookKey) && !b.driveFileId
+  );
+  let uploaded = 0;
+  let skipped = 0;
+  let failed = 0;
+  for (let i = 0; i < candidates.length; i++) {
+    const b = candidates[i];
+    if (typeof onProgress === "function") {
+      onProgress(i + 1, candidates.length, b.bookTitle || b.bookKey);
+    }
+    const rec = await BookFileStore.get(b.bookKey);
+    if (!rec?.blob || rec.blob.size > MAX_DRIVE_BOOK_BYTES) {
+      skipped++;
+      continue;
+    }
+    const ok = await backupBookToGoogleDrive(b.bookKey, rec.blob, true);
+    if (ok) uploaded++;
+    else failed++;
+  }
+  return { uploaded, skipped, failed };
+}
+
 function scheduleProgressSync() {
   if (readerState.saveProgressTimer) clearTimeout(readerState.saveProgressTimer);
   readerState.saveProgressTimer = setTimeout(() => {
@@ -2867,6 +2893,8 @@ window.StudyReader = {
   closeReader,
   handleEscape,
   importFiles,
+  backupBookToGoogleDrive,
+  backupAllLocalBooksToDrive,
   renderDossierIntegration,
   exportBookHighlightsMarkdown,
   getSyncedBooks: () => Array.from(readerState.syncedBooks.values()),
