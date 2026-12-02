@@ -3,12 +3,14 @@
 import React, { useRef, useState } from 'react';
 import {
   Bold,
+  Check,
   ChevronDown,
   ChevronUp,
   Crop,
   Download,
   ImagePlus,
   Plus,
+  RefreshCw,
   Trash2,
   Upload,
   X,
@@ -39,8 +41,11 @@ export function BasicsForm({
   onNotify,
 }: BasicsFormProps): React.ReactElement {
   const updateBasics = useResumeStore((s) => s.updateBasics);
+  const applyAvatarToAllVersions = useResumeStore((s) => s.applyAvatarToAllVersions);
   const syncBasicsFromMaster = useResumeStore((s) => s.syncBasicsFromMaster);
   const pushBasicsToMaster = useResumeStore((s) => s.pushBasicsToMaster);
+  const versions = useResumeStore((s) => s.versions);
+  const masterAvatar = useResumeStore((s) => s.masterLibrary.basics.avatar);
 
   const [showMore, setShowMore] = useState<boolean>(false);
   const [cropSourceUrl, setCropSourceUrl] = useState<string | null>(null);
@@ -54,6 +59,21 @@ export function BasicsForm({
   const showAvatar = Boolean(basics.showAvatar && basics.avatar);
   const currentShape: AvatarShape = basics.avatarShape ?? 'rect';
   const customFields = basics.customFields ?? [];
+  const hasRealAvatar = Boolean(basics.avatar && basics.avatar !== DEFAULT_DEMO_AVATAR);
+
+  // Detect if any other version or masterLibrary still uses a different/missing photo
+  const outOfSyncCount = hasRealAvatar
+    ? versions.filter((v) => v.basics.avatar !== basics.avatar).length +
+      (masterAvatar !== basics.avatar ? 1 : 0)
+    : 0;
+
+  const findSharedAvatar = (): string | null => {
+    if (masterAvatar && masterAvatar !== DEFAULT_DEMO_AVATAR) return masterAvatar;
+    const donor = versions.find(
+      (v) => Boolean(v.basics.avatar) && v.basics.avatar !== DEFAULT_DEMO_AVATAR
+    );
+    return donor?.basics.avatar ?? null;
+  };
 
   const closeCropModal = (): void => {
     if (cropIsObjectUrl && cropSourceUrl) {
@@ -86,14 +106,38 @@ export function BasicsForm({
     setCropIsObjectUrl(false);
   };
 
-  const handleCropConfirm = (croppedDataUrl: string): void => {
-    updateBasics({ avatar: croppedDataUrl, showAvatar: true });
+  const handleCropConfirm = (croppedDataUrl: string, syncAllVersions: boolean): void => {
+    const count = applyAvatarToAllVersions(croppedDataUrl, {
+      syncAll: syncAllVersions,
+      avatarShape: currentShape,
+    });
     closeCropModal();
-    onNotify?.('个人证件照已裁剪压缩并实时应用');
+    if (syncAllVersions && count > 1) {
+      onNotify?.(`个人证件照已更新并同步至全部 ${count} 个简历版本与履历池`);
+    } else if (syncAllVersions) {
+      onNotify?.('个人证件照已应用并存入全局共享履历池（后续新建版本自动通用）');
+    } else {
+      onNotify?.('个人证件照已裁剪并仅应用于当前版本');
+    }
+  };
+
+  const handleSyncExistingPhotoToAll = (): void => {
+    if (!basics.avatar) return;
+    const count = applyAvatarToAllVersions(basics.avatar, {
+      syncAll: true,
+      avatarShape: currentShape,
+    });
+    onNotify?.(`已将当前证件照同步更新至全部 ${count} 个简历版本与履历池`);
   };
 
   const handleToggleShowAvatar = (checked: boolean): void => {
     if (checked && !basics.avatar) {
+      const shared = findSharedAvatar();
+      if (shared) {
+        updateBasics({ avatar: shared, showAvatar: true });
+        onNotify?.('已自动复用全局共享证件照，无需重复上传');
+        return;
+      }
       updateBasics({ avatar: DEFAULT_DEMO_AVATAR, showAvatar: true });
       onNotify?.('已开启照片展示（点击「上传照片」替换为本人证件照）');
       return;
@@ -103,7 +147,7 @@ export function BasicsForm({
 
   const handleRemovePhoto = (): void => {
     updateBasics({ avatar: undefined, showAvatar: false });
-    onNotify?.('已移除个人照片，抬头布局已自动居中自适应');
+    onNotify?.('已清除当前版本照片（其他版本不受影响，再次勾选「展示照片」可恢复共享照）');
   };
 
   const handleAddCustomField = (): void => {
@@ -234,9 +278,20 @@ export function BasicsForm({
 
         {/* Personal Portrait Photo Control Block */}
         <div className={cn(compact ? 'order-6 sm:col-span-2' : 'lg:col-span-2')}>
-          <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
-            个人证件照（自适应有无照片排版）
-          </span>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="block text-[11px] font-medium text-[#6E6E73]">
+              个人证件照（一次上传，全版本通用同步）
+            </span>
+            {hasRealAvatar && versions.length > 1 && outOfSyncCount === 0 && (
+              <span
+                data-testid="badge-avatar-synced"
+                className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#1D7A36]"
+              >
+                <Check className="h-3 w-3" />
+                全版已同步
+              </span>
+            )}
+          </div>
           <div className="flex min-h-9 flex-wrap items-center gap-2 rounded-[9px] border border-black/[0.08] bg-black/[0.03] px-2.5 py-1">
             <input
               ref={fileInputRef}
@@ -265,6 +320,7 @@ export function BasicsForm({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#0071E3] px-2.5 py-1 text-[11px] font-medium text-white shadow-2xs transition-all hover:bg-[#0077ED] active:scale-[0.98]"
+              title="上传或更换证件照（默认自动同步至全部投递版本）"
             >
               <ImagePlus className="h-3.5 w-3.5" />
               <span>{basics.avatar ? '更换照片' : '上传照片'}</span>
@@ -279,6 +335,19 @@ export function BasicsForm({
               >
                 <Crop className="h-3 w-3" />
                 <span>裁剪</span>
+              </button>
+            )}
+
+            {hasRealAvatar && outOfSyncCount > 0 && (
+              <button
+                type="button"
+                data-testid="btn-sync-avatar-all"
+                onClick={handleSyncExistingPhotoToAll}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#0071E3]/25 bg-[#0071E3]/[0.08] px-2 py-1 text-[11px] font-medium text-[#0071E3] transition-colors hover:bg-[#0071E3]/[0.15]"
+                title="将当前版本的证件照一键同步更新至全部其他投递版本与履历池"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>同步全版</span>
               </button>
             )}
 
@@ -317,8 +386,8 @@ export function BasicsForm({
                 type="button"
                 onClick={handleRemovePhoto}
                 className="ml-auto cursor-pointer rounded-md p-1 text-[#86868B] transition-colors hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
-                title="移除照片"
-                aria-label="移除照片"
+                title="仅移除当前版本照片（如需仅隐藏请取消勾选「展示照片」）"
+                aria-label="移除当前版本照片"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -601,6 +670,8 @@ export function BasicsForm({
         open={cropSourceUrl !== null}
         sourceUrl={cropSourceUrl}
         shape={currentShape}
+        versionCount={versions.length}
+        defaultSyncAll
         onClose={closeCropModal}
         onConfirm={handleCropConfirm}
       />

@@ -77,6 +77,10 @@ interface ResumeStoreState {
 
   // Active version basics & theme
   updateBasics: (patch: Partial<ResumeBasics>) => void;
+  applyAvatarToAllVersions: (
+    avatarDataUrl: string,
+    options?: { syncAll?: boolean; avatarShape?: ResumeBasics['avatarShape'] }
+  ) => number;
   syncBasicsFromMaster: () => void;
   pushBasicsToMaster: () => void;
   updateThemeConfig: (patch: Partial<ThemeConfig>) => void;
@@ -337,7 +341,17 @@ export const useResumeStore = create<ResumeStoreState>()(
       },
 
       createVersionFromMaster: ({ title, targetCompany, targetRole, templateId }) => {
-        const master = get().masterLibrary;
+        const stateNow = get();
+        const master = stateNow.masterLibrary;
+        const inheritedBasics = deepClone(master.basics);
+        if (!inheritedBasics.avatar) {
+          const donor = stateNow.versions.find((v) => Boolean(v.basics.avatar));
+          if (donor?.basics.avatar) {
+            inheritedBasics.avatar = donor.basics.avatar;
+            inheritedBasics.showAvatar = true;
+            inheritedBasics.avatarShape = donor.basics.avatarShape ?? 'rect';
+          }
+        }
         const newId = createId('ver');
         const newVersion: ResumeVersion = {
           id: newId,
@@ -349,7 +363,7 @@ export const useResumeStore = create<ResumeStoreState>()(
             ...DEFAULT_THEME_CONFIG,
             templateId: templateId ?? DEFAULT_THEME_CONFIG.templateId,
           },
-          basics: deepClone(master.basics),
+          basics: inheritedBasics,
           sections: buildSectionsFromMaster(master),
         };
         set((state) => ({
@@ -362,7 +376,17 @@ export const useResumeStore = create<ResumeStoreState>()(
       },
 
       createBlankVersion: ({ title, targetCompany, targetRole }) => {
-        const master = get().masterLibrary;
+        const stateNow = get();
+        const master = stateNow.masterLibrary;
+        const inheritedBasics = deepClone(master.basics);
+        if (!inheritedBasics.avatar) {
+          const donor = stateNow.versions.find((v) => Boolean(v.basics.avatar));
+          if (donor?.basics.avatar) {
+            inheritedBasics.avatar = donor.basics.avatar;
+            inheritedBasics.showAvatar = true;
+            inheritedBasics.avatarShape = donor.basics.avatarShape ?? 'rect';
+          }
+        }
         const newId = createId('ver');
         const newVersion: ResumeVersion = {
           id: newId,
@@ -371,7 +395,7 @@ export const useResumeStore = create<ResumeStoreState>()(
           targetRole: targetRole?.trim() || undefined,
           updatedAt: nowIso(),
           themeConfig: { ...DEFAULT_THEME_CONFIG },
-          basics: deepClone(master.basics),
+          basics: inheritedBasics,
           sections: [
             {
               id: createId('sec'),
@@ -462,6 +486,67 @@ export const useResumeStore = create<ResumeStoreState>()(
             basics: { ...v.basics, ...safePatch },
           })),
         }));
+      },
+
+      applyAvatarToAllVersions: (avatarDataUrl, options) => {
+        const syncAll = options?.syncAll !== false;
+        const shapeOverride = options?.avatarShape;
+        const stateNow = get();
+
+        if (!syncAll) {
+          set((state) => ({
+            ...nextHistoryFields(state),
+            versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+              ...v,
+              basics: {
+                ...v.basics,
+                avatar: avatarDataUrl,
+                showAvatar: true,
+                ...(shapeOverride ? { avatarShape: shapeOverride } : {}),
+              },
+            })),
+          }));
+          return 1;
+        }
+
+        const stamp = nowIso();
+        const totalVersions = stateNow.versions.length;
+
+        set((state) => ({
+          ...nextHistoryFields(state),
+          masterLibrary: {
+            ...state.masterLibrary,
+            basics: {
+              ...state.masterLibrary.basics,
+              avatar: avatarDataUrl,
+              showAvatar: true,
+              avatarShape: shapeOverride ?? state.masterLibrary.basics.avatarShape ?? 'rect',
+            },
+            updatedAt: stamp,
+          },
+          versions: state.versions.map((v) => {
+            const isActive = v.id === state.activeVersionId;
+            // Respect versions where the user explicitly hid an existing portrait (e.g., overseas/EN CV)
+            const hadExplicitlyHiddenAvatar = Boolean(v.basics.avatar) && v.basics.showAvatar === false;
+            const nextShowAvatar = isActive
+              ? true
+              : hadExplicitlyHiddenAvatar
+                ? false
+                : v.basics.showAvatar || v.themeConfig.locale !== 'en';
+            return {
+              ...v,
+              updatedAt: stamp,
+              basics: {
+                ...v.basics,
+                avatar: avatarDataUrl,
+                showAvatar: nextShowAvatar,
+                ...(isActive && shapeOverride ? { avatarShape: shapeOverride } : {}),
+              },
+            };
+          }),
+        }));
+
+        return totalVersions;
       },
 
       syncBasicsFromMaster: () => {

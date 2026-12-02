@@ -10,8 +10,10 @@ interface PhotoCropModalProps {
   open: boolean;
   sourceUrl: string | null;
   shape: AvatarShape;
+  versionCount?: number;
+  defaultSyncAll?: boolean;
   onClose: () => void;
-  onConfirm: (croppedDataUrl: string) => void;
+  onConfirm: (croppedDataUrl: string, syncAllVersions: boolean) => void;
 }
 
 const PREVIEW_W = 220;
@@ -31,6 +33,8 @@ export function PhotoCropModal({
   open,
   sourceUrl,
   shape,
+  versionCount = 1,
+  defaultSyncAll = true,
   onClose,
   onConfirm,
 }: PhotoCropModalProps): React.ReactElement {
@@ -39,6 +43,7 @@ export function PhotoCropModal({
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [bgColor, setBgColor] = useState<string>('#FFFFFF');
   const [dragging, setDragging] = useState<boolean>(false);
+  const [syncAllVersions, setSyncAllVersions] = useState<boolean>(defaultSyncAll);
 
   const dragStartRef = useRef<{
     pointerX: number;
@@ -57,6 +62,7 @@ export function PhotoCropModal({
       setImageEl(null);
       return;
     }
+    setSyncAllVersions(defaultSyncAll);
     const img = new Image();
     img.onload = () => {
       setImageEl(img);
@@ -64,7 +70,7 @@ export function PhotoCropModal({
       setOffset({ x: 0, y: 0 });
     };
     img.src = sourceUrl;
-  }, [open, sourceUrl]);
+  }, [open, sourceUrl, defaultSyncAll]);
 
   const drawToCanvas = useCallback(
     (ctx: CanvasRenderingContext2D, width: number, height: number, img: HTMLImageElement) => {
@@ -126,8 +132,8 @@ export function PhotoCropModal({
     const ctx = outCanvas.getContext('2d');
     if (!ctx) return;
     drawToCanvas(ctx, exportW, exportH, imageEl);
-    const dataUrl = outCanvas.toDataURL('image/jpeg', 0.92);
-    onConfirm(dataUrl);
+    const dataUrl = outCanvas.toDataURL('image/jpeg', 0.88);
+    onConfirm(dataUrl, syncAllVersions);
   };
 
   return (
@@ -235,6 +241,27 @@ export function PhotoCropModal({
           </div>
         </div>
 
+        {/* Cross-Version Sync Toggle (Checked by default so 1 upload updates all versions) */}
+        {versionCount > 1 && (
+          <label className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl border border-[#0071E3]/20 bg-[#0071E3]/[0.05] px-3 py-2.5 select-none transition-colors hover:bg-[#0071E3]/[0.08]">
+            <input
+              type="checkbox"
+              data-testid="checkbox-crop-sync-all"
+              checked={syncAllVersions}
+              onChange={(e) => setSyncAllVersions(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer rounded accent-[#0071E3]"
+            />
+            <div className="min-w-0">
+              <div className="text-[11.5px] font-semibold text-[#1D1D1F]">
+                同步更新至全部 {versionCount} 个投递版本与履历池
+              </div>
+              <div className="mt-0.5 text-[10px] leading-snug text-[#6E6E73]">
+                一次上传全版本通用；已单独关闭「展示照片」的无照/英文版本会保留隐藏状态
+              </div>
+            </div>
+          </label>
+        )}
+
         {/* Footer Actions */}
         <div className="flex w-full items-center justify-between">
           <Button
@@ -253,7 +280,7 @@ export function PhotoCropModal({
               取消
             </Button>
             <Button variant="primary" size="sm" disabled={!imageEl} onClick={handleConfirm}>
-              确认应用照片
+              {versionCount > 1 && syncAllVersions ? '确认并同步全版' : '确认应用照片'}
             </Button>
           </div>
         </div>
