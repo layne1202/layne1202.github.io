@@ -40,6 +40,7 @@
   let dayLampOn = false;   // Daytime strictly defaults OFF
   let nightLampOn = true;  // Nighttime strictly defaults ON
   let lampSwitchAudioCtx = null;
+  let latestAstroSnapshot = null;
 
   function isNightPhaseActive() {
     return (
@@ -1038,9 +1039,65 @@
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // 2. Celestial Optics: True Astronomical Lunar Phase & Stars (Night) OR Diffused Sun Scatter (Day/Dusk)
-      if (phase === "night") {
-        const starVis = weather === "rain" ? 0.14 : weather === "cloudy" ? 0.35 : 0.88;
+      // 2. True Astronomical Celestial Optics: Window Compass Orientation × Real Solar/Lunar Ephemeris
+      const astro = window.StudyAstronomy;
+      const geo = astro?.getGeo?.() || { lat: 31.336, lon: 121.503, city: "上海" };
+      const lightMode = bridge()?.getLightMode?.() || "auto";
+      const nowDate = new Date();
+      const astroDate = astro
+        ? astro.getEffectiveAstroDate(lightMode, phase, nowDate, geo)
+        : nowDate;
+      const winOpts = activeScene?.windowOptics || {
+        facingAzDeg: 180,
+        halfFovXDeg: 76,
+        minAltDeg: 4,
+        moonMinAltDeg: 4.5,
+        maxAltDeg: 84,
+        skyBottomY: 0.68,
+        skyTopY: 0.11,
+        allowDirectSun: true
+      };
+      const sun = astro ? astro.getSolarPosition(astroDate, geo.lat, geo.lon) : null;
+      const moon = astro ? astro.getLunarPositionAndPhase(astroDate, geo.lat, geo.lon) : null;
+      const sunProj =
+        astro && sun ? astro.projectToWindow(sun.altDeg, sun.azDeg, winOpts) : null;
+      const moonProj =
+        astro && moon
+          ? astro.projectToWindow(moon.altDeg, moon.azDeg, {
+              ...winOpts,
+              minAltDeg: winOpts.moonMinAltDeg ?? winOpts.minAltDeg
+            })
+          : null;
+
+      latestAstroSnapshot = {
+        geo,
+        astroDate: astroDate.toISOString(),
+        lightMode,
+        phase,
+        sceneId: activeScene?.id || "campus_jiangwan",
+        facingLabel: activeScene?.facingLabel || "朝南",
+        sun,
+        sunProj,
+        moon,
+        moonProj
+      };
+
+      const weatherClearMul =
+        weather === "rain" ? 0.18 : weather === "cloudy" ? 0.44 : weather === "snow" ? 0.34 : 1.0;
+
+      // 2a. Stars (appear smoothly as solar altitude drops past civil twilight; dimmer in moonlight/clouds)
+      const starAltitudeFade =
+        phase === "night"
+          ? 1
+          : sun && sun.altDeg < -1.5
+            ? Math.max(0, Math.min(0.65, (-1.5 - sun.altDeg) / 5.5))
+            : 0;
+      if (starAltitudeFade > 0.02) {
+        const moonGlareAtten = moon && moon.altDeg > 6 ? 1 - moon.illumination * 0.24 : 1;
+        const starVis =
+          (weather === "rain" ? 0.14 : weather === "cloudy" ? 0.34 : weather === "snow" ? 0.28 : 0.88) *
+          starAltitudeFade *
+          moonGlareAtten;
         for (const s of stars) {
           const tw = 0.45 + 0.55 * Math.sin(now * s.speed + s.phase);
           ctx.fillStyle = `rgba(238, 244, 255, ${(tw * starVis).toFixed(3)})`;
@@ -1048,77 +1105,176 @@
           ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
           ctx.fill();
         }
-        // True Astronomical Lunar Phase with Earthshine, Curved Terminator & Illumination-Scaled Corona
-        const lunar = computeLunarPhase(new Date());
-        const mx = w * 0.72;
-        const my = h * 0.23;
-        const R = 13.5;
-        const moonVis = weather === "rain" ? 0.26 : weather === "cloudy" ? 0.52 : 0.94;
-        const coronaScale = 0.36 + lunar.illumination * 0.64;
-        const coronaR = 44 + lunar.illumination * 38;
-        const corona = ctx.createRadialGradient(mx, my, 7, mx, my, coronaR);
-        corona.addColorStop(0, `rgba(232, 240, 255, ${(0.34 * moonVis * coronaScale).toFixed(3)})`);
-        corona.addColorStop(0.45, `rgba(174, 198, 232, ${(0.11 * moonVis * coronaScale).toFixed(3)})`);
-        corona.addColorStop(1, "rgba(174, 198, 232, 0)");
-        ctx.fillStyle = corona;
-        ctx.beginPath();
-        ctx.arc(mx, my, coronaR, 0, Math.PI * 2);
-        ctx.fill();
+      }
 
-        // Subtle photographic dark-side earthshine disc (灰光)
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(mx, my, R, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(132, 150, 178, ${(0.14 * moonVis).toFixed(3)})`;
-        ctx.fill();
+      // 2b. Solar Optics (Strictly honors North-facing vs South-facing window orientation!)
+      const canShowDirectSun =
+        winOpts.allowDirectSun === "auto" ? geo.lat < 0 : Boolean(winOpts.allowDirectSun);
+      if (phase !== "night" && sun && sunProj) {
+        const isGolden = sun.altDeg <= 13 || phase === "dusk";
+        if (canShowDirectSun && sun.altDeg > 0 && sunProj.inView) {
+          // Direct Sun inside the window frame at its true seasonal altitude & compass azimuth!
+          const sx = sunProj.nx * w;
+          const sy = sunProj.ny * h;
+          const vis = weatherClearMul * sunProj.edgeVisibility;
+          const lowFactor = Math.max(0, Math.min(1, (16 - sun.altDeg) / 14));
+          const orbR = w * (0.44 + lowFactor * 0.18);
+          const orb = ctx.createRadialGradient(sx, sy, 3, sx, sy, orbR);
+          if (isGolden || lowFactor > 0.35) {
+            orb.addColorStop(0, `rgba(255, 236, 188, ${(0.82 * vis).toFixed(3)})`);
+            orb.addColorStop(0.24, `rgba(252, 192, 118, ${(0.42 * vis).toFixed(3)})`);
+            orb.addColorStop(0.58, `rgba(242, 146, 86, ${(0.14 * vis).toFixed(3)})`);
+            orb.addColorStop(1, "rgba(242, 146, 86, 0)");
+          } else {
+            orb.addColorStop(0, `rgba(255, 252, 238, ${(0.78 * vis).toFixed(3)})`);
+            orb.addColorStop(0.26, `rgba(252, 240, 206, ${(0.34 * vis).toFixed(3)})`);
+            orb.addColorStop(0.62, `rgba(246, 228, 192, ${(0.1 * vis).toFixed(3)})`);
+            orb.addColorStop(1, "rgba(246, 228, 192, 0)");
+          }
+          ctx.fillStyle = orb;
+          ctx.beginPath();
+          ctx.arc(sx, sy, orbR, 0, Math.PI * 2);
+          ctx.fill();
 
-        // Exact astronomical lit limb clip path
-        const waxing = lunar.phaseFrac <= 0.5;
-        const cosP = Math.cos(lunar.phaseFrac * Math.PI * 2);
-        const rx = Math.max(0.25, Math.abs(cosP) * R);
-        ctx.beginPath();
-        if (waxing) {
-          ctx.arc(mx, my, R, -Math.PI / 2, Math.PI / 2, false);
-          ctx.ellipse(mx, my, rx, R, 0, Math.PI / 2, -Math.PI / 2, cosP > 0);
-        } else {
-          ctx.arc(mx, my, R, Math.PI / 2, -Math.PI / 2, false);
-          ctx.ellipse(mx, my, rx, R, 0, -Math.PI / 2, Math.PI / 2, cosP > 0);
+          // Soft solar disc core (crisper in clear sky, softly veiled in mist/clouds)
+          if (weather !== "rain") {
+            const discR = (weather === "clear" ? 11.5 : 13.5) + lowFactor * 2.5;
+            const discAlpha = (weather === "clear" ? 0.92 : 0.42) * sunProj.edgeVisibility;
+            const dg = ctx.createRadialGradient(sx, sy, discR * 0.15, sx, sy, discR * 1.45);
+            if (isGolden || lowFactor > 0.45) {
+              dg.addColorStop(0, `rgba(255, 246, 218, ${discAlpha.toFixed(3)})`);
+              dg.addColorStop(0.62, `rgba(255, 214, 146, ${(discAlpha * 0.82).toFixed(3)})`);
+              dg.addColorStop(1, "rgba(255, 196, 118, 0)");
+            } else {
+              dg.addColorStop(0, `rgba(255, 254, 246, ${discAlpha.toFixed(3)})`);
+              dg.addColorStop(0.65, `rgba(255, 248, 224, ${(discAlpha * 0.72).toFixed(3)})`);
+              dg.addColorStop(1, "rgba(255, 244, 210, 0)");
+            }
+            ctx.fillStyle = dg;
+            ctx.beginPath();
+            ctx.arc(sx, sy, discR * 1.45, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (sun.altDeg > -6.5) {
+          // Sun is outside window frame (e.g. North-facing campus window, or summer high zenith / off-edge):
+          // Render ONLY authentic indirect atmospheric sky scatter leaning toward the true compass side!
+          const gx = sunProj.glowX * w;
+          const gy = isGolden ? h * 0.56 : h * 0.24;
+          const indirectR = w * 0.68;
+          const indirect = ctx.createRadialGradient(gx, gy, 8, gx, gy, indirectR);
+          if (isGolden) {
+            // Subtle opposite-sky Belt-of-Venus & warm lateral dusk/dawn blush (West=LEFT at dusk in North window!)
+            indirect.addColorStop(0, `rgba(252, 206, 158, ${(0.30 * weatherClearMul).toFixed(3)})`);
+            indirect.addColorStop(0.45, `rgba(232, 156, 118, ${(0.13 * weatherClearMul).toFixed(3)})`);
+            indirect.addColorStop(1, "rgba(232, 156, 118, 0)");
+          } else {
+            indirect.addColorStop(0, `rgba(252, 249, 240, ${(0.20 * weatherClearMul).toFixed(3)})`);
+            indirect.addColorStop(0.55, `rgba(236, 240, 244, ${(0.08 * weatherClearMul).toFixed(3)})`);
+            indirect.addColorStop(1, "rgba(236, 240, 244, 0)");
+          }
+          ctx.fillStyle = indirect;
+          ctx.beginPath();
+          ctx.arc(gx, gy, indirectR, 0, Math.PI * 2);
+          ctx.fill();
         }
-        ctx.closePath();
-        ctx.clip();
+      }
 
-        const disk = ctx.createRadialGradient(mx - 3, my - 3, 2, mx, my, R + 2);
-        disk.addColorStop(0, `rgba(250, 248, 238, ${(0.96 * moonVis).toFixed(3)})`);
-        disk.addColorStop(0.72, `rgba(218, 224, 234, ${(0.88 * moonVis).toFixed(3)})`);
-        disk.addColorStop(1, `rgba(164, 178, 198, ${(0.72 * moonVis).toFixed(3)})`);
-        ctx.fillStyle = disk;
-        ctx.fillRect(mx - R - 2, my - R - 2, (R + 2) * 2, (R + 2) * 2);
+      // 2c. True Astronomical Moon (Exact Altitude, Azimuth, Phase Fraction, Parallactic Tilt & Horizon Reddening!)
+      if (moon && moonProj && moon.altDeg > 2 && moonProj.inView) {
+        const isDayMoon = phase !== "night";
+        const dayVisGate = isDayMoon
+          ? weather === "clear" && moon.illumination >= 0.22
+            ? (phase === "dusk" ? 0.56 : 0.34) * Math.min(1, moon.illumination * 1.35)
+            : 0
+          : weather === "rain"
+            ? 0.26
+            : weather === "cloudy"
+              ? 0.50
+              : weather === "snow"
+                ? 0.38
+                : 0.94;
+        const moonVis = dayVisGate * moonProj.edgeVisibility;
 
-        // Subtle natural lunar maria patches inside lit surface
-        ctx.fillStyle = `rgba(136, 148, 168, ${(0.24 * moonVis).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.ellipse(mx - 3.5, my - 1.5, 5.2, 3.6, 0.3, 0, Math.PI * 2);
-        ctx.ellipse(mx + 4.2, my + 2.8, 4.1, 3.2, -0.4, 0, Math.PI * 2);
-        ctx.ellipse(mx + 1.2, my - 5.2, 3.0, 2.2, 0.1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      } else {
-        const sx = w * (phase === "morning" ? 0.74 : phase === "dusk" ? 0.66 : 0.76);
-        const sy = h * (phase === "dusk" ? 0.52 : 0.24);
-        const sunMul = weather === "rain" ? 0.18 : weather === "cloudy" ? 0.42 : 1.0;
-        const orb = ctx.createRadialGradient(sx, sy, 4, sx, sy, w * 0.56);
-        if (phase === "dusk") {
-          orb.addColorStop(0, `rgba(255, 226, 174, ${(0.62 * sunMul).toFixed(3)})`);
-          orb.addColorStop(0.35, `rgba(244, 158, 92, ${(0.28 * sunMul).toFixed(3)})`);
-          orb.addColorStop(1, "rgba(244, 158, 92, 0)");
-        } else {
-          orb.addColorStop(0, `rgba(255, 250, 234, ${(0.68 * sunMul).toFixed(3)})`);
-          orb.addColorStop(0.36, `rgba(248, 232, 198, ${(0.26 * sunMul).toFixed(3)})`);
-          orb.addColorStop(1, "rgba(248, 232, 198, 0)");
+        if (moonVis > 0.04) {
+          const mx = moonProj.nx * w;
+          const my = moonProj.ny * h;
+          // Subtle horizon optical enlargement + Rayleigh warm amber tint when low (< 16 deg)
+          const lowHorizon = Math.max(0, Math.min(1, (16 - moon.altDeg) / 13));
+          const R = 12.2 + lowHorizon * 2.0;
+
+          if (!isDayMoon || phase === "dusk") {
+            const coronaScale = 0.30 + moon.illumination * 0.70;
+            const coronaR = (38 + moon.illumination * 38) * (1 + lowHorizon * 0.16);
+            const coronaRgb = lowHorizon > 0.35 ? "248, 218, 174" : "228, 238, 255";
+            const coronaOuterRgb = lowHorizon > 0.35 ? "220, 176, 128" : "172, 196, 232";
+            const corona = ctx.createRadialGradient(mx, my, R * 0.55, mx, my, coronaR);
+            corona.addColorStop(0, `rgba(${coronaRgb}, ${(0.34 * moonVis * coronaScale).toFixed(3)})`);
+            corona.addColorStop(0.46, `rgba(${coronaOuterRgb}, ${(0.11 * moonVis * coronaScale).toFixed(3)})`);
+            corona.addColorStop(1, `rgba(${coronaOuterRgb}, 0)`);
+            ctx.fillStyle = corona;
+            ctx.beginPath();
+            ctx.arc(mx, my, coronaR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.save();
+          ctx.translate(mx, my);
+          // Rotate canvas so +X points directly toward the true Sun -> authentic real-sky crescent tilt!
+          ctx.rotate(moon.screenSunAngle);
+
+          // Photographic Earthshine (灰光) on the shadowed lunar hemisphere at night (strongest on slender crescents)
+          if (!isDayMoon) {
+            const earthshineAlpha = (0.10 + (1 - moon.illumination) * 0.09) * moonVis;
+            ctx.beginPath();
+            ctx.arc(0, 0, R, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(128, 148, 176, ${earthshineAlpha.toFixed(3)})`;
+            ctx.fill();
+          }
+
+          // Universal exact phase terminator clip (outer bright semicircle on +X facing the Sun!)
+          const illum = Math.max(0.015, Math.min(0.999, moon.illumination));
+          const termRx = Math.max(0.18, Math.abs(2 * illum - 1) * R);
+          ctx.beginPath();
+          ctx.arc(0, 0, R, -Math.PI / 2, Math.PI / 2, false);
+          ctx.ellipse(0, 0, termRx, R, 0, Math.PI / 2, -Math.PI / 2, illum < 0.5);
+          ctx.closePath();
+          ctx.clip();
+
+          // Interpolate crisp lunar ivory-silver -> warm golden-amber near horizon
+          const cTopR = Math.round(250 + lowHorizon * 4);
+          const cTopG = Math.round(248 - lowHorizon * 18);
+          const cTopB = Math.round(238 - lowHorizon * 52);
+          const cMidR = Math.round(220 + lowHorizon * 22);
+          const cMidG = Math.round(226 - lowHorizon * 26);
+          const cMidB = Math.round(234 - lowHorizon * 72);
+          const disk = ctx.createRadialGradient(R * 0.18, -R * 0.12, R * 0.12, 0, 0, R + 2);
+          disk.addColorStop(0, `rgba(${cTopR}, ${cTopG}, ${cTopB}, ${(0.96 * moonVis).toFixed(3)})`);
+          disk.addColorStop(0.72, `rgba(${cMidR}, ${cMidG}, ${cMidB}, ${(0.88 * moonVis).toFixed(3)})`);
+          disk.addColorStop(1, `rgba(${Math.round(cMidR * 0.78)}, ${Math.round(cMidG * 0.80)}, ${Math.round(cMidB * 0.86)}, ${(0.72 * moonVis).toFixed(3)})`);
+          ctx.fillStyle = disk;
+          ctx.fillRect(-R - 2, -R - 2, (R + 2) * 2, (R + 2) * 2);
+
+          // Subtle natural lunar maria shading
+          ctx.fillStyle = `rgba(136, 148, 168, ${(0.22 * moonVis).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.ellipse(-R * 0.24, -R * 0.12, R * 0.36, R * 0.24, 0.3, 0, Math.PI * 2);
+          ctx.ellipse(R * 0.28, R * 0.20, R * 0.28, R * 0.22, -0.4, 0, Math.PI * 2);
+          ctx.ellipse(R * 0.08, -R * 0.36, R * 0.22, R * 0.16, 0.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
-        ctx.fillStyle = orb;
+      } else if (phase === "night" && moon && moonProj && moon.altDeg > 6 && moon.illumination > 0.25) {
+        // Moon is up in the sky OUTSIDE this window's compass view -> whisper-soft indirect silver moonlight wash on sky edge
+        const gx = moonProj.glowX * w;
+        const gy = moonProj.glowY * h;
+        const washR = w * 0.58;
+        const washA = 0.09 * moon.illumination * weatherClearMul;
+        const mg = ctx.createRadialGradient(gx, gy, 4, gx, gy, washR);
+        mg.addColorStop(0, `rgba(196, 216, 246, ${washA.toFixed(3)})`);
+        mg.addColorStop(1, "rgba(196, 216, 246, 0)");
+        ctx.fillStyle = mg;
         ctx.beginPath();
-        ctx.arc(sx, sy, w * 0.56, 0, Math.PI * 2);
+        ctx.arc(gx, gy, washR, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1152,7 +1308,8 @@
       }
 
       // 4 & 5. Modular Registered Window Landscape (Default: Jiangwan Campus Watercolor | Extensible Registry)
-      const rawHr = clk ? clk.hour + clk.minute / 60 : new Date().getHours() + new Date().getMinutes() / 60;
+      const astroClk = astro ? astro.getLocalClock(astroDate, geo) : clk;
+      const rawHr = astroClk ? astroClk.hour + astroClk.minute / 60 : new Date().getHours() + new Date().getMinutes() / 60;
       const nightHr = rawHr < 7 ? rawHr + 24 : rawHr;
 
       if (activeScene && typeof activeScene.drawLandscape === "function") {
@@ -1166,6 +1323,11 @@
           weather,
           season,
           nightHr,
+          sun,
+          moon,
+          sunProj,
+          moonProj,
+          astroDate,
           reducedMotion: REDUCED_MOTION,
           drawRidge,
           nightLights
@@ -4126,6 +4288,7 @@
     syncWindowAudioUi,
     syncVinylMixerUi,
     computeLunarPhase,
+    getAstroSnapshot: () => latestAstroSnapshot,
     setLampPowerExternal(nextOn) {
       setLampPower(Boolean(nextOn));
       applyRoomIllumination();
@@ -4156,6 +4319,13 @@
       const prefs = bridge()?.state?.preferences;
       if (prefs && window.StudyWindowScenes?.updateGeoLocation) {
         window.StudyWindowScenes.updateGeoLocation({
+          lat: prefs.weatherLat,
+          lon: prefs.weatherLon,
+          city: prefs.weatherCity
+        });
+      }
+      if (prefs && prefs.weatherMode === "manual" && window.StudyAstronomy?.updateGeo) {
+        window.StudyAstronomy.updateGeo({
           lat: prefs.weatherLat,
           lon: prefs.weatherLon,
           city: prefs.weatherCity

@@ -875,8 +875,8 @@
             <div class="window-scene-control-row">
               <label for="window-scene-select">窗景</label>
               <select id="window-scene-select" aria-label="选择窗外景致">
-                <option value="campus_jiangwan" selected>我的校园窗景（实拍重绘）</option>
-                <option value="courtyard_hills">江南庭院 · 水墨远山</option>
+                <option value="campus_jiangwan" selected>我的校园窗景（朝北 · 实拍重绘）</option>
+                <option value="courtyard_hills">江南庭院 · 水墨远山（朝南）</option>
               </select>
             </div>
             <div class="window-season-control-row">
@@ -972,28 +972,28 @@
               <span class="mode-swatch swatch-morning"></span>
               <span class="mode-info">
                 <strong>清晨微光</strong>
-                <small>06:00–11:30 · 清朗斜射</small>
+                <small id="ambient-desc-morning">日出前后至午间 · 清朗斜射</small>
               </span>
             </button>
             <button class="ambient-mode-item" type="button" data-light-mode="afternoon">
               <span class="mode-swatch swatch-afternoon"></span>
               <span class="mode-info">
                 <strong>午后暖阳</strong>
-                <small>11:30–17:30 · 45° 金黄日光</small>
+                <small id="ambient-desc-afternoon">正午至黄金时刻 · 晴朗天光</small>
               </span>
             </button>
             <button class="ambient-mode-item" type="button" data-light-mode="dusk">
               <span class="mode-swatch swatch-dusk"></span>
               <span class="mode-info">
                 <strong>黄昏琥珀</strong>
-                <small>17:30–19:30 · 焦糖余晖</small>
+                <small id="ambient-desc-dusk">日落前后 · 焦糖余晖</small>
               </span>
             </button>
             <button class="ambient-mode-item" type="button" data-light-mode="night">
               <span class="mode-swatch swatch-night"></span>
               <span class="mode-info">
                 <strong>深夜台灯</strong>
-                <small>19:30–06:00 · 复古暖黄聚光</small>
+                <small id="ambient-desc-night">暮色散尽至破晓 · 复古暖黄聚光</small>
               </span>
             </button>
           </div>
@@ -3238,11 +3238,12 @@
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="../assets/site-sso.js?v=20261202a"></script>
+    <script src="sanctuary-astronomy.js?v=20261202a"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261202i"></script>
+    <script src="journal.js?v=20261202j"></script>
     <script src="diary.js?v=20261202a"></script>
-    <script src="sanctuary-window-scenes.js?v=20261202c"></script>
-    <script src="sanctuary-atelier.js?v=20261202e"></script>
+    <script src="sanctuary-window-scenes.js?v=20261202d"></script>
+    <script src="sanctuary-atelier.js?v=20261202f"></script>
     <script src="sanctuary-craft.js?v=20261202g"></script>
     <script src="sanctuary-google.js?v=20261202d"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202g"></script>

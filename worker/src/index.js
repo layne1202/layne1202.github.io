@@ -3503,6 +3503,10 @@ async function handleLiveWeather(request, env) {
     cityRaw,
     latitude: lat,
     longitude: lon,
+    timezone: "",
+    utcOffsetSeconds: null,
+    sunriseIso: null,
+    sunsetIso: null,
     weatherCode: 0,
     fx: "clear",
     label: "晴朗",
@@ -3514,11 +3518,18 @@ async function handleLiveWeather(request, env) {
   };
 
   if (env.RUNTIME_MODE === "test") {
-    return jsonResponse({ ...basePayload, tempC: 18, humidity: 58, windKmh: 9 });
+    return jsonResponse({
+      ...basePayload,
+      timezone: "Asia/Shanghai",
+      utcOffsetSeconds: 28800,
+      tempC: 18,
+      humidity: 58,
+      windKmh: 9
+    });
   }
 
   try {
-    const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&timezone=auto`;
+    const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&daily=sunrise,sunset&forecast_days=1&timezone=auto`;
     const resp = await fetch(meteoUrl, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(5500),
@@ -3527,10 +3538,17 @@ async function handleLiveWeather(request, env) {
     if (!resp.ok) throw new Error(`open-meteo status ${resp.status}`);
     const data = await resp.json();
     const cur = data?.current || {};
+    const daily = data?.daily || {};
     const code = Number(cur.weather_code ?? 0);
     const mapped = mapLiveWmoCode(code);
     const payload = {
       ...basePayload,
+      timezone: typeof data?.timezone === "string" ? data.timezone : "",
+      utcOffsetSeconds: Number.isFinite(Number(data?.utc_offset_seconds))
+        ? Number(data.utc_offset_seconds)
+        : null,
+      sunriseIso: Array.isArray(daily.sunrise) && daily.sunrise[0] ? String(daily.sunrise[0]) : null,
+      sunsetIso: Array.isArray(daily.sunset) && daily.sunset[0] ? String(daily.sunset[0]) : null,
       weatherCode: code,
       fx: mapped.fx,
       label: mapped.label,

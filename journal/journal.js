@@ -219,8 +219,17 @@
     return document.getElementById(id);
   }
 
-  // Strictly compute Beijing Time (UTC+8, no DST) directly from Unix epoch so browser/proxy timezone spoofing never shifts time
+  // Compute local time for the active study geolocation/timezone (defaults cleanly to Shanghai UTC+8)
   function getStudyClockNow(date = new Date()) {
+    if (window.StudyAstronomy && typeof window.StudyAstronomy.getLocalClock === "function") {
+      const loc = window.StudyAstronomy.getLocalClock(date);
+      const geo = window.StudyAstronomy.getGeo();
+      return {
+        ...loc,
+        city: geo.city || "上海",
+        timeZone: geo.timezone ? `${geo.timezone} (${loc.utcLabel})` : loc.utcLabel
+      };
+    }
     const bj = new Date(date.getTime() + 8 * 3600 * 1000);
     const year = bj.getUTCFullYear();
     const month = bj.getUTCMonth() + 1;
@@ -244,6 +253,8 @@
       mins: hour * 60 + minute,
       hhmm: `${hh}:${mm}`,
       hhmmss: `${hh}:${mm}:${ss}`,
+      city: "上海",
+      utcLabel: "UTC+8",
       timeZone: "Asia/Shanghai (UTC+8)"
     };
   }
@@ -458,26 +469,65 @@
   };
 
   function getAutoTimePhase(date = new Date()) {
+    if (window.StudyAstronomy && typeof window.StudyAstronomy.getAutoLightPhase === "function") {
+      return window.StudyAstronomy.getAutoLightPhase(date);
+    }
     const { mins } = getStudyClockNow(date);
-    if (mins >= 360 && mins < 690) return "morning";      // 06:00 - 11:30
-    if (mins >= 690 && mins < 1050) return "afternoon";   // 11:30 - 17:30
-    if (mins >= 1050 && mins < 1170) return "dusk";       // 17:30 - 19:30
-    return "night";                                       // 19:30 - 06:00
+    if (mins >= 360 && mins < 690) return "morning";
+    if (mins >= 690 && mins < 1050) return "afternoon";
+    if (mins >= 1050 && mins < 1170) return "dusk";
+    return "night";
   }
 
   function updateAmbientClockReadout() {
-    const now = getStudyClockNow();
-    const autoPhase = getAutoTimePhase();
+    const dNow = new Date();
+    const now = getStudyClockNow(dNow);
+    const autoPhase = getAutoTimePhase(dNow);
     const autoMeta = PHASE_META[autoPhase] || PHASE_META.afternoon;
+    const astro = window.StudyAstronomy;
+    const geo = astro?.getGeo?.() || { city: "上海", lat: 31.336, lon: 121.503 };
+    const cityLabel = geo.city || now.city || "上海";
+
     const clockEl = $("ambient-clock-readout");
     if (clockEl) {
-      const suffix = state.lightMode === "auto" ? "北京时间" : "北京时间 · 手动";
+      const suffix = state.lightMode === "auto" ? cityLabel : `${cityLabel} · 手动`;
       clockEl.textContent = `${now.hhmmss} · ${suffix}`;
-      clockEl.title = `当前基准：北京时间 UTC+8（${now.dateStr} ${now.hhmmss}）`;
+      clockEl.title = `当前时区：${now.timeZone}（${now.dateStr} ${now.hhmmss}）`;
     }
-    const autoDesc = $("ambient-auto-desc");
-    if (autoDesc) {
-      autoDesc.textContent = `北京时间 ${now.hhmm} · 自动匹配「${autoMeta.label}」`;
+
+    if (astro) {
+      const sunTimes = astro.getSunTimes(dNow, geo.lat, geo.lon);
+      const riseStr = astro.formatLocalHHMM(sunTimes.sunrise, geo);
+      const noonStr = astro.formatLocalHHMM(sunTimes.solarNoon, geo);
+      const setStr = astro.formatLocalHHMM(sunTimes.sunset, geo);
+      const civilDuskStr = astro.formatLocalHHMM(sunTimes.civilDusk, geo);
+      const moon = astro.getLunarPositionAndPhase(dNow, geo.lat, geo.lon);
+      const moonNote =
+        moon.altDeg > 2
+          ? `${moon.name}·${astro.getCompassLabel(moon.azDeg)}${Math.round(moon.altDeg)}°`
+          : `${moon.name}·地平下`;
+
+      const autoDesc = $("ambient-auto-desc");
+      if (autoDesc) {
+        autoDesc.textContent = `日出 ${riseStr} · 日落 ${setStr} · ${moonNote} · 「${autoMeta.label}」`;
+      }
+      if ($("ambient-desc-morning")) {
+        $("ambient-desc-morning").textContent = `日出 ${riseStr} 前后至午间 · 清朗天光`;
+      }
+      if ($("ambient-desc-afternoon")) {
+        $("ambient-desc-afternoon").textContent = `正午 ${noonStr} 至日落前 · 晴朗天光`;
+      }
+      if ($("ambient-desc-dusk")) {
+        $("ambient-desc-dusk").textContent = `日落 ${setStr} 前后 · 焦糖余晖`;
+      }
+      if ($("ambient-desc-night")) {
+        $("ambient-desc-night").textContent = `${civilDuskStr} 暮色散尽至破晓 · 复古台灯`;
+      }
+    } else {
+      const autoDesc = $("ambient-auto-desc");
+      if (autoDesc) {
+        autoDesc.textContent = `${cityLabel} ${now.hhmm} · 自动匹配「${autoMeta.label}」`;
+      }
     }
   }
 
@@ -5061,12 +5111,46 @@
           ? `${srcNote} · 气象服务暂时波动，保留当前静景`
           : `${srcNote} · ${clk.hhmm} 已同步 · 每 30 分钟静默刷新`;
       }
+      const resolvedLat = Number.isFinite(Number(resolved.latitude))
+        ? Number(resolved.latitude)
+        : Number.isFinite(Number(resolved.lat))
+          ? Number(resolved.lat)
+          : lat;
+      const resolvedLon = Number.isFinite(Number(resolved.longitude))
+        ? Number(resolved.longitude)
+        : Number.isFinite(Number(resolved.lon))
+          ? Number(resolved.lon)
+          : lon;
+
+      if (window.StudyAstronomy && typeof window.StudyAstronomy.updateGeo === "function") {
+        window.StudyAstronomy.updateGeo({
+          lat: resolvedLat,
+          lon: resolvedLon,
+          city: displayCity,
+          timezone: resolved.timezone || "",
+          utcOffsetSeconds: resolved.utcOffsetSeconds
+        });
+        // Re-sync sunrise/sunset circadian phase immediately whenever city or timezone updates!
+        if (state.lightMode === "auto") {
+          const nextAuto = getAutoTimePhase();
+          if (nextAuto !== state.lightPhase) {
+            applyAmbientLight("auto", { persist: false, silent: true });
+          } else {
+            updateAmbientClockReadout();
+          }
+        } else {
+          updateAmbientClockReadout();
+        }
+      }
+
       if (window.StudyAtelier && typeof window.StudyAtelier.onWeatherChanged === "function") {
         window.StudyAtelier.onWeatherChanged(fx, {
           label: labelTxt,
           city: displayCity,
-          lat: Number.isFinite(Number(resolved.lat)) ? Number(resolved.lat) : lat,
-          lon: Number.isFinite(Number(resolved.lon)) ? Number(resolved.lon) : lon,
+          lat: resolvedLat,
+          lon: resolvedLon,
+          timezone: resolved.timezone || "",
+          utcOffsetSeconds: resolved.utcOffsetSeconds,
           tempC: typeof resolved.tempC === "number" ? resolved.tempC : null
         });
       }
@@ -5084,7 +5168,7 @@
 
     // Resilient client-side fallback directly to Open-Meteo if edge route unavailable
     try {
-      const directUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code`;
+      const directUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&timezone=auto`;
       const resp = await fetch(directUrl, { signal: AbortSignal.timeout(6000) });
       if (!resp.ok) throw new Error("weather fetch failed");
       const json = await resp.json();
@@ -5094,6 +5178,10 @@
         fx: mapped.fx,
         label: mapped.label,
         city,
+        latitude: lat,
+        longitude: lon,
+        timezone: typeof json?.timezone === "string" ? json.timezone : "",
+        utcOffsetSeconds: Number.isFinite(Number(json?.utc_offset_seconds)) ? Number(json.utc_offset_seconds) : null,
         tempC: typeof json?.current?.temperature_2m === "number" ? Math.round(json.current.temperature_2m) : null,
         source: mode === "gps" ? "gps" : "manual",
         degraded: false
@@ -6825,6 +6913,7 @@
     },
     getApiBase: () => API_BASE,
     getSelectedDate: () => state.selectedDate,
+    getLightMode: () => state.lightMode,
     showAuthBanner
   };
 

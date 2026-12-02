@@ -1208,10 +1208,22 @@
 
   register({
     id: "campus_jiangwan",
-    name: "我的校园窗景（实拍重绘）",
-    shortName: "校园实景",
-    subtitle: "象牙白拱顶双翼楼 · 水杉排林 · 常绿香樟海",
+    name: "我的校园窗景（朝北 · 实拍重绘）",
+    shortName: "校园北窗",
+    facingAzDeg: 0,
+    facingLabel: "朝北",
+    subtitle: "朝北窗 · 象牙白双翼楼 · 无直射日光，偶见北天明月",
     showFramingBranches: "subtle",
+    windowOptics: {
+      facingAzDeg: 0,
+      halfFovXDeg: 68,
+      minAltDeg: 11,      // Sun never clears northern campus roofline in Northern mid-latitudes
+      moonMinAltDeg: 8.5, // Occasional high-northern-declination Moon peeks above roofline!
+      maxAltDeg: 66,
+      skyBottomY: 0.62,
+      skyTopY: 0.11,
+      allowDirectSun: "auto" // Northern Hemisphere: no direct sun; Southern Hemisphere: north faces equator!
+    },
     getSkyPalette(phase, weather, season) {
       const gloomy = weather === "rain" || weather === "cloudy";
       if (phase === "night") {
@@ -1246,14 +1258,26 @@
   });
 
   /* ============================================================================
-     SCENE 2: CLASSIC JIANGNAN COURTYARD & INK-WASH MOUNTAINS (经典江南远山)
+     SCENE 2: CLASSIC JIANGNAN COURTYARD & INK-WASH MOUNTAINS (经典江南远山 · 朝南窗)
      ============================================================================ */
   register({
     id: "courtyard_hills",
-    name: "江南庭院 · 水墨远山",
-    shortName: "江南远山",
-    subtitle: "三层青黛远山 · 山岚薄雾 · 远村灯火",
+    name: "江南庭院 · 水墨远山（朝南）",
+    shortName: "江南南窗",
+    facingAzDeg: 180,
+    facingLabel: "朝南",
+    subtitle: "朝南窗 · 三层青黛远山 · 观日月真实东升西落",
     showFramingBranches: "full",
+    windowOptics: {
+      facingAzDeg: 180,
+      halfFovXDeg: 76,
+      minAltDeg: 4,
+      moonMinAltDeg: 4.5,
+      maxAltDeg: 84,
+      skyBottomY: 0.68,
+      skyTopY: 0.11,
+      allowDirectSun: true
+    },
     getSkyPalette: null, // Uses Atelier's classic warm sky palette
     drawLandscape(ctx, env) {
       const { w, h, t, phase, weather, season, nightHr, drawRidge, nightLights } = env;
