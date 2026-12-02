@@ -442,23 +442,39 @@
     };
   }
 
+  // Unified Beijing-time midnight curfew (00:00): all outdoor building/lantern/village lights turn OFF at 24:00!
+  function getOutdoorLightsFactor(phase, nightHr) {
+    if (phase === "dusk") return 0.54;
+    if (phase !== "night") return 0;
+    const hr = Number(nightHr);
+    if (Number.isFinite(hr)) {
+      if (hr >= 24.0) return 0;
+      if (hr >= 23.82) return Math.max(0, (24.0 - hr) / 0.18);
+    }
+    return 1;
+  }
+
   function evalWindowGlow(sched, phase, nightHr, t, dt, reducedMotion) {
     let target = 0;
+    const outdoorFactor = getOutdoorLightsFactor(phase, nightHr);
     if (phase === "dusk") {
       target = sched.isEarlyLit ? sched.maxIntensity * 0.62 : 0;
-    } else if (phase === "night") {
+    } else if (phase === "night" && outdoorFactor > 0.002) {
       if (sched.isEveningLit || sched.isNightOwl) {
         let base = sched.maxIntensity;
-        // Progressive poetic campus curfew (22:00 -> 01:30): thins gracefully while keeping companion night lamps lit
+        // Progressive poetic evening curfew (22:00 -> 24:00): rooms thin naturally and ALL turn off at 00:00 midnight!
         if (nightHr >= 22.0) {
-          const diff = nightHr - sched.curfew;
-          if (diff > 0.45) {
-            base = sched.isNightOwl ? sched.maxIntensity * 0.78 : 0;
+          const cappedCurfew = Math.min(23.85, Number(sched.curfew) || 23.4);
+          const diff = nightHr - cappedCurfew;
+          if (diff > 0.4) {
+            base = sched.isNightOwl ? sched.maxIntensity * 0.72 * outdoorFactor : 0;
           } else if (diff > 0) {
-            const fade = Math.max(0, 1 - diff / 0.45);
+            const fade = Math.max(0, 1 - diff / 0.4);
             base = sched.isNightOwl
-              ? Math.max(sched.maxIntensity * 0.78, fade * sched.maxIntensity)
-              : fade * sched.maxIntensity;
+              ? Math.max(sched.maxIntensity * 0.72, fade * sched.maxIntensity) * outdoorFactor
+              : fade * sched.maxIntensity * outdoorFactor;
+          } else {
+            base *= outdoorFactor;
           }
         }
         // Ultra-gentle living campus rhythm: occasional non-fixed room softly dims/brightens over ~38s
@@ -473,9 +489,14 @@
       }
     }
 
+    const isPostMidnight = phase === "night" && Number(nightHr) >= 24.0;
+    const prevT = Number.isFinite(sched.lastT) ? sched.lastT : t;
+    sched.lastT = t;
+    const wallDt = t > prevT ? t - prevT : Number(dt) || 0.016;
+
     if (sched.lastPhase === "") {
       sched.lastPhase = phase;
-      if (reducedMotion) {
+      if (reducedMotion || isPostMidnight) {
         sched.currentGlow = target;
       } else {
         // Gentle warm-up bloom on initial load at dusk/night instead of hard pop
@@ -487,7 +508,7 @@
 
     if (sched.lastPhase !== phase) {
       const turningOn = target > sched.currentGlow;
-      sched.delayLeft = turningOn ? sched.onsetDelay : sched.offsetDelay;
+      sched.delayLeft = isPostMidnight ? 0 : turningOn ? sched.onsetDelay : sched.offsetDelay;
       sched.lastPhase = phase;
     }
 
@@ -496,15 +517,18 @@
       return sched.currentGlow;
     }
 
-    const safeDt = Math.max(0.008, Math.min(0.08, Number(dt) || 0.016));
+    const safeDt = Math.max(0.008, Math.min(0.35, wallDt));
+    if (isPostMidnight && target === 0) {
+      sched.delayLeft = 0;
+    }
     if (sched.delayLeft > 0) {
       sched.delayLeft = Math.max(0, sched.delayLeft - safeDt);
       return sched.currentGlow;
     }
 
-    const easeRate = target > sched.currentGlow ? 1.55 : 2.15;
+    const easeRate = isPostMidnight && target === 0 ? 5.6 : target > sched.currentGlow ? 1.55 : 2.35;
     sched.currentGlow += (target - sched.currentGlow) * (1 - Math.exp(-safeDt * easeRate));
-    if (Math.abs(target - sched.currentGlow) < 0.003) {
+    if (Math.abs(target - sched.currentGlow) < 0.008) {
       sched.currentGlow = target;
     }
     return sched.currentGlow;
@@ -653,8 +677,8 @@
     const snowy = weather === "snow";
     const misty = weather === "cloudy" || weather === "rain" || weather === "snow";
 
-    // Smoothly ease subtle architectural twilight/night ambiance (prevents abrupt pop on phase change)
-    const targetNightWash = phase === "night" ? 1 : phase === "dusk" ? 0.42 : 0;
+    // Smoothly ease subtle architectural twilight/night ambiance (turns OFF cleanly at 00:00 midnight!)
+    const targetNightWash = phase === "night" ? getOutdoorLightsFactor(phase, nightHr) : phase === "dusk" ? 0.42 : 0;
     if (sceneAtmosphereAnim.lastPhase === "" || reducedMotion) {
       sceneAtmosphereAnim.nightWash = targetNightWash;
       sceneAtmosphereAnim.lastPhase = phase;
@@ -1319,14 +1343,16 @@
       const mistCol = phase === "night" ? "160, 178, 204" : phase === "dusk" ? "238, 198, 166" : "242, 240, 234";
       drawSoftMistBand(ctx, w, h, 0.58, 0.24, mistCol, mistOpacity, Math.sin(t * 0.22) * w * 0.024);
 
-      // Distant warm village/campus night lights
-      if (phase === "night" || phase === "dusk") {
-        const lampStrength = phase === "night" ? 0.85 : 0.42;
+      // Distant warm village/campus night lights (all turn off cleanly at 00:00 midnight Beijing time!)
+      const villageLightsFactor = getOutdoorLightsFactor(phase, nightHr);
+      if (villageLightsFactor > 0.005) {
+        const lampStrength = (phase === "night" ? 0.85 : 0.42) * villageLightsFactor;
         for (const nl of nightLights) {
           let curfewFade = 1;
           if (phase === "night" && nightHr >= 21.5) {
-            const diff = nightHr - nl.curfew;
-            if (diff > 0.35) curfewFade = nl.curfew > 26 ? 0.42 : 0;
+            const cappedCurfew = Math.min(23.85, Number(nl.curfew) || 23.3);
+            const diff = nightHr - cappedCurfew;
+            if (diff > 0.35) curfewFade = 0;
             else if (diff > 0) curfewFade = Math.max(0, 1 - diff / 0.35);
           }
           if (curfewFade <= 0.01) continue;
@@ -1364,6 +1390,7 @@
       seededRand,
       drawSoftMistBand,
       createWindowSchedule,
+      getOutdoorLightsFactor,
       evalWindowGlow,
       drawGlowingPane,
       drawGlowingOculus,
