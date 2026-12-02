@@ -672,6 +672,7 @@
         if (dockMenu) dockMenu.hidden = true;
         const moreBtn = $("dock-more-btn");
         if (moreBtn) moreBtn.setAttribute("aria-expanded", "false");
+        document.body.classList.remove("is-dock-menu-open");
       });
     });
 
@@ -6377,17 +6378,25 @@
     // Slim floating dock "more" utility menu
     const dockMoreBtn = $("dock-more-btn");
     const dockMoreMenu = $("dock-more-menu");
+    const setDockMoreOpen = (open) => {
+      if (!dockMoreMenu) return;
+      const isOpen = Boolean(open);
+      dockMoreMenu.hidden = !isOpen;
+      if (dockMoreBtn) dockMoreBtn.setAttribute("aria-expanded", String(isOpen));
+      document.body.classList.toggle("is-dock-menu-open", isOpen);
+      if (isOpen) {
+        $("desk-tea-dock")?.classList.remove("is-hud-open");
+        window.StudyAtelier?.closeWindowPopover?.();
+      }
+    };
     if (dockMoreBtn && dockMoreMenu) {
       dockMoreBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        const nextOpen = dockMoreMenu.hidden;
-        dockMoreMenu.hidden = !nextOpen;
-        dockMoreBtn.setAttribute("aria-expanded", String(nextOpen));
+        setDockMoreOpen(dockMoreMenu.hidden);
       });
       dockMoreMenu.querySelectorAll("button, a").forEach((item) => {
         item.addEventListener("click", () => {
-          dockMoreMenu.hidden = true;
-          dockMoreBtn.setAttribute("aria-expanded", "false");
+          setDockMoreOpen(false);
         });
       });
     }
@@ -6730,8 +6739,7 @@
         if (deskBtn) deskBtn.setAttribute("aria-expanded", "false");
       }
       if (dockMoreMenu && !dockMoreMenu.hidden && !ev.target.closest?.(".dock-footer")) {
-        dockMoreMenu.hidden = true;
-        if (dockMoreBtn) dockMoreBtn.setAttribute("aria-expanded", "false");
+        setDockMoreOpen(false);
       }
     });
 

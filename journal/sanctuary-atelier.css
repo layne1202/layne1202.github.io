@@ -1810,7 +1810,7 @@ body:not(.dark-mode).is-lamp-lit .ambient-lamp-trigger {
 /* ==================== SONG-DYNASTY CELADON TEACUP & FLUID STEAM COMPANION ==================== */
 .desk-tea-dock {
   position: fixed;
-  left: calc(var(--dock-width) + 1.3rem);
+  left: calc(var(--dock-width) + 1.65rem);
   bottom: 0.55rem;
   width: 88px;
   z-index: 42;
@@ -1826,6 +1826,21 @@ body[data-tea-fit="full"]:not(.is-auth-visible):not(.is-zen-typing) .desk-tea-do
   opacity: 1;
   visibility: visible;
   transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* Gracefully yield teacup out of the way whenever the lower-left dock settings menu is open (zero occlusion of 安全登出!) */
+body.is-dock-menu-open .desk-tea-dock,
+body:has(#dock-more-menu:not([hidden])) .desk-tea-dock {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transform: translate3d(-8px, 10px, 0) scale(0.92) !important;
+  transition: opacity 150ms ease, transform 180ms var(--spring-ease), visibility 150ms ease;
+}
+
+body.is-dock-menu-open .desk-tea-dock *,
+body:has(#dock-more-menu:not([hidden])) .desk-tea-dock * {
+  pointer-events: none !important;
 }
 
 @media (max-width: 1399px), (max-height: 639px) {
