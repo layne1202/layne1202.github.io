@@ -5564,33 +5564,42 @@
           mod.stop(t0 + dur + 0.02);
         };
 
-        if (speciesKey === "snowy_owl") {
+        const vk = String(speciesKey || "swallow");
+        if (vk === "owl" || vk === "snowy_owl") {
           // Soft ethereal low midnight owl hoot (hoo... hoo-oo)
           playNote(now, 410, 440, 390, 0.28, 0.024, 6, 8);
           playNote(now + 0.36, 425, 455, 370, 0.44, 0.022, 5, 10);
-        } else if (speciesKey === "dove") {
+        } else if (vk === "dove") {
           // Gentle warm courtyard dove coo
           playNote(now, 560, 620, 540, 0.22, 0.02, 14, 14);
           playNote(now + 0.26, 610, 660, 520, 0.32, 0.018, 12, 16);
-        } else if (speciesKey === "hoopoe") {
+        } else if (vk === "hoopoe") {
           // Iconic rhythmic three-beat hoopoe call ("oop-oop-oop")
           playNote(now, 740, 810, 720, 0.12, 0.022, 10, 12);
           playNote(now + 0.16, 750, 825, 730, 0.12, 0.022, 10, 12);
           playNote(now + 0.32, 740, 800, 700, 0.15, 0.02, 10, 12);
-        } else if (speciesKey === "kingfisher") {
+        } else if (vk === "kingfisher") {
           // Sparkling high crystalline river kingfisher whistle
           playNote(now, 3680, 4180, 3850, 0.095, 0.016, 36, 48);
           playNote(now + 0.12, 3920, 4420, 3960, 0.11, 0.015, 40, 52);
-        } else if (speciesKey === "whiteeye") {
+        } else if (vk === "whiteeye") {
           // Delicate clear silver-bell three-note trill
           playNote(now, 3120, 3560, 3320, 0.09, 0.015, 32, 34);
           playNote(now + 0.11, 3420, 3840, 3520, 0.1, 0.015, 34, 38);
           playNote(now + 0.24, 3280, 3720, 3200, 0.13, 0.013, 28, 30);
-        } else if (speciesKey === "bluebird") {
+        } else if (vk === "bluebird") {
           // Mellow lyrical descending warble
           playNote(now, 2480, 2860, 2320, 0.15, 0.017, 22, 28);
           playNote(now + 0.19, 2640, 2940, 2420, 0.17, 0.015, 20, 24);
-        } else if (speciesKey === "finch") {
+        } else if (vk === "oriole") {
+          // Rich liquid flute-like golden oriole / blackbird phrase
+          playNote(now, 1780, 2320, 1940, 0.16, 0.019, 16, 20);
+          playNote(now + 0.19, 2120, 2640, 1860, 0.22, 0.017, 14, 18);
+        } else if (vk === "seabird") {
+          // Airy coastal gull / alpine chough breeze cry
+          playNote(now, 1620, 2040, 1420, 0.24, 0.016, 12, 18);
+          playNote(now + 0.28, 1760, 1980, 1340, 0.26, 0.013, 10, 14);
+        } else if (vk === "finch") {
           // Cheerful bouncy golden-finch cadence
           playNote(now, 2740, 3280, 2920, 0.09, 0.016, 36, 42);
           playNote(now + 0.12, 2960, 3540, 3120, 0.09, 0.016, 38, 44);
@@ -5601,6 +5610,47 @@
           playNote(now + 0.13, 3140, 3780, 3240, 0.11, 0.015, 42, 50);
           playNote(now + 0.27, 2980, 3520, 2860, 0.12, 0.013, 34, 38);
         }
+      } catch {}
+    },
+    playPigeonLetterOpen() {
+      try {
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        // Soft Xuan-paper letter unfold rustle + serene warm wax-seal chime + dove coo
+        const buf = this.createNoiseBuffer(0.32);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(1250, now);
+        bp.frequency.exponentialRampToValueAtTime(2200, now + 0.26);
+        bp.Q.value = 1.4;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.0001, now);
+        ng.gain.linearRampToValueAtTime(0.032, now + 0.06);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+        src.connect(bp);
+        bp.connect(ng);
+        ng.connect(ctx.destination);
+        src.start(now);
+        src.stop(now + 0.32);
+
+        [587.33, 880.0, 1174.66].forEach((freq, idx) => {
+          const t0 = now + 0.09 + idx * 0.085;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, t0);
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.exponentialRampToValueAtTime(0.017 / (1 + idx * 0.25), t0 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.68);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.72);
+        });
       } catch {}
     },
     playBirdPeck() {

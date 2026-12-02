@@ -877,7 +877,7 @@
 
       studyBirdsCtrl?.onWindowOpened?.();
     } else {
-      const escapedCount = studyBirdsCtrl?.onWindowClosed?.() || 0;
+      const birdCloseInfo = studyBirdsCtrl?.onWindowClosed?.() || { immediate: 0, lingering: 0, total: 0 };
 
       if (soundscape) {
         if (!options.silent && typeof soundscape.playWindowCasementSound === "function") {
@@ -903,10 +903,15 @@
       }
 
       if (!options.silent) {
-        bridge()?.showToast?.(
-          escapedCount > 0 ? "已合窗扉 · 飞鸟循左下檐角翩然离去" : "已轻合窗扉 · 书房复归静谧",
-          1900
-        );
+        const totalOut = typeof birdCloseInfo === "number" ? birdCloseInfo : Number(birdCloseInfo?.total || 0);
+        const lingeringCount = typeof birdCloseInfo === "object" ? Number(birdCloseInfo?.lingering || 0) : 0;
+        const msg =
+          lingeringCount > 0
+            ? "已轻合窗扉 · 飞鸟稍作留恋后将择路离去"
+            : totalOut > 0
+              ? "已轻合窗扉 · 室内飞鸟择路翩然离去"
+              : "已轻合窗扉 · 书房复归静谧";
+        bridge()?.showToast?.(msg, 1900);
       }
     }
 
@@ -1117,8 +1122,8 @@
           return;
         }
         draggedDuringPress = false;
-        // If user clicked directly on a bird perched on the windowsill (or a fallen feather), greet/collect instead of slamming the window!
-        if (windowCasementOpen && studyBirdsCtrl?.tryClickAt?.(ev.clientX, ev.clientY)) {
+        // If user clicked directly on a bird perched near the window (or a fallen feather), greet/collect instead of toggling the window!
+        if (studyBirdsCtrl?.tryClickAt?.(ev.clientX, ev.clientY)) {
           return;
         }
         toggleWindowCasement();

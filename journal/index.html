@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261202b">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202q">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261203a">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202j">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202h">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -1335,7 +1335,7 @@
             <path d="M6.8 6.8c1.2.4 2.4.1 3.6-.8"/>
           </svg>
           <span>观鸟志</span>
-          <em class="bird-journal-count" id="bird-journal-count" style="font-style:normal;">0/8</em>
+          <em class="bird-journal-count" id="bird-journal-count" style="font-style:normal;">0/56</em>
         </button>
       </div>
 
@@ -3330,7 +3330,38 @@
         </header>
         <div class="modal-body">
           <div id="bird-journal-summary" class="bird-journal-summary"></div>
+          <div id="bird-journal-toolbar" class="bird-journal-toolbar"></div>
           <div id="bird-journal-grid" class="bird-journal-grid" aria-live="polite"></div>
+          <div id="bird-pigeon-mailbox" class="bird-pigeon-mailbox" hidden></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================== MODAL 15B: CARRIER PIGEON LETTER (飞鸽传书 · 鸿雁手札) ======================== -->
+    <div id="pigeon-letter-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="pigeon-letter-title" hidden>
+      <div class="modal-backdrop" data-close-modal="pigeon-letter-modal"></div>
+      <div class="modal-dialog modal-md pigeon-letter-dialog">
+        <header class="modal-header">
+          <div>
+            <div class="modal-kicker" id="pigeon-letter-kicker">飞鸽传书 · 远方来信</div>
+            <h3 class="modal-title" id="pigeon-letter-title">一纸远方问候</h3>
+          </div>
+          <button class="modal-close-btn" id="pigeon-letter-close-btn" type="button" data-close-modal="pigeon-letter-modal" aria-label="收起信笺">
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </header>
+        <div class="modal-body">
+          <article class="pigeon-letter-sheet">
+            <div class="pigeon-letter-meta" id="pigeon-letter-meta"></div>
+            <div class="pigeon-letter-body" id="pigeon-letter-body"></div>
+            <footer class="pigeon-letter-footer">
+              <div class="pigeon-letter-sign">
+                <span class="pigeon-letter-closing" id="pigeon-letter-closing"></span>
+                <span class="pigeon-letter-from" id="pigeon-letter-from"></span>
+              </div>
+              <span class="pigeon-letter-seal" id="pigeon-letter-seal" aria-hidden="true">鸿</span>
+            </footer>
+          </article>
         </div>
       </div>
     </div>
@@ -3737,12 +3768,14 @@
     <script src="sanctuary-astronomy.js?v=20261202b"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
     <script src="sanctuary-seal.js?v=20261202a"></script>
-    <script src="journal.js?v=20261202w"></script>
+    <script src="journal.js?v=20261203a"></script>
     <script src="diary.js?v=20261202c"></script>
     <script src="sanctuary-window-scenes.js?v=20261202e"></script>
     <script src="sanctuary-window-gallery.js?v=20261202c"></script>
-    <script src="sanctuary-birds.js?v=20261202b"></script>
-    <script src="sanctuary-atelier.js?v=20261202r"></script>
+    <script src="sanctuary-birds-data.js?v=20261203b"></script>
+    <script src="sanctuary-pigeon-letters.js?v=20261203a"></script>
+    <script src="sanctuary-birds.js?v=20261203b"></script>
+    <script src="sanctuary-atelier.js?v=20261203a"></script>
     <script src="sanctuary-craft.js?v=20261202m"></script>
     <script src="sanctuary-google.js?v=20261202e"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202o"></script>

@@ -6631,6 +6631,316 @@ body.dark-mode .bird-rarity-pill.is-rare {
   color: var(--muted);
 }
 
+/* Bird Journal v3 Tabs, Filter Chips & Carrier Pigeon Mailbox */
+.bird-journal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.85rem;
+  margin-bottom: 0.85rem;
+}
+
+.bird-journal-tabs,
+.bird-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.34rem;
+}
+
+.bird-tab-btn,
+.bird-filter-pill {
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(154, 122, 92, 0.24);
+  background: rgba(252, 248, 241, 0.72);
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.73rem;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.bird-filter-pill {
+  padding: 0.22rem 0.58rem;
+  font-size: 0.68rem;
+}
+
+.bird-tab-btn.is-active,
+.bird-filter-pill.is-active {
+  background: rgba(164, 114, 58, 0.16);
+  border-color: rgba(164, 114, 58, 0.48);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+body.dark-mode .bird-tab-btn,
+body.dark-mode .bird-filter-pill {
+  background: rgba(34, 28, 23, 0.72);
+  border-color: rgba(220, 188, 144, 0.18);
+  color: #BDAE9B;
+}
+
+body.dark-mode .bird-tab-btn.is-active,
+body.dark-mode .bird-filter-pill.is-active {
+  background: rgba(226, 178, 108, 0.18);
+  border-color: rgba(226, 178, 108, 0.45);
+  color: #F4DFBE;
+}
+
+.bird-guide-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 2.2rem 1rem;
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.84rem;
+}
+
+.pigeon-mailbox-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.55rem;
+  padding: 2.4rem 1.4rem;
+  border-radius: 16px;
+  border: 1px dashed rgba(164, 126, 86, 0.32);
+  background: rgba(252, 247, 238, 0.55);
+  font-family: var(--font-serif);
+}
+
+.pigeon-empty-seal {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(186, 62, 48, 0.72);
+  color: #B4382A;
+  background: rgba(186, 62, 48, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.pigeon-mailbox-empty h4 {
+  margin: 0.15rem 0 0;
+  font-size: 0.96rem;
+  color: var(--text-strong);
+}
+
+.pigeon-mailbox-empty p {
+  margin: 0;
+  max-width: 460px;
+  font-size: 0.78rem;
+  line-height: 1.68;
+  color: var(--muted);
+}
+
+body.dark-mode .pigeon-mailbox-empty {
+  background: rgba(30, 24, 20, 0.62);
+  border-color: rgba(220, 188, 144, 0.22);
+}
+
+.pigeon-mailbox-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.72rem;
+}
+
+@media (max-width: 680px) {
+  .pigeon-mailbox-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pigeon-mail-card {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+  padding: 0.82rem 0.92rem;
+  border-radius: 14px;
+  border: 1px solid rgba(154, 122, 92, 0.22);
+  background: rgba(252, 248, 241, 0.82);
+  cursor: pointer;
+  font-family: var(--font-serif);
+  transition: border-color 180ms ease, transform 180ms var(--spring-ease), box-shadow 180ms ease;
+}
+
+.pigeon-mail-card:hover {
+  border-color: rgba(186, 126, 62, 0.5);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px -14px rgba(54, 34, 16, 0.26);
+}
+
+.pigeon-mail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.pigeon-mail-cat {
+  padding: 0.06rem 0.46rem;
+  border-radius: 999px;
+  background: rgba(186, 66, 52, 0.1);
+  color: #9C3A2E;
+  font-weight: 600;
+}
+
+.pigeon-mail-card strong {
+  font-size: 0.88rem;
+  color: var(--text-strong);
+  line-height: 1.4;
+}
+
+.pigeon-mail-card p {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.56;
+  color: var(--text);
+}
+
+.pigeon-mail-foot {
+  margin-top: 0.2rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+body.dark-mode .pigeon-mail-card {
+  background: rgba(34, 28, 23, 0.84);
+  border-color: rgba(214, 182, 138, 0.18);
+}
+
+body.dark-mode .pigeon-mail-cat {
+  background: rgba(232, 124, 108, 0.16);
+  color: #F09C8E;
+}
+
+/* ==================== CARRIER PIGEON LETTER MODAL (飞鸽传书 · 宣纸火漆手札) ==================== */
+.pigeon-letter-dialog {
+  max-width: 540px;
+  background: linear-gradient(180deg, #FBF6EC 0%, #F4EBDC 100%) !important;
+  border: 1px solid rgba(168, 132, 88, 0.34) !important;
+  box-shadow: 0 32px 72px -18px rgba(34, 22, 10, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+}
+
+body.dark-mode .pigeon-letter-dialog {
+  background: linear-gradient(180deg, #27201B 0%, #1F1915 100%) !important;
+  border-color: rgba(220, 184, 132, 0.26) !important;
+  box-shadow: 0 34px 80px -16px rgba(0, 0, 0, 0.78) !important;
+}
+
+.pigeon-letter-sheet {
+  position: relative;
+  padding: 1.25rem 1.35rem 1.1rem;
+  border-radius: 12px;
+  border: 1px solid rgba(164, 126, 82, 0.24);
+  background:
+    repeating-linear-gradient(
+      180deg,
+      transparent 0px,
+      transparent 31px,
+      rgba(164, 126, 82, 0.08) 31px,
+      rgba(164, 126, 82, 0.08) 32px
+    ),
+    rgba(255, 252, 245, 0.66);
+  font-family: var(--font-serif);
+}
+
+body.dark-mode .pigeon-letter-sheet {
+  border-color: rgba(218, 182, 134, 0.16);
+  background:
+    repeating-linear-gradient(
+      180deg,
+      transparent 0px,
+      transparent 31px,
+      rgba(222, 188, 138, 0.06) 31px,
+      rgba(222, 188, 138, 0.06) 32px
+    ),
+    rgba(38, 31, 25, 0.62);
+}
+
+.pigeon-letter-meta {
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px dashed rgba(154, 122, 92, 0.24);
+}
+
+.pigeon-letter-body p {
+  margin: 0 0 0.82rem;
+  font-size: 0.92rem;
+  line-height: 1.92;
+  color: var(--text-strong);
+  text-indent: 2em;
+}
+
+.pigeon-letter-body p:last-child {
+  margin-bottom: 0;
+}
+
+.pigeon-letter-footer {
+  margin-top: 1.25rem;
+  padding-top: 0.72rem;
+  border-top: 1px solid rgba(154, 122, 92, 0.18);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.pigeon-letter-sign {
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+}
+
+.pigeon-letter-closing {
+  font-size: 0.82rem;
+  color: var(--text);
+  font-style: italic;
+}
+
+.pigeon-letter-from {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.pigeon-letter-seal {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1.8px solid rgba(186, 56, 44, 0.82);
+  color: #B4382A;
+  background: rgba(186, 56, 44, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  transform: rotate(-6deg);
+  box-shadow: inset 0 0 0 1px rgba(186, 56, 44, 0.2);
+}
+
+body.dark-mode .pigeon-letter-seal {
+  color: #EB8072;
+  border-color: rgba(235, 128, 114, 0.72);
+  background: rgba(235, 128, 114, 0.1);
+}
+
 /* ==================== REDUCED MOTION GRACEFUL DEGRADATION ==================== */
 @media (prefers-reduced-motion: reduce) {
   .boot-seal-pulse,
