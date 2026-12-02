@@ -5248,6 +5248,32 @@
         src.start(now);
       } catch {}
     },
+    playTeaReadyBell() {
+      try {
+        if (document.hidden) return;
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        // Serene two-note Ru-ware celadon chime gently announcing tea has reached ideal 65°C!
+        [
+          { f: 1174.66, t: 0, dur: 0.72, vol: 0.022 },
+          { f: 1567.98, t: 0.19, dur: 0.96, vol: 0.018 }
+        ].forEach((n) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(n.f, now + n.t);
+          gain.gain.setValueAtTime(0.0001, now + n.t);
+          gain.gain.exponentialRampToValueAtTime(n.vol, now + n.t + 0.022);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.dur);
+          osc.connect(gain);
+          gain.connect(this.masterFilter || ctx.destination);
+          osc.start(now + n.t);
+          osc.stop(now + n.t + n.dur + 0.04);
+        });
+      } catch {}
+    },
     playGlassDrop(intensity = 0.6) {
       try {
         if (!this.windowAudio.enabled || !this.ctx || this.ctx.state !== "running") return;

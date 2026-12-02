@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261202b">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202p">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202q">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202i">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202g">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -411,8 +411,8 @@
     </aside>
 
     <!-- Interactive Song-Dynasty Ru-Ware Celadon Teacup & Warm Steam Companion (Lower-Left Desk Gutter, z-index 42) -->
-    <aside id="desk-tea-dock" class="desk-tea-dock" aria-label="案头青瓷温茶" data-tea-drinkable="true" data-tea-sips="4" data-tea-anim="idle">
-      <!-- Lightweight Floating Drink-Ready Cue (Auto-appears softly when tea reaches ideal 40°C–69°C warmth) -->
+    <aside id="desk-tea-dock" class="desk-tea-dock" aria-label="案头青瓷温茶" data-tea-drinkable="true" data-tea-sips="3" data-tea-anim="idle">
+      <!-- Lightweight Floating Drink-Ready / Real-Brew Cooling Countdown Cue -->
       <button type="button" id="tea-ready-cue" class="tea-ready-cue" aria-label="茶温适宜，轻触品茗" hidden>
         <span class="tea-ready-dot" aria-hidden="true"></span>
         <span id="tea-ready-cue-text">茶温正好 · 品茗</span>
@@ -426,22 +426,22 @@
         <div class="tea-hud-head">
           <div class="tea-hud-title">
             <strong data-tea-name>武夷岩茶</strong>
-            <span class="tea-temp-badge" data-tea-temp>64°C</span>
+            <span class="tea-temp-badge" data-tea-temp>62°C</span>
           </div>
           <small class="tea-state-chip" data-tea-state>适口正好</small>
         </div>
         <div class="tea-temp-track" aria-hidden="true">
-          <div class="tea-temp-fill" data-tea-bar style="width: 65%;"></div>
+          <div class="tea-temp-fill" data-tea-bar style="width: 62%;"></div>
         </div>
         <div class="tea-hud-meta">
           <p class="tea-hud-note" data-tea-note>焙火生津 · 伴案慢读</p>
-          <span class="tea-sips-dots" id="tea-sips-dots" aria-label="余茶份量">
-            <i class="is-full"></i><i class="is-full"></i><i class="is-full"></i><i class="is-full"></i>
+          <span class="tea-sips-dots" id="tea-sips-dots" aria-label="余茶 3 / 3 口">
+            <i class="is-full"></i><i class="is-full"></i><i class="is-full"></i>
           </span>
         </div>
         <div class="tea-hud-actions">
           <button type="button" class="tea-action-btn is-cool" id="tea-cool-btn" data-tea-cool hidden>轻吹降温</button>
-          <button type="button" class="tea-action-btn is-primary" data-tea-refill>续一杯热茶</button>
+          <button type="button" class="tea-action-btn is-primary" data-tea-refill title="同步现实泡茶，按真实散热曲线计时提醒">新沏热茶</button>
           <button type="button" class="tea-action-btn" data-tea-cycle>换茶</button>
         </div>
       </div>
@@ -470,6 +470,11 @@
               <stop offset="0%" class="tea-inner-hi"/>
               <stop offset="100%" class="tea-inner-lo"/>
             </linearGradient>
+            <radialGradient id="teaBowlDepthGrad" cx="50%" cy="68%" r="58%">
+              <stop offset="0%" stop-color="rgba(52, 74, 66, 0.24)"/>
+              <stop offset="68%" stop-color="rgba(82, 108, 98, 0.08)"/>
+              <stop offset="100%" stop-color="rgba(255, 255, 255, 0)"/>
+            </radialGradient>
             <radialGradient id="teaLampGlintGrad" cx="78%" cy="46%" r="48%">
               <stop offset="0%" stop-color="#FFE1A4" stop-opacity="0.72"/>
               <stop offset="55%" stop-color="#F2B45C" stop-opacity="0.22"/>
@@ -502,17 +507,20 @@
             <!-- Dynamic Warm Desk-Lamp Specular Reflection on Right Glaze Wall -->
             <path id="tea-lamp-glint" class="tea-lamp-glint" d="M 62 41 C 74 41, 84 38, 86.8 35.5 C 86.2 54, 79 70.5, 71.5 74.2 C 67.5 75.2, 62 75.5, 58 75.2 C 64 66, 67 52, 62 41 Z" fill="url(#teaLampGlintGrad)"/>
 
-            <!-- Inner Cup Rim & Dynamic Tea Liquor Level (Clipped Cleanly Inside Porcelain Rim) -->
+            <!-- Inner Cup Rim & Dynamic Tea Liquor Level (3 Sips Visibly Lower Liquid Until Clean Empty Glaze!) -->
             <ellipse class="tea-rim-ring" cx="56" cy="34.5" rx="32" ry="8.1" fill="url(#teaInnerRim)" stroke="rgba(166, 138, 108, 0.45)" stroke-width="0.85"/>
             <g clip-path="url(#teaInnerBowlClip)">
+              <!-- Concave Celadon Porcelain Interior Depth (Revealed Gradually as Water Drops!) -->
+              <ellipse cx="56" cy="35.6" rx="30" ry="7.2" fill="url(#teaBowlDepthGrad)"/>
+              <ellipse class="tea-bowl-empty-sheen" cx="56" cy="38.2" rx="14" ry="2.6" fill="rgba(255, 255, 255, 0.22)"/>
               <g id="tea-liquor-group" class="tea-liquor-group">
-                <ellipse id="tea-liquor-fill" cx="56" cy="36.2" rx="28.2" ry="5.8" fill="#C87E36" opacity="0.88"/>
+                <ellipse id="tea-liquor-fill" cx="56" cy="35.4" rx="29.8" ry="6.7" fill="#C87E36" opacity="0.93"/>
                 <!-- Delicate Tea Surface Light Ripples -->
-                <path class="tea-liquor-sheen" d="M 38 35.6 Q 56 32.8 73 35.4" stroke="rgba(255, 246, 224, 0.45)" stroke-width="1" stroke-linecap="round"/>
-                <ellipse class="tea-liquor-sheen" cx="46" cy="34.9" rx="5.2" ry="1.15" fill="rgba(255, 250, 234, 0.34)"/>
+                <path class="tea-liquor-sheen" d="M 36 35.0 Q 56 31.8 75 34.8" stroke="rgba(255, 246, 224, 0.5)" stroke-width="1.05" stroke-linecap="round"/>
+                <ellipse class="tea-liquor-sheen" cx="45" cy="34.2" rx="5.8" ry="1.25" fill="rgba(255, 250, 234, 0.38)"/>
                 <!-- Concentric Ripple Rings Animated on Sip Settle & Refill -->
-                <ellipse id="tea-sip-ripple-1" class="tea-sip-ripple" cx="56" cy="36.0" rx="14" ry="3.1" stroke="rgba(255, 248, 228, 0.72)" stroke-width="0.95" fill="none"/>
-                <ellipse id="tea-sip-ripple-2" class="tea-sip-ripple is-second" cx="56" cy="36.0" rx="14" ry="3.1" stroke="rgba(255, 248, 228, 0.52)" stroke-width="0.75" fill="none"/>
+                <ellipse id="tea-sip-ripple-1" class="tea-sip-ripple" cx="56" cy="35.4" rx="14" ry="3.1" stroke="rgba(255, 248, 228, 0.72)" stroke-width="0.95" fill="none"/>
+                <ellipse id="tea-sip-ripple-2" class="tea-sip-ripple is-second" cx="56" cy="35.4" rx="14" ry="3.1" stroke="rgba(255, 248, 228, 0.52)" stroke-width="0.75" fill="none"/>
               </g>
             </g>
           </g>
@@ -3729,12 +3737,12 @@
     <script src="sanctuary-astronomy.js?v=20261202b"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
     <script src="sanctuary-seal.js?v=20261202a"></script>
-    <script src="journal.js?v=20261202v"></script>
+    <script src="journal.js?v=20261202w"></script>
     <script src="diary.js?v=20261202c"></script>
     <script src="sanctuary-window-scenes.js?v=20261202e"></script>
     <script src="sanctuary-window-gallery.js?v=20261202c"></script>
     <script src="sanctuary-birds.js?v=20261202b"></script>
-    <script src="sanctuary-atelier.js?v=20261202p"></script>
+    <script src="sanctuary-atelier.js?v=20261202q"></script>
     <script src="sanctuary-craft.js?v=20261202m"></script>
     <script src="sanctuary-google.js?v=20261202e"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202m"></script>

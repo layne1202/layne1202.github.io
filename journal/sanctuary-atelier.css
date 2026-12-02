@@ -2273,10 +2273,43 @@ body.dark-mode .tea-action-btn.is-cool {
   animation: tea-cue-breathe 4.4s ease-in-out infinite;
 }
 
+.tea-ready-cue.is-cooling {
+  opacity: 0.86;
+  transform: translate3d(-50%, 0, 0) scale(0.98);
+  border-color: rgba(208, 146, 86, 0.36);
+  color: #845A36;
+  cursor: pointer;
+  animation: none;
+}
+
+body.dark-mode .tea-ready-cue.is-cooling {
+  border-color: rgba(226, 168, 102, 0.34);
+  color: #E2B986;
+}
+
+.tea-ready-cue.is-cooling .tea-ready-dot {
+  background: linear-gradient(135deg, #E29B52, #D46B44);
+  box-shadow: 0 0 6px rgba(218, 126, 74, 0.55);
+}
+
 .tea-ready-cue:hover {
   opacity: 1;
   border-color: rgba(186, 134, 72, 0.52);
   background: rgba(253, 249, 242, 0.96);
+}
+
+body.dark-mode .tea-ready-cue:hover {
+  border-color: rgba(224, 178, 118, 0.46);
+  background: rgba(38, 32, 26, 0.94);
+}
+
+.tea-bowl-empty-sheen {
+  opacity: 0;
+  transition: opacity 560ms ease;
+}
+
+.desk-tea-dock[data-tea-sips="0"] .tea-bowl-empty-sheen {
+  opacity: 1;
 }
 
 body.dark-mode .tea-ready-cue {
