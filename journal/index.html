@@ -2397,7 +2397,7 @@
 
             <!-- State A: Worker OAuth Secrets Not Yet Configured -->
             <div id="gsync-unconfigured-area" hidden>
-              <p class="gsync-meta-line" style="margin-bottom:0.45rem;">服务端接口与加密数据表已全部就绪，只需在 Google Cloud Console 创建 OAuth 凭据并填入以下授权回调地址（Redirect URI），再配置 Worker 密钥即可一键绑定：</p>
+              <p class="gsync-meta-line" style="margin-bottom:0.45rem;">服务端接口与加密数据表已就绪，只需为你的 <strong>Google Drive 云盘与 Google 日历</strong>申请一对免费 OAuth 授权凭据（由 Google 开发者平台统一发放，不涉及付费云存储、无需绑卡），填入以下回调地址并写入 Worker 密钥即可一键绑定：</p>
               <div class="gsync-callback-box">
                 <code id="gsync-callback-uri">https://zhenguowang.dpdns.org/api/journal/google/callback</code>
                 <button type="button" class="text-btn" id="gsync-copy-callback-btn">复制地址</button>
