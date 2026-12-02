@@ -5183,6 +5183,198 @@
         }
       } catch {}
     },
+    windowOpenAcoustics: false,
+    setWindowOpenAcoustics(isOpen) {
+      this.windowOpenAcoustics = Boolean(isOpen);
+      const ctx = this.ctx;
+      const wa = this.windowAudio;
+      if (!ctx || !wa) return;
+      const t = ctx.currentTime;
+      const w = wa.weather || "clear";
+      if (wa.enabled && wa.rainBedFilter && wa.bedFilter && wa.rainBedGain && wa.bedGain) {
+        const openBoost = this.windowOpenAcoustics ? 1.55 : 1.0;
+        if (w === "rain") {
+          wa.rainBedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 1520 : 860, t, 0.42);
+          wa.rainBedGain.gain.setTargetAtTime(0.082 * (this.windowOpenAcoustics ? 1.28 : 1), t, 0.42);
+          wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 460 : 280, t, 0.42);
+          wa.bedGain.gain.setTargetAtTime(0.024 * openBoost, t, 0.42);
+        } else if (w === "snow") {
+          wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 360 : 210, t, 0.42);
+          wa.bedGain.gain.setTargetAtTime(0.036 * (this.windowOpenAcoustics ? 1.32 : 1), t, 0.42);
+        } else if (w === "cloudy") {
+          wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 520 : 320, t, 0.42);
+          wa.bedGain.gain.setTargetAtTime(0.044 * (this.windowOpenAcoustics ? 1.32 : 1), t, 0.42);
+        } else {
+          wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 680 : 410, t, 0.42);
+          wa.bedGain.gain.setTargetAtTime(0.038 * (this.windowOpenAcoustics ? 1.38 : 1), t, 0.42);
+        }
+      }
+      if (this.masterFilter) {
+        this.masterFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 14000 : 8600, t, 0.48);
+      }
+    },
+    playWindowCasementSound(opening = true) {
+      try {
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+
+        const playBrassClick = (startAt, f0, f1, peak) => {
+          const osc = ctx.createOscillator();
+          const bp = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(f0, startAt);
+          osc.frequency.exponentialRampToValueAtTime(f1, startAt + 0.032);
+          bp.type = "bandpass";
+          bp.frequency.value = (f0 + f1) * 0.55;
+          bp.Q.value = 3.2;
+          gain.gain.setValueAtTime(0.0001, startAt);
+          gain.gain.linearRampToValueAtTime(peak, startAt + 0.004);
+          gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.042);
+          osc.connect(bp);
+          bp.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(startAt);
+          osc.stop(startAt + 0.05);
+        };
+
+        const playAirSwell = (startAt, dur, fStart, fPeak, fEnd, peakGain) => {
+          const len = Math.max(128, Math.round(ctx.sampleRate * dur));
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          let last = 0;
+          for (let i = 0; i < len; i++) {
+            const p = i / len;
+            const env = Math.sin(Math.min(1, p * 2.4) * (Math.PI / 2)) * Math.pow(Math.max(0, 1 - p), 0.75);
+            last = 0.84 * last + 0.16 * (Math.random() * 2 - 1);
+            data[i] = last * env * 2.1;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const bp = ctx.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.setValueAtTime(fStart, startAt);
+          bp.frequency.exponentialRampToValueAtTime(fPeak, startAt + dur * 0.36);
+          bp.frequency.exponentialRampToValueAtTime(fEnd, startAt + dur);
+          bp.Q.value = 1.1;
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, startAt);
+          gain.gain.linearRampToValueAtTime(peakGain, startAt + dur * 0.25);
+          gain.gain.exponentialRampToValueAtTime(0.0001, startAt + dur);
+          src.connect(bp);
+          bp.connect(gain);
+          gain.connect(ctx.destination);
+          src.start(startAt);
+        };
+
+        if (opening) {
+          // 1. Crisp antique brass latch turn
+          playBrassClick(now, 1520, 880, 0.026);
+          // 2. Gentle hollow walnut casement pivot whisper
+          const woodOsc = ctx.createOscillator();
+          const woodGain = ctx.createGain();
+          woodOsc.type = "sine";
+          woodOsc.frequency.setValueAtTime(168, now + 0.11);
+          woodOsc.frequency.exponentialRampToValueAtTime(218, now + 0.34);
+          woodGain.gain.setValueAtTime(0.0001, now + 0.11);
+          woodGain.gain.linearRampToValueAtTime(0.014, now + 0.17);
+          woodGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+          woodOsc.connect(woodGain);
+          woodGain.connect(ctx.destination);
+          woodOsc.start(now + 0.11);
+          woodOsc.stop(now + 0.44);
+          // 3. Silky incoming outdoor courtyard breeze swell
+          playAirSwell(now + 0.14, 0.82, 260, 680, 340, 0.044);
+        } else {
+          // 1. Soft receding air sweep as sashes pull shut
+          playAirSwell(now, 0.38, 480, 340, 190, 0.026);
+          // 2. Warm hollow walnut meeting-stile thud
+          const thudOsc = ctx.createOscillator();
+          const thudGain = ctx.createGain();
+          thudOsc.type = "triangle";
+          thudOsc.frequency.setValueAtTime(148, now + 0.34);
+          thudOsc.frequency.exponentialRampToValueAtTime(68, now + 0.49);
+          thudGain.gain.setValueAtTime(0.0001, now + 0.34);
+          thudGain.gain.linearRampToValueAtTime(0.042, now + 0.352);
+          thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.51);
+          thudOsc.connect(thudGain);
+          thudGain.connect(ctx.destination);
+          thudOsc.start(now + 0.34);
+          thudOsc.stop(now + 0.53);
+          // 3. Brass latch snap back into place
+          playBrassClick(now + 0.46, 1140, 1580, 0.022);
+        }
+      } catch {}
+    },
+    playBirdChirp(urgent = false) {
+      try {
+        if (document.hidden || !this.ctx || this.ctx.state !== "running") return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+
+        const playSyllable = (startAt, f0, fPeak, fEnd, dur, peakGain) => {
+          const osc = ctx.createOscillator();
+          const mod = ctx.createOscillator();
+          const modGain = ctx.createGain();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(f0, startAt);
+          osc.frequency.exponentialRampToValueAtTime(fPeak, startAt + dur * 0.45);
+          osc.frequency.exponentialRampToValueAtTime(fEnd, startAt + dur);
+          // Subtle songbird syrinx vibrato
+          mod.type = "sine";
+          mod.frequency.value = urgent ? 46 : 32;
+          modGain.gain.value = urgent ? 68 : 34;
+          mod.connect(modGain);
+          modGain.connect(osc.frequency);
+
+          gain.gain.setValueAtTime(0.0001, startAt);
+          gain.gain.exponentialRampToValueAtTime(peakGain, startAt + dur * 0.22);
+          gain.gain.exponentialRampToValueAtTime(0.0001, startAt + dur);
+          osc.connect(gain);
+          gain.connect(this.masterFilter || ctx.destination);
+          osc.start(startAt);
+          mod.start(startAt);
+          osc.stop(startAt + dur + 0.015);
+          mod.stop(startAt + dur + 0.015);
+        };
+
+        if (urgent) {
+          // Lively startled double-chirp + whisper-soft wing flutter
+          const base = 3180 + Math.random() * 480;
+          playSyllable(now, base * 0.92, base * 1.18, base * 1.04, 0.068, 0.019);
+          playSyllable(now + 0.088, base * 1.02, base * 1.24, base * 0.96, 0.072, 0.016);
+          const len = Math.round(ctx.sampleRate * 0.12);
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const d = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            const p = i / len;
+            const pulse = 0.5 + 0.5 * Math.sin(p * Math.PI * 6);
+            d[i] = (Math.random() * 2 - 1) * Math.sin(p * Math.PI) * pulse * 0.6;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const bp = ctx.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.value = 1480;
+          bp.Q.value = 1.6;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.022, now);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(ctx.destination);
+          src.start(now);
+        } else {
+          // Poetic gentle two-note courtyard songbird greeting
+          const base = 2650 + Math.random() * 520;
+          playSyllable(now, base * 0.88, base * 1.16, base * 0.98, 0.11, 0.015);
+          playSyllable(now + 0.16, base * 1.05, base * 1.26, base * 0.94, 0.13, 0.012);
+        }
+      } catch {}
+    },
     setWindowAtmosphere(enabled, weather) {
       const wa = this.windowAudio;
       if (typeof weather === "string" && weather) wa.weather = weather;
@@ -5208,24 +5400,24 @@
 
       const t = ctx.currentTime;
       const w = wa.weather || "clear";
-      // Whisper-gentle, non-intrusive acoustic levels with smooth 1.1s fade
+      // Whisper-gentle, non-intrusive acoustic levels with smooth 1.1s fade (brighter & fuller when window is open!)
       if (w === "rain") {
-        wa.rainBedFilter.frequency.setTargetAtTime(860, t, 0.6);
-        wa.rainBedGain.gain.setTargetAtTime(0.082, t, 0.55);
-        wa.bedFilter.frequency.setTargetAtTime(280, t, 0.6);
-        wa.bedGain.gain.setTargetAtTime(0.024, t, 0.55);
+        wa.rainBedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 1520 : 860, t, 0.6);
+        wa.rainBedGain.gain.setTargetAtTime(this.windowOpenAcoustics ? 0.105 : 0.082, t, 0.55);
+        wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 460 : 280, t, 0.6);
+        wa.bedGain.gain.setTargetAtTime(this.windowOpenAcoustics ? 0.036 : 0.024, t, 0.55);
       } else if (w === "snow") {
         wa.rainBedGain.gain.setTargetAtTime(0.004, t, 0.55);
-        wa.bedFilter.frequency.setTargetAtTime(210, t, 0.6);
-        wa.bedGain.gain.setTargetAtTime(0.036, t, 0.55);
+        wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 360 : 210, t, 0.6);
+        wa.bedGain.gain.setTargetAtTime(this.windowOpenAcoustics ? 0.048 : 0.036, t, 0.55);
       } else if (w === "cloudy") {
         wa.rainBedGain.gain.setTargetAtTime(0.006, t, 0.55);
-        wa.bedFilter.frequency.setTargetAtTime(320, t, 0.6);
-        wa.bedGain.gain.setTargetAtTime(0.044, t, 0.55);
+        wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 520 : 320, t, 0.6);
+        wa.bedGain.gain.setTargetAtTime(this.windowOpenAcoustics ? 0.058 : 0.044, t, 0.55);
       } else {
         wa.rainBedGain.gain.setTargetAtTime(0, t, 0.55);
-        wa.bedFilter.frequency.setTargetAtTime(410, t, 0.6);
-        wa.bedGain.gain.setTargetAtTime(0.038, t, 0.55);
+        wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 680 : 410, t, 0.6);
+        wa.bedGain.gain.setTargetAtTime(this.windowOpenAcoustics ? 0.052 : 0.038, t, 0.55);
       }
 
       if (wa.ambientTimer) window.clearInterval(wa.ambientTimer);

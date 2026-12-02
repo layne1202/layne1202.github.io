@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261202b">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202l">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202n">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202h">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202f">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -193,13 +193,30 @@
           </div>
           <!-- Full-Bleed Photorealistic Painterly Atmospheric & Glass Optics Canvas -->
           <canvas id="bokeh-window-canvas" class="bokeh-window-canvas" aria-hidden="true"></canvas>
-          <!-- Sculpted Beveled Walnut Mullion Grid & Antique Brass Casement Latch -->
-          <div class="arch-mullion-v"></div>
-          <div class="arch-mullion-h arch-mullion-h1"></div>
-          <div class="arch-mullion-h arch-mullion-h2"></div>
-          <div class="arch-brass-latch" aria-hidden="true"></div>
           <div class="arch-weather-fx" id="arch-weather-fx" data-weather="clear"></div>
-          <div class="arch-glass-sheen"></div>
+          <div class="arch-open-breeze" aria-hidden="true"></div>
+        </div>
+        <!-- True 3D Hinged Double-Casement Arched Shutters (Sibling above .arch-window-frame so overflow:hidden never flattens preserve-3d) -->
+        <div class="arch-casements-stage" id="arch-casements-stage" aria-hidden="true">
+          <div class="arch-casement-leaf is-left">
+            <div class="casement-glass-pane">
+              <div class="casement-bar casement-bar-h1"></div>
+              <div class="casement-bar casement-bar-h2"></div>
+            </div>
+            <div class="casement-hinge is-top"></div>
+            <div class="casement-hinge is-bot"></div>
+            <div class="casement-stile-inner"></div>
+          </div>
+          <div class="arch-casement-leaf is-right">
+            <div class="casement-glass-pane">
+              <div class="casement-bar casement-bar-h1"></div>
+              <div class="casement-bar casement-bar-h2"></div>
+            </div>
+            <div class="casement-hinge is-top"></div>
+            <div class="casement-hinge is-bot"></div>
+            <div class="casement-stile-inner"></div>
+            <div class="arch-brass-latch" id="arch-brass-latch"></div>
+          </div>
         </div>
         <div class="arch-window-sill"></div>
       </div>
@@ -223,6 +240,9 @@
         </svg>
       </div>
     </div>
+
+    <!-- Full-Study Poetic Watercolor Bird Visitor Canvas (z-index 38, pointer-events: none, 0% idle CPU) -->
+    <canvas id="study-bird-canvas" class="study-bird-canvas" aria-hidden="true"></canvas>
 
     <!-- Whole-Page Physical Optical Illumination Veil (Weather Daylight × Desk Lamp × Night Incense, z-index 40, pointer-events: none) -->
     <div id="study-room-light-veil" class="study-room-light-veil" aria-hidden="true">
@@ -1058,22 +1078,23 @@
         </div>
       </div>
 
-      <!-- Interactive Arched Window Hitbox Trigger (Aligned over .study-arch-window when full-width; click opens #window-scene-popover) -->
+      <!-- Interactive Arched Window Hitbox Trigger (Left-click opens/closes casement & soundscape; Right-click opens #window-scene-popover) -->
       <button
         type="button"
         id="window-click-trigger"
         class="window-click-trigger"
         aria-haspopup="dialog"
         aria-expanded="false"
+        aria-pressed="false"
         aria-controls="window-scene-popover"
-        aria-label="点击窗户调节窗外景致、四季与天气"
+        aria-label="左键推窗听风并轻启案头声景匣，右键调窗景与天气"
       >
         <span class="window-click-cue" aria-hidden="true">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 13V7a5 5 0 0 1 10 0v6"/>
             <path d="M2 13h12M8 2v11M3 8.5h10"/>
           </svg>
-          <span>轻触调窗景</span>
+          <span id="window-click-cue-text">左键推窗听风 · 右键调窗景</span>
         </span>
       </button>
 
@@ -3632,11 +3653,11 @@
     <script src="sanctuary-astronomy.js?v=20261202b"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
     <script src="sanctuary-seal.js?v=20261202a"></script>
-    <script src="journal.js?v=20261202s"></script>
+    <script src="journal.js?v=20261202t"></script>
     <script src="diary.js?v=20261202c"></script>
     <script src="sanctuary-window-scenes.js?v=20261202e"></script>
     <script src="sanctuary-window-gallery.js?v=20261202c"></script>
-    <script src="sanctuary-atelier.js?v=20261202k"></script>
+    <script src="sanctuary-atelier.js?v=20261202m"></script>
     <script src="sanctuary-craft.js?v=20261202l"></script>
     <script src="sanctuary-google.js?v=20261202e"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202l"></script>
