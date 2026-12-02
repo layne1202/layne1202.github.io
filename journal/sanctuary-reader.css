@@ -322,30 +322,22 @@ body.dark-mode .book-card-action-btns .is-read-cta {
   color: var(--r-ink);
   overflow: hidden;
   user-select: none;
-  transition: background-color 260ms ease, color 260ms ease;
-  animation: readerFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.sanctuary-reader-overlay.is-launch-staging {
-  animation: none !important;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.sanctuary-reader-overlay.is-launch-revealed {
-  animation: none !important;
   opacity: 1;
-  pointer-events: auto;
-  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 260ms ease, color 260ms ease;
+}
+
+/* Crisp gentle fade-in ONLY for direct non-3D opens (mobile, reduced-motion, or dossier button).
+   Never attached by default so 3D book launch cleanup can NEVER re-trigger a flash! */
+.sanctuary-reader-overlay.is-direct-fade-open {
+  animation: readerFadeIn 190ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ============================================================================
-   2B. DESKTOP 3D BOOK PULL-OUT & UNFOLD TRANSITION STAGE (ZERO HANDS · 120Hz GPU COMPOSITOR)
-   - Authored at 2x native pixel resolution (scales 0.5x -> 1.32x) so Chromium NEVER re-rasterizes
+   2B. DESKTOP 3D BOOK PULL-OUT, UNFOLD & RETURN-TO-SHELF STAGE (ZERO HANDS · 120Hz GPU COMPOSITOR)
+   - Authored at 2x native pixel resolution (scales 0.5x <-> 1.34x) so Chromium NEVER re-rasterizes
      huge mip textures mid-flight
    - Zero CSS filter:blur() inside preserve-3d (uses pure soft radial-gradient shadow)
-   - Strict contain:strict layer isolation & seamless cross-dissolve into preloaded live reader
+   - Strict contain:strict layer isolation & single-veil zero-flash handoff (total alpha === 1.000)
    ============================================================================ */
 .book-launch-stage {
   position: fixed;
@@ -358,11 +350,6 @@ body.dark-mode .book-card-action-btns .is-read-cta {
   perspective-origin: 50% 48%;
   opacity: 1;
   will-change: opacity;
-  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.book-launch-stage.is-fading-out {
-  opacity: 0;
 }
 
 .b3d-backdrop {

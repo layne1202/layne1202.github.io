@@ -1602,16 +1602,25 @@
       }
     }, { passive: true });
 
+    let needsWindowPaint = true;
+
     function resize() {
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = Math.round(rect.width);
-      h = Math.round(rect.height);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+      const nextW = Math.round(rect.width);
+      const nextH = Math.round(rect.height);
+      const targetCw = Math.round(nextW * dpr);
+      const targetCh = Math.round(nextH * dpr);
+      // Never redundantly reassign canvas.width/height when unchanged (prevents wiping painted window scenery!)
+      if (nextW === w && nextH === h && canvas.width === targetCw && canvas.height === targetCh) return;
+      w = nextW;
+      h = nextH;
+      canvas.width = targetCw;
+      canvas.height = targetCh;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       resetFogBuffer();
+      needsWindowPaint = true;
     }
 
     function getSkyPalette(phase, weather) {
@@ -1657,13 +1666,10 @@
 
     function draw(now) {
       rafId = requestAnimationFrame(draw);
-      if (
-        document.hidden ||
-        !w ||
-        !h ||
+      const isPausedByBook =
         document.body.classList.contains("is-book-launching") ||
-        document.body.classList.contains("is-reader-open")
-      ) {
+        document.body.classList.contains("is-reader-open");
+      if (document.hidden || !w || !h || (isPausedByBook && !needsWindowPaint)) {
         lastNow = now;
         return;
       }
@@ -1671,6 +1677,7 @@
         lastNow = now;
         return;
       }
+      needsWindowPaint = false;
 
       const dt = Math.min(0.05, Math.max(0.008, (now - lastNow) / 1000));
       lastNow = now;
