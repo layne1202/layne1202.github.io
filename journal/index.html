@@ -52,7 +52,7 @@
     </script>
     <link rel="stylesheet" href="journal.css?v=20261201d">
     <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202b">
-    <link rel="stylesheet" href="sanctuary-craft.css?v=20261202c">
+    <link rel="stylesheet" href="sanctuary-craft.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
   </head>
@@ -1847,10 +1847,22 @@
               </div>
             </div>
             <div class="books-panel-top">
-              <p class="vault-subtitle">胡桃木书脊默认呈列 · 拖入或点击「+ 导入电子书」即可沉浸阅读、四色划线并云端同步笔记</p>
-              <div class="range-switch bookshelf-view-switch" id="bookshelf-view-switch" role="tablist" aria-label="书架呈现视图">
-                <button class="is-active" type="button" data-shelf-view="spines">胡桃木书脊架</button>
-                <button type="button" data-shelf-view="cards">书目卡片</button>
+              <p class="vault-subtitle">胡桃木书脊默认呈列 · 悬停点击调色标或右键书脊可换装帧色 · 导入电子书默认随封面取色</p>
+              <div class="books-panel-controls">
+                <button
+                  type="button"
+                  id="shelf-auto-cover-toggle"
+                  class="shelf-cover-toggle-btn is-active"
+                  aria-pressed="true"
+                  title="开启时，含封面的电子书自动提取封面主色调作为书脊装帧色"
+                >
+                  <span class="cover-swatch-orb" aria-hidden="true"></span>
+                  <span data-cover-toggle-label>封面自适应色</span>
+                </button>
+                <div class="range-switch bookshelf-view-switch" id="bookshelf-view-switch" role="tablist" aria-label="书架呈现视图">
+                  <button class="is-active" type="button" data-shelf-view="spines">胡桃木书脊架</button>
+                  <button type="button" data-shelf-view="cards">书目卡片</button>
+                </div>
               </div>
             </div>
             <div class="filter-bar">
@@ -3201,14 +3213,17 @@
     <!-- Floating [[Wiki-Link]] Xuan-Paper Preview Card (双链悬停宣纸微预览) -->
     <div id="wikilink-hover-card" class="wikilink-hover-card" role="tooltip" hidden></div>
 
+    <!-- Floating Book Spine Color Studio Popover -->
+    <div id="spine-color-popover" class="spine-color-popover" role="dialog" aria-label="定制书脊装帧颜色" hidden></div>
+
     <!-- Gentle Toast Notification -->
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261202f"></script>
+    <script src="journal.js?v=20261202g"></script>
     <script src="diary.js?v=20261202a"></script>
     <script src="sanctuary-atelier.js?v=20261202b"></script>
-    <script src="sanctuary-craft.js?v=20261202d"></script>
+    <script src="sanctuary-craft.js?v=20261202e"></script>
     <script src="sanctuary-google.js?v=20261202a"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202e"></script>
   </body>

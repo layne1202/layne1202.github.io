@@ -774,6 +774,11 @@ async function importFiles(fileList, bindToBookKey = null) {
       continue;
     }
 
+    const finalCoverUrl = coverDataUrl || existingBook?.readerBook?.coverDataUrl || null;
+    if (finalCoverUrl && window.StudyCraft?.extractCoverDominantColor) {
+      await window.StudyCraft.extractCoverDominantColor(finalCoverUrl).catch(() => {});
+    }
+
     await pushBookStateToCloud(targetKey, {
       bookTitle: title,
       author,
@@ -781,7 +786,7 @@ async function importFiles(fileList, bindToBookKey = null) {
       format: ext,
       fileName: file.name,
       fileSize: file.size,
-      coverDataUrl: coverDataUrl || existingBook?.readerBook?.coverDataUrl || null,
+      coverDataUrl: finalCoverUrl,
       status: existingBook?.status && existingBook.status !== "want" ? existingBook.status : "reading"
     });
 

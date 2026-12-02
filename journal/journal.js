@@ -2205,6 +2205,12 @@
         rating: Number(item.rating) || 0,
         progress: item.progress || "",
         quote: item.quote || "",
+        spineColor: typeof item.spineColor === "string" && /^#[0-9a-fA-F]{6}$/.test(item.spineColor) ? item.spineColor.toUpperCase() : "",
+        spineColorMode: ["auto", "custom", "category"].includes(item.spineColorMode)
+          ? item.spineColorMode
+          : item.spineColor
+          ? "custom"
+          : "auto",
         notes: [],
         totalWords: 0,
         latestDate: item.updatedAt ? String(item.updatedAt).slice(0, 10) : getTodayStr(),
@@ -2304,6 +2310,9 @@
     const key = normalizeBookKey(title);
     const catalog = Array.isArray(state.preferences.bookCatalog) ? [...state.preferences.bookCatalog] : [];
     const idx = catalog.findIndex((c) => normalizeBookKey(c.bookTitle) === key);
+    const existing = idx >= 0 ? catalog[idx] : {};
+    const hasCustomMode = bookMeta.spineColorMode !== undefined;
+    const hasCustomColor = bookMeta.spineColor !== undefined;
     const nextItem = {
       bookTitle: title,
       author: bookMeta.author || "",
@@ -2312,9 +2321,15 @@
       rating: Number(bookMeta.rating) || 0,
       progress: bookMeta.progress || "",
       quote: bookMeta.quote || "",
+      spineColorMode: hasCustomMode
+        ? (["auto", "custom", "category"].includes(bookMeta.spineColorMode) ? bookMeta.spineColorMode : "auto")
+        : (existing.spineColorMode || (existing.spineColor ? "custom" : "auto")),
+      spineColor: hasCustomColor
+        ? (typeof bookMeta.spineColor === "string" && /^#[0-9a-fA-F]{6}$/.test(bookMeta.spineColor) ? bookMeta.spineColor.toUpperCase() : "")
+        : (existing.spineColor || ""),
       updatedAt: new Date().toISOString()
     };
-    if (idx >= 0) catalog[idx] = { ...catalog[idx], ...nextItem };
+    if (idx >= 0) catalog[idx] = { ...existing, ...nextItem };
     else catalog.unshift(nextItem);
     state.preferences.bookCatalog = catalog;
     await apiFetch("/preferences", { method: "PUT", body: JSON.stringify({ bookCatalog: catalog }) });
@@ -2338,7 +2353,10 @@
     const stars = book.rating ? "★".repeat(book.rating) + "☆".repeat(5 - book.rating) : "未评分";
 
     const card = document.createElement("article");
-    card.className = `book-card${book.readerBook ? " has-ebook" : ""}`;
+    const spineAppearance = window.StudyCraft?.resolveBookSpineAppearance?.(book);
+    const cardAccentHex = spineAppearance?.theme?.hex || "";
+    card.className = `book-card${book.readerBook ? " has-ebook" : ""}${cardAccentHex ? " has-custom-spine" : ""}`;
+    if (cardAccentHex) card.style.setProperty("--card-spine-color", cardAccentHex);
     card.dataset.bookCat = book.category;
     card.tabIndex = 0;
     const ebookBadgeHtml = book.readerBook
@@ -2432,6 +2450,13 @@
       .map((n) => `<button type="button" data-dossier-rate="${n}" class="${n <= book.rating ? "is-lit" : ""}" aria-label="${n}星">★</button>`)
       .join("");
 
+    const presets = window.StudyCraft?.SPINE_PRESETS || [];
+    const curSpineMode = book.spineColorMode || (book.spineColor ? "custom" : "auto");
+    const curSpineHex = book.spineColor || "";
+    const resolvedSpine = window.StudyCraft?.resolveBookSpineAppearance?.(book);
+    const pickerVal = curSpineHex || resolvedSpine?.hex || "#2B4742";
+    const hasCover = Boolean(book.readerBook?.coverDataUrl);
+
     headerEl.innerHTML = `
       <div class="dossier-meta-controls">
         <span><strong>作者：</strong>${escapeHtml(book.author || "未填")}</span>
@@ -2439,8 +2464,66 @@
         <label>分类：<select id="dossier-cat-select">${catOptions}</select></label>
         <label>状态：<select id="dossier-status-select">${statusOptions}</select></label>
       </div>
+      <div class="dossier-spine-row">
+        <span><strong>书脊装帧：</strong></span>
+        <button type="button" class="dossier-spine-mode-pill${curSpineMode === "auto" ? " is-active" : ""}" data-dossier-spine-mode="auto">${hasCover ? "随封面自适应" : "自动"}</button>
+        <button type="button" class="dossier-spine-mode-pill${curSpineMode === "category" ? " is-active" : ""}" data-dossier-spine-mode="category">分类默认</button>
+        <span class="dossier-spine-swatches">
+          ${presets
+            .map(
+              (p) =>
+                `<button type="button" class="dossier-spine-dot${curSpineMode === "custom" && curSpineHex === p.hex ? " is-active" : ""}" style="background:${p.hex};" data-dossier-spine-hex="${p.hex}" title="${p.name}" aria-label="设为${p.name}"></button>`
+            )
+            .join("")}
+        </span>
+        <label class="spine-custom-label" title="自由选择任意书脊颜色">
+          <input type="color" id="dossier-spine-color-input" class="spine-color-input" value="${pickerVal}">
+          <span>自选</span>
+        </label>
+      </div>
       ${book.quote ? `<div class="book-quote-box">“${escapeHtml(book.quote)}”</div>` : ""}
     `;
+
+    headerEl.querySelectorAll("[data-dossier-spine-mode]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const mode = btn.dataset.dossierSpineMode;
+        if (window.StudyCraft?.saveBookSpineStyle) {
+          await window.StudyCraft.saveBookSpineStyle(book.key, mode, "");
+        } else {
+          await upsertBookCatalogEntry({ ...book, spineColorMode: mode, spineColor: "" });
+          renderVaultView();
+          renderBookDossier();
+        }
+        showToast(mode === "auto" ? "书脊已设为随封面自适应 ✦" : "书脊已恢复分类默认宋锦色", 1500);
+      });
+    });
+
+    headerEl.querySelectorAll("[data-dossier-spine-hex]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const hex = btn.dataset.dossierSpineHex;
+        if (window.StudyCraft?.saveBookSpineStyle) {
+          await window.StudyCraft.saveBookSpineStyle(book.key, "custom", hex);
+        } else {
+          await upsertBookCatalogEntry({ ...book, spineColorMode: "custom", spineColor: hex });
+          renderVaultView();
+          renderBookDossier();
+        }
+        showToast(`书脊装帧色已换为「${btn.title || hex}」✦`, 1500);
+      });
+    });
+
+    $("dossier-spine-color-input")?.addEventListener("change", async (ev) => {
+      const hex = String(ev.target.value || "").toUpperCase();
+      if (!/^#[0-9A-F]{6}$/.test(hex)) return;
+      if (window.StudyCraft?.saveBookSpineStyle) {
+        await window.StudyCraft.saveBookSpineStyle(book.key, "custom", hex);
+      } else {
+        await upsertBookCatalogEntry({ ...book, spineColorMode: "custom", spineColor: hex });
+        renderVaultView();
+        renderBookDossier();
+      }
+      showToast(`书脊装帧色已自定义为 ${hex} ✦`, 1500);
+    });
 
     headerEl.querySelectorAll("[data-dossier-rate]").forEach((btn) => {
       btn.addEventListener("click", async () => {

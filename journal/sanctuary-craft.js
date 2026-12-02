@@ -704,10 +704,437 @@
   }
 
   /* ============================================================================
-     6. WALNUT PHYSICAL BOOKSHELF SPINE VIEW (胡桃木实体书脊书架 · 默认视图)
+     6. WALNUT PHYSICAL BOOKSHELF SPINE VIEW + COVER-ADAPTIVE & CUSTOM SPINE COLORS
      ============================================================================ */
   const SHELF_VIEW_KEY = "study-bookshelf-view-v2";
+  const AUTO_COVER_SPINE_KEY = "study-shelf-auto-cover-spine-v1";
+  const COVER_COLOR_CACHE_KEY = "study-cover-dominant-colors-v1";
+
   let shelfViewMode = loadJson(SHELF_VIEW_KEY, "spines") === "cards" ? "cards" : "spines";
+  let autoCoverSpineEnabled = loadJson(AUTO_COVER_SPINE_KEY, true) !== false;
+
+  const SPINE_PRESETS = [
+    { name: "松烟青", hex: "#2B4742" },
+    { name: "黛墨蓝", hex: "#2D3E58" },
+    { name: "朱砂绛", hex: "#7A3E32" },
+    { name: "胡桃棕", hex: "#5C4330" },
+    { name: "石青", hex: "#2D5D6E" },
+    { name: "赭石", hex: "#8B5434" },
+    { name: "暮山紫", hex: "#58405C" },
+    { name: "松苔绿", hex: "#475E43" },
+    { name: "玄墨黑", hex: "#2E2D2B" },
+    { name: "月白宣", hex: "#E6DEC8" }
+  ];
+
+  const coverColorMemCache = new Map();
+  const coverColorPending = new Map();
+
+  function normalizeHexColor(val) {
+    const s = String(val || "").trim();
+    return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : "";
+  }
+
+  function hexToRgb(hex) {
+    const clean = normalizeHexColor(hex);
+    if (!clean) return null;
+    return {
+      r: parseInt(clean.slice(1, 3), 16),
+      g: parseInt(clean.slice(3, 5), 16),
+      b: parseInt(clean.slice(5, 7), 16)
+    };
+  }
+
+  function rgbToHex(r, g, b) {
+    const c = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+    return `#${c(r)}${c(g)}${c(b)}`.toUpperCase();
+  }
+
+  function rgbToHsl(r, g, b) {
+    const rn = r / 255;
+    const gn = g / 255;
+    const bn = b / 255;
+    const max = Math.max(rn, gn, bn);
+    const min = Math.min(rn, gn, bn);
+    const l = (max + min) / 2;
+    let h = 0;
+    let s = 0;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      switch (max) {
+        case rn: h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60; break;
+        case gn: h = ((bn - rn) / d + 2) * 60; break;
+        default: h = ((rn - gn) / d + 4) * 60; break;
+      }
+    }
+    return { h, s, l };
+  }
+
+  function hslToRgb(h, s, l) {
+    const hn = ((h % 360) + 360) % 360 / 360;
+    if (s <= 0.0001) {
+      const v = Math.round(l * 255);
+      return { r: v, g: v, b: v };
+    }
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const hue2rgb = (t) => {
+      let tn = t;
+      if (tn < 0) tn += 1;
+      if (tn > 1) tn -= 1;
+      if (tn < 1 / 6) return p + (q - p) * 6 * tn;
+      if (tn < 1 / 2) return q;
+      if (tn < 2 / 3) return p + (q - p) * (2 / 3 - tn) * 6;
+      return p;
+    };
+    return {
+      r: Math.round(hue2rgb(hn + 1 / 3) * 255),
+      g: Math.round(hue2rgb(hn) * 255),
+      b: Math.round(hue2rgb(hn - 1 / 3) * 255)
+    };
+  }
+
+  function relativeLuminance(r, g, b) {
+    const lin = (v) => {
+      const n = v / 255;
+      return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  }
+
+  function buildSpineTheme(hexColor, isAutoCover = false) {
+    const rgb = hexToRgb(hexColor);
+    if (!rgb) return null;
+    let { h, s, l } = rgbToHsl(rgb.r, rgb.g, rgb.b);
+    if (isAutoCover) {
+      // Harmonize extracted cover hue into refined cloth/leather bookbinding register
+      s = Math.min(s, 0.56);
+      if (l > 0.86) l = 0.86;
+      if (l < 0.14) l = 0.14;
+    }
+    const baseRgb = hslToRgb(h, s, l);
+    const topRgb = hslToRgb(h, s, Math.min(0.94, l + 0.055));
+    const botRgb = hslToRgb(h, Math.min(0.86, s + 0.04), Math.max(0.06, l - 0.105));
+    const topHex = rgbToHex(topRgb.r, topRgb.g, topRgb.b);
+    const botHex = rgbToHex(botRgb.r, botRgb.g, botRgb.b);
+    const baseHex = rgbToHex(baseRgb.r, baseRgb.g, baseRgb.b);
+    const lum = relativeLuminance(baseRgb.r, baseRgb.g, baseRgb.b);
+    return {
+      hex: baseHex,
+      topHex,
+      botHex,
+      bgCss: `linear-gradient(180deg, ${topHex}, ${botHex})`,
+      isLight: lum > 0.42
+    };
+  }
+
+  function getCoverSignature(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== "string") return "";
+    return `${dataUrl.length}:${dataUrl.slice(0, 32)}:${dataUrl.slice(-32)}`;
+  }
+
+  function getCachedCoverColor(coverDataUrl) {
+    const sig = getCoverSignature(coverDataUrl);
+    if (!sig) return "";
+    if (coverColorMemCache.has(sig)) return coverColorMemCache.get(sig);
+    const stored = loadJson(COVER_COLOR_CACHE_KEY, {});
+    if (stored && typeof stored[sig] === "string" && normalizeHexColor(stored[sig])) {
+      coverColorMemCache.set(sig, stored[sig]);
+      return stored[sig];
+    }
+    return "";
+  }
+
+  function saveCachedCoverColor(sig, hex) {
+    if (!sig || !hex) return;
+    coverColorMemCache.set(sig, hex);
+    const stored = loadJson(COVER_COLOR_CACHE_KEY, {});
+    stored[sig] = hex;
+    const keys = Object.keys(stored);
+    if (keys.length > 120) {
+      keys.slice(0, keys.length - 100).forEach((k) => delete stored[k]);
+    }
+    saveJson(COVER_COLOR_CACHE_KEY, stored);
+  }
+
+  function extractCoverDominantColor(coverDataUrl) {
+    const sig = getCoverSignature(coverDataUrl);
+    if (!sig) return Promise.resolve("");
+    const cached = getCachedCoverColor(coverDataUrl);
+    if (cached) return Promise.resolve(cached);
+    if (coverColorPending.has(sig)) return coverColorPending.get(sig);
+
+    const p = new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          const w = 36;
+          const h = 48;
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          if (!ctx) {
+            resolve("");
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          const data = ctx.getImageData(0, 0, w, h).data;
+
+          // 36 chromatic hue buckets + neutral accumulator
+          const buckets = Array.from({ length: 36 }, () => ({ score: 0, wSum: 0, r: 0, g: 0, b: 0 }));
+          const neutral = { wSum: 0, r: 0, g: 0, b: 0 };
+          let chromPixels = 0;
+          let totalPixels = 0;
+
+          for (let y = 3; y < h - 3; y++) {
+            for (let x = 2; x < w - 2; x++) {
+              const i = (y * w + x) * 4;
+              if (data[i + 3] < 180) continue;
+              const r = data[i];
+              const g = data[i + 1];
+              const b = data[i + 2];
+              totalPixels++;
+
+              const hsl = rgbToHsl(r, g, b);
+              // Give gentle extra weight to left spine edge of the cover
+              const edgeBoost = x < 12 ? 1.28 : 1.0;
+
+              if (hsl.s >= 0.14 && hsl.l >= 0.08 && hsl.l <= 0.91) {
+                chromPixels++;
+                const bIdx = Math.floor(hsl.h / 10) % 36;
+                const lFactor = hsl.l >= 0.16 && hsl.l <= 0.78 ? 1.35 : 0.7;
+                const weight = (0.55 + hsl.s * 2.2) * lFactor * edgeBoost;
+                const bucket = buckets[bIdx];
+                bucket.score += weight;
+                bucket.wSum += weight;
+                bucket.r += r * weight;
+                bucket.g += g * weight;
+                bucket.b += b * weight;
+              } else {
+                const nw = edgeBoost * (hsl.l > 0.94 || hsl.l < 0.06 ? 0.5 : 1.1);
+                neutral.wSum += nw;
+                neutral.r += r * nw;
+                neutral.g += g * nw;
+                neutral.b += b * nw;
+              }
+            }
+          }
+
+          let outHex = "";
+          if (totalPixels > 0 && chromPixels / totalPixels >= 0.08) {
+            let best = null;
+            for (const b of buckets) {
+              if (!best || b.score > best.score) best = b;
+            }
+            if (best && best.wSum > 0) {
+              outHex = rgbToHex(best.r / best.wSum, best.g / best.wSum, best.b / best.wSum);
+            }
+          }
+          if (!outHex && neutral.wSum > 0) {
+            outHex = rgbToHex(neutral.r / neutral.wSum, neutral.g / neutral.wSum, neutral.b / neutral.wSum);
+          }
+
+          if (outHex) saveCachedCoverColor(sig, outHex);
+          resolve(outHex);
+        } catch {
+          resolve("");
+        }
+      };
+      img.onerror = () => resolve("");
+      img.src = coverDataUrl;
+    }).finally(() => {
+      coverColorPending.delete(sig);
+    });
+
+    coverColorPending.set(sig, p);
+    return p;
+  }
+
+  function resolveBookSpineAppearance(book) {
+    const mode = book?.spineColorMode || (book?.spineColor ? "custom" : "auto");
+    const customHex = normalizeHexColor(book?.spineColor);
+    const coverUrl = book?.readerBook?.coverDataUrl || "";
+
+    if (mode === "custom" && customHex) {
+      return { source: "custom", hex: customHex, theme: buildSpineTheme(customHex, false), needsExtract: false };
+    }
+    if (mode === "category") {
+      return { source: "category", hex: "", theme: null, needsExtract: false };
+    }
+    if (autoCoverSpineEnabled && coverUrl) {
+      const cached = getCachedCoverColor(coverUrl);
+      if (cached) {
+        return { source: "cover", hex: cached, theme: buildSpineTheme(cached, true), needsExtract: false };
+      }
+      return { source: "cover-pending", hex: "", theme: null, needsExtract: true, coverUrl };
+    }
+    return { source: "category", hex: "", theme: null, needsExtract: false };
+  }
+
+  function applyThemeToSpineEl(el, theme) {
+    if (!el) return;
+    if (theme) {
+      el.style.setProperty("--spine-bg", theme.bgCss);
+      el.classList.toggle("is-light-spine", Boolean(theme.isLight));
+    } else {
+      el.style.removeProperty("--spine-bg");
+      el.classList.remove("is-light-spine");
+    }
+  }
+
+  let activeColorPopoverBookKey = null;
+
+  function closeSpineColorPopover() {
+    const pop = $("spine-color-popover");
+    if (pop) pop.hidden = true;
+    activeColorPopoverBookKey = null;
+  }
+
+  async function saveBookSpineStyle(bookKey, spineColorMode, spineColor = "") {
+    const br = bridge();
+    const books = br?.buildGroupedBooks?.() || [];
+    const book = books.find((b) => b.key === bookKey);
+    if (!book) return;
+    const cleanHex = spineColorMode === "custom" ? normalizeHexColor(spineColor) : "";
+    const finalMode = spineColorMode === "custom" && !cleanHex ? "auto" : spineColorMode;
+    await br.upsertBookCatalogEntry({
+      ...book,
+      spineColorMode: finalMode,
+      spineColor: cleanHex
+    });
+    br.renderVaultView?.();
+    if (!$("book-dossier-modal")?.hidden && br.state?.activeDossierBookKey === bookKey) {
+      br.renderBookDossier?.();
+    }
+  }
+
+  async function openSpineColorPopover(bookKey, anchorEl, clientPt = null) {
+    const pop = $("spine-color-popover");
+    const br = bridge();
+    if (!pop || !br) return;
+
+    const books = br.buildGroupedBooks?.() || [];
+    const book = books.find((b) => b.key === bookKey);
+    if (!book) return;
+
+    activeColorPopoverBookKey = bookKey;
+    const coverUrl = book.readerBook?.coverDataUrl || "";
+    const extractedHex = coverUrl ? (getCachedCoverColor(coverUrl) || (await extractCoverDominantColor(coverUrl))) : "";
+    const currentMode = book.spineColorMode || (book.spineColor ? "custom" : "auto");
+    const currentHex = normalizeHexColor(book.spineColor) || extractedHex || "#2B4742";
+
+    pop.innerHTML = `
+      <div class="spine-pop-head">
+        <span class="spine-pop-title">装帧书脊 ·《${escapeHtml(book.bookTitle)}》</span>
+        <button type="button" class="spine-pop-close" id="spine-pop-close-btn" aria-label="关闭">×</button>
+      </div>
+      <div class="spine-mode-row">
+        <button type="button" class="spine-mode-btn${currentMode === "auto" ? " is-active" : ""}" data-pop-mode="auto" ${!coverUrl ? 'title="导入电子书封面后将自动提取主色"' : ""}>
+          ${extractedHex ? `<span class="spine-mode-dot" style="background:${extractedHex};"></span>` : ""}
+          <span>${coverUrl ? "随封面自适应" : "自动（随封面）"}</span>
+        </button>
+        <button type="button" class="spine-mode-btn${currentMode === "category" ? " is-active" : ""}" data-pop-mode="category">
+          <span>按分类默认</span>
+        </button>
+      </div>
+      <div class="spine-swatch-grid">
+        ${SPINE_PRESETS.map(
+          (p) => `
+            <button
+              type="button"
+              class="spine-swatch-chip${currentMode === "custom" && normalizeHexColor(book.spineColor) === p.hex ? " is-active" : ""}"
+              style="background:${p.hex};"
+              data-pop-hex="${p.hex}"
+              title="${p.name} (${p.hex})"
+              aria-label="${p.name}"
+            ></button>`
+        ).join("")}
+      </div>
+      <div class="spine-custom-picker-row">
+        <label class="spine-custom-label">
+          <input type="color" id="spine-pop-color-input" class="spine-color-input" value="${currentHex}">
+          <span>自由取色</span>
+          <span class="spine-hex-code" id="spine-pop-hex-readout">${currentHex}</span>
+        </label>
+        <button type="button" class="btn-primary btn-sm" id="spine-pop-apply-custom">应用</button>
+      </div>
+    `;
+
+    pop.hidden = false;
+
+    // Position neatly within viewport bounds
+    const popW = 266;
+    const popH = pop.offsetHeight || 210;
+    let left = 24;
+    let top = 80;
+    if (clientPt && Number.isFinite(clientPt.x) && Number.isFinite(clientPt.y)) {
+      left = clientPt.x + 10;
+      top = clientPt.y + 8;
+    } else if (anchorEl) {
+      const rect = anchorEl.getBoundingClientRect();
+      left = rect.right + 10;
+      top = rect.top;
+    }
+    if (left + popW > window.innerWidth - 14) left = Math.max(12, (anchorEl ? anchorEl.getBoundingClientRect().left - popW - 10 : window.innerWidth - popW - 14));
+    if (top + popH > window.innerHeight - 14) top = Math.max(12, window.innerHeight - popH - 14);
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+
+    pop.querySelector("#spine-pop-close-btn")?.addEventListener("click", closeSpineColorPopover);
+
+    pop.querySelectorAll("[data-pop-mode]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const mode = btn.dataset.popMode;
+        if (mode === "auto" && !autoCoverSpineEnabled) {
+          autoCoverSpineEnabled = true;
+          saveJson(AUTO_COVER_SPINE_KEY, true);
+          syncAutoCoverToggleUi();
+        }
+        await saveBookSpineStyle(bookKey, mode, "");
+        closeSpineColorPopover();
+        br.showToast?.(mode === "auto" ? "已切换为随封面自适应书脊色 ✦" : "已恢复为书架分类默认宋锦色", 1600);
+      });
+    });
+
+    pop.querySelectorAll("[data-pop-hex]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const hex = btn.dataset.popHex;
+        await saveBookSpineStyle(bookKey, "custom", hex);
+        closeSpineColorPopover();
+        br.showToast?.(`《${book.bookTitle}》书脊已换装「${btn.getAttribute("aria-label") || hex}」✦`, 1700);
+      });
+    });
+
+    const picker = pop.querySelector("#spine-pop-color-input");
+    const readout = pop.querySelector("#spine-pop-hex-readout");
+    picker?.addEventListener("input", () => {
+      const hex = normalizeHexColor(picker.value);
+      if (!hex) return;
+      if (readout) readout.textContent = hex;
+      // Live instant preview on the shelf spine!
+      const spineEl = document.querySelector(`.walnut-book-spine[data-spine-book-key="${CSS.escape(bookKey)}"]`);
+      applyThemeToSpineEl(spineEl, buildSpineTheme(hex, false));
+    });
+
+    pop.querySelector("#spine-pop-apply-custom")?.addEventListener("click", async () => {
+      const hex = normalizeHexColor(picker?.value);
+      if (!hex) return;
+      await saveBookSpineStyle(bookKey, "custom", hex);
+      closeSpineColorPopover();
+      br.showToast?.(`《${book.bookTitle}》已应用自选书脊色 ${hex} ✦`, 1700);
+    });
+  }
+
+  function syncAutoCoverToggleUi() {
+    const btn = $("shelf-auto-cover-toggle");
+    if (!btn) return;
+    btn.classList.toggle("is-active", autoCoverSpineEnabled);
+    btn.setAttribute("aria-pressed", String(autoCoverSpineEnabled));
+    const label = btn.querySelector("[data-cover-toggle-label]");
+    if (label) label.textContent = autoCoverSpineEnabled ? "封面自适应色" : "统一分类色";
+  }
 
   function applyBookshelfViewMode() {
     const grid = $("bookshelf-grid");
@@ -718,6 +1145,7 @@
     document.querySelectorAll("#bookshelf-view-switch [data-shelf-view]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.shelfView === shelfViewMode);
     });
+    syncAutoCoverToggleUi();
     if (isSpines) renderBookshelfSpines();
     bridge()?.syncAllSliders?.();
   }
@@ -739,6 +1167,7 @@
     const catOrder = br?.BOOK_CATEGORY_ORDER || ["research", "thinking", "humanities", "biography", "tech", "life"];
     const catLabels = br?.BOOK_CATEGORY_LABELS || {};
     const statusLabels = br?.BOOK_STATUS_LABELS || {};
+    const pendingExtractions = [];
 
     const tiers = [];
     for (const cat of catOrder) {
@@ -756,27 +1185,52 @@
           const fmt = hasEbook ? String(book.ebookFormat || "EPUB").slice(0, 4) : "";
           const pct = Math.max(0, Math.min(100, Math.round(Number(book.progressPct) || 0)));
           const hlCount = Number(book.highlightCount) || 0;
+
+          const appearance = resolveBookSpineAppearance(book);
+          if (appearance.needsExtract && appearance.coverUrl) {
+            pendingExtractions.push({ bookKey: book.key, coverUrl: appearance.coverUrl });
+          }
+          const inlineBg = appearance.theme ? `--spine-bg:${appearance.theme.bgCss};` : "";
+          const lightCls = appearance.theme?.isLight ? " is-light-spine" : "";
+          const colorHint =
+            appearance.source === "custom"
+              ? ` · 自定装帧色`
+              : appearance.source === "cover"
+              ? ` · 随封面取色`
+              : "";
+
           return `
-            <button
-              type="button"
-              class="walnut-book-spine${hasEbook ? " has-ebook" : ""}"
-              data-book-cat="${escapeHtml(book.category || "thinking")}"
-              data-spine-book-key="${escapeHtml(book.key)}"
-              data-has-ebook="${hasEbook ? "1" : "0"}"
-              style="width:${widthPx}px;height:${heightPx}px;"
-              aria-label="${hasEbook ? `沉浸阅读《${escapeHtml(book.bookTitle)}》` : `打开《${escapeHtml(book.bookTitle)}》读书档案`}"
-            >
-              ${hasEbook ? `<span class="spine-format-tag" aria-hidden="true">${escapeHtml(fmt)}</span>` : ""}
-              <span class="spine-title-vertical">${escapeHtml(book.bookTitle)}</span>
-              <span class="spine-status-dot ${statusCls}" aria-hidden="true"></span>
-              ${hasEbook && pct > 0 ? `<span class="spine-progress-rail" aria-hidden="true"><i style="width:${pct}%"></i></span>` : ""}
-              <span class="spine-bookplate-tip" aria-hidden="true">
-                <strong>《${escapeHtml(book.bookTitle)}》</strong>
-                <small>${escapeHtml(book.author || "作者未填")} · ${escapeHtml(statusText)}${hasEbook ? ` · ${escapeHtml(fmt)}` : ""}${book.readerBook?.driveFileId ? " · ☁云盘" : ""}</small>
-                <small>共 ${book.notes.length} 篇心得${hlCount ? ` · ${hlCount} 条划线` : ""}${pct > 0 ? ` · 已读 ${pct}%` : book.progress ? ` · ${escapeHtml(book.progress)}` : ""}</small>
-                <small class="spine-tip-action">${hasEbook ? "点击展开沉浸阅读 ✦" : "点击打开读书档案 →"}</small>
-              </span>
-            </button>`;
+            <div class="walnut-spine-slot">
+              <button
+                type="button"
+                class="walnut-book-spine${hasEbook ? " has-ebook" : ""}${lightCls}"
+                data-book-cat="${escapeHtml(book.category || "thinking")}"
+                data-spine-book-key="${escapeHtml(book.key)}"
+                data-has-ebook="${hasEbook ? "1" : "0"}"
+                style="width:${widthPx}px;height:${heightPx}px;${inlineBg}"
+                aria-label="${hasEbook ? `沉浸阅读《${escapeHtml(book.bookTitle)}》` : `打开《${escapeHtml(book.bookTitle)}》读书档案`}"
+              >
+                ${hasEbook ? `<span class="spine-format-tag" aria-hidden="true">${escapeHtml(fmt)}</span>` : ""}
+                <span class="spine-title-vertical">${escapeHtml(book.bookTitle)}</span>
+                <span class="spine-status-dot ${statusCls}" aria-hidden="true"></span>
+                ${hasEbook && pct > 0 ? `<span class="spine-progress-rail" aria-hidden="true"><i style="width:${pct}%"></i></span>` : ""}
+                <span class="spine-bookplate-tip" aria-hidden="true">
+                  <strong>《${escapeHtml(book.bookTitle)}》</strong>
+                  <small>${escapeHtml(book.author || "作者未填")} · ${escapeHtml(statusText)}${hasEbook ? ` · ${escapeHtml(fmt)}` : ""}${book.readerBook?.driveFileId ? " · ☁云盘" : ""}${colorHint}</small>
+                  <small>共 ${book.notes.length} 篇心得${hlCount ? ` · ${hlCount} 条划线` : ""}${pct > 0 ? ` · 已读 ${pct}%` : book.progress ? ` · ${escapeHtml(book.progress)}` : ""}</small>
+                  <small class="spine-tip-action">${hasEbook ? "点击展开沉浸阅读 · 右键换书脊色 ✦" : "点击打开读书档案 · 右键换书脊色 →"}</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="spine-palette-trigger"
+                data-spine-color-btn="${escapeHtml(book.key)}"
+                title="定制《${escapeHtml(book.bookTitle)}》书脊颜色"
+                aria-label="定制《${escapeHtml(book.bookTitle)}》书脊颜色"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="9.5" cy="9.5" r="1.2" fill="currentColor"/><circle cx="14.5" cy="9.5" r="1.2" fill="currentColor"/><circle cx="9" cy="14" r="1.2" fill="currentColor"/><path d="M14.5 14.5a2 2 0 112 2"/></svg>
+              </button>
+            </div>`;
         })
         .join("");
 
@@ -790,8 +1244,10 @@
     }
 
     stage.innerHTML = tiers.join("");
+
     stage.querySelectorAll("[data-spine-book-key]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        closeSpineColorPopover();
         const key = btn.dataset.spineBookKey;
         const hasEbook = btn.dataset.hasEbook === "1";
         if (hasEbook && window.StudyReader && typeof window.StudyReader.openBook === "function") {
@@ -800,17 +1256,68 @@
           bridge()?.openBookDossier?.(key, false);
         }
       });
+      btn.addEventListener("contextmenu", (ev) => {
+        ev.preventDefault();
+        openSpineColorPopover(btn.dataset.spineBookKey, btn, { x: ev.clientX, y: ev.clientY });
+      });
     });
+
+    stage.querySelectorAll("[data-spine-color-btn]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const key = btn.dataset.spineColorBtn;
+        if (activeColorPopoverBookKey === key && !$("spine-color-popover")?.hidden) {
+          closeSpineColorPopover();
+          return;
+        }
+        openSpineColorPopover(key, btn);
+      });
+    });
+
+    // Asynchronously extract dominant colors for newly loaded book covers and apply seamlessly in-place
+    for (const item of pendingExtractions) {
+      extractCoverDominantColor(item.coverUrl).then((hex) => {
+        if (!hex || !autoCoverSpineEnabled) return;
+        const el = stage.querySelector(`.walnut-book-spine[data-spine-book-key="${CSS.escape(item.bookKey)}"]`);
+        if (el) applyThemeToSpineEl(el, buildSpineTheme(hex, true));
+      });
+    }
   }
 
   function initBookshelfSpines() {
     document.querySelectorAll("#bookshelf-view-switch [data-shelf-view]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        closeSpineColorPopover();
         shelfViewMode = btn.dataset.shelfView === "spines" ? "spines" : "cards";
         saveJson(SHELF_VIEW_KEY, shelfViewMode);
         applyBookshelfViewMode();
       });
     });
+
+    $("shelf-auto-cover-toggle")?.addEventListener("click", () => {
+      autoCoverSpineEnabled = !autoCoverSpineEnabled;
+      saveJson(AUTO_COVER_SPINE_KEY, autoCoverSpineEnabled);
+      syncAutoCoverToggleUi();
+      bridge()?.renderVaultView?.();
+      bridge()?.showToast?.(
+        autoCoverSpineEnabled ? "已开启封面主色自适应书脊 ✦" : "已切换为书架分类默认宋锦色（自定书脊色仍保留）",
+        1900
+      );
+    });
+
+    document.addEventListener("click", (ev) => {
+      const pop = $("spine-color-popover");
+      if (!pop || pop.hidden) return;
+      if (pop.contains(ev.target) || ev.target.closest?.("[data-spine-color-btn]")) return;
+      closeSpineColorPopover();
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && $("spine-color-popover") && !$("spine-color-popover").hidden) {
+        closeSpineColorPopover();
+      }
+    });
+
     applyBookshelfViewMode();
   }
 
@@ -1333,6 +1840,11 @@
     renderBookshelfSpines,
     renderConstellationIslands,
     renderCraftStats,
+    SPINE_PRESETS,
+    extractCoverDominantColor,
+    resolveBookSpineAppearance,
+    saveBookSpineStyle,
+    openSpineColorPopover,
     onBootstrap() {
       syncSilkRibbonUi();
       renderDiaryMarginNotes();
