@@ -18,6 +18,7 @@ export interface LayoutDomMetrics {
   horizontalOverflowPx: number;
   elementOverlapCount: number;
   straddlingItemCount: number;
+  straddlingPushPx: number;
   orphanHeadingCount: number;
   h1FontSizePx: number;
   h2FontSizePx: number;
@@ -50,6 +51,9 @@ export interface LayoutEvaluation {
 export interface OptimizationResult {
   mode: OptimizationMode;
   targetPages: 1 | 2;
+  applied: boolean;
+  warningNote?: string;
+  recommendedAlternative?: OptimizationMode;
   beforeTheme: ThemeConfig;
   afterTheme: ThemeConfig;
   beforeMetrics: LayoutDomMetrics;
@@ -89,7 +93,12 @@ const THREE_COL_TEMPLATES = new Set<TemplateId>([
   'framed-artistic',
 ]);
 
-const SERIF_FRIENDLY_TEMPLATES = new Set<TemplateId>(['academic', 'wall-street', 'table-grid']);
+const SERIF_FRIENDLY_TEMPLATES = new Set<TemplateId>([
+  'academic',
+  'wall-street',
+  'table-grid',
+  'framed-artistic',
+]);
 
 /**
  * 25 publication-grade typographic profiles ordered strictly from most airy (idx 0)
@@ -309,8 +318,9 @@ export function measureResumeDomMetrics(
     }
   }
 
-  // Check section-heading orphans & straddling resume items across page boundaries
+  // Check section-heading orphans, straddling resume items, & estimated print-break push-down
   let straddlingItemCount = 0;
+  let straddlingPushPx = 0;
   let orphanHeadingCount = 0;
   const breakYs: number[] = [];
   for (let p = 1; p < pageCount; p += 1) {
@@ -318,26 +328,63 @@ export function measureResumeDomMetrics(
   }
 
   if (breakYs.length > 0) {
-    paper.querySelectorAll<HTMLElement>('.resume-item').forEach((item) => {
-      const r = toUnscaledRect(item);
-      if (breakYs.some((by) => r.top < by - 3 && r.bottom > by + 3)) {
-        straddlingItemCount += 1;
-      }
+    // Print CSS uses break-inside: avoid on .resume-item & .section-block-compact.
+    // Whenever an item straddles a page boundary, Chrome pushes it onto the next page,
+    // extending the final printed page by ~(breakY - item.top) + print margin overhead!
+    const breakPushByPage = new Array<number>(breakYs.length).fill(0);
+
+    paper.querySelectorAll<HTMLElement>('.resume-item, .section-block-compact').forEach((node) => {
+      const r = toUnscaledRect(node);
+      breakYs.forEach((by, bIdx) => {
+        if (r.top < by - 3 && r.bottom > by + 3) {
+          if (node.classList.contains('resume-item')) {
+            straddlingItemCount += 1;
+          }
+          const push = Math.max(0, Math.round(by - r.top)) + 20;
+          if (push > breakPushByPage[bIdx]) {
+            breakPushByPage[bIdx] = push;
+          }
+        }
+      });
     });
 
     paper.querySelectorAll<HTMLElement>('.section-block').forEach((sec) => {
+      const secRect = toUnscaledRect(sec);
+      const isGridSection = window.getComputedStyle(sec).display === 'grid';
+      if (isGridSection) {
+        // Chromium's print engine frequently treats a multi-column CSS Grid row (e.g., table-grid)
+        // as an indivisible fragment, pushing the entire crossing row onto the next page.
+        breakYs.forEach((by, bIdx) => {
+          if (secRect.top < by - 3 && secRect.bottom > by + 3 && secRect.height < pageHeightPx * 0.75) {
+            const push = Math.max(0, Math.round(by - secRect.top)) + 16;
+            if (push > breakPushByPage[bIdx]) {
+              breakPushByPage[bIdx] = push;
+            }
+          }
+        });
+      }
+
       const heading = sec.querySelector<HTMLElement>('.section-heading');
       const firstItem = sec.querySelector<HTMLElement>('.resume-item');
       if (!heading || !firstItem) return;
       const hr = toUnscaledRect(heading);
       const ir = toUnscaledRect(firstItem);
-      const isOrphan = breakYs.some(
-        (by) => hr.bottom <= by + 4 && hr.top >= by - 76 && ir.top >= by - 2
-      );
-      if (isOrphan) {
-        orphanHeadingCount += 1;
-      }
+      // Skip side-by-side label columns (e.g., table-grid, banner-split) where heading sits beside item
+      if (Math.abs(hr.top - ir.top) < 12) return;
+      breakYs.forEach((by, bIdx) => {
+        const isOrphan = hr.bottom <= by + 4 && hr.top >= by - 76 && ir.top >= by - 2;
+        if (isOrphan) {
+          orphanHeadingCount += 1;
+          const push = Math.max(0, Math.round(by - hr.top)) + 20;
+          if (push > breakPushByPage[bIdx]) {
+            breakPushByPage[bIdx] = push;
+          }
+        }
+      });
     });
+
+    // Sum per-break pushes + @page { margin-top: 12mm } (~46px) on Page 2+ so PDF print never spills Page 3
+    straddlingPushPx = breakPushByPage.reduce((sum, p) => sum + p, 0) + breakYs.length * 52;
   }
 
   // Computed typography hierarchy scale
@@ -345,13 +392,17 @@ export function measureResumeDomMetrics(
   const h1FontSizePx = h1El
     ? Number(parsePx(window.getComputedStyle(h1El).fontSize).toFixed(2))
     : bodyFontSizePx * 1.8;
-  const h2Els = Array.from(paper.querySelectorAll<HTMLElement>('h2'));
+  const h2Candidates = Array.from(paper.querySelectorAll<HTMLElement>('h2'));
+  const headingNodes =
+    h2Candidates.length > 0
+      ? h2Candidates
+      : Array.from(paper.querySelectorAll<HTMLElement>('.section-heading'));
   const h2FontSizePx =
-    h2Els.length > 0
+    headingNodes.length > 0
       ? Number(
           (
-            h2Els.reduce((acc, el) => acc + parsePx(window.getComputedStyle(el).fontSize), 0) /
-            h2Els.length
+            headingNodes.reduce((acc, el) => acc + parsePx(window.getComputedStyle(el).fontSize), 0) /
+            headingNodes.length
           ).toFixed(2)
         )
       : bodyFontSizePx * 1.1;
@@ -370,6 +421,7 @@ export function measureResumeDomMetrics(
     horizontalOverflowPx,
     elementOverlapCount,
     straddlingItemCount,
+    straddlingPushPx,
     orphanHeadingCount,
     h1FontSizePx,
     h2FontSizePx,
@@ -506,15 +558,21 @@ export function evaluateLayoutScore(
   } else if (themeConfig.fontSize > 15.0) {
     readabilityScore -= 4;
     issues.push(`正文字号 ${themeConfig.fontSize}px 偏大，显得幼稚且信息量偏低`);
+  } else if (metrics.pageCount >= 2 && themeConfig.fontSize >= 14.0) {
+    readabilityScore -= 3;
+    issues.push(`双页简历正文字号 ${themeConfig.fontSize}px 偏大，建议收紧至 12–13.5px 更显专业干练`);
   }
   if (themeConfig.lineHeight < 1.22) {
     readabilityScore -= 4;
   }
   readabilityScore = Math.max(2, readabilityScore);
-  const readabilityDetail = `正文 ${themeConfig.fontSize}px（标准 11.5–14px）`;
+  const readabilityDetail = `正文 ${themeConfig.fontSize}px（标准 11.5–13.5px）`;
 
-  // 5. Structural Integrity — Zero Overflow / Clipping / Orphans (14 pts)
+  // 5. Structural Integrity — Zero Overflow / Clipping / Orphans / Print-Safe Break (14 pts)
   let integrityScore = 14;
+  const printOverflowRisk =
+    metrics.pageCount === 2 &&
+    metrics.naturalContentHeightPx + metrics.straddlingPushPx > metrics.pageHeightPx * 2.002;
   if (metrics.horizontalOverflowPx > 3) {
     integrityScore -= Math.min(8, Math.ceil(metrics.horizontalOverflowPx / 3));
     issues.push(`检测到水平溢出 +${metrics.horizontalOverflowPx}px（可能因超长英文/URL 或栅格间距引起）`);
@@ -527,14 +585,22 @@ export function evaluateLayoutScore(
     integrityScore -= 4;
     issues.push(`检测到 ${metrics.orphanHeadingCount} 处孤儿模块标题落在页底`);
   }
-  if (metrics.pageCount > 1 && metrics.straddlingItemCount > 2) {
+  if (printOverflowRisk) {
+    integrityScore -= 4;
+    issues.push('第 1–2 页交界跨页保护可能导致打印 PDF 溢至第 3 页，建议一键优化预留缓冲');
+  } else if (metrics.pageCount > 1 && metrics.straddlingItemCount > 2) {
     integrityScore -= 2;
   }
   integrityScore = Math.max(0, integrityScore);
   const integrityDetail =
-    metrics.horizontalOverflowPx <= 3 && metrics.elementOverlapCount === 0 && metrics.orphanHeadingCount === 0
-      ? '零溢出 · 零重叠 · 零孤儿标题'
-      : `溢出 ${metrics.horizontalOverflowPx}px · 重叠 ${metrics.elementOverlapCount} · 孤儿 ${metrics.orphanHeadingCount}`;
+    metrics.horizontalOverflowPx <= 3 &&
+    metrics.elementOverlapCount === 0 &&
+    metrics.orphanHeadingCount === 0 &&
+    !printOverflowRisk
+      ? '零溢出 · 零重叠 · 打印防溢安全'
+      : printOverflowRisk
+        ? '打印存在溢至下页风险'
+        : `溢出 ${metrics.horizontalOverflowPx}px · 重叠 ${metrics.elementOverlapCount} · 孤儿 ${metrics.orphanHeadingCount}`;
 
   // 6. Template & Column Harmony (8 pts)
   let harmonyScore = 8;
@@ -647,20 +713,27 @@ function buildHarmonyPatch(version: ResumeVersion): {
   const notes: string[] = [];
 
   const currentPreset: FontPreset =
-    themeConfig.fontPreset ?? (themeConfig.fontFamily === 'serif' ? 'songti' : 'yahei');
+    themeConfig.fontPreset ?? (themeConfig.fontFamily === 'serif' ? 'songti' : 'pingfang');
 
-  // Harmonize mismatched fonts (preserve valid intentional choices)
+  // Harmonize mismatched fonts (respect intentional pingfang / songti / yahei choices)
   if (isEn && (currentPreset === 'kaiti' || currentPreset === 'heiti')) {
     const nextFont: FontPreset = SERIF_FRIENDLY_TEMPLATES.has(themeConfig.templateId)
       ? 'songti'
       : 'arial';
     patch.fontPreset = nextFont;
     patch.fontFamily = nextFont === 'songti' ? 'serif' : 'sans';
-    notes.push(`西文排版适配：字体优化为 ${nextFont === 'songti' ? '学术宋体' : 'Arial 西文'}`);
+    notes.push(
+      `西文排版适配：切换为 ${nextFont === 'songti' ? '学术衬线 · 宋体' : '经典西文 · Arial'}`
+    );
   } else if (!isEn && currentPreset === 'kaiti') {
-    patch.fontPreset = 'yahei';
-    patch.fontFamily = 'sans';
-    notes.push('正文易读性优化：楷体切换为高辨识度微软雅黑');
+    const nextFont: FontPreset = SERIF_FRIENDLY_TEMPLATES.has(themeConfig.templateId)
+      ? 'songti'
+      : 'pingfang';
+    patch.fontPreset = nextFont;
+    patch.fontFamily = nextFont === 'songti' ? 'serif' : 'sans';
+    notes.push(
+      `正文易读性优化：楷体切换为 ${nextFont === 'songti' ? '学术衬线 · 宋体' : '苹方 · 思源黑'}`
+    );
   }
 
   // Decide optimal entry header column layout (prevent 3-col squishing on long titles or double-col)
@@ -685,10 +758,11 @@ function buildHarmonyPatch(version: ResumeVersion): {
 }
 
 /**
- * Closed-loop DOM-measured One-Click Layout Optimization Engine.
- * Runs a binary search over 25 publication-grade Gestalt typographic profiles (5–6 DOM frames, ~85ms)
- * so EVERY one of the 24 templates converges accurately to the golden occupancy sweet spot
- * while strictly maintaining visual hierarchy ("主次分明") and readability floors.
+ * Closed-loop DOM-measured One-Click Layout Optimization Engine v2.0.
+ * - Dual-target tournament in borderline zones (1.06–1.42 pages) instead of a blind 1.24 cliff
+ * - Print-safe 2-page constraint accounting for CSS break-inside: avoid push-down (prevents 3rd-page PDF spills)
+ * - Aesthetic ceiling on 2-page CVs (never stretches borderline resumes into giant 14px + 21mm margins)
+ * - Physical-limit & zero-regression safety guards on every mode so optimization never worsens layout
  */
 export async function optimizeResumeLayout(params: {
   version: ResumeVersion;
@@ -703,10 +777,19 @@ export async function optimizeResumeLayout(params: {
 
   const meta = getTemplateMeta(beforeTheme.templateId);
   const isDouble = meta.layout === 'double';
+  const isTableGrid = beforeTheme.templateId === 'table-grid';
   const ladder = buildTypographicLadder(isDouble);
   const { patch: harmonyPatch, notes: actionsTaken } = buildHarmonyPatch(version);
 
   let iterations = 0;
+
+  type ProbedEntry = { theme: ThemeConfig; metrics: LayoutDomMetrics; score: LayoutEvaluation };
+
+  const evaluateCandidate = (theme: ThemeConfig, metrics: LayoutDomMetrics): ProbedEntry => ({
+    theme,
+    metrics,
+    score: evaluateLayoutScore({ ...version, themeConfig: theme }, metrics),
+  });
 
   const makeCandidate = (profile: LadderProfile, extra?: Partial<ThemeConfig>): ThemeConfig => ({
     ...beforeTheme,
@@ -720,50 +803,12 @@ export async function optimizeResumeLayout(params: {
     ...extra,
   });
 
-  // Mode: Hierarchy Polish Only (non-aggressive typographic & Gestalt ratio refinement)
-  if (mode === 'hierarchy-polish') {
-    const safeItemGap = Math.max(5, Math.min(14, beforeTheme.itemGap ?? 9));
-    const idealSectionGap = Math.max(beforeTheme.sectionGap, Math.round(safeItemGap * 1.45));
-    const polishedTheme: ThemeConfig = {
-      ...beforeTheme,
-      ...harmonyPatch,
-      fontSize: Math.max(11.5, Math.min(14, beforeTheme.fontSize)),
-      lineHeight: Math.max(1.28, Math.min(1.62, beforeTheme.lineHeight)),
-      pagePadding: Math.max(isDouble ? 9 : 10, Math.min(isDouble ? 16 : 20, beforeTheme.pagePadding)),
-      sectionGap: Math.min(24, idealSectionGap),
-      itemGap: safeItemGap,
-      letterSpacing: Math.min(0.25, Math.max(0, beforeTheme.letterSpacing ?? 0)),
-    };
-    iterations += 1;
-    const afterMetrics = await probeTheme(polishedTheme);
-    const afterScore = evaluateLayoutScore({ ...version, themeConfig: polishedTheme }, afterMetrics);
-    if (idealSectionGap > beforeTheme.sectionGap) {
-      actionsTaken.push(`拉大模块间距至 ${polishedTheme.sectionGap}px，建立主次格式塔层级`);
-    }
-    return {
-      mode,
-      targetPages: afterMetrics.pageCount > 1 ? 2 : 1,
-      beforeTheme,
-      afterTheme: polishedTheme,
-      beforeMetrics,
-      afterMetrics,
-      beforeScore,
-      afterScore,
-      iterations,
-      summary: `层级精修完成：评分 ${beforeScore.totalScore} → ${afterScore.totalScore} 分`,
-      actionsTaken,
-    };
-  }
-
-  // Determine target page count (1 or 2)
-  let targetPages: 1 | 2 = mode === 'smart-two-page' ? 2 : 1;
-  const baselineIdx = 11; // Golden standard (12.5px, lh 1.44, sec 14, item 8)
-  const probedCache = new Map<number, { theme: ThemeConfig; metrics: LayoutDomMetrics }>();
+  const probedCache = new Map<number, ProbedEntry>();
 
   const evalLadderIdx = async (
     idx: number,
     extra?: Partial<ThemeConfig>
-  ): Promise<{ theme: ThemeConfig; metrics: LayoutDomMetrics }> => {
+  ): Promise<ProbedEntry> => {
     const clamped = Math.max(0, Math.min(ladder.length - 1, idx));
     if (!extra && probedCache.has(clamped)) {
       return probedCache.get(clamped)!;
@@ -771,147 +816,451 @@ export async function optimizeResumeLayout(params: {
     const candidate = makeCandidate(ladder[clamped], extra);
     iterations += 1;
     const metrics = await probeTheme(candidate);
-    const entry = { theme: candidate, metrics };
+    const entry = evaluateCandidate(candidate, metrics);
     if (!extra) {
       probedCache.set(clamped, entry);
     }
     return entry;
   };
 
-  if (mode === 'smart-auto') {
-    const baseProbe = await evalLadderIdx(baselineIdx);
-    // If golden comfortable baseline exceeds 1.24 pages, a 2-page executive layout beats ant-sized cramming
-    targetPages = baseProbe.metrics.fillRatio > 1.24 ? 2 : 1;
-    if (targetPages === 2) {
+  const probeCustom = async (theme: ThemeConfig): Promise<ProbedEntry> => {
+    iterations += 1;
+    const metrics = await probeTheme(theme);
+    return evaluateCandidate(theme, metrics);
+  };
+
+  // Print-safe 2-page acceptance: accounts for CSS break-inside: avoid pushing straddling items onto Page 2
+  const isTwoPagePrintSafe = (m: LayoutDomMetrics): boolean => {
+    const extraGridBuffer = isTableGrid && m.straddlingItemCount > 0 ? 48 : 0;
+    const estimatedPrintHeight = m.naturalContentHeightPx + m.straddlingPushPx + extraGridBuffer;
+    return (
+      m.pageCount <= 2 &&
+      m.fillRatio <= 1.935 &&
+      estimatedPrintHeight <= m.pageHeightPx * 1.975
+    );
+  };
+
+  // Mode 1: Page-Count-Preserving Hierarchy Polish
+  if (mode === 'hierarchy-polish') {
+    const safeItemGap = Math.max(5, Math.min(13, beforeTheme.itemGap ?? 8));
+    const desiredSectionGap = Math.min(24, Math.max(beforeTheme.sectionGap, Math.round(safeItemGap * 1.6)));
+    let polishedTheme: ThemeConfig = {
+      ...beforeTheme,
+      ...harmonyPatch,
+      fontSize: Math.max(11.5, Math.min(beforeMetrics.pageCount >= 2 ? 13.5 : 14, beforeTheme.fontSize)),
+      lineHeight: Math.max(1.28, Math.min(beforeMetrics.pageCount >= 2 ? 1.56 : 1.62, beforeTheme.lineHeight)),
+      pagePadding: Math.max(
+        isDouble ? 9 : 10,
+        Math.min(isDouble ? 16 : beforeMetrics.pageCount >= 2 ? 18 : 20, beforeTheme.pagePadding)
+      ),
+      sectionGap: desiredSectionGap,
+      itemGap: safeItemGap,
+      letterSpacing: Math.min(0.2, Math.max(0, beforeTheme.letterSpacing ?? 0)),
+    };
+
+    let polished = await probeCustom(polishedTheme);
+
+    // Never allow hierarchy-polish to accidentally push a 1-page resume onto 2 pages!
+    if (polished.metrics.pageCount > beforeMetrics.pageCount) {
+      const tighterItemGap = Math.max(4, safeItemGap - 2);
+      const balancedSectionGap = Math.max(
+        beforeTheme.sectionGap,
+        Math.min(desiredSectionGap, Math.round(tighterItemGap * 1.65))
+      );
+      polishedTheme = {
+        ...polishedTheme,
+        itemGap: tighterItemGap,
+        sectionGap: balancedSectionGap,
+        lineHeight: Math.max(1.26, Number((polishedTheme.lineHeight - 0.04).toFixed(2))),
+      };
+      polished = await probeCustom(polishedTheme);
+    }
+
+    const improvedOrPreserved =
+      polished.metrics.pageCount <= beforeMetrics.pageCount &&
+      polished.score.totalScore >= beforeScore.totalScore;
+    const actuallyChanged =
+      polished.theme.fontSize !== beforeTheme.fontSize ||
+      polished.theme.lineHeight !== beforeTheme.lineHeight ||
+      polished.theme.pagePadding !== beforeTheme.pagePadding ||
+      polished.theme.sectionGap !== beforeTheme.sectionGap ||
+      (polished.theme.itemGap ?? 9) !== (beforeTheme.itemGap ?? 9) ||
+      polished.theme.fontPreset !== beforeTheme.fontPreset ||
+      polished.theme.entryLayout !== beforeTheme.entryLayout;
+
+    if (!improvedOrPreserved || !actuallyChanged) {
+      iterations += 1;
+      await probeTheme(beforeTheme);
+      return {
+        mode,
+        targetPages: beforeMetrics.pageCount > 1 ? 2 : 1,
+        applied: false,
+        beforeTheme,
+        afterTheme: beforeTheme,
+        beforeMetrics,
+        afterMetrics: beforeMetrics,
+        beforeScore,
+        afterScore: beforeScore,
+        iterations,
+        summary: `当前版式主次层级已处最优平衡（${beforeScore.totalScore} 分），无需改动`,
+        actionsTaken: ['已检测字号比、模块/条目间距比与分页边界，当前参数已达最佳平衡'],
+      };
+    }
+
+    if (polished.theme.sectionGap > beforeTheme.sectionGap) {
       actionsTaken.push(
-        `基准内容达 ${Math.round(baseProbe.metrics.fillRatio * 100)}%，自动采用「黄金双页均衡」策略避免字号过小`
+        `拉开模块/条目间距至 ${polished.theme.sectionGap}/${polished.theme.itemGap}px，建立主次格式塔层级`
       );
     }
+    return {
+      mode,
+      targetPages: polished.metrics.pageCount > 1 ? 2 : 1,
+      applied: true,
+      beforeTheme,
+      afterTheme: polished.theme,
+      beforeMetrics,
+      afterMetrics: polished.metrics,
+      beforeScore,
+      afterScore: polished.score,
+      iterations,
+      summary: `层级精修完成：评分 ${beforeScore.totalScore} → ${polished.score.totalScore} 分`,
+      actionsTaken,
+    };
   }
 
-  // Upper bound fill ratio: leave tiny ~0.7% (~8px) safety buffer against print-DPI rounding!
-  const targetMaxFill = targetPages === 1 ? 0.992 : 1.988;
-  // For 1-page smart-auto, never push below idx 22 (11.5px floor); for forced 1-page allow idx 24 (11.0px)
-  const maxAllowedIdx = mode === 'smart-one-page' ? ladder.length - 1 : ladder.length - 3;
+  // Reusable Solver A: Best 1-Page Fit up to maxAllowedIdx
+  const solveOnePage = async (
+    maxAllowedIdx: number,
+    allowEmergencyRescue: boolean
+  ): Promise<{ entry: ProbedEntry; fitIndex: number | null; extraNotes: string[] }> => {
+    const targetMaxFill = 0.990;
+    const extraNotes: string[] = [];
+    let lo = 0;
+    let hi = maxAllowedIdx;
+    let bestFitIdx: number | null = null;
 
-  // Binary search for the SMALLEST index (i.e. most airy & readable!) whose fillRatio <= targetMaxFill
-  let lo = 0;
-  let hi = maxAllowedIdx;
-  let bestFitIdx: number | null = null;
-
-  while (lo <= hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    const { metrics } = await evalLadderIdx(mid);
-    if (metrics.fillRatio <= targetMaxFill && metrics.pageCount <= targetPages) {
-      bestFitIdx = mid;
-      hi = mid - 1; // Try even airier / larger!
-    } else {
-      lo = mid + 1; // Need slightly tighter profile
-    }
-  }
-
-  let finalEntry: { theme: ThemeConfig; metrics: LayoutDomMetrics };
-
-  if (bestFitIdx !== null) {
-    finalEntry = await evalLadderIdx(bestFitIdx);
-
-    // Fine-tune expansion pass: if we landed slightly under-filled (e.g., 84%–91% on 1-page,
-    // or 165%–182% on 2-page) AND bestFitIdx > 0 (meaning bestFitIdx - 1 barely overflowed),
-    // nudge padding & sectionGap smoothly to land right inside the 93%–98% golden sweet spot!
-    const sweetFloor = targetPages === 1 ? 0.915 : 1.82;
-    if (bestFitIdx > 0 && finalEntry.metrics.fillRatio < sweetFloor) {
-      const airier = ladder[bestFitIdx - 1];
-      const tight = ladder[bestFitIdx];
-      const nudged: ThemeConfig = {
-        ...finalEntry.theme,
-        pagePadding: Math.round((tight.pagePadding + airier.pagePadding) / 2),
-        sectionGap: Math.round((tight.sectionGap + airier.sectionGap) / 2),
-        lineHeight: Number(((tight.lineHeight + airier.lineHeight) / 2).toFixed(2)),
-      };
-      iterations += 1;
-      const nudgedMetrics = await probeTheme(nudged);
-      if (nudgedMetrics.fillRatio <= targetMaxFill && nudgedMetrics.pageCount <= targetPages) {
-        finalEntry = { theme: nudged, metrics: nudgedMetrics };
+    while (lo <= hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const probed = await evalLadderIdx(mid);
+      if (probed.metrics.fillRatio <= targetMaxFill && probed.metrics.pageCount === 1) {
+        bestFitIdx = mid;
+        hi = mid - 1;
       } else {
-        // Restore bestFitIdx cleanly
-        iterations += 1;
-        await probeTheme(finalEntry.theme);
+        lo = mid + 1;
       }
     }
 
-    // Extra sparse-content boost: if even idx 0 is < 0.80 on 1-page, gently increase vertical rhythm
-    if (bestFitIdx === 0 && targetPages === 1 && finalEntry.metrics.fillRatio < 0.82) {
-      const boostedSteps: Array<Partial<ThemeConfig>> = [
-        {
-          fontSize: 14.5,
-          pagePadding: isDouble ? 18 : 22,
-          sectionGap: 28,
-          itemGap: 16,
-          lineHeight: 1.72,
-        },
-        {
-          fontSize: 14.0,
-          pagePadding: isDouble ? 17 : 22,
-          sectionGap: 26,
-          itemGap: 15,
-          lineHeight: 1.7,
-        },
-      ];
-      let boostedMatched = false;
-      for (const patch of boostedSteps) {
-        const boosted: ThemeConfig = { ...finalEntry.theme, ...patch };
-        iterations += 1;
-        const boostedMetrics = await probeTheme(boosted);
-        if (boostedMetrics.fillRatio <= targetMaxFill && boostedMetrics.pageCount === 1) {
-          finalEntry = { theme: boosted, metrics: boostedMetrics };
-          boostedMatched = true;
-          break;
+    if (bestFitIdx !== null) {
+      let best = await evalLadderIdx(bestFitIdx);
+
+      // Two-step fine-tune interpolation between bestFitIdx and bestFitIdx - 1 to land in 93–98%
+      if (bestFitIdx > 0 && best.metrics.fillRatio < 0.925) {
+        const airier = ladder[bestFitIdx - 1];
+        const tight = ladder[bestFitIdx];
+        for (const alpha of [0.65, 0.42]) {
+          const nudgedTheme: ThemeConfig = {
+            ...best.theme,
+            pagePadding: Math.round(tight.pagePadding + (airier.pagePadding - tight.pagePadding) * alpha),
+            sectionGap: Math.round(tight.sectionGap + (airier.sectionGap - tight.sectionGap) * alpha),
+            itemGap: Math.round(tight.itemGap + (airier.itemGap - tight.itemGap) * alpha),
+            lineHeight: Number(
+              (tight.lineHeight + (airier.lineHeight - tight.lineHeight) * alpha).toFixed(2)
+            ),
+          };
+          const nudged = await probeCustom(nudgedTheme);
+          if (
+            nudged.metrics.fillRatio <= targetMaxFill &&
+            nudged.metrics.pageCount === 1 &&
+            nudged.metrics.fillRatio > best.metrics.fillRatio
+          ) {
+            best = nudged;
+            break;
+          }
         }
       }
-      if (!boostedMatched) {
-        iterations += 1;
-        await probeTheme(finalEntry.theme);
-      }
-    }
-  } else {
-    // Even the tightest ladder profile exceeded targetPages!
-    const tightest = await evalLadderIdx(maxAllowedIdx);
-    finalEntry = tightest;
 
-    // If forced 1-page is within +70px and showItemTags is currently on, test hiding noisy tags to fit 1 page cleanly
-    if (
-      targetPages === 1 &&
-      tightest.metrics.overflowPx > 0 &&
-      tightest.metrics.overflowPx <= 85 &&
-      beforeTheme.showItemTags !== false
-    ) {
+      // Extra sparse-content boost when even idx 0 is < 82%
+      if (bestFitIdx === 0 && best.metrics.fillRatio < 0.82) {
+        const boostedSteps: Array<Partial<ThemeConfig>> = [
+          {
+            fontSize: 14.5,
+            pagePadding: isDouble ? 18 : 22,
+            sectionGap: 28,
+            itemGap: 16,
+            lineHeight: 1.72,
+          },
+          {
+            fontSize: 14.0,
+            pagePadding: isDouble ? 17 : 22,
+            sectionGap: 26,
+            itemGap: 15,
+            lineHeight: 1.7,
+          },
+        ];
+        for (const patch of boostedSteps) {
+          const boosted = await probeCustom({ ...best.theme, ...patch });
+          if (boosted.metrics.fillRatio <= targetMaxFill && boosted.metrics.pageCount === 1) {
+            best = boosted;
+            break;
+          }
+        }
+      }
+
+      return { entry: best, fitIndex: bestFitIdx, extraNotes };
+    }
+
+    // Did not fit 1 page within ladder[0..maxAllowedIdx]
+    let tightest = await evalLadderIdx(maxAllowedIdx);
+
+    if (allowEmergencyRescue && tightest.metrics.overflowPx > 0 && tightest.metrics.overflowPx <= 85) {
       const hasAnyTags = version.sections.some(
         (s) => s.enabled && s.items.some((i) => i.enabled && (i.tags?.length ?? 0) > 0)
       );
-      if (hasAnyTags) {
-        const noTagsProbe = await evalLadderIdx(maxAllowedIdx, { showItemTags: false });
-        if (noTagsProbe.metrics.fillRatio <= targetMaxFill && noTagsProbe.metrics.pageCount === 1) {
-          finalEntry = noTagsProbe;
-          actionsTaken.push('自动隐藏冗余条目关键词标签，成功收进完美单页');
-        } else {
-          iterations += 1;
-          await probeTheme(tightest.theme);
+      if (beforeTheme.showItemTags !== false && hasAnyTags) {
+        const noTags = await evalLadderIdx(maxAllowedIdx, { showItemTags: false });
+        if (noTags.metrics.fillRatio <= targetMaxFill && noTags.metrics.pageCount === 1) {
+          extraNotes.push('自动隐藏冗余条目关键词标签，成功收进完美单页');
+          return { entry: noTags, fitIndex: maxAllowedIdx, extraNotes };
+        }
+        if (noTags.metrics.fillRatio < tightest.metrics.fillRatio) {
+          tightest = noTags;
+        }
+      }
+
+      // Last-resort crisp compact rescue (still >= 11px, 8mm print-safe edge)
+      if (tightest.metrics.overflowPx <= 62) {
+        const rescue = await probeCustom({
+          ...tightest.theme,
+          pagePadding: 8,
+          sectionGap: 6,
+          itemGap: 4,
+          lineHeight: 1.19,
+        });
+        if (rescue.metrics.fillRatio <= targetMaxFill && rescue.metrics.pageCount === 1) {
+          extraNotes.push('启用紧凑单页边界微调（8mm 边距），成功压缩至单页无溢尾');
+          return { entry: rescue, fitIndex: maxAllowedIdx, extraNotes };
         }
       }
     }
 
-    // If smart-auto somehow failed to fit 2 pages (rare 2.1-page huge CV), use ultra-compact step 24
-    if (targetPages === 2 && finalEntry.metrics.pageCount > 2) {
-      const compact2 = await evalLadderIdx(ladder.length - 1);
-      if (compact2.metrics.pageCount <= 2) {
-        finalEntry = compact2;
+    return { entry: tightest, fitIndex: null, extraNotes };
+  };
+
+  // Reusable Solver B: Print-Safe & Anti-Bloat 2-Page Solver
+  const solveTwoPage = async (): Promise<{ entry: ProbedEntry; fitIndex: number | null; extraNotes: string[] }> => {
+    // Cap 2-page expansion at idx 4 (13.5px / lh 1.54 / pad 18mm) — never inflate to 14px + 21mm fake padding!
+    const minTwoPageIdx = 4;
+    const maxTwoPageIdx = ladder.length - 1;
+    const extraNotes: string[] = [];
+
+    let lo = minTwoPageIdx;
+    let hi = maxTwoPageIdx;
+    let bestFitIdx: number | null = null;
+
+    while (lo <= hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const probed = await evalLadderIdx(mid);
+      if (isTwoPagePrintSafe(probed.metrics)) {
+        bestFitIdx = mid;
+        hi = mid - 1;
+      } else {
+        lo = mid + 1;
       }
+    }
+
+    if (bestFitIdx !== null) {
+      let best = await evalLadderIdx(bestFitIdx);
+
+      // Anti-orphan / print-clean comparison with immediate tighter neighbor
+      if (bestFitIdx + 1 <= maxTwoPageIdx && (best.metrics.orphanHeadingCount > 0 || best.metrics.straddlingItemCount > 0)) {
+        const alt = await evalLadderIdx(bestFitIdx + 1);
+        if (
+          isTwoPagePrintSafe(alt.metrics) &&
+          alt.metrics.fillRatio >= 1.66 &&
+          (alt.metrics.orphanHeadingCount < best.metrics.orphanHeadingCount ||
+            (alt.score.totalScore > best.score.totalScore))
+        ) {
+          best = alt;
+          bestFitIdx = bestFitIdx + 1;
+        }
+      }
+
+      // Gentle fine-tune expansion toward 178–190% ONLY while staying strictly print-safe
+      if (bestFitIdx > minTwoPageIdx && best.metrics.fillRatio < 1.80) {
+        const airier = ladder[bestFitIdx - 1];
+        const tight = ladder[bestFitIdx];
+        const nudgedTheme: ThemeConfig = {
+          ...best.theme,
+          pagePadding: Math.round((tight.pagePadding + airier.pagePadding) / 2),
+          sectionGap: Math.round((tight.sectionGap + airier.sectionGap) / 2),
+          itemGap: Math.round((tight.itemGap + airier.itemGap) / 2),
+          lineHeight: Number(((tight.lineHeight + airier.lineHeight) / 2).toFixed(2)),
+        };
+        const nudged = await probeCustom(nudgedTheme);
+        if (
+          isTwoPagePrintSafe(nudged.metrics) &&
+          nudged.metrics.fillRatio > best.metrics.fillRatio &&
+          nudged.score.totalScore >= best.score.totalScore
+        ) {
+          best = nudged;
+        }
+      }
+
+      if (best.metrics.straddlingPushPx > 0) {
+        extraNotes.push('已自动预留第 1–2 页打印防截断缓冲，避免导出 PDF 溢至第 3 页');
+      }
+      return { entry: best, fitIndex: bestFitIdx, extraNotes };
+    }
+
+    // Even tightest idx exceeded 2 pages (rare 2.3+ page ultra-dense CV)
+    const tightest = await evalLadderIdx(maxTwoPageIdx);
+    return { entry: tightest, fitIndex: null, extraNotes };
+  };
+
+  let targetPages: 1 | 2 = mode === 'smart-two-page' ? 2 : 1;
+  let finalEntry: ProbedEntry;
+  let applied = true;
+  let warningNote: string | undefined;
+  let recommendedAlternative: OptimizationMode | undefined;
+
+  if (mode === 'smart-auto') {
+    const baseProbe = await evalLadderIdx(11); // Golden Standard (12.5px / lh 1.44 / pad 14mm)
+
+    if (baseProbe.metrics.fillRatio <= 1.06) {
+      targetPages = 1;
+      const oneRes = await solveOnePage(21, false);
+      finalEntry = oneRes.entry;
+      actionsTaken.push(...oneRes.extraNotes);
+    } else if (baseProbe.metrics.fillRatio > 1.42) {
+      targetPages = 2;
+      const twoRes = await solveTwoPage();
+      finalEntry = twoRes.entry;
+      actionsTaken.push(
+        `基准内容达 ${Math.round(baseProbe.metrics.fillRatio * 100)}%，自动采用打印安全「黄金双页均衡」`,
+        ...twoRes.extraNotes
+      );
+    } else {
+      // Borderline 1.06–1.42p (Classic 科研院所 / 硕博简历临界区):
+      // Run Dual-Target Tournament comparing readable 1-page (>=11.5px) vs non-bloated 2-page (<=13.5px)!
+      const oneRes = await solveOnePage(21, false);
+      const twoRes = await solveTwoPage();
+
+      const oneFitsCleanly =
+        oneRes.fitIndex !== null &&
+        oneRes.entry.metrics.pageCount === 1 &&
+        oneRes.entry.theme.fontSize >= 11.5;
+
+      const twoIsBalanced =
+        twoRes.fitIndex !== null &&
+        twoRes.entry.metrics.pageCount === 2 &&
+        twoRes.entry.metrics.fillRatio >= 1.66;
+
+      if (oneFitsCleanly && !twoIsBalanced) {
+        targetPages = 1;
+        finalEntry = oneRes.entry;
+        actionsTaken.push('临界内容双策略博弈：精选高可读单页满版，避免第 2 页留白过多', ...oneRes.extraNotes);
+      } else if (!oneFitsCleanly) {
+        targetPages = 2;
+        finalEntry = twoRes.entry;
+        actionsTaken.push(
+          '单页需压缩至 11.5px 以下影响阅读，已自动转为打印安全「黄金双页均衡」',
+          ...twoRes.extraNotes
+        );
+      } else {
+        // Both are valid! Prefer crisp 1-page if score >= 2-page or fontSize >= 12px; prefer lush 2-page if 1-page was squeezed to 11.5px and 2-page scores higher
+        const preferTwo =
+          oneRes.entry.theme.fontSize < 12.0 &&
+          twoRes.entry.metrics.fillRatio >= 1.72 &&
+          twoRes.entry.score.totalScore > oneRes.entry.score.totalScore;
+        if (preferTwo) {
+          targetPages = 2;
+          finalEntry = twoRes.entry;
+          actionsTaken.push('双页版面充盈且阅读更舒适，智能选用「黄金双页均衡」', ...twoRes.extraNotes);
+        } else {
+          targetPages = 1;
+          finalEntry = oneRes.entry;
+          actionsTaken.push('双策略博弈优选「黄金单页满版」，信息紧凑且零溢尾', ...oneRes.extraNotes);
+        }
+      }
+    }
+
+    // Zero-Regression Guard for smart-auto: never replace an already superior, print-safe layout
+    const beforePrintSafe =
+      beforeMetrics.pageCount === 1 || isTwoPagePrintSafe(beforeMetrics);
+    if (
+      beforeMetrics.pageCount === finalEntry.metrics.pageCount &&
+      beforePrintSafe &&
+      beforeMetrics.horizontalOverflowPx === 0 &&
+      beforeScore.totalScore >= finalEntry.score.totalScore &&
+      !(beforeMetrics.pageCount === 1 && beforeMetrics.fillRatio < 0.88 && finalEntry.metrics.fillRatio >= 0.90)
+    ) {
+      applied = false;
+      finalEntry = evaluateCandidate(beforeTheme, beforeMetrics);
+    }
+  } else if (mode === 'smart-one-page') {
+    targetPages = 1;
+    const oneRes = await solveOnePage(ladder.length - 1, true);
+    finalEntry = oneRes.entry;
+    actionsTaken.push(...oneRes.extraNotes);
+
+    // Physical-Limit Safety Guard: NEVER wreck a 1.5–2p CV into an 11px 1.14p (-19pt) disaster!
+    if (finalEntry.metrics.pageCount > 1) {
+      const pct = Math.round(finalEntry.metrics.fillRatio * 100);
+      const estLines = Math.max(1, Math.ceil(finalEntry.metrics.overflowPx / 20));
+      recommendedAlternative = 'smart-two-page';
+
+      if (finalEntry.metrics.fillRatio > 1.075 || finalEntry.score.totalScore < beforeScore.totalScore - 6) {
+        applied = false;
+        warningNote = `当前内容量超单页物理极限（压至 11px 仍占 ${pct}%，约多出 ${estLines} 行）。为防止压坏排版已保留原版式，建议一键改用「黄金双页均衡」或隐藏 1 个次要模块。`;
+        finalEntry = evaluateCandidate(beforeTheme, beforeMetrics);
+      } else {
+        warningNote = `已压缩至单页边缘（仅超出 +${finalEntry.metrics.overflowPx}px，约 ${estLines} 行），删减少量冗余表述即可完美收进单页，或改用「黄金双页均衡」。`;
+      }
+    }
+  } else {
+    // mode === 'smart-two-page'
+    targetPages = 2;
+    const twoRes = await solveTwoPage();
+    finalEntry = twoRes.entry;
+    actionsTaken.push(...twoRes.extraNotes);
+
+    // Sparse-Content Guard: NEVER bloat a 0.75–1.0p resume into a half-empty 1.05–1.40p stub!
+    if (finalEntry.metrics.fillRatio < 1.48) {
+      const pct = Math.round(finalEntry.metrics.fillRatio * 100);
+      applied = false;
+      recommendedAlternative = 'smart-one-page';
+      warningNote = `当前内容量精炼（舒适双页参数下仅占 ${pct}%），强行拆成两页会导致第 2 页大片留白。已保留原版式，建议改用「黄金单页满版」。`;
+      finalEntry = evaluateCandidate(beforeTheme, beforeMetrics);
     }
   }
 
-  const afterMetrics = finalEntry.metrics;
+  // Ensure live DOM always matches the exact returned theme
+  iterations += 1;
+  const syncedMetrics = await probeTheme(finalEntry.theme);
   const afterTheme = finalEntry.theme;
+  const afterMetrics = syncedMetrics;
   const afterScore = evaluateLayoutScore({ ...version, themeConfig: afterTheme }, afterMetrics);
+
+  if (!applied) {
+    return {
+      mode,
+      targetPages: afterMetrics.pageCount > 1 ? 2 : 1,
+      applied: false,
+      warningNote,
+      recommendedAlternative,
+      beforeTheme,
+      afterTheme,
+      beforeMetrics,
+      afterMetrics,
+      beforeScore,
+      afterScore,
+      iterations,
+      summary: warningNote
+        ? warningNote
+        : `当前排版已处最佳状态（${afterScore.totalScore} 分），无需改动`,
+      actionsTaken: warningNote ? [] : ['当前字号、页边距与填充率均已达到最优区间'],
+    };
+  }
 
   // Build crisp human-readable change log
   if (afterTheme.fontSize !== beforeTheme.fontSize) {
@@ -944,6 +1293,9 @@ export async function optimizeResumeLayout(params: {
   return {
     mode,
     targetPages,
+    applied: true,
+    warningNote,
+    recommendedAlternative,
     beforeTheme,
     afterTheme,
     beforeMetrics,

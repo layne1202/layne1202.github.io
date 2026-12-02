@@ -238,7 +238,7 @@ export function Canvas({
   }, [focusRequest]);
 
   const handleQuickOptimize = useCallback(
-    async (mode: 'smart-one-page' | 'smart-auto') => {
+    async (mode: 'smart-one-page' | 'smart-two-page' | 'smart-auto') => {
       if (optimizing) return;
       setOptimizing(true);
       try {
@@ -638,6 +638,55 @@ export function Canvas({
                   </button>
                 )}
               </>
+            ) : pageMetrics.pageCount === 2 &&
+              pageMetrics.fillRatio >= 1.62 &&
+              pageMetrics.fillRatio <= 2.005 ? (
+              <>
+                <div
+                  data-testid="canvas-status-balanced-2p"
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 backdrop-blur-md transition-colors',
+                    isDarkDesk
+                      ? 'bg-[#2C2C2E]/85 text-slate-200 ring-1 ring-white/10'
+                      : 'bg-white/85 text-[#424245] shadow-2xs ring-1 ring-black/[0.07]'
+                  )}
+                >
+                  <CheckCircle2
+                    className={cn(
+                      'h-3.5 w-3.5',
+                      isDarkDesk ? 'text-[#30D158]' : 'text-[#248A3D]'
+                    )}
+                    strokeWidth={2}
+                  />
+                  <span>
+                    共 <strong className="font-mono font-semibold">2</strong> 页 · 双页黄金均衡{' '}
+                    <strong
+                      className={cn(
+                        'font-mono font-semibold',
+                        isDarkDesk ? 'text-[#30D158]' : 'text-[#1D7A36]'
+                      )}
+                    >
+                      {fillPct}%
+                    </strong>
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={optimizing}
+                  onClick={() => void handleQuickOptimize('smart-two-page')}
+                  className={cn(
+                    'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition-all duration-150 active:scale-[0.98] disabled:opacity-50',
+                    isDarkDesk
+                      ? 'bg-white/10 text-slate-200 hover:bg-white/15'
+                      : 'bg-white/80 text-[#515154] ring-1 ring-black/[0.08] hover:bg-white hover:text-[#0071E3]'
+                  )}
+                  title="检查打印防溢缓冲并精调双页均衡度"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>{optimizing ? '微调中…' : '双页精调'}</span>
+                </button>
+              </>
             ) : (
               <>
                 <div
@@ -657,8 +706,13 @@ export function Canvas({
                   />
                   <span>
                     共 <strong className="font-mono font-semibold">{pageMetrics.pageCount}</strong> 页（占用{' '}
-                    <span className="font-mono">{fillPct}%</span> · 超出单页{' '}
-                    <span className="font-mono">+{pageMetrics.overflowPx}px</span>）
+                    <span className="font-mono">{fillPct}%</span>
+                    {pageMetrics.pageCount === 2 && pageMetrics.fillRatio <= 1.32
+                      ? ` · 超出单页 +${pageMetrics.overflowPx}px`
+                      : pageMetrics.pageCount === 2
+                        ? ` · 第 2 页仅占 ${Math.max(1, fillPct - 100)}%`
+                        : ''}
+                    ）
                   </span>
                 </div>
 
@@ -667,7 +721,11 @@ export function Canvas({
                   disabled={optimizing}
                   onClick={() =>
                     void handleQuickOptimize(
-                      pageMetrics.fillRatio <= 1.32 ? 'smart-one-page' : 'smart-auto'
+                      pageMetrics.fillRatio <= 1.24
+                        ? 'smart-one-page'
+                        : pageMetrics.pageCount >= 2 && pageMetrics.fillRatio > 1.35
+                          ? 'smart-two-page'
+                          : 'smart-auto'
                     )
                   }
                   className={cn(
@@ -676,15 +734,17 @@ export function Canvas({
                       ? 'border border-[#0A84FF]/50 bg-[#0A84FF]/28 text-blue-100 hover:bg-[#0A84FF]/42'
                       : 'bg-[#0071E3] text-white shadow-[0_2px_8px_-2px_rgba(0,113,227,0.4)] hover:bg-[#0077ED]'
                   )}
-                  title="闭环测量 A4 纸面高度，智能收敛至主次分明的黄金排版"
+                  title="闭环测量 A4 纸面与打印分页边界，智能收敛至主次分明的黄金排版"
                 >
                   <Sparkles className="h-3 w-3" />
                   <span>
                     {optimizing
                       ? '闭环计算中…'
-                      : pageMetrics.fillRatio <= 1.32
-                        ? '一键优化至单页'
-                        : '一键智能双页优化'}
+                      : pageMetrics.fillRatio <= 1.24
+                        ? '一键收进单页'
+                        : pageMetrics.pageCount >= 2 && pageMetrics.fillRatio > 1.35
+                          ? '一键双页均衡'
+                          : '一键智能排版'}
                   </span>
                 </button>
               </>

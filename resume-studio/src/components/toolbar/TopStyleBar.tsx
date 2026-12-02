@@ -37,6 +37,7 @@ import { LayoutOptimizerPopover } from '@/components/toolbar/LayoutOptimizerPopo
 import { TemplateGalleryModal } from '@/components/toolbar/TemplateGalleryModal';
 import { getTemplateMeta, TEMPLATE_CATALOG } from '@/components/templates/templateCatalog';
 import { Button, Switch } from '@/components/ui/primitives';
+import { runLiveLayoutOptimization } from '@/lib/liveLayoutRunner';
 import { cn, formatClockTime, normalizeHex } from '@/lib/utils';
 import { useResumeStore } from '@/stores/useResumeStore';
 import {
@@ -101,7 +102,7 @@ interface TopStyleBarProps {
   onNotify: (message: string) => void;
 }
 
-const FONT_SIZE_OPTIONS: ReadonlyArray<number> = [12, 12.5, 13, 13.5, 14, 15, 16];
+const FONT_SIZE_OPTIONS: ReadonlyArray<number> = [11, 11.5, 12, 12.5, 13, 13.5, 14, 15];
 
 export function TopStyleBar({
   activeVersion,
@@ -652,7 +653,11 @@ export function TopStyleBar({
         )}
 
         {/* One-Click Layout Optimizer Popover */}
-        <LayoutOptimizerPopover open={popover === 'optimize'} onNotify={onNotify} />
+        <LayoutOptimizerPopover
+          open={popover === 'optimize'}
+          privacyMode={privacyMode}
+          onNotify={onNotify}
+        />
 
         {/* Spacing Popover */}
         {popover === 'spacing' && (
@@ -720,9 +725,9 @@ export function TopStyleBar({
                 </div>
                 <input
                   type="range"
-                  min={1.2}
+                  min={1.16}
                   max={1.9}
-                  step={0.04}
+                  step={0.02}
                   value={themeConfig.lineHeight}
                   onChange={(e) => updateThemeConfig({ lineHeight: Number(e.target.value) })}
                   className="mac-slider w-full cursor-pointer"
@@ -758,7 +763,7 @@ export function TopStyleBar({
                 </div>
                 <input
                   type="range"
-                  min={10}
+                  min={8}
                   max={30}
                   step={1}
                   value={themeConfig.pagePadding}
@@ -1188,16 +1193,27 @@ export function TopStyleBar({
         onClose={() => setTemplateModalOpen(false)}
         activeTemplateId={themeConfig.templateId}
         currentColor={themeConfig.primaryColor}
-        onSelectTemplate={(templateId, recommendedColor) => {
+        onSelectTemplate={(templateId, recommendedColor, autoOptimize) => {
           updateThemeConfig(
             recommendedColor ? { templateId, primaryColor: recommendedColor } : { templateId }
           );
           const meta = getTemplateMeta(templateId);
-          onNotify(
-            recommendedColor
-              ? `已切换为「${meta.name}」并同步推荐配色`
-              : `已切换为「${meta.name}」`
-          );
+          if (autoOptimize) {
+            onNotify(`已切换为「${meta.name}」，正在自动闭环重排…`);
+            window.requestAnimationFrame(() => {
+              window.requestAnimationFrame(() => {
+                void runLiveLayoutOptimization('smart-auto').then((res) => {
+                  if (res) onNotify(`「${meta.name}」${res.summary}`);
+                });
+              });
+            });
+          } else {
+            onNotify(
+              recommendedColor
+                ? `已切换为「${meta.name}」并同步推荐配色`
+                : `已切换为「${meta.name}」`
+            );
+          }
         }}
       />
     </>

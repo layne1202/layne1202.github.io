@@ -405,6 +405,14 @@ input[type='range'].mac-slider::-webkit-slider-thumb:active {
     page-break-after: avoid !important;
   }
 
+  /* Side-by-side CSS Grid section headings (table-grid, banner-split, timelines) must not set
+     break-after: avoid, which triggers a Chromium Blink print-fragmentation extra-page bug */
+  .section-block.grid > .section-heading,
+  .section-block[class*="grid-cols"] > .section-heading {
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+
   .section-heading + .section-items > .resume-item:first-child {
     break-before: avoid !important;
     page-break-before: avoid !important;

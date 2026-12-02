@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Check, LayoutGrid, Palette, Search, Sparkles } from 'lucide-react';
+import { Check, LayoutGrid, Palette, Search, Sparkles, Wand2, X } from 'lucide-react';
 import {
   TEMPLATE_CATALOG,
   TEMPLATE_CATEGORIES,
@@ -17,7 +17,11 @@ interface TemplateGalleryModalProps {
   onClose: () => void;
   activeTemplateId: TemplateId;
   currentColor: string;
-  onSelectTemplate: (templateId: TemplateId, applyRecommendedColor?: string) => void;
+  onSelectTemplate: (
+    templateId: TemplateId,
+    applyRecommendedColor?: string,
+    autoOptimize?: boolean
+  ) => void;
 }
 
 function MiniBodyLines({
@@ -776,6 +780,13 @@ function TemplateMiniatureThumb({
   );
 }
 
+const SCENARIO_PRESETS: ReadonlyArray<{ id: string; label: string; query: string }> = [
+  { id: 'research', label: '科研院所 / 申博', query: '科研' },
+  { id: 'soe', label: '国企 / 事业编', query: '国企' },
+  { id: 'quant', label: '量化 / 投行', query: '量化' },
+  { id: 'dense', label: '多经历一页', query: '多经历' },
+];
+
 export function TemplateGalleryModal({
   open,
   onClose,
@@ -787,6 +798,7 @@ export function TemplateGalleryModal({
   const [layoutFilter, setLayoutFilter] = useState<'all' | 'single' | 'double'>('all');
   const [query, setQuery] = useState<string>('');
   const [useCuratedColors, setUseCuratedColors] = useState<boolean>(false);
+  const [autoOptimizeOnSelect, setAutoOptimizeOnSelect] = useState<boolean>(true);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<TemplateCategory, number> = {
@@ -820,7 +832,7 @@ export function TemplateGalleryModal({
       open={open}
       onClose={onClose}
       title={`精选简历模板库（${TEMPLATE_CATALOG.length} 套免费无水印版式）`}
-      description="深度整合单栏、横幅、深浅双栏、时间轴与国企表格全谱系，全部原生支持证件照、技能条、中英双语与无损 A4 打印"
+      description="涵盖学术科研、国企表格、量化极简、现代横幅与深浅双栏全谱系；支持切换后一键闭环重排"
       maxWidthClassName="max-w-5xl"
     >
       {/* Top Filter & Search Controls */}
@@ -836,17 +848,17 @@ export function TemplateGalleryModal({
                   type="button"
                   onClick={() => setCategory(cat.id)}
                   className={cn(
-                    'cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                    'cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-all duration-150',
                     selected
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900'
+                      ? 'bg-[#0071E3] text-white shadow-[0_2px_6px_-2px_rgba(0,113,227,0.45)]'
+                      : 'bg-black/[0.045] text-[#424245] hover:bg-black/[0.08] hover:text-[#1D1D1F]'
                   )}
                 >
                   {cat.label}
                   <span
                     className={cn(
                       'ml-1 text-[10px] tabular-nums',
-                      selected ? 'text-blue-100' : 'text-slate-400'
+                      selected ? 'text-white/80' : 'text-[#86868B]'
                     )}
                   >
                     {categoryCounts[cat.id]}
@@ -857,64 +869,117 @@ export function TemplateGalleryModal({
           </div>
 
           {/* Search Box */}
-          <div className="relative w-full sm:w-56">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <div className="relative w-full sm:w-60">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#86868B]" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜风格/场景，如：国企、时间轴、量化"
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+              placeholder="搜风格/场景，如：科研、国企、量化"
+              className="w-full rounded-[9px] border border-black/[0.08] bg-black/[0.03] py-1.5 pr-7 pl-8 text-xs text-[#1D1D1F] placeholder:text-[#86868B] transition-all focus:border-[#0071E3] focus:bg-white focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none"
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-[#86868B] hover:text-[#1D1D1F]"
+                aria-label="清空模板搜索"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Sub-Controls: Layout Toggle + Curated Color Sync */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/80 px-3 py-1.5 text-[11px]">
-          <div className="flex items-center gap-1.5">
-            <LayoutGrid className="h-3.5 w-3.5 text-slate-400" />
-            <span className="text-slate-500">版式栏数：</span>
-            {(
-              [
-                { id: 'all', label: '全部' },
-                { id: 'single', label: '单栏' },
-                { id: 'double', label: '双栏 / 轴线' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setLayoutFilter(opt.id)}
-                className={cn(
-                  'cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors',
-                  layoutFilter === opt.id
-                    ? 'bg-white text-blue-700 shadow-xs ring-1 ring-slate-200'
-                    : 'text-slate-600 hover:text-slate-900'
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
+        {/* Sub-Controls: Layout Toggle + Quick Scenario Chips + Smart Auto-Optimize & Color Sync */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.07] bg-[#F5F5F7]/85 px-3 py-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1">
+              <LayoutGrid className="h-3.5 w-3.5 text-[#86868B]" />
+              <div className="flex items-center rounded-[8px] bg-black/[0.06] p-0.5">
+                {(
+                  [
+                    { id: 'all', label: '全部' },
+                    { id: 'single', label: '单栏' },
+                    { id: 'double', label: '双栏/轴线' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLayoutFilter(opt.id)}
+                    className={cn(
+                      'cursor-pointer rounded-[6px] px-2 py-0.5 text-[10.5px] font-medium transition-all duration-150',
+                      layoutFilter === opt.id
+                        ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.12)]'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <span className="hidden h-3.5 w-[1px] bg-black/[0.1] md:inline-block" />
+
+            <div className="flex flex-wrap items-center gap-1">
+              {SCENARIO_PRESETS.map((sc) => {
+                const isSelected = query === sc.query;
+                return (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    onClick={() => {
+                      setCategory('all');
+                      setLayoutFilter('all');
+                      setQuery(isSelected ? '' : sc.query);
+                    }}
+                    className={cn(
+                      'cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors',
+                      isSelected
+                        ? 'border-[#0071E3] bg-[#0071E3]/10 text-[#0071E3]'
+                        : 'border-black/[0.08] bg-white text-[#515154] hover:border-[#0071E3]/35 hover:text-[#0071E3]'
+                    )}
+                  >
+                    {sc.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <label className="flex cursor-pointer items-center gap-1.5 text-slate-600 select-none">
-            <input
-              type="checkbox"
-              checked={useCuratedColors}
-              onChange={(e) => setUseCuratedColors(e.target.checked)}
-              className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-blue-600"
-            />
-            <Palette className="h-3.5 w-3.5 text-blue-600" />
-            <span>预览并同步套用模板推荐配色</span>
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex cursor-pointer items-center gap-1.5 text-[#424245] select-none">
+              <input
+                type="checkbox"
+                checked={autoOptimizeOnSelect}
+                onChange={(e) => setAutoOptimizeOnSelect(e.target.checked)}
+                className="h-3.5 w-3.5 cursor-pointer rounded accent-[#5E5CE6]"
+              />
+              <Wand2 className="h-3.5 w-3.5 text-[#5E5CE6]" />
+              <span>切换后自动重排</span>
+            </label>
+
+            <label className="flex cursor-pointer items-center gap-1.5 text-[#424245] select-none">
+              <input
+                type="checkbox"
+                checked={useCuratedColors}
+                onChange={(e) => setUseCuratedColors(e.target.checked)}
+                className="h-3.5 w-3.5 cursor-pointer rounded accent-[#0071E3]"
+              />
+              <Palette className="h-3.5 w-3.5 text-[#0071E3]" />
+              <span>同步推荐配色</span>
+            </label>
+          </div>
         </div>
       </div>
 
       {/* 4-Column Responsive Visual Grid */}
       {filteredTemplates.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-14 text-center">
-          <Sparkles className="mb-2 h-6 w-6 text-slate-300" />
-          <p className="text-xs font-medium text-slate-600">未找到匹配的模板</p>
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-black/[0.1] bg-black/[0.015] py-14 text-center">
+          <Sparkles className="mb-2 h-6 w-6 text-[#86868B]/60" />
+          <p className="text-xs font-medium text-[#515154]">未找到匹配的模板</p>
           <button
             type="button"
             onClick={() => {
@@ -922,13 +987,13 @@ export function TemplateGalleryModal({
               setLayoutFilter('all');
               setQuery('');
             }}
-            className="mt-2 cursor-pointer text-xs text-blue-600 hover:underline"
+            className="mt-2 cursor-pointer text-xs font-medium text-[#0071E3] hover:underline"
           >
             重置筛选条件
           </button>
         </div>
       ) : (
-        <div className="grid max-h-[60vh] grid-cols-1 gap-3.5 overflow-y-auto pr-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+        <div className="workbench-scroll grid max-h-[60vh] grid-cols-1 gap-3.5 overflow-y-auto pr-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {filteredTemplates.map((tpl) => {
             const active = activeTemplateId === tpl.id;
             const previewColor = useCuratedColors ? tpl.recommendedColor : currentColor;
@@ -939,15 +1004,16 @@ export function TemplateGalleryModal({
                 onClick={() => {
                   onSelectTemplate(
                     tpl.id,
-                    useCuratedColors ? tpl.recommendedColor : undefined
+                    useCuratedColors ? tpl.recommendedColor : undefined,
+                    autoOptimizeOnSelect && !active
                   );
                   onClose();
                 }}
                 className={cn(
-                  'group relative flex cursor-pointer flex-col rounded-xl border p-2.5 transition-all',
+                  'group relative flex cursor-pointer flex-col rounded-2xl border p-2.5 transition-all duration-150',
                   active
-                    ? 'border-blue-600 bg-blue-50/40 ring-2 ring-blue-600/20'
-                    : 'border-slate-200 bg-slate-50/50 hover:border-blue-400 hover:bg-white hover:shadow-md'
+                    ? 'border-[#0071E3] bg-[#0071E3]/[0.05] ring-2 ring-[#0071E3]/20'
+                    : 'border-black/[0.08] bg-[#FBFBFD] hover:border-[#0071E3]/45 hover:bg-white hover:shadow-[0_8px_24px_-12px_rgba(15,23,42,0.18)]'
                 )}
               >
                 {/* Miniature Live Wireframe + Hover CTA */}
@@ -960,14 +1026,14 @@ export function TemplateGalleryModal({
                       className={cn(
                         'absolute top-2 left-2 rounded-full px-1.5 py-0.5 text-[9px] font-bold text-white shadow-xs',
                         tpl.badge === '热门'
-                          ? 'bg-rose-500'
+                          ? 'bg-[#FF3B30]'
                           : tpl.badge === '国企'
-                            ? 'bg-amber-600'
+                            ? 'bg-[#D97706]'
                             : tpl.badge === '投行'
-                              ? 'bg-slate-800'
+                              ? 'bg-[#1D1D1F]'
                               : tpl.badge === '创意'
-                                ? 'bg-indigo-600'
-                                : 'bg-blue-600'
+                                ? 'bg-[#5E5CE6]'
+                                : 'bg-[#0071E3]'
                       )}
                     >
                       {tpl.badge}
@@ -976,15 +1042,15 @@ export function TemplateGalleryModal({
 
                   {/* Active Checkmark */}
                   {active && (
-                    <span className="absolute top-2 right-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm">
+                    <span className="absolute top-2 right-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0071E3] text-white shadow-sm">
                       <Check className="h-3 w-3" />
                     </span>
                   )}
 
                   {/* Smooth Hover CTA Overlay */}
-                  <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-slate-900/0 opacity-0 transition-all group-hover:bg-slate-900/20 group-hover:opacity-100">
-                    <span className="rounded-full bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white shadow-md">
-                      {active ? '当前使用中' : '一键更换模板'}
+                  <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/0 opacity-0 transition-all duration-150 group-hover:bg-black/20 group-hover:opacity-100">
+                    <span className="rounded-full bg-[#0071E3] px-3 py-1 text-[11px] font-semibold text-white shadow-md">
+                      {active ? '当前使用中' : autoOptimizeOnSelect ? '切换并自动排版' : '一键更换模板'}
                     </span>
                   </div>
                 </div>
@@ -992,9 +1058,9 @@ export function TemplateGalleryModal({
                 {/* Template Meta */}
                 <div className="mt-2.5 flex flex-1 flex-col">
                   <div className="flex items-center justify-between gap-1">
-                    <h4 className="truncate text-xs font-bold text-slate-900">{tpl.name}</h4>
+                    <h4 className="truncate text-xs font-semibold text-[#1D1D1F]">{tpl.name}</h4>
                     <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/10"
+                      className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/15"
                       style={{ backgroundColor: tpl.recommendedColor }}
                       title={`推荐配色 ${tpl.recommendedColor}`}
                     />
@@ -1004,14 +1070,14 @@ export function TemplateGalleryModal({
                     {tpl.tags.slice(0, 2).map((tag) => (
                       <span
                         key={tag}
-                        className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[9px] font-medium text-slate-600"
+                        className="rounded-md bg-black/[0.05] px-1.5 py-0.5 text-[9.5px] font-medium text-[#515154]"
                       >
                         {tag}
                       </span>
                     ))}
                   </div>
 
-                  <p className="mt-1.5 line-clamp-2 text-[10px] leading-relaxed text-slate-500">
+                  <p className="mt-1.5 line-clamp-2 text-[10px] leading-relaxed text-[#6E6E73]">
                     {tpl.description}
                   </p>
                 </div>

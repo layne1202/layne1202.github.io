@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
-import { BookOpenCheck, FileText, Sparkles } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { BookOpenCheck, Check, Copy, FileText, Sparkles } from 'lucide-react';
 import { Button, Modal, Switch } from '@/components/ui/primitives';
+import { stripInlineFormatting } from '@/lib/markdown';
 import { cn } from '@/lib/utils';
 import { useResumeStore } from '@/stores/useResumeStore';
 import type { ResumeVersion } from '@/types/resume';
@@ -14,20 +15,45 @@ interface CoverLetterModalProps {
   onNotify?: (message: string) => void;
 }
 
+type CoverPresetKind = 'institute' | 'quant' | 'tech' | 'english';
+
+function getTopEducationSchool(version: ResumeVersion): string | null {
+  const eduSec = version.sections.find((s) => s.type === 'education' && s.enabled);
+  const topEdu = eduSec?.items.find((i) => i.enabled && i.title.trim());
+  if (!topEdu) return null;
+  const candidate = topEdu.title.split(/[·|｜\s-]/)[0]?.trim() || '';
+  if (/(大学|学院|研究院|科学|University|Institute|College|School)/i.test(candidate)) {
+    return candidate;
+  }
+  return null;
+}
+
 function buildTemplateLetter(
-  kind: 'quant' | 'research' | 'tech',
+  kind: CoverPresetKind,
   version: ResumeVersion
 ): { title: string; salutation: string; content: string; signOff: string } {
   const name = version.basics.name.trim() || '申请人';
-  const company = version.targetCompany?.trim() || '贵司';
-  const role = version.targetRole?.trim() || '目标岗位';
+  const company = version.targetCompany?.trim() || (kind === 'english' ? 'the Search Committee' : '贵单位');
+  const role = version.targetRole?.trim() || (kind === 'english' ? 'Postdoctoral / Research Position' : '目标岗位');
+  const school = getTopEducationSchool(version);
+  const introIdentity = school ? `我是来自${school}的${name}` : `我是${name}`;
 
-  if (kind === 'research') {
+  if (kind === 'institute') {
     return {
-      title: '自荐信 · 科研申请',
-      salutation: `尊敬的${company}招生与评审老师：`,
-      content: `您好！我是${name}，非常荣幸向${company}申请**${role}**。硕士期间我长期聚焦大规模时空机器学习与不确定性量化研究，以第一作者在 **SCI 一区 Top 期刊**发表论文，具备扎实的数理推导、实验设计与可复现科研工程能力。\n\n在过往课题实践中，我独立主导了多源观测数据融合与物理先验约束集成模型开发，并搭建了课题组 Linux GPU 自动化评测流水线。我非常仰慕贵课题组在前沿交叉领域的学术积淀，期待能加入团队持续产出高水平研究成果。\n\n随信附上我的详细学术履历，衷心感谢您在百忙之中审阅，期待有机会与您进一步交流！`,
+      title: '自荐信 · 科研院所申请',
+      salutation: `尊敬的${company}评审专家与招聘老师：`,
+      content: `您好！${introIdentity}，非常荣幸向${company}申请**${role}**。攻读学位期间，我围绕多源数据融合、数值模拟与物理约束机器学习开展了系统研究，以第一作者在 **SCI 一区 TOP 期刊**发表论文并获得发明专利，具备扎实的数理基础、独立课题设计与高性能计算工程能力。\n\n在参与国家级重点科研项目及业务实践期间，我主导构建了高分辨率三维时空重建框架与自动化质控评测管线，兼具严谨的学术创新力与面向国家/行业需求的技术落地经验。我十分仰慕贵单位在相关领域的深厚积淀与科研平台，期盼能加入团队持续产出高质量学术与应用成果。\n\n随信附上我的详细个人履历，衷心感谢您在百忙之中拨冗审阅，期待有机会与您进一步汇报交流！`,
       signOff: `此致\n敬礼！\n${name}`,
+    };
+  }
+
+  if (kind === 'english') {
+    const enName = /^[A-Za-z\s.-]+$/.test(name) ? name : 'Applicant';
+    return {
+      title: 'Cover Letter',
+      salutation: `Dear ${company},`,
+      content: `I am writing to express my strong interest in the **${role}** position. Building on rigorous doctoral training in quantitative modeling, spatio-temporal data assimilation, and physics-informed machine learning, I have published first-author work in **top-tier peer-reviewed journals** and developed reproducible high-performance computing pipelines for large-scale scientific datasets.\n\nAcross both academic grants and applied research collaborations, I have consistently bridged theoretical rigor with scalable implementation—improving out-of-sample predictive accuracy while reducing end-to-end processing latency. I deeply admire your group's impactful contributions and would welcome the opportunity to contribute my research skills and collaborative spirit to your ongoing initiatives.\n\nThank you very much for considering my application. My curriculum vitae is attached for your review, and I look forward to the possibility of discussing my background further.`,
+      signOff: `Sincerely,\n${enName}`,
     };
   }
 
@@ -35,7 +61,7 @@ function buildTemplateLetter(
     return {
       title: '自荐信',
       salutation: `尊敬的${company}招聘负责人：`,
-      content: `您好！我是${name}，十分关注${company}的**${role}**招聘机会。我具备扎实的数据科学背景与**全栈工程落地能力**，熟练掌握 TypeScript / React / Next.js 与 Python / FastAPI 技术栈，并有 RAG 混合检索与高交互数据平台重构经验。\n\n在过往实习与开源项目中，我注重以业务指标为导向推进性能优化与工程质量提升，曾将核心工作台首屏渲染耗时降低 **58%**、检索问答准确率提升至 **91%**。我非常认同${company}的工程师文化与产品追求，希望能快速融入团队贡献价值。\n\n随信附上我的个人简历，随时期待您的面试邀约，感谢审阅！`,
+      content: `您好！我是${name}，十分关注${company}的**${role}**招聘机会。我具备扎实的算法建模功底与**全栈工程落地能力**，熟练掌握 Python / PyTorch 与现代 Web 数据平台工程实践，注重代码质量与系统性能。\n\n在过往科研与项目实践中，我坚持以量化指标为导向推动模型精度与流水线效率双提升，能够快速拆解复杂问题并高质量交付。我非常认同${company}的工程师文化与技术追求，希望能尽快融入团队贡献价值。\n\n随信附上我的个人简历，期待您的面试邀约，感谢审阅！`,
       signOff: `此致\n敬礼！\n${name}`,
     };
   }
@@ -43,7 +69,7 @@ function buildTemplateLetter(
   return {
     title: '自荐信',
     salutation: `尊敬的${company}招聘负责人：`,
-    content: `您好！我是${name}，非常期待应聘${company}的**${role}**。我拥有数学本科与数据科学硕士复合背景，具备头部机构 **CTA 多因子研究**与**高频数据回测工程**实战经验。\n\n过往研究中，我熟练运用 Python / Polars / Cython 与 LightGBM 构建因子挖掘与动态加权组合框架，显著提升策略样本外夏普比率并严控换手成本与回撤风险。我对二级市场与量化投研充满长期热情，期盼能依托${company}的专业平台持续深耕。\n\n随信附上个人简历，感谢您在百忙之中拨冗阅读，期待您的回复！`,
+    content: `您好！我是${name}，非常期待应聘${company}的**${role}**。我兼具扎实数理统计背景与**多因子量化建模 / 行业深度研究**实践经验，熟练使用 Python、机器学习与大规模时序数据分析工具。\n\n过往研究中，我独立搭建了自动化数据处理、因子验证与风险评估流程，在严谨控制过拟合与回撤的前提下显著提升策略与研判表现。我对投研与量化分析充满长期热情，期盼能依托${company}的专业平台持续深耕。\n\n随信附上个人简历，感谢您在百忙之中拨冗阅读，期待您的回复！`,
     signOff: `此致\n敬礼！\n${name}`,
   };
 }
@@ -58,6 +84,7 @@ export function CoverLetterModal({
   const updateCoverLetter = useResumeStore((s) => s.updateCoverLetter);
 
   const [tab, setTab] = useState<'cover-letter' | 'title-bar'>('cover-letter');
+  const [copied, setCopied] = useState<boolean>(false);
 
   const titleBar = version.titleBar ?? {
     enabled: false,
@@ -68,12 +95,17 @@ export function CoverLetterModal({
   const coverLetter = version.coverLetter ?? {
     enabled: false,
     title: '自荐信',
-    salutation: `尊敬的${version.targetCompany?.trim() || '贵司'}招聘负责人：`,
+    salutation: `尊敬的${version.targetCompany?.trim() || '贵单位'}招聘负责人：`,
     content: '',
-    signOff: `此致\n敬礼！\n${version.basics.name || '求职者'}`,
+    signOff: `此致\n敬礼！\n${version.basics.name || '申请人'}`,
   };
 
-  const handleApplyPreset = (kind: 'quant' | 'research' | 'tech', label: string): void => {
+  const charCount = useMemo(
+    () => stripInlineFormatting(coverLetter.content).replace(/\s+/g, '').length,
+    [coverLetter.content]
+  );
+
+  const handleApplyPreset = (kind: CoverPresetKind, label: string): void => {
     const preset = buildTemplateLetter(kind, version);
     updateCoverLetter({
       enabled: true,
@@ -82,55 +114,78 @@ export function CoverLetterModal({
     onNotify?.(`已套用「${label}」并开启自荐信页`);
   };
 
+  const handleCopyPlainLetter = async (): Promise<void> => {
+    const plainBody = [
+      coverLetter.salutation.trim(),
+      stripInlineFormatting(coverLetter.content).trim(),
+      coverLetter.signOff.trim(),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    if (!plainBody) {
+      onNotify?.('请先填写自荐信正文后再复制');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(plainBody);
+      setCopied(true);
+      onNotify?.('已复制自荐信纯文本（已去除 Markdown 符号，可直接粘贴至邮件正文）');
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      onNotify?.('剪贴板访问受限，请手动选择复制');
+    }
+  };
+
+  const inputClass =
+    'h-9 w-full rounded-[9px] border border-black/[0.09] bg-black/[0.025] px-3 text-xs text-[#1D1D1F] placeholder:text-[#86868B] transition-all focus:border-[#0071E3] focus:bg-white focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none';
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="简历标题条与自荐信设置（当前版本独立保存）"
-      description="仿英才「标题/封面」与「自荐信」功能，免登录免费使用；开启自荐信后将在打印 PDF 时自动作为独立首页"
+      description="按投递版本独立配置顶部标题条与 A4 独立自荐信首页；导出 PDF / Word 时自动智能分页"
       maxWidthClassName="max-w-2xl"
     >
       <div className="space-y-4 text-xs">
-        {/* Tabs */}
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+        {/* Apple Segmented Control */}
+        <div className="grid grid-cols-2 gap-0.5 rounded-[11px] bg-black/[0.055] p-1">
           <button
             type="button"
             onClick={() => setTab('cover-letter')}
             className={cn(
-              'flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 font-semibold transition-all',
+              'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 font-medium transition-all duration-150',
               tab === 'cover-letter'
-                ? 'bg-white text-blue-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
             )}
           >
-            <BookOpenCheck className="h-3.5 w-3.5" />
+            <BookOpenCheck className="h-3.5 w-3.5 text-[#0071E3]" />
             <span>自荐信（独立 A4 页）</span>
-            {coverLetter.enabled && (
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            )}
+            {coverLetter.enabled && <span className="h-2 w-2 rounded-full bg-[#34C759]" />}
           </button>
           <button
             type="button"
             onClick={() => setTab('title-bar')}
             className={cn(
-              'flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 font-semibold transition-all',
+              'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 font-medium transition-all duration-150',
               tab === 'title-bar'
-                ? 'bg-white text-blue-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
             )}
           >
-            <FileText className="h-3.5 w-3.5" />
+            <FileText className="h-3.5 w-3.5 text-[#5E5CE6]" />
             <span>简历顶部标题条 / Slogan</span>
-            {titleBar.enabled && <span className="h-2 w-2 rounded-full bg-emerald-500" />}
+            {titleBar.enabled && <span className="h-2 w-2 rounded-full bg-[#34C759]" />}
           </button>
         </div>
 
         {tab === 'cover-letter' ? (
           <div className="space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/[0.07] bg-[#F5F5F7]/85 px-4 py-3">
               <div>
-                <p className="font-semibold text-slate-900">开启独立 A4 自荐信页</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
+                <p className="font-semibold text-[#1D1D1F]">开启独立 A4 自荐信页</p>
+                <p className="mt-0.5 text-[11px] text-[#6E6E73]">
                   开启后将渲染在简历正文上方，导出 PDF / Word 时自动分页置于第 1 页
                 </p>
               </div>
@@ -138,7 +193,7 @@ export function CoverLetterModal({
                 checked={coverLetter.enabled}
                 onCheckedChange={(checked) => {
                   if (checked && !coverLetter.content.trim()) {
-                    const preset = buildTemplateLetter('quant', version);
+                    const preset = buildTemplateLetter('institute', version);
                     updateCoverLetter({ enabled: true, ...preset });
                   } else {
                     updateCoverLetter({ enabled: checked });
@@ -149,87 +204,91 @@ export function CoverLetterModal({
               />
             </div>
 
-            {/* One-Click Cover Letter Templates */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                <Sparkles className="h-3 w-3 text-blue-600" />
-                一键套用模板：
+            {/* 4 Curated Scene Presets */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6E6E73]">
+                <Sparkles className="h-3 w-3 text-[#0071E3]" />
+                一键套用场景模板：
               </span>
-              <button
-                type="button"
-                onClick={() => handleApplyPreset('quant', '量化 / 金融投研自荐信')}
-                className="cursor-pointer rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
-              >
-                量化 / 金融投研
-              </button>
-              <button
-                type="button"
-                onClick={() => handleApplyPreset('research', '高校科研 / 申博自荐信')}
-                className="cursor-pointer rounded-full border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-purple-700 hover:bg-purple-100"
-              >
-                高校科研 / 申博
-              </button>
-              <button
-                type="button"
-                onClick={() => handleApplyPreset('tech', '科技大厂 / 研发自荐信')}
-                className="cursor-pointer rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
-              >
-                科技大厂 / 研发
-              </button>
+              {(
+                [
+                  { id: 'institute', label: '科研院所 / 博士后', accent: 'border-[#5E5CE6]/25 bg-[#5E5CE6]/[0.08] text-[#4338CA] hover:bg-[#5E5CE6]/[0.15]' },
+                  { id: 'quant', label: '量化 / 气候金融', accent: 'border-[#0071E3]/25 bg-[#0071E3]/[0.08] text-[#0071E3] hover:bg-[#0071E3]/[0.15]' },
+                  { id: 'tech', label: '算法 / 科技研发', accent: 'border-[#34C759]/30 bg-[#34C759]/[0.09] text-[#1D7A36] hover:bg-[#34C759]/[0.16]' },
+                  { id: 'english', label: 'English Cover Letter', accent: 'border-black/[0.1] bg-black/[0.04] text-[#1D1D1F] hover:bg-black/[0.08]' },
+                ] as const
+              ).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => handleApplyPreset(p.id, p.label)}
+                  className={cn(
+                    'cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+                    p.accent
+                  )}
+                >
+                  {p.label}
+                </button>
+              ))}
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-slate-500">信件标题</span>
+                <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">信件标题</span>
                 <input
                   value={coverLetter.title}
                   onChange={(e) => updateCoverLetter({ title: e.target.value })}
                   placeholder="自荐信 / Cover Letter"
-                  className="h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                  className={inputClass}
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-slate-500">收件称呼</span>
+                <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">收件称呼</span>
                 <input
                   value={coverLetter.salutation}
                   onChange={(e) => updateCoverLetter({ salutation: e.target.value })}
-                  placeholder="尊敬的招聘负责人："
-                  className="h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                  placeholder="尊敬的评审专家 / 招聘负责人："
+                  className={inputClass}
                 />
               </label>
             </div>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">
-                自荐信正文（空行分段，支持 **重点加粗**）
-              </span>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-[#6E6E73]">
+                  自荐信正文（空行分段，支持 **重点加粗**）
+                </span>
+                <span className="font-mono text-[10.5px] text-[#86868B]">
+                  约 {charCount} 字{charCount > 480 ? '（建议控制在 350–450 字单页最佳）' : ''}
+                </span>
+              </div>
               <textarea
                 rows={7}
                 value={coverLetter.content}
                 onChange={(e) => updateCoverLetter({ content: e.target.value })}
-                placeholder="结合目标公司与岗位需求，用 2–3 段清晰阐述核心匹配优势..."
-                className="w-full resize-y rounded-lg border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-900 focus:border-blue-500 focus:outline-none"
+                placeholder="结合目标单位与岗位需求，用 2–3 段清晰阐述核心研究/项目成果与岗位匹配度..."
+                className="w-full resize-y rounded-xl border border-black/[0.09] bg-black/[0.025] p-3 text-xs leading-relaxed text-[#1D1D1F] placeholder:text-[#86868B] transition-all focus:border-[#0071E3] focus:bg-white focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none"
               />
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">结尾落款</span>
+              <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">结尾落款</span>
               <textarea
                 rows={3}
                 value={coverLetter.signOff}
                 onChange={(e) => updateCoverLetter({ signOff: e.target.value })}
-                placeholder={'此致\n敬礼！\n林致远'}
-                className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-relaxed text-slate-900 focus:border-blue-500 focus:outline-none"
+                placeholder={`此致\n敬礼！\n${version.basics.name || '申请人'}`}
+                className="w-full rounded-xl border border-black/[0.09] bg-black/[0.025] p-2.5 text-xs leading-relaxed text-[#1D1D1F] placeholder:text-[#86868B] transition-all focus:border-[#0071E3] focus:bg-white focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none"
               />
             </label>
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/[0.07] bg-[#F5F5F7]/85 px-4 py-3">
               <div>
-                <p className="font-semibold text-slate-900">开启简历顶部装饰标题条</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  在经典学术 / 色条网格 / 高定深栏模板顶部展示主题色主标题与 Slogan（随皮肤色自动联动）
+                <p className="font-semibold text-[#1D1D1F]">开启简历顶部装饰标题条</p>
+                <p className="mt-0.5 text-[11px] text-[#6E6E73]">
+                  在简历页首展示主题色主标题与 Slogan（自动随当前主题色联动）
                 </p>
               </div>
               <Switch
@@ -241,31 +300,39 @@ export function CoverLetterModal({
             </div>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">简历主标题</span>
+              <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">简历主标题</span>
               <input
                 value={titleBar.title}
                 onChange={(e) => updateTitleBar({ title: e.target.value })}
                 placeholder="如：个人简历 / CURRICULUM VITAE"
-                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                className={inputClass}
               />
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">
+              <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">
                 右侧副标题 / Slogan（选填）
               </span>
               <input
                 value={titleBar.slogan ?? ''}
                 onChange={(e) => updateTitleBar({ slogan: e.target.value })}
-                placeholder="如：PERSONAL RESUME · 数据驱动，量化未来"
-                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                placeholder="如：PERSONAL RESUME · 科研探索与工程落地"
+                className={inputClass}
               />
             </label>
           </div>
         )}
 
-        <div className="flex justify-end border-t border-slate-100 pt-3">
-          <Button variant="secondary" size="sm" onClick={onClose}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-3">
+          {tab === 'cover-letter' ? (
+            <Button variant="outline" size="xs" onClick={() => void handleCopyPlainLetter()}>
+              {copied ? <Check className="h-3 w-3 text-[#248A3D]" /> : <Copy className="h-3 w-3" />}
+              {copied ? '已复制纯文本' : '一键复制自荐信全文（发邮件用）'}
+            </Button>
+          ) : (
+            <span className="text-[11px] text-[#86868B]">修改即时生效，无需手动保存</span>
+          )}
+          <Button variant="primary" size="sm" onClick={onClose}>
             完成并返回预览
           </Button>
         </div>

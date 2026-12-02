@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Button, Drawer } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
+import { useResumeStore } from '@/stores/useResumeStore';
 import type { ResumeVersion } from '@/types/resume';
 
 interface JdMatchDrawerProps {
@@ -21,6 +22,37 @@ interface JdMatchDrawerProps {
 }
 
 const DOMAIN_ZH_KEYWORDS: ReadonlyArray<string> = [
+  // 科研院所 / 大气海洋 / 地学 / 高校
+  '大气科学',
+  '海洋科学',
+  '数值模拟',
+  '数值预报',
+  '卫星遥感',
+  '资料同化',
+  '气候变化',
+  '海洋碳汇',
+  '碳汇',
+  '溶解氧',
+  '时空建模',
+  '物理约束',
+  '集合预报',
+  '气象业务',
+  '地理信息',
+  '超算',
+  '科研项目',
+  '基金申请',
+  '博士后',
+  '助理研究员',
+  '副研究员',
+  '科研',
+  '论文',
+  '第一作者',
+  '国家奖学金',
+  '发明专利',
+  // 气候金融 / 量化 / 投研
+  '气候金融',
+  '新能源',
+  '电力负荷',
   '量化研究',
   '量化策略',
   '多因子',
@@ -37,11 +69,13 @@ const DOMAIN_ZH_KEYWORDS: ReadonlyArray<string> = [
   '滑点',
   '换手率',
   '夏普比率',
+  '期货从业',
+  '投研',
+  // 算法 / 数据 / 全栈
   '机器学习',
   '深度学习',
   '时间序列',
   '特征工程',
-  '时空建模',
   '不确定性量化',
   '交叉验证',
   '数据挖掘',
@@ -57,14 +91,8 @@ const DOMAIN_ZH_KEYWORDS: ReadonlyArray<string> = [
   '混合检索',
   '大模型',
   '可视化',
-  '科研',
-  '论文',
-  '第一作者',
-  '国家奖学金',
   '数学建模',
   '英语六级',
-  '期货从业',
-  '投研',
   '算法',
 ];
 
@@ -95,22 +123,27 @@ const ENGLISH_STOPWORDS = new Set([
   'etc',
 ]);
 
-const SAMPLE_QUANT_JD = `岗位职责：
-1. 负责商品期货 CTA 策略研发，开展量价、期限结构与订单簿微结构多因子挖掘与回测验证；
+const SAMPLE_INSTITUTE_JD = `岗位职责（科研院所 / 博士后 / 助理研究员）：
+1. 开展大气科学、海洋科学或地球系统数值模拟与资料同化研究，聚焦气候变化、海洋碳汇与极端天气机制分析；
+2. 熟练使用 Python（PyTorch / xarray / Dask）、Linux 超算及 NetCDF / CMIP6 / WRF 等地学数据与模式工具；
+3. 具备多源卫星遥感时空建模或物理约束深度学习经验，以第一作者发表 SCI 论文或具备国家自然科学基金申请经验者优先；
+4. 能够独立推进科研项目并配合气象业务/预报系统算法落地。`;
+
+const SAMPLE_QUANT_JD = `岗位职责（量化 / 气候金融投研）：
+1. 负责商品期货、新能源与气候金融方向多因子挖掘、电力负荷/气温指数建模与回测验证；
 2. 熟练使用 Python（NumPy / Pandas / Polars / LightGBM / PyTorch），熟悉 C++ 或 Cython 加速回测引擎；
-3. 具备时间序列建模、特征工程、组合优化（CVXPY）与滑点/换手率风控经验；
+3. 具备时间序列建模、特征工程、组合优化与滑点/换手率风险控制经验；
 4. 具备扎实数学统计功底，熟悉 Linux 与 SQL，拥有期货从业资格或顶级竞赛/论文成果优先。`;
 
-const SAMPLE_FULLSTACK_JD = `岗位职责：
+const SAMPLE_FULLSTACK_JD = `岗位职责（AI 算法与全栈工程）：
 1. 负责 AI 数据分析平台与可视化工作台的前后端研发，精通 TypeScript / React / Next.js / Tailwind CSS；
 2. 熟悉 Python / FastAPI / PostgreSQL / Docker，有 RAG 混合检索与大模型应用落地经验；
 3. 关注前端性能优化（虚拟滚动、WebWorker）、严格类型校验（Zod）与高可维护架构设计；
 4. 具备良好的工程规范与团队协作能力。`;
 
 function extractJdKeywords(jdText: string): string[] {
-  const found = new Map<string, string>(); // normalized lower -> display
+  const found = new Map<string, string>();
 
-  // 1. Technical / English tokens (including C++, Next.js, CI/CD, CET-6, etc.)
   const engMatches = jdText.match(/[A-Za-z][A-Za-z0-9+#.-]{1,22}/g) ?? [];
   for (const raw of engMatches) {
     const cleaned = raw.replace(/^[.-]+|[.-]+$/g, '');
@@ -122,7 +155,6 @@ function extractJdKeywords(jdText: string): string[] {
     }
   }
 
-  // 2. Curated Chinese professional/domain keywords present in JD
   for (const kw of DOMAIN_ZH_KEYWORDS) {
     if (jdText.includes(kw) && !found.has(kw)) {
       found.set(kw, kw);
@@ -162,7 +194,6 @@ interface HealthCheckItem {
 function evaluateResumeHealth(version: ResumeVersion): HealthCheckItem[] {
   const checks: HealthCheckItem[] = [];
 
-  // 1. Contact completeness
   const hasCoreContact = Boolean(
     version.basics.name.trim() && version.basics.phone.trim() && version.basics.email.trim()
   );
@@ -172,10 +203,9 @@ function evaluateResumeHealth(version: ResumeVersion): HealthCheckItem[] {
     status: hasCoreContact ? 'pass' : 'warn',
     detail: hasCoreContact
       ? '姓名、电话与电子邮箱均已完整填写'
-      : '建议补全姓名、联系电话与电子邮箱，便于 HR 随时邀约',
+      : '建议补全姓名、联系电话与电子邮箱，便于评审或 HR 随时联系',
   });
 
-  // Collect active bullets
   const activeBullets: string[] = [];
   for (const sec of version.sections) {
     if (!sec.enabled) continue;
@@ -187,9 +217,8 @@ function evaluateResumeHealth(version: ResumeVersion): HealthCheckItem[] {
     }
   }
 
-  // 2. Quantified STAR metrics ratio
   const quantifiedCount = activeBullets.filter((b) =>
-    /(\d+(\.\d+)?\s*(%|％|倍|万|亿|ms|秒|天|篇|项|个|名|分)|Top\s*\d+|GPA|IF=|一等奖|二等奖|银牌|金牌)/i.test(
+    /(\d+(\.\d+)?\s*(%|％|倍|万|亿|ms|秒|天|篇|项|个|名|分|TB|GB|°)|Top\s*\d+|GPA|R²|RMSE|IF=|一等奖|二等奖|国奖|银牌|金牌|\d+\/\d+)/i.test(
       b
     )
   ).length;
@@ -203,11 +232,10 @@ function evaluateResumeHealth(version: ResumeVersion): HealthCheckItem[] {
       activeBullets.length === 0
         ? '当前暂无可见经历分点'
         : `${quantifiedCount}/${activeBullets.length} 条分点包含量化指标（${quantRatio}%），${
-            quantRatio >= 50 ? '说服力优秀' : '建议补充更多百分比、耗时/规模或排名数据'
+            quantRatio >= 50 ? '说服力优秀' : '建议补充更多百分比、误差降幅、论文分区或排名数据'
           }`,
   });
 
-  // 3. Visual bold anchors
   const boldCount = activeBullets.filter((b) => /\*\*[^*]+\*\*/.test(b)).length;
   checks.push({
     id: 'bold',
@@ -215,12 +243,11 @@ function evaluateResumeHealth(version: ResumeVersion): HealthCheckItem[] {
     status: boldCount >= Math.max(2, Math.floor(activeBullets.length * 0.35)) ? 'pass' : 'warn',
     detail:
       boldCount > 0
-        ? `已有 ${boldCount} 条分点使用 **加粗** 突出核心指标，利于 HR 5 秒快速扫读`
-        : '建议用 Ctrl+B 加粗最关键的技术栈与量化结果，强化第一眼记忆点',
+        ? `已有 ${boldCount} 条分点使用 **加粗** 突出核心指标，利于 6 秒快速扫读`
+        : '建议用 ⌘B / Ctrl+B 加粗核心技术栈与量化成果，或点击下方一键自动标粗',
   });
 
-  // 4. Concise bullet length check
-  const overlyLongCount = activeBullets.filter((b) => b.replace(/\*\*/g, '').length > 98).length;
+  const overlyLongCount = activeBullets.filter((b) => b.replace(/\*\*/g, '').length > 102).length;
   checks.push({
     id: 'concise',
     label: '单条描述精炼度',
@@ -228,10 +255,9 @@ function evaluateResumeHealth(version: ResumeVersion): HealthCheckItem[] {
     detail:
       overlyLongCount === 0
         ? '全部分点长度均控制在 1–2 行黄金阅读区间内'
-        : `有 ${overlyLongCount} 条分点超过 98 字，建议拆分为两条或精简修饰词`,
+        : `有 ${overlyLongCount} 条分点超过 102 字，建议拆分为两条或精简修饰词`,
   });
 
-  // 5. Photo status
   const showingAvatar = Boolean(version.basics.showAvatar && version.basics.avatar);
   checks.push({
     id: 'photo',
@@ -251,6 +277,10 @@ export function JdMatchDrawer({
   onClose,
   onNotify,
 }: JdMatchDrawerProps): React.ReactElement {
+  const autoBoldAllMetricsInActiveVersion = useResumeStore(
+    (s) => s.autoBoldAllMetricsInActiveVersion
+  );
+
   const [jdText, setJdText] = useState<string>('');
   const [tab, setTab] = useState<'jd' | 'health'>('jd');
 
@@ -284,6 +314,15 @@ export function JdMatchDrawer({
     }
   };
 
+  const handleAutoBoldAll = (): void => {
+    const count = autoBoldAllMetricsInActiveVersion();
+    if (count > 0) {
+      onNotify?.(`已自动标粗全简历 ${count} 处量化指标与关键成果`);
+    } else {
+      onNotify?.('未发现新的未加粗量化指标，可在编辑区选中重点词按 ⌘B 手动加粗');
+    }
+  };
+
   const passCount = healthChecks.filter((c) => c.status === 'pass').length;
 
   return (
@@ -296,55 +335,62 @@ export function JdMatchDrawer({
       description={`实时诊断「${version.title}」（仅统计当前开启展示的模块与条目，纯本地计算）`}
     >
       <div className="space-y-4 p-5 text-xs">
-        {/* Sub-Tabs */}
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+        {/* Apple Segmented Control */}
+        <div className="grid grid-cols-2 gap-0.5 rounded-[11px] bg-black/[0.055] p-1">
           <button
             type="button"
             onClick={() => setTab('jd')}
             className={cn(
-              'flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 font-semibold transition-all',
+              'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 font-medium transition-all duration-150',
               tab === 'jd'
-                ? 'bg-white text-blue-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
             )}
           >
-            <Target className="h-3.5 w-3.5" />
-            JD 关键词匹配
+            <Target className="h-3.5 w-3.5 text-[#0071E3]" />
+            <span>JD 关键词匹配</span>
           </button>
           <button
             type="button"
             onClick={() => setTab('health')}
             className={cn(
-              'flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 font-semibold transition-all',
+              'flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] py-1.5 font-medium transition-all duration-150',
               tab === 'health'
-                ? 'bg-white text-blue-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
             )}
           >
-            <ClipboardCheck className="h-3.5 w-3.5" />
-            专业度体检 ({passCount}/{healthChecks.length})
+            <ClipboardCheck className="h-3.5 w-3.5 text-[#248A3D]" />
+            <span>专业度体检 ({passCount}/{healthChecks.length})</span>
           </button>
         </div>
 
         {tab === 'jd' ? (
           <div className="space-y-4">
-            {/* Quick Sample Buttons */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-slate-800">粘贴目标岗位描述 (JD)</span>
-              <div className="flex items-center gap-1.5">
+            {/* Quick Sample JD Chips */}
+            <div className="space-y-1.5">
+              <span className="block font-semibold text-[#1D1D1F]">粘贴目标岗位描述 (JD)</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setJdText(SAMPLE_INSTITUTE_JD)}
+                  className="cursor-pointer rounded-full border border-[#5E5CE6]/25 bg-[#5E5CE6]/[0.08] px-2.5 py-0.5 text-[10.5px] font-medium text-[#4338CA] transition-colors hover:bg-[#5E5CE6]/[0.15]"
+                >
+                  试一试：科研院所 / 博士后 JD
+                </button>
                 <button
                   type="button"
                   onClick={() => setJdText(SAMPLE_QUANT_JD)}
-                  className="cursor-pointer rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 hover:bg-blue-100"
+                  className="cursor-pointer rounded-full border border-[#0071E3]/25 bg-[#0071E3]/[0.08] px-2.5 py-0.5 text-[10.5px] font-medium text-[#0071E3] transition-colors hover:bg-[#0071E3]/[0.15]"
                 >
-                  试一试：量化岗 JD
+                  量化 / 气候金融 JD
                 </button>
                 <button
                   type="button"
                   onClick={() => setJdText(SAMPLE_FULLSTACK_JD)}
-                  className="cursor-pointer rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-100"
+                  className="cursor-pointer rounded-full border border-[#34C759]/30 bg-[#34C759]/[0.09] px-2.5 py-0.5 text-[10.5px] font-medium text-[#1D7A36] transition-colors hover:bg-[#34C759]/[0.16]"
                 >
-                  试一试：AI 全栈 JD
+                  AI 全栈 JD
                 </button>
               </div>
             </div>
@@ -353,19 +399,19 @@ export function JdMatchDrawer({
               rows={5}
               value={jdText}
               onChange={(e) => setJdText(e.target.value)}
-              placeholder="将目标公司的岗位要求（任职资格 / 技能要求）粘贴到这里，立即诊断当前版本的关键词命中率..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+              placeholder="将目标单位或公司的岗位要求（任职资格 / 科研方向 / 技能要求）粘贴到这里，立即诊断关键词命中率..."
+              className="w-full rounded-2xl border border-black/[0.09] bg-black/[0.025] p-3 text-xs leading-relaxed text-[#1D1D1F] placeholder:text-[#86868B] transition-all focus:border-[#0071E3] focus:bg-white focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none"
             />
 
             {jdAnalysis.keywords.length > 0 ? (
               <div className="space-y-4">
                 {/* Score Banner */}
-                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
+                <div className="flex items-center justify-between rounded-2xl border border-black/[0.07] bg-[#F5F5F7]/85 p-3.5">
                   <div>
-                    <p className="text-[11px] font-medium text-slate-500">当前版本 JD 关键词匹配率</p>
-                    <p className="mt-0.5 text-lg font-bold text-slate-950">
+                    <p className="text-[11px] font-medium text-[#6E6E73]">当前版本 JD 关键词匹配率</p>
+                    <p className="mt-0.5 font-mono text-lg font-bold text-[#1D1D1F]">
                       {jdAnalysis.score}%{' '}
-                      <span className="text-xs font-normal text-slate-500">
+                      <span className="font-sans text-xs font-normal text-[#6E6E73]">
                         （命中 {jdAnalysis.matched.length} / {jdAnalysis.keywords.length} 个核心词）
                       </span>
                     </p>
@@ -374,10 +420,10 @@ export function JdMatchDrawer({
                     className={cn(
                       'rounded-full px-2.5 py-1 text-[11px] font-semibold',
                       jdAnalysis.score >= 70
-                        ? 'bg-emerald-100 text-emerald-800'
+                        ? 'bg-[#34C759]/15 text-[#1D7A36]'
                         : jdAnalysis.score >= 45
-                          ? 'bg-blue-100 text-blue-800'
-                          : 'bg-amber-100 text-amber-800'
+                          ? 'bg-[#0071E3]/12 text-[#0071E3]'
+                          : 'bg-[#FF9F0A]/15 text-[#9A4200]'
                     )}
                   >
                     {jdAnalysis.score >= 70
@@ -390,31 +436,31 @@ export function JdMatchDrawer({
 
                 {/* Matched Keywords */}
                 <div>
-                  <p className="mb-2 flex items-center gap-1.5 font-semibold text-emerald-800">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  <p className="mb-2 flex items-center gap-1.5 font-semibold text-[#1D7A36]">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#248A3D]" />
                     已命中关键词 ({jdAnalysis.matched.length})
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {jdAnalysis.matched.map((kw) => (
                       <span
                         key={kw}
-                        className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800"
+                        className="rounded-full border border-[#34C759]/30 bg-[#34C759]/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-[#1D7A36]"
                       >
                         {kw}
                       </span>
                     ))}
                     {jdAnalysis.matched.length === 0 && (
-                      <span className="text-[11px] text-slate-400">暂未命中 JD 中的关键词</span>
+                      <span className="text-[11px] text-[#86868B]">暂未命中 JD 中的关键词</span>
                     )}
                   </div>
                 </div>
 
                 {/* Missing Keywords (Clickable to Copy) */}
                 <div>
-                  <p className="mb-2 flex items-center gap-1.5 font-semibold text-amber-800">
-                    <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                  <p className="mb-2 flex items-center gap-1.5 font-semibold text-[#9A4200]">
+                    <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
                     建议补充或开启的关键词 ({jdAnalysis.missing.length})
-                    <span className="font-normal text-[10px] text-slate-400">（点击可复制）</span>
+                    <span className="text-[10px] font-normal text-[#86868B]">（点击即可复制）</span>
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {jdAnalysis.missing.map((kw) => (
@@ -422,14 +468,14 @@ export function JdMatchDrawer({
                         key={kw}
                         type="button"
                         onClick={() => void handleCopyKeyword(kw)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-900 transition-colors hover:bg-amber-100"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#FF9F0A]/35 bg-[#FF9F0A]/[0.09] px-2.5 py-0.5 text-[11px] font-medium text-[#9A4200] transition-colors hover:bg-[#FF9F0A]/[0.18]"
                       >
                         <span>{kw}</span>
                         <Copy className="h-2.5 w-2.5 opacity-60" />
                       </button>
                     ))}
                     {jdAnalysis.missing.length === 0 && (
-                      <span className="text-[11px] text-emerald-600">
+                      <span className="text-[11px] text-[#248A3D]">
                         太棒了！JD 提取的核心技能词已全部覆盖。
                       </span>
                     )}
@@ -437,10 +483,10 @@ export function JdMatchDrawer({
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 py-8 text-center text-slate-400">
+              <div className="rounded-2xl border border-dashed border-black/[0.1] bg-black/[0.015] py-8 text-center text-[#86868B]">
                 <Target className="mx-auto mb-2 h-6 w-6 opacity-45" />
-                <p className="text-xs font-medium text-slate-500">粘贴任意公司招聘 JD 开始分析</p>
-                <p className="mt-1 text-[11px]">支持中英文混合技能词提取与实时对比</p>
+                <p className="text-xs font-medium text-[#515154]">粘贴任意科研院所 / 公司招聘 JD 开始分析</p>
+                <p className="mt-1 text-[11px]">支持大气海洋、气候金融、量化与研发全领域中英文关键词对比</p>
               </div>
             )}
 
@@ -458,20 +504,32 @@ export function JdMatchDrawer({
               <div
                 key={item.id}
                 className={cn(
-                  'flex items-start gap-2.5 rounded-xl border p-3',
+                  'flex items-start gap-2.5 rounded-2xl border p-3.5',
                   item.status === 'pass'
-                    ? 'border-emerald-200/80 bg-emerald-50/40'
-                    : 'border-amber-200 bg-amber-50/60'
+                    ? 'border-[#34C759]/25 bg-[#34C759]/[0.06]'
+                    : 'border-[#FF9F0A]/35 bg-[#FF9F0A]/[0.08]'
                 )}
               >
                 {item.status === 'pass' ? (
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#248A3D]" />
                 ) : (
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
                 )}
-                <div>
-                  <p className="font-semibold text-slate-900">{item.label}</p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold text-[#1D1D1F]">{item.label}</p>
+                    {item.id === 'bold' && item.status === 'warn' && (
+                      <button
+                        type="button"
+                        onClick={handleAutoBoldAll}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#5E5CE6] px-2 py-0.5 text-[10.5px] font-semibold text-white shadow-2xs transition-opacity hover:opacity-90"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        <span>一键全篇标粗数据</span>
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#515154]">
                     {item.detail}
                   </p>
                 </div>

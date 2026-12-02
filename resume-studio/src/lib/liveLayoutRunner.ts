@@ -68,7 +68,11 @@ export async function runLiveLayoutOptimization(
   });
 
   if (options?.commitToHistory !== false) {
-    useResumeStore.getState().commitThemeOptimization(result.beforeTheme, result.afterTheme);
+    if (result.applied) {
+      useResumeStore.getState().commitThemeOptimization(result.beforeTheme, result.afterTheme);
+    } else {
+      useResumeStore.getState().previewThemePatch(result.beforeTheme);
+    }
   } else {
     useResumeStore.getState().previewThemePatch(result.afterTheme);
   }

@@ -568,24 +568,24 @@ export function ActionButtons({
         open={ioModalOpen}
         onClose={() => setIoModalOpen(false)}
         title="数据备份与导入恢复 (JSON + Zod 强校验)"
-        description="全量状态已实时持久化至本地浏览器 LocalStorage；可随时导出单版本或全库 JSON 进行跨设备迁移"
+        description="全量状态实时持久化至云端私有库与本地浏览器；可随时导出单版本或全库 JSON 进行归档迁移"
         maxWidthClassName="max-w-xl"
       >
         <div className="space-y-5 text-xs">
           {/* Export Section */}
           <section className="space-y-2.5">
-            <h4 className="font-semibold text-slate-900">1. 导出 JSON 数据</h4>
+            <h4 className="font-semibold text-[#1D1D1F]">1. 导出 JSON 数据</h4>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={handleExportSingle}
-                className="flex cursor-pointer flex-col items-start gap-1 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-left transition-colors hover:border-blue-400 hover:bg-blue-50/40"
+                className="flex cursor-pointer flex-col items-start gap-1 rounded-2xl border border-black/[0.08] bg-[#F5F5F7]/75 p-3.5 text-left transition-all duration-150 hover:border-[#0071E3]/40 hover:bg-[#0071E3]/[0.04]"
               >
-                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-                  <Download className="h-3.5 w-3.5 text-blue-600" />
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#1D1D1F]">
+                  <Download className="h-3.5 w-3.5 text-[#0071E3]" />
                   导出当前版本 JSON
                 </span>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-[#6E6E73]">
                   仅导出「{activeVersion.title}」的排版配置与内容，便于单份投递留档
                 </span>
               </button>
@@ -593,13 +593,13 @@ export function ActionButtons({
               <button
                 type="button"
                 onClick={handleExportFull}
-                className="flex cursor-pointer flex-col items-start gap-1 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-left transition-colors hover:border-blue-400 hover:bg-blue-50/40"
+                className="flex cursor-pointer flex-col items-start gap-1 rounded-2xl border border-black/[0.08] bg-[#F5F5F7]/75 p-3.5 text-left transition-all duration-150 hover:border-[#34C759]/45 hover:bg-[#34C759]/[0.05]"
               >
-                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-                  <Download className="h-3.5 w-3.5 text-emerald-600" />
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#1D1D1F]">
+                  <Download className="h-3.5 w-3.5 text-[#248A3D]" />
                   导出全库完整备份
                 </span>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-[#6E6E73]">
                   包含全部 {versions.length} 个投递版本 + 全局履历池（{masterLibrary.items.length} 条）
                 </span>
               </button>
@@ -607,9 +607,9 @@ export function ActionButtons({
           </section>
 
           {/* Import Section */}
-          <section className="space-y-2.5 border-t border-slate-100 pt-4">
+          <section className="space-y-2.5 border-t border-black/[0.06] pt-4">
             <div className="flex items-center justify-between">
-              <h4 className="font-semibold text-slate-900">2. 导入 JSON 恢复</h4>
+              <h4 className="font-semibold text-[#1D1D1F]">2. 导入 JSON 恢复</h4>
               <div>
                 <input
                   ref={fileInputRef}
@@ -637,10 +637,10 @@ export function ActionButtons({
               onDragLeave={() => setDragOverFile(false)}
               onDrop={handleDropFile}
               className={cn(
-                'rounded-lg border-2 border-dashed p-1 transition-colors',
+                'rounded-2xl border-2 border-dashed p-1.5 transition-colors',
                 dragOverFile
-                  ? 'border-blue-500 bg-blue-50/60'
-                  : 'border-slate-200 bg-slate-50/60'
+                  ? 'border-[#0071E3] bg-[#0071E3]/[0.05]'
+                  : 'border-black/[0.1] bg-[#F5F5F7]/65'
               )}
             >
               <textarea
@@ -652,12 +652,12 @@ export function ActionButtons({
                   setPendingFullImport(null);
                 }}
                 placeholder="拖拽 .json 文件到此处，或直接粘贴导出的单版本 / 全库 JSON 内容..."
-                className="w-full rounded-md border-none bg-transparent p-2 font-mono text-[11px] text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                className="w-full rounded-xl border-none bg-transparent p-2 font-mono text-[11px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none"
               />
             </div>
 
             {importErrors.length > 0 && (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800">
+              <div className="rounded-xl border border-[#FF3B30]/25 bg-[#FF3B30]/[0.07] p-3 text-[#B91C1C]">
                 <div className="mb-1 flex items-center gap-1.5 font-semibold">
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                   <span>Zod Schema 数据校验未通过</span>
@@ -671,17 +671,17 @@ export function ActionButtons({
             )}
 
             {pendingFullImport && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">
+              <div className="rounded-xl border border-[#34C759]/30 bg-[#34C759]/[0.08] p-3 text-[#1D7A36]">
                 <div className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#248A3D]" />
                   <div className="flex-1">
                     <p className="font-semibold">检测到有效的全库备份文件</p>
-                    <p className="mt-0.5 text-[11px] text-emerald-800">
+                    <p className="mt-0.5 text-[11px] opacity-90">
                       包含 <strong>{pendingFullImport.versions.length}</strong> 个简历版本与{' '}
                       <strong>{pendingFullImport.masterLibrary.items.length}</strong> 条全局履历库记录。确认后将替换当前工作区全部数据。
                     </p>
                     <div className="mt-2.5 flex items-center gap-2">
-                      <Button variant="secondary" size="xs" onClick={handleConfirmFullRestore}>
+                      <Button variant="primary" size="xs" onClick={handleConfirmFullRestore}>
                         确认覆盖恢复全库
                       </Button>
                       <Button
@@ -699,7 +699,7 @@ export function ActionButtons({
 
             <div className="flex justify-end">
               <Button
-                variant="secondary"
+                variant="primary"
                 size="sm"
                 disabled={!pasteText.trim()}
                 onClick={() => processRawJsonText(pasteText)}
@@ -710,8 +710,8 @@ export function ActionButtons({
           </section>
 
           {/* Reset Blank Section */}
-          <section className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-            <div className="text-[11px] text-slate-500">
+          <section className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-4">
+            <div className="text-[11px] text-[#6E6E73]">
               需要重新从零整理简历？可先导出 JSON 备份，再清空为空白工作区。
             </div>
             {!confirmReset ? (
@@ -719,7 +719,7 @@ export function ActionButtons({
                 variant="ghost"
                 size="xs"
                 onClick={() => setConfirmReset(true)}
-                className="text-slate-500 hover:text-rose-600"
+                className="text-[#6E6E73] hover:text-[#D70015]"
               >
                 <RotateCcw className="h-3 w-3" />
                 清空为空白工作区

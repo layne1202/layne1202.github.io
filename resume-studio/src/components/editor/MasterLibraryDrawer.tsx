@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArchiveRestore,
+  Bold,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -11,6 +13,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Sparkles,
   Square,
   Trash2,
   UserCircle2,
@@ -19,6 +22,7 @@ import {
 import { Button, Drawer, Input } from '@/components/ui/primitives';
 import { MarkdownText } from '@/lib/markdown';
 import { cn } from '@/lib/utils';
+import { autoBoldBulletMetrics } from '@/lib/writingCopilot';
 import { selectActiveVersion, useResumeStore } from '@/stores/useResumeStore';
 import {
   SECTION_TYPE_META,
@@ -52,6 +56,7 @@ export function MasterLibraryDrawer({
   const activeVersion = useResumeStore(selectActiveVersion);
   const pullMasterItemToVersion = useResumeStore((s) => s.pullMasterItemToVersion);
   const pullMasterItemsToVersion = useResumeStore((s) => s.pullMasterItemsToVersion);
+  const syncAllActiveItemsToMaster = useResumeStore((s) => s.syncAllActiveItemsToMaster);
   const updateMasterBasics = useResumeStore((s) => s.updateMasterBasics);
   const addMasterItem = useResumeStore((s) => s.addMasterItem);
   const updateMasterItem = useResumeStore((s) => s.updateMasterItem);
@@ -64,8 +69,8 @@ export function MasterLibraryDrawer({
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [creatingNew, setCreatingNew] = useState<boolean>(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const bulletsRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Sync category filter & clear stale selection when opening
   React.useEffect(() => {
     if (open) {
       setCategory(initialCategory);
@@ -74,7 +79,6 @@ export function MasterLibraryDrawer({
     }
   }, [open, initialCategory]);
 
-  // Draft form state for creating / editing master record
   const [draftCategory, setDraftCategory] = useState<ResumeSectionType>('experience');
   const [draftTitle, setDraftTitle] = useState<string>('');
   const [draftSubtitle, setDraftSubtitle] = useState<string>('');
@@ -139,6 +143,62 @@ export function MasterLibraryDrawer({
     setSelectedIds([]);
     if (importedCount > 0) {
       onNotify?.(`已批量深拷贝导入 ${importedCount} 条履历到「${activeVersion.title}」`);
+    }
+  };
+
+  const handleSyncActiveVersion = (): void => {
+    const { added, updated } = syncAllActiveItemsToMaster();
+    if (added === 0 && updated === 0) {
+      onNotify?.('当前简历暂无可归档的非空经历条目');
+      return;
+    }
+    onNotify?.(
+      `已归档「${activeVersion.title}」全部经历至履历池（新增 ${added} 条，更新 ${updated} 条）`
+    );
+  };
+
+  const handleBoldDraftSelection = (): void => {
+    const el = bulletsRef.current;
+    if (!el) return;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const current = draftBulletsText;
+    let next: string;
+    let nextStart: number;
+    let nextEnd: number;
+    if (start === end) {
+      const ph = '核心成果';
+      next = `${current.slice(0, start)}**${ph}**${current.slice(end)}`;
+      nextStart = start + 2;
+      nextEnd = start + 2 + ph.length;
+    } else {
+      const sel = current.slice(start, end);
+      const unwrapped = sel.startsWith('**') && sel.endsWith('**') && sel.length >= 4;
+      const wrapped = unwrapped ? sel.slice(2, -2) : `**${sel}**`;
+      next = `${current.slice(0, start)}${wrapped}${current.slice(end)}`;
+      nextStart = start;
+      nextEnd = start + wrapped.length;
+    }
+    setDraftBulletsText(next);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(nextStart, nextEnd);
+    });
+  };
+
+  const handleAutoBoldDraft = (): void => {
+    const lines = draftBulletsText.split('\n');
+    let count = 0;
+    const nextLines = lines.map((line) => {
+      const res = autoBoldBulletMetrics(line);
+      count += res.boldedCount;
+      return res.next;
+    });
+    if (count > 0) {
+      setDraftBulletsText(nextLines.join('\n'));
+      onNotify?.(`已自动标粗 ${count} 处量化指标`);
+    } else {
+      onNotify?.('未发现新的未加粗量化指标');
     }
   };
 
@@ -225,28 +285,29 @@ export function MasterLibraryDrawer({
     >
       <div className="space-y-4 p-5 text-xs">
         {/* Collapsible Master Basics Card */}
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70">
+        <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-[#F5F5F7]/75">
           <button
             type="button"
             onClick={() => setEditingMasterBasics((v) => !v)}
-            className="flex w-full cursor-pointer items-center justify-between px-3.5 py-2.5 text-left hover:bg-slate-100/70"
+            className="flex w-full cursor-pointer items-center justify-between px-3.5 py-2.5 text-left transition-colors hover:bg-black/[0.03]"
           >
-            <span className="flex items-center gap-2 font-semibold text-slate-800">
+            <span className="flex items-center gap-2 font-semibold text-[#1D1D1F]">
               {editingMasterBasics ? (
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                <ChevronDown className="h-3.5 w-3.5 text-[#86868B]" />
               ) : (
-                <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                <ChevronRight className="h-3.5 w-3.5 text-[#86868B]" />
               )}
-              <UserCircle2 className="h-4 w-4 text-blue-600" />
+              <UserCircle2 className="h-4 w-4 text-[#0071E3]" />
               主库标准个人信息（新建版本默认继承）
             </span>
-            <span className="text-[11px] text-slate-500">
-              {masterLibrary.basics.name || '未设置'} · {masterLibrary.basics.email}
+            <span className="max-w-[200px] truncate text-[11px] text-[#6E6E73]">
+              {masterLibrary.basics.name || '未设置'}
+              {masterLibrary.basics.email ? ` · ${masterLibrary.basics.email}` : ''}
             </span>
           </button>
 
           {editingMasterBasics && (
-            <div className="grid grid-cols-1 gap-2.5 border-t border-slate-200 bg-white p-3.5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2.5 border-t border-black/[0.06] bg-white p-3.5 sm:grid-cols-2">
               <Input
                 label="标准姓名"
                 value={masterLibrary.basics.name}
@@ -281,27 +342,37 @@ export function MasterLibraryDrawer({
           )}
         </div>
 
-        {/* Search & Add Bar */}
+        {/* Search, Bulk Archive & Add Bar */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <div className="relative min-w-[180px] flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#86868B]" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索公司、项目、技能关键词或备注..."
-              className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50 pr-8 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+              placeholder="搜索单位、项目、技能关键词或备注..."
+              className="h-8.5 w-full rounded-[9px] border border-black/[0.08] bg-black/[0.03] pr-8 pl-8 text-xs text-[#1D1D1F] placeholder:text-[#86868B] transition-all focus:border-[#0071E3] focus:bg-white focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-700"
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-[#86868B] hover:text-[#1D1D1F]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
-          <Button variant="secondary" size="sm" onClick={openCreateForm}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleSyncActiveVersion}
+            data-testid="btn-sync-active-to-master"
+            title="将当前简历的全部经历自动去重并沉淀至全局履历池，方便跨版本复用"
+          >
+            <ArchiveRestore className="h-3.5 w-3.5 text-[#0071E3]" />
+            归档当前简历
+          </Button>
+          <Button variant="primary" size="sm" onClick={openCreateForm}>
             <Plus className="h-3.5 w-3.5" />
             录入新履历
           </Button>
@@ -321,10 +392,10 @@ export function MasterLibraryDrawer({
                 type="button"
                 onClick={() => setCategory(cat.value)}
                 className={cn(
-                  'cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  'cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all duration-150',
                   active
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                    ? 'border-[#1D1D1F] bg-[#1D1D1F] text-white shadow-2xs'
+                    : 'border-black/[0.08] bg-white text-[#515154] hover:border-black/[0.16] hover:bg-black/[0.03]'
                 )}
               >
                 {cat.label} ({count})
@@ -335,22 +406,22 @@ export function MasterLibraryDrawer({
 
         {/* Batch Checkbox Selection Bar */}
         {filteredItems.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.07] bg-[#F5F5F7]/85 px-3 py-2">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={toggleSelectAllFiltered}
-                className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-700 hover:text-slate-950"
+                className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#424245] hover:text-[#1D1D1F]"
               >
                 {allFilteredSelected ? (
-                  <CheckSquare className="h-3.5 w-3.5 text-blue-600" />
+                  <CheckSquare className="h-3.5 w-3.5 text-[#0071E3]" />
                 ) : (
-                  <Square className="h-3.5 w-3.5 text-slate-400" />
+                  <Square className="h-3.5 w-3.5 text-[#86868B]" />
                 )}
                 <span>{allFilteredSelected ? '取消全选当前列表' : '全选当前筛选'}</span>
               </button>
               {selectedIds.length > 0 && (
-                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                <span className="rounded-full bg-[#0071E3]/12 px-2 py-0.5 text-[10px] font-semibold text-[#0071E3]">
                   已勾选 {selectedIds.length} 条
                 </span>
               )}
@@ -363,13 +434,13 @@ export function MasterLibraryDrawer({
                 </Button>
               )}
               <Button
-                variant="secondary"
+                variant="primary"
                 size="xs"
                 disabled={selectedIds.length === 0}
                 onClick={handleBatchImport}
               >
                 <Download className="h-3 w-3" />
-                一键批量导入所选 ({selectedIds.length})
+                批量导入所选 ({selectedIds.length})
               </Button>
             </div>
           </div>
@@ -379,16 +450,16 @@ export function MasterLibraryDrawer({
         {(creatingNew || editingItemId !== null) && (
           <form
             onSubmit={handleSaveMasterForm}
-            className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/45 p-4"
+            className="animate-mac-pop space-y-3 rounded-2xl border border-[#0071E3]/25 bg-[#0071E3]/[0.04] p-4"
           >
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-blue-950">
+              <span className="font-semibold text-[#1D1D1F]">
                 {creatingNew ? '录入新履历到全局履历池' : '编辑全局履历库条目'}
               </span>
               <button
                 type="button"
                 onClick={closeForm}
-                className="cursor-pointer rounded p-1 text-slate-400 hover:bg-white hover:text-slate-700"
+                className="cursor-pointer rounded-md p-1 text-[#86868B] hover:bg-white hover:text-[#1D1D1F]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -396,11 +467,11 @@ export function MasterLibraryDrawer({
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-slate-500">所属分类</span>
+                <span className="mb-1 block text-[11px] font-medium text-[#6E6E73]">所属分类</span>
                 <select
                   value={draftCategory}
                   onChange={(e) => setDraftCategory(e.target.value as ResumeSectionType)}
-                  className="h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                  className="h-8.5 w-full rounded-[9px] border border-black/[0.09] bg-white px-2.5 text-xs text-[#1D1D1F] focus:border-[#0071E3] focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none"
                 >
                   {(Object.keys(SECTION_TYPE_META) as ResumeSectionType[]).map((key) => (
                     <option key={key} value={key}>
@@ -413,7 +484,7 @@ export function MasterLibraryDrawer({
                 label="内部备注（如适用岗位方向）"
                 value={draftNote}
                 onChange={(e) => setDraftNote(e.target.value)}
-                placeholder="如：量化投递核心经历"
+                placeholder="如：科研院所 / 气候金融核心经历"
               />
               <Input
                 label="主标题（职位 / 学位 / 项目名）"
@@ -441,15 +512,42 @@ export function MasterLibraryDrawer({
             </div>
 
             <div>
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">
-                STAR 描述（每行一条，支持 **加粗** 与 *斜体*）
-              </span>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-[11px] font-medium text-[#6E6E73]">
+                  STAR 描述（每行一条，支持 **加粗** 与 ⌘B）
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={handleBoldDraftSelection}
+                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-md border border-black/[0.08] bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#424245] hover:bg-black/[0.03]"
+                  >
+                    <Bold className="h-3 w-3" />
+                    <span>加粗</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAutoBoldDraft}
+                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-md border border-[#5E5CE6]/25 bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#5E5CE6] hover:bg-[#5E5CE6]/[0.08]"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    <span>标粗数据</span>
+                  </button>
+                </div>
+              </div>
               <textarea
+                ref={bulletsRef}
                 rows={4}
                 value={draftBulletsText}
                 onChange={(e) => setDraftBulletsText(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+                    e.preventDefault();
+                    handleBoldDraftSelection();
+                  }
+                }}
                 placeholder="每行输入一条经历要点..."
-                className="w-full rounded-md border border-slate-200 bg-white p-2.5 text-xs leading-relaxed text-slate-900 focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-xl border border-black/[0.09] bg-white p-2.5 text-xs leading-relaxed text-[#1D1D1F] focus:border-[#0071E3] focus:ring-[3px] focus:ring-[#0071E3]/15 focus:outline-none"
               />
             </div>
 
@@ -457,14 +555,14 @@ export function MasterLibraryDrawer({
               label="技术栈 / 关键词（逗号分隔）"
               value={draftTagsText}
               onChange={(e) => setDraftTagsText(e.target.value)}
-              placeholder="Python, LightGBM, Next.js"
+              placeholder="Python, PyTorch, xarray, LightGBM"
             />
 
             <div className="flex justify-end gap-2">
               <Button variant="ghost" size="xs" onClick={closeForm}>
                 取消
               </Button>
-              <Button type="submit" variant="secondary" size="xs">
+              <Button type="submit" variant="primary" size="xs">
                 保存到全局履历池
               </Button>
             </div>
@@ -482,10 +580,10 @@ export function MasterLibraryDrawer({
               <div
                 key={item.id}
                 className={cn(
-                  'rounded-xl border bg-white p-3.5 shadow-2xs transition-colors',
+                  'rounded-2xl border bg-white p-3.5 transition-all duration-150',
                   isChecked
-                    ? 'border-blue-500 bg-blue-50/25 ring-1 ring-blue-500/20'
-                    : 'border-slate-200 hover:border-slate-300'
+                    ? 'border-[#0071E3] bg-[#0071E3]/[0.03] ring-1 ring-[#0071E3]/20'
+                    : 'border-black/[0.08] shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-black/[0.15]'
                 )}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -493,11 +591,11 @@ export function MasterLibraryDrawer({
                     <button
                       type="button"
                       onClick={() => toggleSelectItem(item.id)}
-                      className="mt-0.5 shrink-0 cursor-pointer text-slate-400 hover:text-blue-600"
+                      className="mt-0.5 shrink-0 cursor-pointer text-[#86868B] hover:text-[#0071E3]"
                       aria-label={`勾选履历「${item.title}」`}
                     >
                       {isChecked ? (
-                        <CheckSquare className="h-4 w-4 text-blue-600" />
+                        <CheckSquare className="h-4 w-4 text-[#0071E3]" />
                       ) : (
                         <Square className="h-4 w-4" />
                       )}
@@ -505,33 +603,33 @@ export function MasterLibraryDrawer({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                        <span className="rounded-md bg-black/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-[#515154]">
                           {SECTION_TYPE_META[item.category].label}
                         </span>
-                        <h4 className="text-xs font-bold text-slate-950">{item.title}</h4>
+                        <h4 className="text-xs font-semibold text-[#1D1D1F]">{item.title}</h4>
                         {alreadyUsed && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-emerald-200">
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#34C759]/12 px-2 py-0.5 text-[10px] font-medium text-[#1D7A36]">
                             <CheckCircle2 className="h-2.5 w-2.5" />
                             当前版本已采用
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
+                      <p className="mt-0.5 text-[11px] text-[#6E6E73]">
                         {[item.subtitle, item.dateRange, item.location].filter(Boolean).join(' · ')}
                       </p>
                       {item.note && (
-                        <p className="mt-1 text-[11px] text-blue-600">备注：{item.note}</p>
+                        <p className="mt-1 text-[11px] text-[#0071E3]">备注：{item.note}</p>
                       )}
                     </div>
                   </div>
 
                   {isConfirmingDelete ? (
-                    <div className="flex shrink-0 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1">
-                      <span className="text-[11px] font-medium text-rose-700">确认移除？</span>
+                    <div className="flex shrink-0 items-center gap-1 rounded-lg border border-[#FF3B30]/25 bg-[#FF3B30]/[0.06] px-2 py-1">
+                      <span className="text-[11px] font-medium text-[#D70015]">确认移除？</span>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="cursor-pointer rounded px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-white"
+                        className="cursor-pointer rounded px-1.5 py-0.5 text-[11px] text-[#515154] hover:bg-white"
                       >
                         取消
                       </button>
@@ -543,7 +641,7 @@ export function MasterLibraryDrawer({
                           setConfirmDeleteId(null);
                           onNotify?.(`已从全局履历池移除「${item.title}」`);
                         }}
-                        className="cursor-pointer rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-700"
+                        className="cursor-pointer rounded bg-[#FF3B30] px-1.5 py-0.5 text-[11px] font-semibold text-white hover:bg-[#D70015]"
                       >
                         确认
                       </button>
@@ -558,13 +656,13 @@ export function MasterLibraryDrawer({
                           onNotify?.(`已深拷贝导入「${item.title}」到当前版本`);
                         }}
                       >
-                        <Download className="h-3 w-3 text-blue-600" />
-                        导入当前版本
+                        <Download className="h-3 w-3 text-[#0071E3]" />
+                        导入当前版
                       </Button>
                       <button
                         type="button"
                         onClick={() => openEditForm(item)}
-                        className="cursor-pointer rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        className="cursor-pointer rounded-md p-1.5 text-[#86868B] transition-colors hover:bg-black/[0.05] hover:text-[#1D1D1F]"
                         title="编辑履历库条目"
                       >
                         <Pencil className="h-3.5 w-3.5" />
@@ -572,7 +670,7 @@ export function MasterLibraryDrawer({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(item.id)}
-                        className="cursor-pointer rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        className="cursor-pointer rounded-md p-1.5 text-[#86868B] transition-colors hover:bg-[#FF3B30]/10 hover:text-[#D70015]"
                         title="删除履历库条目（不影响已导入的版本）"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -582,7 +680,7 @@ export function MasterLibraryDrawer({
                 </div>
 
                 {item.description.filter(Boolean).length > 0 && (
-                  <ul className="mt-2 space-y-1 border-t border-slate-100 pt-2 pl-6 text-[11px] text-slate-600">
+                  <ul className="mt-2 space-y-1 border-t border-black/[0.05] pt-2 pl-6 text-[11px] text-[#515154]">
                     {item.description
                       .filter((line) => line.trim().length > 0)
                       .map((line, idx) => (
@@ -598,7 +696,7 @@ export function MasterLibraryDrawer({
                     {item.tags.map((tag, idx) => (
                       <span
                         key={`${tag}-${idx}`}
-                        className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600"
+                        className="rounded-full bg-black/[0.05] px-2 py-0.5 text-[10px] font-medium text-[#515154]"
                       >
                         {tag}
                       </span>
@@ -610,10 +708,22 @@ export function MasterLibraryDrawer({
           })}
 
           {filteredItems.length === 0 && (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-10 text-center text-slate-400">
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-black/[0.1] bg-black/[0.015] py-10 text-center text-[#86868B]">
               <Database className="mb-2 h-7 w-7 opacity-40" />
-              <p className="text-xs font-medium text-slate-500">没有匹配的履历库条目</p>
-              <p className="mt-0.5 text-[11px]">尝试切换分类筛选，或点击「录入新履历」添加</p>
+              <p className="text-xs font-medium text-[#515154]">
+                {masterLibrary.items.length === 0 ? '全局履历池暂无沉淀经历' : '没有匹配的履历库条目'}
+              </p>
+              <p className="mt-1 text-[11px]">
+                {masterLibrary.items.length === 0
+                  ? '可一键把当前简历里的全部经历归档入库，跨版本自由复用'
+                  : '尝试切换分类筛选，或点击「录入新履历」添加'}
+              </p>
+              {masterLibrary.items.length === 0 && (
+                <Button variant="primary" size="xs" onClick={handleSyncActiveVersion} className="mt-3">
+                  <ArchiveRestore className="h-3.5 w-3.5" />
+                  一键归档当前简历全部经历
+                </Button>
+              )}
             </div>
           )}
         </div>

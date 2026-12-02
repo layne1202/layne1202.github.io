@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { INITIAL_MASTER_LIBRARY, INITIAL_RESUME_VERSIONS } from '@/data/mockData';
 import { createId, deepClone } from '@/lib/utils';
+import { autoBoldBulletMetrics } from '@/lib/writingCopilot';
 import {
   DEFAULT_THEME_CONFIG,
   SECTION_TYPE_META,
@@ -107,6 +108,7 @@ interface ResumeStoreState {
   updateBullet: (sectionId: string, itemId: string, bulletIndex: number, text: string) => void;
   removeBullet: (sectionId: string, itemId: string, bulletIndex: number) => void;
   moveBullet: (sectionId: string, itemId: string, fromIndex: number, toIndex: number) => void;
+  autoBoldAllMetricsInActiveVersion: () => number;
 
   // Master Library operations
   updateMasterBasics: (patch: Partial<ResumeBasics>) => void;
@@ -126,6 +128,7 @@ interface ResumeStoreState {
     itemId: string,
     mode: 'create' | 'update-linked'
   ) => string | null;
+  syncAllActiveItemsToMaster: () => { added: number; updated: number };
 
   // JSON Import / Cloud Sync / Session Reset
   importSingleVersion: (version: ResumeVersion) => string;
@@ -926,6 +929,40 @@ export const useResumeStore = create<ResumeStoreState>()(
         }));
       },
 
+      autoBoldAllMetricsInActiveVersion: () => {
+        const active = get().versions.find((v) => v.id === get().activeVersionId);
+        if (!active) return 0;
+
+        let totalBolded = 0;
+        const nextSections = active.sections.map((sec) => {
+          if (!sec.enabled) return sec;
+          return {
+            ...sec,
+            items: sec.items.map((item) => {
+              if (!item.enabled) return item;
+              const nextDesc = item.description.map((line) => {
+                const { next, boldedCount } = autoBoldBulletMetrics(line);
+                totalBolded += boldedCount;
+                return next;
+              });
+              return { ...item, description: nextDesc };
+            }),
+          };
+        });
+
+        if (totalBolded === 0) return 0;
+
+        set((state) => ({
+          ...nextHistoryFields(state),
+          versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+            ...v,
+            sections: nextSections,
+          })),
+        }));
+
+        return totalBolded;
+      },
+
       updateMasterBasics: (patch) => {
         const safePatch = deepClone(patch);
         set((state) => ({
@@ -1167,6 +1204,105 @@ export const useResumeStore = create<ResumeStoreState>()(
         }));
 
         return newMasterId;
+      },
+
+      syncAllActiveItemsToMaster: () => {
+        const stateNow = get();
+        const active = stateNow.versions.find((v) => v.id === stateNow.activeVersionId);
+        if (!active) return { added: 0, updated: 0 };
+
+        const existingMaster = deepClone(stateNow.masterLibrary.items);
+        const masterById = new Map(existingMaster.map((m) => [m.id, m]));
+        const makeSignature = (cat: ResumeSectionType, title: string, subtitle?: string, dateRange?: string): string =>
+          `${cat}::${title.trim().toLowerCase()}::${(subtitle ?? '').trim().toLowerCase()}::${dateRange?.trim().toLowerCase() ?? ''}`;
+        const masterBySig = new Map(
+          existingMaster.map((m) => [makeSignature(m.category, m.title, m.subtitle, m.dateRange), m])
+        );
+
+        let added = 0;
+        let updated = 0;
+        const stamp = nowIso();
+        const itemMasterLinkMap = new Map<string, string>();
+
+        for (const sec of active.sections) {
+          for (const item of sec.items) {
+            const hasContent = Boolean(
+              item.title.trim() ||
+                item.subtitle?.trim() ||
+                item.description.some((line) => line.trim().length > 0)
+            );
+            if (!hasContent) continue;
+
+            const sig = makeSignature(sec.type, item.title, item.subtitle, item.dateRange);
+            const matched =
+              (item.masterItemId ? masterById.get(item.masterItemId) : undefined) ??
+              masterBySig.get(sig);
+
+            if (matched) {
+              matched.category = sec.type;
+              matched.title = item.title || matched.title;
+              matched.subtitle = item.subtitle;
+              matched.dateRange = item.dateRange;
+              matched.location = item.location;
+              matched.description = [...item.description];
+              matched.tags = item.tags ? [...item.tags] : [];
+              matched.skillBars = item.skillBars ? deepClone(item.skillBars) : undefined;
+              matched.updatedAt = stamp;
+              itemMasterLinkMap.set(item.id, matched.id);
+              updated += 1;
+            } else {
+              const newId = createId('m');
+              const created: MasterLibraryItem = {
+                id: newId,
+                category: sec.type,
+                title: item.title || '未命名经历',
+                subtitle: item.subtitle,
+                dateRange: item.dateRange,
+                location: item.location,
+                description: [...item.description],
+                tags: item.tags ? [...item.tags] : [],
+                skillBars: item.skillBars ? deepClone(item.skillBars) : undefined,
+                enabled: true,
+                updatedAt: stamp,
+                note: `批量归档自「${active.title}」`,
+              };
+              existingMaster.unshift(created);
+              masterById.set(newId, created);
+              masterBySig.set(sig, created);
+              itemMasterLinkMap.set(item.id, newId);
+              added += 1;
+            }
+          }
+        }
+
+        if (added === 0 && updated === 0) return { added: 0, updated: 0 };
+
+        set((state) => {
+          const shouldSyncBasics = !state.masterLibrary.basics.name.trim() && Boolean(active.basics.name.trim());
+          return {
+            ...nextHistoryFields(state),
+            masterLibrary: {
+              ...state.masterLibrary,
+              basics: shouldSyncBasics ? deepClone(active.basics) : state.masterLibrary.basics,
+              items: existingMaster,
+              updatedAt: stamp,
+            },
+            versions: updateActiveVersionInList(state.versions, state.activeVersionId, (v) => ({
+              ...v,
+              sections: v.sections.map((s) => ({
+                ...s,
+                items: s.items.map((it) => {
+                  const linkedId = itemMasterLinkMap.get(it.id);
+                  return linkedId && it.masterItemId !== linkedId
+                    ? { ...it, masterItemId: linkedId }
+                    : it;
+                }),
+              })),
+            })),
+          };
+        });
+
+        return { added, updated };
       },
 
       importSingleVersion: (version) => {

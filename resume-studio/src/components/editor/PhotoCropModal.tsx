@@ -15,9 +15,10 @@ interface PhotoCropModalProps {
 }
 
 const PREVIEW_W = 220;
-const PREVIEW_H = 286; // 1-inch ID ratio (25mm x 32.5mm)
-const EXPORT_W = 300;
-const EXPORT_H = 390;
+const PREVIEW_H_RECT = 286; // 1-inch ID ratio (25mm x 32.5mm)
+const EXPORT_W_RECT = 300;
+const EXPORT_H_RECT = 390;
+const EXPORT_CIRCLE_SIZE = 360;
 
 const BG_OPTIONS: ReadonlyArray<{ label: string; value: string }> = [
   { label: '纯白', value: '#FFFFFF' },
@@ -39,10 +40,17 @@ export function PhotoCropModal({
   const [bgColor, setBgColor] = useState<string>('#FFFFFF');
   const [dragging, setDragging] = useState<boolean>(false);
 
-  const dragStartRef = useRef<{ pointerX: number; pointerY: number; startX: number; startY: number } | null>(
-    null
-  );
+  const dragStartRef = useRef<{
+    pointerX: number;
+    pointerY: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const previewH = shape === 'circle' ? PREVIEW_W : PREVIEW_H_RECT;
+  const exportW = shape === 'circle' ? EXPORT_CIRCLE_SIZE : EXPORT_W_RECT;
+  const exportH = shape === 'circle' ? EXPORT_CIRCLE_SIZE : EXPORT_H_RECT;
 
   useEffect(() => {
     if (!open || !sourceUrl) {
@@ -81,8 +89,8 @@ export function PhotoCropModal({
     if (!canvas || !imageEl) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    drawToCanvas(ctx, PREVIEW_W, PREVIEW_H, imageEl);
-  }, [drawToCanvas, imageEl]);
+    drawToCanvas(ctx, PREVIEW_W, previewH, imageEl);
+  }, [drawToCanvas, imageEl, previewH]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>): void => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -113,12 +121,12 @@ export function PhotoCropModal({
   const handleConfirm = (): void => {
     if (!imageEl) return;
     const outCanvas = document.createElement('canvas');
-    outCanvas.width = EXPORT_W;
-    outCanvas.height = EXPORT_H;
+    outCanvas.width = exportW;
+    outCanvas.height = exportH;
     const ctx = outCanvas.getContext('2d');
     if (!ctx) return;
-    drawToCanvas(ctx, EXPORT_W, EXPORT_H, imageEl);
-    const dataUrl = outCanvas.toDataURL('image/jpeg', 0.9);
+    drawToCanvas(ctx, exportW, exportH, imageEl);
+    const dataUrl = outCanvas.toDataURL('image/jpeg', 0.92);
     onConfirm(dataUrl);
   };
 
@@ -127,30 +135,34 @@ export function PhotoCropModal({
       open={open}
       onClose={onClose}
       title="调整与裁剪个人证件照"
-      description="拖拽画面调整人像居中位置，滚动或滑动缩放；导出时自动压缩为高清一寸照"
+      description={
+        shape === 'circle'
+          ? '所见即所得 1:1 圆形裁切，拖拽调整人像居中位置，滚轮或滑块缩放'
+          : '所见即所得标准一寸裁切，拖拽调整人像居中位置，滚轮或滑块缩放'
+      }
       maxWidthClassName="max-w-md"
     >
       <div className="flex flex-col items-center gap-4 text-xs">
-        {/* Interactive Canvas Viewport */}
+        {/* Interactive WYSIWYG Canvas Viewport */}
         <div className="relative flex flex-col items-center">
           <div
             className={cn(
-              'relative overflow-hidden border-2 border-blue-500/70 bg-slate-100 shadow-lg select-none',
+              'relative overflow-hidden border-2 border-[#0071E3]/75 bg-[#F5F5F7] shadow-lg select-none',
               shape === 'circle'
                 ? 'rounded-full'
                 : shape === 'rounded'
-                  ? 'rounded-xl'
-                  : 'rounded-[3px]'
+                  ? 'rounded-2xl'
+                  : 'rounded-[4px]'
             )}
             style={{
-              width: shape === 'circle' ? PREVIEW_W : PREVIEW_W,
-              height: shape === 'circle' ? PREVIEW_W : PREVIEW_H,
+              width: PREVIEW_W,
+              height: previewH,
             }}
           >
             <canvas
               ref={canvasRef}
               width={PREVIEW_W}
-              height={PREVIEW_H}
+              height={previewH}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
@@ -162,26 +174,26 @@ export function PhotoCropModal({
                 );
               }}
               className={cn(
-                'block h-full w-full touch-none object-cover',
+                'block h-full w-full touch-none',
                 dragging ? 'cursor-grabbing' : 'cursor-grab'
               )}
             />
             {/* Subtle Rule-of-Thirds Portrait Guide */}
             <div className="pointer-events-none absolute inset-0 border border-white/40">
-              <div className="absolute top-1/3 right-0 left-0 border-t border-dashed border-white/50" />
-              <div className="absolute top-0 bottom-0 left-1/2 border-l border-dashed border-white/50" />
+              <div className="absolute top-1/3 right-0 left-0 border-t border-dashed border-white/55" />
+              <div className="absolute top-0 bottom-0 left-1/2 border-l border-dashed border-white/55" />
             </div>
           </div>
-          <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-slate-500">
-            <Move className="h-3 w-3 text-blue-600" />
+          <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-[#6E6E73]">
+            <Move className="h-3 w-3 text-[#0071E3]" />
             <span>按住拖拽构图，滚轮或下方滑块缩放</span>
           </p>
         </div>
 
-        {/* Zoom Slider */}
-        <div className="w-full space-y-2 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200/70">
-          <div className="flex items-center gap-2">
-            <ZoomOut className="h-3.5 w-3.5 text-slate-400" />
+        {/* Zoom Slider & Background Swatches */}
+        <div className="w-full space-y-2.5 rounded-2xl border border-black/[0.07] bg-[#F5F5F7]/85 p-3.5">
+          <div className="flex items-center gap-2.5">
+            <ZoomOut className="h-3.5 w-3.5 text-[#86868B]" />
             <input
               type="range"
               min={0.8}
@@ -189,17 +201,16 @@ export function PhotoCropModal({
               step={0.04}
               value={zoom}
               onChange={(e) => setZoom(Number(e.target.value))}
-              className="flex-1 cursor-pointer accent-blue-600"
+              className="mac-slider flex-1 cursor-pointer"
             />
-            <ZoomIn className="h-3.5 w-3.5 text-slate-400" />
-            <span className="w-10 text-right font-mono text-[11px] font-semibold text-slate-700">
+            <ZoomIn className="h-3.5 w-3.5 text-[#86868B]" />
+            <span className="w-10 text-right font-mono text-[11px] font-semibold text-[#1D1D1F]">
               {Math.round(zoom * 100)}%
             </span>
           </div>
 
-          {/* Background Color Swatches (useful for transparent PNG / edge padding) */}
           <div className="space-y-1.5 pt-1">
-            <span className="block text-[11px] text-slate-500">填充底色（透明图/留边适用）</span>
+            <span className="block text-[11px] text-[#6E6E73]">填充底色（透明图/留边适用）</span>
             <div className="flex flex-wrap items-center gap-1.5">
               {BG_OPTIONS.map((bg) => (
                 <button
@@ -209,8 +220,8 @@ export function PhotoCropModal({
                   className={cn(
                     'flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-all',
                     bgColor === bg.value
-                      ? 'border-blue-600 bg-blue-50 text-blue-700'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                      ? 'border-[#0071E3] bg-[#0071E3]/[0.1] text-[#0071E3]'
+                      : 'border-black/[0.09] bg-white text-[#424245] hover:border-black/[0.18]'
                   )}
                 >
                   <span
@@ -241,7 +252,7 @@ export function PhotoCropModal({
             <Button variant="outline" size="sm" onClick={onClose}>
               取消
             </Button>
-            <Button variant="secondary" size="sm" disabled={!imageEl} onClick={handleConfirm}>
+            <Button variant="primary" size="sm" disabled={!imageEl} onClick={handleConfirm}>
               确认应用照片
             </Button>
           </div>

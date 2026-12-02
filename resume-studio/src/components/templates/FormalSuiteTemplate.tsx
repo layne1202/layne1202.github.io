@@ -98,6 +98,8 @@ export function FormalSuiteTemplate({
 
     const labelCellBg = hexToRgba(primary, 0.065);
     const borderCol = '#cbd5e1';
+    const infoCellPadY = Math.max(4, Math.round(itemGap * 0.72));
+    const headingMarginBottom = Math.max(8, Math.round(themeConfig.sectionGap * 0.9));
 
     return (
       <article
@@ -112,10 +114,14 @@ export function FormalSuiteTemplate({
             data-resume-target="basics"
             onClick={interactive && onBasicsClick ? onBasicsClick : undefined}
             className={cn(
-              'mb-4 text-center font-bold tracking-[0.28em]',
+              'text-center font-bold tracking-[0.28em]',
               interactive && 'cursor-pointer'
             )}
-            style={{ fontSize: '1.95em', color: primary }}
+            style={{
+              fontSize: '1.95em',
+              color: primary,
+              marginBottom: `${headingMarginBottom}px`,
+            }}
           >
             {isEn ? 'CURRICULUM VITAE' : '个人简历'}
           </h1>
@@ -130,31 +136,45 @@ export function FormalSuiteTemplate({
               {tableRows.map(([left, right], rowIdx) => (
                 <tr key={rowIdx}>
                   <th
-                    className="w-[15%] px-2.5 py-2 text-center font-semibold text-[#475569]"
-                    style={{ backgroundColor: labelCellBg, border: `1px solid ${borderCol}` }}
+                    className="w-[15%] px-2.5 text-center font-semibold text-[#475569]"
+                    style={{
+                      backgroundColor: labelCellBg,
+                      border: `1px solid ${borderCol}`,
+                      paddingTop: `${infoCellPadY}px`,
+                      paddingBottom: `${infoCellPadY}px`,
+                    }}
                   >
                     {left.label}
                   </th>
                   <td
-                    className="px-3 py-2 text-[#111827] [overflow-wrap:anywhere]"
+                    className="px-3 text-[#111827] [overflow-wrap:anywhere]"
                     style={{
                       width: hasAvatar ? '27%' : '35%',
                       border: `1px solid ${borderCol}`,
+                      paddingTop: `${infoCellPadY}px`,
+                      paddingBottom: `${infoCellPadY}px`,
                     }}
                   >
                     {left.value}
                   </td>
                   <th
-                    className="w-[15%] px-2.5 py-2 text-center font-semibold text-[#475569]"
-                    style={{ backgroundColor: labelCellBg, border: `1px solid ${borderCol}` }}
+                    className="w-[15%] px-2.5 text-center font-semibold text-[#475569]"
+                    style={{
+                      backgroundColor: labelCellBg,
+                      border: `1px solid ${borderCol}`,
+                      paddingTop: `${infoCellPadY}px`,
+                      paddingBottom: `${infoCellPadY}px`,
+                    }}
                   >
                     {right?.label ?? ''}
                   </th>
                   <td
-                    className="px-3 py-2 text-[#111827] [overflow-wrap:anywhere]"
+                    className="px-3 text-[#111827] [overflow-wrap:anywhere]"
                     style={{
                       width: hasAvatar ? '27%' : '35%',
                       border: `1px solid ${borderCol}`,
+                      paddingTop: `${infoCellPadY}px`,
+                      paddingBottom: `${infoCellPadY}px`,
                     }}
                   >
                     {right?.value ?? ''}
@@ -225,7 +245,7 @@ export function FormalSuiteTemplate({
                       borderColor: borderCol,
                       backgroundColor: labelCellBg,
                       color: primary,
-                      fontSize: '0.96em',
+                      fontSize: '1.0em',
                       paddingTop: `${cellPadY}px`,
                       paddingBottom: `${cellPadY}px`,
                     }}

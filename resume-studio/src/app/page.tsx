@@ -480,6 +480,13 @@ export default function ResumeStudioPage(): React.ReactElement {
     }
   }, [showToast]);
 
+  const handleSpotlightTwoPageOptimize = useCallback(async () => {
+    const result = await runLiveLayoutOptimization('smart-two-page');
+    if (result) {
+      showToast(result.summary);
+    }
+  }, [showToast]);
+
   // Calm macOS Sequoia Boot Veil (Zero login gate flash when session cookie is already valid)
   if (!mounted || !hasHydrated || authStage === 'checking' || authStage === 'loading-cloud') {
     return (
@@ -636,6 +643,7 @@ export default function ResumeStudioPage(): React.ReactElement {
         onTogglePrivacyMode={togglePrivacyMode}
         onToggleDrawer={() => setDrawerOpen((v) => !v)}
         onRunAutoOptimize={() => void handleSpotlightAutoOptimize()}
+        onRunTwoPageOptimize={() => void handleSpotlightTwoPageOptimize()}
         onOpenTemplates={() => setExternalTemplateOpenSeq((n) => n + 1)}
         onOpenLibrary={() => handleOpenLibrary()}
         onOpenJdMatch={() => setJdMatchOpen(true)}
@@ -686,10 +694,10 @@ export default function ResumeStudioPage(): React.ReactElement {
         <div
           role="status"
           aria-live="polite"
-          className="no-print pointer-events-none fixed right-5 bottom-16 z-[60]"
+          className="no-print pointer-events-none fixed right-5 bottom-16 z-[60] max-w-[min(90vw,440px)]"
         >
-          <div className="animate-mac-toast flex items-center gap-2 rounded-full bg-[#1D1D1F]/90 px-4 py-2 text-xs font-medium text-white shadow-[0_12px_32px_-8px_rgba(0,0,0,0.38)] ring-1 ring-white/15 backdrop-blur-xl">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#34C759] shadow-[0_0_6px_rgba(52,199,89,0.75)]" />
+          <div className="animate-mac-toast flex items-center gap-2 rounded-2xl bg-[#1D1D1F]/92 px-4 py-2 text-xs leading-snug font-medium text-white shadow-[0_12px_32px_-8px_rgba(0,0,0,0.38)] ring-1 ring-white/15 backdrop-blur-xl">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#34C759] shadow-[0_0_6px_rgba(52,199,89,0.75)]" />
             <span>{toastMessage}</span>
           </div>
         </div>

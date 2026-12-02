@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   Check,
   ClipboardList,
   Columns2,
@@ -55,6 +56,7 @@ interface CommandPaletteModalProps {
   onTogglePrivacyMode: () => void;
   onToggleDrawer: () => void;
   onRunAutoOptimize: () => void;
+  onRunTwoPageOptimize: () => void;
   onOpenTemplates: () => void;
   onOpenLibrary: () => void;
   onOpenJdMatch: () => void;
@@ -80,6 +82,7 @@ export function CommandPaletteModal({
   onTogglePrivacyMode,
   onToggleDrawer,
   onRunAutoOptimize,
+  onRunTwoPageOptimize,
   onOpenTemplates,
   onOpenLibrary,
   onOpenJdMatch,
@@ -146,10 +149,19 @@ export function CommandPaletteModal({
         id: 'act-optimize',
         group: 'action',
         title: '一键智能布局排版优化',
-        subtitle: '闭环实测 A4 纸面，自动调优字号/行距/留白至黄金版式',
+        subtitle: '闭环实测 A4 纸面与打印分页边界，自动博弈最佳单页/双页',
         keywords: 'optimize 一键排版 布局 黄金单页 美化 layout smart',
         icon: <Wand2 className="h-4 w-4 text-[#5E5CE6]" strokeWidth={1.85} />,
         onSelect: onRunAutoOptimize,
+      },
+      {
+        id: 'act-optimize-two-page',
+        group: 'action',
+        title: '一键黄金双页均衡（科研院所 / 学术详版）',
+        subtitle: '打印防溢至第 3 页，自动避免过大字号注水，适合论文/成果丰富的长履历',
+        keywords: 'two page 双页 科研 学术 长履历 optimize layout',
+        icon: <BookOpen className="h-4 w-4 text-[#248A3D]" strokeWidth={1.85} />,
+        onSelect: onRunTwoPageOptimize,
       },
       {
         id: 'act-split',
@@ -308,6 +320,7 @@ export function CommandPaletteModal({
     onTogglePrivacyMode,
     onToggleDrawer,
     onRunAutoOptimize,
+    onRunTwoPageOptimize,
     onOpenTemplates,
     onOpenLibrary,
     onOpenJdMatch,
