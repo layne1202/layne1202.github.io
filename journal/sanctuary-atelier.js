@@ -4641,11 +4641,14 @@
      STAGE 5: SONG-DYNASTY CELADON TEACUP & VINTAGE VINYL SOUNDSCAPE MIXER
      ============================================================================ */
   const TEA_STATE_KEY = "study-celadon-tea-v1";
+  const TEA_MAX_SIPS = 4;
+  const TEA_DRINK_MAX_C = 69;
+  const TEA_DRINK_MIN_C = 40;
   const TEA_CATALOG = [
-    { key: "morning", name: "明前龙井", liquor: "#B8CC7A", note: "清鲜甘爽 · 晨读提神" },
-    { key: "afternoon", name: "武夷岩茶", liquor: "#C67B33", note: "焙火生津 · 伴案慢读" },
-    { key: "dusk", name: "陈年白毫", liquor: "#D29B4D", note: "蜜韵温润 · 傍晚舒缓" },
-    { key: "night", name: "陈皮白茶", liquor: "#B07136", note: "无咖啡因 · 深夜暖胃安神" }
+    { key: "morning", name: "明前龙井", liquor: "#B8CC7A", note: "清鲜甘爽 · 晨读提神", whisper: "清鲜甘爽 · 神思微明" },
+    { key: "afternoon", name: "武夷岩茶", liquor: "#C67B33", note: "焙火生津 · 伴案慢读", whisper: "焙火生津 · 暖意入怀" },
+    { key: "dusk", name: "陈年白毫", liquor: "#D29B4D", note: "蜜韵温润 · 傍晚舒缓", whisper: "蜜韵温润 · 倦意轻消" },
+    { key: "night", name: "陈皮白茶", liquor: "#B07136", note: "无咖啡因 · 深夜暖胃安神", whisper: "陈香暖胃 · 心绪安宁" }
   ];
 
   function getTeaByKey(key) {
@@ -4657,20 +4660,44 @@
     const hoverHud = $("tea-hover-hud");
     const clickTarget = $("tea-click-target");
     const steamCanvas = $("tea-steam-canvas");
+    const readyCue = $("tea-ready-cue");
+    const readyCueText = $("tea-ready-cue-text");
+    const sipWhisperEl = $("tea-sip-whisper");
+    const liquorGroup = $("tea-liquor-group");
+    const sipsDotsEl = $("tea-sips-dots");
+    const coolBtn = $("tea-cool-btn");
 
-    let teaState = { brewedAt: Date.now(), teaKey: null, manualTea: false };
+    // Fresh arrival welcomes user with a rested 64°C cup ready to enjoy (while fresh refills pour at 82°C piping hot!)
+    const makeWelcomeBrewTs = () => Date.now() - Math.round(9.4 * 60 * 1000);
+    let teaState = {
+      brewedAt: makeWelcomeBrewTs(),
+      teaKey: null,
+      manualTea: false,
+      sipsLeft: TEA_MAX_SIPS,
+      readyToastShown: true
+    };
     try {
       const saved = JSON.parse(localStorage.getItem(TEA_STATE_KEY) || "null");
       if (saved && typeof saved.brewedAt === "number") {
-        // If returning after > 4 hours away, greet user with a freshly poured warm cup!
+        // If returning after > 4 hours away, greet user with a freshly rested warm cup (64°C)!
         if (Date.now() - saved.brewedAt > 4 * 3600 * 1000) {
-          teaState.brewedAt = Date.now();
-          teaState.manualTea = false;
+          teaState = {
+            brewedAt: makeWelcomeBrewTs(),
+            teaKey: null,
+            manualTea: false,
+            sipsLeft: TEA_MAX_SIPS,
+            readyToastShown: true
+          };
         } else {
+          const savedSips = Number.isFinite(Number(saved.sipsLeft))
+            ? Math.max(0, Math.min(TEA_MAX_SIPS, Math.round(Number(saved.sipsLeft))))
+            : TEA_MAX_SIPS;
           teaState = {
             brewedAt: saved.brewedAt,
             teaKey: saved.teaKey || null,
-            manualTea: Boolean(saved.manualTea)
+            manualTea: Boolean(saved.manualTea),
+            sipsLeft: savedSips,
+            readyToastShown: Boolean(saved.readyToastShown)
           };
         }
       }
@@ -4690,35 +4717,159 @@
 
     const getTeaTempC = () => {
       const elapsedMin = Math.max(0, (Date.now() - teaState.brewedAt) / 60000);
-      // Realistic Newton cooling curve: 82°C -> ~60°C (12m) -> ~47°C (25m) -> 32°C (45m+)
+      // Realistic Newton cooling curve: 82°C -> ~69°C (6m) -> ~60°C (12m) -> ~47°C (25m) -> 32°C (45m+)
       return Math.round(32 + 50 * Math.exp(-elapsedMin / 21));
     };
 
     let currentWarmth = 1; // 0 .. 1 drives fluid steam intensity
+    let isSipping = false;
+    let feedbackTimer = null;
+    let rippleTimer = null;
+    let whisperTimer = null;
+    let steamBoostUntil = 0;
+    let steamBlowUntil = 0;
+    let lastObservedTempC = getTeaTempC();
 
-    const syncTeaUi = () => {
+    const triggerTeaRipples = () => {
+      if (!dock) return;
+      dock.classList.remove("is-rippling");
+      void dock.offsetWidth;
+      dock.classList.add("is-rippling");
+      if (rippleTimer) window.clearTimeout(rippleTimer);
+      rippleTimer = window.setTimeout(() => {
+        dock.classList.remove("is-rippling");
+      }, 1150);
+    };
+
+    const triggerTeaFeedbackClass = (cls, animTag, durationMs = 580) => {
+      if (!dock) return;
+      dock.classList.remove("is-tea-too-hot", "is-tea-too-cool", "is-tea-empty-clink");
+      void dock.offsetWidth;
+      dock.classList.add(cls);
+      dock.dataset.teaAnim = animTag;
+      if (feedbackTimer) window.clearTimeout(feedbackTimer);
+      feedbackTimer = window.setTimeout(() => {
+        dock.classList.remove(cls);
+        if (!isSipping) dock.dataset.teaAnim = "idle";
+      }, durationMs);
+    };
+
+    const showSipWhisper = (text) => {
+      if (!sipWhisperEl) return;
+      sipWhisperEl.textContent = text;
+      sipWhisperEl.classList.remove("is-rising");
+      void sipWhisperEl.offsetWidth;
+      sipWhisperEl.classList.add("is-rising");
+      if (whisperTimer) window.clearTimeout(whisperTimer);
+      whisperTimer = window.setTimeout(() => {
+        sipWhisperEl.classList.remove("is-rising");
+      }, 2350);
+    };
+
+    const syncTeaLiquorLevel = () => {
+      if (!liquorGroup) return;
+      const levels = [
+        { y: 5.2, sx: 0.52, sy: 0.44, op: 0 },
+        { y: 3.8, sx: 0.72, sy: 0.68, op: 0.72 },
+        { y: 2.5, sx: 0.83, sy: 0.80, op: 0.80 },
+        { y: 1.2, sx: 0.92, sy: 0.90, op: 0.86 },
+        { y: 0, sx: 1, sy: 1, op: 0.92 }
+      ];
+      const lv = levels[Math.max(0, Math.min(TEA_MAX_SIPS, teaState.sipsLeft))] || levels[4];
+      liquorGroup.style.transform = `translateY(${lv.y}px) scale(${lv.sx}, ${lv.sy})`;
+      liquorGroup.style.opacity = String(lv.op);
+    };
+
+    const syncTeaUi = (allowReadyToast = false) => {
       const profile = getCurrentTeaProfile();
       const tempC = getTeaTempC();
-      currentWarmth = Math.max(0, Math.min(1, (tempC - 34) / 48));
+      const sips = teaState.sipsLeft;
+      const isEmpty = sips <= 0;
+      const isTooHot = !isEmpty && tempC > TEA_DRINK_MAX_C;
+      const isTooCool = !isEmpty && tempC < TEA_DRINK_MIN_C;
+      const isDrinkable = !isEmpty && !isTooHot && !isTooCool;
 
-      let stateLabel = "新沏温润";
+      const sipScale = isEmpty ? 0 : 0.38 + 0.62 * (sips / TEA_MAX_SIPS);
+      currentWarmth = Math.max(0, Math.min(1, (tempC - 34) / 48)) * sipScale;
+
+      let stateLabel = "适口正好";
       let noteText = profile.note;
-      if (tempC >= 70) {
-        stateLabel = "新沏温润";
+      if (isEmpty) {
+        stateLabel = "茶已品尽";
+        noteText = "盏净余香 · 悬停可续一杯热茶";
+      } else if (isTooHot) {
+        stateLabel = "初沏尚烫";
+        noteText = "略候片刻或轻吹降温后再品";
       } else if (tempC >= 52) {
         stateLabel = "适口正好";
-      } else if (tempC >= 40) {
-        stateLabel = "微温余韵";
+        noteText = `${profile.note} · 点击杯身品茗`;
+      } else if (tempC >= TEA_DRINK_MIN_C) {
+        stateLabel = "微温宜饮";
+        noteText = "尚有余温 · 轻触杯身慢饮一口";
       } else {
         stateLabel = "茶已微凉";
-        noteText = "已静坐片刻 · 宜起身饮茶歇目";
+        noteText = "茶凉不宜再饮 · 宜续一杯热茶";
+      }
+
+      // One-time gentle notification when hot tea cools into ideal drinkable range in real time
+      if (allowReadyToast && isDrinkable && lastObservedTempC > TEA_DRINK_MAX_C && !teaState.readyToastShown) {
+        teaState.readyToastShown = true;
+        saveTeaState();
+        bridge()?.showToast?.(`案头「${profile.name}」已凉至 ${tempC}°C 适口正好，轻触杯身即可品茗 ✦`, 2600);
+      }
+      lastObservedTempC = tempC;
+
+      if (dock) {
+        dock.dataset.teaDrinkable = String(isDrinkable);
+        dock.dataset.teaTempC = String(tempC);
+        dock.dataset.teaSips = String(sips);
+        dock.dataset.teaStatus = isEmpty ? "empty" : isTooHot ? "too-hot" : isTooCool ? "too-cool" : "ready";
+      }
+      if (clickTarget) {
+        clickTarget.setAttribute(
+          "aria-label",
+          isDrinkable
+            ? `当前${profile.name} ${tempC}°C，适口正好，点击杯体品一口茶`
+            : isTooHot
+              ? `当前${profile.name} ${tempC}°C，尚烫暂不宜饮，悬停可轻吹降温`
+              : isEmpty
+                ? `茶盏已空，悬停可续一杯热茶`
+                : `当前${profile.name} ${tempC}°C，茶已微凉不宜再饮，悬停可续热茶`
+        );
+      }
+
+      if (readyCue) {
+        if (isDrinkable) {
+          readyCue.hidden = false;
+          if (readyCueText) {
+            readyCueText.textContent = tempC >= 52 ? `${tempC}°C · 轻触品茗` : `${tempC}°C · 趁温品茗`;
+          }
+          window.requestAnimationFrame(() => readyCue.classList.add("is-visible"));
+        } else {
+          readyCue.classList.remove("is-visible");
+          readyCue.hidden = true;
+        }
+      }
+
+      if (coolBtn) {
+        coolBtn.hidden = !isTooHot;
+      }
+      const hudRefillBtn = hoverHud?.querySelector("[data-tea-refill]");
+      if (hudRefillBtn) {
+        hudRefillBtn.hidden = isTooHot;
+      }
+
+      if (sipsDotsEl) {
+        const dots = sipsDotsEl.querySelectorAll("i");
+        dots.forEach((dot, idx) => dot.classList.toggle("is-full", idx < sips));
+        sipsDotsEl.setAttribute("aria-label", `余茶 ${sips} / ${TEA_MAX_SIPS} 口`);
       }
 
       document.querySelectorAll("[data-tea-name]").forEach((el) => {
         el.textContent = profile.name;
       });
       document.querySelectorAll("[data-tea-temp]").forEach((el) => {
-        el.textContent = `${tempC}°C`;
+        el.textContent = isEmpty ? "空盏" : `${tempC}°C`;
       });
       document.querySelectorAll("[data-tea-state]").forEach((el) => {
         el.textContent = stateLabel;
@@ -4726,27 +4877,56 @@
       document.querySelectorAll("[data-tea-note]").forEach((el) => {
         el.textContent = noteText;
       });
-      const pct = Math.max(6, Math.min(100, Math.round(((tempC - 30) / 52) * 100)));
+      const pct = isEmpty ? 0 : Math.max(6, Math.min(100, Math.round(((tempC - 30) / 52) * 100)));
       document.querySelectorAll("[data-tea-bar]").forEach((el) => {
         el.style.width = `${pct}%`;
-        el.style.background =
-          tempC >= 52
-            ? "linear-gradient(90deg, #8DA99B, #DF9D52)"
+        el.style.background = isTooHot
+          ? "linear-gradient(90deg, #DF9D52, #D96B43)"
+          : isDrinkable
+            ? "linear-gradient(90deg, #82A898, #DF9D52)"
             : "linear-gradient(90deg, #7A95A2, #9BB0A5)";
       });
       const liquorEl = $("tea-liquor-fill");
       if (liquorEl) liquorEl.setAttribute("fill", profile.liquor);
+      syncTeaLiquorLevel();
     };
 
     const refillTea = (showNotice = true) => {
       teaState.brewedAt = Date.now();
+      teaState.sipsLeft = TEA_MAX_SIPS;
+      teaState.readyToastShown = false;
       saveTeaState();
-      syncTeaUi();
+      syncTeaUi(false);
+      triggerTeaRipples();
+      steamBoostUntil = performance.now() + 1400;
       bridge()?.studySoundscape?.playTeaPour?.();
       if (showNotice) {
         const p = getCurrentTeaProfile();
-        bridge()?.showToast?.(`已续一杯热「${p.name}」（82°C）`, 1700);
+        bridge()?.showToast?.(`已续热茶「${p.name}」（82°C）· 凉至 69°C 以下可品`, 2100);
       }
+    };
+
+    const coolTeaWithBreath = () => {
+      const tempC = getTeaTempC();
+      if (teaState.sipsLeft <= 0 || tempC <= TEA_DRINK_MAX_C) return;
+      // Gently blow across rim: drop ~14°C down into ideal 64°C–68°C sweet spot
+      teaState.brewedAt -= Math.round(7.6 * 60 * 1000);
+      const nextTemp = getTeaTempC();
+      if (nextTemp <= TEA_DRINK_MAX_C) {
+        teaState.readyToastShown = true;
+      }
+      saveTeaState();
+      steamBlowUntil = performance.now() + 920;
+      triggerTeaRipples();
+      bridge()?.studySoundscape?.playTeaBlow?.();
+      syncTeaUi(false);
+      const p = getCurrentTeaProfile();
+      bridge()?.showToast?.(
+        nextTemp <= TEA_DRINK_MAX_C
+          ? `轻吹拂热，「${p.name}」已降至 ${nextTemp}°C 适口正好 · 点击杯身即可品茗 ✦`
+          : `轻吹微凉，茶汤降至 ${nextTemp}°C，再候片刻更佳`,
+        2200
+      );
     };
 
     const cycleTea = () => {
@@ -4756,10 +4936,91 @@
       teaState.teaKey = next.key;
       teaState.manualTea = true;
       teaState.brewedAt = Date.now();
+      teaState.sipsLeft = TEA_MAX_SIPS;
+      teaState.readyToastShown = false;
       saveTeaState();
-      syncTeaUi();
+      syncTeaUi(false);
+      triggerTeaRipples();
+      steamBoostUntil = performance.now() + 1200;
       bridge()?.studySoundscape?.playTeaPour?.();
-      bridge()?.showToast?.(`已换茶为「${next.name}」· ${next.note}`, 1800);
+      bridge()?.showToast?.(`已换茶为「${next.name}」（82°C）· ${next.note}`, 2000);
+    };
+
+    let openTeaHudFn = null;
+
+    const attemptDrinkTea = () => {
+      if (isSipping) return false;
+      const profile = getCurrentTeaProfile();
+      const tempC = getTeaTempC();
+
+      // 1. Empty cup -> cannot drink, gently invite refill
+      if (teaState.sipsLeft <= 0) {
+        triggerTeaFeedbackClass("is-tea-empty-clink", "empty", 540);
+        bridge()?.studySoundscape?.playTeaTap?.("empty");
+        openTeaHudFn?.();
+        bridge()?.showToast?.("茶盏已空 · 点击「续一杯热茶」再沏一盏", 2000);
+        return false;
+      }
+
+      // 2. Too hot (>= 70°C) -> cannot drink, gentle hesitation shiver + steam burst
+      if (tempC > TEA_DRINK_MAX_C) {
+        triggerTeaFeedbackClass("is-tea-too-hot", "too-hot", 580);
+        steamBoostUntil = performance.now() + 1150;
+        bridge()?.studySoundscape?.playTeaTap?.("hot");
+        bridge()?.showToast?.(`茶汤尚烫（${tempC}°C），略候至 69°C 以下再品 · 悬停可「轻吹降温」`, 2300);
+        return false;
+      }
+
+      // 3. Too cool (< 40°C) -> cannot drink, gentle cool refusal + open HUD to refill
+      if (tempC < TEA_DRINK_MIN_C) {
+        triggerTeaFeedbackClass("is-tea-too-cool", "too-cool", 540);
+        bridge()?.studySoundscape?.playTeaTap?.("cool");
+        openTeaHudFn?.();
+        bridge()?.showToast?.(`茶已微凉（${tempC}°C），不宜再饮 · 悬停可续一杯热茶`, 2200);
+        return false;
+      }
+
+      // 4. Ideal temperature (40°C–69°C) -> Trigger 4-Beat Zen Porcelain Sipping Ritual!
+      isSipping = true;
+      if (dock) {
+        dock.classList.remove("is-hud-open", "is-tea-too-hot", "is-tea-too-cool", "is-tea-empty-clink");
+        dock.dataset.teaAnim = "sipping";
+        dock.classList.add("is-sipping");
+      }
+      bridge()?.studySoundscape?.playTeaSip?.();
+
+      // Beat 2 (~820ms, peak tilt): lower liquor level + float poetic aroma whisper
+      window.setTimeout(() => {
+        teaState.sipsLeft = Math.max(0, teaState.sipsLeft - 1);
+        saveTeaState();
+        syncTeaLiquorLevel();
+        if (dock) dock.dataset.teaSips = String(teaState.sipsLeft);
+        showSipWhisper(`「${profile.whisper}」`);
+      }, 820);
+
+      // Beat 4 (~1980ms, cup settles onto walnut coaster): concentric tea ripples
+      window.setTimeout(() => {
+        if (teaState.sipsLeft > 0) triggerTeaRipples();
+      }, 1980);
+
+      // Ritual complete (~2320ms): unlock and refresh state
+      window.setTimeout(() => {
+        isSipping = false;
+        if (dock) {
+          dock.classList.remove("is-sipping");
+          dock.dataset.teaAnim = "idle";
+        }
+        syncTeaUi(false);
+        const rem = teaState.sipsLeft;
+        bridge()?.showToast?.(
+          rem > 0
+            ? `轻啜一口「${profile.name}」（${tempC}°C）· ${profile.whisper} · 余 ${rem} 口`
+            : `饮尽末口「${profile.name}」· 盏净余香，可随时悬停续热茶 ✦`,
+          2200
+        );
+      }, 2320);
+
+      return true;
     };
 
     document.querySelectorAll("[data-tea-refill]").forEach((btn) => {
@@ -4768,11 +5029,22 @@
         refillTea(true);
       });
     });
+    document.querySelectorAll("[data-tea-cool]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        coolTeaWithBreath();
+      });
+    });
     document.querySelectorAll("[data-tea-cycle]").forEach((btn) => {
       btn.addEventListener("click", (ev) => {
         ev.stopPropagation();
         cycleTea();
       });
+    });
+
+    readyCue?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      attemptDrinkTea();
     });
 
     // Zero-Flicker Hover Reveal & Auto-Hide Controller (Matches Brass Desk Lamp Discipline!)
@@ -4789,13 +5061,15 @@
       }, { passive: true });
 
       const openTeaHud = () => {
+        if (isSipping) return;
         if (hideTeaTimer) {
           window.clearTimeout(hideTeaTimer);
           hideTeaTimer = null;
         }
-        syncTeaUi();
+        syncTeaUi(false);
         dock.classList.add("is-hud-open");
       };
+      openTeaHudFn = openTeaHud;
 
       const scheduleHideTeaHud = (delayMs = 280) => {
         if (pointerInsideTea) return;
@@ -4825,23 +5099,25 @@
       hoverHud?.addEventListener("mouseenter", onEnter);
       hoverHud?.addEventListener("mouseleave", onLeave);
 
-      dock.addEventListener("focusin", openTeaHud);
+      dock.addEventListener("focusin", (ev) => {
+        if (ev.target === readyCue) return;
+        openTeaHud();
+      });
       dock.addEventListener("focusout", () => {
         window.setTimeout(() => {
           if (!dock.contains(document.activeElement) && !pointerInsideTea) scheduleHideTeaHud(180);
         }, 40);
       });
 
+      // Direct click on celadon cup body triggers drinking (temperature-gated!)
       clickTarget.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        refillTea(true);
-        openTeaHud();
+        attemptDrinkTea();
       });
       clickTarget.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" || ev.key === " ") {
           ev.preventDefault();
-          refillTea(true);
-          openTeaHud();
+          attemptDrinkTea();
         }
       });
 
@@ -4859,7 +5135,7 @@
       });
     }
 
-    // HiDPI Gentle Rising Billowing Tea Steam Engine (Soft, Short, Atmospheric — Distinct From Incense Ribbon)
+    // HiDPI Gentle Rising Billowing Tea Steam Engine (Reacts to warmth, hot-shudder burst & blow-cool gust!)
     if (steamCanvas && !REDUCED_MOTION) {
       const ctx = steamCanvas.getContext("2d");
       if (ctx) {
@@ -4887,25 +5163,28 @@
           if (document.hidden || document.body.dataset.teaFit !== "full") return;
 
           ctx.clearRect(0, 0, cw, ch);
-          if (currentWarmth <= 0.03) return;
+          const hotBurst = now < steamBoostUntil ? 1.55 : 1.0;
+          const blowWind = now < steamBlowUntil ? (steamBlowUntil - now) / 920 : 0;
+          if (currentWarmth <= 0.03 && blowWind <= 0) return;
 
           const isNight = isNightPhaseActive();
           const weather = getCurrentWindowWeather();
           const coolAirBoost = weather === "rain" || weather === "snow" ? 1.24 : 1.0;
-          const intensity = Math.min(1, currentWarmth * coolAirBoost);
+          const intensity = Math.min(1.25, Math.max(0.18 * blowWind, currentWarmth * coolAirBoost * hotBurst));
           const rgb = isNight ? "244, 232, 214" : "255, 253, 248";
 
           for (const p of puffs) {
-            p.age += dt;
+            p.age += dt * (blowWind > 0 ? 1.85 : hotBurst > 1 ? 1.35 : 1);
             if (p.age >= p.life) {
               p.age = 0;
               p.ox = (Math.random() - 0.5) * 18;
               p.phase = Math.random() * Math.PI * 2;
             }
             const u = p.age / p.life; // 0 .. 1
-            const x = cw * 0.5 + p.ox * (1 - u * 0.25) + Math.sin(u * 4.4 + p.phase) * p.drift * u;
-            const y = ch - 6 - u * (ch - 20);
-            const rad = p.r0 + u * 13.5;
+            const blowShiftX = blowWind * u * 34;
+            const x = cw * 0.5 + p.ox * (1 - u * 0.25) + Math.sin(u * 4.4 + p.phase) * p.drift * u + blowShiftX;
+            const y = ch - 6 - u * (ch - 20) + blowWind * u * 8;
+            const rad = p.r0 + u * (13.5 + blowWind * 7);
             const env = Math.sin(Math.min(1, u * 3.4) * (Math.PI / 2)) * Math.pow(1 - u, 1.35);
             const alpha = env * intensity * (isNight ? 0.16 : 0.24);
             if (alpha <= 0.003) continue;
@@ -4925,11 +5204,11 @@
     }
 
     // Automatically re-pair tea when Day/Night phase transitions (unless manually chosen)
-    const moTea = new MutationObserver(() => syncTeaUi());
+    const moTea = new MutationObserver(() => syncTeaUi(false));
     moTea.observe(document.body, { attributes: true, attributeFilter: ["data-time-phase", "class"] });
 
-    syncTeaUi();
-    window.setInterval(syncTeaUi, 20 * 1000);
+    syncTeaUi(false);
+    window.setInterval(() => syncTeaUi(true), 15 * 1000);
   }
 
   let activeVinylPreset = "";

@@ -2179,17 +2179,292 @@ body.dark-mode .tea-temp-badge {
   transition: width 500ms ease, background 500ms ease;
 }
 
-.tea-hud-note {
+.tea-hud-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
   margin: 0 0 0.48rem;
+}
+
+.tea-hud-note {
+  margin: 0;
   font-size: 0.69rem;
   color: var(--muted);
   line-height: 1.42;
 }
 
+.tea-sips-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.tea-sips-dots i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(132, 148, 138, 0.24);
+  transition: background 320ms ease, transform 320ms var(--spring-ease);
+}
+
+.tea-sips-dots i.is-full {
+  background: linear-gradient(135deg, #91B2A2, #D89B54);
+  box-shadow: 0 0 5px rgba(216, 155, 84, 0.28);
+}
+
 .tea-hud-actions {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  align-items: center;
   gap: 0.34rem;
+}
+
+.tea-hud-actions .tea-action-btn.is-primary,
+.tea-hud-actions .tea-action-btn.is-cool {
+  flex: 1;
+}
+
+.tea-action-btn.is-cool {
+  border-color: rgba(122, 164, 150, 0.48);
+  background: rgba(122, 164, 150, 0.14);
+  color: #46695D;
+  font-weight: 600;
+}
+
+body.dark-mode .tea-action-btn.is-cool {
+  border-color: rgba(154, 198, 182, 0.34);
+  background: rgba(122, 164, 150, 0.18);
+  color: #C2E0D4;
+}
+
+/* Lightweight Drink-Ready Floating Cue (Appears softly above cup when 40°C–69°C and sips > 0) */
+.tea-ready-cue {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translate3d(-50%, 6px, 0) scale(0.94);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.56rem;
+  border-radius: 999px;
+  border: 1px solid rgba(126, 162, 146, 0.36);
+  background: rgba(251, 246, 238, 0.84);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  box-shadow: 0 8px 20px -10px rgba(42, 28, 16, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  color: #4B5F55;
+  font-family: var(--font-serif);
+  font-size: 0.66rem;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity 420ms ease, transform 420ms var(--spring-ease), border-color 220ms ease, background 220ms ease;
+}
+
+.tea-ready-cue.is-visible {
+  opacity: 0.94;
+  transform: translate3d(-50%, 0, 0) scale(1);
+  animation: tea-cue-breathe 4.4s ease-in-out infinite;
+}
+
+.tea-ready-cue:hover {
+  opacity: 1;
+  border-color: rgba(186, 134, 72, 0.52);
+  background: rgba(253, 249, 242, 0.96);
+}
+
+body.dark-mode .tea-ready-cue {
+  background: rgba(28, 24, 20, 0.84);
+  border-color: rgba(154, 192, 176, 0.32);
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(226, 242, 234, 0.08);
+  color: #D2E3DA;
+}
+
+.tea-ready-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7EAA96, #E0A254);
+  box-shadow: 0 0 6px rgba(126, 170, 150, 0.6);
+  animation: tea-dot-pulse 2.8s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+/* Yield ready cue cleanly whenever hover HUD or sipping animation is active */
+.desk-tea-dock.is-hud-open .tea-ready-cue,
+.desk-tea-dock.is-sipping .tea-ready-cue {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translate3d(-50%, 4px, 0) scale(0.92) !important;
+  animation: none !important;
+}
+
+@keyframes tea-cue-breathe {
+  0%, 100% { transform: translate3d(-50%, 0, 0) scale(1); }
+  50% { transform: translate3d(-50%, -2.5px, 0) scale(1); }
+}
+
+@keyframes tea-dot-pulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+/* Ethereal Floating Tea Aroma Whisper (Rises softly like warm ink-vapor during a sip) */
+.tea-sip-whisper {
+  position: absolute;
+  bottom: 80px;
+  left: 62%;
+  transform: translate3d(-50%, 8px, 0);
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  white-space: nowrap;
+  font-family: var(--font-serif);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: #6B533B;
+  text-shadow: 0 2px 10px rgba(251, 246, 238, 0.92);
+}
+
+body.dark-mode .tea-sip-whisper {
+  color: #EBD2A8;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.82);
+}
+
+.tea-sip-whisper.is-rising {
+  animation: tea-whisper-rise 2.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes tea-whisper-rise {
+  0% { opacity: 0; transform: translate3d(-50%, 10px, 0) scale(0.94); filter: blur(1.5px); }
+  22% { opacity: 0.95; transform: translate3d(-50%, -6px, 0) scale(1); filter: blur(0); }
+  74% { opacity: 0.88; transform: translate3d(-48%, -26px, 0) scale(1.01); filter: blur(0); }
+  100% { opacity: 0; transform: translate3d(-46%, -44px, 0) scale(1.03); filter: blur(2px); }
+}
+
+/* ==================== ZEN CELADON TEACUP SIPPING RITUAL & TEMPERATURE FEEDBACK ==================== */
+.tea-cup-vessel {
+  transform-box: fill-box;
+  transform-origin: 50% 62%;
+  will-change: transform;
+}
+
+.tea-coaster-recess {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: opacity 420ms ease, transform 420ms ease;
+}
+
+.tea-liquor-group {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1), opacity 520ms ease;
+}
+
+.tea-sip-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+}
+
+/* Subtle Drink-Ready Celadon Rim Glow */
+.desk-tea-dock[data-tea-drinkable="true"]:not(.is-sipping) .tea-rim-ring {
+  filter: drop-shadow(0 0 2.2px rgba(142, 186, 166, 0.34));
+}
+
+/* 4-Beat Zen Sipping Ritual: Lift off Coaster -> Poetic Tilt & Sip -> Graceful Descent -> Cushioned Settle */
+.desk-tea-dock.is-sipping .tea-click-target {
+  transform: none !important;
+}
+
+.desk-tea-dock.is-sipping .tea-cup-vessel {
+  animation: tea-zen-sip 2.28s cubic-bezier(0.36, 0.04, 0.24, 1) forwards;
+}
+
+.desk-tea-dock.is-sipping .tea-coaster-recess {
+  animation: tea-coaster-shadow-lift 2.28s ease-in-out forwards;
+}
+
+.desk-tea-dock.is-sipping .tea-steam-canvas {
+  animation: tea-steam-follow-lift 2.28s cubic-bezier(0.36, 0.04, 0.24, 1) forwards;
+}
+
+@keyframes tea-zen-sip {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  22%  { transform: translate3d(4px, -21px, 0) rotate(4deg) scale(1.06); }
+  42%  { transform: translate3d(12px, -31px, 0) rotate(21deg) scale(1.11); }
+  58%  { transform: translate3d(13px, -30px, 0) rotate(23deg) scale(1.11); }
+  76%  { transform: translate3d(4px, -17px, 0) rotate(3deg) scale(1.04); }
+  90%  { transform: translate3d(0, 1px, 0) rotate(-0.8deg) scale(0.995); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+}
+
+@keyframes tea-coaster-shadow-lift {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  26%, 68% { opacity: 0.26; transform: scale(0.72); }
+  90%      { opacity: 1.05; transform: scale(1.02); }
+}
+
+@keyframes tea-steam-follow-lift {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: 1; }
+  45%, 58% { transform: translate3d(12px, -26px, 0); opacity: 0.55; }
+  88%      { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+/* Concentric Porcelain Surface Ripples on Sip Settle & Hot Refill */
+.desk-tea-dock.is-rippling .tea-sip-ripple {
+  animation: tea-surface-ripple 920ms cubic-bezier(0.16, 0.84, 0.34, 1) forwards;
+}
+
+.desk-tea-dock.is-rippling .tea-sip-ripple.is-second {
+  animation-delay: 190ms;
+}
+
+@keyframes tea-surface-ripple {
+  0%   { opacity: 0.85; transform: scale(0.32); }
+  100% { opacity: 0; transform: scale(1.88); }
+}
+
+/* Temperature-Unsuitable Micro-Feedback Animations (Too Hot / Too Cool / Empty) */
+.desk-tea-dock.is-tea-too-hot .tea-cup-vessel {
+  animation: tea-hot-hesitate 560ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.desk-tea-dock.is-tea-too-hot .tea-rim-ring {
+  filter: drop-shadow(0 0 5px rgba(232, 124, 66, 0.65));
+}
+
+@keyframes tea-hot-hesitate {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  18% { transform: translate3d(-2.5px, -3.5px, 0) rotate(-3.5deg); }
+  36% { transform: translate3d(2.5px, -3px, 0) rotate(3.2deg); }
+  56% { transform: translate3d(-1.8px, -1.5px, 0) rotate(-2deg); }
+  76% { transform: translate3d(1.2px, -0.5px, 0) rotate(1deg); }
+}
+
+.desk-tea-dock.is-tea-too-cool .tea-cup-vessel,
+.desk-tea-dock.is-tea-empty-clink .tea-cup-vessel {
+  animation: tea-cool-refuse 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes tea-cool-refuse {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  32% { transform: translate3d(0, -3px, 0) rotate(-2.2deg); }
+  66% { transform: translate3d(0, 0.5px, 0) rotate(0.8deg); }
+}
+
+.desk-tea-dock[data-tea-drinkable="false"] .tea-click-target {
+  cursor: not-allowed;
+}
+
+.desk-tea-dock[data-tea-drinkable="true"] .tea-click-target {
+  cursor: pointer;
 }
 
 .tea-action-btn {
@@ -5973,7 +6248,9 @@ body.is-privacy-veiled .study-bird-canvas {
   .privacy-pill-dot,
   .arch-open-breeze,
   .study-arch-window.is-window-settled-open .arch-casement-leaf.is-left,
-  .study-arch-window.is-window-settled-open .arch-casement-leaf.is-right {
+  .study-arch-window.is-window-settled-open .arch-casement-leaf.is-right,
+  .tea-ready-cue.is-visible,
+  .tea-ready-dot {
     animation: none !important;
   }
 

@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261202b">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202n">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202o">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202h">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202f">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -411,21 +411,36 @@
     </aside>
 
     <!-- Interactive Song-Dynasty Ru-Ware Celadon Teacup & Warm Steam Companion (Lower-Left Desk Gutter, z-index 42) -->
-    <aside id="desk-tea-dock" class="desk-tea-dock" aria-label="案头青瓷温茶">
+    <aside id="desk-tea-dock" class="desk-tea-dock" aria-label="案头青瓷温茶" data-tea-drinkable="true" data-tea-sips="4" data-tea-anim="idle">
+      <!-- Lightweight Floating Drink-Ready Cue (Auto-appears softly when tea reaches ideal 40°C–69°C warmth) -->
+      <button type="button" id="tea-ready-cue" class="tea-ready-cue" aria-label="茶温适宜，轻触品茗" hidden>
+        <span class="tea-ready-dot" aria-hidden="true"></span>
+        <span id="tea-ready-cue-text">茶温正好 · 品茗</span>
+      </button>
+
+      <!-- Ethereal Floating Tea Aroma Whisper (Rises gracefully like ink smoke during each sip) -->
+      <div id="tea-sip-whisper" class="tea-sip-whisper" aria-hidden="true"></div>
+
       <!-- Auto-Revealing Tea Companion Capsule (Visible on hover/focus, auto-hides smoothly on leave) -->
-      <div id="tea-hover-hud" class="tea-hover-hud" role="region" aria-label="案头茶盏状态与续茶">
+      <div id="tea-hover-hud" class="tea-hover-hud" role="region" aria-label="案头茶盏状态、品茗与续茶">
         <div class="tea-hud-head">
           <div class="tea-hud-title">
             <strong data-tea-name>武夷岩茶</strong>
-            <span class="tea-temp-badge" data-tea-temp>82°C</span>
+            <span class="tea-temp-badge" data-tea-temp>64°C</span>
           </div>
-          <small class="tea-state-chip" data-tea-state>新沏温润</small>
+          <small class="tea-state-chip" data-tea-state>适口正好</small>
         </div>
         <div class="tea-temp-track" aria-hidden="true">
-          <div class="tea-temp-fill" data-tea-bar style="width: 100%;"></div>
+          <div class="tea-temp-fill" data-tea-bar style="width: 65%;"></div>
         </div>
-        <p class="tea-hud-note" data-tea-note>焙火生津 · 伴案慢读</p>
+        <div class="tea-hud-meta">
+          <p class="tea-hud-note" data-tea-note>焙火生津 · 伴案慢读</p>
+          <span class="tea-sips-dots" id="tea-sips-dots" aria-label="余茶份量">
+            <i class="is-full"></i><i class="is-full"></i><i class="is-full"></i><i class="is-full"></i>
+          </span>
+        </div>
         <div class="tea-hud-actions">
+          <button type="button" class="tea-action-btn is-cool" id="tea-cool-btn" data-tea-cool hidden>轻吹降温</button>
           <button type="button" class="tea-action-btn is-primary" data-tea-refill>续一杯热茶</button>
           <button type="button" class="tea-action-btn" data-tea-cycle>换茶</button>
         </div>
@@ -435,7 +450,7 @@
       <canvas id="tea-steam-canvas" class="tea-steam-canvas" aria-hidden="true"></canvas>
 
       <!-- Sculpted Ru-Ware Sky-Celadon Teacup Seated on Dark Walnut Coaster -->
-      <div id="tea-click-target" class="tea-click-target" role="button" tabindex="0" aria-label="点击续一杯热茶，悬停查看茶温与换茶">
+      <div id="tea-click-target" class="tea-click-target" role="button" tabindex="0" aria-label="点击杯体品一口茶，悬停查看茶温、续茶与换茶">
         <svg class="tea-cup-svg" viewBox="0 0 112 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <defs>
             <filter id="teaSoftShadow" x="-25%" y="-35%" width="150%" height="180%">
@@ -460,34 +475,47 @@
               <stop offset="55%" stop-color="#F2B45C" stop-opacity="0.22"/>
               <stop offset="100%" stop-color="#F2B45C" stop-opacity="0"/>
             </radialGradient>
+            <clipPath id="teaInnerBowlClip">
+              <ellipse cx="56" cy="34.8" rx="30.2" ry="7.4"/>
+            </clipPath>
           </defs>
 
-          <!-- Grounded Contact Shadow Under Coaster -->
-          <ellipse cx="56" cy="84.5" rx="43" ry="6.2" fill="rgba(16, 10, 6, 0.36)" filter="url(#teaSoftShadow)"/>
+          <!-- Grounded Walnut Coaster Base (Remains Planted on Desk While Porcelain Cup Lifts!) -->
+          <g class="tea-coaster-group">
+            <ellipse cx="56" cy="84.5" rx="43" ry="6.2" fill="rgba(16, 10, 6, 0.36)" filter="url(#teaSoftShadow)"/>
+            <path d="M 14 78.5 C 14 73.5, 32 71, 56 71 C 80 71, 98 73.5, 98 78.5 L 96.5 82.8 C 96.5 86.2, 78 88.2, 56 88.2 C 34 88.2, 15.5 86.2, 15.5 82.8 Z" fill="url(#teaCoasterGrad)" stroke="rgba(218, 182, 134, 0.24)" stroke-width="0.8"/>
+            <ellipse cx="56" cy="77.2" rx="39.5" ry="5.6" fill="#462F20" stroke="rgba(232, 198, 154, 0.2)" stroke-width="0.75"/>
+            <ellipse class="tea-coaster-recess" cx="56" cy="77.4" rx="26.5" ry="3.6" fill="rgba(18, 10, 6, 0.38)"/>
+          </g>
 
-          <!-- Hand-Turned Walnut Wood Coaster -->
-          <path d="M 14 78.5 C 14 73.5, 32 71, 56 71 C 80 71, 98 73.5, 98 78.5 L 96.5 82.8 C 96.5 86.2, 78 88.2, 56 88.2 C 34 88.2, 15.5 86.2, 15.5 82.8 Z" fill="url(#teaCoasterGrad)" stroke="rgba(218, 182, 134, 0.24)" stroke-width="0.8"/>
-          <ellipse cx="56" cy="77.2" rx="39.5" ry="5.6" fill="#462F20" stroke="rgba(232, 198, 154, 0.2)" stroke-width="0.75"/>
-          <ellipse cx="56" cy="77.4" rx="26.5" ry="3.6" fill="rgba(18, 10, 6, 0.38)"/>
+          <!-- Liftable Song-Dynasty Sky-Celadon Porcelain Vessel (Animated Independently During Sip Ritual) -->
+          <g id="tea-cup-vessel" class="tea-cup-vessel">
+            <!-- Subtle Ru-Ware Iron-Brown Porcelain Foot-Ring (铁足) -->
+            <path d="M 38 74.2 C 38 77.2, 46 78.8, 56 78.8 C 66 78.8, 74 77.2, 74 74.2 L 73 71.2 L 39 71.2 Z" fill="#5D4D42"/>
 
-          <!-- Subtle Ru-Ware Iron-Brown Porcelain Foot-Ring (铁足) -->
-          <path d="M 38 74.2 C 38 77.2, 46 78.8, 56 78.8 C 66 78.8, 74 77.2, 74 74.2 L 73 71.2 L 39 71.2 Z" fill="#5D4D42"/>
+            <!-- Sculpted Song-Dynasty Sky-Celadon Porcelain Cup Body -->
+            <path d="M 24 34.5 C 24.5 55.5, 32.5 72.5, 40.5 75 C 45.5 76.6, 66.5 76.6, 71.5 75 C 79.5 72.5, 87.5 55.5, 88 34.5 C 88 39.2, 73.7 42.6, 56 42.6 C 38.3 42.6, 24 39.2, 24 34.5 Z" fill="url(#teaCeladonBody)" stroke="rgba(255, 252, 246, 0.3)" stroke-width="0.8"/>
 
-          <!-- Sculpted Song-Dynasty Sky-Celadon Porcelain Cup Body -->
-          <path d="M 24 34.5 C 24.5 55.5, 32.5 72.5, 40.5 75 C 45.5 76.6, 66.5 76.6, 71.5 75 C 79.5 72.5, 87.5 55.5, 88 34.5 C 88 39.2, 73.7 42.6, 56 42.6 C 38.3 42.6, 24 39.2, 24 34.5 Z" fill="url(#teaCeladonBody)" stroke="rgba(255, 252, 246, 0.3)" stroke-width="0.8"/>
+            <!-- Subtle Fine Ru-Ware Porcelain Specular Sheen (Left Daylight Edge) -->
+            <path d="M 30 43 C 31.2 56, 35.5 66, 41 71" stroke="rgba(255, 255, 255, 0.34)" stroke-width="2.1" stroke-linecap="round"/>
 
-          <!-- Subtle Fine Ru-Ware Porcelain Specular Sheen (Left Daylight Edge) -->
-          <path d="M 30 43 C 31.2 56, 35.5 66, 41 71" stroke="rgba(255, 255, 255, 0.34)" stroke-width="2.1" stroke-linecap="round"/>
+            <!-- Dynamic Warm Desk-Lamp Specular Reflection on Right Glaze Wall -->
+            <path id="tea-lamp-glint" class="tea-lamp-glint" d="M 62 41 C 74 41, 84 38, 86.8 35.5 C 86.2 54, 79 70.5, 71.5 74.2 C 67.5 75.2, 62 75.5, 58 75.2 C 64 66, 67 52, 62 41 Z" fill="url(#teaLampGlintGrad)"/>
 
-          <!-- Dynamic Warm Desk-Lamp Specular Reflection on Right Glaze Wall -->
-          <path id="tea-lamp-glint" class="tea-lamp-glint" d="M 62 41 C 74 41, 84 38, 86.8 35.5 C 86.2 54, 79 70.5, 71.5 74.2 C 67.5 75.2, 62 75.5, 58 75.2 C 64 66, 67 52, 62 41 Z" fill="url(#teaLampGlintGrad)"/>
-
-          <!-- Inner Cup Rim & Warm Tea Liquor Surface -->
-          <ellipse cx="56" cy="34.5" rx="32" ry="8.1" fill="url(#teaInnerRim)" stroke="rgba(166, 138, 108, 0.45)" stroke-width="0.85"/>
-          <ellipse id="tea-liquor-fill" cx="56" cy="36.2" rx="28.2" ry="5.8" fill="#C87E36" opacity="0.88"/>
-          <!-- Delicate Tea Surface Light Ripples -->
-          <path d="M 38 35.6 Q 56 32.8 73 35.4" stroke="rgba(255, 246, 224, 0.45)" stroke-width="1" stroke-linecap="round"/>
-          <ellipse cx="46" cy="34.9" rx="5.2" ry="1.15" fill="rgba(255, 250, 234, 0.34)"/>
+            <!-- Inner Cup Rim & Dynamic Tea Liquor Level (Clipped Cleanly Inside Porcelain Rim) -->
+            <ellipse class="tea-rim-ring" cx="56" cy="34.5" rx="32" ry="8.1" fill="url(#teaInnerRim)" stroke="rgba(166, 138, 108, 0.45)" stroke-width="0.85"/>
+            <g clip-path="url(#teaInnerBowlClip)">
+              <g id="tea-liquor-group" class="tea-liquor-group">
+                <ellipse id="tea-liquor-fill" cx="56" cy="36.2" rx="28.2" ry="5.8" fill="#C87E36" opacity="0.88"/>
+                <!-- Delicate Tea Surface Light Ripples -->
+                <path class="tea-liquor-sheen" d="M 38 35.6 Q 56 32.8 73 35.4" stroke="rgba(255, 246, 224, 0.45)" stroke-width="1" stroke-linecap="round"/>
+                <ellipse class="tea-liquor-sheen" cx="46" cy="34.9" rx="5.2" ry="1.15" fill="rgba(255, 250, 234, 0.34)"/>
+                <!-- Concentric Ripple Rings Animated on Sip Settle & Refill -->
+                <ellipse id="tea-sip-ripple-1" class="tea-sip-ripple" cx="56" cy="36.0" rx="14" ry="3.1" stroke="rgba(255, 248, 228, 0.72)" stroke-width="0.95" fill="none"/>
+                <ellipse id="tea-sip-ripple-2" class="tea-sip-ripple is-second" cx="56" cy="36.0" rx="14" ry="3.1" stroke="rgba(255, 248, 228, 0.52)" stroke-width="0.75" fill="none"/>
+              </g>
+            </g>
+          </g>
         </svg>
       </div>
     </aside>
@@ -3653,11 +3681,11 @@
     <script src="sanctuary-astronomy.js?v=20261202b"></script>
     <script src="wisdom-bank.js?v=20261201d"></script>
     <script src="sanctuary-seal.js?v=20261202a"></script>
-    <script src="journal.js?v=20261202t"></script>
+    <script src="journal.js?v=20261202u"></script>
     <script src="diary.js?v=20261202c"></script>
     <script src="sanctuary-window-scenes.js?v=20261202e"></script>
     <script src="sanctuary-window-gallery.js?v=20261202c"></script>
-    <script src="sanctuary-atelier.js?v=20261202m"></script>
+    <script src="sanctuary-atelier.js?v=20261202n"></script>
     <script src="sanctuary-craft.js?v=20261202l"></script>
     <script src="sanctuary-google.js?v=20261202e"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202l"></script>

@@ -5118,6 +5118,136 @@
         src.start(now);
       } catch {}
     },
+    playTeaSip() {
+      try {
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+
+        // 1. Delicate porcelain lift brush (tiny celadon chime at 0.04s)
+        const liftOsc = ctx.createOscillator();
+        const liftGain = ctx.createGain();
+        liftOsc.type = "sine";
+        liftOsc.frequency.setValueAtTime(1640, now + 0.04);
+        liftOsc.frequency.exponentialRampToValueAtTime(1580, now + 0.22);
+        liftGain.gain.setValueAtTime(0.0001, now + 0.04);
+        liftGain.gain.exponentialRampToValueAtTime(0.011, now + 0.055);
+        liftGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+        liftOsc.connect(liftGain);
+        liftGain.connect(this.masterFilter || ctx.destination);
+        liftOsc.start(now + 0.04);
+        liftOsc.stop(now + 0.28);
+
+        // 2. Whisper-soft warm tea sip swirl at peak tilt (~0.72s)
+        const sipStart = now + 0.72;
+        const dur = 0.46;
+        const len = Math.round(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const p = i / len;
+          const env = Math.sin(p * Math.PI) * Math.pow(Math.sin(Math.min(1, p * 2.2) * (Math.PI / 2)), 0.8);
+          last = 0.82 * last + 0.18 * (Math.random() * 2 - 1);
+          data[i] = last * env * 1.4;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.Q.value = 2.6;
+        bp.frequency.setValueAtTime(620, sipStart);
+        bp.frequency.exponentialRampToValueAtTime(1180, sipStart + dur * 0.55);
+        bp.frequency.exponentialRampToValueAtTime(760, sipStart + dur);
+        const sipGain = ctx.createGain();
+        sipGain.gain.setValueAtTime(0.0001, sipStart);
+        sipGain.gain.linearRampToValueAtTime(0.026, sipStart + 0.12);
+        sipGain.gain.exponentialRampToValueAtTime(0.0001, sipStart + dur);
+        src.connect(bp);
+        bp.connect(sipGain);
+        sipGain.connect(this.masterFilter || ctx.destination);
+        src.start(sipStart);
+
+        // 3. Serene celadon porcelain-on-walnut settle clink (~1.96s)
+        const setAt = now + 1.96;
+        const clink = ctx.createOscillator();
+        const clink2 = ctx.createOscillator();
+        const clinkGain = ctx.createGain();
+        clink.type = "sine";
+        clink2.type = "triangle";
+        clink.frequency.setValueAtTime(1240, setAt);
+        clink.frequency.exponentialRampToValueAtTime(1120, setAt + 0.16);
+        clink2.frequency.setValueAtTime(310, setAt);
+        clink2.frequency.exponentialRampToValueAtTime(185, setAt + 0.09);
+        clinkGain.gain.setValueAtTime(0.0001, setAt);
+        clinkGain.gain.linearRampToValueAtTime(0.022, setAt + 0.006);
+        clinkGain.gain.exponentialRampToValueAtTime(0.0001, setAt + 0.19);
+        clink.connect(clinkGain);
+        clink2.connect(clinkGain);
+        clinkGain.connect(this.masterFilter || ctx.destination);
+        clink.start(setAt);
+        clink2.start(setAt);
+        clink.stop(setAt + 0.21);
+        clink2.stop(setAt + 0.12);
+      } catch {}
+    },
+    playTeaTap(kind = "cool") {
+      try {
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        const f0 = kind === "hot" ? 1880 : kind === "empty" ? 2140 : 1380;
+        osc.frequency.setValueAtTime(f0, now);
+        osc.frequency.exponentialRampToValueAtTime(f0 * 0.86, now + 0.11);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.018, now + 0.005);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+        osc.connect(gain);
+        gain.connect(this.masterFilter || ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      } catch {}
+    },
+    playTeaBlow() {
+      try {
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        const dur = 0.58;
+        const len = Math.round(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const p = i / len;
+          const env = Math.sin(Math.min(1, p * 2.5) * (Math.PI / 2)) * Math.pow(1 - p, 0.9);
+          last = 0.78 * last + 0.22 * (Math.random() * 2 - 1);
+          data[i] = last * env * 1.6;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.Q.value = 1.4;
+        bp.frequency.setValueAtTime(420, now);
+        bp.frequency.exponentialRampToValueAtTime(840, now + 0.22);
+        bp.frequency.exponentialRampToValueAtTime(360, now + dur);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.036, now + 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        src.connect(bp);
+        bp.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(now);
+      } catch {}
+    },
     playGlassDrop(intensity = 0.6) {
       try {
         if (!this.windowAudio.enabled || !this.ctx || this.ctx.state !== "running") return;
