@@ -756,6 +756,10 @@
         }
         if (me.status === 401 || boot.status === 401) {
           setSessionHint(false);
+          const healthCheck = await apiFetch("/health").catch(() => null);
+          if (healthCheck?.ok && healthCheck.data) {
+            window.StudyGoogle?.syncQuickLoginGate?.(healthCheck.data);
+          }
           showAuthGate();
           showAuthBanner("上次登录凭证已过期，请重新验证身份进入书房。", true);
           return;
@@ -781,6 +785,9 @@
           true
         );
         return;
+      }
+      if (health.ok && health.data) {
+        window.StudyGoogle?.syncQuickLoginGate?.(health.data);
       }
       if (health.ok && health.data && !health.data.configured) {
         setSessionHint(false);
@@ -899,6 +906,9 @@
     }
     if (window.StudyReader && typeof window.StudyReader.onBootstrap === "function") {
       window.StudyReader.onBootstrap();
+    }
+    if (window.StudyGoogle && typeof window.StudyGoogle.onBootstrap === "function") {
+      window.StudyGoogle.onBootstrap();
     }
     startGentleReminderLoop();
     window.requestAnimationFrame(syncAllSliders);
@@ -1216,6 +1226,9 @@
     }
 
     renderTodayWorkspace();
+    if (window.StudyGoogle && typeof window.StudyGoogle.onDateChange === "function") {
+      window.StudyGoogle.onDateChange(dateStr);
+    }
   }
 
   function renderTodayWorkspace() {
@@ -1395,6 +1408,10 @@
 
       const numStr = String(idx + 1).padStart(2, "0");
       const roleTagHtml = layout.tag ? `<span class="grid-role-tag">${escapeHtml(layout.tag)}</span>` : "";
+      const isMitAnchor = layout.cls === "grid-card--anchor" || /明日|MIT|锚点/i.test(grid.prompt || "");
+      const gcalMitBtnHtml = isMitAnchor
+        ? `<button class="grid-tool-btn grid-gcal-mit-btn" type="button" data-gcal-mit title="将此明日最关键事项排入 Google 日历"${window.StudyGoogle?.isConnected?.() ? "" : " hidden"}>排入日历</button>`
+        : "";
       card.innerHTML = `
         <div class="grid-card-head">
           <span class="grid-index">${numStr}</span>
@@ -1407,6 +1424,7 @@
           >
           ${roleTagHtml}
           <div class="grid-card-tools">
+            ${gcalMitBtnHtml}
             <button class="grid-tool-btn" type="button" data-focus-grid title="书房单格专注写作" aria-label="单格专注">${SVG_ICONS.expand}</button>
             <button class="grid-tool-btn" type="button" data-dice title="随机换一个反思问题" aria-label="换一个问题">${SVG_ICONS.shuffle}</button>
             <button class="grid-tool-btn" type="button" data-distill title="提炼为个人知识/原则卡" aria-label="提炼为知识卡">${SVG_ICONS.sparkle}</button>
@@ -1441,6 +1459,25 @@
         if (handleWikiLinkKeydown(ev, textarea, idx)) return;
         handleSlashKeydown(ev, textarea, idx);
       });
+
+      const gcalMitBtn = card.querySelector("[data-gcal-mit]");
+      if (gcalMitBtn) {
+        gcalMitBtn.addEventListener("click", () => {
+          const raw = (state.editor.grids[idx].content || "").trim();
+          const firstLine = raw
+            .split(/\r?\n/)
+            .map((l) => l.replace(/^[-*•\d.\s\[\]xX]+/, "").trim())
+            .find(Boolean);
+          const targetDate = addDays(state.selectedDate || getTodayStr(), 1);
+          window.StudyGoogle?.openQuickSchedule?.({
+            summary: firstLine ? firstLine.slice(0, 80) : "书房深度专注 · MIT",
+            date: targetDate,
+            startTime: "09:30",
+            durationMinutes: 60,
+            kind: "mit"
+          });
+        });
+      }
 
       card.querySelector("[data-focus-grid]").addEventListener("click", () => {
         if (state.zenMode && state.zenGridIndex === idx) {
@@ -2305,7 +2342,7 @@
     card.dataset.bookCat = book.category;
     card.tabIndex = 0;
     const ebookBadgeHtml = book.readerBook
-      ? `<span class="book-format-pill">${escapeHtml(book.ebookFormat || "EPUB")}${book.progressPct > 0 ? ` · ${Math.round(book.progressPct)}%` : ""}</span>`
+      ? `<span class="book-format-pill">${escapeHtml(book.ebookFormat || "EPUB")}${book.progressPct > 0 ? ` · ${Math.round(book.progressPct)}%` : ""}${book.readerBook.driveFileId ? " · ☁" : ""}</span>`
       : "";
     const ebookCoverHtml = book.readerBook?.coverDataUrl
       ? `<img class="book-card-thumb" src="${escapeHtml(book.readerBook.coverDataUrl)}" alt="《${escapeHtml(book.bookTitle)}》封面" loading="lazy">`
@@ -2824,6 +2861,9 @@
     renderTagAndTemplateStats();
     if (window.StudyCraft && typeof window.StudyCraft.renderCraftStats === "function") {
       window.StudyCraft.renderCraftStats();
+    }
+    if (window.StudyGoogle && typeof window.StudyGoogle.renderCalendarEnergyInsight === "function") {
+      window.StudyGoogle.renderCalendarEnergyInsight();
     }
   }
 
@@ -3888,6 +3928,7 @@
 
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.dataset.date = dateStr;
       btn.className = `cal-day${isOutside ? " is-outside" : ""}${dateStr === todayStr ? " is-today" : ""}${dayEntries.length ? " has-entry" : ""}`;
 
       const pips = dayEntries
@@ -3921,6 +3962,9 @@
 
       grid.appendChild(btn);
       cur.setDate(cur.getDate() + 1);
+    }
+    if (window.StudyGoogle && typeof window.StudyGoogle.decorateCalendarMonth === "function") {
+      window.StudyGoogle.decorateCalendarMonth(year, month);
     }
   }
 
@@ -4670,10 +4714,29 @@
     }
     state.incenseTotalSec = mins * 60;
     state.incenseRemainingSec = mins * 60;
+    state.incenseTopic = "";
     document.querySelectorAll("[data-incense-min]").forEach((b) => {
       b.classList.toggle("is-active", Number(b.dataset.incenseMin) === mins);
     });
     renderIncenseUi();
+  }
+
+  function startIncenseForMinutes(mins, topic = "") {
+    const cleanMins = Math.max(5, Math.min(120, Math.round(Number(mins) || 25)));
+    if (state.incenseTimer) {
+      window.clearInterval(state.incenseTimer);
+      state.incenseTimer = null;
+    }
+    state.incenseTotalSec = cleanMins * 60;
+    state.incenseRemainingSec = cleanMins * 60;
+    state.incenseTopic = String(topic || "").trim().slice(0, 80);
+    document.querySelectorAll("[data-incense-min]").forEach((b) => {
+      b.classList.toggle("is-active", Number(b.dataset.incenseMin) === cleanMins);
+    });
+    toggleIncenseTimer();
+    if (state.incenseTopic) {
+      showToast(`已为「${state.incenseTopic}」点亮 ${cleanMins} 分钟一炷香 ✦`, 2200);
+    }
   }
 
   function toggleIncenseTimer() {
@@ -4694,12 +4757,15 @@
         renderIncenseUi();
         studySoundscape.playSingingBowl();
         const minsDone = Math.round(state.incenseTotalSec / 60);
+        const doneTopic = state.incenseTopic || "";
+        state.incenseTopic = "";
         showToast(`一炷香（${minsDone} 分钟）圆满燃尽 ✦`, 3400);
         // Auto-stamp deep research habit if active and not yet stamped today
         const researchHabit = state.habits.find((h) => h.id === "habit_research" && !h.archived);
         if (researchHabit && !isHabitDoneOn("habit_research", getTodayStr())) {
           toggleHabit("habit_research", getTodayStr(), true);
         }
+        window.StudyGoogle?.onIncenseCompleted?.(minsDone, doneTopic);
         return;
       }
       renderIncenseUi();
@@ -5165,6 +5231,8 @@
     $("capsule-title-input").value = "";
     $("capsule-body-input").value = "";
     $("capsule-date-input").value = addDays(getTodayStr(), 30);
+    const gcalCapWrap = $("capsule-gcal-wrap");
+    if (gcalCapWrap) gcalCapWrap.hidden = !Boolean(window.StudyGoogle?.isConnected?.());
     openModal("capsule-modal");
   }
 
@@ -5893,6 +5961,7 @@
         $("pref-reminder-time").value = state.preferences.reminderTime || "22:00";
         $("pref-reminder-enabled").checked = Boolean(state.preferences.reminderEnabled);
         $("pref-reminder-message").value = state.preferences.reminderMessage || "";
+        window.StudyGoogle?.refreshStatus?.();
         openModal("settings-modal");
       });
     });
@@ -6290,6 +6359,7 @@
         renderCapsulesPanel();
         checkGentleCallouts();
         showToast(`已以朱砂火漆封缄，约定于 ${unlockDate} 启封 ✦`, 2200);
+        window.StudyGoogle?.onCapsuleCreated?.(res.data.capsule);
       });
     }
 
@@ -6616,11 +6686,15 @@
     markManualWeatherOverride,
     refreshLiveWeatherNow: () => fetchAndApplyWeather({ forceRefresh: true, silent: false }),
     toggleIncenseTimer,
+    startIncenseForMinutes,
     isIncenseBurning: () => Boolean(state.incenseTimer),
     getIncenseClockText: () => $("incense-clock")?.textContent?.trim() || "",
     stopIncenseIfBurning: () => {
       if (state.incenseTimer) toggleIncenseTimer();
-    }
+    },
+    getApiBase: () => API_BASE,
+    getSelectedDate: () => state.selectedDate,
+    showAuthBanner
   };
 
   /* ======================== INIT ======================== */

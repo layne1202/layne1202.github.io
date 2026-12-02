@@ -586,11 +586,65 @@ async function pushBookStateToCloud(bookKey, patch = {}) {
     body: JSON.stringify(payload)
   });
   if (res.ok && res.data?.book) {
-    const merged = { ...res.data.book, hasLocalFile: readerState.localKeys.has(bookKey) };
+    const merged = {
+      ...current,
+      ...res.data.book,
+      driveFileId: res.data.book.driveFileId ?? current.driveFileId ?? null,
+      driveSyncedAt: res.data.book.driveSyncedAt ?? current.driveSyncedAt ?? null,
+      hasLocalFile: readerState.localKeys.has(bookKey)
+    };
     readerState.syncedBooks.set(bookKey, merged);
     return merged;
   }
   return readerState.syncedBooks.get(bookKey);
+}
+
+const MAX_DRIVE_BOOK_BYTES = 45 * 1024 * 1024;
+
+async function backupBookToGoogleDrive(bookKey, fileOrBlob = null, silent = false) {
+  const br = bridge();
+  const google = window.StudyGoogle;
+  if (!google?.isConnected?.()) {
+    if (!silent) br?.showToast?.("请先在设置中绑定 Google 账号", 2000);
+    return false;
+  }
+
+  const synced = readerState.syncedBooks.get(bookKey);
+  let blob = fileOrBlob;
+  let fileName = fileOrBlob?.name || synced?.fileName || `${bookKey}.${synced?.format || "epub"}`;
+
+  if (!blob) {
+    const rec = await BookFileStore.get(bookKey);
+    if (!rec?.blob) {
+      if (!silent) br?.showToast?.("本机尚未缓存该书原文件，请先导入原书", 2200);
+      return false;
+    }
+    blob = rec.blob;
+    fileName = rec.fileName || fileName;
+  }
+
+  if (blob.size > MAX_DRIVE_BOOK_BYTES) {
+    if (!silent) br?.showToast?.("该书超过 45MB 边缘上传上限，建议压缩后备份至 Google 云盘", 2800);
+    return false;
+  }
+
+  if (!silent) br?.showToast?.(`正在备份《${synced?.bookTitle || fileName}》至 Google 云盘书库…`, 2200);
+  const res = await google.uploadBookToDrive(bookKey, blob, fileName);
+  if (!res?.ok) {
+    if (!silent) br?.showToast?.(`云盘备份失败：${res?.error || "请稍后重试"}`, 2600);
+    return false;
+  }
+
+  const existing = readerState.syncedBooks.get(bookKey);
+  if (existing) {
+    existing.driveFileId = res.data?.driveFileId || existing.driveFileId;
+    existing.driveSyncedAt = res.data?.syncedAt || new Date().toISOString();
+    readerState.syncedBooks.set(bookKey, existing);
+  }
+  br?.renderVaultView?.();
+  if (!$("book-dossier-modal")?.hidden) br?.renderBookDossier?.();
+  br?.showToast?.(`《${existing?.bookTitle || fileName}》已备份至 Google 云盘书库 ☁`, 2400);
+  return true;
 }
 
 function scheduleProgressSync() {
@@ -738,6 +792,11 @@ async function importFiles(fileList, bindToBookKey = null) {
       status: existingBook?.status && existingBook.status !== "want" ? existingBook.status : "reading",
       progress: existingBook?.progress || ""
     });
+
+    // Phase 2: Async background upload to Google Drive E-Book Cloud Vault (<= 45 MB)
+    if (window.StudyGoogle?.shouldAutoSyncBooks?.() && file.size <= MAX_DRIVE_BOOK_BYTES) {
+      backupBookToGoogleDrive(targetKey, file, true).catch(() => {});
+    }
 
     importedCount++;
     lastOpenedKey = targetKey;
@@ -1947,10 +2006,39 @@ async function openBook(bookKey) {
   renderBookmarksList();
   startReadingSessionTimers();
 
-  const fileRecord = await BookFileStore.get(bookKey);
+  let fileRecord = await BookFileStore.get(bookKey);
   readerState.activeFileRecord = fileRecord;
   const relinkCard = $("reader-relink-card");
   const loadingVeil = $("reader-loading-veil");
+
+  // Phase 2: Cross-Device Seamless Pull from Google Drive E-Book Cloud Vault!
+  if (!fileRecord?.blob && syncedBook.driveFileId && window.StudyGoogle?.isConnected?.()) {
+    relinkCard.hidden = true;
+    loadingVeil.hidden = false;
+    $("reader-loading-text").textContent = `本机尚未缓存原书，正在从你的 Google 云盘拉取《${syncedBook.bookTitle || bookKey}》……`;
+    try {
+      const dl = await window.StudyGoogle.downloadBookFromDrive(bookKey);
+      if (dl?.ok && dl.blob) {
+        const pulledExt = getFileExt(dl.fileName) || syncedBook.format || "epub";
+        await BookFileStore.put(bookKey, dl.blob, {
+          format: pulledExt,
+          fileName: dl.fileName || syncedBook.fileName || `${bookKey}.${pulledExt}`
+        });
+        readerState.localKeys.add(bookKey);
+        const syncedEntry = readerState.syncedBooks.get(bookKey);
+        if (syncedEntry) syncedEntry.hasLocalFile = true;
+        fileRecord = await BookFileStore.get(bookKey);
+        readerState.activeFileRecord = fileRecord;
+        bridge()?.renderVaultView?.();
+        bridge()?.showToast?.(`已从 Google 云盘拉取《${syncedBook.bookTitle || bookKey}》并缓存至本机 ☁`, 2400);
+      } else {
+        bridge()?.showToast?.(dl?.error || "从 Google 云盘拉取原书失败，可手动从本机重新关联", 2800);
+      }
+    } catch (err) {
+      console.warn("[openBook Drive pull]", err);
+      bridge()?.showToast?.("从 Google 云盘拉取电子书遇到网络异常，可手动关联本机文件", 2800);
+    }
+  }
 
   if (!fileRecord?.blob) {
     // Graceful Cross-Device Re-Link Screen (Shows synced progress + highlights immediately!)
@@ -2165,21 +2253,41 @@ function renderDossierIntegration(book) {
 
   if (rb) {
     const hasLocal = readerState.localKeys.has(book.key);
+    const hasDrive = Boolean(rb.driveFileId);
+    const googleConnected = Boolean(window.StudyGoogle?.isConnected?.());
+    const statusDesc = hasLocal
+      ? hasDrive
+        ? `本机 IndexedDB 秒开就绪 · 已同步至 Google 云盘书库（换设备自动拉取续读）`
+        : `本机 IndexedDB 秒开就绪（${escapeHtml(rb.fileName || "本地原书")}）`
+      : hasDrive
+      ? "☁ 已存于你的 Google 云盘 · 点击「沉浸阅读」将自动拉取原书至本机并续读"
+      : "云端已同步进度与划线 · 点击即可在此设备重新选书续读";
     strip.innerHTML = `
       <div class="dossier-ebook-info">
         ${rb.coverDataUrl ? `<img class="dossier-ebook-cover" src="${escapeHtml(rb.coverDataUrl)}" alt="封面">` : ""}
         <div>
-          <strong>已关联电子书 · ${escapeHtml(String(rb.format || "epub").toUpperCase())}${rb.progressPct ? ` · 已读 ${Math.round(rb.progressPct)}%` : ""}</strong>
-          <small>${hasLocal ? `本机 IndexedDB 秒开就绪（${escapeHtml(rb.fileName || "本地原书")}）` : "云端已同步进度与划线 · 点击即可在此设备重新选书续读"}</small>
+          <strong>已关联电子书 · ${escapeHtml(String(rb.format || "epub").toUpperCase())}${rb.progressPct ? ` · 已读 ${Math.round(rb.progressPct)}%` : ""} ${hasDrive ? `<span class="ebook-cloud-pill">☁ 云盘已备份</span>` : ""}</strong>
+          <small>${statusDesc}</small>
         </div>
       </div>
       <div class="dossier-ebook-btns">
-        <button type="button" class="btn-primary btn-sm" id="dossier-open-reader-btn">沉浸阅读 →</button>
+        <button type="button" class="btn-primary btn-sm" id="dossier-open-reader-btn">${!hasLocal && hasDrive ? "☁ 拉取并阅读 →" : "沉浸阅读 →"}</button>
+        ${hasLocal && !hasDrive && googleConnected ? `<button type="button" class="btn-ghost-sm" id="dossier-drive-backup-btn">☁ 备份至云盘</button>` : ""}
         <button type="button" class="btn-ghost-sm" id="dossier-rebind-file-btn">${hasLocal ? "更换文件" : "选择本地电子书"}</button>
         ${hls.length ? `<button type="button" class="btn-ghost-sm" id="dossier-export-hl-md-btn">导出划线 MD</button>` : ""}
       </div>
     `;
     strip.querySelector("#dossier-open-reader-btn")?.addEventListener("click", () => openBook(book.key));
+    strip.querySelector("#dossier-drive-backup-btn")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "备份中…";
+      const ok = await backupBookToGoogleDrive(book.key, null, false);
+      if (!ok) {
+        btn.disabled = false;
+        btn.textContent = "☁ 备份至云盘";
+      }
+    });
     strip.querySelector("#dossier-rebind-file-btn")?.addEventListener("click", () => triggerBindFileForBook(book.key));
     strip.querySelector("#dossier-export-hl-md-btn")?.addEventListener("click", () => exportBookHighlightsMarkdown(book.key));
   } else {

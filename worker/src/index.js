@@ -3,6 +3,35 @@
  * Target runtime: Cloudflare Workers + D1 (zero npm runtime dependencies)
  * Also runs unmodified in worker/dev-server.mjs on Node.js 24+ for local testing.
  */
+import {
+  ensureGoogleTables,
+  isGoogleQuickLoginEnabled,
+  getDriveBookMap,
+  handleGoogleStatus,
+  handleGoogleAuthStart,
+  handleGoogleCallback,
+  handleGoogleSettingsSave,
+  handleGoogleDisconnect,
+  handleGoogleCalendarEvents,
+  handleGoogleCalendarCreateEvent,
+  handleGoogleCalendarMonthDensity,
+  mirrorEntryToDrive,
+  mirrorDiaryToDrive,
+  mirrorInsightToDrive,
+  mirrorBookNotesToDrive,
+  handleGoogleDriveSyncAll,
+  handleGoogleDrivePullDiaries,
+  handleGoogleDriveUploadBook,
+  handleGoogleDriveDownloadBook
+} from "./google-sync.js";
+
+function scheduleBg(ctx, promise) {
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(promise);
+  } else {
+    Promise.resolve(promise).catch(() => {});
+  }
+}
 
 const SESSION_COOKIE = "journal_session";
 const PBKDF2_ITERATIONS = 100000; // Maximum supported by Cloudflare Workers Web Crypto API
@@ -815,12 +844,21 @@ function hydrateReaderHighlight(row) {
 
 async function handleGetReaderState(env) {
   await ensureReaderTables(env.DB);
-  const [booksRes, highlightsRes] = await Promise.all([
+  const [booksRes, highlightsRes, driveBooksMap] = await Promise.all([
     env.DB.prepare("SELECT * FROM reader_books ORDER BY updated_at DESC").all(),
-    env.DB.prepare("SELECT * FROM reader_highlights ORDER BY created_at DESC").all()
+    env.DB.prepare("SELECT * FROM reader_highlights ORDER BY created_at DESC").all(),
+    getDriveBookMap(env.DB).catch(() => new Map())
   ]);
   return jsonResponse({
-    books: (booksRes.results || []).map(hydrateReaderBook),
+    books: (booksRes.results || []).map((row) => {
+      const hydrated = hydrateReaderBook(row);
+      const driveInfo = driveBooksMap.get(hydrated.bookKey);
+      return {
+        ...hydrated,
+        driveFileId: driveInfo?.driveFileId || null,
+        driveSyncedAt: driveInfo?.syncedAt || null
+      };
+    }),
     highlights: (highlightsRes.results || []).map(hydrateReaderHighlight)
   });
 }
@@ -3465,7 +3503,7 @@ async function handleLiveWeather(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const method = request.method.toUpperCase();
@@ -3509,11 +3547,13 @@ export default {
 
       if (path === "/api/journal/health" && method === "GET") {
         const session = isServerConfigured(env) ? await checkAuth(request, env) : null;
+        const googleQuickLoginEnabled = isServerConfigured(env) ? await isGoogleQuickLoginEnabled(env) : false;
         return withCors(
           jsonResponse({
             ok: true,
             configured: isServerConfigured(env),
             authenticated: Boolean(session),
+            googleQuickLoginEnabled,
             runtime: env.RUNTIME_MODE || "cloudflare-d1"
           })
         );
@@ -3532,6 +3572,26 @@ export default {
             { "Set-Cookie": buildClearCookie(isRequestHttps(request), crossSubdomain) }
           )
         );
+      }
+
+      // Google OAuth 2.0 Start & Callback (auth-start enforces session for intent=bind & bound whitelist for intent=login)
+      if (path === "/api/journal/google/auth-start" && method === "GET") {
+        if (!isServerConfigured(env)) {
+          return withCors(jsonResponse({ error: "服务尚未完成密钥配置" }, 503));
+        }
+        const optSession = await checkAuth(request, env);
+        return withCors(await handleGoogleAuthStart(request, env, optSession));
+      }
+
+      if (path === "/api/journal/google/callback" && method === "GET") {
+        if (!isServerConfigured(env)) {
+          return withCors(jsonResponse({ error: "服务尚未完成密钥配置" }, 503));
+        }
+        return await handleGoogleCallback(request, env, {
+          createSessionToken,
+          buildSessionCookie,
+          rememberSeconds: REMEMBER_SESSION_SECONDS
+        });
       }
 
       // All endpoints below require a valid authenticated session
@@ -3564,17 +3624,34 @@ export default {
       }
 
       if (path === "/api/journal/entries" && method === "POST") {
-        return withCors(await handleCreateEntry(request, env));
+        const resp = await handleCreateEntry(request, env);
+        if (resp.ok) {
+          const cloneData = await resp.clone().json().catch(() => null);
+          if (cloneData?.entry) scheduleBg(ctx, mirrorEntryToDrive(env, cloneData.entry));
+        }
+        return withCors(resp);
       }
 
       if (path === "/api/journal/entries/quick" && method === "POST") {
-        return withCors(await handleQuickCapture(request, env));
+        const resp = await handleQuickCapture(request, env);
+        if (resp.ok) {
+          const cloneData = await resp.clone().json().catch(() => null);
+          if (cloneData?.entry) scheduleBg(ctx, mirrorEntryToDrive(env, cloneData.entry));
+        }
+        return withCors(resp);
       }
 
       const entryMatch = path.match(/^\/api\/journal\/entries\/([^/]+)$/);
       if (entryMatch) {
         const entryId = decodeURIComponent(entryMatch[1]);
-        if (method === "PUT") return withCors(await handleUpdateEntry(request, env, entryId));
+        if (method === "PUT") {
+          const resp = await handleUpdateEntry(request, env, entryId);
+          if (resp.ok) {
+            const cloneData = await resp.clone().json().catch(() => null);
+            if (cloneData?.entry) scheduleBg(ctx, mirrorEntryToDrive(env, cloneData.entry));
+          }
+          return withCors(resp);
+        }
         if (method === "DELETE") {
           await env.DB.prepare("DELETE FROM entries WHERE id = ?").bind(entryId).run();
           return withCors(jsonResponse({ ok: true, id: entryId }));
@@ -3601,13 +3678,25 @@ export default {
       }
 
       if (path === "/api/journal/insights" && method === "POST") {
-        return withCors(await handleCreateInsight(request, env));
+        const resp = await handleCreateInsight(request, env);
+        if (resp.ok) {
+          const cloneData = await resp.clone().json().catch(() => null);
+          if (cloneData?.insight) scheduleBg(ctx, mirrorInsightToDrive(env, cloneData.insight));
+        }
+        return withCors(resp);
       }
 
       const insightMatch = path.match(/^\/api\/journal\/insights\/([^/]+)$/);
       if (insightMatch) {
         const insightId = decodeURIComponent(insightMatch[1]);
-        if (method === "PUT") return withCors(await handleUpdateInsight(request, env, insightId));
+        if (method === "PUT") {
+          const resp = await handleUpdateInsight(request, env, insightId);
+          if (resp.ok) {
+            const cloneData = await resp.clone().json().catch(() => null);
+            if (cloneData?.insight) scheduleBg(ctx, mirrorInsightToDrive(env, cloneData.insight));
+          }
+          return withCors(resp);
+        }
         if (method === "DELETE") {
           await env.DB.prepare("DELETE FROM insights WHERE id = ?").bind(insightId).run();
           return withCors(jsonResponse({ ok: true, id: insightId }));
@@ -3667,13 +3756,25 @@ export default {
       }
 
       if (path === "/api/journal/diaries" && method === "POST") {
-        return withCors(await handleCreateDiary(request, env));
+        const resp = await handleCreateDiary(request, env);
+        if (resp.ok) {
+          const cloneData = await resp.clone().json().catch(() => null);
+          if (cloneData?.diary) scheduleBg(ctx, mirrorDiaryToDrive(env, cloneData.diary));
+        }
+        return withCors(resp);
       }
 
       const diaryMatch = path.match(/^\/api\/journal\/diaries\/([^/]+)$/);
       if (diaryMatch) {
         const diaryId = decodeURIComponent(diaryMatch[1]);
-        if (method === "PUT") return withCors(await handleUpdateDiary(request, env, diaryId));
+        if (method === "PUT") {
+          const resp = await handleUpdateDiary(request, env, diaryId);
+          if (resp.ok) {
+            const cloneData = await resp.clone().json().catch(() => null);
+            if (cloneData?.diary) scheduleBg(ctx, mirrorDiaryToDrive(env, cloneData.diary));
+          }
+          return withCors(resp);
+        }
         if (method === "DELETE") {
           await ensureDiaryTable(env.DB);
           await env.DB.prepare("DELETE FROM diaries WHERE id = ?").bind(diaryId).run();
@@ -3725,14 +3826,83 @@ export default {
       }
 
       if (path === "/api/journal/reader/highlights" && method === "POST") {
-        return withCors(await handleCreateReaderHighlight(request, env));
+        const resp = await handleCreateReaderHighlight(request, env);
+        if (resp.ok) {
+          const cloneData = await resp.clone().json().catch(() => null);
+          if (cloneData?.highlight?.bookKey) {
+            scheduleBg(ctx, mirrorBookNotesToDrive(env, cloneData.highlight.bookKey));
+          }
+        }
+        return withCors(resp);
       }
 
       const readerHighlightMatch = path.match(/^\/api\/journal\/reader\/highlights\/([^/]+)$/);
       if (readerHighlightMatch) {
         const hlId = decodeURIComponent(readerHighlightMatch[1]);
-        if (method === "PUT") return withCors(await handleUpdateReaderHighlight(request, env, hlId));
+        if (method === "PUT") {
+          const resp = await handleUpdateReaderHighlight(request, env, hlId);
+          if (resp.ok) {
+            const cloneData = await resp.clone().json().catch(() => null);
+            if (cloneData?.highlight?.bookKey) {
+              scheduleBg(ctx, mirrorBookNotesToDrive(env, cloneData.highlight.bookKey));
+            }
+          }
+          return withCors(resp);
+        }
         if (method === "DELETE") return withCors(await handleDeleteReaderHighlight(env, hlId));
+      }
+
+      // Google Ecosystem Routes (OAuth status/settings/disconnect + Calendar + Drive + E-Book Cloud Vault)
+      if (path === "/api/journal/google/status" && method === "GET") {
+        return withCors(await handleGoogleStatus(request, env));
+      }
+
+      if (path === "/api/journal/google/settings" && method === "PUT") {
+        return withCors(await handleGoogleSettingsSave(request, env, readJsonBody));
+      }
+
+      if (path === "/api/journal/google/disconnect" && method === "POST") {
+        return withCors(await handleGoogleDisconnect(env));
+      }
+
+      if (path === "/api/journal/google/calendar/events" && method === "GET") {
+        return withCors(await handleGoogleCalendarEvents(request, env));
+      }
+
+      if (path === "/api/journal/google/calendar/events" && method === "POST") {
+        return withCors(await handleGoogleCalendarCreateEvent(request, env, readJsonBody));
+      }
+
+      if (path === "/api/journal/google/calendar/month-density" && method === "GET") {
+        return withCors(await handleGoogleCalendarMonthDensity(request, env));
+      }
+
+      if (path === "/api/journal/google/drive/sync-all" && method === "POST") {
+        return withCors(
+          await handleGoogleDriveSyncAll(env, {
+            ensureDiaryTable,
+            ensureReaderTables,
+            hydrateEntry,
+            hydrateDiary,
+            hydrateInsight
+          })
+        );
+      }
+
+      if (path === "/api/journal/google/drive/pull-diaries" && method === "POST") {
+        return withCors(
+          await handleGoogleDrivePullDiaries(env, {
+            ensureDiaryTable,
+            hydrateDiary
+          })
+        );
+      }
+
+      const googleDriveBookMatch = path.match(/^\/api\/journal\/google\/drive\/books\/([^/]+)$/);
+      if (googleDriveBookMatch) {
+        const bookKey = decodeURIComponent(googleDriveBookMatch[1]);
+        if (method === "POST") return withCors(await handleGoogleDriveUploadBook(request, env, bookKey));
+        if (method === "GET") return withCors(await handleGoogleDriveDownloadBook(env, bookKey));
       }
 
       return withCors(jsonResponse({ error: "API 路由不存在" }, 404));

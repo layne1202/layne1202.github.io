@@ -772,7 +772,7 @@
               ${hasEbook && pct > 0 ? `<span class="spine-progress-rail" aria-hidden="true"><i style="width:${pct}%"></i></span>` : ""}
               <span class="spine-bookplate-tip" aria-hidden="true">
                 <strong>《${escapeHtml(book.bookTitle)}》</strong>
-                <small>${escapeHtml(book.author || "作者未填")} · ${escapeHtml(statusText)}${hasEbook ? ` · ${escapeHtml(fmt)}` : ""}</small>
+                <small>${escapeHtml(book.author || "作者未填")} · ${escapeHtml(statusText)}${hasEbook ? ` · ${escapeHtml(fmt)}` : ""}${book.readerBook?.driveFileId ? " · ☁云盘" : ""}</small>
                 <small>共 ${book.notes.length} 篇心得${hlCount ? ` · ${hlCount} 条划线` : ""}${pct > 0 ? ` · 已读 ${pct}%` : book.progress ? ` · ${escapeHtml(book.progress)}` : ""}</small>
                 <small class="spine-tip-action">${hasEbook ? "点击展开沉浸阅读 ✦" : "点击打开读书档案 →"}</small>
               </span>

@@ -1,0 +1,586 @@
+/* ============================================================================
+   WARM STUDY SANCTUARY — GOOGLE ECOSYSTEM INTEGRATION STYLES
+   Xuan-Paper Day Agenda Strip · Settings Binding Card · Quick Login · Cloud Badges
+   Harmonizes seamlessly with Morning / Afternoon / Dusk / Night desk-lamp themes.
+   ============================================================================ */
+
+:root {
+  --gcal-indigo: #49677B;
+  --gcal-indigo-soft: rgba(73, 103, 123, 0.14);
+  --gcal-indigo-border: rgba(73, 103, 123, 0.28);
+  --gcal-pine: #4E7458;
+  --gcal-pine-soft: rgba(78, 116, 88, 0.14);
+}
+
+body.dark-mode,
+:root[data-time-phase="night"] {
+  --gcal-indigo: #83AFC9;
+  --gcal-indigo-soft: rgba(131, 175, 201, 0.16);
+  --gcal-indigo-border: rgba(131, 175, 201, 0.30);
+  --gcal-pine: #7CB48B;
+  --gcal-pine-soft: rgba(124, 180, 139, 0.16);
+}
+
+/* ======================== 1. AUTH GATE GOOGLE QUICK LOGIN ======================== */
+.google-quick-login-wrap {
+  margin-top: 0.9rem;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.google-quick-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--muted-soft);
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+}
+
+.google-quick-divider::before,
+.google-quick-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.google-quick-login-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.68rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.18s var(--ease-spring), border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.google-quick-login-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent-soft);
+  background: var(--surface-solid);
+}
+
+.google-quick-login-btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+/* ======================== 2. TODAY VIEW: XUAN-PAPER DAY AGENDA STRIP ======================== */
+.gcal-agenda-strip {
+  padding: 0.78rem 1.05rem 0.88rem;
+  margin-bottom: 0.95rem;
+  border: 1px solid var(--gcal-indigo-border);
+  border-left: 3px solid var(--gcal-indigo);
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--surface-hero) 0%, var(--surface) 100%);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-sm);
+  transition: padding 0.22s var(--ease-spring), border-color 0.22s ease;
+}
+
+.gcal-agenda-strip.is-collapsed {
+  padding: 0.48rem 0.92rem;
+  margin-bottom: 0.85rem;
+}
+
+.gcal-agenda-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.gcal-agenda-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  flex-wrap: wrap;
+}
+
+.gcal-agenda-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--gcal-indigo);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.gcal-agenda-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gcal-indigo);
+  box-shadow: 0 0 0 3px var(--gcal-indigo-soft);
+}
+
+.gcal-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: var(--gcal-indigo-soft);
+  color: var(--gcal-indigo);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gcal-next-countdown {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-family: var(--font-serif);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 340px;
+}
+
+.gcal-next-countdown.is-live {
+  color: var(--cinnabar);
+  font-weight: 600;
+}
+
+.gcal-agenda-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+.gcal-agenda-body {
+  margin-top: 0.72rem;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.gcal-agenda-strip.is-collapsed .gcal-agenda-body {
+  display: none;
+}
+
+.gcal-agenda-list {
+  display: grid;
+  gap: 0.42rem;
+}
+
+.gcal-event-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.48rem 0.68rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.gcal-event-row:hover {
+  border-color: var(--gcal-indigo-border);
+  background: var(--surface-solid);
+}
+
+.gcal-event-row.is-past {
+  opacity: 0.72;
+}
+
+.gcal-event-row.is-ongoing {
+  border-color: rgba(179, 66, 48, 0.36);
+  background: linear-gradient(90deg, rgba(179, 66, 48, 0.065), var(--surface-soft));
+}
+
+.gcal-event-main {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.gcal-event-time {
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gcal-indigo);
+  background: var(--gcal-indigo-soft);
+  padding: 0.14rem 0.46rem;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.gcal-event-title {
+  font-family: var(--font-serif);
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: var(--text-strong);
+  word-break: break-word;
+}
+
+.gcal-event-loc {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.gcal-event-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  flex-shrink: 0;
+}
+
+.gcal-mini-btn {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.72rem;
+  padding: 0.22rem 0.52rem;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.gcal-mini-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface-solid);
+}
+
+.gcal-mini-btn.is-focus:hover {
+  border-color: var(--cinnabar);
+  color: var(--cinnabar);
+}
+
+.gcal-empty-note {
+  margin: 0;
+  padding: 0.42rem 0.2rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-family: var(--font-serif);
+}
+
+/* Inline Quick-Add Schedule Form */
+.gcal-quick-add-form {
+  margin-top: 0.25rem;
+  padding: 0.72rem 0.82rem;
+  border-radius: 11px;
+  border: 1px dashed var(--gcal-indigo-border);
+  background: var(--surface);
+  display: grid;
+  gap: 0.55rem;
+}
+
+.gcal-quick-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.8fr) 132px 104px 106px;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.gcal-quick-row input,
+.gcal-quick-row select {
+  width: 100%;
+  padding: 0.42rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  color: var(--text-strong);
+  font-size: 0.81rem;
+  font-family: inherit;
+}
+
+.gcal-quick-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.gcal-quick-hint {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.gcal-quick-btns {
+  display: inline-flex;
+  gap: 0.45rem;
+}
+
+/* MIT Card Subtle Calendar Push Button */
+.grid-card--anchor .grid-card-tools {
+  opacity: 0.92;
+}
+
+.grid-gcal-mit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: auto !important;
+  padding: 0.14rem 0.56rem !important;
+  font-size: 0.72rem !important;
+  font-weight: 600 !important;
+  color: var(--gcal-indigo) !important;
+  border: 1px solid var(--gcal-indigo-border) !important;
+  background: var(--gcal-indigo-soft) !important;
+  border-radius: 999px !important;
+  white-space: nowrap;
+}
+
+.grid-gcal-mit-btn:hover {
+  background: var(--gcal-indigo) !important;
+  color: #fff !important;
+}
+
+/* ======================== 3. SETTINGS MODAL: GOOGLE ECOSYSTEM BLOCK ======================== */
+.google-settings-block {
+  border-color: var(--gcal-indigo-border);
+  background: linear-gradient(155deg, var(--surface-hero) 0%, var(--surface-soft) 100%);
+}
+
+.gsync-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.gsync-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.16rem 0.58rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--track-bg);
+  color: var(--muted);
+}
+
+.gsync-status-badge.is-connected {
+  background: var(--gcal-pine-soft);
+  color: var(--gcal-pine);
+}
+
+.gsync-status-badge.is-pending {
+  background: rgba(198, 146, 74, 0.16);
+  color: var(--accent);
+}
+
+.gsync-account-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.68rem 0.8rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+
+.gsync-account-left {
+  display: flex;
+  align-items: center;
+  gap: 0.68rem;
+  min-width: 0;
+}
+
+.gsync-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--line-strong);
+  background: var(--gcal-indigo-soft);
+  color: var(--gcal-indigo);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+
+.gsync-account-meta {
+  display: grid;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.gsync-account-meta strong {
+  font-size: 0.9rem;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gsync-account-meta small {
+  font-size: 0.77rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gsync-scope-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.gsync-scope-pill {
+  font-size: 0.7rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  color: var(--muted);
+}
+
+.gsync-callback-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 9px;
+  border: 1px dashed var(--line-strong);
+  background: var(--surface);
+  font-size: 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  overflow-x: auto;
+}
+
+.gsync-callback-box code {
+  white-space: nowrap;
+}
+
+.gsync-options-grid {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.65rem 0.78rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.gsync-select-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--text);
+  padding-top: 0.15rem;
+}
+
+.gsync-select-row select {
+  padding: 0.34rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  color: var(--text-strong);
+  font-size: 0.79rem;
+}
+
+.gsync-meta-line {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.gsync-danger-btn {
+  color: var(--cinnabar) !important;
+  border-color: rgba(179, 66, 48, 0.28) !important;
+}
+
+.gsync-danger-btn:hover {
+  background: var(--cinnabar-tint) !important;
+}
+
+/* ======================== 4. CALENDAR DENSITY DOTS & E-BOOK CLOUD BADGE ======================== */
+.cal-gcal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.cal-gcal-dot {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: var(--gcal-indigo);
+  opacity: 0.82;
+}
+
+.ebook-cloud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: var(--gcal-pine-soft);
+  color: var(--gcal-pine);
+  border: 1px solid rgba(78, 116, 88, 0.25);
+  white-space: nowrap;
+}
+
+/* ======================== 5. RESPONSIVE MOBILE TUNING ======================== */
+@media (max-width: 720px) {
+  .gcal-quick-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .gcal-quick-row input:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .gcal-event-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+  }
+
+  .gcal-event-tools {
+    justify-content: flex-end;
+  }
+
+  .gcal-next-countdown {
+    max-width: 100%;
+    white-space: normal;
+  }
+}

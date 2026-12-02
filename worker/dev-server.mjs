@@ -811,7 +811,10 @@ export async function startLocalServer(options = {}) {
     JOURNAL_PASSWORD_HASH: hash,
     SESSION_SECRET: sessionSecret,
     PBKDF2_ITERATIONS: "100000",
-    RUNTIME_MODE: "local-sqlite"
+    RUNTIME_MODE: "local-sqlite",
+    GOOGLE_CLIENT_ID: options.googleClientId || process.env.GOOGLE_CLIENT_ID || fileVars.GOOGLE_CLIENT_ID || "",
+    GOOGLE_CLIENT_SECRET: options.googleClientSecret || process.env.GOOGLE_CLIENT_SECRET || fileVars.GOOGLE_CLIENT_SECRET || "",
+    ...(typeof options.googleFetch === "function" ? { __GOOGLE_FETCH: options.googleFetch } : {})
   };
 
   const server = http.createServer(async (req, res) => {

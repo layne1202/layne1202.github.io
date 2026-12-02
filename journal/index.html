@@ -54,6 +54,7 @@
     <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202b">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202c">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202d">
+    <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
   </head>
   <body data-time-phase="afternoon">
     <!-- Hidden SVG Filter Library: Xuan-Paper Fiber Noise & Dry-Brush Cinnabar Seal -->
@@ -516,6 +517,19 @@
           </button>
         </form>
 
+        <div id="google-quick-login-wrap" class="google-quick-login-wrap" hidden>
+          <div class="google-quick-divider"><span>或使用已绑定账号</span></div>
+          <a id="google-quick-login-btn" class="google-quick-login-btn" href="/api/journal/google/auth-start?intent=login">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 01-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.87-3c-1.07.72-2.44 1.14-4.07 1.14-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0012 24z"/>
+              <path fill="#FBBC05" d="M5.27 14.27A7.2 7.2 0 014.89 12c0-.79.14-1.55.38-2.27v-3.1H1.27A12 12 0 000 12c0 1.94.46 3.77 1.27 5.37l4-3.1z"/>
+              <path fill="#EA4335" d="M12 4.77c1.76 0 3.35.61 4.59 1.8l3.44-3.44C17.95 1.19 15.23 0 12 0 7.31 0 3.25 2.69 1.27 6.63l4 3.1C6.22 6.88 8.87 4.77 12 4.77z"/>
+            </svg>
+            <span>使用已绑定的 Google 账号快捷入室</span>
+          </a>
+        </div>
+
         <div class="auth-rule" aria-hidden="true"><span>✦</span></div>
         <div class="security-emblem-wrap" tabindex="0">
           <span class="brass-keyhole-badge">
@@ -600,7 +614,7 @@
           <div id="dock-more-menu" class="dock-more-popover" hidden>
             <button class="dock-pop-item" type="button" data-open-settings>
               <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-              <span>温柔提醒与备份</span>
+              <span>Google 联动与备份</span>
             </button>
             <button class="dock-pop-item" type="button" data-theme-toggle aria-pressed="false">
               <span class="lamp-ico-slot" aria-hidden="true"></span>
@@ -1359,6 +1373,50 @@
               </div>
             </div>
           </div>
+
+          <!-- Google Calendar Day Agenda Strip (Xuan-Paper Ribbon Synced to Selected Date) -->
+          <section id="gcal-agenda-strip" class="gcal-agenda-strip" aria-label="当日 Google 日历日程" hidden>
+            <div class="gcal-agenda-head">
+              <button class="gcal-agenda-trigger" type="button" id="gcal-agenda-trigger" aria-expanded="true">
+                <span class="gcal-agenda-kicker">
+                  <span class="gcal-agenda-dot" aria-hidden="true"></span>
+                  <span id="gcal-agenda-kicker">今日日程 · GOOGLE CALENDAR</span>
+                </span>
+                <span class="gcal-count-pill" id="gcal-count-pill">同步中</span>
+                <span class="gcal-next-countdown" id="gcal-next-countdown"></span>
+              </button>
+              <div class="gcal-agenda-actions">
+                <button class="text-btn" type="button" id="gcal-open-add-btn">+ 排入日程</button>
+                <button class="text-btn" type="button" id="gcal-refresh-btn" title="立即刷新 Google 日历">刷新</button>
+                <button class="text-btn" type="button" id="gcal-toggle-btn">收起</button>
+              </div>
+            </div>
+            <div class="gcal-agenda-body">
+              <div id="gcal-agenda-list" class="gcal-agenda-list"></div>
+              <form id="gcal-quick-add-form" class="gcal-quick-add-form" hidden>
+                <div class="gcal-quick-row">
+                  <input id="gcal-add-title" type="text" maxlength="160" placeholder="输入日程名称（如：论文精读 / 海洋碳汇实验）" required>
+                  <input id="gcal-add-date" type="date" aria-label="日程日期" required>
+                  <input id="gcal-add-time" type="time" value="09:30" aria-label="开始时间">
+                  <select id="gcal-add-duration" aria-label="持续时长">
+                    <option value="30">30 分钟</option>
+                    <option value="45">45 分钟</option>
+                    <option value="60" selected>60 分钟</option>
+                    <option value="90">90 分钟</option>
+                    <option value="120">2 小时</option>
+                    <option value="allday">全天事项</option>
+                  </select>
+                </div>
+                <div class="gcal-quick-foot">
+                  <span class="gcal-quick-hint" id="gcal-quick-hint">直接写入你的主 Google 日历并即时刷新今日日程条</span>
+                  <div class="gcal-quick-btns">
+                    <button type="button" class="text-btn" id="gcal-add-cancel-btn">取消</button>
+                    <button type="submit" class="btn-primary btn-sm" id="gcal-add-submit-btn">写入日历</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </section>
 
           <!-- Yesterday's MIT Hand-off Slip (Compact Collapsible Bar Above Card 01) -->
           <div id="yesterday-mit-strip" class="yesterday-mit-strip is-collapsed" hidden>
@@ -2310,14 +2368,89 @@
       <div class="modal-dialog modal-md">
         <header class="modal-header">
           <div>
-            <div class="modal-kicker">GENTLE REMINDER &amp; DATA SOVEREIGNTY</div>
-            <h3 class="modal-title" id="settings-modal-title">温柔提醒与数据归档</h3>
+            <div class="modal-kicker">GOOGLE ECOSYSTEM · REMINDER &amp; DATA SOVEREIGNTY</div>
+            <h3 class="modal-title" id="settings-modal-title">Google 联动、提醒与归档</h3>
           </div>
           <button class="modal-close-btn" type="button" data-close-modal="settings-modal" aria-label="关闭">
             <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
         </header>
         <div class="modal-body settings-stack">
+          <div id="google-sync-settings-block" class="settings-block google-settings-block">
+            <div class="gsync-head-row">
+              <h4>Google 账号联动（日历 · 云盘 · 跨设备云书库）</h4>
+              <span id="gsync-status-badge" class="gsync-status-badge">检测中…</span>
+            </div>
+            <p class="settings-desc">通过 Cloudflare 边缘服务端代理 OAuth，国内直连无需翻墙即可双向同步 Google 日历、自动镜像可读 Markdown 至你的 Google 云盘（<code>WarmStudySanctuary/</code>），并在换设备时自动从云盘拉取电子书原文件。</p>
+
+            <!-- State A: Worker OAuth Secrets Not Yet Configured -->
+            <div id="gsync-unconfigured-area" hidden>
+              <p class="gsync-meta-line" style="margin-bottom:0.45rem;">服务端接口与加密数据表已全部就绪，只需在 Google Cloud Console 创建 OAuth 凭据并填入以下授权回调地址（Redirect URI），再配置 Worker 密钥即可一键绑定：</p>
+              <div class="gsync-callback-box">
+                <code id="gsync-callback-uri">https://zhenguowang.dpdns.org/api/journal/google/callback</code>
+                <button type="button" class="text-btn" id="gsync-copy-callback-btn">复制地址</button>
+              </div>
+            </div>
+
+            <!-- State B: Ready to Bind -->
+            <div id="gsync-disconnected-area" hidden>
+              <div class="gsync-scope-tags" style="margin-bottom:0.65rem;">
+                <span class="gsync-scope-pill">calendar.events · 读写日程</span>
+                <span class="gsync-scope-pill">drive.file · 仅访问书房新建目录</span>
+                <span class="gsync-scope-pill">AES-256-GCM 令牌加密存储</span>
+              </div>
+              <div class="settings-btn-row">
+                <a id="gsync-connect-btn" class="btn-primary btn-sm" href="/api/journal/google/auth-start?intent=bind">绑定我的 Google 账号 →</a>
+              </div>
+            </div>
+
+            <!-- State C: Bound & Active -->
+            <div id="gsync-connected-area" hidden>
+              <div class="gsync-account-card" style="margin-bottom:0.65rem;">
+                <div class="gsync-account-left">
+                  <div id="gsync-account-avatar"></div>
+                  <div class="gsync-account-meta">
+                    <strong id="gsync-account-name">Google 账号</strong>
+                    <small id="gsync-account-email">user@gmail.com</small>
+                  </div>
+                </div>
+                <button type="button" class="btn-ghost-sm gsync-danger-btn" id="gsync-disconnect-btn">解除绑定</button>
+              </div>
+
+              <div class="gsync-options-grid" style="margin-bottom:0.65rem;">
+                <label class="checkbox-label">
+                  <input id="gsync-auto-drive" type="checkbox" checked>
+                  <span>保存手札、日记、原则与书摘时自动异步镜像至 Google 云盘（.md）</span>
+                </label>
+                <div class="gsync-select-row">
+                  <label for="gsync-e2ee-policy">火漆加密日记云盘策略</label>
+                  <select id="gsync-e2ee-policy">
+                    <option value="skip">完全跳过（仅留存于加密库 · 推荐）</option>
+                    <option value="ciphertext">仅上传 AES 密文包（绝不上传明文）</option>
+                  </select>
+                </div>
+                <label class="checkbox-label">
+                  <input id="gsync-auto-books" type="checkbox" checked>
+                  <span>导入电子书自动备份至 Google 云盘书库（≤45MB · 换设备自动拉取续读）</span>
+                </label>
+                <label class="checkbox-label">
+                  <input id="gsync-cal-focus" type="checkbox">
+                  <span>一炷香深度专注圆满完成后自动写入 Google 日历</span>
+                </label>
+                <label class="checkbox-label">
+                  <input id="gsync-quick-login" type="checkbox">
+                  <span>允许在登录门页使用此已绑定 Google 账号一键入室（严格白名单校验）</span>
+                </label>
+              </div>
+
+              <div class="settings-btn-row" style="margin-bottom:0.45rem;">
+                <button class="btn-primary btn-sm" type="button" id="gsync-now-btn">立即全量归档至云盘</button>
+                <button class="btn-ghost-sm" type="button" id="gsync-pull-diaries-btn">从云盘拉取日记更新</button>
+              </div>
+              <p id="gsync-status-meta" class="gsync-meta-line"></p>
+            </div>
+          </div>
+
           <form id="reminder-settings-form" class="settings-block">
             <h4>每日温柔提醒</h4>
             <p class="settings-desc">设定你习惯复盘的时间，页面打开时将轻声提示；也可下载系统日历提醒文件（.ics），在手机日历里每日准时收到温柔提醒。</p>
@@ -2472,6 +2605,12 @@
           <div class="field-group">
             <label for="capsule-body-input">信件正文（封缄后到期前不可偷看）</label>
             <textarea id="capsule-body-input" rows="7" required placeholder="写给未来的自己：此刻你在意什么、正在攻克什么、希望那时的自己守住什么……"></textarea>
+          </div>
+          <div id="capsule-gcal-wrap" class="field-group" hidden>
+            <label class="checkbox-label">
+              <input id="capsule-gcal-remind" type="checkbox" checked>
+              <span>同时在 Google 日历启封日创建全天提醒</span>
+            </label>
           </div>
           <div class="modal-footer modal-footer-end flush-footer">
             <button class="btn-ghost-sm" type="button" data-close-modal="capsule-modal">取消</button>
@@ -3066,10 +3205,11 @@
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="journal.js?v=20261202e"></script>
+    <script src="journal.js?v=20261202f"></script>
     <script src="diary.js?v=20261202a"></script>
     <script src="sanctuary-atelier.js?v=20261202b"></script>
-    <script src="sanctuary-craft.js?v=20261202c"></script>
-    <script type="module" src="sanctuary-reader.js?v=20261202d"></script>
+    <script src="sanctuary-craft.js?v=20261202d"></script>
+    <script src="sanctuary-google.js?v=20261202a"></script>
+    <script type="module" src="sanctuary-reader.js?v=20261202e"></script>
   </body>
 </html>

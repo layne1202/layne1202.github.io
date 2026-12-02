@@ -781,3 +781,339 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     assert.equal(allowedGet.headers.get("access-control-allow-credentials"), "true");
   });
 });
+
+test("Google OAuth, Calendar, Drive Mirror, Two-Way Diary Pull & E-Book Vault Suite", async (t) => {
+  const driveFiles = new Map();
+  let nextId = 1;
+  let mockProfile = {
+    sub: "google-owner-sub-001",
+    email: "owner@example.com",
+    name: "Zhenguo Wang",
+    picture: "https://lh3.googleusercontent.com/a/avatar"
+  };
+  const createdCalEvents = [];
+
+  const mockGoogleFetch = async (urlStr, opts = {}) => {
+    const url = new URL(urlStr);
+    const method = (opts.method || "GET").toUpperCase();
+
+    if (url.hostname === "oauth2.googleapis.com" && url.pathname === "/token") {
+      return new Response(
+        JSON.stringify({
+          access_token: "mock-access-token-v1",
+          refresh_token: "mock-refresh-token-v1",
+          expires_in: 3600,
+          scope: "openid email profile https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.file"
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (url.hostname === "oauth2.googleapis.com" && url.pathname === "/revoke") {
+      return new Response("", { status: 200 });
+    }
+    if (url.hostname === "www.googleapis.com" && url.pathname === "/oauth2/v3/userinfo") {
+      return new Response(JSON.stringify(mockProfile), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "www.googleapis.com" && url.pathname.startsWith("/calendar/v3/calendars/primary/events")) {
+      if (method === "POST") {
+        const body = JSON.parse(opts.body);
+        const created = { id: `gcal_${nextId++}`, status: "confirmed", htmlLink: "https://calendar.google.com/event", ...body };
+        createdCalEvents.push(created);
+        return new Response(JSON.stringify(created), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              id: "ev-1",
+              summary: "海洋碳汇组会汇报",
+              location: "复旦江湾环境楼",
+              status: "confirmed",
+              start: { dateTime: "2026-12-02T14:00:00+08:00" },
+              end: { dateTime: "2026-12-02T15:30:00+08:00" },
+              colorId: "9"
+            },
+            ...createdCalEvents
+          ]
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (url.hostname === "www.googleapis.com" && url.pathname === "/drive/v3/files") {
+      if (method === "GET") {
+        const q = url.searchParams.get("q") || "";
+        const files = [...driveFiles.values()].filter((f) => {
+          if (q.includes("application/vnd.google-apps.folder")) {
+            const nm = q.match(/name = '([^']+)'/)?.[1];
+            return f.mimeType === "application/vnd.google-apps.folder" && (!nm || f.name === nm);
+          }
+          const parentId = q.match(/'([^']+)' in parents/)?.[1];
+          return parentId ? (f.parents || []).includes(parentId) : true;
+        });
+        return new Response(JSON.stringify({ files }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (method === "POST") {
+        const meta = JSON.parse(opts.body);
+        const id = `gd_${nextId++}`;
+        const rec = { id, ...meta, modifiedTime: new Date().toISOString() };
+        driveFiles.set(id, rec);
+        return new Response(JSON.stringify(rec), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+    }
+    if (url.hostname === "www.googleapis.com" && url.pathname.startsWith("/upload/drive/v3/files")) {
+      const existingId = url.pathname.match(/^\/upload\/drive\/v3\/files\/([^/]+)$/)?.[1] || null;
+      const id = existingId || `gd_${nextId++}`;
+      const rawBytes = opts.body instanceof Uint8Array ? opts.body : new Uint8Array(await new Response(opts.body).arrayBuffer());
+      const rawStr = new TextDecoder().decode(rawBytes);
+      const boundary = (opts.headers["Content-Type"] || "").match(/boundary=([^\s;]+)/)?.[1] || "";
+      const parts = rawStr.split(`--${boundary}`);
+      const metaRaw = (parts[1] || "").split("\r\n\r\n")[1] || "{}";
+      const meta = JSON.parse(metaRaw.trim());
+      // Extract exact binary slice between second part header end and closing boundary
+      const marker = new TextEncoder().encode("\r\n\r\n");
+      let hits = 0;
+      let binStart = 0;
+      for (let i = 0; i < rawBytes.length - 3; i++) {
+        if (rawBytes[i] === 13 && rawBytes[i + 1] === 10 && rawBytes[i + 2] === 13 && rawBytes[i + 3] === 10) {
+          hits++;
+          if (hits === 2) {
+            binStart = i + 4;
+            break;
+          }
+        }
+      }
+      const tailLen = new TextEncoder().encode(`\r\n--${boundary}--`).length;
+      const contentBytes = rawBytes.slice(binStart, Math.max(binStart, rawBytes.length - tailLen));
+      const prev = driveFiles.get(id) || {};
+      const rec = {
+        ...prev,
+        id,
+        name: meta.name || prev.name,
+        mimeType: meta.mimeType || prev.mimeType,
+        parents: meta.parents || prev.parents || [],
+        modifiedTime: new Date().toISOString(),
+        _bytes: contentBytes
+      };
+      driveFiles.set(id, rec);
+      return new Response(JSON.stringify({ id: rec.id, name: rec.name, modifiedTime: rec.modifiedTime }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.hostname === "www.googleapis.com" && url.pathname.startsWith("/drive/v3/files/") && url.searchParams.get("alt") === "media") {
+      const id = url.pathname.split("/").pop();
+      const rec = driveFiles.get(id);
+      if (!rec) return new Response("Not Found", { status: 404 });
+      return new Response(rec._bytes, { status: 200, headers: { "Content-Type": rec.mimeType || "application/octet-stream" } });
+    }
+    return new Response("Mock route not found: " + urlStr, { status: 404 });
+  };
+
+  const ctx = await startLocalServer({
+    port: 0,
+    dbPath: ":memory:",
+    username: "layne",
+    password: "SuperSecureTestPassword#2026",
+    googleClientId: "mock-google-client-id.apps.googleusercontent.com",
+    googleClientSecret: "mock-google-client-secret-xyz",
+    googleFetch: mockGoogleFetch
+  });
+  t.after(async () => ctx.close());
+
+  const api = (pathname, opts = {}) => fetch(`${ctx.baseUrl}${pathname}`, { redirect: "manual", ...opts });
+
+  // Unauthenticated endpoints blocked
+  const unauthStatus = await api("/api/journal/google/status");
+  assert.equal(unauthStatus.status, 401);
+
+  // Sign in as owner
+  const loginRes = await api("/api/journal/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Real-IP": "198.51.100.77" },
+    body: JSON.stringify({ username: "layne", password: "SuperSecureTestPassword#2026" })
+  });
+  assert.equal(loginRes.status, 200);
+  const sessionCookie = extractCookie(loginRes.headers.get("set-cookie"));
+
+  // OAuth bind flow with double-submit state + nonce cookie
+  const startRes = await api("/api/journal/google/auth-start?intent=bind", {
+    headers: { Cookie: sessionCookie }
+  });
+  assert.equal(startRes.status, 302);
+  const locUrl = new URL(startRes.headers.get("location"));
+  const stateParam = locUrl.searchParams.get("state");
+  const nonceCookie = extractCookie(startRes.headers.get("set-cookie"));
+  assert.ok(stateParam && nonceCookie.startsWith("google_oauth_nonce="));
+
+  // Forged callback without matching nonce cookie must fail cleanly
+  const badCb = await api(`/api/journal/google/callback?code=fake&state=${stateParam}`);
+  assert.match(await badCb.text(), /google=state_invalid/);
+
+  // Re-initiate valid bind & complete callback
+  const startRes2 = await api("/api/journal/google/auth-start?intent=bind", {
+    headers: { Cookie: sessionCookie }
+  });
+  const state2 = new URL(startRes2.headers.get("location")).searchParams.get("state");
+  const nonce2 = extractCookie(startRes2.headers.get("set-cookie"));
+  const okCb = await api(`/api/journal/google/callback?code=valid_code&state=${state2}`, {
+    headers: { Cookie: `${sessionCookie}; ${nonce2}` }
+  });
+  assert.equal(okCb.status, 200);
+  assert.match(await okCb.text(), /google=connected/);
+
+  // Status returns connected account and NEVER leaks raw tokens
+  const stRes = await api("/api/journal/google/status", { headers: { Cookie: sessionCookie } });
+  const stData = await stRes.json();
+  assert.equal(stData.connected, true);
+  assert.equal(stData.account.email, "owner@example.com");
+  assert.equal(JSON.stringify(stData).includes("mock-access-token"), false);
+
+  // Calendar: read day events + create MIT event + read month density
+  const evRes = await api("/api/journal/google/calendar/events?date=2026-12-02", {
+    headers: { Cookie: sessionCookie }
+  });
+  assert.equal(evRes.status, 200);
+  const evData = await evRes.json();
+  assert.equal(evData.events.length, 1);
+  assert.equal(evData.events[0].summary, "海洋碳汇组会汇报");
+  assert.equal(evData.events[0].startTimeLabel, "14:00");
+
+  const createEv = await api("/api/journal/google/calendar/events", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+    body: JSON.stringify({
+      summary: "明日 MIT · 核对南大洋通量残差",
+      date: "2026-12-03",
+      startTime: "09:30",
+      durationMinutes: 90,
+      kind: "mit"
+    })
+  });
+  assert.equal(createEv.status, 201);
+
+  const densityRes = await api("/api/journal/google/calendar/month-density?month=2026-12", {
+    headers: { Cookie: sessionCookie }
+  });
+  const densityData = await densityRes.json();
+  assert.equal(densityData.countsByDate["2026-12-02"], 1);
+  assert.equal(densityData.countsByDate["2026-12-03"], 1);
+
+  // Create plain diary + wax-sealed E2EE diary -> Drive sync-all skips locked diary
+  await api("/api/journal/diaries", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+    body: JSON.stringify({
+      diaryDate: "2026-12-02",
+      title: "冬日书房夜读",
+      content: "今晚细雨微凉，读完《活着》第六章。",
+      moodColor: "tianqing"
+    })
+  });
+  await api("/api/journal/diaries", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+    body: JSON.stringify({
+      diaryDate: "2026-12-02",
+      isLocked: true,
+      encryptedBlob: { v: 1, salt: "abc", iv: "def", ct: "CIPHER_SECRET_TEXT" },
+      wordCount: 40
+    })
+  });
+
+  const syncAllRes = await api("/api/journal/google/drive/sync-all", {
+    method: "POST",
+    headers: { Cookie: sessionCookie }
+  });
+  assert.equal(syncAllRes.status, 200);
+  const syncAllData = await syncAllRes.json();
+  assert.equal(syncAllData.syncedDiaries, 1);
+  assert.equal(syncAllData.skippedLockedDiaries, 1);
+
+  // Two-way Diary Pull from Google Drive imports a Markdown diary edited externally
+  const diaryFolder = [...driveFiles.values()].find((f) => f.name === "Diary");
+  assert.ok(diaryFolder);
+  const extId = "gd_ext_diary_99";
+  driveFiles.set(extId, {
+    id: extId,
+    name: "2026-12-02-obsidian-note.md",
+    mimeType: "text/markdown",
+    parents: [diaryFolder.id],
+    modifiedTime: new Date(Date.now() + 5000).toISOString(),
+    _bytes: new TextEncoder().encode("---\ndate: \"2026-12-02\"\ntitle: \"云盘双向随笔\"\ntags: [\"云盘\"]\n---\n\n# 云盘双向随笔\n\n在手机 Google Drive 中直接写下的一段思考。\n")
+  });
+  const pullRes = await api("/api/journal/google/drive/pull-diaries", {
+    method: "POST",
+    headers: { Cookie: sessionCookie }
+  });
+  const pullData = await pullRes.json();
+  assert.equal(pullData.importedCount, 1);
+  assert.ok(pullData.diaries.some((d) => d.title === "云盘双向随笔"));
+
+  // Phase 2 E-Book Cloud Vault: Upload binary EPUB -> reader/state exposes driveFileId -> Download exact bytes
+  await api("/api/journal/reader/books/huozhe", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+    body: JSON.stringify({ bookTitle: "活着", author: "余华", format: "epub", fileName: "huozhe.epub" })
+  });
+  const bookPayload = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x11, 0x22, 0x33, 0x44]);
+  const upBook = await api("/api/journal/google/drive/books/huozhe?fileName=huozhe.epub", {
+    method: "POST",
+    headers: { "Content-Type": "application/epub+zip", Cookie: sessionCookie },
+    body: bookPayload
+  });
+  assert.equal(upBook.status, 200);
+  const upBookData = await upBook.json();
+  assert.ok(upBookData.driveFileId);
+
+  const readerState = await (await api("/api/journal/reader/state", { headers: { Cookie: sessionCookie } })).json();
+  assert.equal(readerState.books[0].driveFileId, upBookData.driveFileId);
+
+  const dlBook = await api("/api/journal/google/drive/books/huozhe", {
+    headers: { Cookie: sessionCookie }
+  });
+  assert.equal(dlBook.status, 200);
+  const dlBytes = new Uint8Array(await dlBook.arrayBuffer());
+  assert.deepEqual(Array.from(dlBytes), Array.from(bookPayload));
+
+  // Google Quick Login whitelist check
+  await api("/api/journal/google/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+    body: JSON.stringify({ allowGoogleQuickLogin: true })
+  });
+  const qStart = await api("/api/journal/google/auth-start?intent=login");
+  assert.equal(qStart.status, 302);
+  const qState = new URL(qStart.headers.get("location")).searchParams.get("state");
+  const qNonce = extractCookie(qStart.headers.get("set-cookie"));
+
+  // Unauthorized Google user must be rejected
+  mockProfile = { sub: "stranger-sub-999", email: "stranger@evil.example", name: "Stranger" };
+  const rejectLogin = await api(`/api/journal/google/callback?code=c&state=${qState}`, {
+    headers: { Cookie: qNonce }
+  });
+  assert.match(await rejectLogin.text(), /google=unauthorized/);
+
+  // Bound owner Google account gets valid session cookie
+  mockProfile = { sub: "google-owner-sub-001", email: "owner@example.com", name: "Zhenguo Wang" };
+  const qStart2 = await api("/api/journal/google/auth-start?intent=login");
+  const qState2 = new URL(qStart2.headers.get("location")).searchParams.get("state");
+  const qNonce2 = extractCookie(qStart2.headers.get("set-cookie"));
+  const okLogin = await api(`/api/journal/google/callback?code=c&state=${qState2}`, {
+    headers: { Cookie: qNonce2 }
+  });
+  assert.equal(okLogin.status, 200);
+  const setCookies = okLogin.headers.getSetCookie ? okLogin.headers.getSetCookie().join(";") : (okLogin.headers.get("set-cookie") || "");
+  assert.match(setCookies, /journal_session=/);
+
+  // Disconnect cleans up cleanly
+  const discRes = await api("/api/journal/google/disconnect", {
+    method: "POST",
+    headers: { Cookie: sessionCookie }
+  });
+  assert.equal(discRes.status, 200);
+  const stAfter = await (await api("/api/journal/google/status", { headers: { Cookie: sessionCookie } })).json();
+  assert.equal(stAfter.connected, false);
+});
