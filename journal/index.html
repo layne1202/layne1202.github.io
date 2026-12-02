@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261202a">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202k">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261202l">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261202f">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261202d">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261202a">
@@ -1112,11 +1112,19 @@
           <span class="celestial-chip" id="window-astro-moon">月相 --</span>
         </div>
 
-        <!-- 1. Visual Window Scene Cards -->
+        <!-- 1. Visual Window Scene Cards (12 World & Nature Vistas) -->
         <div class="window-pop-group">
           <div class="window-pop-label-row">
             <span class="window-pop-label">窗景视野</span>
             <small class="window-pop-sub" id="window-scene-orientation-note">朝向随窗景自动校准日月</small>
+          </div>
+          <div class="window-scene-gallery-bar">
+            <div class="window-scene-filter-tabs" role="tablist" aria-label="按类别筛选窗景">
+              <button type="button" class="window-scene-filter-tab is-active" data-window-scene-filter="all" role="tab" aria-selected="true">全部 12</button>
+              <button type="button" class="window-scene-filter-tab" data-window-scene-filter="heritage" role="tab" aria-selected="false">人文名胜</button>
+              <button type="button" class="window-scene-filter-tab" data-window-scene-filter="nature" role="tab" aria-selected="false">山川自然</button>
+            </div>
+            <button type="button" class="window-scene-random-btn" id="window-scene-random-btn" title="随机漫游一处世界窗景">✦ 随缘换景</button>
           </div>
           <div class="window-scene-cards" id="window-scene-cards" role="radiogroup" aria-label="选择窗外景致">
             <button type="button" class="window-scene-card is-active" data-window-scene-card="campus_jiangwan" role="radio" aria-checked="true">
@@ -1126,7 +1134,7 @@
               </span>
               <span class="scene-card-text">
                 <strong>我的校园窗景</strong>
-                <small>朝北 · 实拍重绘</small>
+                <small>朝北 · 复旦江湾</small>
               </span>
             </button>
             <button type="button" class="window-scene-card" data-window-scene-card="courtyard_hills" role="radio" aria-checked="false">
@@ -1141,7 +1149,7 @@
             </button>
           </div>
           <select id="window-scene-select" aria-label="选择窗外景致" hidden>
-            <option value="campus_jiangwan" selected>我的校园窗景（朝北 · 实拍重绘）</option>
+            <option value="campus_jiangwan" selected>我的校园窗景（朝北 · 复旦江湾）</option>
             <option value="courtyard_hills">江南庭院 · 水墨远山（朝南）</option>
           </select>
         </div>
@@ -3589,8 +3597,9 @@
     <script src="sanctuary-seal.js?v=20261202a"></script>
     <script src="journal.js?v=20261202r"></script>
     <script src="diary.js?v=20261202c"></script>
-    <script src="sanctuary-window-scenes.js?v=20261202d"></script>
-    <script src="sanctuary-atelier.js?v=20261202i"></script>
+    <script src="sanctuary-window-scenes.js?v=20261202e"></script>
+    <script src="sanctuary-window-gallery.js?v=20261202c"></script>
+    <script src="sanctuary-atelier.js?v=20261202k"></script>
     <script src="sanctuary-craft.js?v=20261202j"></script>
     <script src="sanctuary-google.js?v=20261202e"></script>
     <script type="module" src="sanctuary-reader.js?v=20261202i"></script>

@@ -1210,6 +1210,10 @@
     id: "campus_jiangwan",
     name: "我的校园窗景（朝北 · 实拍重绘）",
     shortName: "校园北窗",
+    cardTitle: "我的校园窗景",
+    cardSub: "朝北 · 复旦江湾",
+    category: "heritage",
+    swatchColors: ["#7CA2BE", "#D8CFC0", "#556A42"],
     facingAzDeg: 0,
     facingLabel: "朝北",
     subtitle: "朝北窗 · 象牙白双翼楼 · 无直射日光，偶见北天明月",
@@ -1264,6 +1268,10 @@
     id: "courtyard_hills",
     name: "江南庭院 · 水墨远山（朝南）",
     shortName: "江南南窗",
+    cardTitle: "江南庭院远山",
+    cardSub: "朝南 · 水墨飞檐",
+    category: "nature",
+    swatchColors: ["#B8CCD4", "#7C9288", "#4B604C"],
     facingAzDeg: 180,
     facingLabel: "朝南",
     subtitle: "朝南窗 · 三层青黛远山 · 观日月真实东升西落",
@@ -1351,6 +1359,15 @@
     updateGeoLocation,
     getGeoState: () => ({ ...geoState }),
     SEASON_LABELS,
-    SEASON_FULL_LABELS
+    SEASON_FULL_LABELS,
+    helpers: {
+      seededRand,
+      drawSoftMistBand,
+      createWindowSchedule,
+      evalWindowGlow,
+      drawGlowingPane,
+      drawGlowingOculus,
+      drawSnowCap
+    }
   };
 })();
