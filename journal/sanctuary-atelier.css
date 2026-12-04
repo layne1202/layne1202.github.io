@@ -2182,9 +2182,11 @@ body.dark-mode .tea-temp-badge {
 
 .tea-temp-fill {
   height: 100%;
+  width: 100%;
+  transform-origin: left center;
   border-radius: 999px;
   background: linear-gradient(90deg, #7A9A8B, #D89B54);
-  transition: width 500ms ease, background 500ms ease;
+  transition: transform 420ms var(--ease-enter, cubic-bezier(0.16, 1, 0.3, 1)), background-color 420ms var(--ease-hover, ease);
 }
 
 .tea-hud-meta {
@@ -4725,14 +4727,14 @@ body.dark-mode .grid-card:focus-within {
 }
 
 .editor-grid-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   padding: 0;
   border-radius: 999px;
   border: 1px solid rgba(154, 122, 92, 0.38);
   background: transparent;
   cursor: pointer;
-  transition: width 200ms var(--spring-ease), background 180ms ease, border-color 180ms ease, transform 150ms ease;
+  transition: transform 200ms var(--ease-enter, var(--spring-ease)), background-color 180ms var(--ease-hover, ease), border-color 180ms var(--ease-hover, ease);
 }
 
 .editor-grid-dot:hover {
@@ -4741,7 +4743,7 @@ body.dark-mode .grid-card:focus-within {
 }
 
 .editor-grid-dot.is-filled {
-  width: 14px;
+  transform: scale(1.25);
   background: linear-gradient(90deg, var(--accent), #C99654);
   border-color: transparent;
 }

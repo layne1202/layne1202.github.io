@@ -1,0 +1,715 @@
+/* ============================================================================
+   SANCTUARY MOTION & FLUIDITY SYSTEM (60–120 FPS GPU COMPOSITED DESIGN TOKENS)
+   Apple-grade cubic-bezier easing, dynamic will-change lifecycle, offscreen
+   content-visibility isolation, tactile micro-interactions, crisp glass hairlines,
+   warm Xuan-paper skeleton shimmers, expanding focus halos & auto-hiding scrollbars.
+   ============================================================================ */
+
+:root {
+  /* Physical Velocity-Continuous Cubic-Bezier Easing System */
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);       /* Fast silky entry, butter-smooth deceleration */
+  --ease-exit: cubic-bezier(0.7, 0, 0.84, 0);        /* Crisp agile retraction, zero drag */
+  --ease-hover: cubic-bezier(0.2, 0.8, 0.2, 1);      /* Responsive tactile hover & press */
+  --ease-focus: cubic-bezier(0.16, 1, 0.3, 1);       /* Smooth expanding focus aura */
+
+  /* Harmonized Duration Rhythm */
+  --dur-press: 110ms;
+  --dur-hover: 210ms;
+  --dur-exit: 175ms;
+  --dur-enter: 290ms;
+  --dur-view: 280ms;
+
+  /* Unify legacy motion tokens seamlessly onto the Apple-style deceleration curve */
+  --ease-spring: var(--ease-enter);
+  --spring-ease: var(--ease-enter);
+
+  /* Crisp Frosted-Glass Rim & Elevation Tokens */
+  --glass-rim-border: rgba(164, 128, 86, 0.22);
+  --glass-rim-highlight: rgba(255, 255, 255, 0.78);
+  --glass-elevation-shadow:
+    0 22px 48px -16px rgba(48, 30, 14, 0.18),
+    0 6px 16px -6px rgba(48, 30, 14, 0.08);
+  --card-elevation-hover:
+    0 14px 30px -12px rgba(48, 30, 14, 0.14),
+    0 3px 10px -4px rgba(48, 30, 14, 0.06);
+  --focus-halo-ring: 0 0 0 3.5px rgba(176, 122, 58, 0.18);
+
+  /* Warm Xuan-Paper Skeleton Shimmer Tokens */
+  --skel-base: rgba(188, 166, 138, 0.18);
+  --skel-sheen: rgba(255, 252, 244, 0.68);
+  --skel-card-bg: rgba(255, 252, 246, 0.78);
+
+  /* Auto-Hiding Scrollbar Tokens (Invisible at rest -> graceful reveal during scroll) */
+  --sb-thumb-idle: transparent;
+  --sb-thumb-active: rgba(142, 108, 72, 0.38);
+  --sb-thumb-hover: rgba(142, 108, 72, 0.56);
+}
+
+body.dark-mode,
+body[data-time-phase="night"] {
+  --glass-rim-border: rgba(255, 255, 255, 0.09);
+  --glass-rim-highlight: rgba(255, 255, 255, 0.09);
+  --glass-elevation-shadow:
+    0 24px 54px -14px rgba(0, 0, 0, 0.62),
+    0 6px 18px -6px rgba(0, 0, 0, 0.36);
+  --card-elevation-hover:
+    0 16px 34px -12px rgba(0, 0, 0, 0.54),
+    0 4px 12px -4px rgba(0, 0, 0, 0.30);
+  --focus-halo-ring: 0 0 0 3.5px rgba(232, 184, 114, 0.22);
+
+  --skel-base: rgba(232, 198, 146, 0.09);
+  --skel-sheen: rgba(255, 232, 190, 0.16);
+  --skel-card-bg: rgba(34, 27, 21, 0.76);
+
+  --sb-thumb-active: rgba(224, 186, 128, 0.30);
+  --sb-thumb-hover: rgba(224, 186, 128, 0.48);
+}
+
+/* ============================================================================
+   1. OFFSCREEN CONTENT ISOLATION & MOMENTUM SCROLLING (ZERO REFLOW JANK)
+   ============================================================================ */
+.review-card,
+.insight-card,
+.book-card,
+.capsule-card,
+.diary-archive-card,
+.bird-guide-card,
+.thread-item,
+.margin-note-card,
+.reader-hl-card {
+  contain: content;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 196px;
+}
+
+.bird-guide-card {
+  contain-intrinsic-size: auto 136px;
+}
+
+.margin-note-card,
+.reader-hl-card {
+  contain-intrinsic-size: auto 112px;
+}
+
+.window-scene-popover,
+.vinyl-mixer-popover,
+.study-desk-popover,
+.ambient-light-popover,
+.modal-body,
+.bird-guide-grid,
+.diary-archive-list,
+.review-thread-list,
+.reader-left-drawer,
+.reader-right-drawer,
+.reader-scroll-stage {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* ============================================================================
+   2. DYNAMIC WILL-CHANGE LIFECYCLE & SMOOTH ENTER / EXIT ANIMATIONS
+   Only promotes GPU layer during active transition; releases automatically after!
+   ============================================================================ */
+.motion-will-change {
+  will-change: transform, opacity !important;
+}
+
+/* Smooth View & Tab Switching (fade-in + translate3d(0, 8px, 0) — zero hard cut!) */
+.workspace-view.is-active:not([hidden]) {
+  animation: sanctuaryViewIn var(--dur-view) var(--ease-enter) both;
+}
+
+@keyframes sanctuaryViewIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.vault-panel:not([hidden]),
+.diary-subview:not([hidden]),
+#bookshelf-spine-stage:not([hidden]),
+#bookshelf-grid:not([hidden]),
+.reader-drawer-panel:not([hidden]) {
+  animation: sanctuaryViewIn 240ms var(--ease-enter) both;
+}
+
+/* Popover Entrance (Apple High-Speed Deceleration) & Agile Exit (cubic-bezier 0.7,0,0.84,0) */
+.ambient-light-popover:not([hidden]),
+.study-desk-popover:not([hidden]),
+.vinyl-mixer-popover:not([hidden]),
+.brass-clip-popover:not([hidden]),
+.study-space-menu:not([hidden]),
+.dock-more-menu:not([hidden]),
+.spine-color-popover:not([hidden]),
+.reader-typo-popover:not([hidden]) {
+  animation: sanctuaryPopIn var(--dur-enter) var(--ease-enter) both !important;
+}
+
+.window-scene-popover:not([hidden]) {
+  animation: sanctuaryWinPopIn var(--dur-enter) var(--ease-enter) both !important;
+}
+
+.ambient-light-popover.is-exiting,
+.study-desk-popover.is-exiting,
+.vinyl-mixer-popover.is-exiting,
+.brass-clip-popover.is-exiting,
+.study-space-menu.is-exiting,
+.dock-more-menu.is-exiting,
+.spine-color-popover.is-exiting,
+.reader-typo-popover.is-exiting {
+  pointer-events: none !important;
+  animation: sanctuaryPopOut var(--dur-exit) var(--ease-exit) forwards !important;
+}
+
+.window-scene-popover.is-exiting {
+  pointer-events: none !important;
+  animation: sanctuaryWinPopOut var(--dur-exit) var(--ease-exit) forwards !important;
+}
+
+@keyframes sanctuaryPopIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.968);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sanctuaryPopOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.972);
+  }
+}
+
+@keyframes sanctuaryWinPopIn {
+  from {
+    opacity: 0;
+    transform: translate3d(10px, 0, 0) scale(0.972);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sanctuaryWinPopOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(8px, 0, 0) scale(0.975);
+  }
+}
+
+/* Modal Entrance & Smooth Exit (Backdrop + Dialog Synchronized!) */
+.modal-overlay:not([hidden]) .modal-backdrop {
+  animation: sanctuaryFadeIn 220ms var(--ease-enter) both;
+}
+
+.modal-overlay:not([hidden]) .modal-dialog {
+  animation: sanctuaryDialogIn var(--dur-enter) var(--ease-enter) both;
+}
+
+.modal-overlay.is-exiting {
+  pointer-events: none !important;
+}
+
+.modal-overlay.is-exiting .modal-backdrop {
+  animation: sanctuaryFadeOut var(--dur-exit) var(--ease-exit) forwards !important;
+}
+
+.modal-overlay.is-exiting .modal-dialog {
+  animation: sanctuaryDialogOut var(--dur-exit) var(--ease-exit) forwards !important;
+}
+
+@keyframes sanctuaryFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sanctuaryFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes sanctuaryDialogIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.974);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sanctuaryDialogOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.976);
+  }
+}
+
+/* Lamp & Tea HUDs harmonized to Apple enter/exit curves */
+.lamp-hover-hud,
+.tea-hover-hud {
+  transition:
+    opacity var(--dur-exit) var(--ease-exit),
+    transform var(--dur-exit) var(--ease-exit),
+    visibility var(--dur-exit) var(--ease-exit);
+}
+
+.desk-lamp-fixture-dock.is-hud-open .lamp-hover-hud,
+.desk-tea-dock.is-hud-open .tea-hover-hud {
+  transition:
+    opacity var(--dur-enter) var(--ease-enter),
+    transform var(--dur-enter) var(--ease-enter),
+    visibility 0ms linear;
+}
+
+/* ============================================================================
+   3. TACTILE MICRO-INTERACTIONS (180–240ms HOVER + 0.975 ACTIVE PRESS SCALE)
+   ============================================================================ */
+.btn-primary,
+.btn-secondary,
+.btn-ghost-sm,
+.btn-icon-soft,
+.ghost-pill,
+.corner-tool-btn,
+.ambient-lamp-trigger,
+.dock-item,
+.dock-action-btn,
+.day-entry-chip,
+.filter-pill,
+.habit-seal-btn,
+.habit-pill,
+.diary-chip-btn,
+.sill-tab,
+.sill-sound-btn,
+.window-bird-btn,
+.window-scene-card,
+.spine-mode-btn,
+.dossier-spine-mode-pill,
+.text-btn {
+  transition:
+    transform var(--dur-hover) var(--ease-hover),
+    opacity var(--dur-hover) var(--ease-hover),
+    background-color var(--dur-hover) var(--ease-hover),
+    border-color var(--dur-hover) var(--ease-hover),
+    color var(--dur-hover) var(--ease-hover);
+}
+
+.btn-primary:active:not(:disabled),
+.btn-secondary:active:not(:disabled),
+.btn-ghost-sm:active:not(:disabled),
+.btn-icon-soft:active:not(:disabled),
+.ghost-pill:active:not(:disabled),
+.corner-tool-btn:active:not(:disabled),
+.ambient-lamp-trigger:active:not(:disabled),
+.dock-item:active:not(:disabled),
+.dock-action-btn:active:not(:disabled),
+.day-entry-chip:active:not(:disabled),
+.filter-pill:active:not(:disabled),
+.habit-seal-btn:active:not(:disabled),
+.habit-pill:active:not(:disabled),
+.diary-chip-btn:active:not(:disabled),
+.sill-tab:active:not(:disabled),
+.sill-sound-btn:active:not(:disabled),
+.window-bird-btn:active:not(:disabled),
+.window-scene-card:active:not(:disabled),
+.spine-mode-btn:active:not(:disabled),
+.dossier-spine-mode-pill:active:not(:disabled) {
+  transform: scale(0.975) !important;
+  transition-duration: var(--dur-press) !important;
+}
+
+/* Interactive Cards Elevation Shift + Tactile Press */
+.review-card,
+.insight-card,
+.book-card,
+.capsule-card,
+.diary-archive-card,
+.bird-guide-card {
+  transition:
+    transform var(--dur-hover) var(--ease-hover),
+    border-color var(--dur-hover) var(--ease-hover),
+    box-shadow var(--dur-hover) var(--ease-hover);
+}
+
+.review-card:hover,
+.insight-card:hover,
+.book-card:hover,
+.capsule-card:hover,
+.diary-archive-card:hover {
+  transform: translate3d(0, -2px, 0);
+  box-shadow: var(--card-elevation-hover);
+}
+
+.review-card:active,
+.insight-card:active,
+.book-card:active,
+.capsule-card:active,
+.diary-archive-card:active {
+  transform: translate3d(0, 0, 0) scale(0.985);
+  transition-duration: var(--dur-press);
+}
+
+/* ============================================================================
+   4. CRISP GLASSMORPHISM 1PX LUMINOUS HAIRLINES (ZERO MUDDY / GREY EDGES)
+   ============================================================================ */
+.study-dock,
+.window-scene-popover,
+.vinyl-mixer-popover,
+.ambient-light-popover,
+.study-desk-popover,
+.lamp-hover-hud,
+.tea-hover-hud,
+.study-space-menu,
+.dock-more-menu,
+.spine-color-popover,
+.brass-clip-popover,
+.modal-dialog,
+.reader-typo-popover {
+  border-color: var(--glass-rim-border);
+  box-shadow:
+    var(--glass-elevation-shadow),
+    inset 0 1px 0 var(--glass-rim-highlight),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+body.dark-mode .study-dock,
+body.dark-mode .window-scene-popover,
+body.dark-mode .vinyl-mixer-popover,
+body.dark-mode .ambient-light-popover,
+body.dark-mode .study-desk-popover,
+body.dark-mode .lamp-hover-hud,
+body.dark-mode .tea-hover-hud,
+body.dark-mode .study-space-menu,
+body.dark-mode .dock-more-menu,
+body.dark-mode .spine-color-popover,
+body.dark-mode .brass-clip-popover,
+body.dark-mode .modal-dialog,
+body.dark-mode .reader-typo-popover {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    var(--glass-elevation-shadow),
+    inset 0 1px 0 rgba(255, 240, 214, 0.11);
+}
+
+/* ============================================================================
+   5. WARM XUAN-PAPER SKELETON SHIMMER (PERCEIVED PERFORMANCE — ZERO HARSH SPINNERS!)
+   Pure GPU translate3d shimmer wave (never repaints background-position!)
+   ============================================================================ */
+.sanctuary-skel-bar,
+.sanctuary-skel-block {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--skel-base);
+}
+
+.sanctuary-skel-bar::after,
+.sanctuary-skel-block::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translate3d(-100%, 0, 0);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--skel-sheen) 48%,
+    transparent 100%
+  );
+  animation: sanctuaryShimmerWave 1.65s var(--ease-enter) infinite;
+}
+
+@keyframes sanctuaryShimmerWave {
+  0% { transform: translate3d(-100%, 0, 0); }
+  100% { transform: translate3d(100%, 0, 0); }
+}
+
+/* Boot Workspace Skeleton Layout (matches Today 6-Grid aesthetic seamlessly!) */
+.boot-skeleton-shell {
+  width: min(760px, calc(100vw - 3rem));
+  display: grid;
+  gap: 1.05rem;
+  padding: 1.5rem 1.4rem;
+}
+
+.boot-skel-header {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.boot-skel-head-lines {
+  flex: 1;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.boot-skel-hero {
+  padding: 1.25rem 1.35rem;
+  border-radius: 18px;
+  background: var(--skel-card-bg);
+  border: 1px solid var(--glass-rim-border);
+  display: grid;
+  gap: 0.65rem;
+}
+
+.boot-skel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.boot-skel-card {
+  padding: 1.05rem 1.15rem;
+  border-radius: 16px;
+  background: var(--skel-card-bg);
+  border: 1px solid var(--glass-rim-border);
+  display: grid;
+  gap: 0.55rem;
+}
+
+@media (max-width: 680px) {
+  .boot-skel-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Reader Open-Book Paper Shimmer Skeleton (Replaces Spinning Circular Spinner!) */
+.reader-skel-book {
+  width: min(540px, calc(100% - 2.5rem));
+  padding: 2rem 1.85rem;
+  border-radius: 16px;
+  background: var(--r-surface, var(--skel-card-bg));
+  border: 1px solid var(--r-line, var(--glass-rim-border));
+  box-shadow: 0 18px 42px -18px rgba(32, 20, 10, 0.16);
+  display: grid;
+  gap: 0.72rem;
+}
+
+.reader-skel-book .reader-skel-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.45rem;
+}
+
+.reader-skel-caption {
+  margin: 0.55rem 0 0;
+  text-align: center;
+  font-family: var(--font-serif);
+  font-size: 0.84rem;
+  letter-spacing: 0.08em;
+  color: var(--r-muted, var(--muted));
+}
+
+/* ============================================================================
+   6. EXPANDING SMOOTH FOCUS HALO & HAIRLINE UNDERLINE (TACTILE WRITING FEEL)
+   ============================================================================ */
+.grid-card {
+  position: relative;
+  transition:
+    transform var(--dur-hover) var(--ease-hover),
+    border-color var(--dur-hover) var(--ease-focus),
+    box-shadow var(--dur-hover) var(--ease-focus);
+}
+
+.grid-card::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--brass, #B88746), var(--accent, #A36738), transparent);
+  opacity: 0;
+  transform: scaleX(0.18);
+  transform-origin: center center;
+  pointer-events: none;
+  transition:
+    transform 320ms var(--ease-focus),
+    opacity 220ms var(--ease-focus);
+}
+
+.grid-card:focus-within {
+  border-color: rgba(184, 135, 70, 0.52);
+  box-shadow: var(--focus-halo-ring), var(--card-elevation-hover);
+}
+
+.grid-card:focus-within::after {
+  opacity: 0.92;
+  transform: scaleX(1);
+}
+
+/* Smooth soft outer halo on text inputs & search fields (eliminates abrupt browser ring jump!) */
+input[type="text"],
+input[type="search"],
+input[type="date"],
+input[type="password"],
+select,
+textarea {
+  transition:
+    border-color var(--dur-hover) var(--ease-focus),
+    box-shadow 260ms var(--ease-focus),
+    background-color var(--dur-hover) var(--ease-focus);
+}
+
+.editor-title-input:focus,
+.entry-title-input:focus,
+.diary-title-input:focus,
+.search-input:focus,
+.filter-bar input:focus,
+.filter-bar select:focus,
+.modal-dialog input[type="text"]:focus,
+.modal-dialog input[type="password"]:focus,
+.modal-dialog textarea:focus,
+.modal-dialog select:focus {
+  outline: none;
+  border-color: rgba(184, 135, 70, 0.58);
+  box-shadow: var(--focus-halo-ring);
+}
+
+.grid-textarea:focus,
+.diary-content-input:focus {
+  outline: none;
+}
+
+/* ============================================================================
+   7. AUTO-HIDING TRANSLUCENT ROUNDED SCROLLBARS
+   Fades out cleanly at rest; emerges gracefully when scrolling (`is-scrolling`)
+   ============================================================================ */
+:root {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb-idle) transparent;
+}
+
+html.is-scrolling {
+  scrollbar-color: var(--sb-thumb-active) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--sb-thumb-idle);
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background-clip: content-box;
+  transition: background-color 280ms var(--ease-hover);
+}
+
+html.is-scrolling ::-webkit-scrollbar-thumb,
+.is-scrolling::-webkit-scrollbar-thumb,
+::-webkit-scrollbar-thumb:hover {
+  background: var(--sb-thumb-active);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--sb-thumb-hover);
+}
+
+/* ============================================================================
+   8. GPU-COMPOSITED BAR FILLS (ZERO WIDTH/LEFT LAYOUT REFLOWS!)
+   ============================================================================ */
+.hstat-fill,
+.incense-fill,
+.tea-temp-fill,
+.wm-fill {
+  width: 100% !important;
+  transform-origin: left center;
+  transition: transform 420ms var(--ease-enter), opacity var(--dur-hover) var(--ease-hover) !important;
+}
+
+.incense-ember {
+  left: 0 !important;
+  transition: transform 520ms var(--ease-enter), opacity 220ms var(--ease-hover) !important;
+}
+
+@keyframes ember-pulse {
+  from { scale: 0.86; opacity: 0.84; }
+  to { scale: 1.22; opacity: 1; }
+}
+
+/* Pure GPU scale indicator on compact grid progress dots (zero width reflow!) */
+.editor-grid-dot {
+  width: 8px !important;
+  height: 8px !important;
+  transition:
+    transform var(--dur-hover) var(--ease-enter),
+    background-color var(--dur-hover) var(--ease-hover),
+    border-color var(--dur-hover) var(--ease-hover) !important;
+}
+
+.editor-grid-dot.is-filled {
+  width: 8px !important;
+  transform: scale(1.25);
+}
+
+/* Pure GPU Segmented Pill Slider (Zero width layout transition -> crisp clip-path!) */
+.seg-slider {
+  left: 0 !important;
+  right: 0 !important;
+  width: auto !important;
+  box-shadow: inset 0 0 0 1px rgba(164, 128, 86, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+  transition:
+    clip-path 310ms var(--ease-enter),
+    opacity 180ms var(--ease-hover) !important;
+}
+
+body.dark-mode .seg-slider,
+body[data-time-phase="night"] .seg-slider {
+  box-shadow: inset 0 0 0 1px rgba(255, 224, 176, 0.16), inset 0 1px 0 rgba(255, 240, 214, 0.10) !important;
+}
+
+/* ============================================================================
+   9. REDUCED-MOTION RESPECT
+   ============================================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .sanctuary-skel-bar::after,
+  .sanctuary-skel-block::after,
+  .workspace-view.is-active,
+  .vault-panel,
+  .diary-subview,
+  .modal-overlay .modal-dialog,
+  .modal-overlay .modal-backdrop,
+  .ambient-light-popover,
+  .study-desk-popover,
+  .vinyl-mixer-popover,
+  .window-scene-popover,
+  .study-space-menu,
+  .dock-more-menu,
+  .spine-color-popover,
+  .brass-clip-popover,
+  .reader-typo-popover {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

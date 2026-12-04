@@ -85,7 +85,7 @@ body.dark-mode,
   background: linear-gradient(135deg, var(--surface-hero) 0%, var(--surface) 100%);
   backdrop-filter: blur(10px);
   box-shadow: var(--shadow-sm);
-  transition: padding 0.22s var(--ease-spring), border-color 0.22s ease;
+  transition: transform 220ms var(--ease-enter, var(--ease-spring)), border-color 220ms var(--ease-hover, ease), background-color 220ms var(--ease-hover, ease);
 }
 
 .gcal-agenda-strip.is-collapsed {

@@ -1064,7 +1064,8 @@
     const pop = $("window-scene-popover");
     const trigger = $("window-click-trigger");
     if (pop && !pop.hidden) {
-      pop.hidden = true;
+      if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(pop);
+      else pop.hidden = true;
     }
     if (trigger) {
       trigger.setAttribute("aria-expanded", "false");
@@ -1075,19 +1076,11 @@
     const pop = $("window-scene-popover");
     const trigger = $("window-click-trigger");
     if (!pop) return;
-    // Complete mutual exclusion with ALL study popovers & HUDs
+    // Complete mutual exclusion with ALL study popovers & HUDs (animated exit via StudyMotion!)
     bridge()?.closeAllPopovers?.("window-scene-popover");
-    const deskPop = $("study-desk-popover");
-    if (deskPop) deskPop.hidden = true;
-    $("study-desk-btn")?.setAttribute("aria-expanded", "false");
-    const lightPop = $("ambient-light-popover");
-    if (lightPop) lightPop.hidden = true;
-    $("ambient-lamp-btn")?.setAttribute("aria-expanded", "false");
-    const vinylPop = $("vinyl-mixer-popover");
-    if (vinylPop) vinylPop.hidden = true;
-    $("vinyl-mixer-btn")?.setAttribute("aria-expanded", "false");
 
-    pop.hidden = false;
+    if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(pop);
+    else pop.hidden = false;
     if (trigger) trigger.setAttribute("aria-expanded", "true");
     syncWindowSceneAndSeasonUi();
     syncWindowWeatherUi();
@@ -1100,7 +1093,8 @@
   function toggleWindowPopover() {
     const pop = $("window-scene-popover");
     if (!pop) return;
-    if (pop.hidden) openWindowPopover();
+    const isOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(pop) : !pop.hidden;
+    if (!isOpen) openWindowPopover();
     else closeWindowPopover();
   }
 
@@ -2877,8 +2871,17 @@
       });
     };
 
+    let scrollRaf = 0;
+    const scheduleScrollDock = () => {
+      if (scrollRaf) return;
+      scrollRaf = window.requestAnimationFrame(() => {
+        scrollRaf = 0;
+        syncInkDockAutoVisibility();
+      });
+    };
+
     window.addEventListener("resize", schedule, { passive: true });
-    window.addEventListener("scroll", () => syncInkDockAutoVisibility(), { passive: true });
+    window.addEventListener("scroll", scheduleScrollDock, { passive: true });
 
     const winEl = document.querySelector(".study-arch-window");
     if (winEl) {
@@ -3128,7 +3131,9 @@
           saveLocalBrassSnippets(rest);
           renderBrassInboxClip();
         }
-        $("brass-clip-popover").hidden = true;
+        const clipPop = $("brass-clip-popover");
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(clipPop);
+        else if (clipPop) clipPop.hidden = true;
       });
     });
 
@@ -3148,8 +3153,15 @@
 
     btn.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      const nextOpen = pop.hidden;
-      pop.hidden = !nextOpen;
+      const currentlyOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(pop) : !pop.hidden;
+      const nextOpen = !currentlyOpen;
+      if (nextOpen) {
+        if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(pop);
+        else pop.hidden = false;
+      } else {
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(pop);
+        else pop.hidden = true;
+      }
       btn.setAttribute("aria-expanded", String(nextOpen));
       if (nextOpen) renderBrassInboxClip();
     });
@@ -5155,7 +5167,7 @@
       });
       const pct = isEmpty ? 0 : Math.max(5, Math.min(100, Math.round(((tempC - TEA_AMBIENT_C) / (92 - TEA_AMBIENT_C)) * 100)));
       document.querySelectorAll("[data-tea-bar]").forEach((el) => {
-        el.style.width = `${pct}%`;
+        el.style.transform = `scaleX(${(pct / 100).toFixed(3)})`;
         el.style.background = isTooHot
           ? "linear-gradient(90deg, #DF9D52, #D96B43)"
           : isCoolTea
@@ -5605,16 +5617,25 @@
     if (!btn || !pop) return;
 
     const closeVinylPopover = () => {
-      if (!pop.hidden) {
-        pop.hidden = true;
+      const isOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(pop) : !pop.hidden;
+      if (isOpen) {
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(pop);
+        else pop.hidden = true;
         btn.setAttribute("aria-expanded", "false");
       }
     };
 
     btn.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      const nextOpen = pop.hidden;
-      pop.hidden = !nextOpen;
+      const currentlyOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(pop) : !pop.hidden;
+      const nextOpen = !currentlyOpen;
+      if (nextOpen) {
+        if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(pop);
+        else pop.hidden = false;
+      } else {
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(pop);
+        else pop.hidden = true;
+      }
       btn.setAttribute("aria-expanded", String(nextOpen));
       if (nextOpen) {
         bridge()?.closeAllPopovers?.("vinyl-mixer-popover");

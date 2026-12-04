@@ -1861,12 +1861,13 @@ body[data-time-phase="night"] .nav-item.is-active {
   top: 3px;
   bottom: 3px;
   left: 0;
+  right: 0;
   z-index: 0;
   border-radius: 999px;
   background: var(--surface-solid);
   box-shadow: var(--shadow-seg);
   pointer-events: none;
-  transition: transform 300ms var(--ease-spring), width 300ms var(--ease-spring), opacity 180ms ease;
+  transition: clip-path 310ms var(--ease-enter, var(--ease-spring)), opacity 180ms var(--ease-hover, ease);
 }
 
 body[data-time-phase="night"] .seg-slider {
@@ -1947,7 +1948,7 @@ body[data-time-phase="night"] .range-switch button.is-active {
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 180ms var(--ease-spring);
+  transition: transform 200ms var(--ease-hover, var(--ease-spring)), background-color 200ms var(--ease-hover, ease), border-color 200ms var(--ease-hover, ease), color 200ms var(--ease-hover, ease);
 }
 
 .day-entry-chip.is-active {
@@ -2114,7 +2115,7 @@ body[data-time-phase="night"] .habit-pill.is-done {
   font-family: var(--font-serif);
   font-size: 0.62rem;
   font-weight: 700;
-  transition: all 200ms var(--ease-spring);
+  transition: transform 200ms var(--ease-enter, var(--ease-spring)), background-color 200ms var(--ease-hover, ease), border-color 200ms var(--ease-hover, ease), color 200ms var(--ease-hover, ease);
 }
 
 .habit-pill.is-done .habit-check-badge {
@@ -2197,7 +2198,7 @@ body[data-time-phase="night"] .habit-pill.is-done .habit-check-badge {
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 180ms var(--ease-spring);
+  transition: transform 200ms var(--ease-hover, var(--ease-spring)), background-color 200ms var(--ease-hover, ease), border-color 200ms var(--ease-hover, ease), color 200ms var(--ease-hover, ease);
 }
 
 .meta-summary-pill span {
@@ -2342,7 +2343,7 @@ body[data-time-phase="night"] .habit-pill.is-done .habit-check-badge {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: all 180ms var(--ease-spring);
+  transition: transform 200ms var(--ease-hover, var(--ease-spring)), background-color 200ms var(--ease-hover, ease), border-color 200ms var(--ease-hover, ease), color 200ms var(--ease-hover, ease);
 }
 
 .energy-selector button {
@@ -2839,7 +2840,7 @@ body[data-time-phase="night"] .energy-selector button.is-selected {
   font-size: 0.81rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 180ms var(--ease-spring);
+  transition: transform 200ms var(--ease-hover, var(--ease-spring)), background-color 200ms var(--ease-hover, ease), border-color 200ms var(--ease-hover, ease), color 200ms var(--ease-hover, ease);
 }
 
 .filter-pill:hover {
@@ -3475,9 +3476,11 @@ body[data-time-phase="night"] .filter-pill.is-active {
 
 .hstat-fill {
   height: 100%;
+  width: 100%;
+  transform-origin: left center;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--bar-1), var(--bar-2));
-  transition: width 700ms var(--ease-spring);
+  transition: transform 640ms var(--ease-enter, var(--ease-spring));
 }
 
 .tag-distribution {
@@ -4862,33 +4865,34 @@ body.is-zen-single .grid-card.is-focused-grid .grid-textarea {
 .incense-fill {
   height: 100%;
   width: 100%;
+  transform-origin: left center;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--accent), var(--brass));
-  transition: width 800ms linear;
+  transition: transform 520ms var(--ease-enter, cubic-bezier(0.16, 1, 0.3, 1));
 }
 
 .incense-ember {
   position: absolute;
   top: 50%;
-  left: 100%;
+  left: 0;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: #F4A24E;
   box-shadow: 0 0 10px 2px rgba(244, 152, 66, 0.72);
-  transform: translate(-50%, -50%);
+  transform: translate3d(0, -50%, 0);
   opacity: 0;
-  transition: left 800ms linear, opacity 240ms ease;
+  transition: transform 520ms var(--ease-enter, cubic-bezier(0.16, 1, 0.3, 1)), opacity 220ms var(--ease-hover, ease);
 }
 
 .incense-track-wrap.is-burning .incense-ember {
   opacity: 1;
-  animation: ember-pulse 1.8s ease-in-out infinite alternate;
+  animation: ember-pulse 1.8s var(--ease-hover, ease-in-out) infinite alternate;
 }
 
 @keyframes ember-pulse {
-  from { transform: translate(-50%, -50%) scale(0.86); }
-  to { transform: translate(-50%, -50%) scale(1.22); }
+  from { scale: 0.86; opacity: 0.84; }
+  to { scale: 1.22; opacity: 1; }
 }
 
 .incense-clock {

@@ -844,8 +844,15 @@
       const pop = $("ambient-light-popover");
       const btn = $("ambient-lamp-btn");
       if (!pop) return;
-      const nextOpen = pop.hidden;
-      pop.hidden = !nextOpen;
+      const currentlyOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(pop) : !pop.hidden;
+      const nextOpen = !currentlyOpen;
+      if (nextOpen) {
+        if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(pop);
+        else pop.hidden = false;
+      } else {
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(pop);
+        else pop.hidden = true;
+      }
       if (btn) btn.setAttribute("aria-expanded", String(nextOpen));
       if (nextOpen) {
         closeAllPopovers("ambient-light-popover");
@@ -865,7 +872,10 @@
       btn.addEventListener("click", () => {
         applyAmbientLight(btn.dataset.lightMode, { persist: true, silent: false });
         const pop = $("ambient-light-popover");
-        if (pop) pop.hidden = true;
+        if (pop) {
+          if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(pop);
+          else pop.hidden = true;
+        }
         stopLiveClock();
         if (lampBtn) lampBtn.setAttribute("aria-expanded", "false");
       });
@@ -3823,7 +3833,7 @@
           <span class="hstat-meta">${count} / 30 天 (${pct}%)</span>
         </div>
         <div class="hstat-track">
-          <div class="hstat-fill" style="width:${pct}%"></div>
+          <div class="hstat-fill" style="transform:scaleX(${(pct / 100).toFixed(3)})"></div>
         </div>
       `;
       container.appendChild(row);
@@ -3880,7 +3890,7 @@
               <span class="hstat-meta">${cnt} 篇 (${pct}%)</span>
             </div>
             <div class="hstat-track">
-              <div class="hstat-fill" style="width:${pct}%"></div>
+              <div class="hstat-fill" style="transform:scaleX(${(pct / 100).toFixed(3)})"></div>
             </div>
           </div>
         `;
@@ -3952,22 +3962,34 @@
     const el = $(id);
     if (!el) return;
     if (id === "quick-modal") syncQuickCapturePromptOptions();
-    el.hidden = false;
+    if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(el);
+    else el.hidden = false;
     document.body.classList.add("is-modal-open");
   }
 
   function closeModal(id) {
     const el = $(id);
     if (!el) return;
-    el.hidden = true;
     if (id === "entry-modal") hideSelectionPop();
-    const anyOpen = Array.from(document.querySelectorAll(".modal-overlay")).some((m) => !m.hidden);
-    if (!anyOpen) document.body.classList.remove("is-modal-open");
+    const syncBodyModalState = () => {
+      const anyOpen = Array.from(document.querySelectorAll(".modal-overlay")).some((m) =>
+        window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(m) : !m.hidden
+      );
+      if (!anyOpen) document.body.classList.remove("is-modal-open");
+    };
+    if (window.StudyMotion?.hideWithExit) {
+      window.StudyMotion.hideWithExit(el, syncBodyModalState);
+      syncBodyModalState();
+    } else {
+      el.hidden = true;
+      syncBodyModalState();
+    }
   }
 
   function closeAllModals() {
     document.querySelectorAll(".modal-overlay").forEach((m) => {
-      m.hidden = true;
+      if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(m);
+      else m.hidden = true;
     });
     hideSelectionPop();
     hideSlashMenu();
@@ -3987,8 +4009,9 @@
       container.prepend(slider);
       container.classList.add("has-slider");
     }
-    slider.style.width = `${active.offsetWidth}px`;
-    slider.style.transform = `translateX(${active.offsetLeft}px)`;
+    const leftPx = active.offsetLeft;
+    const rightPx = Math.max(0, container.clientWidth - (active.offsetLeft + active.offsetWidth));
+    slider.style.clipPath = `inset(0px ${rightPx.toFixed(1)}px 0px ${leftPx.toFixed(1)}px round 999px)`;
   }
 
   function syncAllSliders() {
@@ -3996,6 +4019,7 @@
   }
 
   function initSpecularSheen() {
+    if (window.StudyMotion?.usesLerpSheen) return;
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
     let sheenRaf = 0;
     let pendingCard = null;
@@ -5934,8 +5958,12 @@
     const status = $("incense-status-text");
 
     if (clock) clock.textContent = `${mm}:${ss}`;
-    if (fill) fill.style.width = `${pct.toFixed(1)}%`;
-    if (ember) ember.style.left = `${pct.toFixed(1)}%`;
+    if (fill) fill.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
+    if (ember) {
+      const trackW = fill?.parentElement?.clientWidth || 160;
+      const emberX = Math.max(0, (trackW * pct) / 100 - 4);
+      ember.style.transform = `translate3d(${emberX.toFixed(1)}px, -50%, 0)`;
+    }
     if (wrap) wrap.classList.toggle("is-burning", Boolean(state.incenseTimer));
     if (badge) {
       badge.hidden = !state.incenseTimer;
@@ -7583,7 +7611,13 @@
     const setStudySpaceOpen = (open) => {
       if (!studySpaceMenu) return;
       const isOpen = Boolean(open);
-      studySpaceMenu.hidden = !isOpen;
+      if (isOpen) {
+        if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(studySpaceMenu);
+        else studySpaceMenu.hidden = false;
+      } else {
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(studySpaceMenu);
+        else studySpaceMenu.hidden = true;
+      }
       if (studySpaceBtn) studySpaceBtn.setAttribute("aria-expanded", String(isOpen));
       if (mobileSpaceBtn) mobileSpaceBtn.setAttribute("aria-expanded", String(isOpen));
       if (isOpen) {
@@ -7593,7 +7627,8 @@
     const toggleStudySpace = (ev) => {
       ev.stopPropagation();
       if (!studySpaceMenu) return;
-      setStudySpaceOpen(studySpaceMenu.hidden);
+      const openNow = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(studySpaceMenu) : !studySpaceMenu.hidden;
+      setStudySpaceOpen(!openNow);
     };
     if (studySpaceBtn) studySpaceBtn.addEventListener("click", toggleStudySpace);
     if (mobileSpaceBtn) mobileSpaceBtn.addEventListener("click", toggleStudySpace);
@@ -7603,9 +7638,9 @@
       });
     }
     document.addEventListener("click", (ev) => {
+      const openNow = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(studySpaceMenu) : Boolean(studySpaceMenu && !studySpaceMenu.hidden);
       if (
-        studySpaceMenu &&
-        !studySpaceMenu.hidden &&
+        openNow &&
         !studySpaceMenu.contains(ev.target) &&
         !studySpaceBtn?.contains(ev.target) &&
         !mobileSpaceBtn?.contains(ev.target)
@@ -7620,7 +7655,13 @@
     const setDockMoreOpen = (open) => {
       if (!dockMoreMenu) return;
       const isOpen = Boolean(open);
-      dockMoreMenu.hidden = !isOpen;
+      if (isOpen) {
+        if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(dockMoreMenu);
+        else dockMoreMenu.hidden = false;
+      } else {
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(dockMoreMenu);
+        else dockMoreMenu.hidden = true;
+      }
       if (dockMoreBtn) dockMoreBtn.setAttribute("aria-expanded", String(isOpen));
       document.body.classList.toggle("is-dock-menu-open", isOpen);
       if (isOpen) {
@@ -7630,7 +7671,8 @@
     if (dockMoreBtn && dockMoreMenu) {
       dockMoreBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        setDockMoreOpen(dockMoreMenu.hidden);
+        const openNow = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(dockMoreMenu) : !dockMoreMenu.hidden;
+        setDockMoreOpen(!openNow);
       });
       dockMoreMenu.querySelectorAll("button, a").forEach((item) => {
         item.addEventListener("click", () => {
@@ -7645,11 +7687,19 @@
     const toggleDeskPopover = (ev) => {
       ev.stopPropagation();
       if (!deskPop) return;
-      const nextOpen = deskPop.hidden;
-      deskPop.hidden = !nextOpen;
+      const openNow = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(deskPop) : !deskPop.hidden;
+      const nextOpen = !openNow;
+      if (nextOpen) {
+        if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(deskPop);
+        else deskPop.hidden = false;
+      } else {
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(deskPop);
+        else deskPop.hidden = true;
+      }
       if (deskBtn) deskBtn.setAttribute("aria-expanded", String(nextOpen));
       if (nextOpen) {
         closeAllPopovers("study-desk-popover");
+        window.requestAnimationFrame(renderIncenseUi);
       }
     };
     if (deskBtn) deskBtn.addEventListener("click", toggleDeskPopover);
@@ -8031,15 +8081,20 @@
       if (!ev.target.closest?.("#wikilink-menu") && !ev.target.closest?.(".grid-textarea")) hideWikiLinkMenu();
       const lightPop = $("ambient-light-popover");
       const lightBtn = $("ambient-lamp-btn");
-      if (lightPop && !lightPop.hidden && !ev.target.closest?.("#ambient-light-dock") && !ev.target.closest?.("[data-light-popover-trigger]")) {
-        lightPop.hidden = true;
+      const lightOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(lightPop) : Boolean(lightPop && !lightPop.hidden);
+      if (lightOpen && !ev.target.closest?.("#ambient-light-dock") && !ev.target.closest?.("[data-light-popover-trigger]")) {
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(lightPop);
+        else lightPop.hidden = true;
         if (lightBtn) lightBtn.setAttribute("aria-expanded", "false");
       }
-      if (deskPop && !deskPop.hidden && !ev.target.closest?.("#ambient-light-dock") && !ev.target.closest?.("[data-desk-popover-trigger]")) {
-        deskPop.hidden = true;
+      const deskOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(deskPop) : Boolean(deskPop && !deskPop.hidden);
+      if (deskOpen && !ev.target.closest?.("#ambient-light-dock") && !ev.target.closest?.("[data-desk-popover-trigger]")) {
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(deskPop);
+        else deskPop.hidden = true;
         if (deskBtn) deskBtn.setAttribute("aria-expanded", "false");
       }
-      if (dockMoreMenu && !dockMoreMenu.hidden && !ev.target.closest?.(".dock-footer")) {
+      const dockMoreOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(dockMoreMenu) : Boolean(dockMoreMenu && !dockMoreMenu.hidden);
+      if (dockMoreOpen && !ev.target.closest?.(".dock-footer")) {
         setDockMoreOpen(false);
       }
     });
@@ -8138,13 +8193,15 @@
         ];
         let closedAny = false;
         for (const id of order) {
-          if ($(id) && !$(id).hidden) {
+          const modalEl = $(id);
+          const isModalOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(modalEl) : Boolean(modalEl && !modalEl.hidden);
+          if (isModalOpen) {
             closeModal(id);
             closedAny = true;
             break;
           }
         }
-        if (closedAny) {
+        if (closedAny || window.StudyMotion?.hasAnyExiting?.()) {
           state.lastEscTime = 0;
           return;
         }
@@ -8208,11 +8265,16 @@
 
   function closeAllPopovers(exceptId = null) {
     let closedAny = false;
+    const isElOpen = (el) => (window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(el) : Boolean(el && !el.hidden));
+    const hideEl = (el) => {
+      if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(el);
+      else el.hidden = true;
+    };
     const hidePair = (popId, btnIds = [], bodyClass = "") => {
       if (exceptId === popId) return;
       const pop = $(popId);
-      if (pop && !pop.hidden) {
-        pop.hidden = true;
+      if (isElOpen(pop)) {
+        hideEl(pop);
         closedAny = true;
         for (const bid of btnIds) $(bid)?.setAttribute("aria-expanded", "false");
         if (bodyClass) document.body.classList.remove(bodyClass);
@@ -8228,18 +8290,18 @@
 
     if (exceptId !== "window-scene-popover") {
       const winPop = $("window-scene-popover");
-      if (winPop && !winPop.hidden) {
+      if (isElOpen(winPop)) {
         closedAny = true;
         if (window.StudyAtelier?.closeWindowPopover) window.StudyAtelier.closeWindowPopover();
-        else winPop.hidden = true;
+        else hideEl(winPop);
       }
     }
     if (exceptId !== "spine-color-popover") {
       const spinePop = $("spine-color-popover");
-      if (spinePop && !spinePop.hidden) {
+      if (isElOpen(spinePop)) {
         closedAny = true;
         if (window.StudyCraft?.closeSpineColorPopover) window.StudyCraft.closeSpineColorPopover(true);
-        else spinePop.hidden = true;
+        else hideEl(spinePop);
       }
     }
     if (exceptId !== "lamp-hover-hud") {

@@ -1024,7 +1024,7 @@
   let activeColorPopoverBookKey = null;
   let activeColorPreviewSnapshot = null;
 
-  function closeSpineColorPopover(revertPreview = true) {
+  function closeSpineColorPopover(revertPreview = true, instant = false) {
     if (revertPreview && activeColorPreviewSnapshot) {
       const { bookKey, prevBg, prevIsLight } = activeColorPreviewSnapshot;
       const el = document.querySelector(`.walnut-book-spine[data-spine-book-key="${CSS.escape(bookKey)}"]`);
@@ -1036,7 +1036,14 @@
     }
     activeColorPreviewSnapshot = null;
     const pop = $("spine-color-popover");
-    if (pop) pop.hidden = true;
+    if (pop) {
+      if (instant || !window.StudyMotion?.hideWithExit) {
+        pop.classList.remove("is-exiting", "motion-will-change");
+        pop.hidden = true;
+      } else {
+        window.StudyMotion.hideWithExit(pop);
+      }
+    }
     activeColorPopoverBookKey = null;
   }
 
@@ -1064,7 +1071,7 @@
     const br = bridge();
     if (!pop || !br) return;
 
-    closeSpineColorPopover(true);
+    closeSpineColorPopover(true, true);
     br.closeAllPopovers?.("spine-color-popover");
 
     const books = br.buildGroupedBooks?.() || [];
@@ -1137,7 +1144,8 @@
       </div>
     `;
 
-    pop.hidden = false;
+    if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(pop);
+    else pop.hidden = false;
 
     // Position neatly within viewport bounds using actual rendered popover width/height
     const popW = pop.offsetWidth || 304;
@@ -1848,12 +1856,12 @@
         <div class="wm-bars">
           <div class="wm-row">
             <span class="wm-label">周中科研日</span>
-            <div class="wm-track"><div class="wm-fill" style="width:${Math.max(8, Math.round((wdAvgW / maxW) * 100))}%"></div></div>
+            <div class="wm-track"><div class="wm-fill" style="transform:scaleX(${(Math.max(8, Math.round((wdAvgW / maxW) * 100)) / 100).toFixed(3)})"></div></div>
             <span class="wm-val">${wdAvgW} 字/篇</span>
           </div>
           <div class="wm-row">
             <span class="wm-label">周末舒缓日</span>
-            <div class="wm-track"><div class="wm-fill is-cool" style="width:${Math.max(8, Math.round((weAvgW / maxW) * 100))}%"></div></div>
+            <div class="wm-track"><div class="wm-fill is-cool" style="transform:scaleX(${(Math.max(8, Math.round((weAvgW / maxW) * 100)) / 100).toFixed(3)})"></div></div>
             <span class="wm-val">${weAvgW} 字/篇</span>
           </div>
         </div>
@@ -1867,7 +1875,7 @@
               (w) => `
             <div class="wm-row">
               <span class="wm-label">${escapeHtml(w.label)}</span>
-              <div class="wm-track"><div class="wm-fill${w.label.includes("雨") || w.label.includes("雪") ? " is-cool" : ""}" style="width:${w.count ? Math.max(12, Math.round((w.count / maxWeatherCnt) * 100)) : 4}%"></div></div>
+              <div class="wm-track"><div class="wm-fill${w.label.includes("雨") || w.label.includes("雪") ? " is-cool" : ""}" style="transform:scaleX(${((w.count ? Math.max(12, Math.round((w.count / maxWeatherCnt) * 100)) : 4) / 100).toFixed(3)})"></div></div>
               <span class="wm-val">${w.count} 篇</span>
             </div>`
             )
