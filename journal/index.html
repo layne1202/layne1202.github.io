@@ -51,7 +51,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261204a">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261204a">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261204b">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261204a">
     <link rel="stylesheet" href="sanctuary-reader.css?v=20261203c">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261204a">
@@ -1287,13 +1287,15 @@
 
           <div class="weather-source-row" id="weather-source-row">
             <div class="window-mode-pills" role="group" aria-label="选择实景定位方式">
-              <button type="button" class="window-mode-pill is-active" data-weather-mode="auto">自动感知</button>
-              <button type="button" class="window-mode-pill" data-weather-mode="gps">精准定位</button>
-              <button type="button" class="window-mode-pill" data-weather-mode="city">自选城市</button>
+              <button type="button" class="window-mode-pill is-active" data-weather-mode="auto" title="根据所在地理位置自动变化天气（已授权定位则零弹窗优先精准定位）">自动感知</button>
+              <button type="button" class="window-mode-pill" data-weather-mode="gps" title="使用浏览器精准地理位置同步当地天气">精准定位</button>
+              <button type="button" class="window-mode-pill" data-weather-mode="scene" title="自动同步当前所选世界窗景所在地的真实天气">随窗景地</button>
+              <button type="button" class="window-mode-pill" data-weather-mode="city" title="手动指定一座城市同步实景天气">自选城市</button>
             </div>
             <select id="weather-mode-select" aria-label="选择实景定位方式" hidden>
               <option value="auto" selected>自动感知城市（零弹窗）</option>
               <option value="gps">浏览器精准定位</option>
+              <option value="scene">随窗景所在实景地</option>
               <option value="city">手动指定城市</option>
             </select>
             <div class="window-city-select-wrap" id="window-city-select-wrap" hidden>
@@ -1311,8 +1313,15 @@
                 <option value="重庆|29.5630|106.5516">重庆</option>
                 <option value="青岛|36.0671|120.3826">青岛</option>
                 <option value="厦门|24.4798|118.0894">厦门</option>
+                <option value="哈尔滨|45.8038|126.5349">哈尔滨</option>
+                <option value="昆明|24.8801|102.8329">昆明</option>
+                <option value="三亚|18.2528|109.5120">三亚</option>
                 <option value="香港|22.3193|114.1694">香港</option>
                 <option value="东京|35.6762|139.6503">东京</option>
+                <option value="京都|35.0116|135.7681">京都</option>
+                <option value="首尔|37.5665|126.9780">首尔</option>
+                <option value="巴黎|48.8566|2.3522">巴黎</option>
+                <option value="苏黎世|47.3769|8.5417">苏黎世</option>
                 <option value="伦敦|51.5074|-0.1278">伦敦</option>
                 <option value="纽约|40.7128|-74.0060">纽约</option>
                 <option value="旧金山|37.7749|-122.4194">旧金山</option>
@@ -1322,7 +1331,7 @@
             </div>
           </div>
 
-          <p class="weather-sync-meta" id="weather-sync-meta">边缘自动定位 · 每 30 分钟静默刷新</p>
+          <p class="weather-sync-meta" id="weather-sync-meta">自动感知所在位置 · 每 20 分钟静默刷新</p>
         </div>
       </div>
 
@@ -1339,6 +1348,18 @@
           <span id="window-sound-label">窗声</span>
         </button>
       </div>
+
+      <!-- Subtle Geolocation Live Weather Micro-Pill Beneath Sill (Shows current synced location & restores live weather in 1 click) -->
+      <button
+        type="button"
+        id="window-sill-live-pill"
+        class="window-sill-live-pill"
+        title="点击调节窗景与地理位置天气同步"
+        aria-label="窗外实景地理天气状态"
+      >
+        <span class="sill-live-dot" aria-hidden="true"></span>
+        <span id="window-sill-live-text">正在感知所在位置天气…</span>
+      </button>
 
       <!-- Open-Window Ecological Bird Companion Bar (Reveals cleanly below sill ONLY when window is open) -->
       <div id="window-bird-bar" class="window-bird-bar" aria-label="窗畔招鸟与观鸟志">
@@ -3804,15 +3825,15 @@
     <script src="wisdom-bank.js?v=20261201d"></script>
     <script src="sanctuary-seal.js?v=20261202a"></script>
     <script src="sanctuary-motion.js?v=20261204a"></script>
-    <script src="journal.js?v=20261204a"></script>
+    <script src="journal.js?v=20261204b"></script>
     <script src="diary.js?v=20261203c"></script>
-    <script src="sanctuary-window-scenes.js?v=20261203b"></script>
-    <script src="sanctuary-window-gallery.js?v=20261203b"></script>
-    <script src="sanctuary-window-gallery-world.js?v=20261203b"></script>
+    <script src="sanctuary-window-scenes.js?v=20261204b"></script>
+    <script src="sanctuary-window-gallery.js?v=20261204b"></script>
+    <script src="sanctuary-window-gallery-world.js?v=20261204b"></script>
     <script src="sanctuary-birds-data.js?v=20261203b"></script>
     <script src="sanctuary-pigeon-letters.js?v=20261203a"></script>
     <script src="sanctuary-birds.js?v=20261203c"></script>
-    <script src="sanctuary-atelier.js?v=20261204a"></script>
+    <script src="sanctuary-atelier.js?v=20261204b"></script>
     <script src="sanctuary-craft.js?v=20261204a"></script>
     <script src="sanctuary-google.js?v=20261202e"></script>
     <script type="module" src="sanctuary-reader.js?v=20261203c"></script>

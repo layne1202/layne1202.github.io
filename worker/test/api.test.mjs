@@ -607,7 +607,7 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     assert.equal(loadedBody.workspace.masterLibrary.basics.name, "王振国");
   });
 
-  await t.test("protects live-weather behind auth and resolves auto, gps, and manual city modes", async () => {
+  await t.test("protects live-weather behind auth and resolves auto, gps, scene, edge-cf, and manual city modes", async () => {
     const unauth = await api("/api/journal/live-weather?mode=auto");
     assert.equal(unauth.status, 401);
 
@@ -619,6 +619,8 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     assert.equal(autoData.ok, true);
     assert.equal(autoData.mode, "auto");
     assert.ok(["clear", "cloudy", "rain", "snow"].includes(autoData.fx));
+    assert.equal(typeof autoData.detail, "string");
+    assert.equal(typeof autoData.intensity, "number");
 
     const gpsRes = await api("/api/journal/live-weather?mode=gps&lat=30.2741&lon=120.1551", {
       headers: { Cookie: sessionCookie }
@@ -627,6 +629,45 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     const gpsData = await gpsRes.json();
     assert.equal(gpsData.source, "gps");
     assert.equal(gpsData.city, "杭州");
+
+    const kyotoGpsRes = await api("/api/journal/live-weather?mode=gps&lat=35.0116&lon=135.7681", {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(kyotoGpsRes.status, 200);
+    const kyotoData = await kyotoGpsRes.json();
+    assert.equal(kyotoData.source, "gps");
+    assert.equal(kyotoData.city, "京都");
+
+    const sceneRes = await api("/api/journal/live-weather?mode=scene&lat=46.0207&lon=7.7491&city=%E9%87%87%E5%B0%94%E9%A9%AC%E7%89%B9", {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(sceneRes.status, 200);
+    const sceneData = await sceneRes.json();
+    assert.equal(sceneData.mode, "scene");
+    assert.equal(sceneData.source, "scene");
+    assert.equal(sceneData.city, "采尔马特");
+
+    const clientIpAutoRes = await api("/api/journal/live-weather?mode=auto&lat=45.8038&lon=126.5349", {
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(clientIpAutoRes.status, 200);
+    const clientIpAutoData = await clientIpAutoRes.json();
+    assert.equal(clientIpAutoData.source, "client-ip-auto");
+    assert.equal(clientIpAutoData.city, "哈尔滨");
+
+    // Simulate Cloudflare Edge request.cf auto-location (Tokyo)
+    const cfReq = new Request("https://zhenguowang.dpdns.org/api/journal/live-weather?mode=auto", {
+      headers: { Cookie: sessionCookie }
+    });
+    Object.defineProperty(cfReq, "cf", {
+      value: { latitude: "35.6762", longitude: "139.6503", city: "Tokyo", region: "Tokyo" }
+    });
+    const cfRes = await worker.fetch(cfReq, { ...ctx.env, RUNTIME_MODE: "test" });
+    assert.equal(cfRes.status, 200);
+    const cfData = await cfRes.json();
+    assert.equal(cfData.source, "edge-auto");
+    assert.equal(cfData.city, "东京");
+    assert.equal(cfData.latitude, 35.6762);
 
     const prefRes = await api("/api/journal/preferences", {
       method: "PUT",

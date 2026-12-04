@@ -6044,22 +6044,35 @@
     showToast("香已点起，祝你进入心流 ✦", 1500);
   }
 
-  /* 5. Arch Window Live Location Weather Sync (Cloudflare Edge Auto-City + Browser GPS + Manual City + 30-Min Silent Refresh) */
-  const LIVE_WEATHER_POLL_MS = 30 * 60 * 1000;
+  /* 5. Arch Window Live Location Weather Sync (Silent GPS + Cloudflare Edge CF + Scene Geo + Manual City + 20-Min Refresh) */
+  const LIVE_WEATHER_POLL_MS = 20 * 60 * 1000;
+  const LIVE_WEATHER_WAKE_STALE_MS = 15 * 60 * 1000;
   const GPS_CACHE_KEY = "study-gps-coords-v1";
+  const WEATHER_SNAP_CACHE_KEY = "study-live-weather-cache-v2";
+  const WEATHER_SNAP_TTL_MS = 45 * 60 * 1000;
+  const VALID_WEATHER_MODES = ["auto", "gps", "scene", "city"];
   let liveWeatherTimer = null;
   let lastLiveWeatherFetchAt = 0;
   let manualWeatherOverride = false;
+  let liveWeatherFetchSeq = 0;
+  let lastResolvedWeather = null;
 
   function mapWmoWeather(code) {
-    if ([95, 96, 99].includes(code)) return { fx: "rain", label: "雷阵雨" };
-    if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return { fx: "rain", label: "细雨" };
-    if ([51, 53, 55, 56, 57].includes(code)) return { fx: "rain", label: "微雨" };
-    if ([71, 73, 75, 77, 85, 86].includes(code)) return { fx: "snow", label: "微雪" };
-    if ([45, 48].includes(code)) return { fx: "cloudy", label: "薄雾" };
-    if ([2, 3].includes(code)) return { fx: "cloudy", label: "多云" };
-    if (code === 1) return { fx: "clear", label: "少云" };
-    return { fx: "clear", label: "晴朗" };
+    const c = Number(code);
+    if ([95, 96, 99].includes(c)) return { fx: "rain", label: "雷阵雨", detail: "thunder", intensity: 1.0 };
+    if ([65, 82].includes(c)) return { fx: "rain", label: "大雨", detail: "heavy-rain", intensity: 1.0 };
+    if ([63, 81].includes(c)) return { fx: "rain", label: "中雨", detail: "rain", intensity: 0.78 };
+    if ([66, 67].includes(c)) return { fx: "rain", label: "冻雨", detail: "sleet", intensity: 0.72 };
+    if ([61, 80].includes(c)) return { fx: "rain", label: "小雨", detail: "light-rain", intensity: 0.58 };
+    if ([51, 53, 55, 56, 57].includes(c)) return { fx: "rain", label: "微雨", detail: "drizzle", intensity: 0.38 };
+    if ([75, 86].includes(c)) return { fx: "snow", label: "大雪", detail: "heavy-snow", intensity: 1.0 };
+    if (c === 73) return { fx: "snow", label: "中雪", detail: "snow", intensity: 0.78 };
+    if ([71, 77, 85].includes(c)) return { fx: "snow", label: "小雪", detail: "light-snow", intensity: 0.54 };
+    if ([45, 48].includes(c)) return { fx: "cloudy", label: c === 48 ? "雾凇" : "薄雾", detail: "fog", intensity: 0.95 };
+    if (c === 3) return { fx: "cloudy", label: "阴天", detail: "overcast", intensity: 0.72 };
+    if (c === 2) return { fx: "cloudy", label: "多云", detail: "partly-cloudy", intensity: 0.45 };
+    if (c === 1) return { fx: "clear", label: "少云", detail: "few-clouds", intensity: 0.22 };
+    return { fx: "clear", label: "晴朗", detail: "clear", intensity: 0 };
   }
 
   function getCachedGpsCoords() {
@@ -6070,6 +6083,16 @@
       }
     } catch {}
     return null;
+  }
+
+  async function isGpsPermissionAlreadyGranted() {
+    try {
+      if (!navigator.permissions || typeof navigator.permissions.query !== "function") return false;
+      const st = await navigator.permissions.query({ name: "geolocation" });
+      return st && st.state === "granted";
+    } catch {
+      return false;
+    }
   }
 
   function requestBrowserGpsCoords(forceFresh = false) {
@@ -6095,9 +6118,57 @@
     });
   }
 
+  async function fetchClientIpGeoFallback() {
+    try {
+      const resp = await fetch("https://get.geojs.io/v1/ip/geo.json", {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(3200)
+      });
+      if (!resp.ok) return null;
+      const d = await resp.json();
+      const lat = Number(d?.latitude);
+      const lon = Number(d?.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) return null;
+      return {
+        lat: Math.round(lat * 10000) / 10000,
+        lon: Math.round(lon * 10000) / 10000,
+        city: typeof d?.city === "string" && d.city.trim() ? d.city.trim() : ""
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function buildWeatherCacheScopeKey(mode) {
+    if (mode === "scene") {
+      const sid = window.StudyWindowScenes?.getActiveSceneId?.() || "campus_jiangwan";
+      return `scene:${sid}`;
+    }
+    if (mode === "city") {
+      return `city:${state.preferences.weatherCity || "上海"}`;
+    }
+    return mode;
+  }
+
+  function readWarmWeatherCache(scopeKey) {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(WEATHER_SNAP_CACHE_KEY) || "null");
+      if (parsed && parsed.scopeKey === scopeKey && parsed.payload && Date.now() - Number(parsed.ts || 0) < WEATHER_SNAP_TTL_MS) {
+        return parsed.payload;
+      }
+    } catch {}
+    return null;
+  }
+
+  function writeWarmWeatherCache(scopeKey, payload) {
+    try {
+      localStorage.setItem(WEATHER_SNAP_CACHE_KEY, JSON.stringify({ scopeKey, ts: Date.now(), payload }));
+    } catch {}
+  }
+
   function syncWeatherControlsVisibility() {
     const enabled = Boolean(state.preferences.weatherEnabled);
-    const mode = ["auto", "gps", "city"].includes(state.preferences.weatherMode) ? state.preferences.weatherMode : "auto";
+    const mode = VALID_WEATHER_MODES.includes(state.preferences.weatherMode) ? state.preferences.weatherMode : "auto";
     const toggle = $("weather-sync-toggle");
     const modeSel = $("weather-mode-select");
     const citySel = $("weather-city-select");
@@ -6145,7 +6216,10 @@
       if (badge) badge.textContent = savedManual ? "手动心境天象" : "手动模式";
       if (metaEl) metaEl.textContent = "已关闭自动同步 · 可自由切换窗外晴/雾/雨/雪";
       if (window.StudyAtelier && typeof window.StudyAtelier.onWeatherChanged === "function") {
-        window.StudyAtelier.onWeatherChanged(nextFx, savedManual ? "" : "静默晴光");
+        window.StudyAtelier.onWeatherChanged(nextFx, {
+          manualDisabled: true,
+          label: savedManual ? "手动心境天象" : "静默晴光"
+        });
       }
       return;
     }
@@ -6157,18 +6231,170 @@
       manualWeatherOverride = false;
     }
 
-    let mode = ["auto", "gps", "city"].includes(state.preferences.weatherMode) ? state.preferences.weatherMode : "auto";
+    const reqSeq = ++liveWeatherFetchSeq;
+    let mode = VALID_WEATHER_MODES.includes(state.preferences.weatherMode) ? state.preferences.weatherMode : "auto";
     let lat = Number(state.preferences.weatherLat) || 31.2304;
     let lon = Number(state.preferences.weatherLon) || 121.4737;
     let city = state.preferences.weatherCity || "上海";
+    let usedSilentAutoGps = false;
 
-    if (badge) badge.textContent = mode === "auto" ? "自动感知中…" : mode === "gps" ? "定位获取中…" : `${city} · 获取中…`;
+    const applyResolved = (resolved, { fromWarmCache = false } = {}) => {
+      if (reqSeq !== liveWeatherFetchSeq) return;
+      if (!fromWarmCache) lastLiveWeatherFetchAt = Date.now();
+      const fx = ["clear", "cloudy", "rain", "snow"].includes(resolved.fx) ? resolved.fx : "clear";
+      const displayCity = resolved.city || city;
+      const tempSuffix = typeof resolved.tempC === "number" ? ` ${Math.round(resolved.tempC)}°C` : "";
+      const labelTxt = `${displayCity} · ${resolved.label || "晴朗"}${tempSuffix}`;
+      if (fxEl) fxEl.setAttribute("data-weather", fx);
+      if (badge) badge.textContent = labelTxt;
+
+      const resolvedLat = Number.isFinite(Number(resolved.latitude))
+        ? Number(resolved.latitude)
+        : Number.isFinite(Number(resolved.lat))
+          ? Number(resolved.lat)
+          : lat;
+      const resolvedLon = Number.isFinite(Number(resolved.longitude))
+        ? Number(resolved.longitude)
+        : Number.isFinite(Number(resolved.lon))
+          ? Number(resolved.lon)
+          : lon;
+
+      // Cross-check browser OS timezone vs edge IP timezone to detect cross-region VPN/proxy!
+      const browserOffsetSec = -new Date().getTimezoneOffset() * 60;
+      const resolvedOffset = Number.isFinite(Number(resolved.utcOffsetSeconds)) ? Number(resolved.utcOffsetSeconds) : null;
+      const isEdgeIpSource = resolved.source === "edge-auto" || resolved.source === "client-ip-auto";
+      const vpnSuspected = Boolean(
+        mode === "auto" &&
+        !usedSilentAutoGps &&
+        isEdgeIpSource &&
+        resolvedOffset !== null &&
+        Math.abs(browserOffsetSec - resolvedOffset) > 3600
+      );
+
+      const clk = getStudyClockNow();
+      const srcNote =
+        usedSilentAutoGps || resolved.source === "gps"
+          ? "精准定位实景"
+          : resolved.source === "scene"
+            ? "随窗景地实景"
+            : resolved.source === "edge-auto"
+              ? "边缘自动定位"
+              : resolved.source === "client-ip-auto"
+                ? "网络自动定位"
+                : resolved.source === "manual"
+                  ? "指定城市实景"
+                  : "默认城市实景";
+      if (metaEl) {
+        if (resolved.degraded) {
+          metaEl.textContent = `${srcNote} · 气象服务波动，保留静景`;
+        } else if (vpnSuspected) {
+          metaEl.textContent = `检测到网络出口（${displayCity}）与本机时区不符 · 点「精准定位」校正`;
+        } else {
+          const windNote = typeof resolved.windKmh === "number" && resolved.windKmh >= 20 ? ` · 风 ${resolved.windKmh}km/h` : "";
+          metaEl.textContent = fromWarmCache
+            ? `${srcNote} · 正在静默校对实景…`
+            : `${srcNote} · ${clk.hhmm} 同步${windNote} · 20 分刷新`;
+        }
+      }
+
+      if (window.StudyAstronomy && typeof window.StudyAstronomy.updateGeo === "function") {
+        // Update astronomical solar/lunar coordinates for ANY real location globally whenever:
+        // (1) user chose gps / city / scene, OR (2) silent GPS succeeded, OR (3) IP timezone matches device OS timezone!
+        const shouldSyncAstro = !vpnSuspected;
+        if (shouldSyncAstro) {
+          window.StudyAstronomy.updateGeo({
+            lat: resolvedLat,
+            lon: resolvedLon,
+            city: displayCity,
+            timezone: resolved.timezone || "Asia/Shanghai",
+            utcOffsetSeconds: resolvedOffset !== null ? resolvedOffset : 28800
+          });
+        }
+        // Re-sync sunrise/sunset circadian phase immediately whenever city or timezone updates!
+        if (state.lightMode === "auto") {
+          const nextAuto = getAutoTimePhase();
+          if (nextAuto !== state.lightPhase) {
+            applyAmbientLight("auto", { persist: false, silent: true });
+          } else {
+            updateAmbientClockReadout();
+          }
+        } else {
+          updateAmbientClockReadout();
+        }
+      }
+
+      const detailFallback = mapWmoWeather(resolved.weatherCode ?? 0);
+      const telemetry = {
+        fx,
+        label: labelTxt,
+        weatherLabel: resolved.label || detailFallback.label,
+        city: displayCity,
+        lat: resolvedLat,
+        lon: resolvedLon,
+        timezone: resolved.timezone || "",
+        utcOffsetSeconds: resolvedOffset,
+        tempC: typeof resolved.tempC === "number" ? resolved.tempC : null,
+        humidity: typeof resolved.humidity === "number" ? resolved.humidity : null,
+        windKmh: typeof resolved.windKmh === "number" ? resolved.windKmh : null,
+        cloudCover: typeof resolved.cloudCover === "number" ? resolved.cloudCover : null,
+        precipitation: typeof resolved.precipitation === "number" ? resolved.precipitation : null,
+        weatherCode: Number.isFinite(Number(resolved.weatherCode)) ? Number(resolved.weatherCode) : 0,
+        detail: typeof resolved.detail === "string" && resolved.detail ? resolved.detail : detailFallback.detail,
+        intensity: Number.isFinite(Number(resolved.intensity)) ? Number(resolved.intensity) : detailFallback.intensity,
+        source: usedSilentAutoGps ? "gps" : resolved.source || mode,
+        mode,
+        vpnSuspected,
+        degraded: Boolean(resolved.degraded)
+      };
+      lastResolvedWeather = telemetry;
+      if (!fromWarmCache && !resolved.degraded) {
+        writeWarmWeatherCache(cacheScopeKey, { ...resolved, city: displayCity, latitude: resolvedLat, longitude: resolvedLon });
+      }
+
+      if (window.StudyAtelier && typeof window.StudyAtelier.onWeatherChanged === "function") {
+        window.StudyAtelier.onWeatherChanged(fx, telemetry);
+      }
+      if (!silent && !fromWarmCache) {
+        showToast(`窗外已同步「${labelTxt}」✦`, 1900);
+      }
+    };
+
+    const cacheScopeKey = buildWeatherCacheScopeKey(mode);
+    // Warm-cache hydration: paint last-known real weather on frame 1 (zero flash from clear -> rain!)
+    if (!forceRefresh) {
+      const warm = readWarmWeatherCache(cacheScopeKey);
+      if (warm) {
+        applyResolved(warm, { fromWarmCache: true });
+      }
+    }
+
+    if (badge && (!lastResolvedWeather || forceRefresh)) {
+      badge.textContent =
+        mode === "auto"
+          ? "自动感知中…"
+          : mode === "gps"
+            ? "定位获取中…"
+            : mode === "scene"
+              ? "窗景气象同步中…"
+              : `${city} · 获取中…`;
+    }
 
     const params = new URLSearchParams();
     if (forceRefresh) params.set("refresh", "1");
 
-    if (mode === "gps") {
+    if (mode === "scene") {
+      const activeScene = window.StudyWindowScenes?.getActiveScene?.();
+      const sGeo = activeScene?.geo || { lat: 31.336, lon: 121.503, city: "上海" };
+      lat = Number(sGeo.lat) || 31.336;
+      lon = Number(sGeo.lon) || 121.503;
+      city = sGeo.city || activeScene?.shortName || "上海";
+      params.set("mode", "scene");
+      params.set("lat", String(lat));
+      params.set("lon", String(lon));
+      params.set("city", city);
+    } else if (mode === "gps") {
       const gps = await requestBrowserGpsCoords(forceRefresh);
+      if (reqSeq !== liveWeatherFetchSeq) return;
       if (gps) {
         lat = gps.lat;
         lon = gps.lon;
@@ -6186,118 +6412,109 @@
       params.set("lon", String(lon));
       params.set("city", city);
     } else {
-      params.set("mode", "auto");
+      // Auto mode: if browser geolocation permission was ALREADY granted previously, silently use true GPS (0 popups, VPN-immune!)
+      const granted = await isGpsPermissionAlreadyGranted();
+      if (reqSeq !== liveWeatherFetchSeq) return;
+      if (granted) {
+        const gps = await requestBrowserGpsCoords(forceRefresh);
+        if (reqSeq !== liveWeatherFetchSeq) return;
+        if (gps) {
+          usedSilentAutoGps = true;
+          lat = gps.lat;
+          lon = gps.lon;
+          params.set("mode", "gps");
+          params.set("lat", String(lat));
+          params.set("lon", String(lon));
+        } else {
+          params.set("mode", "auto");
+        }
+      } else {
+        params.set("mode", "auto");
+      }
     }
 
-    const applyResolved = (resolved) => {
-      lastLiveWeatherFetchAt = Date.now();
-      const fx = ["clear", "cloudy", "rain", "snow"].includes(resolved.fx) ? resolved.fx : "clear";
-      const displayCity = resolved.city || city;
-      const tempSuffix = typeof resolved.tempC === "number" ? ` ${Math.round(resolved.tempC)}°C` : "";
-      const labelTxt = `${displayCity} · ${resolved.label || "晴朗"}${tempSuffix}`;
-      if (fxEl) fxEl.setAttribute("data-weather", fx);
-      if (badge) badge.textContent = labelTxt;
+    // Primary path: Authenticated Cloudflare Worker Edge Auto-Location + Dual-Provider Weather Proxy
+    let edgeRes = await apiFetch(`/live-weather?${params.toString()}`);
+    if (reqSeq !== liveWeatherFetchSeq) return;
 
-      const clk = getStudyClockNow();
-      const srcNote =
-        resolved.source === "edge-auto"
-          ? "边缘自动定位"
-          : resolved.source === "gps"
-            ? "浏览器精准定位"
-            : resolved.source === "manual"
-              ? "指定城市实景"
-              : "实景天象";
-      if (metaEl) {
-        metaEl.textContent = resolved.degraded
-          ? `${srcNote} · 气象服务波动，保留静景`
-          : `${srcNote} · ${clk.hhmm} 同步 · 30 分刷新`;
-      }
-      const resolvedLat = Number.isFinite(Number(resolved.latitude))
-        ? Number(resolved.latitude)
-        : Number.isFinite(Number(resolved.lat))
-          ? Number(resolved.lat)
-          : lat;
-      const resolvedLon = Number.isFinite(Number(resolved.longitude))
-        ? Number(resolved.longitude)
-        : Number.isFinite(Number(resolved.lon))
-          ? Number(resolved.lon)
-          : lon;
-
-      if (window.StudyAstronomy && typeof window.StudyAstronomy.updateGeo === "function") {
-        // Protect Beijing-Time default circadian phase against foreign VPN/proxy edge IPs:
-        // only shift astronomy coordinates away from UTC+8 when explicitly selected by user (city/gps).
-        const isExplicitGeo = mode === "city" || mode === "gps";
-        const isBeijingTz =
-          Number(resolved.utcOffsetSeconds) === 28800 ||
-          resolved.timezone === "Asia/Shanghai";
-        if (isExplicitGeo || isBeijingTz) {
-          window.StudyAstronomy.updateGeo({
-            lat: resolvedLat,
-            lon: resolvedLon,
-            city: displayCity,
-            timezone: resolved.timezone || "Asia/Shanghai",
-            utcOffsetSeconds: Number.isFinite(Number(resolved.utcOffsetSeconds)) ? Number(resolved.utcOffsetSeconds) : 28800
-          });
-        }
-        // Re-sync sunrise/sunset circadian phase immediately whenever city or timezone updates!
-        if (state.lightMode === "auto") {
-          const nextAuto = getAutoTimePhase();
-          if (nextAuto !== state.lightPhase) {
-            applyAmbientLight("auto", { persist: false, silent: true });
-          } else {
-            updateAmbientClockReadout();
-          }
-        } else {
-          updateAmbientClockReadout();
+    // Off-edge / Localhost fallback: if Worker has no request.cf header, probe lightweight client IP geo so local preview also auto-locates!
+    if (
+      mode === "auto" &&
+      !usedSilentAutoGps &&
+      edgeRes.ok &&
+      edgeRes.data &&
+      edgeRes.data.source === "default-fallback"
+    ) {
+      const ipGeo = await fetchClientIpGeoFallback();
+      if (reqSeq !== liveWeatherFetchSeq) return;
+      if (ipGeo) {
+        lat = ipGeo.lat;
+        lon = ipGeo.lon;
+        if (ipGeo.city) city = ipGeo.city;
+        const retryParams = new URLSearchParams();
+        retryParams.set("mode", "auto");
+        retryParams.set("lat", String(lat));
+        retryParams.set("lon", String(lon));
+        if (ipGeo.city) retryParams.set("city", ipGeo.city);
+        if (forceRefresh) retryParams.set("refresh", "1");
+        const retryRes = await apiFetch(`/live-weather?${retryParams.toString()}`);
+        if (reqSeq !== liveWeatherFetchSeq) return;
+        if (retryRes.ok && retryRes.data && retryRes.data.ok) {
+          edgeRes = retryRes;
         }
       }
+    }
 
-      if (window.StudyAtelier && typeof window.StudyAtelier.onWeatherChanged === "function") {
-        window.StudyAtelier.onWeatherChanged(fx, {
-          label: labelTxt,
-          city: displayCity,
-          lat: resolvedLat,
-          lon: resolvedLon,
-          timezone: resolved.timezone || "",
-          utcOffsetSeconds: resolved.utcOffsetSeconds,
-          tempC: typeof resolved.tempC === "number" ? resolved.tempC : null
-        });
-      }
-      if (!silent) {
-        showToast(`窗外已同步「${labelTxt}」✦`, 1900);
-      }
-    };
-
-    // Primary path: Authenticated Cloudflare Worker Edge Auto-Location + Weather Proxy
-    const edgeRes = await apiFetch(`/live-weather?${params.toString()}`);
-    if (edgeRes.ok && edgeRes.data && edgeRes.data.ok) {
+    const sceneUnrecognizedByOldWorker = mode === "scene" && edgeRes.ok && edgeRes.data && edgeRes.data.source !== "scene";
+    if (edgeRes.ok && edgeRes.data && edgeRes.data.ok && !edgeRes.data.degraded && !sceneUnrecognizedByOldWorker) {
       applyResolved(edgeRes.data);
       return;
     }
 
-    // Resilient client-side fallback directly to Open-Meteo if edge route unavailable
+    // Never swallow degraded Worker responses! Carry over resolved coordinates/city (unless scene mode fell back from an older Worker)
+    if (edgeRes.ok && edgeRes.data && !sceneUnrecognizedByOldWorker) {
+      if (Number.isFinite(Number(edgeRes.data.latitude))) lat = Number(edgeRes.data.latitude);
+      if (Number.isFinite(Number(edgeRes.data.longitude))) lon = Number(edgeRes.data.longitude);
+      if (typeof edgeRes.data.city === "string" && edgeRes.data.city.trim()) city = edgeRes.data.city.trim();
+    }
+
     try {
-      const directUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&timezone=auto`;
+      const directUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,cloud_cover,precipitation,is_day&timezone=auto`;
       const resp = await fetch(directUrl, { signal: AbortSignal.timeout(6000) });
       if (!resp.ok) throw new Error("weather fetch failed");
       const json = await resp.json();
-      const code = Number(json?.current?.weather_code ?? 0);
+      if (reqSeq !== liveWeatherFetchSeq) return;
+      const cur = json?.current || {};
+      const code = Number(cur.weather_code ?? 0);
       const mapped = mapWmoWeather(code);
       applyResolved({
         fx: mapped.fx,
         label: mapped.label,
+        detail: mapped.detail,
+        intensity: mapped.intensity,
+        weatherCode: code,
         city,
         latitude: lat,
         longitude: lon,
         timezone: typeof json?.timezone === "string" ? json.timezone : "",
         utcOffsetSeconds: Number.isFinite(Number(json?.utc_offset_seconds)) ? Number(json.utc_offset_seconds) : null,
-        tempC: typeof json?.current?.temperature_2m === "number" ? Math.round(json.current.temperature_2m) : null,
-        source: mode === "gps" ? "gps" : "manual",
+        tempC: typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null,
+        humidity: typeof cur.relative_humidity_2m === "number" ? Math.round(cur.relative_humidity_2m) : null,
+        windKmh: typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : null,
+        cloudCover: typeof cur.cloud_cover === "number" ? Math.round(cur.cloud_cover) : null,
+        precipitation: typeof cur.precipitation === "number" ? Math.round(cur.precipitation * 10) / 10 : null,
+        isDay: typeof cur.is_day === "number" ? cur.is_day : null,
+        source: usedSilentAutoGps || mode === "gps" ? "gps" : mode === "scene" ? "scene" : edgeRes.data?.source || "manual",
         degraded: false
       });
     } catch {
-      if (badge) badge.textContent = `${city} · 静默晴光`;
-      if (metaEl) metaEl.textContent = "暂时无法连接气象服务，已静默保持当前窗景";
+      if (reqSeq !== liveWeatherFetchSeq) return;
+      if (edgeRes.ok && edgeRes.data && edgeRes.data.ok) {
+        applyResolved(edgeRes.data);
+      } else {
+        if (badge) badge.textContent = `${city} · 静默晴光`;
+        if (metaEl) metaEl.textContent = "暂时无法连接气象服务，已静默保持当前窗景";
+      }
     }
   }
 
@@ -6311,9 +6528,14 @@
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden || !state.preferences.weatherEnabled || manualWeatherOverride) return;
-    if (lastLiveWeatherFetchAt && Date.now() - lastLiveWeatherFetchAt >= LIVE_WEATHER_POLL_MS) {
+    if (!lastLiveWeatherFetchAt || Date.now() - lastLiveWeatherFetchAt >= LIVE_WEATHER_WAKE_STALE_MS) {
       fetchAndApplyWeather({ forceRefresh: false, silent: true });
     }
+  });
+
+  window.addEventListener("online", () => {
+    if (!state.authenticated || !state.preferences.weatherEnabled || manualWeatherOverride) return;
+    fetchAndApplyWeather({ forceRefresh: true, silent: true });
   });
 
   function syncWeatherFromPreferences() {
@@ -7716,7 +7938,7 @@
 
     const saveWeatherPref = async () => {
       const enabled = Boolean($("weather-sync-toggle")?.checked);
-      const mode = ["auto", "gps", "city"].includes($("weather-mode-select")?.value)
+      const mode = VALID_WEATHER_MODES.includes($("weather-mode-select")?.value)
         ? $("weather-mode-select").value
         : "auto";
       const [city, lat, lon] = String($("weather-city-select")?.value || "上海|31.2304|121.4737").split("|");
@@ -8393,6 +8615,13 @@
     renderCapsulesPanel,
     markManualWeatherOverride,
     refreshLiveWeatherNow: () => fetchAndApplyWeather({ forceRefresh: true, silent: false }),
+    onWindowSceneChanged: () => {
+      if (state.preferences.weatherEnabled && state.preferences.weatherMode === "scene") {
+        manualWeatherOverride = false;
+        fetchAndApplyWeather({ forceRefresh: false, silent: true });
+      }
+    },
+    getLiveWeatherSnapshot: () => (lastResolvedWeather ? { ...lastResolvedWeather, manualOverride: manualWeatherOverride } : null),
     toggleIncenseTimer,
     startIncenseForMinutes,
     isIncenseBurning: () => Boolean(state.incenseTimer),
