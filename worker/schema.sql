@@ -374,3 +374,11 @@ CREATE TABLE IF NOT EXISTS wn_pet_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_wn_pet_logs_created ON wn_pet_logs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS wn_cottage_v2 (
+  id TEXT PRIMARY KEY,
+  cups_json TEXT NOT NULL DEFAULT '{}',
+  notes_json TEXT NOT NULL DEFAULT '[]',
+  prefs_json TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL DEFAULT ''
+);

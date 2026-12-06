@@ -349,6 +349,56 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
   assert.equal(exported.schema, "withnana-archive-v2");
   assert.equal(exported.pets.length, 2);
 
+  // 10.6. Cottage 2.0 Rituals: Cloud Clink Cups, Corkboard Sticky Notes, Prefs & Live Pulse
+  const himCupRes = await api("/api/journal/withnana/home/cup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ drink: "桂花乌龙", emoji: "🍵" })
+  });
+  assert.equal(himCupRes.status, 200);
+  assert.equal((await himCupRes.json()).clinked, false);
+
+  const herCupRes = await api("/api/journal/withnana/home/cup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ drink: "热芋泥奶茶", emoji: "🧋" })
+  });
+  assert.equal(herCupRes.status, 200);
+  const herCupData = await herCupRes.json();
+  assert.equal(herCupData.clinked, true);
+  assert.equal(herCupData.cottageV2.cups.bothSteaming, true);
+
+  const noteRes = await api("/api/journal/withnana/home/notes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ text: "周五晚八点连麦看电影！", color: "blush" })
+  });
+  assert.equal(noteRes.status, 201);
+  const noteId = (await noteRes.json()).note.id;
+
+  const prefRes = await api("/api/journal/withnana/home/prefs", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ curtainsOpen: false, windowMode: "her", mixer: { fireplace: 0.6, rain: 0.2, purr: 0.3, piano: 0.4 } })
+  });
+  assert.equal(prefRes.status, 200);
+  const prefData = await prefRes.json();
+  assert.equal(prefData.cottageV2.prefs.curtainsOpen, false);
+  assert.equal(prefData.cottageV2.prefs.windowMode, "her");
+
+  const pulseRes = await api("/api/journal/withnana/pulse", { headers: { Cookie: nanaCookie } });
+  assert.equal(pulseRes.status, 200);
+  const pulse = await pulseRes.json();
+  assert.equal(pulse.ok, true);
+  assert.equal(pulse.cups.bothSteaming, true);
+  assert.ok(pulse.notesCount >= 2);
+
+  const delNoteRes = await api(`/api/journal/withnana/home/notes/${noteId}`, {
+    method: "DELETE",
+    headers: { Cookie: nanaCookie }
+  });
+  assert.equal(delNoteRes.status, 200);
+
   // 11. Revoking all partner tokens immediately invalidates Nana's previous session cookie!
   await api("/api/journal/withnana/partner-access", {
     method: "PUT",

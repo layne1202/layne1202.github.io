@@ -34,6 +34,7 @@
     prompts: [],
     wishes: [],
     home: null,
+    cottageV2: null,
     pets: [],
     petLogs: [],
     souvenirs: [],
@@ -291,6 +292,7 @@
     state.prompts = res.data.prompts || [];
     state.wishes = res.data.wishes || [];
     state.home = res.data.home || null;
+    state.cottageV2 = res.data.cottageV2 || null;
     state.pets = res.data.pets || [];
     state.petLogs = res.data.petLogs || [];
     state.souvenirs = res.data.souvenirs || [];
@@ -1854,13 +1856,16 @@
       btn.classList.remove("is-pulsing");
       void btn.offsetWidth;
       btn.classList.add("is-pulsing");
+      if (cottage && cottage.mounted) {
+        cottage.triggerShootingStar(state.viewer.role);
+      }
       const res = await apiFetch("/heartbeat", { method: "POST" });
       if (res.ok && res.data?.profile) {
         state.profile = res.data.profile;
         if (res.data.home) state.home = res.data.home;
         renderNowView();
         const other = state.viewer.role === "him" ? state.profile.her.name : state.profile.him.name;
-        showToast(`✦ 已向 ${other} 递去一颗跨越 ${state.profile.distanceKm.toLocaleString()} 公里的思念星 · 小屋暖意 +8`, 2600);
+        showToast(`✦ 一颗思念流星已划过夜空飞向 ${other}！小屋暖意 +8`, 2800);
       }
     });
     $("wn-edit-status-btn")?.addEventListener("click", openStatusModal);

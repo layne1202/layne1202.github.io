@@ -404,7 +404,14 @@ async function ensureWithNanaTables(db) {
       warmth_delta INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     )`,
-    `CREATE INDEX IF NOT EXISTS idx_wn_pet_logs_created ON wn_pet_logs(created_at DESC)`
+    `CREATE INDEX IF NOT EXISTS idx_wn_pet_logs_created ON wn_pet_logs(created_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS wn_cottage_v2 (
+      id TEXT PRIMARY KEY,
+      cups_json TEXT NOT NULL DEFAULT '{}',
+      notes_json TEXT NOT NULL DEFAULT '[]',
+      prefs_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT NOT NULL DEFAULT ''
+    )`
   ];
   for (const sql of stmts) {
     await db.prepare(sql).run();
@@ -513,6 +520,80 @@ async function ensureSeedCoupleData(db) {
       .bind(now)
       .run();
   }
+
+  const v2Row = await db.prepare("SELECT id FROM wn_cottage_v2 WHERE id = 'cottage_v2_main'").first();
+  if (!v2Row) {
+    const starterNotes = [
+      { id: "note_seed_1", author: "him", text: "上海的风很轻，太原记得多穿一点呀 ✦", color: "butter", tilt: -2.4, createdAt: now }
+    ];
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO wn_cottage_v2 (id, cups_json, notes_json, prefs_json, updated_at)
+         VALUES ('cottage_v2_main', ?, ?, ?, ?)`
+      )
+      .bind(
+        JSON.stringify({ him: { drink: "", emoji: "", at: "" }, her: { drink: "", emoji: "", at: "" }, lastClinkAt: "" }),
+        JSON.stringify(starterNotes),
+        JSON.stringify({ curtainsOpen: true, windowMode: "split", mixer: { fireplace: 0.45, rain: 0, purr: 0, piano: 0.35 } }),
+        now
+      )
+      .run();
+  }
+}
+
+async function loadCottageV2Raw(db) {
+  await ensureSeedCoupleData(db);
+  return await db.prepare("SELECT * FROM wn_cottage_v2 WHERE id = 'cottage_v2_main'").first();
+}
+
+function hydrateCottageV2(row) {
+  const cupsRaw = parseJsonSafe(row?.cups_json, {});
+  const nowMs = Date.now();
+  const sixHoursMs = 6 * 3600 * 1000;
+  const cleanCup = (c) => {
+    const at = c?.at || "";
+    const fresh = Boolean(c?.drink) && Boolean(at) && nowMs - Date.parse(at) < sixHoursMs;
+    return {
+      drink: cleanStr(c?.drink || "", 24),
+      emoji: cleanStr(c?.emoji || "", 6),
+      at,
+      steaming: fresh
+    };
+  };
+  const himCup = cleanCup(cupsRaw?.him);
+  const herCup = cleanCup(cupsRaw?.her);
+  const notesRaw = parseJsonSafe(row?.notes_json, []);
+  const notes = (Array.isArray(notesRaw) ? notesRaw : []).slice(0, 4).map((n) => ({
+    id: cleanStr(n?.id || genId("nt"), 32),
+    author: n?.author === "her" ? "her" : "him",
+    text: cleanStr(n?.text || "", 72),
+    color: ["butter", "blush", "sage", "sky"].includes(n?.color) ? n.color : "butter",
+    tilt: Number.isFinite(Number(n?.tilt)) ? Math.max(-6, Math.min(6, Number(n.tilt))) : 0,
+    createdAt: n?.createdAt || ""
+  }));
+  const prefsRaw = parseJsonSafe(row?.prefs_json, {});
+  const mixRaw = prefsRaw?.mixer && typeof prefsRaw.mixer === "object" ? prefsRaw.mixer : {};
+  const clampVol = (v, fb = 0) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(1, Number(v))) : fb);
+  return {
+    cups: {
+      him: himCup,
+      her: herCup,
+      bothSteaming: himCup.steaming && herCup.steaming,
+      lastClinkAt: cupsRaw?.lastClinkAt || ""
+    },
+    notes,
+    prefs: {
+      curtainsOpen: prefsRaw?.curtainsOpen !== false,
+      windowMode: ["split", "him", "her"].includes(prefsRaw?.windowMode) ? prefsRaw.windowMode : "split",
+      mixer: {
+        fireplace: clampVol(mixRaw.fireplace, 0.45),
+        rain: clampVol(mixRaw.rain, 0),
+        purr: clampVol(mixRaw.purr, 0),
+        piano: clampVol(mixRaw.piano, 0.35)
+      }
+    },
+    updatedAt: row?.updated_at || ""
+  };
 }
 
 function getPetStageInfo(exp) {
@@ -1101,7 +1182,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
 
   /* ==================== 3. FULL BOOTSTRAP ==================== */
   if (subPath === "/bootstrap" && method === "GET") {
-    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes] = await Promise.all([
+    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes, v2Row] = await Promise.all([
       loadProfileRaw(env.DB),
       env.DB.prepare("SELECT * FROM wn_reunions ORDER BY start_date DESC, episode_num DESC").all(),
       env.DB
@@ -1118,7 +1199,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       env.DB.prepare("SELECT * FROM wn_wishes ORDER BY status ASC, created_at DESC").all(),
       loadHomeRaw(env.DB),
       env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all(),
-      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all(),
+      loadCottageV2Raw(env.DB)
     ]);
 
     const hydratedReunions = (reunionsRes.results || []).map(hydrateReunion);
@@ -1139,7 +1221,48 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       home: hydrateHome(homeRow),
       pets: (petsRes.results || []).map(hydratePet),
       petLogs: (logsRes.results || []).map(hydratePetLog),
-      souvenirs: deriveCitySouvenirs(hydratedReunions)
+      souvenirs: deriveCitySouvenirs(hydratedReunions),
+      cottageV2: hydrateCottageV2(v2Row)
+    });
+  }
+
+  /* ==================== 3.5. LIGHTWEIGHT 30S FOREGROUND LIVE PULSE ==================== */
+  if (subPath === "/pulse" && method === "GET") {
+    const [profileRow, homeRow, petsRes, v2Row, lettersRes, promptsRes] = await Promise.all([
+      loadProfileRaw(env.DB),
+      loadHomeRaw(env.DB),
+      env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all(),
+      loadCottageV2Raw(env.DB),
+      env.DB.prepare("SELECT author, is_opened, kind, unlock_date FROM wn_letters").all(),
+      env.DB.prepare("SELECT answer_him, answer_her FROM wn_prompts").all()
+    ]);
+    const home = hydrateHome(homeRow);
+    const pets = (petsRes.results || []).map(hydratePet);
+    const v2 = hydrateCottageV2(v2Row);
+    const today = getBeijingToday();
+    const unreadLetters = (lettersRes.results || []).filter(
+      (l) => !l.is_opened && l.author !== viewerRole && !(l.kind === "capsule" && l.unlock_date && l.unlock_date > today)
+    ).length;
+    const waitingPrompts = (promptsRes.results || []).filter((q) => {
+      const h = Boolean(q.answer_him);
+      const r = Boolean(q.answer_her);
+      return !(h && r) && ((viewerRole === "him" && r) || (viewerRole === "her" && h));
+    }).length;
+    const incomingPet = pets.find((p) => p.visit?.active && p.visit.toRole === viewerRole);
+
+    return jsonResponse({
+      ok: true,
+      himHeartbeatAt: profileRow.him_heartbeat_at || "",
+      herHeartbeatAt: profileRow.her_heartbeat_at || "",
+      warmth: home.warmth,
+      doubleWarmthActive: home.coCareToday.doubleWarmthActive,
+      goodnight: home.goodnight,
+      focus: home.focus,
+      cups: v2.cups,
+      notesCount: v2.notes.length,
+      unreadMailCount: unreadLetters + waitingPrompts,
+      incomingVisitPetId: incomingPet ? incomingPet.id : "",
+      updatedAt: [profileRow.updated_at, home.updatedAt, v2.updatedAt].filter(Boolean).sort().pop() || ""
     });
   }
 
@@ -2335,9 +2458,140 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     return jsonResponse({ ok: true, home: hydrateHome(updatedHome) }, 201);
   }
 
+  /* ==================== 10.6. COTTAGE 2.0 RITUALS (CLOUD CLINK CUPS, CORKBOARD NOTES & PREFS) ==================== */
+  if (subPath === "/home/cup" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const drink = cleanStr(parsed.data?.drink || "", 24);
+    const emoji = cleanStr(parsed.data?.emoji || "", 6) || "☕";
+    if (!drink) return jsonResponse({ error: "请挑一杯此刻想喝的饮品哦" }, 400);
+
+    const [v2Row, profileRow] = await Promise.all([loadCottageV2Raw(env.DB), loadProfileRaw(env.DB)]);
+    const cups = parseJsonSafe(v2Row.cups_json, { him: {}, her: {}, lastClinkAt: "" });
+    const now = new Date().toISOString();
+    cups[viewerRole] = { drink, emoji, at: now };
+
+    const otherRole = viewerRole === "him" ? "her" : "him";
+    const otherCup = cups[otherRole];
+    const otherFresh = Boolean(otherCup?.drink) && Boolean(otherCup?.at) && Date.now() - Date.parse(otherCup.at) < 6 * 3600 * 1000;
+    const clinked = otherFresh;
+    if (clinked) cups.lastClinkAt = now;
+
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET cups_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(cups), now)
+      .run();
+
+    const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+    const home = await rewardCottage(env.DB, {
+      actor: viewerRole,
+      warmthDelta: clinked ? 18 : 6,
+      plantDelta: clinked ? 8 : 3,
+      actionType: "cup",
+      logMessage: clinked
+        ? `${actorName}端起「${drink}」与另一半的「${otherCup.drink}」跨越千里云干杯！叮 ✦ 暖意 +18`
+        : `${actorName}在小屋茶几倒了一杯热气腾腾的「${drink}」，等另一半来碰杯`
+    });
+    const [updatedV2, logsRes] = await Promise.all([
+      loadCottageV2Raw(env.DB),
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
+    ]);
+    return jsonResponse({
+      ok: true,
+      clinked,
+      cottageV2: hydrateCottageV2(updatedV2),
+      home,
+      petLogs: (logsRes.results || []).map(hydratePetLog)
+    });
+  }
+
+  if (subPath === "/home/notes" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const text = cleanStr(parsed.data?.text || "", 72);
+    if (!text) return jsonResponse({ error: "写一句想钉在软木板上的小叮嘱吧" }, 400);
+    const color = ["butter", "blush", "sage", "sky"].includes(parsed.data?.color) ? parsed.data.color : "butter";
+    const [v2Row, profileRow] = await Promise.all([loadCottageV2Raw(env.DB), loadProfileRaw(env.DB)]);
+    const notes = Array.isArray(parseJsonSafe(v2Row.notes_json, [])) ? parseJsonSafe(v2Row.notes_json, []) : [];
+    const now = new Date().toISOString();
+    const newNote = {
+      id: genId("nt"),
+      author: viewerRole,
+      text,
+      color,
+      tilt: Number(((Math.random() - 0.5) * 6).toFixed(1)),
+      createdAt: now
+    };
+    notes.unshift(newNote);
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET notes_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(notes.slice(0, 4)), now)
+      .run();
+
+    const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+    const home = await rewardCottage(env.DB, {
+      actor: viewerRole,
+      warmthDelta: 8,
+      plantDelta: 3,
+      actionType: "sticky_note",
+      logMessage: `${actorName}在玄关软木板上钉了一张新便利贴：“${text}”`
+    });
+    const [updatedV2, logsRes] = await Promise.all([
+      loadCottageV2Raw(env.DB),
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
+    ]);
+    return jsonResponse({
+      ok: true,
+      note: newNote,
+      cottageV2: hydrateCottageV2(updatedV2),
+      home,
+      petLogs: (logsRes.results || []).map(hydratePetLog)
+    }, 201);
+  }
+
+  const noteDelMatch = subPath.match(/^\/home\/notes\/([^/]+)$/);
+  if (noteDelMatch && method === "DELETE") {
+    const nid = decodeURIComponent(noteDelMatch[1]);
+    const v2Row = await loadCottageV2Raw(env.DB);
+    const notes = Array.isArray(parseJsonSafe(v2Row.notes_json, [])) ? parseJsonSafe(v2Row.notes_json, []) : [];
+    const nextNotes = notes.filter((n) => n.id !== nid);
+    const now = new Date().toISOString();
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET notes_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextNotes), now)
+      .run();
+    const updatedV2 = await loadCottageV2Raw(env.DB);
+    return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2) });
+  }
+
+  if (subPath === "/home/prefs" && method === "PUT") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const v2Row = await loadCottageV2Raw(env.DB);
+    const cur = hydrateCottageV2(v2Row).prefs;
+    const nextPrefs = {
+      curtainsOpen: d.curtainsOpen !== undefined ? Boolean(d.curtainsOpen) : cur.curtainsOpen,
+      windowMode: ["split", "him", "her"].includes(d.windowMode) ? d.windowMode : cur.windowMode,
+      mixer: {
+        fireplace: Number.isFinite(Number(d.mixer?.fireplace)) ? Math.max(0, Math.min(1, Number(d.mixer.fireplace))) : cur.mixer.fireplace,
+        rain: Number.isFinite(Number(d.mixer?.rain)) ? Math.max(0, Math.min(1, Number(d.mixer.rain))) : cur.mixer.rain,
+        purr: Number.isFinite(Number(d.mixer?.purr)) ? Math.max(0, Math.min(1, Number(d.mixer.purr))) : cur.mixer.purr,
+        piano: Number.isFinite(Number(d.mixer?.piano)) ? Math.max(0, Math.min(1, Number(d.mixer.piano))) : cur.mixer.piano
+      }
+    };
+    const now = new Date().toISOString();
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), now)
+      .run();
+    const updatedV2 = await loadCottageV2Raw(env.DB);
+    return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2) });
+  }
+
   /* ==================== 11. FULL PORTABLE ARCHIVE EXPORT ==================== */
   if (subPath === "/export" && method === "GET") {
-    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes] = await Promise.all([
+    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes, v2Row] = await Promise.all([
       loadProfileRaw(env.DB),
       env.DB.prepare("SELECT * FROM wn_reunions ORDER BY start_date DESC").all(),
       env.DB.prepare("SELECT * FROM wn_photos ORDER BY taken_date DESC").all(),
@@ -2346,13 +2600,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       env.DB.prepare("SELECT * FROM wn_wishes ORDER BY created_at DESC").all(),
       loadHomeRaw(env.DB),
       env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all(),
-      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 40").all()
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 40").all(),
+      loadCottageV2Raw(env.DB)
     ]);
     const payload = {
       schema: "withnana-archive-v2",
       exportedAt: new Date().toISOString(),
       profile: hydrateProfile(profileRow, false),
       home: hydrateHome(homeRow),
+      cottageV2: hydrateCottageV2(v2Row),
       pets: (petsRes.results || []).map(hydratePet),
       petLogs: (logsRes.results || []).map(hydratePetLog),
       reunions: (reunionsRes.results || []).map(hydrateReunion),
