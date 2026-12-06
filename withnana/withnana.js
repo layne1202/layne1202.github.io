@@ -236,7 +236,263 @@
     );
   }
 
-  /* ==================== AUTH & BOOTSTRAP ==================== */
+  /* ==================== AUTH, ROMANTIC KEYHOLE & BOOTSTRAP ==================== */
+  const pinState = {
+    digits: "",
+    busy: false,
+    errorTimer: 0,
+    tokenLoginEnabled: true,
+    altOpen: false
+  };
+
+  let keyholeAudioCtx = null;
+  function getKeyholeAudioCtx() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!keyholeAudioCtx) keyholeAudioCtx = new Ctx();
+      if (keyholeAudioCtx.state === "suspended") keyholeAudioCtx.resume().catch(() => {});
+      return keyholeAudioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  function playKeyholeChime(stepIdx) {
+    try {
+      const ctx = getKeyholeAudioCtx();
+      if (!ctx) return;
+      const notes = [523.25, 587.33, 659.25, 783.99]; // C5 D5 E5 G5 warm pentatonic music box
+      const freq = notes[Math.max(0, Math.min(3, stepIdx))] || 523.25;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      overtone.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      overtone.frequency.setValueAtTime(freq * 2, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.05, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+      osc.connect(gain);
+      overtone.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      overtone.start(now);
+      osc.stop(now + 0.36);
+      overtone.stop(now + 0.36);
+    } catch {}
+  }
+
+  function playKeyholeUnlockChord() {
+    try {
+      const ctx = getKeyholeAudioCtx();
+      if (!ctx) return;
+      const chord = [523.25, 659.25, 783.99, 987.77, 1174.66]; // Cmaj9 gentle harp bloom
+      const base = ctx.currentTime;
+      chord.forEach((freq, i) => {
+        const t = base + i * 0.055;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.042, t + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.72);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.76);
+      });
+    } catch {}
+  }
+
+  function playKeyholeErrorTone() {
+    try {
+      const ctx = getKeyholeAudioCtx();
+      if (!ctx) return;
+      const base = ctx.currentTime;
+      [311.13, 261.63].forEach((freq, i) => {
+        const t = base + i * 0.085;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.036, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.19);
+      });
+    } catch {}
+  }
+
+  function renderPinSlots(mode = "idle") {
+    const slots = document.querySelectorAll("#wn-pin-slots .wn-pin-slot");
+    const len = pinState.digits.length;
+    slots.forEach((slot, idx) => {
+      const filled = idx < len;
+      slot.classList.toggle("is-filled", filled);
+      slot.classList.toggle("is-current", mode === "idle" && idx === Math.min(len, 3) && len < 4);
+      slot.classList.toggle("is-verifying", mode === "verifying");
+      slot.classList.toggle("is-error", mode === "error");
+    });
+  }
+
+  function resetPinInput(clearBanner = false) {
+    if (pinState.errorTimer) {
+      window.clearTimeout(pinState.errorTimer);
+      pinState.errorTimer = 0;
+    }
+    pinState.digits = "";
+    pinState.busy = false;
+    $("wn-pin-slots")?.classList.remove("is-shaking");
+    renderPinSlots("idle");
+    if (clearBanner) showAuthBanner("");
+  }
+
+  function flashNumpadKey(digit) {
+    const btn = document.querySelector(`#wn-numpad .wn-num-key[data-num="${digit}"]`);
+    if (!btn) return;
+    btn.classList.add("is-pressed");
+    window.setTimeout(() => btn.classList.remove("is-pressed"), 140);
+  }
+
+  function setAltAuthOpen(open) {
+    pinState.altOpen = Boolean(open);
+    const panel = $("wn-alt-auth-panel");
+    const btn = $("wn-alt-auth-toggle");
+    if (panel) panel.hidden = !pinState.altOpen;
+    if (btn) {
+      btn.setAttribute("aria-expanded", String(pinState.altOpen));
+      btn.textContent = pinState.altOpen ? "收起其他登录方式 ▴" : "使用长恋爱密语或主理人账号登录 ▾";
+    }
+  }
+
+  function buildWelcomeCopy(role, displayName, sessionDays = 15) {
+    const bjHour = new Date(Date.now() + 8 * 3600 * 1000).getUTCHours();
+    const isHer = role === "her";
+    const resolvedName = displayName || (isHer ? "娜娜" : "王振国");
+    let sub = "";
+    if (isHer) {
+      if (bjHour >= 6 && bjHour < 12) sub = "早安娜娜，上海的思念已经乘着晨光抵达太原啦";
+      else if (bjHour >= 12 && bjHour < 18) sub = "下午好呀，壁炉暖暖的，糯米和豆包正竖起耳朵等你";
+      else if (bjHour >= 18 && bjHour < 22) sub = "欢迎回家，今天不管累不累，推开这扇门就只有温柔";
+      else sub = "晚安娜娜，屋里的烛火和他的晚安都为你一直亮着";
+    } else {
+      if (bjHour >= 6 && bjHour < 12) sub = "早安，上海的风很轻，太原的娜娜正醒在同片日光里";
+      else if (bjHour >= 12 && bjHour < 18) sub = "午后偷闲来看看小屋吧，糯米和豆包正窝在阳光里等你";
+      else if (bjHour >= 18 && bjHour < 22) sub = "辛苦啦，屋里壁炉已点亮，这一刻只属于你们两个人";
+      else sub = "夜深了，一盏暖灯为你留着，千里之外也有晚安陪伴";
+    }
+    return {
+      kicker: isHer ? "TAIYUAN ⇄ SHANGHAI · WELCOME HOME" : "SHANGHAI ⇄ TAIYUAN · WELCOME HOME",
+      title: `欢迎回家，${resolvedName}`,
+      sub,
+      note: `已开启 ${sessionDays} 天免密温馨陪伴`
+    };
+  }
+
+  async function playWelcomeAndBoot(loginMeta = {}) {
+    const role = loginMeta.role === "her" ? "her" : "him";
+    const copy = buildWelcomeCopy(role, loginMeta.displayName, loginMeta.sessionDays || 15);
+    const veil = $("wn-welcome-ritual");
+
+    if (veil) {
+      veil.classList.remove("is-leaving", "is-him", "is-her");
+      veil.classList.add(role === "her" ? "is-her" : "is-him");
+      if ($("wn-welcome-kicker")) $("wn-welcome-kicker").textContent = copy.kicker;
+      if ($("wn-welcome-title")) $("wn-welcome-title").textContent = copy.title;
+      if ($("wn-welcome-sub")) $("wn-welcome-sub").textContent = copy.sub;
+      if ($("wn-welcome-session-note")) $("wn-welcome-session-note").textContent = copy.note;
+      veil.hidden = false;
+    }
+
+    const minDelay = new Promise((resolve) => window.setTimeout(resolve, 1120));
+    const [bootOk] = await Promise.all([bootWorkspace(), minDelay]);
+
+    if (veil) {
+      if (!bootOk) {
+        veil.hidden = true;
+        veil.classList.remove("is-leaving", "is-him", "is-her");
+        return false;
+      }
+      veil.classList.add("is-leaving");
+      window.setTimeout(() => {
+        veil.hidden = true;
+        veil.classList.remove("is-leaving", "is-him", "is-her");
+      }, 560);
+    }
+    return bootOk;
+  }
+
+  async function submitPinToken(token) {
+    pinState.busy = true;
+    renderPinSlots("verifying");
+    const res = await apiFetch("/auth/token-login", {
+      method: "POST",
+      body: JSON.stringify({ token })
+    });
+
+    if (!res.ok || !res.data?.ok) {
+      playKeyholeErrorTone();
+      try { navigator.vibrate?.([26, 36, 26]); } catch {}
+      const slotsEl = $("wn-pin-slots");
+      if (slotsEl) {
+        slotsEl.classList.remove("is-shaking");
+        void slotsEl.offsetWidth;
+        slotsEl.classList.add("is-shaking");
+      }
+      renderPinSlots("error");
+      showAuthBanner(res.data?.error || "时光信物未匹配，再轻轻试一次吧");
+      pinState.errorTimer = window.setTimeout(() => {
+        resetPinInput(false);
+      }, 520);
+      return;
+    }
+
+    playKeyholeUnlockChord();
+    try { navigator.vibrate?.(18); } catch {}
+    resetPinInput(true);
+    await playWelcomeAndBoot({
+      role: res.data.role,
+      displayName: res.data.displayName,
+      sessionDays: res.data.sessionDays || 15
+    });
+  }
+
+  function pushPinDigit(digit) {
+    if (pinState.busy) return;
+    if (!/^[0-9]$/.test(digit)) return;
+    if (pinState.errorTimer) resetPinInput(false);
+    if (pinState.digits.length >= 4) return;
+
+    showAuthBanner("");
+    const stepIdx = pinState.digits.length;
+    pinState.digits += digit;
+    playKeyholeChime(stepIdx);
+    try { navigator.vibrate?.(10); } catch {}
+    renderPinSlots("idle");
+
+    if (pinState.digits.length === 4) {
+      const code = pinState.digits;
+      pinState.busy = true;
+      window.setTimeout(() => {
+        submitPinToken(code);
+      }, 140);
+    }
+  }
+
+  function popPinDigit() {
+    if (pinState.busy) return;
+    if (!pinState.digits.length) return;
+    pinState.digits = pinState.digits.slice(0, -1);
+    renderPinSlots("idle");
+  }
+
   function dismissBootVeil() {
     const veil = $("wn-boot-veil");
     if (veil) veil.classList.add("is-done");
@@ -265,13 +521,20 @@
     showAuthBanner("");
   }
 
-  function showAuthGate(partnerPassEnabled) {
+  function showAuthGate(opts = {}) {
+    const partnerPassEnabled = typeof opts === "boolean" ? opts : Boolean(opts.partnerPassEnabled);
+    const tokenLoginEnabled = typeof opts === "boolean" ? true : opts.tokenLoginEnabled !== false;
+    pinState.tokenLoginEnabled = tokenLoginEnabled;
     $("wn-app").hidden = true;
     $("wn-auth-gate").hidden = false;
+    resetPinInput(true);
     setAuthTab(partnerPassEnabled ? "partner" : "owner");
+    setAltAuthOpen(!tokenLoginEnabled);
+    const pinStage = $("wn-pin-stage");
+    if (pinStage) pinStage.hidden = !tokenLoginEnabled;
     const hint = $("wn-partner-hint");
     if (hint && !partnerPassEnabled) {
-      hint.textContent = "提示：主理人首次登录后，可在右上角「设置」里为娜娜设定专属恋爱密语或生成一键邀请链接。";
+      hint.textContent = "提示：主理人登录后，可在右上角「设置」里为娜娜设定长恋爱密语或生成一键邀请链接。";
     }
     dismissBootVeil();
   }
@@ -279,12 +542,12 @@
   async function bootWorkspace() {
     const res = await apiFetch("/bootstrap");
     if (!res.ok || !res.data?.ok) {
-      showAuthGate(true);
+      showAuthGate({ partnerPassEnabled: true, tokenLoginEnabled: true });
       showAuthBanner(res.data?.error || "登录状态已过期，请重新验证身份");
-      return;
+      return false;
     }
     state.authenticated = true;
-    state.viewer = res.data.viewer || { role: "him", isOwner: false, name: "振国" };
+    state.viewer = res.data.viewer || { role: "him", isOwner: false, name: "振国", displayName: "王振国" };
     state.profile = res.data.profile;
     state.reunions = res.data.reunions || [];
     state.photos = res.data.photos || [];
@@ -296,6 +559,7 @@
     state.pets = res.data.pets || [];
     state.petLogs = res.data.petLogs || [];
     state.souvenirs = res.data.souvenirs || [];
+    state.fmnTab = state.viewer.role === "her" ? "forHim" : "forHer";
 
     $("wn-auth-gate").hidden = true;
     $("wn-app").hidden = false;
@@ -304,6 +568,7 @@
     syncRoleUi();
     renderAll();
     fetchTwinCityWeather();
+    return true;
   }
 
   async function checkSessionOnBoot() {
@@ -319,12 +584,11 @@
           body: JSON.stringify({ token: inviteToken })
         });
         if (invRes.ok && invRes.data?.ok) {
-          await bootWorkspace();
-          showToast("欢迎回到只属于你们的拾光馆 ✦", 2800);
+          await playWelcomeAndBoot({ role: "her", displayName: "娜娜", sessionDays: 15 });
           return;
         }
-        showAuthGate(true);
-        showAuthBanner(invRes.data?.error || "邀请链接已失效，请用恋爱密语登录或让对方重发一张");
+        showAuthGate({ partnerPassEnabled: true, tokenLoginEnabled: true });
+        showAuthBanner(invRes.data?.error || "邀请链接已失效，请输入 4 位专属时光信物登录");
         return;
       }
     } catch {}
@@ -335,15 +599,30 @@
       await bootWorkspace();
       return;
     }
-    showAuthGate(Boolean(health.data?.partnerPassEnabled));
+    showAuthGate({
+      partnerPassEnabled: Boolean(health.data?.partnerPassEnabled),
+      tokenLoginEnabled: health.data?.tokenLoginEnabled !== false
+    });
   }
 
   function syncRoleUi() {
     const isHer = state.viewer.role === "her";
+    document.body.classList.toggle("role-her", isHer);
+    document.body.classList.toggle("role-him", !isHer);
+
     const badge = $("wn-role-badge");
     if (badge) {
-      badge.textContent = isHer ? state.profile?.her?.name || "娜娜" : state.profile?.him?.name || "振国";
+      const displayName =
+        state.viewer.displayName || (isHer ? state.profile?.her?.name || "娜娜" : state.profile?.him?.name || "王振国");
+      badge.textContent = displayName;
       badge.classList.toggle("is-her", isHer);
+      const days = state.viewer.sessionDays || 15;
+      badge.title =
+        state.viewer.authVia === "token"
+          ? `当前身份：${displayName} · 已开启 ${days} 天免密温馨陪伴`
+          : state.viewer.hasJournalSso
+            ? `当前身份：${displayName} · 书房主理人联动登录`
+            : `当前身份：${displayName} · 专属伴侣通行`;
     }
     // Strictly hide owner-only controls from Nana!
     const studyLink = $("wn-owner-study-link");
@@ -1625,16 +1904,28 @@
 
   /* ==================== SIMPLE QUICK MODAL (STATUS / NEW WISH) ==================== */
   function openStatusModal() {
-    const cur = state.viewer.role === "him" ? state.profile?.him : state.profile?.her;
-    $("wn-simple-title").textContent = "更新此刻状态";
+    const isHer = state.viewer.role === "her";
+    const cur = isHer ? state.profile?.her : state.profile?.him;
+    const presets = isHer
+      ? [
+          ["🌷", "在太原好好生活，也在想你", "🌷 好好生活"],
+          ["🍵", "刚忙完歇口气，泡杯热茶", "🍵 歇口气"],
+          ["🍜", "正在吃顿好吃的，想分享给你", "🍜 干饭中"],
+          ["🌧", "听着风声有点想见你", "🌧 很想你"],
+          ["🌙", "准备早点休息啦，晚安", "🌙 准备休息"]
+        ]
+      : [
+          ["☕", "在上海科研搬砖中，也在想你", "☕ 科研搬砖"],
+          ["🚇", "刚下班回程路上，想听你说话", "🚇 刚下班"],
+          ["🍜", "正在吃顿好吃的", "🍜 干饭中"],
+          ["🌧", "上海起风了，有点想太原的你", "🌧 很想你"],
+          ["🌙", "准备早点休息啦，梦里见", "🌙 准备休息"]
+        ];
+    $("wn-simple-title").textContent = isHer ? "更新娜娜的此刻状态" : "更新振国的此刻状态";
     $("wn-simple-body").innerHTML = `
       <form id="wn-quick-status-form" class="wn-form-stack">
         <div class="wn-pill-choices" id="wn-status-presets">
-          <button type="button" data-st="☕|科研搬砖中，也在想你">☕ 科研搬砖</button>
-          <button type="button" data-st="🚇|刚下班回程路上">🚇 刚下班</button>
-          <button type="button" data-st="🍜|正在吃顿好吃的">🍜 干饭中</button>
-          <button type="button" data-st="🌧|听着风声有点想你">🌧 很想你</button>
-          <button type="button" data-st="🌙|准备早点休息啦">🌙 准备休息</button>
+          ${presets.map(([ico, txt, lbl]) => `<button type="button" data-st="${ico}|${txt}">${lbl}</button>`).join("")}
         </div>
         <div class="wn-field-row-2" style="grid-template-columns:84px 1fr;">
           <label class="wn-field"><span>小图标</span><input id="wn-qs-emoji" type="text" maxlength="6" value="${escapeHtml(cur?.emoji || "✦")}"></label>
@@ -1748,6 +2039,58 @@
       });
     });
 
+    // Romantic 4-digit keyhole numpad + keyboard + paste
+    $("wn-numpad")?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest(".wn-num-key");
+      if (!btn) return;
+      if (btn.dataset.num) {
+        pushPinDigit(btn.dataset.num);
+      } else if (btn.dataset.numAction === "backspace") {
+        popPinDigit();
+      } else if (btn.dataset.numAction === "clear") {
+        resetPinInput(true);
+      }
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      const gate = $("wn-auth-gate");
+      if (!gate || gate.hidden || !pinState.tokenLoginEnabled || pinState.altOpen) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (/^[0-9]$/.test(ev.key)) {
+        ev.preventDefault();
+        flashNumpadKey(ev.key);
+        pushPinDigit(ev.key);
+      } else if (ev.key === "Backspace") {
+        ev.preventDefault();
+        popPinDigit();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        resetPinInput(true);
+      }
+    });
+
+    document.addEventListener("paste", (ev) => {
+      const gate = $("wn-auth-gate");
+      if (!gate || gate.hidden || !pinState.tokenLoginEnabled || pinState.altOpen) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const raw = (ev.clipboardData?.getData("text") || "").replace(/\D/g, "").slice(0, 4);
+      if (raw.length === 4) {
+        ev.preventDefault();
+        pinState.digits = raw;
+        renderPinSlots("idle");
+        playKeyholeChime(3);
+        window.setTimeout(() => submitPinToken(raw), 110);
+      }
+    });
+
+    // Toggle secondary legacy / owner login panel
+    $("wn-alt-auth-toggle")?.addEventListener("click", () => {
+      setAltAuthOpen(!pinState.altOpen);
+    });
+
     // Auth mode tabs
     document.querySelectorAll("[data-auth-mode]").forEach((btn) => {
       btn.addEventListener("click", () => setAuthTab(btn.dataset.authMode));
@@ -1768,8 +2111,8 @@
         return;
       }
       $("wn-partner-pass").value = "";
-      await bootWorkspace();
-      showToast("欢迎回来，娜娜 ✦", 2400);
+      playKeyholeUnlockChord();
+      await playWelcomeAndBoot({ role: "her", displayName: "娜娜", sessionDays: 15 });
     });
 
     // Owner login
@@ -1789,19 +2132,24 @@
         return;
       }
       $("wn-owner-pass").value = "";
-      await bootWorkspace();
-      showToast("已进入与娜娜 · 拾光馆 ✦");
+      playKeyholeUnlockChord();
+      await playWelcomeAndBoot({ role: "him", displayName: "王振国", sessionDays: 15 });
     });
 
     // Logout
     $("wn-logout-btn")?.addEventListener("click", async () => {
+      const hadJournalSso = Boolean(state.viewer.hasJournalSso);
       await apiFetch("/auth/logout", { method: "POST" });
-      if (state.viewer.isOwner) {
+      if (hadJournalSso) {
         await apiFetch(OWNER_LOGOUT_URL, { method: "POST" });
       }
       state.authenticated = false;
-      showAuthGate(Boolean(state.profile?.hasPartnerPassphrase));
-      showToast("已安全退出拾光馆");
+      document.body.classList.remove("role-him", "role-her");
+      showAuthGate({
+        partnerPassEnabled: Boolean(state.profile?.hasPartnerPassphrase),
+        tokenLoginEnabled: true
+      });
+      showToast("已安全退出温馨小屋");
     });
 
     // Tab navigation

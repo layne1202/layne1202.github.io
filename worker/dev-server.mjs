@@ -815,6 +815,8 @@ export async function startLocalServer(options = {}) {
     RUNTIME_MODE: "local-sqlite",
     GOOGLE_CLIENT_ID: options.googleClientId || process.env.GOOGLE_CLIENT_ID || fileVars.GOOGLE_CLIENT_ID || "",
     GOOGLE_CLIENT_SECRET: options.googleClientSecret || process.env.GOOGLE_CLIENT_SECRET || fileVars.GOOGLE_CLIENT_SECRET || "",
+    WITHNANA_HIM_CODE: options.withnanaHimCode || process.env.WITHNANA_HIM_CODE || fileVars.WITHNANA_HIM_CODE || "",
+    WITHNANA_HER_CODE: options.withnanaHerCode || process.env.WITHNANA_HER_CODE || fileVars.WITHNANA_HER_CODE || "",
     ...(typeof options.googleFetch === "function" ? { __GOOGLE_FETCH: options.googleFetch } : {})
   };
 

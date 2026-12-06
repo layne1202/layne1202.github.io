@@ -399,6 +399,49 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
   });
   assert.equal(delNoteRes.status, 200);
 
+  // 10.7. Dual-Role 4-Digit Couple Keyhole Token Login (Exact 15-day Path-Scoped Cookie + Strict Isolation)
+  const testEnvWithCodes = { ...ctx.env, WITHNANA_HIM_CODE: "1111", WITHNANA_HER_CODE: "2222" };
+  const fetchWithCodes = (path, init = {}) => {
+    const headers = new Headers(init.headers || {});
+    headers.set("Origin", "https://zhenguowang.dpdns.org");
+    return worker.fetch(new Request(`https://zhenguowang.dpdns.org${path}`, { ...init, headers }), testEnvWithCodes);
+  };
+
+  // Him 4-digit token -> enters as "him" (王振国), Max-Age=1296000 (15 days), Path=/api/journal/withnana
+  const himTokenRes = await fetchWithCodes("/api/journal/withnana/auth/token-login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: "1111" })
+  });
+  assert.equal(himTokenRes.status, 200);
+  const himSetCookie = himTokenRes.headers.get("set-cookie") || "";
+  assert.ok(himSetCookie.includes("withnana_session="));
+  assert.ok(himSetCookie.includes("Path=/api/journal/withnana"));
+  assert.ok(himSetCookie.includes("Max-Age=1296000")); // Exact 15 days!
+  const himTokenData = await himTokenRes.json();
+  assert.equal(himTokenData.role, "him");
+  assert.equal(himTokenData.displayName, "王振国");
+  assert.equal(himTokenData.sessionDays, 15);
+  const himTokenCookie = himSetCookie.split(";")[0];
+
+  // Even Him's 4-digit /withnana/ cookie CANNOT bypass /journal/ main password barrier!
+  const himToJournalRes = await fetchWithCodes("/api/journal/bootstrap", { headers: { Cookie: himTokenCookie } });
+  assert.equal(himToJournalRes.status, 401);
+
+  // Her 4-digit token -> enters as "her" (娜娜), strictly isolated!
+  const herTokenRes = await fetchWithCodes("/api/journal/withnana/auth/token-login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: "2222" })
+  });
+  assert.equal(herTokenRes.status, 200);
+  const herSetCookie = herTokenRes.headers.get("set-cookie") || "";
+  assert.ok(herSetCookie.includes("Max-Age=1296000"));
+  const herTokenData = await herTokenRes.json();
+  assert.equal(herTokenData.role, "her");
+  assert.equal(herTokenData.isOwner, false);
+  assert.equal(herTokenData.displayName, "娜娜");
+
   // 11. Revoking all partner tokens immediately invalidates Nana's previous session cookie!
   await api("/api/journal/withnana/partner-access", {
     method: "PUT",

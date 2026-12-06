@@ -12,8 +12,8 @@
  */
 
 const PARTNER_COOKIE = "withnana_session";
-const PARTNER_SESSION_SECONDS = 30 * 24 * 60 * 60; // 30 days for mobile PWA convenience
-const PARTNER_RENEW_THRESHOLD_SECONDS = 14 * 24 * 60 * 60;
+const PARTNER_SESSION_SECONDS = 15 * 24 * 60 * 60; // Exact 15-day persistent login
+const PARTNER_RENEW_THRESHOLD_SECONDS = 7.5 * 24 * 60 * 60; // Sliding renewal when < 7.5 days left
 const MAX_LOGIN_FAILS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 
@@ -971,34 +971,72 @@ function hydrateWish(row) {
   };
 }
 
+function timingSafeEqualStr(a, b) {
+  const s1 = String(a || "");
+  const s2 = String(b || "");
+  const len = Math.max(s1.length, s2.length);
+  let diff = s1.length ^ s2.length;
+  for (let i = 0; i < len; i++) {
+    diff |= (s1.charCodeAt(i) || 0) ^ (s2.charCodeAt(i) || 0);
+  }
+  return diff === 0 && s1.length > 0;
+}
+
 async function checkPartnerAuth(request, env, helpers) {
   const cookies = helpers.parseCookies(request.headers.get("cookie"));
   const token = cookies[PARTNER_COOKIE];
   if (!token || !env.SESSION_SECRET) return null;
-  const payload = await helpers.verifySessionToken(token, env.SESSION_SECRET, "withnana:her");
-  if (!payload) return null;
+
+  let matchedRole = null;
+  let payload = await helpers.verifySessionToken(token, env.SESSION_SECRET, "withnana:her");
+  if (payload) {
+    matchedRole = "her";
+  } else {
+    payload = await helpers.verifySessionToken(token, env.SESSION_SECRET, "withnana:him");
+    if (payload) matchedRole = "him";
+  }
+  if (!payload || !matchedRole) return null;
+
   const profile = await loadProfileRaw(env.DB);
   const currentVer = Number(profile?.partner_token_version) || 1;
   if (Number(payload.tv || 0) !== currentVer) return null;
-  return { role: "her", isOwner: false, payload, profile };
+
+  return {
+    role: matchedRole,
+    isOwner: matchedRole === "him",
+    authVia: "token",
+    hasJournalSso: false,
+    payload,
+    profile
+  };
 }
 
 async function resolveWithNanaAuth(request, env, helpers) {
+  // Prioritize explicit /withnana/ role token cookie so switching roles works cleanly even on shared devices
+  const coupleCookieAuth = await checkPartnerAuth(request, env, helpers);
+  if (coupleCookieAuth) return coupleCookieAuth;
+
   const ownerSession = await helpers.checkOwnerAuth();
   if (ownerSession) {
     const profile = await loadProfileRaw(env.DB);
-    return { role: "him", isOwner: true, username: ownerSession.sub, profile };
+    return {
+      role: "him",
+      isOwner: true,
+      authVia: "sso",
+      hasJournalSso: true,
+      username: ownerSession.sub,
+      profile
+    };
   }
-  const partnerAuth = await checkPartnerAuth(request, env, helpers);
-  if (partnerAuth) return partnerAuth;
   return null;
 }
 
-async function createPartnerSessionToken(secret, tokenVersion, helpers) {
+async function createPartnerSessionToken(secret, tokenVersion, helpers, role = "her") {
+  const normalizedRole = role === "him" ? "him" : "her";
   const now = Math.floor(Date.now() / 1000);
   const payload = {
-    sub: "withnana:her",
-    role: "her",
+    sub: `withnana:${normalizedRole}`,
+    role: normalizedRole,
     tv: Number(tokenVersion) || 1,
     iat: now,
     exp: now + PARTNER_SESSION_SECONDS,
@@ -1071,20 +1109,25 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const auth = await resolveWithNanaAuth(request, env, helpers);
     const profile = auth?.profile || (await loadProfileRaw(env.DB));
     let renewedCookie = "";
-    if (auth && auth.role === "her" && auth.payload) {
+    if (auth && auth.authVia === "token" && auth.payload) {
       const remaining = Number(auth.payload.exp || 0) - Math.floor(Date.now() / 1000);
       if (remaining > 0 && remaining < PARTNER_RENEW_THRESHOLD_SECONDS) {
-        const refreshed = await createPartnerSessionToken(env.SESSION_SECRET, profile.partner_token_version, helpers);
+        const refreshed = await createPartnerSessionToken(env.SESSION_SECRET, profile.partner_token_version, helpers, auth.role);
         renewedCookie = buildPartnerCookie(refreshed.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain);
       }
     }
+    const himCodeConfigured = Boolean(cleanStr(env.WITHNANA_HIM_CODE || "", 64));
+    const herCodeConfigured = Boolean(profile?.partner_pass_hash || cleanStr(env.WITHNANA_HER_CODE || "", 64));
     return jsonResponse(
       {
         ok: true,
         authenticated: Boolean(auth),
         role: auth ? auth.role : null,
         isOwner: Boolean(auth?.isOwner),
-        partnerPassEnabled: Boolean(profile?.partner_pass_hash),
+        authVia: auth?.authVia || null,
+        tokenLoginEnabled: himCodeConfigured || herCodeConfigured,
+        partnerPassEnabled: herCodeConfigured,
+        sessionDays: 15,
         siteTitle: profile?.site_title || "与娜娜 · With Nana"
       },
       200,
@@ -1092,7 +1135,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     );
   }
 
-  if (subPath === "/auth/partner-login" && method === "POST") {
+  // Unified Dual-Role Couple Keyhole Login (4-digit token or passphrase -> 15-day role cookie!)
+  if ((subPath === "/auth/token-login" || subPath === "/auth/partner-login") && method === "POST") {
     const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || "unknown";
     const ipKey = `wn_partner:${ip}`;
     const rl = await checkPartnerRateLimit(env.DB, ipKey);
@@ -1102,30 +1146,76 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
 
     const parsed = await readJsonBody(request);
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
-    const passphrase = typeof parsed.data?.passphrase === "string" ? parsed.data.passphrase.trim() : "";
-    const profile = await loadProfileRaw(env.DB);
-    if (!profile?.partner_pass_hash || !profile?.partner_pass_salt) {
-      return jsonResponse({ error: "尚未设置专属恋爱密语，请先由主理人登录后在「空间设置」里开启。" }, 400);
-    }
-    if (!passphrase) {
-      return jsonResponse({ error: "请输入你们约定的专属恋爱密语" }, 400);
+    const rawInput =
+      typeof parsed.data?.token === "string"
+        ? parsed.data.token.trim()
+        : typeof parsed.data?.passphrase === "string"
+          ? parsed.data.passphrase.trim()
+          : "";
+
+    if (!rawInput) {
+      return jsonResponse({ error: "请输入你们约定的专属时光信物" }, 400);
     }
 
+    const [profile, v2Row] = await Promise.all([loadProfileRaw(env.DB), loadCottageV2Raw(env.DB)]);
+    const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const envHimCode = cleanStr(env.WITHNANA_HIM_CODE || "", 64);
+    const envHerCode = cleanStr(env.WITHNANA_HER_CODE || "", 64);
     const iterations = Number(env.PBKDF2_ITERATIONS || 100000);
-    const candidate = await derivePasswordHash(passphrase, profile.partner_pass_salt, iterations);
-    if (candidate !== profile.partner_pass_hash) {
+
+    let matchedRole = null;
+
+    // 1. Check Nana ("her") — D1 PBKDF2 override first, then Cloudflare Worker Secret WITHNANA_HER_CODE
+    if (profile?.partner_pass_hash && profile?.partner_pass_salt) {
+      const candidateHer = await derivePasswordHash(rawInput, profile.partner_pass_salt, iterations);
+      if (timingSafeEqualStr(candidateHer, profile.partner_pass_hash)) {
+        matchedRole = "her";
+      }
+    }
+    if (!matchedRole && envHerCode && timingSafeEqualStr(rawInput, envHerCode)) {
+      matchedRole = "her";
+    }
+
+    // 2. Check Wang Zhenguo ("him") — ONLY on /auth/token-login (keep /auth/partner-login strictly her-only!)
+    if (!matchedRole && subPath === "/auth/token-login") {
+      if (v2Prefs?.himCodeHash && v2Prefs?.himCodeSalt) {
+        const candidateHim = await derivePasswordHash(rawInput, v2Prefs.himCodeSalt, iterations);
+        if (timingSafeEqualStr(candidateHim, v2Prefs.himCodeHash)) {
+          matchedRole = "him";
+        }
+      }
+      if (!matchedRole && envHimCode && timingSafeEqualStr(rawInput, envHimCode)) {
+        matchedRole = "him";
+      }
+    }
+
+    if (!matchedRole) {
+      const hasAnyConfigured = Boolean(profile?.partner_pass_hash || envHerCode || (subPath === "/auth/token-login" && (v2Prefs?.himCodeHash || envHimCode)));
+      if (!hasAnyConfigured) {
+        return jsonResponse({ error: "尚未配置专属时光令牌，请先由主理人登录后设置。" }, 400);
+      }
       const fail = await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount);
       const remain = Math.max(0, MAX_LOGIN_FAILS - fail.nextCount);
       return jsonResponse(
-        { error: remain > 0 ? `密语不对哦，还有 ${remain} 次机会` : "尝试次数过多，请 15 分钟后再试。" },
+        { error: remain > 0 ? `时光信物轻轻错了一位，还有 ${remain} 次机会` : "尝试次数过多，请 15 分钟后再试。" },
         fail.lockedUntil ? 429 : 401
       );
     }
 
     await clearPartnerLoginFailures(env.DB, ipKey);
-    const issued = await createPartnerSessionToken(env.SESSION_SECRET, profile.partner_token_version, helpers);
+    const issued = await createPartnerSessionToken(env.SESSION_SECRET, profile.partner_token_version, helpers, matchedRole);
+    const rawName = matchedRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
+    const displayName = matchedRole === "him" && rawName === "振国" ? "王振国" : rawName;
     return jsonResponse(
-      { ok: true, role: "her", isOwner: false, name: profile.her_name || "娜娜", expiresAt: issued.expiresAt },
+      {
+        ok: true,
+        role: matchedRole,
+        isOwner: matchedRole === "him",
+        name: rawName,
+        displayName,
+        sessionDays: 15,
+        expiresAt: issued.expiresAt
+      },
       200,
       { "Set-Cookie": buildPartnerCookie(issued.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain) }
     );
@@ -1210,7 +1300,16 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       viewer: {
         role: viewerRole,
         isOwner,
-        name: viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜"
+        authVia: auth.authVia || "token",
+        hasJournalSso: Boolean(auth.hasJournalSso),
+        sessionDays: 15,
+        name: viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜",
+        displayName:
+          viewerRole === "him"
+            ? (profileRow.him_name || "振国") === "振国"
+              ? "王振国"
+              : profileRow.him_name
+            : profileRow.her_name || "娜娜"
       },
       profile: hydrateProfile(profileRow, isOwner),
       reunions: hydratedReunions,

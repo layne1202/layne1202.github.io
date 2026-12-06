@@ -28,8 +28,8 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="withnana.css?v=20261206f">
-    <link rel="stylesheet" href="withnana-cottage.css?v=20261206f">
+    <link rel="stylesheet" href="withnana.css?v=20261206g">
+    <link rel="stylesheet" href="withnana-cottage.css?v=20261206g">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -48,10 +48,37 @@
       </div>
     </div>
 
+    <!-- Romantic Curtain-Open Welcome Ritual -->
+    <div id="wn-welcome-ritual" class="wn-welcome-ritual" hidden aria-live="polite">
+      <div class="wn-welcome-bloom" aria-hidden="true"></div>
+      <div class="wn-welcome-content">
+        <div class="wn-welcome-seal" aria-hidden="true">
+          <span class="wn-welcome-star">✦</span>
+        </div>
+        <p class="wn-welcome-kicker" id="wn-welcome-kicker">SHANGHAI ⇄ TAIYUAN · PRIVATE COTTAGE</p>
+        <h2 class="wn-welcome-title" id="wn-welcome-title">欢迎回家</h2>
+        <p class="wn-welcome-sub" id="wn-welcome-sub">壁炉已经生好暖火，糯米和豆包正在屋里等你</p>
+        <div class="wn-welcome-chip">
+          <span class="wn-welcome-chip-dot" aria-hidden="true"></span>
+          <span id="wn-welcome-session-note">已开启 15 天免密温馨陪伴</span>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== PRIVATE COUPLE AUTH GATE ==================== -->
     <section id="wn-auth-gate" class="wn-auth-gate" aria-label="双人私密入口" hidden>
+      <!-- Ambient Romantic Firefly Dust -->
+      <div class="wn-auth-motes" aria-hidden="true">
+        <span class="wn-mote m1"></span>
+        <span class="wn-mote m2"></span>
+        <span class="wn-mote m3"></span>
+        <span class="wn-mote m4"></span>
+        <span class="wn-mote m5"></span>
+        <span class="wn-mote m6"></span>
+      </div>
+
       <div class="wn-auth-topbar">
-        <span class="wn-auth-kicker">PRIVATE ARCHIVE · SHANGHAI ⇄ TAIYUAN</span>
+        <span class="wn-auth-kicker">PRIVATE COTTAGE · SHANGHAI ⇄ TAIYUAN</span>
         <button type="button" class="wn-pill-btn" id="wn-auth-theme-btn" aria-label="切换暖昼与深夜烛光">
           <span class="wn-theme-ico" aria-hidden="true">☾</span>
           <span data-theme-label>深夜烛光</span>
@@ -61,58 +88,97 @@
       <div class="wn-auth-card">
         <div class="wn-auth-emblem" aria-hidden="true">
           <svg viewBox="0 0 64 64" fill="none">
-            <path d="M12 44 Q32 14 52 44" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 3.5" stroke-linecap="round"/>
+            <path class="wn-arc-dash" d="M12 44 Q32 14 52 44" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 3.5" stroke-linecap="round"/>
             <circle cx="12" cy="44" r="3.2" fill="#B68243"/>
             <circle cx="52" cy="44" r="3.2" fill="#B85D4B"/>
-            <path d="M32 25.5 C32 25.5 25.8 20.8 25.8 17.2 C25.8 15 27.5 13.5 29.5 13.5 C30.8 13.5 31.7 14.2 32 15.1 C32.3 14.2 33.2 13.5 34.5 13.5 C36.5 13.5 38.2 15 38.2 17.2 C38.2 20.8 32 25.5 32 25.5 Z" fill="#B85D4B"/>
+            <path class="wn-arc-heart" d="M32 25.5 C32 25.5 25.8 20.8 25.8 17.2 C25.8 15 27.5 13.5 29.5 13.5 C30.8 13.5 31.7 14.2 32 15.1 C32.3 14.2 33.2 13.5 34.5 13.5 C36.5 13.5 38.2 15 38.2 17.2 C38.2 20.8 32 25.5 32 25.5 Z" fill="#B85D4B"/>
           </svg>
         </div>
         <h1 class="wn-auth-title">与娜娜 · With Nana</h1>
-        <p class="wn-auth-sub">上海 ⇄ 太原 · 只属于两个人的私密拾光美术馆</p>
+        <p class="wn-auth-sub">轻触 4 位专属时光信物 · 推开上海 ⇄ 太原的温馨小屋</p>
 
         <div id="wn-auth-banner" class="wn-auth-banner" role="alert" hidden></div>
 
-        <div class="wn-auth-tabs" role="tablist" aria-label="选择登录身份">
-          <button type="button" class="wn-auth-tab is-active" data-auth-mode="partner" role="tab" aria-selected="true">
-            娜娜入馆 · 恋爱密语
-          </button>
-          <button type="button" class="wn-auth-tab" data-auth-mode="owner" role="tab" aria-selected="false">
-            主理人入馆
-          </button>
+        <!-- Primary Romantic 4-Digit Starlight Keyhole -->
+        <div id="wn-pin-stage" class="wn-pin-stage">
+          <div id="wn-pin-slots" class="wn-pin-slots" role="group" aria-label="输入4位专属时光信物">
+            <div class="wn-pin-slot is-current" data-pin-idx="0"><span class="wn-pin-star" aria-hidden="true">✦</span></div>
+            <div class="wn-pin-slot" data-pin-idx="1"><span class="wn-pin-star" aria-hidden="true">✦</span></div>
+            <div class="wn-pin-slot" data-pin-idx="2"><span class="wn-pin-star" aria-hidden="true">✦</span></div>
+            <div class="wn-pin-slot" data-pin-idx="3"><span class="wn-pin-star" aria-hidden="true">✦</span></div>
+          </div>
+
+          <div id="wn-numpad" class="wn-numpad" role="group" aria-label="时光信物数字键盘">
+            <button type="button" class="wn-num-key" data-num="1"><span>1</span></button>
+            <button type="button" class="wn-num-key" data-num="2"><span>2</span></button>
+            <button type="button" class="wn-num-key" data-num="3"><span>3</span></button>
+            <button type="button" class="wn-num-key" data-num="4"><span>4</span></button>
+            <button type="button" class="wn-num-key" data-num="5"><span>5</span></button>
+            <button type="button" class="wn-num-key" data-num="6"><span>6</span></button>
+            <button type="button" class="wn-num-key" data-num="7"><span>7</span></button>
+            <button type="button" class="wn-num-key" data-num="8"><span>8</span></button>
+            <button type="button" class="wn-num-key" data-num="9"><span>9</span></button>
+            <button type="button" class="wn-num-key wn-num-fn" data-num-action="clear" aria-label="清空已输入">清空</button>
+            <button type="button" class="wn-num-key" data-num="0"><span>0</span></button>
+            <button type="button" class="wn-num-key wn-num-fn" data-num-action="backspace" aria-label="删除一位">⌫</button>
+          </div>
+
+          <p class="wn-pin-caption" id="wn-pin-caption">
+            <span class="wn-pin-caption-dot" aria-hidden="true">✦</span>
+            <span>推门即辨归人身份 · 自动保持 15 天免密陪伴</span>
+          </p>
         </div>
 
-        <!-- Tab A: Nana's Couple Passphrase (Strictly Isolated to /withnana/) -->
-        <form id="wn-partner-form" class="wn-auth-form" autocomplete="off">
-          <label class="wn-field">
-            <span>输入你们约定的专属密语</span>
-            <div class="wn-pass-wrap">
-              <input id="wn-partner-pass" type="password" placeholder="输入恋爱密语，推开拾光馆……" required>
-              <button type="button" class="wn-text-toggle" data-toggle-pw="wn-partner-pass">显示</button>
-            </div>
-          </label>
-          <button type="submit" class="wn-btn-primary wn-btn-full" id="wn-partner-submit">
-            推门进入拾光馆 ✦
+        <!-- Discreet Folded Legacy / Owner Account Entry -->
+        <div class="wn-alt-auth-wrap">
+          <button type="button" id="wn-alt-auth-toggle" class="wn-alt-auth-toggle" aria-expanded="false">
+            使用长恋爱密语或主理人账号登录 ▾
           </button>
-          <p class="wn-auth-hint" id="wn-partner-hint">专属伴侣通道仅连接本纪念馆，记住登录 30 天，可添加到手机主屏幕作为专属 App。</p>
-        </form>
 
-        <!-- Tab B: Owner Account Login -->
-        <form id="wn-owner-form" class="wn-auth-form" hidden>
-          <label class="wn-field">
-            <span>主理人账号</span>
-            <input id="wn-owner-user" type="text" autocomplete="username" placeholder="输入账号" required>
-          </label>
-          <label class="wn-field">
-            <span>主理人密码</span>
-            <div class="wn-pass-wrap">
-              <input id="wn-owner-pass" type="password" autocomplete="current-password" placeholder="输入密码" required>
-              <button type="button" class="wn-text-toggle" data-toggle-pw="wn-owner-pass">显示</button>
+          <div id="wn-alt-auth-panel" class="wn-alt-auth-panel" hidden>
+            <div class="wn-auth-tabs" role="tablist" aria-label="选择其他登录方式">
+              <button type="button" class="wn-auth-tab is-active" data-auth-mode="partner" role="tab" aria-selected="true">
+                娜娜 · 恋爱密语
+              </button>
+              <button type="button" class="wn-auth-tab" data-auth-mode="owner" role="tab" aria-selected="false">
+                主理人账号
+              </button>
             </div>
-          </label>
-          <button type="submit" class="wn-btn-primary wn-btn-full" id="wn-owner-submit">
-            以主理人身份入馆
-          </button>
-        </form>
+
+            <!-- Tab A: Nana's Couple Passphrase (Strictly Isolated to /withnana/) -->
+            <form id="wn-partner-form" class="wn-auth-form" autocomplete="off">
+              <label class="wn-field">
+                <span>输入你们约定的专属恋爱密语</span>
+                <div class="wn-pass-wrap">
+                  <input id="wn-partner-pass" type="password" placeholder="输入恋爱密语，推开拾光馆……" required>
+                  <button type="button" class="wn-text-toggle" data-toggle-pw="wn-partner-pass">显示</button>
+                </div>
+              </label>
+              <button type="submit" class="wn-btn-primary wn-btn-full" id="wn-partner-submit">
+                推门进入拾光馆 ✦
+              </button>
+              <p class="wn-auth-hint" id="wn-partner-hint">专属伴侣通道仅连接本小屋，记住登录 15 天，可添加到手机主屏幕作为专属 App。</p>
+            </form>
+
+            <!-- Tab B: Owner Account Login -->
+            <form id="wn-owner-form" class="wn-auth-form" hidden>
+              <label class="wn-field">
+                <span>主理人账号</span>
+                <input id="wn-owner-user" type="text" autocomplete="username" placeholder="输入账号" required>
+              </label>
+              <label class="wn-field">
+                <span>主理人密码</span>
+                <div class="wn-pass-wrap">
+                  <input id="wn-owner-pass" type="password" autocomplete="current-password" placeholder="输入密码" required>
+                  <button type="button" class="wn-text-toggle" data-toggle-pw="wn-owner-pass">显示</button>
+                </div>
+              </label>
+              <button type="submit" class="wn-btn-primary wn-btn-full" id="wn-owner-submit">
+                以主理人身份入馆
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1038,9 +1104,9 @@
     <datalist id="wn-city-datalist"></datalist>
 
     <script src="../assets/site-sso.js?v=20261206a"></script>
-    <script src="withnana-data.js?v=20261206f"></script>
-    <script src="withnana-cottage-data.js?v=20261206f"></script>
-    <script src="withnana-cottage.js?v=20261206f"></script>
-    <script src="withnana.js?v=20261206f"></script>
+    <script src="withnana-data.js?v=20261206g"></script>
+    <script src="withnana-cottage-data.js?v=20261206g"></script>
+    <script src="withnana-cottage.js?v=20261206g"></script>
+    <script src="withnana.js?v=20261206g"></script>
   </body>
 </html>
