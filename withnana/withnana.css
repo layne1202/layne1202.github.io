@@ -10,20 +10,20 @@
   --surface: rgba(255, 253, 248, 0.86);
   --surface-solid: #FFFDF9;
   --surface-elev: rgba(255, 252, 246, 0.94);
-  --text: #3A3028;
-  --text-strong: #1F1812;
-  --muted: #827366;
-  --muted-soft: #A59789;
-  --line: rgba(164, 132, 96, 0.18);
-  --line-strong: rgba(164, 132, 96, 0.30);
-  --rim-hi: rgba(255, 255, 255, 0.84);
+  --text: #362B22;
+  --text-strong: #1D150F;
+  --muted: #6C5D50;
+  --muted-soft: #7E6F61;
+  --line: rgba(154, 120, 82, 0.19);
+  --line-strong: rgba(154, 120, 82, 0.34);
+  --rim-hi: rgba(255, 255, 255, 0.86);
 
-  --gold: #B68243;
-  --gold-soft: rgba(182, 130, 67, 0.14);
-  --rose: #B85D4B;
-  --rose-soft: rgba(184, 93, 75, 0.13);
-  --pine: #59856F;
-  --pine-soft: rgba(89, 133, 111, 0.14);
+  --gold: #9A6A2E;
+  --gold-soft: rgba(154, 106, 46, 0.14);
+  --rose: #B25241;
+  --rose-soft: rgba(178, 82, 65, 0.13);
+  --pine: #4A7660;
+  --pine-soft: rgba(74, 118, 96, 0.14);
   --him-col: #567B8C;
   --her-col: #C06558;
 
@@ -55,8 +55,8 @@ body.is-candlelight {
   --surface-elev: rgba(36, 30, 24, 0.94);
   --text: #E5D9C8;
   --text-strong: #FAF3E8;
-  --muted: #A49482;
-  --muted-soft: #7B6D5F;
+  --muted: #B6A693;
+  --muted-soft: #968675;
   --line: rgba(255, 232, 198, 0.09);
   --line-strong: rgba(255, 232, 198, 0.18);
   --rim-hi: rgba(255, 236, 206, 0.09);
@@ -116,6 +116,17 @@ html.is-scrolling ::-webkit-scrollbar-thumb,
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+}
+.wn-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.035;
+  background-image: radial-gradient(rgba(82, 56, 30, 0.55) 0.65px, transparent 0.65px);
+  background-size: 16px 16px;
+}
+body.is-candlelight .wn-grain {
+  opacity: 0.045;
+  background-image: radial-gradient(rgba(255, 232, 198, 0.45) 0.65px, transparent 0.65px);
 }
 
 .wn-orb {
@@ -1629,12 +1640,23 @@ body.is-candlelight .wn-header {
 }
 .wn-photo-card:hover .wn-photo-media img { transform: scale(1.035); }
 
-/* Polaroid String Aesthetic */
+/* Polaroid String Aesthetic (Explicit archival paper ink tokens so dark mode NEVER fades text!) */
+.wn-gallery-grid.is-polaroid {
+  position: relative;
+  gap: 2.3rem 1.5rem;
+  padding-top: 1.2rem;
+}
 .wn-gallery-grid.is-polaroid .wn-photo-card {
   padding: 0.72rem 0.72rem 1.05rem;
   border-radius: 6px;
   background: #FFFDF8;
-  color: #3A3028;
+  color: #2D231B;
+  --text: #2D231B;
+  --text-strong: #1B130E;
+  --muted: #6C5D50;
+  --gold: #9A6A2E;
+  contain: none;
+  content-visibility: visible;
   overflow: visible;
   transform: rotate(var(--tilt, 0deg));
   transform-origin: top center;
@@ -1642,14 +1664,29 @@ body.is-candlelight .wn-header {
 body.is-candlelight .wn-gallery-grid.is-polaroid .wn-photo-card {
   background: #F4EDE0;
   color: #2D231B;
+  --text: #2D231B;
+  --text-strong: #1B130E;
+  --muted: #6A5B4E;
+  --gold: #9A6A2E;
+}
+.wn-gallery-grid.is-polaroid .wn-photo-card::after {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: -14%;
+  right: -14%;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(164, 130, 88, 0.48), transparent);
+  pointer-events: none;
+  z-index: 1;
 }
 .wn-gallery-grid.is-polaroid .wn-photo-card::before {
   content: "";
   position: absolute;
-  top: -12px;
+  top: -15px;
   left: 50%;
   width: 14px;
-  height: 20px;
+  height: 22px;
   transform: translateX(-50%);
   border-radius: 3px;
   background: linear-gradient(180deg, #D8AE6C, #A67536);
@@ -2272,9 +2309,25 @@ body.is-candlelight .wn-gallery-grid.is-polaroid .wn-photo-card {
 .wn-flip-front {
   position: relative;
   overflow: hidden;
+  pointer-events: auto;
+}
+.wn-flip-card.is-flipped .wn-flip-front {
+  pointer-events: none;
+}
+.wn-lb-edit-form {
+  padding: 0.9rem 1.2rem 1.1rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg-soft);
+  display: grid;
+  gap: 0.7rem;
+}
+.wn-lb-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 .wn-lb-img-wrap {
-  max-height: 56vh;
+  max-height: 54vh;
   background: #14110E;
   display: grid;
   place-items: center;
@@ -2282,7 +2335,7 @@ body.is-candlelight .wn-gallery-grid.is-polaroid .wn-photo-card {
 }
 .wn-lb-img-wrap img {
   max-width: 100%;
-  max-height: 56vh;
+  max-height: 54vh;
   object-fit: contain;
   display: block;
 }
@@ -2306,11 +2359,17 @@ body.is-candlelight .wn-gallery-grid.is-polaroid .wn-photo-card {
   position: absolute;
   inset: 0;
   transform: rotateY(180deg);
-  padding: 1.35rem 1.45rem;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 1rem;
+  padding: 1.25rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: none;
   background: linear-gradient(160deg, var(--surface-solid), var(--bg-soft));
+}
+.wn-flip-card.is-flipped .wn-flip-back {
+  pointer-events: auto;
 }
 .wn-back-paper-head,
 .wn-back-paper-foot {
@@ -2495,18 +2554,39 @@ body.is-candlelight .wn-gallery-grid.is-polaroid .wn-photo-card {
 }
 .wn-cinema-pill:hover { background: rgba(255, 245, 230, 0.16); }
 .wn-cinema-stage {
+  position: relative;
   display: grid;
   place-items: center;
   overflow: hidden;
   padding: 1rem 0;
 }
+.wn-cinema-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 236, 206, 0.22);
+  background: rgba(20, 15, 11, 0.52);
+  color: #FAF2E6;
+  font-size: 1.5rem;
+  cursor: pointer;
+  z-index: 4;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+.wn-cinema-nav:hover { background: rgba(255, 240, 214, 0.18); }
+.wn-cinema-nav.is-prev { left: 1rem; }
+.wn-cinema-nav.is-next { right: 1rem; }
 .wn-cinema-img {
   max-width: min(86vw, 960px);
   max-height: 64vh;
   border-radius: 10px;
   box-shadow: 0 32px 90px rgba(0, 0, 0, 0.82);
+  transition: opacity 360ms ease;
   animation: wnKenBurns 7.5s ease-in-out alternate infinite;
 }
+.wn-cinema-img.is-fading { opacity: 0.15; }
 @keyframes wnKenBurns {
   from { transform: scale(1) translate3d(0, 0, 0); }
   to { transform: scale(1.06) translate3d(-1.2%, -0.8%, 0); }
@@ -2569,10 +2649,671 @@ body.is-candlelight .wn-mobile-bar { background: rgba(20, 17, 14, 0.92); }
 .wn-mob-tab svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .wn-mob-tab.is-active { color: var(--rose); font-weight: 700; }
 
+.wn-mob-ico-wrap {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+.wn-mob-dot-badge {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 7px;
+  height: 7px;
+}
+
+/* ==================== FLAGSHIP EDITORIAL ADDITIONS (BRAND, DAILY CHECK-IN, REAL MAP) ==================== */
+.wn-auth-latin {
+  margin: 0.18rem 0 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 0.96rem;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+}
+.wn-metric-val,
+.wn-arc-dist,
+.wn-map-kpi strong {
+  font-family: var(--font-display), var(--font-serif);
+}
+.wn-btn-xs {
+  padding: 0.28rem 0.62rem !important;
+  font-size: 0.74rem !important;
+  border-radius: 999px;
+}
+
+/* Daily Mood & Ritual Check-In Strip */
+.wn-checkin-bar {
+  margin-top: 1.05rem;
+  padding-top: 0.95rem;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.wn-checkin-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+.wn-checkin-label {
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--gold);
+}
+.wn-mood-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.wn-mood-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface-solid);
+  font-size: 1rem;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  transition: transform 180ms var(--ease-hover), border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+.wn-mood-btn:hover {
+  transform: translate3d(0, -2px, 0) scale(1.08);
+  border-color: var(--gold);
+}
+.wn-mood-btn.is-picked {
+  border-color: var(--rose);
+  background: var(--rose-soft);
+  box-shadow: 0 6px 14px -6px rgba(184, 93, 75, 0.45);
+  transform: scale(1.08);
+}
+
+/* Upload Darkroom Separated Develop Bar */
+.wn-develop-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  margin-top: 0.45rem;
+}
+
+/* Wish Category Filter Bar & Dirty Indicator */
+.wn-wish-cat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+  margin-bottom: 0.85rem;
+}
+.wn-wish-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  flex-shrink: 0;
+}
+.wn-dirty-pill {
+  display: inline-block;
+  margin-left: 0.45rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: var(--rose-soft);
+  color: var(--rose);
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+/* Blind Q&A Textarea Upgrade */
+.wn-prompt-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.wn-prompt-form textarea {
+  flex: 1;
+  min-height: 46px;
+  padding: 0.52rem 0.72rem;
+  border-radius: 11px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  color: var(--text-strong);
+  font-family: inherit;
+  font-size: 0.84rem;
+  resize: vertical;
+  line-height: 1.5;
+}
+.wn-prompt-form textarea:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: var(--focus-ring);
+}
+
+/* ==================== REAL INTERACTIVE GEOGRAPHIC FOOTPRINTS MAP (LEAFLET) ==================== */
+.wn-map-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.9rem;
+  margin-bottom: 0.9rem;
+}
+.wn-map-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.wn-map-kpi {
+  padding: 0.42rem 0.78rem;
+  border-radius: 12px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  display: grid;
+  text-align: center;
+  min-width: 82px;
+}
+.wn-map-kpi strong {
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--text-strong);
+  line-height: 1.15;
+}
+.wn-map-kpi small {
+  font-size: 0.66rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.wn-map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.85rem;
+}
+.wn-map-tools-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.42rem;
+}
+.wn-map-tools-right .is-active {
+  background: var(--rose-soft);
+  border-color: var(--rose);
+  color: var(--rose);
+}
+.wn-real-map-stage {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: #EFE7D9;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+body.is-candlelight .wn-real-map-stage {
+  background: #1B1713;
+}
+.wn-leaflet-map {
+  width: 100%;
+  height: 490px;
+  z-index: 1;
+  background: transparent;
+}
+.wn-leaflet-map.is-pick-mode {
+  cursor: crosshair !important;
+}
+/* Warm Editorial Archival Paper Cartography Grading on AutoNavi Chinese Roadmap */
+.wn-leaflet-map[data-map-layer="editorial"] .leaflet-tile-pane {
+  filter: sepia(26%) saturate(78%) brightness(102%) contrast(95%);
+  transition: filter 400ms ease;
+}
+body.is-candlelight .wn-leaflet-map[data-map-layer="editorial"] .leaflet-tile-pane {
+  filter: invert(93%) hue-rotate(192deg) saturate(68%) brightness(85%) contrast(95%);
+}
+body.is-candlelight .wn-leaflet-map[data-map-layer="global"] .leaflet-tile-pane {
+  filter: invert(92%) hue-rotate(195deg) saturate(72%) brightness(84%) contrast(95%);
+}
+.wn-leaflet-tip {
+  background: rgba(28, 21, 15, 0.90) !important;
+  border: 1px solid rgba(236, 192, 126, 0.35) !important;
+  color: #FAF3E8 !important;
+  font-family: var(--font-serif) !important;
+  font-size: 0.76rem !important;
+  border-radius: 10px !important;
+  padding: 0.3rem 0.62rem !important;
+  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.45) !important;
+}
+.wn-leaflet-tip::before { display: none !important; }
+
+/* Custom Map Markers: Home Beacons, Polaroid Photo Stacks, Visited Stars & Wishlist */
+.wn-mpin-wrapper,
+.wn-map-glider-wrap {
+  background: transparent !important;
+  border: 0 !important;
+}
+.wn-map-glider {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 0.92rem;
+  color: #F4C36A;
+  text-shadow: 0 0 10px rgba(244, 195, 106, 0.95), 0 0 4px rgba(196, 82, 66, 0.85);
+}
+.wn-mpin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 200ms var(--ease-hover);
+}
+.wn-mpin:hover,
+.wn-mpin.is-selected {
+  transform: scale(1.1);
+}
+.wn-mpin-home {
+  width: 44px;
+  height: 44px;
+}
+.wn-mpin-pulse {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: rgba(182, 130, 67, 0.32);
+  animation: wnBeaconPulse 2.4s ease-out infinite;
+}
+.wn-mpin-home.is-her .wn-mpin-pulse {
+  background: rgba(196, 98, 82, 0.34);
+}
+@keyframes wnBeaconPulse {
+  0% { transform: scale(0.82); opacity: 0.85; }
+  100% { transform: scale(1.95); opacity: 0; }
+}
+.wn-mpin-core {
+  position: relative;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #FFFBF3;
+  border: 2.5px solid #B68243;
+  display: grid;
+  place-items: center;
+  font-size: 0.95rem;
+  overflow: hidden;
+  box-shadow: 0 6px 16px -4px rgba(34, 20, 10, 0.42);
+}
+.wn-mpin-home.is-her .wn-mpin-core { border-color: #C46252; }
+.wn-mpin-core img { width: 100%; height: 100%; object-fit: cover; }
+.wn-mpin-tag {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(28, 21, 15, 0.86);
+  color: #FFF7EB;
+  font-family: var(--font-serif);
+  font-size: 0.68rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  box-shadow: 0 6px 14px -4px rgba(0, 0, 0, 0.4);
+}
+.wn-mpin-tag em { font-style: normal; color: #E8BA72; font-size: 0.64rem; }
+.wn-mpin-home.is-her .wn-mpin-tag em { color: #F2A496; }
+
+.wn-mpin-polaroid .wn-mpin-frame {
+  position: relative;
+  width: 44px;
+  height: 46px;
+  padding: 3px 3px 9px;
+  border-radius: 4px;
+  background: #FFFDF8;
+  border: 1px solid rgba(154, 120, 82, 0.45);
+  box-shadow: 0 8px 18px -5px rgba(24, 14, 6, 0.48);
+  transform: rotate(-3deg);
+}
+.wn-mpin-polaroid.is-selected .wn-mpin-frame {
+  border-color: var(--rose);
+  transform: rotate(0deg);
+}
+.wn-mpin-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 2px;
+  display: block;
+}
+.wn-mpin-cnt {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #C45D4E;
+  color: #FFFDF9;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+.wn-mpin-star-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #D59B4E, #B8614D);
+  color: #FFFBF4;
+  border: 2px solid #FFFDF9;
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  box-shadow: 0 6px 14px -4px rgba(34, 20, 10, 0.45);
+}
+.wn-mpin-want-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 250, 244, 0.92);
+  color: #C45D4E;
+  border: 2px dashed #C45D4E;
+  display: grid;
+  place-items: center;
+  font-size: 0.78rem;
+  box-shadow: 0 5px 12px -4px rgba(34, 20, 10, 0.3);
+}
+.wn-mpin-label {
+  margin-top: 3px;
+  white-space: nowrap;
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  background: rgba(255, 251, 244, 0.92);
+  border: 1px solid rgba(154, 120, 82, 0.32);
+  color: #2D221A;
+  font-family: var(--font-serif);
+  font-size: 0.66rem;
+  font-weight: 600;
+  box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.25);
+}
+
+/* Floating Cinematic Tour Banner */
+.wn-map-tour-banner {
+  position: absolute;
+  top: 0.85rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 520;
+  max-width: calc(100% - 1.7rem);
+  padding: 0.48rem 0.88rem;
+  border-radius: 999px;
+  background: rgba(26, 20, 15, 0.88);
+  border: 1px solid rgba(232, 186, 114, 0.42);
+  color: #FAF3E8;
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 32px -10px rgba(0, 0, 0, 0.55);
+}
+
+/* Floating City Memory Dossier Panel */
+.wn-map-dossier {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+  bottom: 0.85rem;
+  width: min(350px, calc(100% - 1.7rem));
+  z-index: 510;
+  border-radius: 16px;
+  padding: 1rem 1.05rem;
+  background: var(--surface-elev);
+  border: 1px solid var(--line-strong);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: var(--shadow-modal);
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 0.78rem;
+  animation: wnViewIn 260ms var(--ease-enter) both;
+}
+.wn-md-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.wn-md-badge {
+  display: inline-block;
+  padding: 0.14rem 0.52rem;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-family: var(--font-serif);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+.wn-md-badge.is-want {
+  background: var(--rose-soft);
+  color: var(--rose);
+}
+.wn-md-head h4 {
+  margin: 0.3rem 0 0;
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  color: var(--text-strong);
+}
+.wn-md-head h4 small {
+  font-size: 0.76rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.wn-md-dist {
+  margin: 0.2rem 0 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.wn-md-note-box {
+  display: flex;
+  gap: 0.4rem;
+}
+.wn-md-note-box input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.42rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  color: var(--text-strong);
+  font-size: 0.8rem;
+}
+.wn-md-photos {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.wn-md-thumb {
+  position: relative;
+  flex: 0 0 74px;
+  height: 74px;
+  border-radius: 8px;
+  padding: 0;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--bg-soft);
+}
+.wn-md-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wn-md-thumb span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2px 4px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
+  color: #FFF8EE;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+}
+.wn-md-empty {
+  margin: 0;
+  padding: 0.68rem 0.78rem;
+  border-radius: 10px;
+  background: var(--bg-soft);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.wn-md-reunions {
+  display: grid;
+  gap: 0.35rem;
+}
+.wn-md-reunion-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.45rem 0.68rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-solid);
+  color: var(--text-strong);
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+  cursor: pointer;
+  text-align: left;
+}
+.wn-md-reunion-pill:hover { border-color: var(--gold); }
+.wn-md-reunion-pill small { color: var(--muted); font-family: var(--font-mono); font-size: 0.68rem; }
+.wn-md-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.wn-city-pill.is-want {
+  border-style: dashed;
+  border-color: rgba(184, 93, 75, 0.45);
+}
+.wn-city-pill.is-selected {
+  border-color: var(--rose);
+  background: var(--rose-soft);
+  color: var(--rose);
+}
+
+/* Sealed Photo Quick Delete, Q&A Textarea + Delete, Wish Row Actions, Coordinate Pill */
+.wn-pbadge-del {
+  cursor: pointer;
+  background: rgba(164, 62, 52, 0.88);
+  color: #FFFDF9;
+  border: 0;
+  transition: transform 150ms ease, background 150ms ease;
+}
+.wn-pbadge-del:hover {
+  background: #A03025;
+  transform: scale(1.04);
+}
+.wn-prompt-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+.wn-prompt-del {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+.wn-prompt-del:hover {
+  color: var(--rose);
+  border-color: var(--rose);
+  background: var(--rose-soft);
+}
+.wn-prompt-form textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 140px;
+  resize: vertical;
+  padding: 0.5rem 0.72rem;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  color: var(--text-strong);
+  font-family: var(--font-serif);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+.wn-wish-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  flex-shrink: 0;
+}
+.wn-wish-mini-btn {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 0.42rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-solid);
+  color: var(--muted);
+  font-size: 0.72rem;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+.wn-wish-mini-btn:hover {
+  border-color: var(--gold);
+  color: var(--text-strong);
+}
+.wn-wish-mini-btn.is-danger:hover {
+  border-color: var(--rose);
+  color: var(--rose);
+  background: var(--rose-soft);
+}
+.wn-pin-coord-hint {
+  padding: 0.52rem 0.78rem;
+  border-radius: 11px;
+  background: var(--gold-soft);
+  border: 1px solid rgba(182, 130, 67, 0.28);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--gold-deep);
+}
+body.is-candlelight .wn-pin-coord-hint {
+  color: #E7BC7A;
+}
+
 @media (max-width: 960px) {
   .wn-horizon-top { grid-template-columns: 1fr; text-align: center; justify-items: center; }
   .wn-city-col, .wn-city-col.is-her { text-align: center; justify-items: center; }
-  .wn-horizon-metrics, .wn-reunion-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wn-horizon-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wn-reunion-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wn-now-grid, .wn-letters-layout, .wn-future-grid, .wn-upload-grid, .wn-postcard-layout, .wn-dual-notes-grid {
     grid-template-columns: 1fr;
   }
@@ -2593,16 +3334,29 @@ body.is-candlelight .wn-mobile-bar { background: rgba(20, 17, 14, 0.92); }
   .wn-brand-copy strong { font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; }
   .wn-brand-copy small { font-size: 0.65rem; overflow: hidden; text-overflow: ellipsis; }
   .wn-role-badge { flex-shrink: 0; padding: 0.12rem 0.46rem; font-size: 0.68rem; }
-  .wn-header-actions { flex-shrink: 0; gap: 0.3rem; }
-  .wn-icon-btn { width: 30px; height: 30px; }
-  .wn-icon-btn svg { width: 14.5px; height: 14.5px; }
-  .wn-main { padding: 1rem 0.9rem 5rem; }
+  .wn-header-actions { flex-shrink: 0; gap: 0.34rem; }
+  .wn-icon-btn { width: 34px; height: 34px; }
+  .wn-icon-btn svg { width: 15.5px; height: 15.5px; }
+  .wn-main { padding: 1rem 0.9rem 5.4rem; }
   .wn-horizon-card { padding: 1.15rem 1.05rem; }
   .wn-horizon-metrics { grid-template-columns: 1fr; }
   .wn-gallery-grid, .wn-letters-grid { grid-template-columns: 1fr; }
   .wn-field-row-2, .wn-field-row-3 { grid-template-columns: 1fr; }
-  .wn-lb-stage { padding: 0.85rem 0.85rem 1.2rem; }
-  .wn-lb-nav { display: none; }
+  .wn-lb-stage { padding: 0.7rem 0.65rem 1rem; }
+  .wn-lb-nav { width: 32px; height: 32px; font-size: 1.15rem; background: rgba(24, 18, 13, 0.72); color: #FFF8EE; border-color: rgba(255, 236, 206, 0.25); }
+  .wn-lb-nav.is-prev { left: 0.35rem; }
+  .wn-lb-nav.is-next { right: 0.35rem; }
+  .wn-flip-card { min-height: 400px; }
+  .wn-flip-back { padding: 1rem; }
+  .wn-leaflet-map { height: 420px; }
+  .wn-map-dossier {
+    top: auto;
+    left: 0.55rem;
+    right: 0.55rem;
+    bottom: 0.55rem;
+    width: auto;
+    max-height: 58%;
+  }
   .wn-fmn-row { grid-template-columns: 1fr; }
   .wn-toast { bottom: 4.8rem; }
 }

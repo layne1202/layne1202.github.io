@@ -66,11 +66,30 @@
       if (!containerEl) return;
       this.container = containerEl;
       this.mounted = true;
+      this.lastSvgSig = "";
+      this.lastPetSig = { pet_cat: "", pet_dog: "" };
+      this.lastPulseSig = null;
       this.buildSkeletonOnce();
       this.syncState(true);
       this.startAiLoop();
       this.startFxLoop();
       this.startPulseLoop();
+    }
+
+    destroy() {
+      this.mounted = false;
+      if (this.aiTimer) { clearInterval(this.aiTimer); this.aiTimer = 0; }
+      if (this.pulseTimer) { clearInterval(this.pulseTimer); this.pulseTimer = 0; }
+      if (this.fxRaf) { cancelAnimationFrame(this.fxRaf); this.fxRaf = 0; }
+      if (this.parallaxRaf) { cancelAnimationFrame(this.parallaxRaf); this.parallaxRaf = 0; }
+      Object.values(this.bubbleTimers).forEach((id) => clearTimeout(id));
+      this.bubbleTimers = {};
+      try { CD.CottageAudio.stopAll(); } catch {}
+      this.lastSvgSig = "";
+      this.lastPetSig = { pet_cat: "", pet_dog: "" };
+      this.lastPulseSig = null;
+      this.openRadialPetId = "";
+      if (this.container) this.container.innerHTML = "";
     }
 
     render() {
@@ -134,9 +153,9 @@
                   <button type="button" class="wn-hotspot wn-hs-corkboard" data-cottage-action="notes" aria-label="玄关软木便利贴板">
                     <span class="wn-hotspot-tip" id="wn-tip-notes">📌 软木便利贴 · 3 秒留小叮嘱</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-mailbox" data-cottage-action="mailbox" aria-label="玄关火漆信箱">
+                  <button type="button" class="wn-hotspot wn-hs-mailbox" data-cottage-action="mailbox" aria-label="玄关黄铜信架">
                     <span class="wn-hotspot-badge" id="wn-mail-badge" hidden>0</span>
-                    <span class="wn-hotspot-tip" id="wn-tip-mailbox">✉ 火漆信箱与盲盒慢问答</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-mailbox">✉ 黄铜信架 · 火漆信与盲盒慢问答</span>
                   </button>
                 </div>
 
@@ -154,10 +173,12 @@
                 <div class="wn-layer-fg" id="wn-layer-fg">
                   <button type="button" class="wn-pet-actor" id="wn-pet-actor-cat" data-pet-id="pet_cat" aria-label="滑动抚摸或点击小猫">
                     <div class="wn-pet-art-slot"></div>
+                    <span class="wn-pet-zzz-overlay" id="wn-pet-zzz-cat" hidden>zZz</span>
                     <span class="wn-pet-name-tag" id="wn-pet-tag-cat">糯米</span>
                   </button>
                   <button type="button" class="wn-pet-actor" id="wn-pet-actor-dog" data-pet-id="pet_dog" aria-label="滑动抚摸或点击小狗">
                     <div class="wn-pet-art-slot"></div>
+                    <span class="wn-pet-zzz-overlay" id="wn-pet-zzz-dog" hidden>zZz</span>
                     <span class="wn-pet-name-tag" id="wn-pet-tag-dog">豆包</span>
                   </button>
                   <div class="wn-pet-radial" id="wn-pet-radial" hidden></div>
@@ -203,30 +224,39 @@
     }
 
     /* ==================== 2. PAINTERLY STORYBOOK ROOM SVG BUILDER ==================== */
-    getSkyPalette(phase, weatherCode = "") {
-      const code = String(weatherCode || "").toLowerCase();
-      const isCloudy = code.includes("cloud") || code.includes("overcast") || code.includes("rain") || code.includes("snow");
-      if (phase === "night") return { top: "#131C30", mid: "#21304C", bot: "#3A4763", sunBeam: 0 };
-      if (phase === "dawn") return { top: "#6D8EB4", mid: "#DCA493", bot: "#F9DCB6", sunBeam: isCloudy ? 0.14 : 0.36 };
-      if (phase === "dusk") return { top: "#53608C", mid: "#CE8276", bot: "#F5C08D", sunBeam: isCloudy ? 0.15 : 0.4 };
-      if (isCloudy) return { top: "#8BA2B7", mid: "#B9C9D7", bot: "#DFE6EB", sunBeam: 0.08 };
-      return { top: "#6EA2D1", mid: "#A4C9E5", bot: "#E3EFF8", sunBeam: 0.44 };
+    classifyWeather(w) {
+      const fx = String(w?.fx || w?.icon || "").toLowerCase();
+      const lbl = String(w?.label || "");
+      const isRain = fx.includes("rain") || fx.includes("storm") || lbl.includes("雨");
+      const isSnow = fx.includes("snow") || lbl.includes("雪");
+      const isCloudy = isRain || isSnow || fx.includes("cloud") || fx.includes("fog") || fx.includes("overcast") || /[云阴雾霾]/u.test(lbl);
+      return { isRain, isSnow, isCloudy };
+    }
+
+    getSkyPalette(phase, weatherObj = null) {
+      const { isRain, isSnow, isCloudy } = this.classifyWeather(weatherObj);
+      if (phase === "night") return { top: "#111A2E", mid: "#1F2E4A", bot: "#3A4864", sunBeam: 0, isCloudy, isRain, isSnow };
+      if (phase === "dawn") return { top: "#6A8CB3", mid: "#DCA391", bot: "#F9DCB6", sunBeam: isCloudy ? 0.14 : 0.38, isCloudy, isRain, isSnow };
+      if (phase === "dusk") return { top: "#4E5B88", mid: "#CE7F73", bot: "#F6BE88", sunBeam: isCloudy ? 0.14 : 0.42, isCloudy, isRain, isSnow };
+      if (isRain) return { top: "#6D8196", mid: "#96A8BA", bot: "#C6D2DC", sunBeam: 0.05, isCloudy, isRain, isSnow };
+      if (isCloudy) return { top: "#87A0B8", mid: "#B7C8D8", bot: "#DFE7EE", sunBeam: 0.11, isCloudy, isRain, isSnow };
+      return { top: "#6BA0D2", mid: "#A3C8E6", bot: "#E4F0FA", sunBeam: 0.45, isCloudy, isRain, isSnow };
     }
 
     buildRoomSvg({ home, v2, profile, weather, souvenirs, festival, phase, fireOn, lampOn }) {
       const wp = CD.getWallpaper(home?.decor?.wallpaper);
-      const himW = weather?.him || { label: "晴朗", tempC: 18, icon: "sun" };
-      const herW = weather?.her || { label: "微风", tempC: 12, icon: "cloud" };
+      const himW = weather?.him || { label: "晴朗", tempC: 18, fx: "clear" };
+      const herW = weather?.her || { label: "微风", tempC: 12, fx: "cloudy" };
       const windowMode = v2?.prefs?.windowMode || "split";
       const curtainsOpen = v2?.prefs?.curtainsOpen !== false;
       const isNight = phase === "night";
 
       const leftW = windowMode === "her" ? herW : himW;
       const rightW = windowMode === "him" ? himW : herW;
-      const leftSky = this.getSkyPalette(phase, leftW.icon || leftW.label);
-      const rightSky = this.getSkyPalette(phase, rightW.icon || rightW.label);
+      const leftSky = this.getSkyPalette(phase, leftW);
+      const rightSky = this.getSkyPalette(phase, rightW);
       const sunAlpha = curtainsOpen ? Math.max(leftSky.sunBeam, rightSky.sunBeam) : 0.05;
-      const herSnow = String(rightW.label || "").includes("雪") || Number(rightW.tempC) <= 2;
+      const herSnow = rightSky.isSnow || Number(rightW.tempC) <= 2;
 
       // Garland
       const garlandId = home?.decor?.garland || "fairy_lights";
@@ -354,7 +384,7 @@
            </g>`;
 
       return `
-        <svg class="wn-room-svg" viewBox="0 0 1200 610" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <svg class="wn-room-svg" viewBox="0 0 1200 610" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
           <defs>
             <linearGradient id="wnWallGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="${wp.wallTop}"/>
@@ -477,16 +507,22 @@
           ${fireplaceSvg}
           <g transform="translate(86, 250)">${souvenirArt}</g>
 
-          <!-- Left-Mid: Vintage Vinyl Turntable Stand -->
+          <!-- Left-Mid: Vintage Vinyl Turntable Stand with Spinning LP Platter -->
           <g>
-            <ellipse cx="344" cy="476" rx="52" ry="8" fill="rgba(42, 24, 10, 0.18)"/>
+            <ellipse cx="344" cy="476" rx="54" ry="8.5" fill="rgba(42, 24, 10, 0.2)"/>
             <rect x="296" y="388" width="96" height="68" rx="7" fill="url(#wnOakTable)" stroke="#7A502E" stroke-width="1.6"/>
+            <line x1="302" y1="422" x2="386" y2="422" stroke="rgba(96,58,28,0.34)" stroke-width="1.2"/>
+            <circle cx="344" cy="405" r="2.2" fill="#E6C38A"/><circle cx="344" cy="439" r="2.2" fill="#E6C38A"/>
             <line x1="308" y1="456" x2="304" y2="474" stroke="#7A502E" stroke-width="4" stroke-linecap="round"/>
             <line x1="380" y1="456" x2="384" y2="474" stroke="#7A502E" stroke-width="4" stroke-linecap="round"/>
             <rect x="304" y="362" width="80" height="26" rx="5" fill="#D5AB7D" stroke="#8C6038" stroke-width="1.4"/>
-            <ellipse cx="338" cy="364" rx="22" ry="7.2" fill="#231F1C"/>
-            <ellipse cx="338" cy="364" rx="15" ry="4.8" fill="none" stroke="rgba(255,235,205,0.22)" stroke-width="0.9"/>
-            <ellipse cx="338" cy="364" rx="7.5" ry="2.7" fill="#C96D59"/>
+            <g class="wn-vinyl-platter" style="transform-origin: 338px 364px;">
+              <ellipse cx="338" cy="364" rx="22" ry="7.4" fill="#1F1B18"/>
+              <ellipse cx="338" cy="364" rx="15" ry="5" fill="none" stroke="rgba(255,235,205,0.24)" stroke-width="0.9"/>
+              <path d="M 322 364 A 16 5.2 0 0 1 338 359" fill="none" stroke="rgba(255,245,220,0.38)" stroke-width="1.2" stroke-linecap="round"/>
+              <ellipse cx="338" cy="364" rx="7.5" ry="2.7" fill="#C96D59"/>
+              <circle cx="338" cy="364" r="1.4" fill="#F8E7CE"/>
+            </g>
             <path d="M 372 362 L 351 366" stroke="#E8D4B7" stroke-width="2" stroke-linecap="round"/>
             <text class="wn-vinyl-note" x="348" y="346" font-size="15" fill="#E8AE60" font-family="Georgia, serif">♪</text>
           </g>
@@ -534,17 +570,27 @@
             </g>
           </g>
 
-          <!-- Right Entry: Linen Corkboard (Above) + Brass Mailbox (Below) -->
+          <!-- Right Entry: Linen Corkboard (Above) + Vintage Walnut & Brass Wall Letter Rack (Below) -->
           <g transform="translate(1088, 144)">
             <rect x="0" y="0" width="96" height="122" rx="8" fill="#D9BE99" stroke="#9C754B" stroke-width="4"/>
             <rect x="6" y="6" width="84" height="110" rx="4" fill="#E6D2B5"/>
           </g>
-          <g transform="translate(1094, 304)">
-            <rect x="4" y="18" width="58" height="44" rx="10" fill="#B87654" stroke="#7C482E" stroke-width="1.7"/>
-            <path d="M 10 26 L 33 40 L 56 26" fill="none" stroke="#F6DEC4" stroke-width="1.6"/>
-            <rect x="18" y="48" width="30" height="6" rx="3" fill="#E6C38E"/>
-            <circle cx="52" cy="14" r="6" fill="#C85343"/>
-            <line x1="52" y1="14" x2="52" y2="26" stroke="#7C482E" stroke-width="2"/>
+          <g transform="translate(1092, 300)">
+            <rect x="6" y="10" width="60" height="62" rx="8" fill="#7D5435" stroke="#53341E" stroke-width="1.5"/>
+            <rect x="11" y="15" width="50" height="52" rx="5" fill="#936542" stroke="#B68B5A" stroke-width="0.9"/>
+            <g transform="translate(14, 18) rotate(-5)">
+              <rect x="0" y="0" width="38" height="24" rx="2.5" fill="#FAF2E1" stroke="#C5A67C" stroke-width="1"/>
+              <path d="M 1 2 L 19 14 L 37 2" fill="none" stroke="#C5A67C" stroke-width="1"/>
+              <circle cx="19" cy="13" r="3.2" fill="#C25243"/>
+            </g>
+            <g transform="translate(20, 26) rotate(4)">
+              <rect x="0" y="0" width="36" height="22" rx="2.5" fill="#FFFBF2" stroke="#C5A67C" stroke-width="1"/>
+              <path d="M 1 2 L 18 13 L 35 2" fill="none" stroke="#C5A67C" stroke-width="1"/>
+              <circle cx="18" cy="12" r="2.8" fill="#CFA15A"/>
+            </g>
+            <path d="M 10 42 L 62 42 L 58 60 L 14 60 Z" fill="rgba(182, 134, 68, 0.88)" stroke="#6B4523" stroke-width="1.2"/>
+            <line x1="16" y1="50" x2="56" y2="50" stroke="#F4DBA6" stroke-width="1.3" opacity="0.72"/>
+            <circle cx="22" cy="67" r="2.2" fill="#E6C282"/><circle cx="36" cy="67" r="2.2" fill="#E6C282"/><circle cx="50" cy="67" r="2.2" fill="#E6C282"/>
           </g>
         </svg>`;
     }
@@ -722,25 +768,29 @@
       const daysLeft = planned ? Math.round((new Date(planned.startDate + "T00:00:00Z") - new Date(today + "T00:00:00Z")) / 86400000) : null;
       const reunionSoon = daysLeft !== null && daysLeft <= 3;
 
-      const effCatPose = home?.goodnight?.active ? "curled_sleep" : this.petPositions.pet_cat.pose || cat.mood;
-      const effDogPose = home?.goodnight?.active ? "curled_sleep" : this.petPositions.pet_dog.pose || dog.mood;
+      const effCatPose = cat.visit?.active ? "visiting" : home?.goodnight?.active ? "curled_sleep" : this.petPositions.pet_cat.pose || cat.mood;
+      const effDogPose = dog.visit?.active ? "visiting" : home?.goodnight?.active ? "curled_sleep" : this.petPositions.pet_dog.pose || dog.mood;
 
       const catSig = `${cat.breed}:${cat.accessory}:${effCatPose}:${Boolean(cat.visit?.active)}:${warmRim}`;
       if (this.lastPetSig.pet_cat !== catSig) {
         this.lastPetSig.pet_cat = catSig;
         const slot = shell.querySelector("#wn-pet-actor-cat .wn-pet-art-slot");
-        if (slot) slot.innerHTML = CD.buildCatSvg(cat, { pose: effCatPose, warmRim });
+        if (slot) slot.innerHTML = CD.buildCatSvg(cat, { pose: effCatPose, warmRim, idPrefix: "rm" });
       }
       const dogSig = `${dog.breed}:${dog.accessory}:${effDogPose}:${Boolean(dog.visit?.active)}:${mailCount > 0}:${reunionSoon}:${warmRim}`;
       if (this.lastPetSig.pet_dog !== dogSig) {
         this.lastPetSig.pet_dog = dogSig;
         const slot = shell.querySelector("#wn-pet-actor-dog .wn-pet-art-slot");
-        if (slot) slot.innerHTML = CD.buildDogSvg(dog, { pose: effDogPose, holdingMail: mailCount > 0, reunionSoon, warmRim });
+        if (slot) slot.innerHTML = CD.buildDogSvg(dog, { pose: effDogPose, holdingMail: mailCount > 0, reunionSoon, warmRim, idPrefix: "rm" });
       }
+      const zzzCat = shell.querySelector("#wn-pet-zzz-cat");
+      const zzzDog = shell.querySelector("#wn-pet-zzz-dog");
+      if (zzzCat) zzzCat.hidden = effCatPose !== "curled_sleep";
+      if (zzzDog) zzzDog.hidden = effDogPose !== "curled_sleep";
       const tagCat = shell.querySelector("#wn-pet-tag-cat");
       const tagDog = shell.querySelector("#wn-pet-tag-dog");
-      if (tagCat) tagCat.textContent = cat.name;
-      if (tagDog) tagDog.textContent = dog.name;
+      if (tagCat) tagCat.textContent = cat.visit?.active ? `${cat.name} · 串门中` : cat.name;
+      if (tagDog) tagDog.textContent = dog.visit?.active ? `${dog.name} · 串门中` : dog.name;
 
       this.applyPetTransforms(instantPets);
       if (instantPets) requestAnimationFrame(() => this.applyPetTransforms(true));
@@ -912,8 +962,9 @@
             this.spawnBurst(pid, "♡", 2);
             CD.CottageAudio.playFoley("purr_stroke");
             if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
-            this.petPositions[pid].pose = "purring";
-            this.syncState(false);
+            el.classList.add("is-purring");
+            window.clearTimeout(el._purrTimer);
+            el._purrTimer = window.setTimeout(() => el.classList.remove("is-purring"), 900);
           }
           if (strokeDist >= 72 && !rewarded) {
             rewarded = true;
@@ -926,7 +977,6 @@
           dragging = false;
           try { el.releasePointerCapture(ev.pointerId); } catch {}
           if (strokeDist < 14) {
-            // Clean tap -> show radial floating orb menu + quick pet jump!
             this.showPetRadial(pid);
             this.spawnBurst(pid, "♡", 2);
             CD.CottageAudio.playFoley("purr_stroke");
@@ -936,30 +986,40 @@
         el.addEventListener("pointercancel", finishPointer);
       });
 
-      // Damped 2.5D Cursor Parallax on Desktop
+      // Damped 2.5D Cursor Parallax on Desktop (smoothly returns to neutral center on mouse leave!)
       const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (!reducedMotion) {
+        const kickParallax = () => {
+          if (this.parallaxRaf) return;
+          const lerpTick = () => {
+            this.pCurX += (this.pTgtX - this.pCurX) * 0.08;
+            this.pCurY += (this.pTgtY - this.pCurY) * 0.08;
+            shell.style.setProperty("--px", this.pCurX.toFixed(3));
+            shell.style.setProperty("--py", this.pCurY.toFixed(3));
+            if (Math.abs(this.pTgtX - this.pCurX) > 0.004 || Math.abs(this.pTgtY - this.pCurY) > 0.004) {
+              this.parallaxRaf = requestAnimationFrame(lerpTick);
+            } else {
+              this.pCurX = this.pTgtX;
+              this.pCurY = this.pTgtY;
+              shell.style.setProperty("--px", this.pCurX.toFixed(3));
+              shell.style.setProperty("--py", this.pCurY.toFixed(3));
+              this.parallaxRaf = 0;
+            }
+          };
+          this.parallaxRaf = requestAnimationFrame(lerpTick);
+        };
         scene.addEventListener("pointermove", (ev) => {
           if (window.innerWidth <= 720) return;
           const rect = scene.getBoundingClientRect();
           this.pTgtX = ((ev.clientX - rect.left) / rect.width - 0.5) * 2;
           this.pTgtY = ((ev.clientY - rect.top) / rect.height - 0.5) * 2;
-          if (!this.parallaxRaf) {
-            const lerpTick = () => {
-              this.pCurX += (this.pTgtX - this.pCurX) * 0.08;
-              this.pCurY += (this.pTgtY - this.pCurY) * 0.08;
-              shell.style.setProperty("--px", this.pCurX.toFixed(3));
-              shell.style.setProperty("--py", this.pCurY.toFixed(3));
-              if (Math.abs(this.pTgtX - this.pCurX) > 0.004 || Math.abs(this.pTgtY - this.pCurY) > 0.004) {
-                this.parallaxRaf = requestAnimationFrame(lerpTick);
-              } else {
-                this.parallaxRaf = 0;
-              }
-            };
-            this.parallaxRaf = requestAnimationFrame(lerpTick);
-          }
+          kickParallax();
         }, { passive: true });
-        scene.addEventListener("pointerleave", () => { this.pTgtX = 0; this.pTgtY = 0; });
+        scene.addEventListener("pointerleave", () => {
+          this.pTgtX = 0;
+          this.pTgtY = 0;
+          kickParallax();
+        });
       }
 
       if (!this._resizeBound) {
@@ -1087,7 +1147,9 @@
         this.spawnClinkSparks();
       }
       if (d.updatedAt !== prev.updatedAt || d.incomingVisitPetId !== prev.incomingVisitPetId || d.unreadMailCount !== prev.unreadMailCount) {
-        await this.host.refreshAll();
+        if (typeof this.host.refreshLivePulse === "function") {
+          await this.host.refreshLivePulse(d);
+        }
       }
     }
 
@@ -1227,9 +1289,8 @@
           this.petPositions.pet_dog = { x: 53.8, y: 86.2, facingLeft: true, pose: "cozy" };
           this.syncState(false);
         } else if (roll < 0.62) {
-          // Gentle strolling strictly inside circular rug bounds
-          const nextCatX = 41 + Math.random() * 7.5;
-          const nextDogX = 51.5 + Math.random() * 8;
+          const nextCatX = 39.5 + Math.random() * 6.5;
+          const nextDogX = 54.0 + Math.random() * 6.5;
           this.petPositions.pet_cat = {
             x: nextCatX, y: 84.5 + Math.random() * 3.8,
             facingLeft: nextCatX < this.petPositions.pet_cat.x, pose: "walk"
@@ -1283,8 +1344,11 @@
 
     startFxLoop() {
       if (this.fxRaf) cancelAnimationFrame(this.fxRaf);
-      const tick = () => {
+      let lastTs = performance.now();
+      const tick = (ts) => {
         if (!this.mounted || document.hidden) { this.fxRaf = 0; return; }
+        const dtScale = Math.min(2.4, Math.max(0.25, ((ts - lastTs) || 16.67) / 16.67));
+        lastTs = ts;
         const cv = this.container?.querySelector("#wn-cottage-fx");
         if (cv && cv.width > 0) {
           const ctx = cv.getContext("2d");
@@ -1293,17 +1357,21 @@
 
           const st = this.host.getState();
           const v2 = st.cottageV2 || { prefs: { curtainsOpen: true, windowMode: "split" } };
-          const himLabel = String(st.twinWeather?.him?.label || "");
-          const herLabel = String(st.twinWeather?.her?.label || "");
-          const herTemp = Number(st.twinWeather?.her?.tempC);
+          const wMode = v2.prefs?.windowMode || "split";
           const curtainsOpen = v2.prefs?.curtainsOpen !== false;
-          const showRainLeft = curtainsOpen && himLabel.includes("雨");
-          const showSnowRight = curtainsOpen && (herLabel.includes("雪") || (Number.isFinite(herTemp) && herTemp <= 2));
+          const leftW = wMode === "her" ? st.twinWeather?.her : st.twinWeather?.him;
+          const rightW = wMode === "him" ? st.twinWeather?.him : st.twinWeather?.her;
+          const leftC = this.classifyWeather(leftW);
+          const rightC = this.classifyWeather(rightW);
+          const leftRain = curtainsOpen && leftC.isRain;
+          const rightRain = curtainsOpen && rightC.isRain;
+          const leftSnow = curtainsOpen && (leftC.isSnow || (Number.isFinite(Number(leftW?.tempC)) && Number(leftW.tempC) <= 2));
+          const rightSnow = curtainsOpen && (rightC.isSnow || (Number.isFinite(Number(rightW?.tempC)) && Number(rightW.tempC) <= 2));
           const fireLit = this.container?.querySelector("#wn-cottage-shell")?.classList.contains("is-fire-lit");
 
           for (const p of this.particles) {
             if (p.kind === "dust") {
-              p.x += p.vx; p.y += p.vy;
+              p.x += p.vx * dtScale; p.y += p.vy * dtScale;
               if (p.y < 0.14) p.y = 0.88;
               if (p.x < 0.15) p.x = 0.85;
               if (p.x > 0.85) p.x = 0.15;
@@ -1314,29 +1382,36 @@
                 p.x = 0.135 + Math.random() * 0.036;
                 p.y = 0.73;
               }
-              p.y -= 0.0009;
-              p.x += Math.sin(p.y * 45) * 0.0003;
+              p.y -= 0.0009 * dtScale;
+              p.x += Math.sin(p.y * 45) * 0.0003 * dtScale;
               ctx.fillStyle = `rgba(255, 198, 96, ${(0.35 + (p.y - 0.61) * 4).toFixed(2)})`;
               ctx.beginPath(); ctx.arc(p.x * w, p.y * h, p.r * 0.8, 0, Math.PI * 2); ctx.fill();
-            } else if (p.kind === "snow" && showSnowRight) {
-              if (p.x < 0.505 || p.x > 0.642) p.x = 0.506 + Math.random() * 0.135;
-              if (p.y < 0.12 || p.y > 0.44) p.y = 0.12 + Math.random() * 0.04;
-              p.y += 0.0012; p.x += Math.sin(p.y * 28) * 0.00035;
+            } else if (p.kind === "snow" && (leftSnow || rightSnow)) {
+              const minX = leftSnow ? 0.358 : 0.506;
+              const maxX = rightSnow ? 0.642 : 0.494;
+              if (p.x < minX || p.x > maxX || p.y < 0.12 || p.y > 0.44) {
+                p.x = minX + Math.random() * (maxX - minX);
+                p.y = 0.12 + Math.random() * 0.04;
+              }
+              p.y += 0.0012 * dtScale; p.x += Math.sin(p.y * 28) * 0.00035 * dtScale;
               ctx.fillStyle = `rgba(255, 255, 255, ${(p.a * 0.92).toFixed(2)})`;
               ctx.beginPath(); ctx.arc(p.x * w, p.y * h, p.r * 0.95, 0, Math.PI * 2); ctx.fill();
-            } else if (p.kind === "rain" && showRainLeft) {
-              if (p.x < 0.356 || p.x > 0.494) p.x = 0.357 + Math.random() * 0.135;
-              if (p.y < 0.12 || p.y > 0.44) p.y = 0.12 + Math.random() * 0.05;
-              p.y += 0.006; p.x -= 0.001;
+            } else if (p.kind === "rain" && (leftRain || rightRain)) {
+              const minX = leftRain ? 0.357 : 0.506;
+              const maxX = rightRain ? 0.642 : 0.494;
+              if (p.x < minX || p.x > maxX || p.y < 0.12 || p.y > 0.44) {
+                p.x = minX + Math.random() * (maxX - minX);
+                p.y = 0.12 + Math.random() * 0.05;
+              }
+              p.y += 0.006 * dtScale; p.x -= 0.001 * dtScale;
               ctx.strokeStyle = "rgba(218, 236, 252, 0.55)"; ctx.lineWidth = 1.2;
               ctx.beginPath(); ctx.moveTo(p.x * w, p.y * h); ctx.lineTo((p.x - 0.004) * w, (p.y + 0.022) * h); ctx.stroke();
             }
           }
 
-          // Render Cross-City Shooting Stars inside the Arched Window Sky!
           for (let i = this.shootingStars.length - 1; i >= 0; i--) {
             const s = this.shootingStars[i];
-            s.t += 0.022;
+            s.t += 0.022 * dtScale;
             const curX = s.sx + (s.ex - s.sx) * s.t;
             const curY = s.sy + (s.ey - s.sy) * s.t - Math.sin(s.t * Math.PI) * 0.055;
             const tailT = Math.max(0, s.t - 0.18);
@@ -1355,10 +1430,9 @@
             if (s.t >= 1) this.shootingStars.splice(i, 1);
           }
 
-          // Render Cloud Clink Golden Sparks
           for (let i = this.clinkSparks.length - 1; i >= 0; i--) {
             const sp = this.clinkSparks[i];
-            sp.x += sp.vx; sp.y += sp.vy; sp.vy += 0.00014; sp.life -= 0.028;
+            sp.x += sp.vx * dtScale; sp.y += sp.vy * dtScale; sp.vy += 0.00014 * dtScale; sp.life -= 0.028 * dtScale;
             ctx.fillStyle = `rgba(255, 214, 118, ${Math.max(0, sp.life).toFixed(2)})`;
             ctx.beginPath(); ctx.arc(sp.x * w, sp.y * h, 2.8, 0, Math.PI * 2); ctx.fill();
             if (sp.life <= 0) this.clinkSparks.splice(i, 1);
@@ -1431,7 +1505,8 @@
         const herName = st.profile?.her?.name || "娜娜";
         const myCup = st.viewer.role === "him" ? cups.him : cups.her;
 
-        document.getElementById("wn-simple-title").textContent = "茶几双杯 · 跨越 1,100 km 云干杯";
+        const distLabel = (st.profile?.distanceKm || 1089).toLocaleString();
+        document.getElementById("wn-simple-title").textContent = `茶几双杯 · 跨越 ${distLabel} km 云干杯`;
         const body = document.getElementById("wn-simple-body");
         body.innerHTML = `
           <div class="wn-form-stack">
@@ -1470,7 +1545,7 @@
               CD.CottageAudio.playFoley("clink");
               this.spawnClinkSparks();
               this.host.closeModal("wn-simple-modal");
-              this.host.showToast(`🥂 叮 ✦ 跨越 1,100 公里的云干杯达成！暖意 +18`, 3200);
+              this.host.showToast(`🥂 叮 ✦ 跨越 ${(st.profile?.distanceKm || 1089).toLocaleString()} 公里的云干杯达成！暖意 +18`, 3200);
             } else {
               CD.CottageAudio.playFoley("chime");
               renderBody();
@@ -1660,7 +1735,8 @@
       `;
       body.querySelector("#wn-snap-dl-btn")?.addEventListener("click", () => {
         const a = document.createElement("a");
-        a.download = `withnana-cottage-${CD.getBeijingNow().toISOString().slice(0, 10)}.webp`;
+        const ext = snap.imageData.startsWith("data:image/jpeg") ? "jpg" : "webp";
+        a.download = `qianli-nuanju-cottage-${CD.getBeijingNow().toISOString().slice(0, 10)}.${ext}`;
         a.href = snap.imageData;
         a.click();
         this.host.showToast("📷 小屋纪念拍立得已下载！");
@@ -1777,7 +1853,7 @@
             <div class="wn-pet-cards-grid">
               ${pets.map((pet) => {
                 const breedsObj = pet.species === "cat" ? CD.CAT_BREEDS : CD.DOG_BREEDS;
-                const avatar = pet.species === "cat" ? CD.buildCatSvg(pet) : CD.buildDogSvg(pet);
+                const avatar = pet.species === "cat" ? CD.buildCatSvg(pet, { idPrefix: "md" }) : CD.buildDogSvg(pet, { idPrefix: "md" });
                 return `
                   <div class="wn-pet-panel-card">
                     <div class="wn-pet-panel-head">
@@ -2046,7 +2122,12 @@
           <div>
             <span class="wn-kicker">COZY LOGS · 小屋暖心动态</span>
             <div class="wn-log-feed" style="margin-top:0.45rem;">
-              ${logs.map((l) => `<div class="wn-log-item"><span>${esc(l.message)}</span><small>${esc((l.createdAt || "").slice(5, 16).replace("T", " "))}</small></div>`).join("")}
+              ${logs.map((l) => {
+                let bj = "";
+                const ms = Date.parse(l.createdAt || "");
+                if (Number.isFinite(ms)) bj = new Date(ms + 8 * 3600 * 1000).toISOString().slice(5, 16).replace("T", " ");
+                return `<div class="wn-log-item"><span>${esc(l.message)}</span><small>${esc(bj)}</small></div>`;
+              }).join("")}
             </div>
           </div>
         </div>`;

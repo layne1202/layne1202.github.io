@@ -289,296 +289,571 @@
     return { id: "none", label: "" };
   }
 
+  const escSvg = (str) =>
+    String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
   function buildAccessorySvg(accId, species, isVisiting, pose) {
     const activeAcc = isVisiting ? "backpack" : accId || "none";
     if (activeAcc === "none" || pose === "curled_sleep") return "";
+    if (pose === "walk") {
+      if (activeAcc === "backpack") {
+        return `<g class="wn-pet-acc" transform="translate(56, 62)"><rect x="-9" y="-7" width="18" height="16" rx="5" fill="#C97352" stroke="#7E3F27" stroke-width="1.2"/><path d="M -8 -1 Q 0 3 8 -1" fill="none" stroke="#F8E2C8" stroke-width="1.3"/><circle cx="0" cy="2" r="1.8" fill="#F6D28D"/></g>`;
+      }
+      if (activeAcc === "scarf_rose") {
+        return `<g class="wn-pet-acc"><path d="M 62 56 Q 72 62 78 56 Q 79 62 74 64 Q 65 66 60 60 Z" fill="#C45B4C" stroke="#8F3B2F" stroke-width="1"/><path d="M 65 61 L 56 71 Q 59 73 63 70 L 68 63 Z" fill="#D56C5C" stroke="#8F3B2F" stroke-width="0.9"/></g>`;
+      }
+      return "";
+    }
     if (activeAcc === "scarf_rose") {
       return `
         <g class="wn-pet-acc">
-          <path d="M 38 68 Q 56 76 74 68 Q 76 74 72 77 Q 56 83 40 77 Q 36 74 38 68 Z" fill="#C45B4C" stroke="#8F3B2F" stroke-width="1.1"/>
-          <path d="M 62 74 L 68 89 Q 64 91 59 88 L 56 76 Z" fill="#D56C5C" stroke="#8F3B2F" stroke-width="1"/>
-          <line x1="60" y1="84" x2="66" y2="83" stroke="#FAE5D3" stroke-width="1.2" opacity="0.75"/>
+          <path d="M 38 66 Q 56 75 74 66 Q 76 72 72 75 Q 56 82 40 75 Q 36 72 38 66 Z" fill="#C45B4C" stroke="#88362B" stroke-width="1.15"/>
+          <path d="M 62 72 L 69 89 Q 64 91 59 88 L 56 74 Z" fill="#D86E5E" stroke="#88362B" stroke-width="1.05"/>
+          <line x1="60" y1="83" x2="67" y2="82" stroke="#FCE7D6" stroke-width="1.3" opacity="0.82"/>
+          <line x1="61" y1="86.5" x2="67.5" y2="85.5" stroke="#FCE7D6" stroke-width="1" opacity="0.65"/>
         </g>`;
     }
     if (activeAcc === "bow_fudan") {
       return `
-        <g class="wn-pet-acc" transform="translate(56, 73)">
-          <path d="M 0 0 L -11 -5 L -10 6 Z" fill="#235182" stroke="#16365A" stroke-width="1"/>
-          <path d="M 0 0 L 11 -5 L 10 6 Z" fill="#235182" stroke="#16365A" stroke-width="1"/>
-          <circle cx="0" cy="0.5" r="3.2" fill="#3C74B0" stroke="#16365A" stroke-width="1"/>
+        <g class="wn-pet-acc" transform="translate(56, 72)">
+          <path d="M 0 0 L -11 -5.5 Q -13 0 -10 6 Z" fill="#235182" stroke="#153254" stroke-width="1.05"/>
+          <path d="M 0 0 L 11 -5.5 Q 13 0 10 6 Z" fill="#235182" stroke="#153254" stroke-width="1.05"/>
+          <circle cx="0" cy="0.5" r="3.2" fill="#3F78B6" stroke="#153254" stroke-width="1"/>
         </g>`;
     }
     if (activeAcc === "straw_hat") {
-      const y = species === "dog" ? 18 : 20;
+      const y = species === "dog" ? 19 : 21;
       return `
         <g class="wn-pet-acc" transform="translate(56, ${y})">
-          <ellipse cx="0" cy="7" rx="22" ry="5.5" fill="#EAD093" stroke="#B68B46" stroke-width="1.1"/>
-          <path d="M -12 6 C -11 -5 11 -5 12 6 Z" fill="#F2DCA3" stroke="#B68B46" stroke-width="1.1"/>
-          <path d="M -11.5 4.5 Q 0 7.5 11.5 4.5" fill="none" stroke="#C45B4C" stroke-width="2.6" stroke-linecap="round"/>
+          <ellipse cx="0" cy="6.5" rx="16.5" ry="4.4" fill="#ECD397" stroke="#AE823E" stroke-width="1.05"/>
+          <path d="M -9.5 5.5 C -8.8 -3.5 8.8 -3.5 9.5 5.5 Z" fill="#F5E1AC" stroke="#AE823E" stroke-width="1.05"/>
+          <path d="M -9 4 Q 0 6.8 9 4" fill="none" stroke="#C45B4C" stroke-width="2.2" stroke-linecap="round"/>
         </g>`;
     }
     if (activeAcc === "crown_star") {
-      const y = species === "dog" ? 15 : 17;
+      const y = species === "dog" ? 16 : 18;
       return `
         <g class="wn-pet-acc" transform="translate(56, ${y})">
-          <path d="M -10 8 L -12 -2 L -4 3 L 0 -5 L 4 3 L 12 -2 L 10 8 Z" fill="#ECBF5D" stroke="#B47F2D" stroke-width="1.1" stroke-linejoin="round"/>
-          <circle cx="0" cy="-5" r="2" fill="#FFF8DC"/>
-          <circle cx="-12" cy="-2" r="1.5" fill="#FFF8DC"/>
-          <circle cx="12" cy="-2" r="1.5" fill="#FFF8DC"/>
+          <path d="M -8.5 7 L -10 -1.5 L -3.5 3 L 0 -4.5 L 3.5 3 L 10 -1.5 L 8.5 7 Z" fill="#F0C461" stroke="#A67222" stroke-width="1.05" stroke-linejoin="round"/>
+          <circle cx="0" cy="-4.5" r="1.9" fill="#FFF9E2"/>
+          <circle cx="-10" cy="-1.5" r="1.4" fill="#FFF9E2"/>
+          <circle cx="10" cy="-1.5" r="1.4" fill="#FFF9E2"/>
         </g>`;
     }
     if (activeAcc === "backpack") {
       return `
-        <g class="wn-pet-acc" transform="translate(75, 67)">
-          <rect x="-8" y="-7" width="16" height="17" rx="5" fill="#C97352" stroke="#87452C" stroke-width="1.1"/>
-          <path d="M -7 -1 Q 0 3 7 -1" fill="none" stroke="#F8E2C8" stroke-width="1.4"/>
-          <circle cx="0" cy="2" r="1.8" fill="#F6D28D"/>
+        <g class="wn-pet-acc" transform="translate(75, 69)">
+          <path d="M -9 -6 Q -14 0 -9 8" fill="none" stroke="#87452C" stroke-width="2" stroke-linecap="round"/>
+          <rect x="-7.5" y="-6.5" width="15" height="16.5" rx="5" fill="#C97352" stroke="#824028" stroke-width="1.15"/>
+          <path d="M -6.5 -0.5 Q 0 3.2 6.5 -0.5" fill="none" stroke="#F8E2C8" stroke-width="1.35"/>
+          <circle cx="0" cy="2.2" r="1.7" fill="#F6D28D"/>
         </g>`;
     }
     return "";
   }
 
-  /* ==================== MULTI-POSE PAINTERLY CAT SVG ==================== */
+  /* ==================== MUSEUM-GRADE STORYBOOK ILLUSTRATED CAT SVG ==================== */
   function buildCatSvg(pet, opts = {}) {
     const b = CAT_BREEDS[pet?.breed] || CAT_BREEDS.orange;
     const rawPose = opts.pose || pet?.mood || "cozy";
     const pose = rawPose === "sleepy" ? "curled_sleep" : rawPose;
     const isVisiting = Boolean(pet?.visit?.active) || pose === "visiting";
     const warmRim = Boolean(opts.warmRim);
-    const gid = `cg_${b.id}_${pose}`;
-    const rimStroke = warmRim ? "rgba(255, 206, 134, 0.55)" : "none";
+    const pfx = opts.idPrefix || "rm";
+    const gid = `${pfx}_cg_${b.id}_${pose}`;
+    const hgid = `${pfx}_ch_${b.id}_${pose}`;
+    const rimCol = warmRim ? "rgba(255, 214, 146, 0.58)" : "rgba(255, 250, 240, 0.35)";
+    const eyeDy = pose === "look_up" ? -2.2 : 0;
 
-    // Pose 1: Curled Cinnamon-Roll Sleeping Ball!
+    const renderGlossyCatEyes = (cx1, cx2, cy, happy = false, half = false) => {
+      if (happy) {
+        return `
+          <path d="M ${cx1 - 5} ${cy + 1} Q ${cx1} ${cy - 4.5} ${cx1 + 5} ${cy + 1}" fill="none" stroke="#2D1F16" stroke-width="2.1" stroke-linecap="round"/>
+          <path d="M ${cx2 - 5} ${cy + 1} Q ${cx2} ${cy - 4.5} ${cx2 + 5} ${cy + 1}" fill="none" stroke="#2D1F16" stroke-width="2.1" stroke-linecap="round"/>`;
+      }
+      if (half) {
+        return `
+          <path d="M ${cx1 - 5.2} ${cy} Q ${cx1} ${cy + 2.8} ${cx1 + 5.2} ${cy}" fill="none" stroke="#2D1F16" stroke-width="1.9" stroke-linecap="round"/>
+          <path d="M ${cx2 - 5.2} ${cy} Q ${cx2} ${cy + 2.8} ${cx2 + 5.2} ${cy}" fill="none" stroke="#2D1F16" stroke-width="1.9" stroke-linecap="round"/>`;
+      }
+      const iris = b.id === "ragdoll" ? "#5A9CD6" : b.id === "silver" ? "#589E7A" : b.id === "tuxedo" ? "#E2A642" : "#B5783A";
+      const makeEye = (cx) => `
+        <g>
+          <ellipse cx="${cx}" cy="${cy + eyeDy}" rx="4.7" ry="4.5" fill="${iris}" stroke="#2A1D15" stroke-width="0.9"/>
+          <ellipse cx="${cx}" cy="${cy + eyeDy + 0.2}" rx="2.4" ry="3.6" fill="#1E140E"/>
+          <path d="M ${cx - 5.2} ${cy + eyeDy - 1.5} Q ${cx} ${cy + eyeDy - 5.4} ${cx + 5.2} ${cy + eyeDy - 1.5}" fill="none" stroke="#261A12" stroke-width="1.45" stroke-linecap="round"/>
+          <circle cx="${cx - 1.6}" cy="${cy + eyeDy - 1.6}" r="1.45" fill="#FFFFFF"/>
+          <circle cx="${cx + 1.5}" cy="${cy + eyeDy + 1.3}" r="0.65" fill="rgba(255,255,255,0.85)"/>
+        </g>`;
+      return `<g class="wn-pet-eyes">${makeEye(cx1)}${makeEye(cx2)}</g>`;
+    };
+
+    const renderWhiskers = (y = 54) => `
+      <g stroke="${b.id === "tuxedo" ? "rgba(255,250,242,0.58)" : "rgba(74,48,30,0.42)"}" stroke-width="0.95" fill="none" stroke-linecap="round">
+        <path d="M 41 ${y - 2} Q 29 ${y - 4.5} 18 ${y - 2.5}"/>
+        <path d="M 41 ${y + 0.5} Q 28 ${y + 0.8} 17 ${y + 2.2}"/>
+        <path d="M 42 ${y + 3} Q 30 ${y + 5.5} 20 ${y + 7.2}"/>
+        <path d="M 71 ${y - 2} Q 83 ${y - 4.5} 94 ${y - 2.5}"/>
+        <path d="M 71 ${y + 0.5} Q 84 ${y + 0.8} 95 ${y + 2.2}"/>
+        <path d="M 70 ${y + 3} Q 82 ${y + 5.5} 92 ${y + 7.2}"/>
+      </g>`;
+
+    const foreheadMark =
+      b.id === "orange" || b.id === "silver"
+        ? `<path d="M 48 31 Q 50 37 51 39 M 56 29.5 L 56 39 M 64 31 Q 62 37 61 39" fill="none" stroke="${b.stripe}" stroke-width="1.9" stroke-linecap="round" opacity="0.65"/>`
+        : b.id === "ragdoll"
+          ? `<path d="M 35 42 C 42 35 50 38 56 45 C 62 38 70 35 77 42 C 78 52 70 60 56 59 C 42 60 34 52 35 42 Z" fill="${b.bodyDark}" opacity="0.34"/>`
+          : b.id === "calico"
+            ? `<path d="M 33 38 Q 45 27 56 36 Q 48 47 34 45 Z" fill="#DD8643" opacity="0.88"/><path d="M 60 32 Q 73 30 79 44 Q 69 47 61 40 Z" fill="#3B332E" opacity="0.82"/>`
+            : "";
+
+    const defs = `
+      <defs>
+        <radialGradient id="${gid}" cx="40%" cy="30%" r="68%">
+          <stop offset="0%" stop-color="${b.bodyHi}"/>
+          <stop offset="62%" stop-color="${b.body}"/>
+          <stop offset="100%" stop-color="${b.bodyDark}"/>
+        </radialGradient>
+        <radialGradient id="${hgid}" cx="44%" cy="34%" r="62%">
+          <stop offset="0%" stop-color="${b.bodyHi}"/>
+          <stop offset="72%" stop-color="${b.body}"/>
+          <stop offset="100%" stop-color="${b.bodyDark}"/>
+        </radialGradient>
+      </defs>`;
+
+    // POSE 1: Curled Cinnamon-Roll Sleeping Ball (NO backwards zZz inside mirrored SVG!)
     if (pose === "curled_sleep") {
       return `
         <svg class="wn-pet-svg is-cat is-sleepy" viewBox="0 0 112 108" aria-hidden="true">
-          <defs>
-            <radialGradient id="${gid}" cx="42%" cy="35%" r="65%">
-              <stop offset="0%" stop-color="${b.bodyHi}"/>
-              <stop offset="68%" stop-color="${b.body}"/>
-              <stop offset="100%" stop-color="${b.bodyDark}"/>
-            </radialGradient>
-          </defs>
-          <ellipse cx="56" cy="95" rx="34" ry="7.5" fill="rgba(48, 28, 12, 0.16)"/>
+          ${defs}
+          <ellipse cx="56" cy="96" rx="37" ry="8" fill="rgba(42, 24, 10, 0.20)"/>
           <g class="wn-pet-body">
-            <!-- Curled Torso -->
-            <ellipse cx="58" cy="79" rx="30" ry="18" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
-            ${warmRim ? `<path d="M 32 72 Q 56 58 84 72" fill="none" stroke="${rimStroke}" stroke-width="2" stroke-linecap="round"/>` : ""}
-            <!-- Snuggled Head Resting on Paws -->
-            <path d="M 32 66 L 28 52 L 42 58 Z" fill="${b.bodyDark}" stroke="${b.bodyDark}" stroke-width="1"/>
-            <path d="M 55 62 L 60 50 L 46 56 Z" fill="${b.bodyDark}" stroke="${b.bodyDark}" stroke-width="1"/>
-            <ellipse cx="44" cy="74" rx="18" ry="14" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.1"/>
-            <path d="M 35 74 Q 38 77 41 74 M 48 74 Q 51 77 54 74" fill="none" stroke="#3B2A20" stroke-width="1.8" stroke-linecap="round"/>
-            <ellipse cx="33" cy="77" rx="3.4" ry="1.9" fill="#EA9085" opacity="0.45"/>
-            <ellipse cx="55" cy="77" rx="3.4" ry="1.9" fill="#EA9085" opacity="0.45"/>
-            <polygon points="44.5,79 42.6,77 46.4,77" fill="#E48D88"/>
-            <!-- Tail Wrapped Warmly Around Front -->
-            <path d="M 85 83 C 82 94 56 96 42 90" fill="none" stroke="${b.bodyDark}" stroke-width="7.5" stroke-linecap="round"/>
+            <path d="M 24 81 C 22 60 44 52 64 56 C 85 59 93 74 88 86 C 83 96 34 97 24 81 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
+            ${b.id === "orange" || b.id === "silver" ? `<path d="M 54 57 Q 58 66 56 75 M 66 58 Q 70 67 68 77 M 77 63 Q 80 71 78 80" fill="none" stroke="${b.stripe}" stroke-width="2.1" stroke-linecap="round" opacity="0.48"/>` : ""}
+            ${b.id === "calico" ? `<ellipse cx="70" cy="68" rx="12" ry="8" fill="#DD8643" opacity="0.82"/><ellipse cx="79" cy="79" rx="8" ry="6" fill="#3B332E" opacity="0.75"/>` : ""}
+            <path d="M 32 62 Q 58 51 83 65" fill="none" stroke="${rimCol}" stroke-width="2" stroke-linecap="round"/>
+            <path d="M 27 68 L 24 53 L 39 59 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
+            <path d="M 28.5 64.5 L 27 56.5 L 36 60.5 Z" fill="${b.earInner}" opacity="0.82"/>
+            <path d="M 52 60 L 58 49 L 44 55 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
+            <path d="M 51 58.5 L 55 52.5 L 46.5 56 Z" fill="${b.earInner}" opacity="0.82"/>
+            <ellipse cx="43" cy="74" rx="19" ry="14.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
+            <ellipse cx="43" cy="78.5" rx="10" ry="6" fill="${b.belly}" opacity="0.72"/>
+            <path d="M 33 74.5 Q 37.5 78.2 41 74.5 M 46.5 74.5 Q 50.5 78.2 54.5 74.5" fill="none" stroke="#2D1F16" stroke-width="1.75" stroke-linecap="round"/>
+            <ellipse cx="32.5" cy="77.5" rx="3.4" ry="1.8" fill="#F09C92" opacity="0.52"/>
+            <ellipse cx="54.5" cy="77.5" rx="3.4" ry="1.8" fill="#F09C92" opacity="0.52"/>
+            <path d="M 42 78.2 L 45.2 78.2 L 43.6 80.2 Z" fill="#E38983"/>
+            <path d="M 86 83 C 96 89 80 98 58 94 C 45 92 38 89 35 86" fill="none" stroke="${b.body}" stroke-width="9.5" stroke-linecap="round"/>
+            <path d="M 86 83 C 96 89 80 98 58 94 C 45 92 38 89 35 86" fill="none" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linecap="round" opacity="0.45"/>
+            <circle cx="34.5" cy="85.8" r="4.8" fill="${b.belly}" opacity="0.88"/>
           </g>
-          <text x="74" y="48" font-size="11.5" fill="#C49A68" font-family="Georgia, serif" class="wn-pet-zzz">zZz</text>
         </svg>`;
     }
 
-    const isHappy = pose === "purring" || pose === "excited" || pose === "playful";
-    const isLoaf = pose === "loaf";
-    const isLookUp = pose === "look_up";
-    const isWalk = pose === "walk";
-    const eyeDy = isLookUp ? -2.2 : 0;
+    // POSE 2: True Side-Profile Graceful Feline Walking Gait!
+    if (pose === "walk") {
+      return `
+        <svg class="wn-pet-svg is-cat is-walk" viewBox="0 0 112 108" aria-hidden="true">
+          ${defs}
+          <ellipse cx="56" cy="97" rx="32" ry="6.5" fill="rgba(42, 24, 10, 0.17)"/>
+          <g class="wn-pet-tail" style="transform-origin: 30px 67px;">
+            <path d="M 30 67 C 16 58 14 34 25 27 C 31 23 36 28 33 34" fill="none" stroke="${b.body}" stroke-width="7.8" stroke-linecap="round"/>
+            <path d="M 30 67 C 16 58 14 34 25 27 C 31 23 36 28 33 34" fill="none" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linecap="round" opacity="0.45"/>
+          </g>
+          <g class="wn-leg-b" style="transform-origin: 36px 76px;">
+            <path d="M 36 74 Q 32 85 28 94" fill="none" stroke="${b.bodyDark}" stroke-width="7.2" stroke-linecap="round"/>
+            <ellipse cx="27" cy="94.5" rx="4.6" ry="2.8" fill="${b.belly}"/>
+          </g>
+          <g class="wn-leg-b" style="transform-origin: 68px 75px;">
+            <path d="M 68 74 Q 64 85 62 94" fill="none" stroke="${b.bodyDark}" stroke-width="6.8" stroke-linecap="round"/>
+            <ellipse cx="61" cy="94.5" rx="4.4" ry="2.6" fill="${b.belly}"/>
+          </g>
+          <g class="wn-pet-body">
+            <path d="M 28 69 C 31 54 58 53 74 60 C 81 64 82 77 73 80 C 57 84 32 84 28 69 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            <path d="M 38 77 Q 55 82 72 77" fill="none" stroke="${b.belly}" stroke-width="5.5" stroke-linecap="round" opacity="0.82"/>
+            ${b.id === "orange" || b.id === "silver" ? `<path d="M 42 58 Q 43 65 42 70 M 51 57 Q 52 64 51 70 M 60 58 Q 61 65 60 70" fill="none" stroke="${b.stripe}" stroke-width="2" stroke-linecap="round" opacity="0.5"/>` : ""}
+            <g class="wn-leg-a" style="transform-origin: 41px 76px;">
+              <path d="M 41 75 Q 45 85 48 94" fill="none" stroke="${b.body}" stroke-width="7.4" stroke-linecap="round"/>
+              <ellipse cx="49" cy="94.5" rx="4.8" ry="2.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            </g>
+            <g class="wn-leg-a" style="transform-origin: 73px 74px;">
+              <path d="M 73 74 Q 78 84 82 94" fill="none" stroke="${b.body}" stroke-width="7.2" stroke-linecap="round"/>
+              <ellipse cx="83" cy="94.5" rx="4.8" ry="2.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            </g>
+            <g class="wn-pet-head">
+              <path d="M 67 42 L 66 26 L 78 36 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+              <path d="M 68.5 39.5 L 68 30 L 75 36.5 Z" fill="${b.earInner}" opacity="0.86"/>
+              <path d="M 81 38 L 89 26 L 91 42 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+              <path d="M 83 38 L 88 30 L 89.2 40 Z" fill="${b.earInner}" opacity="0.86"/>
+              <ellipse cx="80" cy="49" rx="16" ry="13.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+              <ellipse cx="83" cy="54" rx="9" ry="6" fill="${b.belly}" opacity="0.82"/>
+              ${renderGlossyCatEyes(75.5, 87.5, 48.5, false, false)}
+              <path d="M 82 52.5 L 85.4 52.5 L 83.7 54.6 Z" fill="#E38983"/>
+              <path d="M 79.5 55.6 Q 81.8 57.6 83.7 55.4 Q 85.6 57.6 87.6 55.6" fill="none" stroke="#3B2B22" stroke-width="1.3" stroke-linecap="round"/>
+              <path d="M 90 52 L 103 50 M 90 54.5 L 103 55.5 M 70 53 L 58 51.5" stroke="rgba(74,48,30,0.4)" stroke-width="0.9" stroke-linecap="round"/>
+            </g>
+            ${buildAccessorySvg(pet?.accessory, "cat", isVisiting, pose)}
+          </g>
+        </svg>`;
+    }
 
-    const pattern =
-      b.id === "orange"
-        ? `<path d="M 48 28 L 50 35 M 56 26 L 56 34 M 64 28 L 62 35" stroke="${b.stripe}" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
-           <path d="M 35 79 Q 42 76 47 79 M 65 79 Q 72 76 77 79" stroke="${b.stripe}" stroke-width="1.9" stroke-linecap="round" opacity="0.52"/>`
-        : b.id === "ragdoll"
-          ? `<path d="M 34 38 C 36 30 47 32 51 43 C 46 49 35 48 34 38 Z" fill="${b.bodyDark}" opacity="0.52"/>
-             <path d="M 78 38 C 76 30 65 32 61 43 C 66 49 77 48 78 38 Z" fill="${b.bodyDark}" opacity="0.52"/>`
-          : b.id === "calico"
-            ? `<ellipse cx="42" cy="34" rx="11" ry="8" fill="#DF8D4A" opacity="0.88"/>
-               <ellipse cx="70" cy="36" rx="9" ry="7" fill="#3D3430" opacity="0.82"/>
-               <ellipse cx="72" cy="78" rx="9" ry="7" fill="#DF8D4A" opacity="0.75"/>`
-            : b.id === "silver"
-              ? `<path d="M 50 28 L 52 34 M 56 27 L 56 34 M 62 28 L 60 34" stroke="${b.stripe}" stroke-width="1.5" stroke-linecap="round" opacity="0.58"/>`
-              : `<ellipse cx="56" cy="56" rx="13" ry="9" fill="${b.belly}"/>`;
+    // POSE 3: Sunbathing Tucked Bread-Loaf!
+    if (pose === "loaf") {
+      return `
+        <svg class="wn-pet-svg is-cat is-loaf" viewBox="0 0 112 108" aria-hidden="true">
+          ${defs}
+          <ellipse cx="56" cy="95" rx="35" ry="7.5" fill="rgba(42, 24, 10, 0.19)"/>
+          <g class="wn-pet-body">
+            <path d="M 24 85 C 21 63 36 53 56 53 C 76 53 91 63 88 85 C 86 94 26 94 24 85 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
+            <path d="M 32 61 Q 56 51 80 61" fill="none" stroke="${rimCol}" stroke-width="2" stroke-linecap="round"/>
+            <ellipse cx="56" cy="83" rx="20" ry="9.5" fill="${b.belly}" opacity="0.88"/>
+            <ellipse cx="46" cy="89.5" rx="7.5" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
+            <ellipse cx="66" cy="89.5" rx="7.5" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
+            <path d="M 86 84 C 95 86 94 94 79 93" fill="none" stroke="${b.body}" stroke-width="7.5" stroke-linecap="round"/>
+            <g class="wn-ear-l" style="transform-origin: 39px 39px;">
+              <path d="M 35 42 L 32 23 L 49 33 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
+              <path d="M 37.5 39.5 L 35.8 27.5 L 46.5 34.5 Z" fill="${b.earInner}" opacity="0.88"/>
+            </g>
+            <g class="wn-ear-r" style="transform-origin: 73px 39px;">
+              <path d="M 77 42 L 80 23 L 63 33 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
+              <path d="M 74.5 39.5 L 76.2 27.5 L 65.5 34.5 Z" fill="${b.earInner}" opacity="0.88"/>
+            </g>
+            <path d="M 32 49 C 32 34 44 29 56 29 C 68 29 80 34 80 49 C 81 61 70 67 56 67 C 42 67 31 61 32 49 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            ${foreheadMark}
+            <ellipse cx="56" cy="57.5" rx="12.5" ry="7.2" fill="${b.belly}" opacity="0.82"/>
+            ${renderGlossyCatEyes(46.5, 65.5, 49.5, false, true)}
+            <ellipse cx="38" cy="54.5" rx="3.8" ry="2" fill="#F09C92" opacity="0.48"/>
+            <ellipse cx="74" cy="54.5" rx="3.8" ry="2" fill="#F09C92" opacity="0.48"/>
+            <path d="M 53.8 53.5 L 58.2 53.5 L 56 56 Z" fill="#E38983"/>
+            <path d="M 51 57.5 Q 53.5 60 56 57.3 Q 58.5 60 61 57.5" fill="none" stroke="#3B2B22" stroke-width="1.4" stroke-linecap="round"/>
+            ${renderWhiskers(55.5)}
+            ${buildAccessorySvg(pet?.accessory, "cat", isVisiting, pose)}
+          </g>
+        </svg>`;
+    }
 
-    const eyes = isHappy
-      ? `<path d="M 41 49 Q 46 43.5 51 49" fill="none" stroke="#3B2A20" stroke-width="2.2" stroke-linecap="round"/>
-         <path d="M 61 49 Q 66 43.5 71 49" fill="none" stroke="#3B2A20" stroke-width="2.2" stroke-linecap="round"/>`
-      : isLoaf
-        ? `<path d="M 42 48 Q 46 50.5 50 48" fill="none" stroke="#3B2A20" stroke-width="2" stroke-linecap="round"/>
-           <path d="M 62 48 Q 66 50.5 70 48" fill="none" stroke="#3B2A20" stroke-width="2" stroke-linecap="round"/>`
-        : `<g class="wn-pet-eyes">
-             <ellipse cx="46" cy="${48 + eyeDy}" rx="3.9" ry="4.5" fill="${b.eye}"/>
-             <circle cx="47.3" cy="${46.2 + eyeDy}" r="1.45" fill="#FFFFFF"/>
-             <circle cx="44.8" cy="${49.6 + eyeDy}" r="0.7" fill="rgba(255,255,255,0.6)"/>
-             <ellipse cx="66" cy="${48 + eyeDy}" rx="3.9" ry="4.5" fill="${b.eye}"/>
-             <circle cx="67.3" cy="${46.2 + eyeDy}" r="1.45" fill="#FFFFFF"/>
-             <circle cx="64.8" cy="${49.6 + eyeDy}" r="0.7" fill="rgba(255,255,255,0.6)"/>
-           </g>`;
-
-    const paws = isLoaf
-      ? `<ellipse cx="47" cy="91" rx="7.5" ry="3.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
-         <ellipse cx="65" cy="91" rx="7.5" ry="3.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>`
-      : `<ellipse class="${isWalk ? "wn-paw-l" : ""}" cx="43" cy="92" rx="6.5" ry="4.2" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
-         <ellipse class="${isWalk ? "wn-paw-r" : ""}" cx="69" cy="92" rx="6.5" ry="4.2" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>`;
+    // POSE 4 & 5: Seated Cozy / Happy / Purring / Look-up / Visiting
+    const isHappy = pose === "happy" || pose === "excited" || pose === "purring" || pose === "playful";
+    const suitcaseSvg = isVisiting
+      ? `<g transform="translate(87, 79)"><rect x="-11" y="-8" width="22" height="17" rx="4" fill="#A66542" stroke="#6B3C22" stroke-width="1.2"/><path d="M -5 -8 L -5 -12 L 5 -12 L 5 -8" fill="none" stroke="#6B3C22" stroke-width="1.5"/><line x1="-10" y1="-1" x2="10" y2="-1" stroke="#E8C284" stroke-width="1.4"/></g>`
+      : "";
 
     return `
       <svg class="wn-pet-svg is-cat is-${pose}" viewBox="0 0 112 108" aria-hidden="true">
-        <defs>
-          <radialGradient id="${gid}" cx="42%" cy="32%" r="68%">
-            <stop offset="0%" stop-color="${b.bodyHi}"/>
-            <stop offset="68%" stop-color="${b.body}"/>
-            <stop offset="100%" stop-color="${b.bodyDark}"/>
-          </radialGradient>
-        </defs>
-        <ellipse cx="56" cy="96" rx="${isLoaf ? 31 : 27}" ry="6.5" fill="rgba(48, 28, 12, 0.16)"/>
-        <path class="wn-pet-tail" d="M 78 82 C 98 80 104 61 93 52 C 88 48 84 54 88 59 C 93 65 86 73 75 74"
-              fill="none" stroke="${b.bodyDark}" stroke-width="7.2" stroke-linecap="round"/>
+        ${defs}
+        <ellipse cx="56" cy="96" rx="30" ry="7" fill="rgba(42, 24, 10, 0.19)"/>
+        <g class="wn-pet-tail" style="transform-origin: 76px 83px;">
+          <path d="M 75 84 C 94 82 101 66 94 52 C 91 45 84 46 85 52 C 86 58 84 72 74 77" fill="none" stroke="${b.body}" stroke-width="8.5" stroke-linecap="round"/>
+          <path d="M 75 84 C 94 82 101 66 94 52" fill="none" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linecap="round" opacity="0.45"/>
+          ${b.id === "orange" || b.id === "silver" ? `<path d="M 87 74 L 93 70 M 92 64 L 97 62" stroke="${b.stripe}" stroke-width="2.2" stroke-linecap="round" opacity="0.6"/>` : ""}
+          <circle cx="93.5" cy="51.5" r="4.2" fill="${b.belly}" opacity="0.88"/>
+        </g>
         <g class="wn-pet-body">
-          <ellipse cx="56" cy="${isLoaf ? 80 : 77}" rx="${isLoaf ? 29 : 25}" ry="${isLoaf ? 17 : 20}" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
-          <ellipse cx="56" cy="80" rx="14" ry="13" fill="${b.belly}" opacity="0.92"/>
-          ${paws}
-          <g class="wn-pet-ears">
-            <path d="M 34 38 L 30 18 L 47 28 Z" fill="${b.bodyDark}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
-            <path d="M 35 35 L 33 22 L 44 29 Z" fill="${b.earInner}"/>
-            <path d="M 78 38 L 82 18 L 65 28 Z" fill="${b.bodyDark}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
-            <path d="M 77 35 L 79 22 L 68 29 Z" fill="${b.earInner}"/>
+          <path d="M 31 85 C 29 66 40 57 56 57 C 72 57 83 66 81 85 C 79 94 33 94 31 85 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
+          <path d="M 35 64 Q 56 55 77 64" fill="none" stroke="${rimCol}" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M 43 68 Q 56 64 69 68 C 71 78 65 91 56 91 C 47 91 41 78 43 68 Z" fill="${b.belly}" opacity="0.92"/>
+          ${
+            isHappy
+              ? `<path d="M 44 74 Q 36 67 34 61" fill="none" stroke="${b.body}" stroke-width="8.2" stroke-linecap="round"/>
+                 <ellipse cx="33.5" cy="60" rx="5.2" ry="4.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
+                 <circle cx="33.5" cy="60.5" r="1.7" fill="#F0A59B" opacity="0.78"/>
+                 <ellipse cx="64" cy="91.5" rx="6.8" ry="4.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>`
+              : `<ellipse cx="47.5" cy="91.5" rx="6.8" ry="4.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
+                 <ellipse cx="64.5" cy="91.5" rx="6.8" ry="4.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
+                 <line x1="45.5" y1="92.5" x2="45.5" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.85" opacity="0.45"/>
+                 <line x1="49.5" y1="92.5" x2="49.5" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.85" opacity="0.45"/>
+                 <line x1="62.5" y1="92.5" x2="62.5" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.85" opacity="0.45"/>
+                 <line x1="66.5" y1="92.5" x2="66.5" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.85" opacity="0.45"/>`
+          }
+          <g class="wn-ear-l" style="transform-origin: 39px 37px;">
+            <path d="M 34 40 L 31 20 L 49 31 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
+            <path d="M 36.8 37.5 L 35.2 24.8 L 46.2 32.5 Z" fill="${b.earInner}" opacity="0.9"/>
           </g>
-          <!-- Fluffy Head with Cheek Tufts -->
-          <path d="M 32 47 C 31 32 43 26 56 26 C 69 26 81 32 80 47 C 82 52 78 58 72 62 C 66 66 46 66 40 62 C 34 58 30 52 32 47 Z"
-                fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
-          ${warmRim ? `<path d="M 34 40 C 37 29 52 26 68 29" fill="none" stroke="${rimStroke}" stroke-width="1.8" stroke-linecap="round"/>` : ""}
-          ${pattern}
-          <ellipse cx="38" cy="53" rx="4.6" ry="2.5" fill="#EB9085" opacity="${isHappy ? "0.58" : "0.32"}"/>
-          <ellipse cx="74" cy="53" rx="4.6" ry="2.5" fill="#EB9085" opacity="${isHappy ? "0.58" : "0.32"}"/>
-          ${eyes}
-          <polygon points="56,54.8 53.6,52.2 58.4,52.2" fill="#E48D88"/>
-          <path d="M 51.5 56.5 Q 54 59 56 56.5 Q 58 59 60.5 56.5" fill="none" stroke="#4D3729" stroke-width="1.45" stroke-linecap="round"/>
-          <g stroke="#7A5F49" stroke-width="1" stroke-linecap="round" opacity="0.52">
-            <line x1="25" y1="50" x2="35" y2="51"/><line x1="26" y1="55" x2="35" y2="54.5"/>
-            <line x1="87" y1="50" x2="77" y2="51"/><line x1="86" y1="55" x2="77" y2="54.5"/>
+          <g class="wn-ear-r" style="transform-origin: 73px 37px;">
+            <path d="M 78 40 L 81 20 L 63 31 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
+            <path d="M 75.2 37.5 L 76.8 24.8 L 65.8 32.5 Z" fill="${b.earInner}" opacity="0.9"/>
           </g>
+          <path d="M 31 48 C 31 32 43 27 56 27 C 69 27 81 32 81 48 C 82 60 70 67 56 67 C 42 67 30 60 31 48 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+          ${foreheadMark}
+          <ellipse cx="56" cy="57" rx="13" ry="7.6" fill="${b.belly}" opacity="0.86"/>
+          ${renderGlossyCatEyes(46.2, 65.8, 48.2, isHappy, false)}
+          <ellipse cx="37.5" cy="53.8" rx="4" ry="2.1" fill="#F09C92" opacity="${isHappy ? 0.65 : 0.44}"/>
+          <ellipse cx="74.5" cy="53.8" rx="4" ry="2.1" fill="#F09C92" opacity="${isHappy ? 0.65 : 0.44}"/>
+          <path d="M 53.7 52.8 L 58.3 52.8 L 56 55.3 Z" fill="#E38983"/>
+          <path d="M 50.8 57.2 Q 53.5 60.2 56 57.1 Q 58.5 60.2 61.2 57.2" fill="none" stroke="#3B2B22" stroke-width="1.45" stroke-linecap="round"/>
+          ${renderWhiskers(55)}
           ${buildAccessorySvg(pet?.accessory, "cat", isVisiting, pose)}
         </g>
+        ${suitcaseSvg}
       </svg>`;
   }
 
-  /* ==================== MULTI-POSE PAINTERLY DOG SVG ==================== */
+  /* ==================== MUSEUM-GRADE STORYBOOK ILLUSTRATED DOG SVG ==================== */
   function buildDogSvg(pet, opts = {}) {
     const b = DOG_BREEDS[pet?.breed] || DOG_BREEDS.shiba;
     const rawPose = opts.pose || pet?.mood || "cozy";
     const pose = rawPose === "sleepy" ? "curled_sleep" : rawPose;
     const isVisiting = Boolean(pet?.visit?.active) || pose === "visiting";
     const holdingMail = Boolean(opts.holdingMail) && pose !== "curled_sleep";
-    const reunionSoon = Boolean(opts.reunionSoon);
+    const reunionSoon = Boolean(opts.reunionSoon) || isVisiting;
     const warmRim = Boolean(opts.warmRim);
-    const gid = `dg_${b.id}_${pose}`;
-    const rimStroke = warmRim ? "rgba(255, 206, 134, 0.55)" : "none";
+    const pfx = opts.idPrefix || "rm";
+    const gid = `${pfx}_dg_${b.id}_${pose}`;
+    const hgid = `${pfx}_dh_${b.id}_${pose}`;
+    const rimCol = warmRim ? "rgba(255, 214, 146, 0.56)" : "rgba(255, 250, 240, 0.34)";
+    const eyeDy = pose === "look_up" ? -2.2 : 0;
 
+    const renderGlossyDogEyes = (cx1, cx2, cy, happy = false, sleepy = false) => {
+      if (happy) {
+        return `
+          <path d="M ${cx1 - 4.8} ${cy + 1} Q ${cx1} ${cy - 4.2} ${cx1 + 4.8} ${cy + 1}" fill="none" stroke="#281C14" stroke-width="2.1" stroke-linecap="round"/>
+          <path d="M ${cx2 - 4.8} ${cy + 1} Q ${cx2} ${cy - 4.2} ${cx2 + 4.8} ${cy + 1}" fill="none" stroke="#281C14" stroke-width="2.1" stroke-linecap="round"/>`;
+      }
+      if (sleepy) {
+        return `
+          <path d="M ${cx1 - 4.6} ${cy} Q ${cx1} ${cy + 2.8} ${cx1 + 4.6} ${cy}" fill="none" stroke="#281C14" stroke-width="1.85" stroke-linecap="round"/>
+          <path d="M ${cx2 - 4.6} ${cy} Q ${cx2} ${cy + 2.8} ${cx2 + 4.6} ${cy}" fill="none" stroke="#281C14" stroke-width="1.85" stroke-linecap="round"/>`;
+      }
+      const makeEye = (cx) => `
+        <g>
+          <circle cx="${cx}" cy="${cy + eyeDy}" r="4.4" fill="#2A1D14"/>
+          <circle cx="${cx}" cy="${cy + eyeDy + 0.3}" r="3.1" fill="#462F20" opacity="0.65"/>
+          <circle cx="${cx}" cy="${cy + eyeDy}" r="2.2" fill="#18100A"/>
+          <circle cx="${cx - 1.4}" cy="${cy + eyeDy - 1.5}" r="1.45" fill="#FFFFFF"/>
+          <circle cx="${cx + 1.3}" cy="${cy + eyeDy + 1.3}" r="0.6" fill="rgba(255,255,255,0.82)"/>
+        </g>`;
+      return `<g class="wn-pet-eyes">${makeEye(cx1)}${makeEye(cx2)}</g>`;
+    };
+
+    const renderDogEars = () => {
+      if (b.id === "golden") {
+        return `
+          <path d="M 34 36 C 21 38 19 56 26 65 C 32 68 37 59 37 46 Z" fill="${b.bodyDark}" stroke="#8D6124" stroke-width="1.15"/>
+          <path d="M 78 36 C 91 38 93 56 86 65 C 80 68 75 59 75 46 Z" fill="${b.bodyDark}" stroke="#8D6124" stroke-width="1.15"/>`;
+      }
+      if (b.id === "bichon") {
+        return `
+          <circle cx="32" cy="46" r="10.5" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.15"/>
+          <circle cx="80" cy="46" r="10.5" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.15"/>`;
+      }
+      if (b.id === "corgi") {
+        return `
+          <g class="wn-ear-l" style="transform-origin: 37px 37px;">
+            <path d="M 33 41 L 24 14 Q 37 15 49 32 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
+            <path d="M 34.5 38 L 28.5 19.5 Q 37 21 45.5 32.5 Z" fill="${b.earInner}" opacity="0.9"/>
+          </g>
+          <g class="wn-ear-r" style="transform-origin: 75px 37px;">
+            <path d="M 79 41 L 88 14 Q 75 15 63 32 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
+            <path d="M 77.5 38 L 83.5 19.5 Q 75 21 66.5 32.5 Z" fill="${b.earInner}" opacity="0.9"/>
+          </g>`;
+      }
+      if (b.id === "border") {
+        return `
+          <path d="M 34 39 L 25 22 Q 36 22 46 32 Z" fill="${b.bodyDark}" stroke="#191615" stroke-width="1.15" stroke-linejoin="round"/>
+          <path d="M 78 39 L 87 22 Q 76 22 66 32 Z" fill="${b.bodyDark}" stroke="#191615" stroke-width="1.15" stroke-linejoin="round"/>`;
+      }
+      return `
+        <g class="wn-ear-l" style="transform-origin: 39px 36px;">
+          <path d="M 34 40 L 31 20 Q 41 22 49 32 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
+          <path d="M 36.2 37.5 L 34.5 24.5 L 45.5 32.8 Z" fill="${b.earInner}" opacity="0.9"/>
+        </g>
+        <g class="wn-ear-r" style="transform-origin: 73px 36px;">
+          <path d="M 78 40 L 81 20 Q 71 22 63 32 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
+          <path d="M 75.8 37.5 L 77.5 24.5 L 66.5 32.8 Z" fill="${b.earInner}" opacity="0.9"/>
+        </g>`;
+    };
+
+    const renderHeadShape = () => {
+      if (b.id === "bichon") {
+        return `
+          <g>
+            <circle cx="42" cy="36" r="13" fill="url(#${hgid})"/>
+            <circle cx="56" cy="32" r="14" fill="url(#${hgid})"/>
+            <circle cx="70" cy="36" r="13" fill="url(#${hgid})"/>
+            <circle cx="36" cy="49" r="13" fill="url(#${hgid})"/>
+            <circle cx="76" cy="49" r="13" fill="url(#${hgid})"/>
+            <ellipse cx="56" cy="50" rx="23" ry="18.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.1"/>
+          </g>`;
+      }
+      return `<path d="M 31 48 C 31 32 42 26 56 26 C 70 26 81 32 81 48 C 82 61 70 68 56 68 C 42 68 30 61 31 48 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>`;
+    };
+
+    const renderFacialMarkings = () => {
+      if (b.id === "shiba") {
+        return `
+          <path d="M 32 51 Q 44 47 56 54 Q 68 47 80 51 C 80 62 69 68 56 68 C 43 68 32 62 32 51 Z" fill="${b.belly}" opacity="0.95"/>
+          <ellipse cx="47" cy="40.5" rx="3.2" ry="2.1" fill="${b.belly}"/>
+          <ellipse cx="65" cy="40.5" rx="3.2" ry="2.1" fill="${b.belly}"/>`;
+      }
+      if (b.id === "corgi" || b.id === "border") {
+        return `
+          <path d="M 52 27 Q 56 26 60 27 L 58.5 52 L 53.5 52 Z" fill="${b.belly}" opacity="0.96"/>
+          <path d="M 36 53 Q 56 48 76 53 C 76 64 67 68 56 68 C 45 68 36 64 36 53 Z" fill="${b.belly}" opacity="0.95"/>`;
+      }
+      return `<ellipse cx="56" cy="56.5" rx="14.5" ry="9" fill="${b.belly}" opacity="0.88"/>`;
+    };
+
+    const renderDogTail = (originX = 78, originY = 78) => {
+      if (b.id === "corgi") {
+        return `<ellipse cx="${originX + 4}" cy="${originY + 2}" rx="6.5" ry="5.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>`;
+      }
+      if (b.id === "shiba") {
+        return `
+          <g class="wn-pet-tail-dog" style="transform-origin: ${originX}px ${originY}px;">
+            <path d="M ${originX} ${originY + 3} C ${originX + 18} ${originY} ${originX + 20} ${originY - 22} ${originX + 6} ${originY - 19} C ${originX + 1} ${originY - 17} ${originX + 3} ${originY - 10} ${originX + 9} ${originY - 12}" fill="none" stroke="${b.body}" stroke-width="9" stroke-linecap="round"/>
+            <path d="M ${originX + 2} ${originY - 1} C ${originX + 14} ${originY - 3} ${originX + 16} ${originY - 17} ${originX + 7} ${originY - 16}" fill="none" stroke="${b.belly}" stroke-width="3.6" stroke-linecap="round" opacity="0.85"/>
+          </g>`;
+      }
+      return `
+        <g class="wn-pet-tail-dog" style="transform-origin: ${originX}px ${originY}px;">
+          <path d="M ${originX} ${originY + 4} C ${originX + 17} ${originY + 1} ${originX + 21} ${originY - 15} ${originX + 13} ${originY - 22}" fill="none" stroke="${b.body}" stroke-width="8.5" stroke-linecap="round"/>
+          <path d="M ${originX} ${originY + 4} C ${originX + 17} ${originY + 1} ${originX + 21} ${originY - 15} ${originX + 13} ${originY - 22}" fill="none" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linecap="round" opacity="0.45"/>
+        </g>`;
+    };
+
+    const defs = `
+      <defs>
+        <radialGradient id="${gid}" cx="40%" cy="30%" r="68%">
+          <stop offset="0%" stop-color="${b.bodyHi}"/>
+          <stop offset="62%" stop-color="${b.body}"/>
+          <stop offset="100%" stop-color="${b.bodyDark}"/>
+        </radialGradient>
+        <radialGradient id="${hgid}" cx="44%" cy="34%" r="62%">
+          <stop offset="0%" stop-color="${b.bodyHi}"/>
+          <stop offset="72%" stop-color="${b.body}"/>
+          <stop offset="100%" stop-color="${b.bodyDark}"/>
+        </radialGradient>
+      </defs>`;
+
+    // POSE 1: Curled Sleeping Donut Pup (NO backwards zZz inside mirrored SVG!)
     if (pose === "curled_sleep") {
       return `
         <svg class="wn-pet-svg is-dog is-sleepy" viewBox="0 0 112 108" aria-hidden="true">
-          <defs>
-            <radialGradient id="${gid}" cx="45%" cy="35%" r="65%">
-              <stop offset="0%" stop-color="${b.bodyHi}"/>
-              <stop offset="68%" stop-color="${b.body}"/>
-              <stop offset="100%" stop-color="${b.bodyDark}"/>
-            </radialGradient>
-          </defs>
-          <ellipse cx="56" cy="95" rx="35" ry="7.5" fill="rgba(48, 28, 12, 0.16)"/>
+          ${defs}
+          <ellipse cx="56" cy="96" rx="37" ry="8" fill="rgba(42, 24, 10, 0.20)"/>
           <g class="wn-pet-body">
-            <ellipse cx="55" cy="79" rx="31" ry="18" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
-            ${warmRim ? `<path d="M 30 72 Q 55 58 82 72" fill="none" stroke="${rimStroke}" stroke-width="2" stroke-linecap="round"/>` : ""}
-            <path d="M 56 62 L 61 48 L 69 59 Z M 74 63 L 83 52 L 80 66 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1"/>
-            <ellipse cx="69" cy="74" rx="18" ry="14" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.1"/>
-            <ellipse cx="69" cy="79" rx="12" ry="7" fill="${b.belly}" opacity="0.92"/>
-            <path d="M 59 73 Q 62 76 65 73 M 72 73 Q 75 76 78 73" fill="none" stroke="#2D2018" stroke-width="1.8" stroke-linecap="round"/>
-            <ellipse cx="69" cy="78" rx="3.1" ry="2.2" fill="#2E221B"/>
-            <path d="M 27 81 C 28 93 52 96 64 90" fill="none" stroke="${b.body}" stroke-width="8" stroke-linecap="round"/>
+            <path d="M 24 81 C 22 60 44 52 64 56 C 85 59 93 74 88 86 C 83 96 34 97 24 81 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
+            <path d="M 32 62 Q 58 51 83 65" fill="none" stroke="${rimCol}" stroke-width="2" stroke-linecap="round"/>
+            <ellipse cx="44" cy="75" rx="19" ry="14.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
+            <path d="M 28 66 L 26 53 L 39 59 Z" fill="${b.bodyDark}" stroke="${b.bodyDark}" stroke-width="1"/>
+            <path d="M 55 61 L 60 51 L 47 56 Z" fill="${b.bodyDark}" stroke="${b.bodyDark}" stroke-width="1"/>
+            <ellipse cx="43" cy="80" rx="11" ry="6" fill="${b.belly}" opacity="0.9"/>
+            <path d="M 34 75 Q 38 78.5 41.5 75 M 47 75 Q 51 78.5 54.5 75" fill="none" stroke="#281C14" stroke-width="1.75" stroke-linecap="round"/>
+            <ellipse cx="43.5" cy="79.5" rx="3.4" ry="2.4" fill="#2A1F18"/>
+            <circle cx="42.4" cy="78.8" r="0.9" fill="rgba(255,255,255,0.65)"/>
+            <path d="M 84 82 C 94 87 82 96 63 93" fill="none" stroke="${b.body}" stroke-width="8.5" stroke-linecap="round"/>
           </g>
-          <text x="82" y="46" font-size="11.5" fill="#C49A68" font-family="Georgia, serif" class="wn-pet-zzz">zZz</text>
         </svg>`;
     }
 
-    const isHappy = pose === "purring" || pose === "excited" || pose === "playful";
-    const isLookUp = pose === "look_up";
-    const isWalk = pose === "walk";
-    const eyeDy = isLookUp ? -2.2 : 0;
+    // POSE 2: True Side-Profile Trotting Puppy Gait!
+    if (pose === "walk") {
+      return `
+        <svg class="wn-pet-svg is-dog is-walk" viewBox="0 0 112 108" aria-hidden="true">
+          ${defs}
+          <ellipse cx="56" cy="97" rx="33" ry="6.5" fill="rgba(42, 24, 10, 0.17)"/>
+          ${renderDogTail(28, 66)}
+          <g class="wn-leg-b" style="transform-origin: 35px 76px;">
+            <path d="M 35 75 Q 31 85 27 94" fill="none" stroke="${b.bodyDark}" stroke-width="7.4" stroke-linecap="round"/>
+            <ellipse cx="26" cy="94.5" rx="4.8" ry="2.8" fill="${b.belly}"/>
+          </g>
+          <g class="wn-leg-b" style="transform-origin: 66px 75px;">
+            <path d="M 66 75 Q 62 85 60 94" fill="none" stroke="${b.bodyDark}" stroke-width="7" stroke-linecap="round"/>
+            <ellipse cx="59" cy="94.5" rx="4.6" ry="2.6" fill="${b.belly}"/>
+          </g>
+          <g class="wn-pet-body">
+            <path d="M 27 69 C 29 53 58 53 74 60 C 81 64 81 78 72 81 C 55 84 31 84 27 69 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            <path d="M 38 78 Q 55 83 71 78" fill="none" stroke="${b.belly}" stroke-width="6" stroke-linecap="round" opacity="0.88"/>
+            <g class="wn-leg-a" style="transform-origin: 40px 76px;">
+              <path d="M 40 76 Q 44 85 48 94" fill="none" stroke="${b.body}" stroke-width="7.6" stroke-linecap="round"/>
+              <ellipse cx="49" cy="94.5" rx="5" ry="2.9" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            </g>
+            <g class="wn-leg-a" style="transform-origin: 71px 74px;">
+              <path d="M 71 75 Q 76 84 80 94" fill="none" stroke="${b.body}" stroke-width="7.4" stroke-linecap="round"/>
+              <ellipse cx="81" cy="94.5" rx="5" ry="2.9" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            </g>
+            <g class="wn-pet-head">
+              <path d="M 66 40 L 64 23 L 77 34 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+              <path d="M 81 36 L 89 24 L 91 41 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+              <ellipse cx="80" cy="49" rx="16.5" ry="14" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+              <ellipse cx="85" cy="54" rx="10" ry="6.5" fill="${b.belly}" opacity="0.92"/>
+              ${renderGlossyDogEyes(75.5, 87.5, 47.5, false, false)}
+              <ellipse cx="85.5" cy="52" rx="3.4" ry="2.5" fill="#2A1F18"/>
+              <circle cx="84.5" cy="51.2" r="0.9" fill="rgba(255,255,255,0.65)"/>
+              <path d="M 82 55.5 Q 85.5 58.2 89 55.5" fill="none" stroke="#3B2B22" stroke-width="1.35" stroke-linecap="round"/>
+              <path d="M 83.8 57 Q 85.5 62.5 87.2 57 Z" fill="#EC8C87" stroke="#C5615C" stroke-width="0.7"/>
+            </g>
+            ${buildAccessorySvg(pet?.accessory, "dog", isVisiting, pose)}
+          </g>
+        </svg>`;
+    }
 
-    const ears =
-      b.id === "golden" || b.id === "bichon"
-        ? `<ellipse cx="31" cy="46" rx="8" ry="14" transform="rotate(14 31 46)" fill="${b.bodyDark}" stroke="${b.bodyDark}" stroke-width="1"/>
-           <ellipse cx="81" cy="46" rx="8" ry="14" transform="rotate(-14 81 46)" fill="${b.bodyDark}" stroke="${b.bodyDark}" stroke-width="1"/>`
-        : b.id === "corgi"
-          ? `<path d="M 34 36 L 22 14 L 47 26 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
-             <path d="M 34 33 L 26 19 L 44 27 Z" fill="${b.earInner}"/>
-             <path d="M 78 36 L 90 14 L 65 26 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
-             <path d="M 78 33 L 86 19 L 68 27 Z" fill="${b.earInner}"/>`
-          : `<path d="M 35 37 L 29 17 L 48 27 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
-             <path d="M 36 34 L 32 22 L 45 28 Z" fill="${b.earInner}"/>
-             <path d="M 77 37 L 83 17 L 64 27 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
-             <path d="M 76 34 L 80 22 L 67 28 Z" fill="${b.earInner}"/>`;
+    // POSE 3: Chin-Resting Relaxed Sploot / Loaf!
+    if (pose === "loaf") {
+      return `
+        <svg class="wn-pet-svg is-dog is-loaf" viewBox="0 0 112 108" aria-hidden="true">
+          ${defs}
+          <ellipse cx="56" cy="95" rx="36" ry="7.5" fill="rgba(42, 24, 10, 0.19)"/>
+          ${renderDogTail(83, 81)}
+          <g class="wn-pet-body">
+            <path d="M 24 85 C 22 65 37 56 56 56 C 75 56 90 65 88 85 C 86 93 26 93 24 85 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
+            <ellipse cx="56" cy="83" rx="20" ry="9" fill="${b.belly}" opacity="0.9"/>
+            ${renderDogEars()}
+            ${renderHeadShape()}
+            ${renderFacialMarkings()}
+            ${renderGlossyDogEyes(46.2, 65.8, 48.2, false, true)}
+            <ellipse cx="56" cy="53.5" rx="4" ry="2.9" fill="#2A1F18"/>
+            <circle cx="54.8" cy="52.6" r="1" fill="rgba(255,255,255,0.65)"/>
+            <path d="M 50.5 57.5 Q 53.5 60 56 57.5 Q 58.5 60 61.5 57.5" fill="none" stroke="#3B2B22" stroke-width="1.4" stroke-linecap="round"/>
+            <ellipse cx="44" cy="88.5" rx="9" ry="4.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
+            <ellipse cx="68" cy="88.5" rx="9" ry="4.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
+            ${buildAccessorySvg(pet?.accessory, "dog", isVisiting, pose)}
+          </g>
+        </svg>`;
+    }
 
-    const faceMask =
-      b.id === "shiba" || b.id === "corgi"
-        ? `<path d="M 34 48 C 36 42 46 42 52 47 C 54 49 58 49 60 47 C 66 42 76 42 78 48 C 78 60 68 65 56 65 C 44 65 34 60 34 48 Z" fill="${b.belly}"/>
-           <ellipse cx="47" cy="39" rx="2.4" ry="1.4" fill="${b.belly}" opacity="0.92"/>
-           <ellipse cx="65" cy="39" rx="2.4" ry="1.4" fill="${b.belly}" opacity="0.92"/>`
-        : b.id === "border"
-          ? `<path d="M 52 26 L 60 26 L 64 62 L 48 62 Z" fill="${b.belly}"/>
-             <ellipse cx="56" cy="56" rx="15" ry="9" fill="${b.belly}"/>`
-          : `<ellipse cx="56" cy="55" rx="14" ry="9" fill="${b.belly}" opacity="0.88"/>`;
-
-    const eyes = isHappy
-      ? `<path d="M 41 48 Q 46 42.5 51 48" fill="none" stroke="#2D2018" stroke-width="2.2" stroke-linecap="round"/>
-         <path d="M 61 48 Q 66 42.5 71 48" fill="none" stroke="#2D2018" stroke-width="2.2" stroke-linecap="round"/>`
-      : `<g class="wn-pet-eyes">
-           <circle cx="46" cy="${47 + eyeDy}" r="3.7" fill="${b.eye}"/>
-           <circle cx="47.2" cy="${45.5 + eyeDy}" r="1.35" fill="#FFFFFF"/>
-           <circle cx="66" cy="${47 + eyeDy}" r="3.7" fill="${b.eye}"/>
-           <circle cx="67.2" cy="${45.5 + eyeDy}" r="1.35" fill="#FFFFFF"/>
-         </g>`;
-
-    const tongue = isHappy && !holdingMail ? `<path d="M 53.5 58 Q 56 64.5 58.5 58 Z" fill="#EB8585"/>` : "";
+    // POSE 4 & 5: Seated Loyal Cozy / Happy / Excited / Look-up / Visiting
+    const isHappy = pose === "happy" || pose === "excited" || pose === "purring" || pose === "playful";
+    const tongue = (isHappy || pose === "visiting") && !holdingMail
+      ? `<path d="M 52.8 57.5 Q 56 66 59.2 57.5 Z" fill="#EF8C87" stroke="#C5625D" stroke-width="0.85"/><line x1="56" y1="58" x2="56" y2="62.2" stroke="#C5625D" stroke-width="0.7" opacity="0.6"/>`
+      : "";
     const mailSvg = holdingMail
-      ? `<g transform="translate(56, 61) rotate(-8)">
-           <rect x="-11" y="-6" width="22" height="14" rx="2.5" fill="#FFFBF2" stroke="#B68243" stroke-width="1.1"/>
-           <path d="M -10 -5 L 0 2 L 10 -5" fill="none" stroke="#C59A5B" stroke-width="1"/>
-           <circle cx="0" cy="2" r="2.8" fill="#B84B3E"/>
-         </g>`
+      ? `<g transform="translate(56, 62) rotate(-6)"><rect x="-11" y="-6" width="22" height="13" rx="2.2" fill="#FFF8EC" stroke="#B68243" stroke-width="1.2"/><path d="M -10 -5 L 0 2 L 10 -5" fill="none" stroke="#B68243" stroke-width="1.1"/><circle cx="0" cy="1.5" r="2.2" fill="#C45D4E"/></g>`
       : "";
     const suitcaseSvg = reunionSoon
-      ? `<g transform="translate(92, 82)">
-           <rect x="-9" y="-10" width="18" height="14" rx="3" fill="#A86545" stroke="#6E3D26" stroke-width="1.2"/>
-           <path d="M -4 -10 L -4 -14 L 4 -14 L 4 -10" fill="none" stroke="#6E3D26" stroke-width="1.3"/>
-           <line x1="-9" y1="-3" x2="9" y2="-3" stroke="#E8C27A" stroke-width="1.5"/>
-         </g>`
+      ? `<g transform="translate(88, 80)"><rect x="-10" y="-8" width="20" height="15" rx="3.5" fill="#A66542" stroke="#6B3C22" stroke-width="1.2"/><path d="M -4.5 -8 L -4.5 -12 L 4.5 -12 L 4.5 -8" fill="none" stroke="#6B3C22" stroke-width="1.4"/><line x1="-9.5" y1="-1.5" x2="9.5" y2="-1.5" stroke="#E8C284" stroke-width="1.4"/></g>`
       : "";
 
     return `
       <svg class="wn-pet-svg is-dog is-${pose}" viewBox="0 0 112 108" aria-hidden="true">
-        <defs>
-          <radialGradient id="${gid}" cx="45%" cy="32%" r="68%">
-            <stop offset="0%" stop-color="${b.bodyHi}"/>
-            <stop offset="68%" stop-color="${b.body}"/>
-            <stop offset="100%" stop-color="${b.bodyDark}"/>
-          </radialGradient>
-        </defs>
-        <ellipse cx="56" cy="96" rx="29" ry="6.5" fill="rgba(48, 28, 12, 0.16)"/>
-        <path class="wn-pet-tail-dog" d="M 79 80 C 95 76 99 62 91 55" fill="none" stroke="${b.body}" stroke-width="8" stroke-linecap="round"/>
+        ${defs}
+        <ellipse cx="56" cy="96" rx="31" ry="7" fill="rgba(42, 24, 10, 0.19)"/>
+        ${renderDogTail(77, 78)}
         <g class="wn-pet-body">
-          <ellipse cx="56" cy="77" rx="26" ry="20" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
-          <ellipse cx="56" cy="79" rx="15" ry="14" fill="${b.belly}" opacity="0.95"/>
-          <ellipse class="${isWalk ? "wn-paw-l" : ""}" cx="42" cy="92" rx="6.8" ry="4.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
-          <ellipse class="${isWalk ? "wn-paw-r" : ""}" cx="70" cy="92" rx="6.8" ry="4.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
-          <g class="wn-pet-ears">${ears}</g>
-          <ellipse cx="56" cy="46" rx="24" ry="20.5" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
-          ${warmRim ? `<path d="M 38 30 C 48 24 68 25 76 34" fill="none" stroke="${rimStroke}" stroke-width="1.8" stroke-linecap="round"/>` : ""}
-          ${faceMask}
-          <ellipse cx="38" cy="54" rx="4.5" ry="2.4" fill="#EB9286" opacity="${isHappy ? "0.56" : "0.28"}"/>
-          <ellipse cx="74" cy="54" rx="4.5" ry="2.4" fill="#EB9286" opacity="${isHappy ? "0.56" : "0.28"}"/>
-          ${eyes}
-          <ellipse cx="56" cy="53" rx="3.8" ry="2.8" fill="#2E221B"/>
-          <path d="M 50.5 56.5 Q 53.5 59.5 56 56.5 Q 58.5 59.5 61.5 56.5" fill="none" stroke="#3B2B22" stroke-width="1.45" stroke-linecap="round"/>
+          <path d="M 30 85 C 28 65 39 56 56 56 C 73 56 84 65 82 85 C 80 94 32 94 30 85 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
+          <path d="M 35 63 Q 56 54 77 63" fill="none" stroke="${rimCol}" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M 41 66 Q 56 62 71 66 C 73 79 66 91 56 91 C 46 91 39 79 41 66 Z" fill="${b.belly}" opacity="0.95"/>
+          ${
+            isHappy
+              ? `<path d="M 43 74 Q 35 66 33 60" fill="none" stroke="${b.body}" stroke-width="8.5" stroke-linecap="round"/>
+                 <ellipse cx="32.5" cy="59.5" rx="5.5" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
+                 <ellipse cx="64.5" cy="91.5" rx="7.2" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>`
+              : `<ellipse cx="46.5" cy="91.5" rx="7.2" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
+                 <ellipse cx="65.5" cy="91.5" rx="7.2" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>`
+          }
+          ${renderDogEars()}
+          ${renderHeadShape()}
+          ${renderFacialMarkings()}
+          ${renderGlossyDogEyes(46.2, 65.8, 47.6, isHappy, false)}
+          <ellipse cx="37.5" cy="54.2" rx="4.2" ry="2.2" fill="#F09C92" opacity="${isHappy ? 0.65 : 0.42}"/>
+          <ellipse cx="74.5" cy="54.2" rx="4.2" ry="2.2" fill="#F09C92" opacity="${isHappy ? 0.65 : 0.42}"/>
+          <ellipse cx="56" cy="53" rx="4.2" ry="3.1" fill="#2A1F18"/>
+          <circle cx="54.8" cy="52" r="1.05" fill="rgba(255,255,255,0.7)"/>
+          <path d="M 50.2 56.8 Q 53.4 60 56 56.8 Q 58.6 60 61.8 56.8" fill="none" stroke="#3B2B22" stroke-width="1.5" stroke-linecap="round"/>
           ${tongue}
           ${mailSvg}
           ${buildAccessorySvg(pet?.accessory, "dog", isVisiting, pose)}
@@ -635,64 +910,96 @@
 
   function buildPlantSvg(plantId, stage = 2) {
     const s = Math.max(1, Math.min(5, Number(stage) || 2));
-    const pot = `
+    const isGlass = plantId === "sakura";
+    const pot = isGlass
+      ? `
+      <ellipse cx="38" cy="92" rx="15" ry="3.5" fill="rgba(54,34,18,0.14)"/>
+      <path d="M 25 65 Q 20 78 26 91 L 50 91 Q 56 78 51 65 Z" fill="rgba(220, 238, 246, 0.56)" stroke="rgba(138, 172, 188, 0.72)" stroke-width="1.3"/>
+      <path d="M 24 78 Q 38 81 52 78 Q 53 85 49 90 L 27 90 Q 23 85 24 78 Z" fill="rgba(166, 206, 224, 0.34)"/>
+      <rect x="24" y="61" width="28" height="5" rx="2.5" fill="rgba(242, 250, 255, 0.72)" stroke="rgba(138, 172, 188, 0.72)" stroke-width="1.1"/>
+      <path d="M 29 68 L 28 87" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round"/>`
+      : `
       <ellipse cx="38" cy="92" rx="16" ry="3.5" fill="rgba(54,34,18,0.16)"/>
       <path d="M 22 68 L 54 68 L 49 92 L 27 92 Z" fill="#C97B5D" stroke="#965137" stroke-width="1.3"/>
-      <path d="M 24 69 L 33 69 L 31 91 L 27 91 Z" fill="rgba(255,232,214,0.22)"/>
+      <path d="M 24 69 L 33 69 L 31 91 L 27 91 Z" fill="rgba(255,232,214,0.25)"/>
       <rect x="19" y="62" width="38" height="7" rx="3" fill="#DB8F70" stroke="#965137" stroke-width="1.2"/>`;
+
+    const stage5Sparkles =
+      s >= 5
+        ? `<g fill="#F6D57C" opacity="0.88">
+             <circle cx="15" cy="18" r="1.8"/><circle cx="62" cy="14" r="2.1"/><circle cx="38" cy="6" r="2.2"/><circle cx="57" cy="36" r="1.5"/>
+           </g>`
+        : "";
 
     let foliage = "";
     if (plantId === "monstera") {
       foliage = `
-        <path d="M 38 62 Q 36 44 26 36" fill="none" stroke="#4A7558" stroke-width="2.2" stroke-linecap="round"/>
-        <ellipse cx="22" cy="33" rx="11" ry="8" transform="rotate(-24 22 33)" fill="#5E9270"/>
-        ${s >= 2 ? `<path d="M 38 62 Q 42 42 52 34" fill="none" stroke="#4A7558" stroke-width="2.2" stroke-linecap="round"/>
-        <ellipse cx="55" cy="31" rx="12" ry="8.5" transform="rotate(22 55 31)" fill="#4E8160"/>` : ""}
-        ${s >= 3 ? `<path d="M 38 62 Q 38 35 38 22" fill="none" stroke="#4A7558" stroke-width="2.2" stroke-linecap="round"/>
-        <ellipse cx="38" cy="18" rx="12" ry="9" fill="#6AA17C"/>` : ""}`;
+        <path d="M 38 62 Q 36 44 25 36" fill="none" stroke="#426D50" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M 25 36 C 14 39 10 29 17 24 C 23 20 33 26 25 36 Z" fill="#5A926D"/>
+        <path d="M 16 29 L 21 31 M 21 25 L 24 29" stroke="#F6EFE3" stroke-width="1.2" stroke-linecap="round" opacity="0.72"/>
+        ${s >= 2 ? `<path d="M 38 62 Q 42 42 53 34" fill="none" stroke="#426D50" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M 53 34 C 64 37 68 27 60 22 C 53 18 45 25 53 34 Z" fill="#497E5C"/>
+        <path d="M 61 28 L 56 30 M 57 24 L 54 28" stroke="#F6EFE3" stroke-width="1.2" stroke-linecap="round" opacity="0.72"/>` : ""}
+        ${s >= 3 ? `<path d="M 38 62 Q 38 35 38 22" fill="none" stroke="#426D50" stroke-width="2.3" stroke-linecap="round"/>
+        <path d="M 38 22 C 26 24 25 10 38 9 C 51 10 50 24 38 22 Z" fill="#68A37B"/>
+        <path d="M 31 15 L 36 17 M 45 15 L 40 17" stroke="#F6EFE3" stroke-width="1.25" stroke-linecap="round" opacity="0.72"/>` : ""}
+        ${s >= 4 ? `<path d="M 38 62 Q 28 32 19 18" fill="none" stroke="#426D50" stroke-width="1.8" stroke-linecap="round"/>
+        <ellipse cx="18" cy="16" rx="8" ry="6" transform="rotate(-32 18 16)" fill="#528A65"/>` : ""}
+        ${s >= 5 ? `<path d="M 38 62 Q 50 30 59 16" fill="none" stroke="#426D50" stroke-width="1.8" stroke-linecap="round"/>
+        <ellipse cx="60" cy="15" rx="8.5" ry="6.2" transform="rotate(28 60 15)" fill="#70AB82"/>` : ""}`;
     } else if (plantId === "osmanthus") {
       foliage = `
-        <path d="M 38 62 Q 36 40 24 26 M 38 56 Q 44 38 54 24 M 38 50 L 39 18" fill="none" stroke="#7A5A3A" stroke-width="2" stroke-linecap="round"/>
-        <ellipse cx="23" cy="30" rx="6" ry="3.5" transform="rotate(-30 23 30)" fill="#5C8565"/>
-        <ellipse cx="53" cy="28" rx="6" ry="3.5" transform="rotate(28 53 28)" fill="#5C8565"/>
+        <path d="M 38 62 Q 36 40 24 26 M 38 56 Q 44 38 54 24 M 38 50 L 39 16" fill="none" stroke="#7A5A3A" stroke-width="2" stroke-linecap="round"/>
+        <ellipse cx="23" cy="30" rx="6.5" ry="3.6" transform="rotate(-30 23 30)" fill="#5C8565"/>
+        <ellipse cx="53" cy="28" rx="6.5" ry="3.6" transform="rotate(28 53 28)" fill="#5C8565"/>
         ${s >= 2 ? `<circle cx="30" cy="24" r="3" fill="#E6B24C"/><circle cx="34" cy="20" r="2.6" fill="#F2CA6B"/>` : ""}
         ${s >= 3 ? `<circle cx="46" cy="22" r="3" fill="#E6B24C"/><circle cx="39" cy="15" r="3.2" fill="#F5D37B"/>` : ""}
-        ${s >= 4 ? `<circle cx="22" cy="20" r="2.8" fill="#F2CA6B"/><circle cx="54" cy="18" r="2.8" fill="#E6B24C"/>` : ""}`;
+        ${s >= 4 ? `<circle cx="22" cy="20" r="2.8" fill="#F2CA6B"/><circle cx="54" cy="18" r="2.8" fill="#E6B24C"/>` : ""}
+        ${s >= 5 ? `<circle cx="31" cy="13" r="3.2" fill="#F8DE8C"/><circle cx="48" cy="13" r="3" fill="#F4CC6C"/><circle cx="17" cy="26" r="2.4" fill="#EBB954"/>` : ""}`;
     } else if (plantId === "sakura") {
       foliage = `
-        <path d="M 38 62 Q 35 40 22 24 M 38 54 Q 44 36 56 22 M 38 48 L 38 16" fill="none" stroke="#785347" stroke-width="2" stroke-linecap="round"/>
-        ${s >= 1 ? `<circle cx="38" cy="16" r="4.5" fill="#F6C1CE"/><circle cx="38" cy="16" r="1.5" fill="#D9728C"/>` : ""}
-        ${s >= 2 ? `<circle cx="24" cy="26" r="4.5" fill="#F8CCD7"/><circle cx="52" cy="26" r="4.2" fill="#F4B6C6"/>` : ""}
-        ${s >= 3 ? `<circle cx="31" cy="20" r="4" fill="#FAD8E0"/><circle cx="46" cy="18" r="4.2" fill="#F6C1CE"/>` : ""}
-        ${s >= 4 ? `<circle cx="18" cy="20" r="3.5" fill="#F8CCD7"/><circle cx="58" cy="20" r="3.6" fill="#FAD8E0"/>` : ""}`;
+        <path d="M 38 86 L 38 48 Q 35 36 22 23 M 38 54 Q 44 36 56 21 M 38 48 L 38 14" fill="none" stroke="#785347" stroke-width="2" stroke-linecap="round"/>
+        ${s >= 1 ? `<circle cx="38" cy="15" r="4.6" fill="#F6C1CE"/><circle cx="38" cy="15" r="1.6" fill="#D9728C"/>` : ""}
+        ${s >= 2 ? `<circle cx="24" cy="25" r="4.6" fill="#F8CCD7"/><circle cx="52" cy="25" r="4.4" fill="#F4B6C6"/>` : ""}
+        ${s >= 3 ? `<circle cx="31" cy="19" r="4.2" fill="#FAD8E0"/><circle cx="46" cy="18" r="4.4" fill="#F6C1CE"/>` : ""}
+        ${s >= 4 ? `<circle cx="18" cy="20" r="3.8" fill="#F8CCD7"/><circle cx="58" cy="19" r="3.8" fill="#FAD8E0"/>` : ""}
+        ${s >= 5 ? `<circle cx="38" cy="25" r="4.4" fill="#FCE2E8"/><circle cx="29" cy="11" r="3.6" fill="#F6C1CE"/><circle cx="48" cy="11" r="3.6" fill="#F8CCD7"/>` : ""}`;
     } else {
       foliage = `
         <path d="M 38 62 Q 28 46 24 38" fill="none" stroke="#5A8667" stroke-width="3" stroke-linecap="round"/>
         <path d="M 38 62 Q 48 46 52 38" fill="none" stroke="#5A8667" stroke-width="3" stroke-linecap="round"/>
-        <path d="M 38 62 L 38 28" fill="none" stroke="#4D785B" stroke-width="2.4" stroke-linecap="round"/>
-        ${s >= 2 ? `<path d="M 31 28 C 31 18 45 18 45 28 C 45 34 31 34 31 28 Z" fill="#E4887A"/>` : `<ellipse cx="38" cy="28" rx="4" ry="6" fill="#6D9B79"/>`}
-        ${s >= 3 ? `<path d="M 22 36 C 22 28 32 28 32 36 C 32 40 22 40 22 36 Z" fill="#F0B19E"/>` : ""}
-        ${s >= 4 ? `<path d="M 44 36 C 44 28 54 28 54 36 C 54 40 44 40 44 36 Z" fill="#E89A8A"/>` : ""}`;
+        <path d="M 38 62 L 38 26" fill="none" stroke="#4D785B" stroke-width="2.4" stroke-linecap="round"/>
+        ${s >= 2 ? `<path d="M 31 26 C 31 16 45 16 45 26 C 45 33 31 33 31 26 Z" fill="#E4887A"/>` : `<ellipse cx="38" cy="27" rx="4" ry="6" fill="#6D9B79"/>`}
+        ${s >= 3 ? `<path d="M 20 35 C 20 27 31 27 31 35 C 31 40 20 40 20 35 Z" fill="#F0B19E"/>` : ""}
+        ${s >= 4 ? `<path d="M 45 35 C 45 27 56 27 56 35 C 56 40 45 40 45 35 Z" fill="#E89A8A"/>` : ""}
+        ${s >= 5 ? `<path d="M 33 21 Q 38 12 43 21" fill="#FAD3C6" opacity="0.88"/><path d="M 27 21 C 27 14 35 14 35 21 Z" fill="#F5BCA9" opacity="0.85"/><path d="M 41 21 C 41 14 49 14 49 21 Z" fill="#F2AE9D" opacity="0.85"/>` : ""}`;
     }
-    return `<svg viewBox="0 0 76 96" class="wn-plant-svg" aria-hidden="true">${foliage}${pot}</svg>`;
+    return `<svg viewBox="0 0 76 96" class="wn-plant-svg" aria-hidden="true">${stage5Sparkles}${foliage}${pot}</svg>`;
   }
 
   function buildSouvenirSvg(souvenir, idx) {
     const x = 18 + idx * 34;
     const icon = souvenir?.icon || "globe";
+    const safeTitle = escSvg(souvenir?.name || "旅行纪念");
     if (icon === "pine") {
-      return `<g transform="translate(${x}, 0)"><rect x="2" y="22" width="16" height="8" rx="2" fill="#8C5E44"/><circle cx="10" cy="14" r="7" fill="#557D5D"/><circle cx="15" cy="16" r="5" fill="#466B4E"/><title>${souvenir.name}</title></g>`;
+      return `<g transform="translate(${x}, 0)"><rect x="2" y="22" width="16" height="8" rx="2" fill="#8C5E44"/><circle cx="10" cy="14" r="7" fill="#557D5D"/><circle cx="15" cy="16" r="5" fill="#466B4E"/><title>${safeTitle}</title></g>`;
     }
     if (icon === "lamp") {
-      return `<g transform="translate(${x}, 0)"><rect x="7" y="24" width="6" height="6" rx="1" fill="#B88746"/><path d="M 4 20 L 16 20 L 13 11 L 7 11 Z" fill="#F7DFAD" stroke="#B88746" stroke-width="1"/><title>${souvenir.name}</title></g>`;
+      return `<g transform="translate(${x}, 0)"><rect x="7" y="24" width="6" height="6" rx="1" fill="#B88746"/><path d="M 4 20 L 16 20 L 13 11 L 7 11 Z" fill="#F7DFAD" stroke="#B88746" stroke-width="1"/><title>${safeTitle}</title></g>`;
     }
     if (icon === "tea") {
-      return `<g transform="translate(${x}, 0)"><path d="M 4 18 L 16 18 L 14 29 L 6 29 Z" fill="#8FB3A8" stroke="#5A8075" stroke-width="1"/><title>${souvenir.name}</title></g>`;
+      return `<g transform="translate(${x}, 0)"><path d="M 4 18 L 16 18 L 14 29 L 6 29 Z" fill="#8FB3A8" stroke="#5A8075" stroke-width="1"/><title>${safeTitle}</title></g>`;
     }
     if (icon === "shell") {
-      return `<g transform="translate(${x}, 0)"><circle cx="10" cy="21" r="7" fill="#F1D4BF" stroke="#C5926E" stroke-width="1"/><path d="M 10 14 L 10 28 M 5 17 L 15 25" stroke="#C5926E" stroke-width="0.9"/><title>${souvenir.name}</title></g>`;
+      return `<g transform="translate(${x}, 0)"><circle cx="10" cy="21" r="7" fill="#F1D4BF" stroke="#C5926E" stroke-width="1"/><path d="M 10 14 L 10 28 M 5 17 L 15 25" stroke="#C5926E" stroke-width="0.9"/><title>${safeTitle}</title></g>`;
     }
-    return `<g transform="translate(${x}, 0)"><rect x="5" y="25" width="10" height="5" rx="1.5" fill="#9E6E46"/><circle cx="10" cy="18" r="7" fill="rgba(214,234,244,0.85)" stroke="#B68243" stroke-width="1"/><circle cx="10" cy="18" r="2" fill="#E89D7A"/><title>${souvenir?.name || "旅行纪念"}</title></g>`;
+    if (icon === "leaf") {
+      return `<g transform="translate(${x}, 0)"><rect x="4" y="24" width="12" height="6" rx="1.5" fill="#8C6239"/><path d="M 10 24 L 10 11 M 10 12 C 4 12 3 19 10 21 C 17 19 16 12 10 12 Z" fill="#DDA64B" stroke="#A67424" stroke-width="0.9"/><title>${safeTitle}</title></g>`;
+    }
+    if (icon === "flower") {
+      return `<g transform="translate(${x}, 0)"><path d="M 6 22 L 14 22 L 13 30 L 7 30 Z" fill="#C97E6B"/><circle cx="10" cy="15" r="3.2" fill="#F2CA6B"/><circle cx="7" cy="18" r="2.6" fill="#E6B24C"/><circle cx="13" cy="18" r="2.6" fill="#F6D983"/><title>${safeTitle}</title></g>`;
+    }
+    return `<g transform="translate(${x}, 0)"><rect x="5" y="25" width="10" height="5" rx="1.5" fill="#9E6E46"/><circle cx="10" cy="18" r="7" fill="rgba(214,234,244,0.85)" stroke="#B68243" stroke-width="1"/><circle cx="10" cy="18" r="2" fill="#E89D7A"/><title>${safeTitle}</title></g>`;
   }
 
   /* ==================== FIRST-PERSON PET DAILY DIARY GENERATOR ==================== */
@@ -792,7 +1099,12 @@
       this.isPlaying = false;
     },
 
+    muteAll() {
+      this.stopAll();
+    },
+
     startMixer(initialLevels) {
+      try { window.WithNanaData?.CinemaAudio?.stop?.(); } catch {}
       if (initialLevels) {
         this.levels = { ...this.levels, ...initialLevels };
       }
@@ -1035,14 +1347,18 @@
     ctx.lineWidth = 3;
     ctx.strokeRect(18, 18, 924, 1004);
 
-    // Render base Room SVG onto inner 864x600 viewport
+    // Render base Room SVG onto inner 864x540 viewport
     const frameX = 48;
     const frameY = 56;
     const frameW = 864;
-    const frameH = 600;
+    const frameH = 540;
     ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(frameX, frameY, frameW, frameH, 12);
+    if (window.WithNanaData?.drawRoundedRect) {
+      window.WithNanaData.drawRoundedRect(ctx, frameX, frameY, frameW, frameH, 12);
+    } else {
+      ctx.beginPath();
+      ctx.rect(frameX, frameY, frameW, frameH);
+    }
     ctx.clip();
 
     const loadSvgImg = (svgEl) =>
@@ -1115,20 +1431,20 @@
     const hw = state.twinWeather?.him;
     const rw = state.twinWeather?.her;
 
-    ctx.fillStyle = "#B68243";
+    ctx.fillStyle = "#9A6A2E";
     ctx.font = "600 18px ui-monospace, SFMono-Regular, monospace";
-    ctx.fillText(`WITH NANA · ${p?.him?.city || "SHANGHAI"} ⇄ ${p?.her?.city || "TAIYUAN"} · ${today}`, 52, 718);
+    ctx.fillText(`ONE WARM LAMP · ${p?.him?.city || "SHANGHAI"} ⇄ ${p?.her?.city || "TAIYUAN"} · ${today}`, 52, 686);
 
     ctx.fillStyle = "#2E2118";
     ctx.font = "600 34px 'Noto Serif SC', Georgia, serif";
-    ctx.fillText(`我们的温馨小屋 · ${cat.name}与${dog.name}的暖窝`, 52, 776);
+    ctx.fillText(`${p?.siteTitle || "千里暖居 · 栖光"} · ${cat.name}与${dog.name}的暖窝`, 52, 744);
 
     ctx.fillStyle = "#6F5B49";
     ctx.font = "400 22px 'Noto Serif SC', Georgia, serif";
     const sub = hw && rw
       ? `此刻 ${p?.him?.city || "上海"} ${hw.label} ${hw.tempC ?? ""}°C  ·  ${p?.her?.city || "太原"} ${rw.label} ${rw.tempC ?? ""}°C`
-      : "跨越千里的同一片暖光与陪伴 ✦";
-    ctx.fillText(sub, 52, 826);
+      : "千里共一盏暖灯，猫狗在暖窝等你回家 ✦";
+    ctx.fillText(sub, 52, 796);
 
     // Subtle Paw & Heart Stamp bottom right
     ctx.strokeStyle = "rgba(184, 93, 75, 0.45)";
@@ -1139,18 +1455,26 @@
     ctx.fillStyle = "#B85D4B";
     ctx.font = "600 15px 'Noto Serif SC', serif";
     ctx.textAlign = "center";
-    ctx.fillText("拾光暖居", 854, 912);
-    ctx.fillText("✦ 珍藏 ✦", 854, 934);
+    ctx.fillText("千里暖居", 854, 912);
+    ctx.fillText("✦ 栖光 ✦", 854, 934);
     ctx.textAlign = "left";
 
-    const imageData = cv.toDataURL("image/webp", 0.88);
-    // Compact thumbnail
+    let imageData = cv.toDataURL("image/webp", 0.84);
+    if (!imageData.startsWith("data:image/webp") || imageData.length > 730_000) {
+      imageData = cv.toDataURL("image/jpeg", 0.80);
+    }
+    if (imageData.length > 730_000) {
+      imageData = cv.toDataURL("image/jpeg", 0.66);
+    }
     const tcv = document.createElement("canvas");
     tcv.width = 480;
     tcv.height = 520;
     tcv.getContext("2d").drawImage(cv, 0, 0, 480, 520);
-    const thumbData = tcv.toDataURL("image/webp", 0.8);
-    return { imageData, thumbData, width: 960, height: 1040, caption: `温馨小屋拍立得 · ${cat.name}与${dog.name}的日常 (${today})` };
+    let thumbData = tcv.toDataURL("image/webp", 0.78);
+    if (!thumbData.startsWith("data:image/webp") || thumbData.length > 195_000) {
+      thumbData = tcv.toDataURL("image/jpeg", 0.74);
+    }
+    return { imageData, thumbData, width: 960, height: 1040, caption: `千里暖居拍立得 · ${cat.name}与${dog.name}的日常 (${today})` };
   }
 
   window.WithNanaCottageData = {

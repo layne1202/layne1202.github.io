@@ -45,6 +45,7 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
   const ownerBoot = await ownerBootRes.json();
   assert.equal(ownerBoot.viewer.role, "him");
   assert.equal(ownerBoot.viewer.isOwner, true);
+  assert.equal(ownerBoot.profile.siteTitle, "千里暖居 · 栖光");
   assert.equal(ownerBoot.profile.him.city, "上海");
   assert.equal(ownerBoot.profile.her.city, "太原");
   assert.ok(ownerBoot.profile.distanceKm >= 1050 && ownerBoot.profile.distanceKm <= 1130);
@@ -285,6 +286,13 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
   assert.equal(sentDog.visit.active, true);
   assert.equal(sentDog.visit.toCity, "太原");
 
+  // Sender CANNOT self-receive their own cross-city pet gift (403)!
+  const selfRecvRes = await api("/api/journal/withnana/pets/pet_dog/visit/receive", {
+    method: "POST",
+    headers: { Cookie: ownerCookie }
+  });
+  assert.equal(selfRecvRes.status, 403);
+
   const recvVisitRes = await api("/api/journal/withnana/pets/pet_dog/visit/receive", {
     method: "POST",
     headers: { Cookie: nanaCookie }
@@ -442,7 +450,124 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
   assert.equal(herTokenData.isOwner, false);
   assert.equal(herTokenData.displayName, "娜娜");
 
-  // 11. Revoking all partner tokens immediately invalidates Nana's previous session cookie!
+  // 10.8. Flagship Hardening Regressions: Footprints, Daily Check-In, Letter Auth/Edit, Null Island Guard & Date Range
+  // A. Real Geographic Footprints (Wishlist -> Lit -> Survives /home/prefs -> Delete)
+  const fpWantRes = await api("/api/journal/withnana/footprints", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ action: "upsert", city: "大理", province: "云南省", lat: 25.6065, lon: 100.2676, status: "want", note: "想去洱海骑单车" })
+  });
+  assert.equal(fpWantRes.status, 200);
+  const fpWantData = await fpWantRes.json();
+  assert.equal(fpWantData.newlyLit, false);
+  assert.equal(fpWantData.cottageV2.footprints.some((f) => f.city === "大理" && f.status === "want"), true);
+
+  const fpLitRes = await api("/api/journal/withnana/footprints", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ action: "upsert", city: "大理", province: "云南省", lat: 25.6065, lon: 100.2676, status: "visited", note: "洱海日落太美了" })
+  });
+  assert.equal(fpLitRes.status, 200);
+  const fpLitData = await fpLitRes.json();
+  assert.equal(fpLitData.newlyLit, true);
+  assert.ok(fpLitData.home.warmth > 0);
+
+  // B. Daily Twin-City Mood Check-In Streak
+  const ckHimRes = await api("/api/journal/withnana/home/checkin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ mood: "☕", note: "在上海写代码也在想你" })
+  });
+  assert.equal(ckHimRes.status, 200);
+  assert.equal((await ckHimRes.json()).justCompletedBoth, false);
+
+  const ckHerRes = await api("/api/journal/withnana/home/checkin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ mood: "🌷", note: "太原今天阳光好好" })
+  });
+  assert.equal(ckHerRes.status, 200);
+  const ckHerData = await ckHerRes.json();
+  assert.equal(ckHerData.justCompletedBoth, true);
+  assert.equal(ckHerData.cottageV2.dailyCheckin.streak, 1);
+
+  // C. PUT /home/prefs MUST preserve footprints & dailyCheckin (P0 data-loss regression!)
+  const prefsPreserveRes = await api("/api/journal/withnana/home/prefs", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ curtainsOpen: true, windowMode: "split" })
+  });
+  assert.equal(prefsPreserveRes.status, 200);
+  const prefsPreserve = (await prefsPreserveRes.json()).cottageV2;
+  assert.equal(prefsPreserve.footprints.some((f) => f.city === "大理" && f.status === "visited"), true);
+  assert.equal(prefsPreserve.dailyCheckin.streak, 1);
+
+  // Cleanup footprint
+  const fpDelRes = await api("/api/journal/withnana/footprints", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ action: "delete", city: "大理" })
+  });
+  assert.equal(fpDelRes.status, 200);
+  assert.equal((await fpDelRes.json()).cottageV2.footprints.some((f) => f.city === "大理"), false);
+
+  // D. Letters: Author open does NOT mark isOpened; Recipient open DOES; Edit & Delete Auth Guard
+  const ltrRes = await api("/api/journal/withnana/letters", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ kind: "love_note", title: "一封温柔小情书", body: "原文正文", waxColor: "rose" })
+  });
+  assert.equal(ltrRes.status, 201);
+  const ltrId = (await ltrRes.json()).letter.id;
+
+  const authorOpenRes = await api(`/api/journal/withnana/letters/${ltrId}/open`, { method: "POST", headers: { Cookie: ownerCookie } });
+  assert.equal((await authorOpenRes.json()).letter.isOpened, false);
+
+  const nanaEditBlocked = await api(`/api/journal/withnana/letters/${ltrId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ title: "篡改标题" })
+  });
+  assert.equal(nanaEditBlocked.status, 403);
+
+  const nanaDelBlocked = await api(`/api/journal/withnana/letters/${ltrId}`, {
+    method: "DELETE",
+    headers: { Cookie: nanaCookie }
+  });
+  assert.equal(nanaDelBlocked.status, 403);
+
+  const authorEditRes = await api(`/api/journal/withnana/letters/${ltrId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ title: "修订后的温柔情书", body: "修订后的正文" })
+  });
+  assert.equal(authorEditRes.status, 200);
+  assert.equal((await authorEditRes.json()).letter.title, "修订后的温柔情书");
+
+  const recipientOpenRes = await api(`/api/journal/withnana/letters/${ltrId}/open`, { method: "POST", headers: { Cookie: nanaCookie } });
+  assert.equal((await recipientOpenRes.json()).letter.isOpened, true);
+
+  // E. Null Island (0,0) Coordinate Guard + Reversed Date Range Normalization
+  const nullCoordReuRes = await api("/api/journal/withnana/reunions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({
+      title: "未知小镇探险",
+      status: "planned",
+      startDate: "2026-12-20",
+      endDate: "2026-12-10",
+      city: "神秘小镇",
+      cityLat: null,
+      cityLon: null
+    })
+  });
+  assert.equal(nullCoordReuRes.status, 201);
+  const nullCoordReu = (await nullCoordReuRes.json()).reunion;
+  assert.equal(nullCoordReu.cityLat, null);
+  assert.equal(nullCoordReu.cityLon, null);
+  assert.equal(nullCoordReu.endDate, "2026-12-20");
+
+  // 11. Revoking all partner tokens immediately invalidates Nana's previous session cookie, WITHOUT kicking out Him's 4-digit PIN session!
   await api("/api/journal/withnana/partner-access", {
     method: "PUT",
     headers: { "Content-Type": "application/json", Cookie: ownerCookie },
@@ -450,4 +575,6 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
   });
   const revokedCheck = await api("/api/journal/withnana/bootstrap", { headers: { Cookie: nanaCookie } });
   assert.equal(revokedCheck.status, 401);
+  const himStillAlive = await fetchWithCodes("/api/journal/withnana/bootstrap", { headers: { Cookie: himTokenCookie } });
+  assert.equal(himStillAlive.status, 200);
 });

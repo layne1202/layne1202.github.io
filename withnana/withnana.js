@@ -1,15 +1,16 @@
 /**
- * With Nana (/withnana/) — Dedicated Private Long-Distance Couple Space Controller
+ * 千里暖居 · 栖光 (/withnana/) — Dedicated Private Long-Distance Couple Space Controller
  * Features:
- * - Zero-flash dual-role auth (Owner SSO / Partner Couple Passphrase / Revocable Invite Link)
- * - Twin-city live weather horizon (Shanghai ⇄ Taiyuan) + reunion countdown + arc plane progress
- * - Boarding-pass Reunion Dossiers with auto mileage + checkable trip highlights + photo linkage
+ * - Zero-flash dual-role auth (4-digit Starlight Keyhole / Partner Passphrase / Invite Link / Owner SSO)
+ * - Living Twin-City Cottage & Cat/Dog Warm Nest + Daily Twin-City Mood Check-In Streak
+ * - Boarding-pass Reunion Dossiers with auto mileage + live checkable trip highlights + photo linkage
  * - Quiet Gallery + Polaroid String Wall + Annual Color Spectrum + Shake-to-Develop Darkroom
- * - 3D Flip Dual His & Hers Back-Notes with unread glow badges
- * - Fullscreen Candlelight Cinema (Ken Burns + dual subtitles + Web Audio rain/vinyl ambience)
+ * - 3D Flip Dual His & Hers Back-Notes + Inline Metadata Editing + Touch Swipe Navigation
+ * - Fullscreen Candlelight Cinema (Ken Burns + crossfade + dual subtitles + Web Audio ambience)
  * - Museum Postcard & 35mm 4-Strip Film Printer
- * - Open When Wax-Seal Letters + Sealed Future Capsules + Blind Mutual-Reveal Q&A
- * - Interactive SVG Footprint Route Map + 100 Little Things Wish Film Wall + Forget-Me-Not Notebook
+ * - Open When Wax-Seal Letters (with edit support) + Sealed Future Capsules + Blind Mutual-Reveal Q&A
+ * - Real Geographic Footprints Map (Leaflet + AutoNavi / Global + 34 Provinces + Polaroid Pins + Flyover Tour)
+ * - 100 Little Things Wish Film Wall (with category filter & edit/delete) + Forget-Me-Not Notebook
  */
 (function () {
   "use strict";
@@ -19,7 +20,7 @@
   const OWNER_LOGIN_URL = "/api/journal/auth/login";
   const OWNER_LOGOUT_URL = "/api/journal/auth/logout";
   const THEME_KEY = "withnana-theme";
-  const SEEN_NOTES_KEY = "withnana-seen-notes-v1";
+  const SEEN_NOTES_PREFIX = "withnana-seen-notes-v2:";
 
   const $ = (id) => document.getElementById(id);
 
@@ -50,13 +51,17 @@
     filterUnread: false,
     letterFilter: "all",
     wishFilter: "all",
+    wishCategory: "all",
     fmnTab: "forHer",
+    fmnDirty: false,
 
     // Modals & Players
     lightboxList: [],
     lightboxIndex: 0,
     lightboxFlipped: false,
+    lightboxEditing: false,
     activeDossierReunionId: null,
+    dosChecklistBusy: false,
     activeReadLetterId: null,
     uploadDraft: null,
     uploadFrame: "polaroid",
@@ -68,6 +73,8 @@
     pcMode: "single",
     pcTheme: "ivory",
     pcSelectedIds: [],
+    pcRenderSeq: 0,
+    pcQuoteTimer: 0,
 
     // Candlelight Cinema
     cinemaList: [],
@@ -90,6 +97,13 @@
     return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   }
 
+  function formatBeijingDate(iso) {
+    if (!iso) return "";
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return String(iso).slice(0, 10);
+    return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+
   function daysBetween(dateA, dateB) {
     if (!dateA || !dateB) return null;
     const a = Date.parse(`${dateA}T00:00:00Z`);
@@ -109,7 +123,7 @@
     if (hrs < 24) return `${hrs} 小时前`;
     const days = Math.floor(hrs / 24);
     if (days < 30) return `${days} 天前`;
-    return iso.slice(0, 10);
+    return formatBeijingDate(iso);
   }
 
   let toastTimer = 0;
@@ -143,9 +157,13 @@
     }
   }
 
+  function getSeenNotesKey() {
+    return `${SEEN_NOTES_PREFIX}${state.viewer?.role || "him"}`;
+  }
+
   function getSeenNotesMap() {
     try {
-      return JSON.parse(localStorage.getItem(SEEN_NOTES_KEY) || "{}") || {};
+      return JSON.parse(localStorage.getItem(getSeenNotesKey()) || "{}") || {};
     } catch {
       return {};
     }
@@ -169,7 +187,7 @@
     const seen = getSeenNotesMap();
     seen[photo.id] = partnerAt;
     try {
-      localStorage.setItem(SEEN_NOTES_KEY, JSON.stringify(seen));
+      localStorage.setItem(getSeenNotesKey(), JSON.stringify(seen));
     } catch {}
   }
 
@@ -195,6 +213,12 @@
     }
   }
 
+  function setFmnDirty(flag) {
+    state.fmnDirty = Boolean(flag);
+    const pill = $("wn-fmn-dirty");
+    if (pill) pill.hidden = !state.fmnDirty;
+  }
+
   /* ==================== THEME & SCROLLBAR ENGINE ==================== */
   function applyTheme(mode) {
     const dark = mode === "dark";
@@ -211,13 +235,16 @@
     if (typeof cottage !== "undefined" && cottage && cottage.mounted) {
       cottage.render();
     }
+    if (typeof realMap !== "undefined" && realMap && realMap.map) {
+      realMap.renderProvinceOverlay();
+    }
   }
 
   function initThemeAndScrollbars() {
     let saved = "";
     try { saved = localStorage.getItem(THEME_KEY) || ""; } catch {}
-    const hr = new Date().getHours();
-    applyTheme(saved || (hr >= 21 || hr < 6 ? "dark" : "light"));
+    const bjHr = new Date(Date.now() + 8 * 3600 * 1000).getUTCHours();
+    applyTheme(saved || (bjHr >= 21 || bjHr < 6 ? "dark" : "light"));
 
     let scrollTid = 0;
     let scrollRaf = 0;
@@ -631,17 +658,108 @@
     if (secCard) secCard.hidden = !state.viewer.isOwner;
   }
 
+  function performLocalLogoutCleanup() {
+    state.authenticated = false;
+    state.photos = [];
+    state.reunions = [];
+    state.letters = [];
+    state.prompts = [];
+    state.wishes = [];
+    state.pets = [];
+    state.petLogs = [];
+    state.souvenirs = [];
+    state.fullPhotoCache.clear();
+    state.filterReunion = "all";
+    state.filterCity = "all";
+    state.filterColor = "";
+    state.filterStarred = false;
+    state.filterUnread = false;
+    state.wishCategory = "all";
+    setFmnDirty(false);
+
+    if (typeof cottage !== "undefined" && cottage) cottage.destroy();
+    if (typeof realMap !== "undefined" && realMap) realMap.destroy();
+    if (!$("wn-cinema-overlay")?.hidden) closeCinema();
+    try { DATA.CinemaAudio.stop(); } catch {}
+    try { window.WithNanaCottageData?.CottageAudio?.stopAll?.(); } catch {}
+    document.querySelectorAll(".wn-modal").forEach((m) => { m.hidden = true; });
+    document.body.style.overflow = "";
+    document.body.classList.remove("role-him", "role-her");
+    showAuthGate({
+      partnerPassEnabled: Boolean(state.profile?.hasPartnerPassphrase),
+      tokenLoginEnabled: true
+    });
+  }
+
+  function updateNavBadges() {
+    const p = state.profile;
+    if (p) {
+      const title = p.siteTitle || "千里暖居 · 栖光";
+      $("wn-header-title").textContent = title;
+      document.title = `${title} — ${p.him.name}与${p.her.name}的双城小屋`;
+      $("wn-header-sub").textContent = `${p.him.city} ⇄ ${p.her.city} · ${p.distanceKm.toLocaleString()} km`;
+    }
+    $("nav-cnt-reunions").textContent = String(state.reunions.length);
+    $("nav-cnt-photos").textContent = String(state.photos.length);
+
+    const hasPendingLetterOrPrompt =
+      state.letters.some((l) => !l.isOpened && !l.isLocked && l.author !== state.viewer.role) ||
+      state.prompts.some((q) => !q.bothAnswered && ((state.viewer.role === "him" && q.herAnswered) || (state.viewer.role === "her" && q.himAnswered)));
+    const dot = $("nav-dot-letters");
+    if (dot) dot.hidden = !hasPendingLetterOrPrompt;
+    const mobDot = $("mob-dot-letters");
+    if (mobDot) mobDot.hidden = !hasPendingLetterOrPrompt;
+  }
+
+  async function refreshLivePulse() {
+    if (!state.authenticated) return;
+    const res = await apiFetch("/bootstrap");
+    if (!res.ok || !res.data?.ok) return;
+    const d = res.data;
+    state.profile = d.profile;
+    state.reunions = d.reunions || [];
+    state.photos = d.photos || [];
+    state.letters = d.letters || [];
+    state.prompts = d.prompts || [];
+    state.wishes = d.wishes || [];
+    state.home = d.home || null;
+    state.cottageV2 = d.cottageV2 || null;
+    state.pets = d.pets || [];
+    state.petLogs = d.petLogs || [];
+    state.souvenirs = d.souvenirs || [];
+
+    updateNavBadges();
+    renderNowView();
+    if (state.activeTab === "reunions") renderReunionsView();
+    else if (state.activeTab === "gallery") renderGalleryView();
+    else if (state.activeTab === "letters") {
+      const activeEl = document.activeElement;
+      const editingPrompt = Boolean(activeEl && activeEl.closest?.("#wn-prompts-list"));
+      if (!editingPrompt) renderLettersView();
+    } else if (state.activeTab === "footprints") {
+      realMap?.renderData();
+      if (!state.fmnDirty) renderFootprintsView();
+    }
+  }
+
   async function fetchTwinCityWeather() {
     const res = await apiFetch("/twin-weather");
     if (res.ok && res.data?.ok) {
       state.twinWeather = res.data;
       renderNowView();
+      if (state.activeTab === "footprints" && realMap?.map) {
+        realMap.renderData();
+      }
     }
   }
 
   /* ==================== TAB NAVIGATION ==================== */
   function switchTab(tab) {
     if (!["now", "reunions", "gallery", "letters", "footprints"].includes(tab)) return;
+    if (state.activeTab === "footprints" && tab !== "footprints") {
+      realMap?.stopTour();
+      realMap?.setPickMode(false);
+    }
     state.activeTab = tab;
     document.querySelectorAll(".wn-view").forEach((sec) => {
       const active = sec.id === `wn-view-${tab}`;
@@ -651,7 +769,12 @@
     document.querySelectorAll("[data-wn-tab]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.wnTab === tab);
     });
-    if (tab === "footprints") renderFootprintsView();
+    if (tab === "footprints") {
+      renderFootprintsView();
+      realMap?.mount($("wn-leaflet-map"));
+      realMap?.renderData();
+      realMap?.invalidate();
+    }
     if (tab === "gallery") renderGalleryView();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -660,17 +783,7 @@
   function renderAll() {
     const p = state.profile;
     if (!p) return;
-    $("wn-header-title").textContent = p.siteTitle || "与娜娜 · With Nana";
-    $("wn-header-sub").textContent = `${p.him.city} ⇄ ${p.her.city} · ${p.distanceKm.toLocaleString()} km`;
-    $("nav-cnt-reunions").textContent = String(state.reunions.length);
-    $("nav-cnt-photos").textContent = String(state.photos.length);
-
-    const hasPendingLetterOrPrompt =
-      state.letters.some((l) => !l.isOpened && !l.isLocked && l.author !== state.viewer.role) ||
-      state.prompts.some((q) => !q.bothAnswered && ((state.viewer.role === "him" && q.herAnswered) || (state.viewer.role === "her" && q.himAnswered)));
-    const dot = $("nav-dot-letters");
-    if (dot) dot.hidden = !hasPendingLetterOrPrompt;
-
+    updateNavBadges();
     renderNowView();
     renderReunionsView();
     renderGalleryView();
@@ -793,12 +906,34 @@
       ? `累计共度 ${totalDaysTogether} 天 · 珍藏 ${state.photos.length} 帧光影`
       : "每一次奔赴都会累计里程与合影";
 
-    // 4. Heartbeat Note
+    // 4. Daily Twin-City Mood Check-In Streak + Heartbeat Note
     const otherHb = state.viewer.role === "him" ? p.her.heartbeatAt : p.him.heartbeatAt;
     const otherName = state.viewer.role === "him" ? p.her.name : p.him.name;
     $("wn-heartbeat-note").textContent = otherHb
       ? `${otherName}在 ${relativeTimeZh(otherHb)} 悄悄想了你一下 ✦`
-      : "轻触递一颗星，让另一座城市的 Ta 知道你在想念";
+      : "轻点心情或「递思念星」，让另一座城市的 Ta 知道你在想念";
+
+    const ck = state.cottageV2?.dailyCheckin || {};
+    const streak = Number(ck.streak) || 0;
+    const myChecked = (state.viewer.role === "him" ? ck.himDate : ck.herDate) === today;
+    const otherChecked = (state.viewer.role === "him" ? ck.herDate : ck.himDate) === today;
+    const myMood = state.viewer.role === "him" ? ck.himMood : ck.herMood;
+    const streakEl = $("wn-checkin-streak");
+    if (streakEl) {
+      if (myChecked && otherChecked) {
+        streakEl.textContent = `✦ 今日双城默契已达成 · 连续 ${Math.max(1, streak)} 天`;
+      } else if (streak > 0) {
+        streakEl.textContent = `✦ 双城心情签到 · 已连续 ${streak} 天`;
+      } else if (otherChecked) {
+        streakEl.textContent = `✦ ${otherName}今日已签到，点个心情回应 Ta`;
+      } else {
+        streakEl.textContent = "✦ 今日双城心情签到";
+      }
+    }
+    document.querySelectorAll("#wn-mood-pills .wn-mood-btn").forEach((btn) => {
+      const [emoji] = (btn.dataset.mood || "").split("|");
+      btn.classList.toggle("is-active", myChecked && emoji === myMood);
+    });
 
     // 5. Gentle Ribbons (On-This-Day / Unread Back Notes / Waiting Blind Q&A / Unopened Letter)
     const ribbons = [];
@@ -1049,32 +1184,41 @@
       <div class="wn-form-stack">
         ${
           r.status === "planned"
-            ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.8rem 1rem;border-radius:14px;background:var(--rose-soft);border:1px solid rgba(184,93,75,0.28);">
+            ? `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;padding:0.8rem 1rem;border-radius:14px;background:var(--rose-soft);border:1px solid rgba(184,93,75,0.28);">
                 <span style="font-family:var(--font-serif);font-size:0.86rem;color:var(--rose);">✦ 这是一张待检票的相聚预告票（${escapeHtml(r.startDate)}）</span>
                 <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-dos-checkin-btn">检票启程 / 标记已相聚</button>
               </div>`
-            : ""
+            : r.status === "active"
+              ? `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;padding:0.8rem 1rem;border-radius:14px;background:var(--gold-soft);border:1px solid rgba(182,130,67,0.34);">
+                  <span style="font-family:var(--font-serif);font-size:0.86rem;color:var(--gold-deep);">✦ 你们正在享受这场相聚（${escapeHtml(r.city || r.toCity)}）</span>
+                  <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-dos-complete-btn">标记此次相聚已圆满结束 ✦</button>
+                </div>`
+              : ""
         }
 
-        ${
-          highlights.length
-            ? `<div>
-                <span class="wn-kicker">TRIP CHECKLIST · 这次一起想做的小事</span>
-                <div style="display:grid;gap:0.45rem;margin-top:0.5rem;">
-                  ${highlights
+        <div>
+          <span class="wn-kicker">TRIP CHECKLIST · 这次一起想做的小事（${highlights.filter((h) => h.done).length}/${highlights.length}）</span>
+          <div style="display:grid;gap:0.45rem;margin-top:0.5rem;">
+            ${
+              highlights.length
+                ? highlights
                     .map(
                       (h, idx) => `
-                    <label class="wn-wish-row${h.done ? " is-done" : ""}" style="cursor:pointer;">
-                      <input type="checkbox" data-dos-hl="${idx}" ${h.done ? "checked" : ""}>
-                      <span style="font-family:var(--font-serif);font-size:0.88rem;${h.done ? "text-decoration:line-through;opacity:0.72;" : ""}">${escapeHtml(h.text)}</span>
-                    </label>
-                  `
+                  <label class="wn-wish-row${h.done ? " is-done" : ""}" style="cursor:pointer;">
+                    <input type="checkbox" data-dos-hl="${idx}" ${h.done ? "checked" : ""}>
+                    <span style="font-family:var(--font-serif);font-size:0.88rem;${h.done ? "text-decoration:line-through;opacity:0.72;" : ""}">${escapeHtml(h.text)}</span>
+                  </label>
+                `
                     )
-                    .join("")}
-                </div>
-              </div>`
-            : ""
-        }
+                    .join("")
+                : `<p style="margin:0;font-size:0.82rem;color:var(--muted);">还没有行程小清单，下面随手添一条吧 ✦</p>`
+            }
+          </div>
+          <form id="wn-dos-add-hl-form" class="wn-prompt-form" style="margin-top:0.55rem;">
+            <input id="wn-dos-new-hl" type="text" maxlength="80" placeholder="顺手加一条本次想一起做的小事…">
+            <button type="submit" class="wn-ghost-btn wn-btn-sm">+ 添加</button>
+          </form>
+        </div>
 
         <div class="wn-dual-notes-grid">
           <div class="wn-dual-note-box is-him">
@@ -1128,20 +1272,65 @@
       }
     });
 
+    $("wn-dos-complete-btn")?.addEventListener("click", async () => {
+      const res = await apiFetch(`/reunions/${encodeURIComponent(r.id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ status: "completed" })
+      });
+      if (res.ok && res.data?.reunion) {
+        const idx = state.reunions.findIndex((x) => x.id === r.id);
+        if (idx !== -1) state.reunions[idx] = res.data.reunion;
+        await bootWorkspace();
+        openReunionDossier(r.id);
+        showToast("✦ 这场重逢已装帧入卷，并点亮壁炉纪念摆件！", 2600);
+      }
+    });
+
     body.querySelectorAll("[data-dos-hl]").forEach((chk) => {
       chk.addEventListener("change", async () => {
+        if (state.dosChecklistBusy) {
+          chk.checked = !chk.checked;
+          return;
+        }
+        state.dosChecklistBusy = true;
+        const latestReu = state.reunions.find((x) => x.id === r.id) || r;
+        const curList = Array.isArray(latestReu.highlights) ? latestReu.highlights : [];
         const i = Number(chk.dataset.dosHl);
-        const nextList = highlights.map((item, idx) => (idx === i ? { ...item, done: chk.checked } : item));
+        const nextList = curList.map((item, idx) => (idx === i ? { ...item, done: chk.checked } : item));
         const res = await apiFetch(`/reunions/${encodeURIComponent(r.id)}`, {
           method: "PUT",
           body: JSON.stringify({ highlights: nextList })
         });
+        state.dosChecklistBusy = false;
         if (res.ok && res.data?.reunion) {
           const idx = state.reunions.findIndex((x) => x.id === r.id);
           if (idx !== -1) state.reunions[idx] = res.data.reunion;
           openReunionDossier(r.id);
         }
       });
+    });
+
+    $("wn-dos-add-hl-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (state.dosChecklistBusy) return;
+      const inp = $("wn-dos-new-hl");
+      const text = inp?.value?.trim();
+      if (!text) return;
+      state.dosChecklistBusy = true;
+      const latestReu = state.reunions.find((x) => x.id === r.id) || r;
+      const curList = Array.isArray(latestReu.highlights) ? latestReu.highlights : [];
+      const nextList = [...curList, { text, done: false }];
+      const res = await apiFetch(`/reunions/${encodeURIComponent(r.id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ highlights: nextList })
+      });
+      state.dosChecklistBusy = false;
+      if (res.ok && res.data?.reunion) {
+        const idx = state.reunions.findIndex((x) => x.id === r.id);
+        if (idx !== -1) state.reunions[idx] = res.data.reunion;
+        openReunionDossier(r.id);
+        showToast("✦ 已加入本次行程小清单");
+      }
     });
 
     body.querySelectorAll("[data-dos-photo]").forEach((card) => {
@@ -1151,19 +1340,29 @@
     openModal("wn-dossier-modal");
   }
 
-  function openReunionModal(reunion) {
+  function openReunionModal(reunion, prefill = {}) {
     const p = state.profile;
     $("wn-reunion-modal-title").textContent = reunion ? `编辑第 ${reunion.episodeNum} 次相聚` : "记录 / 预约一次相聚";
     $("wn-reu-id").value = reunion?.id || "";
-    $("wn-reu-title").value = reunion?.title || "";
+    const preCity = !reunion && prefill?.city ? String(prefill.city).trim() : "";
+    $("wn-reu-title").value = reunion?.title || (preCity ? `一起去${preCity}看山海` : "");
     const maxEp = state.reunions.reduce((m, r) => Math.max(m, r.episodeNum || 0), 0);
     $("wn-reu-ep").value = String(reunion?.episodeNum || maxEp + 1);
     $("wn-reu-start").value = reunion?.startDate || getBeijingToday();
     $("wn-reu-end").value = reunion?.endDate || reunion?.startDate || getBeijingToday();
-    $("wn-reu-from").value = reunion?.fromCity || p?.him?.city || "上海";
-    $("wn-reu-to").value = reunion?.toCity || p?.her?.city || "太原";
-    $("wn-reu-km").value = String(reunion?.distanceKm ?? p?.distanceKm ?? 1089);
-    $("wn-reu-traveler").value = reunion?.traveler || "him";
+    const fromCity = reunion?.fromCity || p?.him?.city || "上海";
+    const toCity = reunion?.toCity || preCity || p?.her?.city || "太原";
+    $("wn-reu-from").value = fromCity;
+    $("wn-reu-to").value = toCity;
+    let km = reunion?.distanceKm;
+    if (km === undefined || km === null) {
+      const g1 = DATA.lookupCityCoords(fromCity);
+      const g2 = DATA.lookupCityCoords(toCity);
+      km = g1 && g2 ? DATA.haversineKm(g1.lat, g1.lon, g2.lat, g2.lon) : p?.distanceKm ?? 1089;
+    }
+    $("wn-reu-km").value = String(km);
+    const isThirdCity = preCity && DATA.normalizeCityName(preCity) !== DATA.normalizeCityName(p?.him?.city) && DATA.normalizeCityName(preCity) !== DATA.normalizeCityName(p?.her?.city);
+    $("wn-reu-traveler").value = reunion?.traveler || (isThirdCity ? "both" : "him");
     $("wn-reu-transport").value = reunion?.transport || "train";
     $("wn-reu-ticket").value = reunion?.ticketNo || "";
     $("wn-reu-status").value = reunion?.status || "planned";
@@ -1204,6 +1403,9 @@
     if (citySel) {
       const prevC = state.filterCity;
       const cities = [...new Set(state.photos.map((p) => p.city).filter(Boolean))];
+      if (prevC && prevC !== "all" && !cities.includes(prevC)) {
+        cities.unshift(prevC);
+      }
       citySel.innerHTML =
         '<option value="all">全部城市</option>' +
         cities.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
@@ -1263,17 +1465,23 @@
       return;
     }
 
+    const masterTotal = state.photos.length;
+    const masterIdxMap = new Map(state.photos.map((p, i) => [p.id, masterTotal - i]));
+
     grid.innerHTML = list
-      .map((ph, idx) => {
+      .map((ph) => {
         const frameCls = state.galleryLayout === "editorial" ? ` frame-${escapeHtml(ph.frameStyle || "editorial")}` : "";
         const unread = hasUnreadPartnerNote(ph);
         const reu = ph.reunionId ? state.reunions.find((r) => r.id === ph.reunionId) : null;
-        const noTag = `No.${String(list.length - idx).padStart(3, "0")}`;
+        const serialNum = masterIdxMap.get(ph.id) || 1;
+        const noTag = `No.${String(serialNum).padStart(3, "0")}`;
         const hasNotes = Boolean(ph.backNoteHim || ph.backNoteHer);
 
         if (ph.isSealed) {
+          const canDel = ph.uploadedBy === state.viewer.role || state.viewer.isOwner;
           return `
-            <article class="wn-photo-card" style="--tilt:${ph.tiltDeg || 0}deg" data-photo-card="${escapeHtml(ph.id)}">
+            <article class="wn-photo-card is-sealed" style="--tilt:${ph.tiltDeg || 0}deg" data-photo-card="${escapeHtml(ph.id)}">
+              ${canDel ? `<div class="wn-photo-badges"><button type="button" class="wn-pbadge wn-pbadge-del" data-del-sealed="${escapeHtml(ph.id)}" title="撤回此封存相纸">撤回 ×</button></div>` : ""}
               <div class="wn-photo-sealed-box">
                 <div>
                   <div class="wn-wax-dot">封</div>
@@ -1311,6 +1519,21 @@
       })
       .join("");
 
+    grid.querySelectorAll("[data-del-sealed]").forEach((btn) => {
+      btn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        const pid = btn.dataset.delSealed;
+        if (!pid || !window.confirm("确定撤回并删除这张未到期的未来胶囊相纸吗？")) return;
+        const res = await apiFetch(`/photos/${encodeURIComponent(pid)}`, { method: "DELETE" });
+        if (res.ok) {
+          state.photos = state.photos.filter((x) => x.id !== pid);
+          state.fullPhotoCache.delete(pid);
+          renderAll();
+          showToast("已撤回该封存相纸");
+        }
+      });
+    });
+
     grid.querySelectorAll("[data-photo-card]").forEach((card) => {
       card.addEventListener("click", () => openLightboxById(card.dataset.photoCard, list));
     });
@@ -1326,6 +1549,7 @@
     $("wn-dropzone-empty").hidden = false;
     $("wn-develop-stage").hidden = true;
     $("wn-up-caption").value = "";
+    if ($("wn-preview-caption-live")) $("wn-preview-caption-live").textContent = "写一句此刻手记……";
     $("wn-up-date").value = date || getBeijingToday();
     $("wn-up-city").value = city || (state.viewer.role === "him" ? state.profile?.him?.city || "上海" : state.profile?.her?.city || "太原");
     $("wn-up-backnote").value = "";
@@ -1435,8 +1659,32 @@
     state.lightboxList = list;
     state.lightboxIndex = idx;
     state.lightboxFlipped = false;
+    state.lightboxEditing = false;
     renderLightboxCurrent();
     openModal("wn-lightbox-modal");
+  }
+
+  function setLightboxEditMode(editing) {
+    state.lightboxEditing = Boolean(editing);
+    const ph = state.lightboxList[state.lightboxIndex];
+    const form = $("wn-lb-edit-form");
+    const meta = $("wn-lb-front-meta");
+    const editBtn = $("wn-lb-edit-btn");
+    if (state.lightboxEditing && ph) {
+      if (state.lightboxFlipped) {
+        state.lightboxFlipped = false;
+        $("wn-lb-flip-card")?.classList.remove("is-flipped");
+        if ($("wn-lb-flip-btn")) $("wn-lb-flip-btn").textContent = "↺ 翻转背面手记";
+      }
+      $("wn-lbe-caption").value = ph.caption || ph.title || "";
+      $("wn-lbe-city").value = ph.city || "";
+      $("wn-lbe-date").value = ph.takenDate || "";
+      $("wn-lbe-frame").value = ph.frameStyle || "editorial";
+      $("wn-lbe-filter").value = ph.filterStyle || "original";
+    }
+    if (form) form.hidden = !state.lightboxEditing;
+    if (meta) meta.hidden = state.lightboxEditing;
+    if (editBtn) editBtn.textContent = state.lightboxEditing ? "取消编辑" : "编辑信息";
   }
 
   async function renderLightboxCurrent() {
@@ -1445,7 +1693,10 @@
     const p = state.profile;
     const reu = ph.reunionId ? state.reunions.find((r) => r.id === ph.reunionId) : null;
 
-    $("wn-lb-stamp").textContent = `${ph.takenDate || ""}${ph.city ? ` · ${ph.city}` : ""}${reu ? ` · 第 ${reu.episodeNum} 次相聚` : ""}`;
+    setLightboxEditMode(false);
+    const masterIdx = state.photos.findIndex((x) => x.id === ph.id);
+    const noPrefix = masterIdx !== -1 ? `No.${String(state.photos.length - masterIdx).padStart(3, "0")} · ` : "";
+    $("wn-lb-stamp").textContent = `${noPrefix}${ph.takenDate || ""}${ph.city ? ` · ${ph.city}` : ""}${reu ? ` · 第 ${reu.episodeNum} 次相聚` : ""}`;
     $("wn-lb-star-btn").textContent = ph.isStarred ? "★ 已精选" : "☆ 精选";
     $("wn-lb-flip-card").classList.toggle("is-flipped", state.lightboxFlipped);
     $("wn-lb-flip-btn").textContent = state.lightboxFlipped ? "↩ 翻回正面" : "↺ 翻转背面手记";
@@ -1560,7 +1811,10 @@
 
         return `
           <article class="wn-prompt-card">
-            <p class="wn-prompt-q">${escapeHtml(q.question)}</p>
+            <div class="wn-prompt-head">
+              <p class="wn-prompt-q">${escapeHtml(q.question)}</p>
+              <button type="button" class="wn-prompt-del" data-del-prompt="${escapeHtml(q.id)}" title="移除这道问答" aria-label="移除问答">×</button>
+            </div>
             <div class="wn-prompt-answers">
               <div class="wn-ans-box${!q.bothAnswered && myRole !== "him" ? " is-masked" : ""}">
                 <strong><span class="wn-person-dot is-him"></span>${escapeHtml(himName)}</strong>
@@ -1572,7 +1826,7 @@
               </div>
             </div>
             <form class="wn-prompt-form" data-prompt-form="${escapeHtml(q.id)}">
-              <input type="text" maxlength="1000" value="${escapeHtml(myAns)}" placeholder="${myAns ? "修改你的回答…" : "写下你的心事，双方都答完立即揭晓…"}">
+              <textarea rows="2" maxlength="1000" placeholder="${myAns ? "修改你的回答…" : "写下你的心事，双方都答完立即揭晓…"}">${escapeHtml(myAns)}</textarea>
               <button type="submit" class="wn-btn-primary wn-btn-sm">${myAns ? "更新" : "提交 ✦"}</button>
             </form>
           </article>
@@ -1580,11 +1834,24 @@
       })
       .join("");
 
+    pList.querySelectorAll("[data-del-prompt]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const pid = btn.dataset.delPrompt;
+        if (!pid || !window.confirm("确定移除这道盲盒问答卡片吗？")) return;
+        const res = await apiFetch(`/prompts/${encodeURIComponent(pid)}`, { method: "DELETE" });
+        if (res.ok) {
+          state.prompts = state.prompts.filter((x) => x.id !== pid);
+          renderAll();
+          showToast("已移除该问答卡片");
+        }
+      });
+    });
+
     pList.querySelectorAll("[data-prompt-form]").forEach((form) => {
       form.addEventListener("submit", async (ev) => {
         ev.preventDefault();
         const pid = form.dataset.promptForm;
-        const inp = form.querySelector("input");
+        const inp = form.querySelector("textarea, input");
         const val = inp?.value?.trim();
         if (!val) return;
         const res = await apiFetch(`/prompts/${encodeURIComponent(pid)}/answer`, {
@@ -1604,16 +1871,68 @@
     });
   }
 
-  function openLetterComposer() {
-    $("wn-ltr-kind").value = "open_when";
-    $("wn-ltr-wax").value = "cinnabar";
-    $("wn-ltr-trigger").value = "";
-    $("wn-ltr-unlock").value = "";
-    $("wn-ltr-title").value = "";
-    $("wn-ltr-body").value = "";
-    $("wn-ltr-trigger-wrap").hidden = false;
-    $("wn-ltr-unlock-wrap").hidden = true;
+  function openLetterComposer(letter = null) {
+    const isEdit = Boolean(letter && letter.id);
+    const kind = letter?.kind || "open_when";
+    $("wn-ltr-id").value = isEdit ? letter.id : "";
+    const heading = document.querySelector("#wn-letter-modal .wn-modal-head h3");
+    if (heading) heading.textContent = isEdit ? "修改这封火漆信" : "写给对方的一封信";
+    const submitBtn = document.querySelector("#wn-letter-form button[type='submit']");
+    if (submitBtn) submitBtn.textContent = isEdit ? "保存修改并重新封缄 ✦" : "滴蜡封缄 ✦";
+
+    $("wn-ltr-kind").value = kind;
+    $("wn-ltr-wax").value = letter?.waxColor || "cinnabar";
+    $("wn-ltr-trigger").value = letter?.triggerLabel || "";
+    $("wn-ltr-unlock").value = letter?.unlockDate || "";
+    $("wn-ltr-title").value = letter?.title || "";
+    $("wn-ltr-body").value = letter?.body || "";
+    $("wn-ltr-trigger-wrap").hidden = kind !== "open_when";
+    $("wn-ltr-unlock-wrap").hidden = kind !== "capsule";
     openModal("wn-letter-modal");
+  }
+
+  function openCustomPromptModal() {
+    $("wn-simple-title").textContent = "自己出一道双人盲盒问答";
+    $("wn-simple-body").innerHTML = `
+      <form id="wn-custom-prompt-form" class="wn-form-stack">
+        <label class="wn-field">
+          <span>你想问彼此什么问题？</span>
+          <textarea id="wn-cp-question" rows="3" maxlength="200" placeholder="比如：如果下周能立刻放假三天，你最想拉我去做什么？" required></textarea>
+        </label>
+        <label class="wn-field">
+          <span>问题氛围</span>
+          <select id="wn-cp-cat">
+            <option value="memory">独家回忆</option>
+            <option value="daily">两城日常</option>
+            <option value="deep">深夜真心话</option>
+            <option value="future">未来蓝图</option>
+            <option value="playful">轻松脑洞</option>
+          </select>
+        </label>
+        <div class="wn-modal-foot">
+          <button type="button" class="wn-ghost-btn" data-close-modal="wn-simple-modal">取消</button>
+          <button type="submit" class="wn-btn-primary">投入盲盒慢话匣 ✦</button>
+        </div>
+      </form>
+    `;
+    $("wn-custom-prompt-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const q = $("wn-cp-question").value.trim();
+      if (!q) return;
+      const res = await apiFetch("/prompts", {
+        method: "POST",
+        body: JSON.stringify({ question: q, category: $("wn-cp-cat").value })
+      });
+      if (res.ok && res.data?.prompt) {
+        state.prompts.unshift(res.data.prompt);
+        closeModal("wn-simple-modal");
+        renderLettersView();
+        showToast("✦ 已把你们的专属问题放进盲盒！");
+      } else {
+        showToast(res.data?.error || "创建失败");
+      }
+    });
+    openModal("wn-simple-modal");
   }
 
   async function openLetterReader(lid) {
@@ -1633,96 +1952,209 @@
     $("wn-lread-kicker").textContent = latest.triggerLabel ? `OPEN WHEN · ${formatOpenWhenLabel(latest.triggerLabel)}` : latest.kind === "capsule" ? `TIME CAPSULE · 解封日 ${latest.unlockDate}` : "LOVE NOTE · 展信佳";
     $("wn-lread-title").textContent = latest.title;
     $("wn-lread-body").textContent = latest.body;
-    $("wn-lread-signoff").textContent = `—— ${fromName} · ${latest.createdAt?.slice(0, 10) || ""}`;
-    $("wn-lread-del-btn").hidden = latest.author !== state.viewer.role && !state.viewer.isOwner;
+    $("wn-lread-signoff").textContent = `—— ${fromName} · ${formatBeijingDate(latest.createdAt)}`;
+    const canManage = latest.author === state.viewer.role || state.viewer.isOwner;
+    $("wn-lread-del-btn").hidden = !canManage;
+    if ($("wn-lread-edit-btn")) $("wn-lread-edit-btn").hidden = !canManage;
     renderAll();
     openModal("wn-letter-read-modal");
   }
 
-  /* ==================== TAB 5: FOOTPRINTS, WISHES & FORGET-ME-NOT ==================== */
+  /* ==================== TAB 5: REAL GEOGRAPHIC MAP, WISHES & FORGET-ME-NOT ==================== */
+  function jumpGalleryToCity(cityName) {
+    state.filterReunion = "all";
+    state.filterColor = "";
+    state.filterStarred = false;
+    state.filterUnread = false;
+    state.filterCity = cityName;
+    switchTab("gallery");
+    showToast(`已筛选「${cityName}」的回忆合影 ✦`, 1900);
+  }
+
+  async function saveFootprintCity(payload) {
+    const res = await apiFetch("/footprints", {
+      method: "PUT",
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      showToast(res.data?.error || "足迹保存失败");
+      return false;
+    }
+    if (res.data.cottageV2) state.cottageV2 = res.data.cottageV2;
+    if (res.data.home) state.home = res.data.home;
+    if (res.data.petLogs) state.petLogs = res.data.petLogs;
+    realMap?.renderData();
+    cottage?.render();
+    if (payload.action === "delete") {
+      realMap?.closeCityDossier();
+      showToast(`已从地图移除「${payload.city}」`);
+    } else if (res.data.newlyLit) {
+      showToast(`✦ 已在真实版图上点亮「${payload.city}」！小屋暖意 +15`, 2800);
+    } else {
+      showToast(`✦ 已保存「${payload.city}」的城市印记`);
+    }
+    return true;
+  }
+
+  function openAddFootprintModal(prefill = {}) {
+    const initCity = prefill.city || "";
+    const initStatus = prefill.status === "want" ? "want" : "visited";
+    const initLat = prefill.lat !== undefined && prefill.lat !== null ? Number(prefill.lat) : null;
+    const initLon = prefill.lon !== undefined && prefill.lon !== null ? Number(prefill.lon) : null;
+    const hasPinnedCoord = Number.isFinite(initLat) && Number.isFinite(initLon);
+
+    $("wn-simple-title").textContent = hasPinnedCoord ? "在地图落点处点亮城市" : "点亮城市 / 加入想去清单";
+    $("wn-simple-body").innerHTML = `
+      <form id="wn-fp-form" class="wn-form-stack">
+        ${hasPinnedCoord ? `<div class="wn-pin-coord-hint">📍 已锁定地图坐标：${initLat.toFixed(4)}°N, ${initLon.toFixed(4)}°E</div>` : ""}
+        <div class="wn-field-row-2">
+          <label class="wn-field">
+            <span>城市名称</span>
+            <input id="wn-fp-city" type="text" list="wn-city-datalist" maxlength="32" value="${escapeHtml(initCity)}" placeholder="输入或选择：杭州 / 大理 / 东京…" required>
+          </label>
+          <label class="wn-field">
+            <span>足迹状态</span>
+            <select id="wn-fp-status">
+              <option value="visited" ${initStatus === "visited" ? "selected" : ""}>✦ 已共同点亮</option>
+              <option value="want" ${initStatus === "want" ? "selected" : ""}>♡ 想一起去</option>
+            </select>
+          </label>
+        </div>
+        <label class="wn-field">
+          <span>抵达日期（选填）</span>
+          <input id="wn-fp-date" type="date" value="${initStatus === "visited" ? getBeijingToday() : ""}">
+        </label>
+        <label class="wn-field">
+          <span>专属城市记忆 / 约定（选填）</span>
+          <input id="wn-fp-note" type="text" maxlength="200" placeholder="比如：想和你秋天去西湖边骑车、冬天去雪乡看星星…">
+        </label>
+        <div class="wn-modal-foot">
+          <button type="button" class="wn-ghost-btn" data-close-modal="wn-simple-modal">取消</button>
+          <button type="submit" class="wn-btn-primary">落点到真实地图 ✦</button>
+        </div>
+      </form>
+    `;
+    $("wn-fp-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const city = $("wn-fp-city").value.trim();
+      if (!city) return;
+      const atlas = DATA.lookupCityCoords(city);
+      const lat = hasPinnedCoord && (!atlas || DATA.normalizeCityName(city) === DATA.normalizeCityName(initCity)) ? initLat : atlas?.lat ?? initLat;
+      const lon = hasPinnedCoord && (!atlas || DATA.normalizeCityName(city) === DATA.normalizeCityName(initCity)) ? initLon : atlas?.lon ?? initLon;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        showToast("内置图谱暂未收录此地名，请点「📍 地图点选落点」直接在地图上点一下即可精确定位 ✦", 3400);
+        return;
+      }
+      const ok = await saveFootprintCity({
+        action: "upsert",
+        city: atlas?.name || city,
+        province: atlas?.province || prefill.province || "",
+        lat,
+        lon,
+        status: $("wn-fp-status").value,
+        date: $("wn-fp-date").value || "",
+        note: $("wn-fp-note").value.trim()
+      });
+      if (ok) {
+        closeModal("wn-simple-modal");
+        realMap?.selectCity(DATA.normalizeCityName(atlas?.name || city), true);
+      }
+    });
+    openModal("wn-simple-modal");
+  }
+
   function renderFootprintsView() {
     const p = state.profile;
     if (!p) return;
 
-    // 1. Interactive Route Footprint Map
-    const nodes = DATA.renderFootprintSvg($("wn-footprint-svg"), {
-      profile: p,
-      reunions: state.reunions,
-      photos: state.photos.filter((ph) => !ph.isSealed),
-      onCityClick: (cityName) => {
-        state.filterCity = cityName;
-        state.filterReunion = "all";
-        switchTab("gallery");
-        showToast(`已筛选「${cityName}」的回忆合影 ✦`, 1900);
-      }
-    });
-    $("wn-map-title").textContent = `${p.him.city} ⇄ ${p.her.city} · 已共同点亮 ${nodes.length} 座城`;
-    const bar = $("wn-map-cities-bar");
-    bar.innerHTML = nodes
-      .map(
-        (c) => `<button type="button" class="wn-city-pill" data-jump-city="${escapeHtml(c.name)}">📍 ${escapeHtml(c.name)} <small style="color:var(--muted);">${c.photos}图</small></button>`
-      )
-      .join("");
-    bar.querySelectorAll("[data-jump-city]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.filterCity = btn.dataset.jumpCity;
-        state.filterReunion = "all";
-        switchTab("gallery");
-      });
-    });
+    // 1. Real Interactive Geographic Map (Updates KPIs always; renders Leaflet markers/arcs when mounted)
+    realMap?.renderData();
 
-    // 2. Wishes Film Wall
+    // 2. Wishes Film Wall (Status + Category Filter + Edit & Delete)
     document.querySelectorAll("[data-wish-filter]").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.wishFilter === state.wishFilter);
     });
+    document.querySelectorAll("[data-wish-cat]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.wishCat === state.wishCategory);
+    });
     const doneCnt = state.wishes.filter((w) => w.status === "done").length;
     $("wn-wish-progress").textContent = `${doneCnt} / ${state.wishes.length}`;
-    const filteredWishes = state.wishes.filter((w) => state.wishFilter === "all" || w.status === state.wishFilter);
+    const filteredWishes = state.wishes.filter((w) => {
+      if (state.wishFilter !== "all" && w.status !== state.wishFilter) return false;
+      if (state.wishCategory !== "all" && w.category !== state.wishCategory) return false;
+      return true;
+    });
     const catLabels = { reunion: "见面必做", remote: "异地也能做", travel: "山海旅行", food: "一起吃顿好的", life: "未来小家" };
     const wList = $("wn-wishes-list");
-    wList.innerHTML = filteredWishes
-      .map((w) => {
-        const linkedPhoto = w.photoId ? state.photos.find((ph) => ph.id === w.photoId && !ph.isSealed) : null;
-        return `
-          <div class="wn-wish-row${w.status === "done" ? " is-done" : ""}">
-            <button type="button" class="wn-wish-check" data-toggle-wish="${escapeHtml(w.id)}" title="${w.status === "done" ? "改回待完成" : "标记已完成"}">✓</button>
-            <div class="wn-wish-body">
-              <strong>${escapeHtml(w.title)}</strong>
-              <small>${catLabels[w.category] || "小心愿"}${w.completedDate ? ` · ${w.completedDate} 实现 ✦` : ""}</small>
+    if (!filteredWishes.length) {
+      wList.innerHTML = `<div class="wn-empty" style="padding:1.4rem;"><p>${state.wishes.length ? "当前分类下还没有小心愿，切换分类或新添一条吧 ✦" : "写下第一件想和彼此一起完成的小事吧 ✦"}</p></div>`;
+    } else {
+      wList.innerHTML = filteredWishes
+        .map((w) => {
+          const linkedPhoto = w.photoId ? state.photos.find((ph) => ph.id === w.photoId && !ph.isSealed) : null;
+          return `
+            <div class="wn-wish-row${w.status === "done" ? " is-done" : ""}">
+              <button type="button" class="wn-wish-check" data-toggle-wish="${escapeHtml(w.id)}" title="${w.status === "done" ? "改回待完成" : "标记已完成"}">✓</button>
+              <div class="wn-wish-body">
+                <strong>${escapeHtml(w.title)}</strong>
+                <small>${catLabels[w.category] || "小心愿"}${w.completedDate ? ` · ${w.completedDate} 实现 ✦` : ""}</small>
+              </div>
+              <div class="wn-wish-actions">
+                ${
+                  linkedPhoto
+                    ? `<button type="button" class="wn-wish-thumb" data-open-wish-photo="${escapeHtml(linkedPhoto.id)}" title="查看纪念合影"><img src="${linkedPhoto.thumbData}" alt=""></button>`
+                    : `<button type="button" class="wn-text-link" data-stamp-wish="${escapeHtml(w.id)}" title="上传合影点亮这条心愿">+ 传合影</button>`
+                }
+                <button type="button" class="wn-wish-mini-btn" data-edit-wish="${escapeHtml(w.id)}" title="编辑心愿">改</button>
+                <button type="button" class="wn-wish-mini-btn is-danger" data-del-wish="${escapeHtml(w.id)}" title="删除心愿">×</button>
+              </div>
             </div>
-            ${
-              linkedPhoto
-                ? `<button type="button" class="wn-wish-thumb" data-open-wish-photo="${escapeHtml(linkedPhoto.id)}" title="查看纪念合影"><img src="${linkedPhoto.thumbData}" alt=""></button>`
-                : `<button type="button" class="wn-text-link" data-stamp-wish="${escapeHtml(w.id)}" title="上传合影点亮这条心愿">+ 传合影点亮</button>`
-            }
-          </div>
-        `;
-      })
-      .join("");
+          `;
+        })
+        .join("");
 
-    wList.querySelectorAll("[data-toggle-wish]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const w = state.wishes.find((x) => x.id === btn.dataset.toggleWish);
-        if (!w) return;
-        const nextStatus = w.status === "done" ? "todo" : "done";
-        const res = await apiFetch(`/wishes/${encodeURIComponent(w.id)}`, {
-          method: "PUT",
-          body: JSON.stringify({ status: nextStatus })
+      wList.querySelectorAll("[data-toggle-wish]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const w = state.wishes.find((x) => x.id === btn.dataset.toggleWish);
+          if (!w) return;
+          const nextStatus = w.status === "done" ? "todo" : "done";
+          const res = await apiFetch(`/wishes/${encodeURIComponent(w.id)}`, {
+            method: "PUT",
+            body: JSON.stringify({ status: nextStatus })
+          });
+          if (res.ok && res.data?.wish) {
+            const idx = state.wishes.findIndex((x) => x.id === w.id);
+            if (idx !== -1) state.wishes[idx] = res.data.wish;
+            renderFootprintsView();
+            if (nextStatus === "done") showToast("✦ 又一起实现了一件小事！", 2000);
+          }
         });
-        if (res.ok && res.data?.wish) {
-          const idx = state.wishes.findIndex((x) => x.id === w.id);
-          if (idx !== -1) state.wishes[idx] = res.data.wish;
-          renderFootprintsView();
-          if (nextStatus === "done") showToast("✦ 又一起实现了一件小事！", 2000);
-        }
       });
-    });
-    wList.querySelectorAll("[data-stamp-wish]").forEach((btn) => {
-      btn.addEventListener("click", () => openUploadModal({ wishId: btn.dataset.stampWish }));
-    });
-    wList.querySelectorAll("[data-open-wish-photo]").forEach((btn) => {
-      btn.addEventListener("click", () => openLightboxById(btn.dataset.openWishPhoto));
-    });
+      wList.querySelectorAll("[data-stamp-wish]").forEach((btn) => {
+        btn.addEventListener("click", () => openUploadModal({ wishId: btn.dataset.stampWish }));
+      });
+      wList.querySelectorAll("[data-open-wish-photo]").forEach((btn) => {
+        btn.addEventListener("click", () => openLightboxById(btn.dataset.openWishPhoto));
+      });
+      wList.querySelectorAll("[data-edit-wish]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const w = state.wishes.find((x) => x.id === btn.dataset.editWish);
+          if (w) openNewWishModal(w);
+        });
+      });
+      wList.querySelectorAll("[data-del-wish]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const wid = btn.dataset.delWish;
+          if (!wid || !window.confirm("确定从心愿清单移除这条小心愿吗？")) return;
+          const res = await apiFetch(`/wishes/${encodeURIComponent(wid)}`, { method: "DELETE" });
+          if (res.ok) {
+            state.wishes = state.wishes.filter((x) => x.id !== wid);
+            renderFootprintsView();
+            showToast("已移除该条心愿");
+          }
+        });
+      });
+    }
 
     // 3. Forget-Me-Not Notebook
     document.querySelectorAll("[data-fmn-tab]").forEach((b) => {
@@ -1744,25 +2176,37 @@
     `
       )
       .join("");
+    fmnBox.querySelectorAll("input").forEach((inp) => {
+      inp.addEventListener("input", () => setFmnDirty(true));
+    });
     fmnBox.querySelectorAll("[data-fmn-del]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        syncFmnDomToState();
+        syncFmnDomToState(true);
         state.profile.forgetMeNot[state.fmnTab].splice(Number(btn.dataset.fmnDel), 1);
+        setFmnDirty(true);
         renderFootprintsView();
       });
     });
   }
 
-  function syncFmnDomToState() {
-    if (!state.profile?.forgetMeNot) return;
+  function syncFmnDomToState(keepBlankRows = false) {
+    if (!state.profile?.forgetMeNot) return { droppedCount: 0 };
     const rows = [...document.querySelectorAll("#wn-fmn-list .wn-fmn-row")];
-    state.profile.forgetMeNot[state.fmnTab] = rows
-      .map((row, idx) => ({
-        id: state.profile.forgetMeNot[state.fmnTab]?.[idx]?.id || `fmn_${Date.now()}_${idx}`,
-        label: row.querySelector('[data-fmn-field="label"]')?.value?.trim() || "",
-        value: row.querySelector('[data-fmn-field="value"]')?.value?.trim() || ""
-      }))
-      .filter((x) => x.label);
+    let droppedCount = 0;
+    const mapped = rows.map((row, idx) => ({
+      id: state.profile.forgetMeNot[state.fmnTab]?.[idx]?.id || `fmn_${Date.now()}_${idx}`,
+      label: row.querySelector('[data-fmn-field="label"]')?.value?.trim() || "",
+      value: row.querySelector('[data-fmn-field="value"]')?.value?.trim() || ""
+    }));
+    if (keepBlankRows) {
+      state.profile.forgetMeNot[state.fmnTab] = mapped;
+    } else {
+      state.profile.forgetMeNot[state.fmnTab] = mapped.filter((x) => {
+        if (!x.label && x.value) droppedCount += 1;
+        return Boolean(x.label);
+      });
+    }
+    return { droppedCount };
   }
 
   /* ==================== CANDLELIGHT CINEMA ==================== */
@@ -1787,8 +2231,13 @@
     if (!ph) return;
     $("wn-cinema-counter").textContent = `${String(state.cinemaIdx + 1).padStart(2, "0")} / ${String(state.cinemaList.length).padStart(2, "0")}`;
     const img = $("wn-cinema-img");
-    img.src = state.fullPhotoCache.get(ph.id) || ph.imageData || ph.thumbData;
-    img.className = `wn-cinema-img ${getLutClass(ph.filterStyle)}`;
+    const nextSrc = state.fullPhotoCache.get(ph.id) || ph.imageData || ph.thumbData;
+    img.classList.add("is-fading");
+    window.setTimeout(() => {
+      if (state.cinemaList[state.cinemaIdx]?.id !== ph.id) return;
+      img.src = nextSrc;
+      img.className = `wn-cinema-img ${getLutClass(ph.filterStyle)}`;
+    }, 150);
     $("wn-cinema-meta").textContent = `${ph.takenDate || ""}${ph.city ? ` · ${ph.city}` : ""}`;
     $("wn-cinema-caption").textContent = ph.caption || ph.title || "";
     const parts = [];
@@ -1809,6 +2258,13 @@
     }
   }
 
+  function stepCinema(delta) {
+    if (state.cinemaList.length < 2) return;
+    state.cinemaIdx = (state.cinemaIdx + delta + state.cinemaList.length) % state.cinemaList.length;
+    renderCinemaFrame();
+    restartCinemaTimer();
+  }
+
   function restartCinemaTimer() {
     if (state.cinemaTimer) window.clearInterval(state.cinemaTimer);
     if (!state.cinemaPlaying || state.cinemaList.length < 2) return;
@@ -1824,7 +2280,8 @@
     DATA.CinemaAudio.stop();
     $("wn-cinema-sound-btn").textContent = "♫ 声景：静音";
     $("wn-cinema-overlay").hidden = true;
-    document.body.style.overflow = "";
+    const anyModalOpen = [...document.querySelectorAll(".wn-modal")].some((m) => !m.hidden);
+    if (!anyModalOpen) document.body.style.overflow = "";
   }
 
   /* ==================== POSTCARD & 4-STRIP FILM PRINTER ==================== */
@@ -1877,6 +2334,7 @@
   }
 
   async function refreshPostcardCanvas() {
+    const seq = ++state.pcRenderSeq;
     const selected = [];
     for (const id of state.pcSelectedIds) {
       const base = state.photos.find((ph) => ph.id === id);
@@ -1891,6 +2349,7 @@
       }
       selected.push({ ...base, imageData: full || base.thumbData });
     }
+    if (seq !== state.pcRenderSeq) return;
     const togetherDays = state.profile?.startDate ? (daysBetween(state.profile.startDate, getBeijingToday()) ?? 0) + 1 : null;
     await DATA.renderPostcardCanvas($("wn-postcard-canvas"), {
       mode: state.pcMode,
@@ -1960,41 +2419,51 @@
     openModal("wn-simple-modal");
   }
 
-  function openNewWishModal() {
-    $("wn-simple-title").textContent = "添一件想一起做的小事";
+  function openNewWishModal(existingWish = null) {
+    const isEdit = Boolean(existingWish && existingWish.id);
+    const curCat = existingWish?.category || "reunion";
+    $("wn-simple-title").textContent = isEdit ? "修改这件小心愿" : "添一件想一起做的小事";
     $("wn-simple-body").innerHTML = `
       <form id="wn-quick-wish-form" class="wn-form-stack">
         <label class="wn-field">
           <span>小心愿</span>
-          <input id="wn-qw-title" type="text" maxlength="120" placeholder="比如：一起去大同看悬空寺、冬天一起堆雪人…" required>
+          <input id="wn-qw-title" type="text" maxlength="120" value="${escapeHtml(existingWish?.title || "")}" placeholder="比如：一起去大同看悬空寺、冬天一起堆雪人…" required>
         </label>
         <label class="wn-field">
           <span>分类</span>
           <select id="wn-qw-cat">
-            <option value="reunion">见面必做</option>
-            <option value="remote">异地也能做</option>
-            <option value="travel">山海旅行</option>
-            <option value="food">一起吃顿好的</option>
-            <option value="life">未来小家</option>
+            <option value="reunion" ${curCat === "reunion" ? "selected" : ""}>见面必做</option>
+            <option value="remote" ${curCat === "remote" ? "selected" : ""}>异地也能做</option>
+            <option value="travel" ${curCat === "travel" ? "selected" : ""}>山海旅行</option>
+            <option value="food" ${curCat === "food" ? "selected" : ""}>一起吃顿好的</option>
+            <option value="life" ${curCat === "life" ? "selected" : ""}>未来小家</option>
           </select>
         </label>
         <div class="wn-modal-foot">
           <button type="button" class="wn-ghost-btn" data-close-modal="wn-simple-modal">取消</button>
-          <button type="submit" class="wn-btn-primary">收入心愿清单 ✦</button>
+          <button type="submit" class="wn-btn-primary">${isEdit ? "保存修改 ✦" : "收入心愿清单 ✦"}</button>
         </div>
       </form>
     `;
     $("wn-quick-wish-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const res = await apiFetch("/wishes", {
-        method: "POST",
-        body: JSON.stringify({ title: $("wn-qw-title").value.trim(), category: $("wn-qw-cat").value })
+      const title = $("wn-qw-title").value.trim();
+      const category = $("wn-qw-cat").value;
+      if (!title) return;
+      const res = await apiFetch(isEdit ? `/wishes/${encodeURIComponent(existingWish.id)}` : "/wishes", {
+        method: isEdit ? "PUT" : "POST",
+        body: JSON.stringify({ title, category })
       });
       if (res.ok && res.data?.wish) {
-        state.wishes.unshift(res.data.wish);
+        if (isEdit) {
+          const idx = state.wishes.findIndex((x) => x.id === existingWish.id);
+          if (idx !== -1) state.wishes[idx] = res.data.wish;
+        } else {
+          state.wishes.unshift(res.data.wish);
+        }
         renderFootprintsView();
         closeModal("wn-simple-modal");
-        showToast("已加入你们的心愿清单 ✦");
+        showToast(isEdit ? "✦ 已更新这条小心愿" : "已加入你们的心愿清单 ✦");
       }
     });
     openModal("wn-simple-modal");
@@ -2073,13 +2542,14 @@
 
     document.addEventListener("paste", (ev) => {
       const gate = $("wn-auth-gate");
-      if (!gate || gate.hidden || !pinState.tokenLoginEnabled || pinState.altOpen) return;
+      if (!gate || gate.hidden || !pinState.tokenLoginEnabled || pinState.altOpen || pinState.busy) return;
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       const raw = (ev.clipboardData?.getData("text") || "").replace(/\D/g, "").slice(0, 4);
       if (raw.length === 4) {
         ev.preventDefault();
         pinState.digits = raw;
+        pinState.busy = true;
         renderPinSlots("idle");
         playKeyholeChime(3);
         window.setTimeout(() => submitPinToken(raw), 110);
@@ -2142,14 +2612,10 @@
       await apiFetch("/auth/logout", { method: "POST" });
       if (hadJournalSso) {
         await apiFetch(OWNER_LOGOUT_URL, { method: "POST" });
+        try { window.SanctuarySSO?.broadcast?.({ type: "logout", source: "withnana" }); } catch {}
       }
-      state.authenticated = false;
-      document.body.classList.remove("role-him", "role-her");
-      showAuthGate({
-        partnerPassEnabled: Boolean(state.profile?.hasPartnerPassphrase),
-        tokenLoginEnabled: true
-      });
-      showToast("已安全退出温馨小屋");
+      performLocalLogoutCleanup();
+      showToast("已安全退出千里暖居");
     });
 
     // Tab navigation
@@ -2161,9 +2627,10 @@
     });
     $("wn-brand-home")?.addEventListener("click", () => switchTab("now"));
 
-    // Modal close delegation
-    document.querySelectorAll("[data-close-modal]").forEach((el) => {
-      el.addEventListener("click", () => closeModal(el.dataset.closeModal));
+    // Delegated modal close handler (works for both static & dynamically rendered modals!)
+    document.addEventListener("click", (ev) => {
+      const closer = ev.target?.closest?.("[data-close-modal]");
+      if (closer) closeModal(closer.dataset.closeModal);
     });
 
     // Keyboard shortcuts
@@ -2175,8 +2642,24 @@
         }
         const openModals = [...document.querySelectorAll(".wn-modal")].filter((m) => !m.hidden);
         if (openModals.length) closeModal(openModals[openModals.length - 1].id);
+        return;
       }
-      if (!$("wn-lightbox-modal").hidden && document.activeElement?.tagName !== "TEXTAREA") {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
+
+      if (!$("wn-cinema-overlay").hidden) {
+        if (ev.key === "ArrowLeft") { ev.preventDefault(); stepCinema(-1); }
+        else if (ev.key === "ArrowRight") { ev.preventDefault(); stepCinema(1); }
+        else if (ev.key === " ") {
+          ev.preventDefault();
+          state.cinemaPlaying = !state.cinemaPlaying;
+          $("wn-cinema-play-btn").textContent = state.cinemaPlaying ? "❚❚ 暂停" : "▶ 继续播放";
+          restartCinemaTimer();
+        }
+        return;
+      }
+
+      if (!$("wn-lightbox-modal").hidden && !state.lightboxEditing) {
         if (ev.key === "ArrowLeft" && state.lightboxList.length > 1) {
           state.lightboxIndex = (state.lightboxIndex - 1 + state.lightboxList.length) % state.lightboxList.length;
           state.lightboxFlipped = false;
@@ -2190,6 +2673,34 @@
           renderLightboxCurrent();
         }
       }
+    });
+
+    // Daily Dual-City Mood Check-In Pills
+    document.querySelectorAll("#wn-mood-pills .wn-mood-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const [mood, note] = (btn.dataset.mood || "☀️|今日份晴朗开心").split("|");
+        btn.disabled = true;
+        const res = await apiFetch("/home/checkin", {
+          method: "POST",
+          body: JSON.stringify({ mood, note })
+        });
+        btn.disabled = false;
+        if (!res.ok) {
+          showToast(res.data?.error || "签到失败，请稍后重试");
+          return;
+        }
+        if (res.data.cottageV2) state.cottageV2 = res.data.cottageV2;
+        if (res.data.profile) state.profile = res.data.profile;
+        if (res.data.home) state.home = res.data.home;
+        if (res.data.petLogs) state.petLogs = res.data.petLogs;
+        renderNowView();
+        if (res.data.justCompletedBoth) {
+          cottage?.triggerShootingStar?.(state.viewer.role);
+          showToast(`✦ 双城默契签到达成！连续 ${state.cottageV2?.dailyCheckin?.streak || 1} 天 · 暖意 +20`, 3000);
+        } else {
+          showToast(`${mood} 已记录今日心情并同步双城卡片 ✦`, 2200);
+        }
+      });
     });
 
     // Now view actions
@@ -2234,6 +2745,7 @@
     // Upload triggers & Darkroom interactions
     $("wn-quick-upload-btn")?.addEventListener("click", () => openUploadModal());
     $("wn-gallery-upload-btn")?.addEventListener("click", () => openUploadModal());
+    $("wn-change-photo-btn")?.addEventListener("click", () => $("wn-file-input")?.click());
     $("wn-file-input")?.addEventListener("change", (ev) => handleFileChosen(ev.target.files?.[0]));
 
     const dz = $("wn-dropzone");
@@ -2350,6 +2862,69 @@
     $("wn-lb-flip-btn")?.addEventListener("click", flipAction);
     $("wn-lb-flip-return")?.addEventListener("click", flipAction);
 
+    // Lightbox touch swipe left/right on mobile
+    let lbTouchX = 0;
+    let lbTouchY = 0;
+    const flipScene = document.querySelector("#wn-lightbox-modal .wn-flip-scene");
+    flipScene?.addEventListener("touchstart", (ev) => {
+      const t = ev.touches?.[0];
+      if (!t) return;
+      lbTouchX = t.clientX;
+      lbTouchY = t.clientY;
+    }, { passive: true });
+    flipScene?.addEventListener("touchend", (ev) => {
+      if (state.lightboxEditing || state.lightboxFlipped || state.lightboxList.length < 2) return;
+      const t = ev.changedTouches?.[0];
+      if (!t) return;
+      const dx = t.clientX - lbTouchX;
+      const dy = t.clientY - lbTouchY;
+      if (Math.abs(dx) > 54 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        state.lightboxIndex = (state.lightboxIndex + (dx < 0 ? 1 : -1) + state.lightboxList.length) % state.lightboxList.length;
+        state.lightboxFlipped = false;
+        renderLightboxCurrent();
+      }
+    }, { passive: true });
+
+    // Lightbox inline metadata editor
+    $("wn-lb-edit-btn")?.addEventListener("click", () => {
+      setLightboxEditMode(!state.lightboxEditing);
+    });
+    $("wn-lbe-cancel")?.addEventListener("click", () => {
+      setLightboxEditMode(false);
+    });
+    $("wn-lb-edit-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const ph = state.lightboxList[state.lightboxIndex];
+      if (!ph) return;
+      const cityName = $("wn-lbe-city").value.trim();
+      const geo = DATA.lookupCityCoords(cityName);
+      const payload = {
+        caption: $("wn-lbe-caption").value.trim(),
+        city: cityName,
+        cityLat: geo?.lat ?? null,
+        cityLon: geo?.lon ?? null,
+        takenDate: $("wn-lbe-date").value || ph.takenDate,
+        frameStyle: $("wn-lbe-frame").value,
+        filterStyle: $("wn-lbe-filter").value
+      };
+      const res = await apiFetch(`/photos/${encodeURIComponent(ph.id)}`, {
+        method: "PUT",
+        body: JSON.stringify(payload)
+      });
+      if (res.ok && res.data?.photo) {
+        const idx = state.photos.findIndex((x) => x.id === ph.id);
+        if (idx !== -1) state.photos[idx] = { ...state.photos[idx], ...res.data.photo };
+        state.lightboxList[state.lightboxIndex] = state.photos[idx] || res.data.photo;
+        renderLightboxCurrent();
+        renderNowView();
+        renderGalleryView();
+        realMap?.renderData();
+        showToast("✦ 照片信息与色调已更新");
+      } else {
+        showToast(res.data?.error || "保存失败");
+      }
+    });
+
     $("wn-lb-save-notes")?.addEventListener("click", async () => {
       const ph = state.lightboxList[state.lightboxIndex];
       if (!ph) return;
@@ -2398,6 +2973,9 @@
       const res = await apiFetch(`/photos/${encodeURIComponent(ph.id)}`, { method: "DELETE" });
       if (res.ok) {
         state.photos = state.photos.filter((x) => x.id !== ph.id);
+        state.fullPhotoCache.delete(ph.id);
+        state.reunions.forEach((r) => { if (r.coverPhotoId === ph.id) r.coverPhotoId = null; });
+        state.wishes.forEach((w) => { if (w.photoId === ph.id) w.photoId = null; });
         closeModal("wn-lightbox-modal");
         renderAll();
         showToast("已移除该照片");
@@ -2487,7 +3065,7 @@
         state.photos.forEach((p) => { if (p.reunionId === id) p.reunionId = null; });
         closeModal("wn-reunion-modal");
         closeModal("wn-dossier-modal");
-        renderAll();
+        await bootWorkspace();
         showToast("已删除该相聚票根");
       }
     });
@@ -2516,6 +3094,17 @@
     $("wn-cinema-trigger-btn")?.addEventListener("click", () => openCinema(null));
     $("wn-gallery-cinema-btn")?.addEventListener("click", () => openCinema(getFilteredPhotos()));
     $("wn-cinema-close-btn")?.addEventListener("click", closeCinema);
+    $("wn-cinema-prev")?.addEventListener("click", () => stepCinema(-1));
+    $("wn-cinema-next")?.addEventListener("click", () => stepCinema(1));
+    let cinTouchX = 0;
+    $("wn-cinema-overlay")?.addEventListener("touchstart", (ev) => {
+      cinTouchX = ev.touches?.[0]?.clientX || 0;
+    }, { passive: true });
+    $("wn-cinema-overlay")?.addEventListener("touchend", (ev) => {
+      const endX = ev.changedTouches?.[0]?.clientX || 0;
+      const dx = endX - cinTouchX;
+      if (Math.abs(dx) > 54) stepCinema(dx < 0 ? 1 : -1);
+    }, { passive: true });
     $("wn-cinema-play-btn")?.addEventListener("click", () => {
       state.cinemaPlaying = !state.cinemaPlaying;
       $("wn-cinema-play-btn").textContent = state.cinemaPlaying ? "❚❚ 暂停" : "▶ 继续播放";
@@ -2544,18 +3133,22 @@
         refreshPostcardCanvas();
       });
     });
-    $("wn-pc-quote")?.addEventListener("input", refreshPostcardCanvas);
+    $("wn-pc-quote")?.addEventListener("input", () => {
+      if (state.pcQuoteTimer) window.clearTimeout(state.pcQuoteTimer);
+      state.pcQuoteTimer = window.setTimeout(refreshPostcardCanvas, 180);
+    });
     $("wn-pc-download-btn")?.addEventListener("click", () => {
       const cv = $("wn-postcard-canvas");
       const a = document.createElement("a");
-      a.download = `withnana-${state.pcMode}-${getBeijingToday()}.png`;
+      a.download = `qianli-nuanju-${state.pcMode}-${getBeijingToday()}.png`;
       a.href = cv.toDataURL("image/png");
       a.click();
       showToast("✦ 高清纪念海报已保存！");
     });
 
     // Letters & Blind Q&A
-    $("wn-new-letter-btn")?.addEventListener("click", openLetterComposer);
+    $("wn-new-letter-btn")?.addEventListener("click", () => openLetterComposer(null));
+    $("wn-custom-prompt-btn")?.addEventListener("click", openCustomPromptModal);
     $("wn-ltr-kind")?.addEventListener("change", (ev) => {
       const k = ev.target.value;
       $("wn-ltr-trigger-wrap").hidden = k !== "open_when";
@@ -2563,26 +3156,39 @@
     });
     $("wn-letter-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const res = await apiFetch("/letters", {
-        method: "POST",
-        body: JSON.stringify({
-          kind: $("wn-ltr-kind").value,
-          waxColor: $("wn-ltr-wax").value,
-          triggerLabel: $("wn-ltr-trigger").value.trim(),
-          unlockDate: $("wn-ltr-unlock").value || "",
-          title: $("wn-ltr-title").value.trim(),
-          body: $("wn-ltr-body").value.trim()
-        })
+      const editId = $("wn-ltr-id")?.value?.trim() || "";
+      const payload = {
+        kind: $("wn-ltr-kind").value,
+        waxColor: $("wn-ltr-wax").value,
+        triggerLabel: $("wn-ltr-trigger").value.trim(),
+        unlockDate: $("wn-ltr-unlock").value || "",
+        title: $("wn-ltr-title").value.trim(),
+        body: $("wn-ltr-body").value.trim()
+      };
+      const res = await apiFetch(editId ? `/letters/${encodeURIComponent(editId)}` : "/letters", {
+        method: editId ? "PUT" : "POST",
+        body: JSON.stringify(payload)
       });
       if (res.ok && res.data?.letter) {
-        state.letters.unshift(res.data.letter);
+        if (editId) {
+          const idx = state.letters.findIndex((l) => l.id === editId);
+          if (idx !== -1) state.letters[idx] = res.data.letter;
+        } else {
+          state.letters.unshift(res.data.letter);
+        }
         if (res.data.home) state.home = res.data.home;
         closeModal("wn-letter-modal");
         renderAll();
-        showToast("✦ 火漆信已封缄入箱！小屋暖意 +20");
+        showToast(editId ? "✦ 火漆信已修改并重新封缄" : "✦ 火漆信已封缄入箱！小屋暖意 +20");
       } else {
         showToast(res.data?.error || "封信失败");
       }
+    });
+    $("wn-lread-edit-btn")?.addEventListener("click", () => {
+      const letter = state.letters.find((l) => l.id === state.activeReadLetterId);
+      if (!letter) return;
+      closeModal("wn-letter-read-modal");
+      openLetterComposer(letter);
     });
     $("wn-lread-del-btn")?.addEventListener("click", async () => {
       const lid = state.activeReadLetterId;
@@ -2593,6 +3199,8 @@
         closeModal("wn-letter-read-modal");
         renderAll();
         showToast("已撤回该信件");
+      } else {
+        showToast(res.data?.error || "撤回失败");
       }
     });
     document.querySelectorAll("[data-letter-filter]").forEach((b) => {
@@ -2611,33 +3219,84 @@
       }
     });
 
+    // Real Geographic Footprints Map Toolbar
+    document.querySelectorAll("[data-map-layer-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => realMap?.applyTileLayer(btn.dataset.mapLayerBtn));
+    });
+    $("wn-map-fit-twin")?.addEventListener("click", () => realMap?.fitTwinCities());
+    $("wn-map-fit-cn")?.addEventListener("click", () => realMap?.fitChina());
+    $("wn-map-fit-world")?.addEventListener("click", () => realMap?.fitWorld());
+    $("wn-map-tour-btn")?.addEventListener("click", () => realMap?.toggleTour());
+    $("wn-map-pick-btn")?.addEventListener("click", () => realMap?.setPickMode(!realMap.pickMode));
+    $("wn-map-add-btn")?.addEventListener("click", () => openAddFootprintModal());
+
     // Wishes & Forget-Me-Not
-    $("wn-new-wish-btn")?.addEventListener("click", openNewWishModal);
+    $("wn-new-wish-btn")?.addEventListener("click", () => openNewWishModal(null));
     document.querySelectorAll("[data-wish-filter]").forEach((b) => {
       b.addEventListener("click", () => { state.wishFilter = b.dataset.wishFilter; renderFootprintsView(); });
     });
+    document.querySelectorAll("[data-wish-cat]").forEach((b) => {
+      b.addEventListener("click", () => { state.wishCategory = b.dataset.wishCat; renderFootprintsView(); });
+    });
     document.querySelectorAll("[data-fmn-tab]").forEach((b) => {
       b.addEventListener("click", () => {
-        syncFmnDomToState();
+        syncFmnDomToState(true);
         state.fmnTab = b.dataset.fmnTab;
         renderFootprintsView();
       });
     });
     $("wn-fmn-add-btn")?.addEventListener("click", () => {
-      syncFmnDomToState();
+      syncFmnDomToState(true);
       state.profile.forgetMeNot[state.fmnTab].push({ id: `fmn_${Date.now()}`, label: "", value: "" });
+      setFmnDirty(true);
       renderFootprintsView();
+      const rows = document.querySelectorAll("#wn-fmn-list .wn-fmn-row");
+      rows[rows.length - 1]?.querySelector('[data-fmn-field="label"]')?.focus();
     });
     $("wn-fmn-save-btn")?.addEventListener("click", async () => {
-      syncFmnDomToState();
+      const { droppedCount } = syncFmnDomToState(false);
+      if (droppedCount > 0) {
+        showToast("有未填写「项目名称」的备忘内容，请补上标题再保存哦 ✦", 2600);
+        return;
+      }
       const res = await apiFetch("/profile", {
         method: "PUT",
         body: JSON.stringify({ forgetMeNot: state.profile.forgetMeNot })
       });
       if (res.ok && res.data?.profile) {
         state.profile = res.data.profile;
+        setFmnDirty(false);
         renderFootprintsView();
         showToast("✦ 备忘手账已妥善收好");
+      } else {
+        showToast(res.data?.error || "保存失败");
+      }
+    });
+
+    // Authenticated Full Archive Export
+    $("wn-export-btn")?.addEventListener("click", async () => {
+      const btn = $("wn-export-btn");
+      if (btn) btn.disabled = true;
+      try {
+        const resp = await fetch(`${API_BASE}/export`, { credentials: "include" });
+        if (!resp.ok) {
+          showToast("导出失败，请重新验证身份后重试");
+          return;
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `qianli-nuanju-memories-${getBeijingToday()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+        showToast("✦ 完整双城回忆档案 (JSON) 已保存！");
+      } catch {
+        showToast("网络波动，导出未完成，请稍后重试");
+      } finally {
+        if (btn) btn.disabled = false;
       }
     });
 
@@ -2730,7 +3389,7 @@
     });
   }
 
-  /* ==================== LIVING COTTAGE CONTROLLER INSTANCE ==================== */
+  /* ==================== LIVING COTTAGE & REAL MAP CONTROLLER INSTANCES ==================== */
   const cottage = window.WithNanaCottageController
     ? new window.WithNanaCottageController({
         getState: () => state,
@@ -2743,9 +3402,32 @@
         openReunionModal,
         openUploadModal,
         switchTab,
-        refreshAll: bootWorkspace
+        refreshAll: bootWorkspace,
+        refreshLivePulse
       })
     : null;
+
+  const realMap = window.WithNanaMapController
+    ? new window.WithNanaMapController({
+        getState: () => state,
+        showToast,
+        openLightboxById,
+        openReunionDossier,
+        openReunionModal,
+        openUploadModal,
+        jumpGalleryToCity,
+        openAddFootprintModal,
+        saveFootprintCity
+      })
+    : null;
+
+  if (window.SanctuarySSO?.subscribe) {
+    window.SanctuarySSO.subscribe((msg) => {
+      if (msg?.type === "logout" && state.authenticated && state.viewer.hasJournalSso) {
+        performLocalLogoutCleanup();
+      }
+    });
+  }
 
   /* ==================== INIT ==================== */
   initThemeAndScrollbars();

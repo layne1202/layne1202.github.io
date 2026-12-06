@@ -1,92 +1,172 @@
 /**
- * With Nana — Shared Atlas, Blind Q&A Prompt Bank, Image Processor,
- * Canvas Postcard / 4-Strip Film Printer & Web Audio Candlelight Ambience
+ * 千里暖居 · 栖光 — Shared Geographic Atlas (104 Cities + 34 Provinces + WGS84/GCJ02),
+ * Blind Q&A Prompt Bank (36 Questions), JPEG EXIF + Adaptive WebP/JPEG Image Processor,
+ * Safari-Safe Canvas Postcard / 4-Strip Film Printer & Unified Candlelight Ambience
  */
 (function () {
   "use strict";
 
-  /* ==================== 1. CITY COORDINATE ATLAS (70+ CITIES) ==================== */
+  const escapeHtml = (str) =>
+    String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  /* ==================== 1. RICH CITY COORDINATE ATLAS (104 CITIES + PROVINCES) ==================== */
   const CITY_ATLAS = [
-    { name: "上海", lat: 31.2304, lon: 121.4737 },
-    { name: "太原", lat: 37.8706, lon: 112.5489 },
-    { name: "北京", lat: 39.9042, lon: 116.4074 },
-    { name: "杭州", lat: 30.2741, lon: 120.1551 },
-    { name: "苏州", lat: 31.2989, lon: 120.5853 },
-    { name: "南京", lat: 32.0603, lon: 118.7969 },
-    { name: "大同", lat: 40.0768, lon: 113.3001 },
-    { name: "平遥", lat: 37.1895, lon: 112.1759 },
-    { name: "晋中", lat: 37.687, lon: 112.7527 },
-    { name: "运城", lat: 35.0263, lon: 111.007 },
-    { name: "临汾", lat: 36.088, lon: 111.519 },
-    { name: "西安", lat: 34.3416, lon: 108.9398 },
-    { name: "天津", lat: 39.0842, lon: 117.2009 },
-    { name: "石家庄", lat: 38.0428, lon: 114.5149 },
-    { name: "郑州", lat: 34.7466, lon: 113.6253 },
-    { name: "洛阳", lat: 34.6197, lon: 112.454 },
-    { name: "济南", lat: 36.6512, lon: 117.1201 },
-    { name: "青岛", lat: 36.0671, lon: 120.3826 },
-    { name: "威海", lat: 37.5131, lon: 122.1204 },
-    { name: "烟台", lat: 37.4638, lon: 121.4479 },
-    { name: "无锡", lat: 31.4912, lon: 120.3119 },
-    { name: "扬州", lat: 32.3942, lon: 119.4129 },
-    { name: "宁波", lat: 29.8683, lon: 121.544 },
-    { name: "舟山", lat: 30.016, lon: 122.1068 },
-    { name: "绍兴", lat: 30.0303, lon: 120.5802 },
-    { name: "嘉兴", lat: 30.7468, lon: 120.7555 },
-    { name: "合肥", lat: 31.8206, lon: 117.2272 },
-    { name: "黄山", lat: 29.7147, lon: 118.3375 },
-    { name: "武汉", lat: 30.5928, lon: 114.3055 },
-    { name: "长沙", lat: 28.2282, lon: 112.9388 },
-    { name: "南昌", lat: 28.682, lon: 115.8579 },
-    { name: "景德镇", lat: 29.2688, lon: 117.1784 },
-    { name: "福州", lat: 26.0745, lon: 119.2965 },
-    { name: "厦门", lat: 24.4798, lon: 118.0894 },
-    { name: "泉州", lat: 24.8741, lon: 118.6757 },
-    { name: "广州", lat: 23.1291, lon: 113.2644 },
-    { name: "深圳", lat: 22.5431, lon: 114.0579 },
-    { name: "珠海", lat: 22.271, lon: 113.5767 },
-    { name: "香港", lat: 22.3193, lon: 114.1694 },
-    { name: "澳门", lat: 22.1987, lon: 113.5439 },
-    { name: "台北", lat: 25.033, lon: 121.5654 },
-    { name: "三亚", lat: 18.2528, lon: 109.512 },
-    { name: "海口", lat: 20.044, lon: 110.1999 },
-    { name: "桂林", lat: 25.274, lon: 110.299 },
-    { name: "南宁", lat: 22.817, lon: 108.3665 },
-    { name: "成都", lat: 30.5728, lon: 104.0668 },
-    { name: "重庆", lat: 29.563, lon: 106.5516 },
-    { name: "昆明", lat: 24.8801, lon: 102.8329 },
-    { name: "大理", lat: 25.6065, lon: 100.2676 },
-    { name: "丽江", lat: 26.8721, lon: 100.233 },
-    { name: "贵阳", lat: 26.647, lon: 106.6302 },
-    { name: "兰州", lat: 36.0611, lon: 103.8343 },
-    { name: "敦煌", lat: 40.1421, lon: 94.662 },
-    { name: "西宁", lat: 36.6171, lon: 101.7782 },
-    { name: "银川", lat: 38.4872, lon: 106.2309 },
-    { name: "呼和浩特", lat: 40.8426, lon: 111.7492 },
-    { name: "乌鲁木齐", lat: 43.8256, lon: 87.6168 },
-    { name: "拉萨", lat: 29.65, lon: 91.1 },
-    { name: "大连", lat: 38.914, lon: 121.6147 },
-    { name: "沈阳", lat: 41.8057, lon: 123.4315 },
-    { name: "长春", lat: 43.8171, lon: 125.3235 },
-    { name: "哈尔滨", lat: 45.8038, lon: 126.5349 },
-    { name: "长白山", lat: 42.0056, lon: 128.055 },
-    { name: "东京", lat: 35.6762, lon: 139.6503 },
-    { name: "京都", lat: 35.0116, lon: 135.7681 },
-    { name: "大阪", lat: 34.6937, lon: 135.5023 },
-    { name: "首尔", lat: 37.5665, lon: 126.978 },
-    { name: "新加坡", lat: 1.3521, lon: 103.8198 },
-    { name: "巴黎", lat: 48.8566, lon: 2.3522 },
-    { name: "伦敦", lat: 51.5074, lon: -0.1278 },
-    { name: "苏黎世", lat: 47.3769, lon: 8.5417 }
+    // Twin Home Bases
+    { name: "上海", province: "上海市", lat: 31.2304, lon: 121.4737, region: "cn" },
+    { name: "太原", province: "山西省", lat: 37.8706, lon: 112.5489, region: "cn" },
+    // Shanxi & North China
+    { name: "大同", province: "山西省", lat: 40.0768, lon: 113.3001, region: "cn" },
+    { name: "平遥", province: "山西省", lat: 37.1895, lon: 112.1759, region: "cn" },
+    { name: "晋中", province: "山西省", lat: 37.687, lon: 112.7527, region: "cn" },
+    { name: "运城", province: "山西省", lat: 35.0263, lon: 111.007, region: "cn" },
+    { name: "临汾", province: "山西省", lat: 36.088, lon: 111.519, region: "cn" },
+    { name: "忻州", province: "山西省", lat: 38.4167, lon: 112.7342, region: "cn" },
+    { name: "长治", province: "山西省", lat: 36.1954, lon: 113.1163, region: "cn" },
+    { name: "北京", province: "北京市", lat: 39.9042, lon: 116.4074, region: "cn" },
+    { name: "天津", province: "天津市", lat: 39.0842, lon: 117.2009, region: "cn" },
+    { name: "石家庄", province: "河北省", lat: 38.0428, lon: 114.5149, region: "cn" },
+    { name: "秦皇岛", province: "河北省", lat: 39.9354, lon: 119.5996, region: "cn" },
+    { name: "承德", province: "河北省", lat: 40.9515, lon: 117.9634, region: "cn" },
+    { name: "保定", province: "河北省", lat: 38.8739, lon: 115.4646, region: "cn" },
+    { name: "呼和浩特", province: "内蒙古自治区", lat: 40.8426, lon: 111.7492, region: "cn" },
+    { name: "呼伦贝尔", province: "内蒙古自治区", lat: 49.2153, lon: 119.7581, region: "cn" },
+    // Yangtze River Delta & East China
+    { name: "杭州", province: "浙江省", lat: 30.2741, lon: 120.1551, region: "cn" },
+    { name: "宁波", province: "浙江省", lat: 29.8683, lon: 121.544, region: "cn" },
+    { name: "舟山", province: "浙江省", lat: 30.016, lon: 122.1068, region: "cn" },
+    { name: "绍兴", province: "浙江省", lat: 30.0303, lon: 120.5802, region: "cn" },
+    { name: "嘉兴", province: "浙江省", lat: 30.7468, lon: 120.7555, region: "cn" },
+    { name: "湖州", province: "浙江省", lat: 30.8943, lon: 120.0868, region: "cn" },
+    { name: "温州", province: "浙江省", lat: 27.9943, lon: 120.6994, region: "cn" },
+    { name: "苏州", province: "江苏省", lat: 31.2989, lon: 120.5853, region: "cn" },
+    { name: "南京", province: "江苏省", lat: 32.0603, lon: 118.7969, region: "cn" },
+    { name: "无锡", province: "江苏省", lat: 31.4912, lon: 120.3119, region: "cn" },
+    { name: "扬州", province: "江苏省", lat: 32.3942, lon: 119.4129, region: "cn" },
+    { name: "常州", province: "江苏省", lat: 31.8107, lon: 119.9741, region: "cn" },
+    { name: "南通", province: "江苏省", lat: 31.9802, lon: 120.8943, region: "cn" },
+    { name: "徐州", province: "江苏省", lat: 34.2044, lon: 117.2841, region: "cn" },
+    { name: "合肥", province: "安徽省", lat: 31.8206, lon: 117.2272, region: "cn" },
+    { name: "黄山", province: "安徽省", lat: 29.7147, lon: 118.3375, region: "cn" },
+    { name: "芜湖", province: "安徽省", lat: 31.3529, lon: 118.4331, region: "cn" },
+    { name: "济南", province: "山东省", lat: 36.6512, lon: 117.1201, region: "cn" },
+    { name: "青岛", province: "山东省", lat: 36.0671, lon: 120.3826, region: "cn" },
+    { name: "威海", province: "山东省", lat: 37.5131, lon: 122.1204, region: "cn" },
+    { name: "烟台", province: "山东省", lat: 37.4638, lon: 121.4479, region: "cn" },
+    { name: "泰安", province: "山东省", lat: 36.2003, lon: 117.0876, region: "cn" },
+    { name: "南昌", province: "江西省", lat: 28.682, lon: 115.8579, region: "cn" },
+    { name: "景德镇", province: "江西省", lat: 29.2688, lon: 117.1784, region: "cn" },
+    { name: "婺源", province: "江西省", lat: 29.2484, lon: 117.8617, region: "cn" },
+    { name: "福州", province: "福建省", lat: 26.0745, lon: 119.2965, region: "cn" },
+    { name: "厦门", province: "福建省", lat: 24.4798, lon: 118.0894, region: "cn" },
+    { name: "泉州", province: "福建省", lat: 24.8741, lon: 118.6757, region: "cn" },
+    { name: "平潭", province: "福建省", lat: 25.5037, lon: 119.7912, region: "cn" },
+    // Central & South China
+    { name: "郑州", province: "河南省", lat: 34.7466, lon: 113.6253, region: "cn" },
+    { name: "洛阳", province: "河南省", lat: 34.6197, lon: 112.454, region: "cn" },
+    { name: "开封", province: "河南省", lat: 34.7972, lon: 114.3076, region: "cn" },
+    { name: "武汉", province: "湖北省", lat: 30.5928, lon: 114.3055, region: "cn" },
+    { name: "宜昌", province: "湖北省", lat: 30.692, lon: 111.2865, region: "cn" },
+    { name: "恩施", province: "湖北省", lat: 30.2722, lon: 109.4869, region: "cn" },
+    { name: "长沙", province: "湖南省", lat: 28.2282, lon: 112.9388, region: "cn" },
+    { name: "张家界", province: "湖南省", lat: 29.1171, lon: 110.4792, region: "cn" },
+    { name: "凤凰", province: "湖南省", lat: 27.9483, lon: 109.599, region: "cn" },
+    { name: "广州", province: "广东省", lat: 23.1291, lon: 113.2644, region: "cn" },
+    { name: "深圳", province: "广东省", lat: 22.5431, lon: 114.0579, region: "cn" },
+    { name: "珠海", province: "广东省", lat: 22.271, lon: 113.5767, region: "cn" },
+    { name: "汕头", province: "广东省", lat: 23.3541, lon: 116.6819, region: "cn" },
+    { name: "佛山", province: "广东省", lat: 23.0215, lon: 113.1214, region: "cn" },
+    { name: "南宁", province: "广西壮族自治区", lat: 22.817, lon: 108.3665, region: "cn" },
+    { name: "桂林", province: "广西壮族自治区", lat: 25.274, lon: 110.299, region: "cn" },
+    { name: "北海", province: "广西壮族自治区", lat: 21.4813, lon: 109.1193, region: "cn" },
+    { name: "海口", province: "海南省", lat: 20.044, lon: 110.1999, region: "cn" },
+    { name: "三亚", province: "海南省", lat: 18.2528, lon: 109.512, region: "cn" },
+    { name: "万宁", province: "海南省", lat: 18.7953, lon: 110.3897, region: "cn" },
+    // HK, Macau, Taiwan
+    { name: "香港", province: "香港特别行政区", lat: 22.3193, lon: 114.1694, region: "cn" },
+    { name: "澳门", province: "澳门特别行政区", lat: 22.1987, lon: 113.5439, region: "cn" },
+    { name: "台北", province: "台湾省", lat: 25.033, lon: 121.5654, region: "cn" },
+    { name: "高雄", province: "台湾省", lat: 22.6273, lon: 120.3014, region: "cn" },
+    // Southwest & Northwest
+    { name: "成都", province: "四川省", lat: 30.5728, lon: 104.0668, region: "cn" },
+    { name: "乐山", province: "四川省", lat: 29.5521, lon: 103.7656, region: "cn" },
+    { name: "九寨沟", province: "四川省", lat: 33.26, lon: 103.9186, region: "cn" },
+    { name: "甘孜", province: "四川省", lat: 30.0495, lon: 101.9623, region: "cn" },
+    { name: "重庆", province: "重庆市", lat: 29.563, lon: 106.5516, region: "cn" },
+    { name: "昆明", province: "云南省", lat: 24.8801, lon: 102.8329, region: "cn" },
+    { name: "大理", province: "云南省", lat: 25.6065, lon: 100.2676, region: "cn" },
+    { name: "丽江", province: "云南省", lat: 26.8721, lon: 100.233, region: "cn" },
+    { name: "香格里拉", province: "云南省", lat: 27.8252, lon: 99.7072, region: "cn" },
+    { name: "西双版纳", province: "云南省", lat: 22.0085, lon: 100.7974, region: "cn" },
+    { name: "贵阳", province: "贵州省", lat: 26.647, lon: 106.6302, region: "cn" },
+    { name: "拉萨", province: "西藏自治区", lat: 29.65, lon: 91.1, region: "cn" },
+    { name: "林芝", province: "西藏自治区", lat: 29.6491, lon: 94.3615, region: "cn" },
+    { name: "西安", province: "陕西省", lat: 34.3416, lon: 108.9398, region: "cn" },
+    { name: "兰州", province: "甘肃省", lat: 36.0611, lon: 103.8343, region: "cn" },
+    { name: "敦煌", province: "甘肃省", lat: 40.1421, lon: 94.662, region: "cn" },
+    { name: "张掖", province: "甘肃省", lat: 38.9259, lon: 100.4498, region: "cn" },
+    { name: "西宁", province: "青海省", lat: 36.6171, lon: 101.7782, region: "cn" },
+    { name: "青海湖", province: "青海省", lat: 36.885, lon: 100.193, region: "cn" },
+    { name: "银川", province: "宁夏回族自治区", lat: 38.4872, lon: 106.2309, region: "cn" },
+    { name: "乌鲁木齐", province: "新疆维吾尔自治区", lat: 43.8256, lon: 87.6168, region: "cn" },
+    { name: "阿勒泰", province: "新疆维吾尔自治区", lat: 47.8449, lon: 88.1413, region: "cn" },
+    { name: "伊犁", province: "新疆维吾尔自治区", lat: 43.9168, lon: 81.3242, region: "cn" },
+    { name: "喀什", province: "新疆维吾尔自治区", lat: 39.4677, lon: 75.9898, region: "cn" },
+    // Northeast
+    { name: "大连", province: "辽宁省", lat: 38.914, lon: 121.6147, region: "cn" },
+    { name: "沈阳", province: "辽宁省", lat: 41.8057, lon: 123.4315, region: "cn" },
+    { name: "长春", province: "吉林省", lat: 43.8171, lon: 125.3235, region: "cn" },
+    { name: "延吉", province: "吉林省", lat: 42.8913, lon: 129.5089, region: "cn" },
+    { name: "长白山", province: "吉林省", lat: 42.0056, lon: 128.055, region: "cn" },
+    { name: "哈尔滨", province: "黑龙江省", lat: 45.8038, lon: 126.5349, region: "cn" },
+    { name: "漠河", province: "黑龙江省", lat: 52.972, lon: 122.536, region: "cn" },
+    // International Dream & Travel Cities
+    { name: "东京", province: "日本", lat: 35.6762, lon: 139.6503, region: "intl" },
+    { name: "京都", province: "日本", lat: 35.0116, lon: 135.7681, region: "intl" },
+    { name: "大阪", province: "日本", lat: 34.6937, lon: 135.5023, region: "intl" },
+    { name: "北海道", province: "日本", lat: 43.0618, lon: 141.3545, region: "intl" },
+    { name: "首尔", province: "韩国", lat: 37.5665, lon: 126.978, region: "intl" },
+    { name: "济州岛", province: "韩国", lat: 33.4996, lon: 126.5312, region: "intl" },
+    { name: "新加坡", province: "新加坡", lat: 1.3521, lon: 103.8198, region: "intl" },
+    { name: "曼谷", province: "泰国", lat: 13.7563, lon: 100.5018, region: "intl" },
+    { name: "清迈", province: "泰国", lat: 18.7883, lon: 98.9853, region: "intl" },
+    { name: "巴黎", province: "法国", lat: 48.8566, lon: 2.3522, region: "intl" },
+    { name: "伦敦", province: "英国", lat: 51.5074, lon: -0.1278, region: "intl" },
+    { name: "苏黎世", province: "瑞士", lat: 47.3769, lon: 8.5417, region: "intl" },
+    { name: "雷克雅未克", province: "冰岛", lat: 64.1466, lon: -21.9426, region: "intl" },
+    { name: "悉尼", province: "澳大利亚", lat: -33.8688, lon: 151.2093, region: "intl" }
   ];
 
+  function normalizeCityName(name) {
+    return String(name || "")
+      .trim()
+      .replace(/(特别行政区|自治区|市|省)$/u, "");
+  }
+
   function lookupCityCoords(name) {
-    const clean = String(name || "").trim().replace(/[市省]$/, "");
+    const clean = normalizeCityName(name);
     if (!clean) return null;
     const exact = CITY_ATLAS.find((c) => c.name === clean);
     if (exact) return exact;
     const partial = CITY_ATLAS.find((c) => clean.includes(c.name) || c.name.includes(clean));
     return partial || null;
+  }
+
+  function findNearestAtlasCity(lat, lon) {
+    let best = null;
+    let bestKm = Infinity;
+    for (const c of CITY_ATLAS) {
+      const d = haversineKm(lat, lon, c.lat, c.lon);
+      if (d < bestKm) {
+        bestKm = d;
+        best = c;
+      }
+    }
+    return best ? { ...best, distanceKm: bestKm } : null;
   }
 
   function haversineKm(lat1, lon1, lat2, lon2) {
@@ -101,33 +181,164 @@
     return Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
   }
 
-  /* ==================== 2. BLIND Q&A PROMPT LIBRARY ==================== */
+  /* ==================== 1.5. EXACT WGS-84 <-> GCJ-02 TRANSFORM (FOR AUTONAVI CHINA TILES) ==================== */
+  const PI = Math.PI;
+  const EARTH_A = 6378245.0;
+  const EARTH_EE = 0.00669342162296594323;
+
+  function outOfChina(lat, lon) {
+    return lon < 72.004 || lon > 137.8347 || lat < 0.8293 || lat > 55.8271;
+  }
+
+  function transformLat(x, y) {
+    let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+    ret += ((20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0) / 3.0;
+    ret += ((20.0 * Math.sin(y * PI) + 40.0 * Math.sin((y / 3.0) * PI)) * 2.0) / 3.0;
+    ret += ((160.0 * Math.sin((y / 12.0) * PI) + 320 * Math.sin((y * PI) / 30.0)) * 2.0) / 3.0;
+    return ret;
+  }
+
+  function transformLon(x, y) {
+    let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+    ret += ((20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0) / 3.0;
+    ret += ((20.0 * Math.sin(x * PI) + 40.0 * Math.sin((x / 3.0) * PI)) * 2.0) / 3.0;
+    ret += ((150.0 * Math.sin((x / 12.0) * PI) + 300.0 * Math.sin((x / 30.0) * PI)) * 2.0) / 3.0;
+    return ret;
+  }
+
+  function wgs84ToGcj02(lat, lon) {
+    if (outOfChina(lat, lon)) return [lat, lon];
+    let dLat = transformLat(lon - 105.0, lat - 35.0);
+    let dLon = transformLon(lon - 105.0, lat - 35.0);
+    const radLat = (lat / 180.0) * PI;
+    let magic = Math.sin(radLat);
+    magic = 1 - EARTH_EE * magic * magic;
+    const sqrtMagic = Math.sqrt(magic);
+    dLat = (dLat * 180.0) / (((EARTH_A * (1 - EARTH_EE)) / (magic * sqrtMagic)) * PI);
+    dLon = (dLon * 180.0) / ((EARTH_A / sqrtMagic) * Math.cos(radLat) * PI);
+    return [lat + dLat, lon + dLon];
+  }
+
+  function gcj02ToWgs84(lat, lon) {
+    if (outOfChina(lat, lon)) return [lat, lon];
+    const [mLat, mLon] = wgs84ToGcj02(lat, lon);
+    return [lat * 2 - mLat, lon * 2 - mLon];
+  }
+
+  /* ==================== 2. BLIND Q&A PROMPT LIBRARY (36 CURATED QUESTIONS) ==================== */
   const PROMPT_LIBRARY = [
     { category: "memory", question: "哪一个瞬间，让你突然觉得「幸好身边是这个人」？" },
     { category: "memory", question: "我们一起吃过最难忘的一顿饭是在哪里、吃了什么？" },
     { category: "memory", question: "每次相聚分别在车站/机场时，你心里最想说却没说出口的话是什么？" },
     { category: "memory", question: "你手机里舍不得删的一张我的抓拍是什么样子的？" },
     { category: "memory", question: "刚认识那会儿，我对你的第一印象和现在反差最大的地方是什么？" },
+    { category: "memory", question: "有没有某一次我无意间做的小举动，你其实偷偷记了好久？" },
+    { category: "memory", question: "在上海或太原走过的哪一条街，会让你一想起就觉得心里很暖？" },
     { category: "daily", question: "如果现在能瞬间传送到我身边 30 分钟，你最想拉我干嘛？" },
     { category: "daily", question: "今天发生的一件很小但让你嘴角上扬的事是什么？" },
     { category: "daily", question: "异地时收到我的哪一种消息或举动，会最让你有安全感？" },
     { category: "daily", question: "你觉得我最近哪个小习惯特别可爱，或者有点笨笨的？" },
     { category: "daily", question: "下雨的傍晚，你最想和我一起在窗边听哪首歌？" },
+    { category: "daily", question: "如果今晚我们只能互相发一张此刻眼前的照片，你会拍什么给我？" },
+    { category: "daily", question: "忙碌了一整天回到家，最想听见我对你说哪一句话？" },
     { category: "deep", question: "你理想中我们结束异地后，最普通的周六一天会怎么度过？" },
     { category: "deep", question: "当你感到很累或委屈的时候，你更希望我直接抱抱倾听，还是帮你一起想办法？" },
     { category: "deep", question: "在一起之后，你觉得自己身上哪一点因为对方变得更柔软或更勇敢了？" },
     { category: "deep", question: "有没有一件你一直想感谢我、却觉得太肉麻没正式说过的事？" },
+    { category: "deep", question: "你觉得我们俩相处最舒服、最不需要伪装的时刻是什么时候？" },
+    { category: "deep", question: "如果遇到意见不一样的时候，你最喜欢我们用什么方式和好？" },
+    { category: "deep", question: "对你来说，「家」这个字最有画面感的一个细节是什么？" },
     { category: "future", question: "以后我们布置自己的小家，你最想留出一个怎样的角落？" },
     { category: "future", question: "最想在哪个季节、拉着我去哪一座还没一起去过的城市？" },
-    { category: "future", question: "如果 5 年后的今天我们翻开这个网站，你最想对那时候的我们说什么？" },
+    { category: "future", question: "如果 5 年后的今天我们翻开千里暖居，你最想对那时候的我们说什么？" },
     { category: "future", question: "今年剩下的日子里，你最期待我们一起完成哪一件小事？" },
+    { category: "future", question: "如果以后真的养一只猫和一只狗，你希望它们分别像糯米还是豆包？" },
+    { category: "future", question: "等我们住进同一座城市，第一个周末你最想先去逛超市还是睡懒觉？" },
+    { category: "future", question: "有没有一个很远的梦想之地，想在三十岁之前牵手去一次？" },
     { category: "playful", question: "如果把我们俩的恋爱拍成一部电影，你会给它起什么片名？" },
     { category: "playful", question: "如果只能用一种食物和一种天气来形容我，你会选什么？" },
     { category: "playful", question: "下一次见面，你想先去吃一顿大餐、逛夜景，还是先安安静静牵手压马路？" },
-    { category: "playful", question: "你觉得我们俩谁更嘴硬、谁更容易先笑场？" }
+    { category: "playful", question: "你觉得我们俩谁更嘴硬、谁更容易先笑场？" },
+    { category: "playful", question: "如果我们要互换身份生活 24 小时，你觉得我最容易在哪件事上露馅？" },
+    { category: "playful", question: "如果糯米和豆包突然会说话了，你觉得它们第一句会吐槽我们什么？" },
+    { category: "playful", question: "给你 100 元惊喜经费，你会给对方挑什么奇奇怪怪又暖心的小礼物？" },
+    { category: "playful", question: "我们俩谁更适合当旅行攻略总指挥，谁负责拍照和开心？" }
   ];
 
-  /* ==================== 3. CLIENT WEBP IMAGE PROCESSOR & COLOR EXTRACTOR ==================== */
+  /* ==================== 3. JPEG EXIF DATE PARSER & ADAPTIVE IMAGE PROCESSOR ==================== */
+  async function extractExifDate(file) {
+    try {
+      if (!file || (!/jpe?g/i.test(file.type || "") && !/\.jpe?g$/i.test(file.name || ""))) return "";
+      const slice = file.slice(0, 131072);
+      const buf = await slice.arrayBuffer();
+      const view = new DataView(buf);
+      if (view.byteLength < 12 || view.getUint16(0, false) !== 0xffd8) return "";
+      let offset = 2;
+      while (offset + 4 < view.byteLength) {
+        const marker = view.getUint16(offset, false);
+        offset += 2;
+        if (marker === 0xffe1) {
+          if (offset + 10 >= view.byteLength) return "";
+          const exifStr = String.fromCharCode(
+            view.getUint8(offset + 2),
+            view.getUint8(offset + 3),
+            view.getUint8(offset + 4),
+            view.getUint8(offset + 5)
+          );
+          if (exifStr !== "Exif") return "";
+          const tiffStart = offset + 8;
+          const little = view.getUint16(tiffStart, false) === 0x4949;
+          const firstIfd = view.getUint32(tiffStart + 4, little);
+          const readAscii = (ptr, len) => {
+            if (ptr < 0 || ptr + len > view.byteLength) return "";
+            let out = "";
+            for (let i = 0; i < len - 1; i++) out += String.fromCharCode(view.getUint8(ptr + i));
+            return out;
+          };
+          const scanIfd = (ifdOffset) => {
+            if (!ifdOffset || tiffStart + ifdOffset + 2 > view.byteLength) return { date: "", exifPtr: 0 };
+            const count = view.getUint16(tiffStart + ifdOffset, little);
+            let date = "";
+            let exifPtr = 0;
+            for (let i = 0; i < count; i++) {
+              const entry = tiffStart + ifdOffset + 2 + i * 12;
+              if (entry + 12 > view.byteLength) break;
+              const tag = view.getUint16(entry, little);
+              const valCount = view.getUint32(entry + 4, little);
+              const valOffset = view.getUint32(entry + 8, little);
+              if (tag === 0x8769) exifPtr = valOffset;
+              if (tag === 0x9003 || tag === 0x9004 || tag === 0x0132) {
+                const raw = readAscii(tiffStart + valOffset, Math.min(valCount, 24));
+                const m = raw.match(/^(\d{4}):(\d{2}):(\d{2})/);
+                if (m) {
+                  const candidate = `${m[1]}-${m[2]}-${m[3]}`;
+                  if (tag === 0x9003) return { date: candidate, exifPtr };
+                  if (!date) date = candidate;
+                }
+              }
+            }
+            return { date, exifPtr };
+          };
+          const root = scanIfd(firstIfd);
+          if (root.exifPtr) {
+            const sub = scanIfd(root.exifPtr);
+            if (sub.date) return sub.date;
+          }
+          return root.date || "";
+        } else if ((marker & 0xff00) !== 0xff00) {
+          break;
+        } else {
+          const segLen = view.getUint16(offset, false);
+          if (segLen < 2) break;
+          offset += segLen;
+        }
+      }
+      return "";
+    } catch {
+      return "";
+    }
+  }
+
   function extractDominantColor(ctx, w, h) {
     try {
       const sampleW = Math.min(48, w);
@@ -138,19 +349,12 @@
       const tctx = tmp.getContext("2d");
       tctx.drawImage(ctx.canvas, 0, 0, sampleW, sampleH);
       const data = tctx.getImageData(0, 0, sampleW, sampleH).data;
-      let rSum = 0;
-      let gSum = 0;
-      let bSum = 0;
-      let wSum = 0;
+      let rSum = 0, gSum = 0, bSum = 0, wSum = 0;
       for (let i = 0; i < data.length; i += 4) {
-        const r = data[i];
-        const g = data[i + 1];
-        const b = data[i + 2];
-        const max = Math.max(r, g, b);
-        const min = Math.min(r, g, b);
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
         const sat = max ? (max - min) / max : 0;
         const lum = (r + g + b) / 3;
-        // Favor warm/saturated midtones over flat blown-out highlights or pure black shadows
         const weight = 0.25 + sat * 1.8 + (lum > 35 && lum < 235 ? 0.5 : 0.05);
         rSum += r * weight;
         gSum += g * weight;
@@ -165,12 +369,31 @@
     }
   }
 
-  function processUploadedPhoto(file) {
-    return new Promise((resolve, reject) => {
-      if (!file || !file.type?.startsWith("image/")) {
-        reject(new Error("请选择图片文件"));
-        return;
+  function encodeCanvasUnderLimit(makeCanvasFn, initialSide, maxBytes, qualities) {
+    let side = initialSide;
+    let last = { dataUrl: "", w: 0, h: 0, c: null };
+    for (let step = 0; step < 3; step++) {
+      const { cv, c, w, h } = makeCanvasFn(side);
+      last = { dataUrl: "", w, h, c };
+      for (const q of qualities) {
+        let out = cv.toDataURL("image/webp", q);
+        if (!out.startsWith("data:image/webp")) {
+          out = cv.toDataURL("image/jpeg", Math.max(0.55, q - 0.04));
+        }
+        last.dataUrl = out;
+        if (out.length <= maxBytes) return last;
       }
+      side = Math.round(side * 0.78);
+    }
+    return last;
+  }
+
+  async function processUploadedPhoto(file) {
+    if (!file || !file.type?.startsWith("image/")) {
+      throw new Error("请选择图片文件");
+    }
+    const exifDatePromise = extractExifDate(file);
+    const imgData = await new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
@@ -178,7 +401,6 @@
           URL.revokeObjectURL(url);
           const origW = img.naturalWidth || img.width || 800;
           const origH = img.naturalHeight || img.height || 600;
-
           const makeCanvas = (maxSide) => {
             const scale = Math.min(1, maxSide / Math.max(origW, origH));
             const w = Math.max(1, Math.round(origW * scale));
@@ -193,37 +415,15 @@
             return { cv, c, w, h };
           };
 
-          const full = makeCanvas(1360);
-          let imageData = full.cv.toDataURL("image/webp", 0.84);
-          if (imageData.length > 740_000) {
-            imageData = full.cv.toDataURL("image/webp", 0.70);
-          }
-          if (!imageData.startsWith("data:image/webp")) {
-            imageData = full.cv.toDataURL("image/jpeg", 0.82);
-          }
-
-          const thumb = makeCanvas(520);
-          let thumbData = thumb.cv.toDataURL("image/webp", 0.78);
-          if (!thumbData.startsWith("data:image/webp")) {
-            thumbData = thumb.cv.toDataURL("image/jpeg", 0.76);
-          }
-
+          const full = encodeCanvasUnderLimit(makeCanvas, 1360, 735_000, [0.84, 0.72, 0.60]);
+          const thumb = encodeCanvasUnderLimit(makeCanvas, 520, 198_000, [0.78, 0.66, 0.54]);
           const dominantColor = extractDominantColor(thumb.c, thumb.w, thumb.h);
-          let takenDate = "";
-          if (file.lastModified && Number.isFinite(file.lastModified)) {
-            const d = new Date(file.lastModified + 8 * 3600 * 1000);
-            if (d.getUTCFullYear() >= 2015 && d.getUTCFullYear() <= 2099) {
-              takenDate = d.toISOString().slice(0, 10);
-            }
-          }
-
           resolve({
-            imageData,
-            thumbData,
+            imageData: full.dataUrl,
+            thumbData: thumb.dataUrl,
             width: full.w,
             height: full.h,
-            dominantColor,
-            takenDate
+            dominantColor
           });
         } catch (err) {
           reject(err);
@@ -235,9 +435,50 @@
       };
       img.src = url;
     });
+
+    let takenDate = await exifDatePromise;
+    if (!takenDate && file.lastModified && Number.isFinite(file.lastModified)) {
+      const d = new Date(file.lastModified + 8 * 3600 * 1000);
+      if (d.getUTCFullYear() >= 2015 && d.getUTCFullYear() <= 2099) {
+        takenDate = d.toISOString().slice(0, 10);
+      }
+    }
+    return { ...imgData, takenDate };
   }
 
-  /* ==================== 4. CANVAS POSTCARD & 4-STRIP FILM PRINTER ==================== */
+  /* ==================== 4. SAFARI-SAFE CANVAS POSTCARD & 4-STRIP FILM PRINTER ==================== */
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
+    const chars = [...String(text || "")];
+    const lines = [];
+    let cur = "";
+    for (const ch of chars) {
+      const next = cur + ch;
+      if (ctx.measureText(next).width > maxWidth && cur) {
+        lines.push(cur);
+        cur = ch;
+        if (lines.length >= maxLines) break;
+      } else {
+        cur = next;
+      }
+    }
+    if (cur && lines.length < maxLines) lines.push(cur);
+    if (lines.length === maxLines && chars.join("").length > lines.join("").length) {
+      lines[maxLines - 1] = lines[maxLines - 1].slice(0, -1) + "…";
+    }
+    return lines;
+  }
+
   function loadImageEl(src) {
     return new Promise((resolve, reject) => {
       const img = new Image();
@@ -255,10 +496,7 @@
     if (filterCss && filterCss !== "none") ctx.filter = filterCss;
     const ir = img.width / Math.max(1, img.height);
     const br = w / Math.max(1, h);
-    let dw = w;
-    let dh = h;
-    let dx = x;
-    let dy = y;
+    let dw = w, dh = h, dx = x, dy = y;
     if (ir > br) {
       dw = h * ir;
       dx = x - (dw - w) / 2;
@@ -281,28 +519,24 @@
 
   async function renderPostcardCanvas(canvas, { mode = "single", theme = "ivory", photos = [], quote = "", profile = null, togetherDays = null }) {
     if (!canvas) return;
+    try { await document.fonts?.ready; } catch {}
+
     const isDark = theme === "walnut";
     const bgCol = isDark ? "#191512" : "#FAF5EB";
     const frameCol = isDark ? "#241E19" : "#FFFDF8";
     const inkCol = isDark ? "#F5EBD9" : "#2D231B";
-    const mutedCol = isDark ? "#B4A28E" : "#827263";
-    const goldCol = isDark ? "#DFAC69" : "#B68243";
+    const mutedCol = isDark ? "#B4A28E" : "#706256";
+    const goldCol = isDark ? "#DFAC69" : "#9E6D32";
     const lineCol = isDark ? "rgba(255,232,198,0.16)" : "rgba(164,132,96,0.28)";
 
-    if (mode === "strip4") {
-      canvas.width = 760;
-      canvas.height = 1780;
-    } else {
-      canvas.width = 960;
-      canvas.height = 1240;
-    }
+    canvas.width = mode === "strip4" ? 760 : 960;
+    canvas.height = mode === "strip4" ? 1780 : 1240;
     const ctx = canvas.getContext("2d");
     const W = canvas.width;
     const H = canvas.height;
     ctx.fillStyle = bgCol;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle museum outer hairline
     ctx.strokeStyle = lineCol;
     ctx.lineWidth = 2;
     ctx.strokeRect(26, 26, W - 52, H - 52);
@@ -310,26 +544,26 @@
     const himName = profile?.him?.name || "振国";
     const herName = profile?.her?.name || "娜娜";
     const routeText = `${profile?.him?.city || "上海"} ⇄ ${profile?.her?.city || "太原"}`;
+    const brandName = profile?.siteTitle || "千里暖居 · 栖光";
 
     if (mode === "strip4") {
-      // Sprocket holes along both vertical edges (35mm cinema strip!)
       ctx.fillStyle = isDark ? "#0D0A08" : "#E8DFCF";
       for (let sy = 70; sy < H - 180; sy += 58) {
-        ctx.beginPath();
-        ctx.roundRect(42, sy, 24, 34, 6);
-        ctx.roundRect(W - 66, sy, 24, 34, 6);
+        drawRoundedRect(ctx, 42, sy, 24, 34, 6);
+        ctx.fill();
+        drawRoundedRect(ctx, W - 66, sy, 24, 34, 6);
         ctx.fill();
       }
       ctx.fillStyle = goldCol;
-      ctx.font = '600 18px "Courier New", monospace';
+      ctx.font = '600 17px "Courier New", monospace';
       ctx.textAlign = "center";
-      ctx.fillText(`WITH NANA · 35MM ARCHIVE · ${routeText}`, W / 2, 68);
+      ctx.fillText(`ONE WARM LAMP · 35MM ARCHIVE · ${routeText}`, W / 2, 68);
 
       const picks = photos.slice(0, 4);
       const slotW = W - 184;
-      const slotH = 354;
+      const slotH = 350;
       for (let i = 0; i < 4; i++) {
-        const y = 96 + i * (slotH + 28);
+        const y = 94 + i * (slotH + 28);
         ctx.fillStyle = frameCol;
         ctx.fillRect(92, y, slotW, slotH);
         const p = picks[i];
@@ -350,15 +584,18 @@
         }
       }
       ctx.fillStyle = inkCol;
-      ctx.font = '600 28px "Noto Serif SC", Georgia, serif';
+      ctx.font = '600 25px "Noto Serif SC", Georgia, serif';
       ctx.textAlign = "center";
-      ctx.fillText(quote || "山海虽远，每次奔赴都值得", W / 2, H - 102);
+      const stripLines = wrapCanvasText(ctx, quote || "千里虽远，每一帧奔赴都闪着光", W - 180, 2);
+      stripLines.forEach((ln, idx) => {
+        ctx.fillText(ln, W / 2, H - (stripLines.length > 1 ? 124 : 104) + idx * 34);
+      });
       ctx.fillStyle = mutedCol;
-      ctx.font = '500 18px "Noto Serif SC", Georgia, serif';
+      ctx.font = '500 17px "Noto Serif SC", Georgia, serif';
       ctx.fillText(
-        `${himName} & ${herName}${togetherDays ? ` · 在一起第 ${togetherDays} 天` : ""}`,
+        `${brandName} · ${himName} & ${herName}${togetherDays ? ` · 第 ${togetherDays} 天` : ""}`,
         W / 2,
-        H - 58
+        H - 54
       );
       return;
     }
@@ -368,7 +605,7 @@
     const padX = 76;
     const padY = 82;
     const imgW = W - padX * 2;
-    const imgH = 760;
+    const imgH = 740;
 
     ctx.fillStyle = frameCol;
     ctx.fillRect(padX - 16, padY - 16, imgW + 32, imgH + 32);
@@ -388,165 +625,43 @@
       ctx.fillText("请先在右侧选择一张照片", W / 2, padY + imgH / 2);
     }
 
-    // Museum Typography Foot
     ctx.textAlign = "left";
     ctx.fillStyle = goldCol;
     ctx.font = '600 18px "Courier New", monospace';
     const metaLine = `${p?.takenDate || ""}  ·  ${p?.city || routeText}${togetherDays ? `  ·  DAY ${togetherDays}` : ""}`;
-    ctx.fillText(metaLine.trim(), padX, padY + imgH + 68);
+    ctx.fillText(metaLine.trim(), padX, padY + imgH + 64);
 
     ctx.fillStyle = inkCol;
-    ctx.font = '600 34px "Noto Serif SC", Georgia, serif';
-    const displayQuote = quote || p?.caption || p?.title || "山海虽远，每次奔赴都值得";
-    ctx.fillText(displayQuote.slice(0, 26), padX, padY + imgH + 124);
+    ctx.font = '600 32px "Noto Serif SC", Georgia, serif';
+    const displayQuote = quote || p?.caption || p?.title || "千里共一盏暖灯，每次奔赴都值得";
+    const quoteLines = wrapCanvasText(ctx, displayQuote, imgW, 2);
+    quoteLines.forEach((ln, idx) => {
+      ctx.fillText(ln, padX, padY + imgH + 116 + idx * 42);
+    });
 
     const subNote = p?.backNoteHim || p?.backNoteHer || "";
     if (subNote) {
       ctx.fillStyle = mutedCol;
-      ctx.font = '400 21px "Noto Serif SC", Georgia, serif';
-      ctx.fillText(`“${subNote.slice(0, 38)}${subNote.length > 38 ? "…" : ""}”`, padX, padY + imgH + 170);
+      ctx.font = '400 20px "Noto Serif SC", Georgia, serif';
+      const subLines = wrapCanvasText(ctx, `“${subNote}”`, imgW, 1);
+      ctx.fillText(subLines[0] || "", padX, padY + imgH + 122 + quoteLines.length * 42);
     }
 
-    // Bottom Postmark Seal
     ctx.strokeStyle = lineCol;
     ctx.beginPath();
-    ctx.moveTo(padX, H - 104);
-    ctx.lineTo(W - padX, H - 104);
+    ctx.moveTo(padX, H - 102);
+    ctx.lineTo(W - padX, H - 102);
     ctx.stroke();
 
     ctx.fillStyle = mutedCol;
     ctx.font = '500 18px "Noto Serif SC", Georgia, serif';
-    ctx.fillText(`WITH NANA · ${himName} & ${herName}`, padX, H - 64);
+    ctx.fillText(`${brandName} · ${himName} & ${herName}`, padX, H - 62);
     ctx.textAlign = "right";
     ctx.fillStyle = goldCol;
-    ctx.fillText(routeText, W - padX, H - 64);
+    ctx.fillText(routeText, W - padX, H - 62);
   }
 
-  /* ==================== 5. INTERACTIVE CHINA + WORLD ROUTE MAP RENDERER ==================== */
-  // Stylized minimalist mainland China silhouette path (lon 73..136, lat 18..54 projected into 820x440)
-  function projectChinaLonLat(lat, lon) {
-    const minLon = 73;
-    const maxLon = 136;
-    const minLat = 17.5;
-    const maxLat = 53.8;
-    const x = 60 + ((Math.max(minLon, Math.min(maxLon, lon)) - minLon) / (maxLon - minLon)) * 700;
-    const y = 404 - ((Math.max(minLat, Math.min(maxLat, lat)) - minLat) / (maxLat - minLat)) * 364;
-    return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
-  }
-
-  const CHINA_OUTLINE_PTS = [
-    [49.2, 87.6], [47.5, 90.8], [44.2, 95.8], [42.5, 101.2], [43.8, 108.5], [45.0, 114.2],
-    [49.5, 117.5], [53.2, 123.5], [48.2, 134.8], [42.8, 130.5], [40.0, 124.2], [38.9, 121.5],
-    [40.2, 119.8], [38.5, 117.8], [37.5, 122.4], [35.5, 119.6], [31.2, 121.9], [28.0, 121.2],
-    [24.5, 118.4], [22.2, 114.2], [20.3, 110.2], [21.5, 108.2], [22.4, 103.5], [21.6, 100.2],
-    [25.2, 97.6], [28.2, 96.5], [27.8, 88.8], [30.2, 81.2], [35.4, 77.6], [39.6, 74.2],
-    [44.5, 79.8], [47.2, 83.2]
-  ];
-
-  function renderFootprintSvg(svgEl, { profile, reunions = [], photos = [], onCityClick }) {
-    if (!svgEl) return;
-    const outlineD =
-      CHINA_OUTLINE_PTS.map(([lat, lon], idx) => {
-        const pt = projectChinaLonLat(lat, lon);
-        return `${idx === 0 ? "M" : "L"}${pt.x} ${pt.y}`;
-      }).join(" ") + " Z";
-
-    const cityMap = new Map();
-    const touchCity = (name, lat, lon, kind) => {
-      const clean = String(name || "").trim();
-      if (!clean) return;
-      const fallback = lookupCityCoords(clean);
-      const rLat = Number.isFinite(Number(lat)) ? Number(lat) : fallback?.lat;
-      const rLon = Number.isFinite(Number(lon)) ? Number(lon) : fallback?.lon;
-      if (!Number.isFinite(rLat) || !Number.isFinite(rLon)) return;
-      if (!cityMap.has(clean)) {
-        cityMap.set(clean, { name: clean, lat: rLat, lon: rLon, photos: 0, reunions: 0, isHome: false });
-      }
-      const rec = cityMap.get(clean);
-      if (kind === "home") rec.isHome = true;
-      if (kind === "photo") rec.photos += 1;
-      if (kind === "reunion") rec.reunions += 1;
-    };
-
-    const himC = profile?.him || { city: "上海", lat: 31.2304, lon: 121.4737 };
-    const herC = profile?.her || { city: "太原", lat: 37.8706, lon: 112.5489 };
-    touchCity(himC.city, himC.lat, himC.lon, "home");
-    touchCity(herC.city, herC.lat, herC.lon, "home");
-
-    const routes = [];
-    routes.push({
-      from: projectChinaLonLat(himC.lat, himC.lon),
-      to: projectChinaLonLat(herC.lat, herC.lon),
-      isPrimary: true
-    });
-
-    for (const r of reunions) {
-      touchCity(r.city, r.cityLat, r.cityLon, "reunion");
-      const fromGeo = lookupCityCoords(r.fromCity) || { lat: himC.lat, lon: himC.lon };
-      const toGeo = (Number.isFinite(Number(r.cityLat)) && Number.isFinite(Number(r.cityLon)))
-        ? { lat: r.cityLat, lon: r.cityLon }
-        : lookupCityCoords(r.toCity || r.city);
-      if (fromGeo && toGeo) {
-        routes.push({
-          from: projectChinaLonLat(fromGeo.lat, fromGeo.lon),
-          to: projectChinaLonLat(toGeo.lat, toGeo.lon),
-          isPrimary: false
-        });
-      }
-    }
-    for (const p of photos) {
-      if (p.city) touchCity(p.city, p.cityLat, p.cityLon, "photo");
-    }
-
-    const gridLines = [];
-    for (let gx = 120; gx <= 720; gx += 120) {
-      gridLines.push(`<line x1="${gx}" y1="24" x2="${gx}" y2="416" stroke="currentColor" stroke-opacity="0.06" stroke-dasharray="3 6"/>`);
-    }
-    for (let gy = 80; gy <= 380; gy += 75) {
-      gridLines.push(`<line x1="40" y1="${gy}" x2="780" y2="${gy}" stroke="currentColor" stroke-opacity="0.06" stroke-dasharray="3 6"/>`);
-    }
-
-    const routePaths = routes
-      .map((rt) => {
-        const mx = (rt.from.x + rt.to.x) / 2;
-        const my = Math.min(rt.from.y, rt.to.y) - (rt.isPrimary ? 46 : 32);
-        return `<path d="M ${rt.from.x} ${rt.from.y} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${rt.to.x} ${rt.to.y}" fill="none" stroke="${rt.isPrimary ? "#C06558" : "#C59A5B"}" stroke-width="${rt.isPrimary ? 2.4 : 1.5}" stroke-dasharray="${rt.isPrimary ? "6 5" : "3 5"}" stroke-opacity="${rt.isPrimary ? 0.85 : 0.52}" stroke-linecap="round"/>`;
-      })
-      .join("");
-
-    const nodes = [...cityMap.values()];
-    const nodeEls = nodes
-      .map((c) => {
-        const pt = projectChinaLonLat(c.lat, c.lon);
-        const r = c.isHome ? 6.5 : Math.min(9, 4.5 + (c.photos + c.reunions) * 0.45);
-        const col = c.name === herC.city ? "#C06558" : c.name === himC.city ? "#567B8C" : "#C59A5B";
-        return `
-          <g class="wn-map-node" data-map-city="${c.name.replace(/"/g, "&quot;")}" style="cursor:pointer">
-            <circle cx="${pt.x}" cy="${pt.y}" r="${(r * 2.2).toFixed(1)}" fill="${col}" fill-opacity="0.16"/>
-            <circle cx="${pt.x}" cy="${pt.y}" r="${r.toFixed(1)}" fill="${col}" stroke="#FFFDF9" stroke-width="1.6"/>
-            <text x="${pt.x}" y="${pt.y - r - 6}" text-anchor="middle" font-family="'Noto Serif SC', serif" font-size="12" font-weight="600" fill="currentColor">${c.name}</text>
-          </g>
-        `;
-      })
-      .join("");
-
-    svgEl.innerHTML = `
-      ${gridLines.join("")}
-      <path d="${outlineD}" fill="rgba(182, 130, 67, 0.08)" stroke="rgba(182, 130, 67, 0.34)" stroke-width="1.4" stroke-linejoin="round"/>
-      ${routePaths}
-      ${nodeEls}
-    `;
-
-    svgEl.querySelectorAll("[data-map-city]").forEach((g) => {
-      g.addEventListener("click", () => {
-        if (typeof onCityClick === "function") onCityClick(g.getAttribute("data-map-city"));
-      });
-    });
-
-    return nodes;
-  }
-
-  /* ==================== 6. ZERO-DEPENDENCY CANDLELIGHT AMBIENT AUDIO ==================== */
+  /* ==================== 5. ZERO-DEPENDENCY CANDLELIGHT AMBIENT AUDIO (UNIFIED DUCKING) ==================== */
   const CinemaAudio = {
     ctx: null,
     gain: null,
@@ -557,6 +672,10 @@
         this.stop();
         return false;
       }
+      // Pause Cottage Audio Mixer so the two AudioContexts never overlap!
+      try {
+        window.WithNanaCottageData?.CottageAudio?.muteAll?.();
+      } catch {}
       try {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return false;
@@ -608,13 +727,18 @@
   };
 
   window.WithNanaData = {
+    escapeHtml,
     CITY_ATLAS,
     PROMPT_LIBRARY,
+    normalizeCityName,
     lookupCityCoords,
+    findNearestAtlasCity,
     haversineKm,
+    wgs84ToGcj02,
+    gcj02ToWgs84,
+    drawRoundedRect,
     processUploadedPhoto,
     renderPostcardCanvas,
-    renderFootprintSvg,
     CinemaAudio
   };
 })();

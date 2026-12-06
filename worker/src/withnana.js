@@ -146,6 +146,21 @@ function cleanStr(val, maxLen = 500) {
   return val.trim().slice(0, maxLen);
 }
 
+function parseOptionalCoord(val, min, max) {
+  if (val === null || val === undefined || val === "") return null;
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  return n;
+}
+
+function normalizeDateRange(startDate, endDate) {
+  const s = cleanDate(startDate);
+  const e = cleanDate(endDate);
+  if (!s) return { startDate: e || getBeijingToday(), endDate: e || getBeijingToday() };
+  if (!e) return { startDate: s, endDate: s };
+  return e < s ? { startDate: e, endDate: s } : { startDate: s, endDate: e };
+}
+
 function cleanDate(val) {
   const s = cleanStr(val, 16);
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
@@ -411,6 +426,12 @@ async function ensureWithNanaTables(db) {
       notes_json TEXT NOT NULL DEFAULT '[]',
       prefs_json TEXT NOT NULL DEFAULT '{}',
       updated_at TEXT NOT NULL DEFAULT ''
+    )`,
+    `CREATE TABLE IF NOT EXISTS login_attempts (
+      ip_key TEXT PRIMARY KEY,
+      fail_count INTEGER NOT NULL DEFAULT 0,
+      locked_until INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL DEFAULT 0
     )`
   ];
   for (const sql of stmts) {
@@ -418,8 +439,23 @@ async function ensureWithNanaTables(db) {
   }
 }
 
+const seedPromisesByDb = new WeakMap();
+
 async function ensureSeedCoupleData(db) {
-  await ensureWithNanaTables(db);
+  let pending = seedPromisesByDb.get(db);
+  if (pending) return pending;
+  pending = (async () => {
+    await ensureWithNanaTables(db);
+    await seedInitialRows(db);
+  })().catch((err) => {
+    seedPromisesByDb.delete(db);
+    throw err;
+  });
+  seedPromisesByDb.set(db, pending);
+  return pending;
+}
+
+async function seedInitialRows(db) {
   const now = new Date().toISOString();
   const existing = await db.prepare("SELECT id FROM wn_profile WHERE id = 'couple_main'").first();
   if (!existing) {
@@ -428,7 +464,7 @@ async function ensureSeedCoupleData(db) {
         `INSERT OR IGNORE INTO wn_profile
          (id, site_title, subtitle, start_date, him_name, him_city, him_lat, him_lon, him_status, him_status_emoji,
           her_name, her_city, her_lat, her_lon, her_status, her_status_emoji, milestones_json, forget_me_not_json, updated_at)
-         VALUES ('couple_main', '与娜娜 · With Nana', '上海 ⇄ 太原 · 跨越山海的每一次奔赴', '',
+         VALUES ('couple_main', '千里暖居 · 栖光', '上海 ⇄ 太原 · 千里共一盏暖灯', '',
                  '振国', '上海', 31.2304, 121.4737, '在上海想你，盼下一次见面', '☕',
                  '娜娜', '太原', 37.8706, 112.5489, '在太原好好生活，等下次相聚', '🌷',
                  '[]', ?, ?)`
@@ -574,6 +610,31 @@ function hydrateCottageV2(row) {
   const prefsRaw = parseJsonSafe(row?.prefs_json, {});
   const mixRaw = prefsRaw?.mixer && typeof prefsRaw.mixer === "object" ? prefsRaw.mixer : {};
   const clampVol = (v, fb = 0) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(1, Number(v))) : fb);
+  const rawFootprints = Array.isArray(prefsRaw?.footprints) ? prefsRaw.footprints : [];
+  const footprints = rawFootprints
+    .slice(0, 120)
+    .map((fp) => ({
+      id: cleanStr(fp?.id || genId("fp"), 40),
+      city: cleanStr(fp?.city || "", 32),
+      province: cleanStr(fp?.province || "", 32),
+      lat: parseOptionalCoord(fp?.lat, -90, 90),
+      lon: parseOptionalCoord(fp?.lon, -180, 180),
+      status: fp?.status === "want" ? "want" : "visited",
+      date: cleanDate(fp?.date || ""),
+      note: cleanStr(fp?.note || "", 240),
+      addedBy: fp?.addedBy === "her" ? "her" : "him",
+      updatedAt: fp?.updatedAt || ""
+    }))
+    .filter((fp) => fp.city && fp.lat !== null && fp.lon !== null);
+  const rawCheckin = prefsRaw?.dailyCheckin && typeof prefsRaw.dailyCheckin === "object" ? prefsRaw.dailyCheckin : {};
+  const today = getBeijingToday();
+  const streak = Number(rawCheckin.streak) || 0;
+  const dailyCheckin = {
+    streak,
+    lastBothDate: cleanDate(rawCheckin.lastBothDate || ""),
+    himToday: rawCheckin.himDate === today ? { mood: cleanStr(rawCheckin.himMood || "☀️", 8), note: cleanStr(rawCheckin.himNote || "", 60), at: rawCheckin.himAt || "" } : null,
+    herToday: rawCheckin.herDate === today ? { mood: cleanStr(rawCheckin.herMood || "🌷", 8), note: cleanStr(rawCheckin.herNote || "", 60), at: rawCheckin.herAt || "" } : null
+  };
   return {
     cups: {
       him: himCup,
@@ -582,6 +643,8 @@ function hydrateCottageV2(row) {
       lastClinkAt: cupsRaw?.lastClinkAt || ""
     },
     notes,
+    footprints,
+    dailyCheckin,
     prefs: {
       curtainsOpen: prefsRaw?.curtainsOpen !== false,
       windowMode: ["split", "him", "her"].includes(prefsRaw?.windowMode) ? prefsRaw.windowMode : "split",
@@ -808,13 +871,17 @@ function hydrateProfile(row, isOwner) {
     forHer: Array.isArray(forgetMeNot?.forHer) ? forgetMeNot.forHer : DEFAULT_FORGET_ME_NOT.forHer,
     forHim: Array.isArray(forgetMeNot?.forHim) ? forgetMeNot.forHim : DEFAULT_FORGET_ME_NOT.forHim
   };
-  const himLat = Number(row.him_lat) || 31.2304;
-  const himLon = Number(row.him_lon) || 121.4737;
-  const herLat = Number(row.her_lat) || 37.8706;
-  const herLon = Number(row.her_lon) || 112.5489;
+  const himLat = parseOptionalCoord(row.him_lat, -90, 90) ?? 31.2304;
+  const himLon = parseOptionalCoord(row.him_lon, -180, 180) ?? 121.4737;
+  const herLat = parseOptionalCoord(row.her_lat, -90, 90) ?? 37.8706;
+  const herLon = parseOptionalCoord(row.her_lon, -180, 180) ?? 112.5489;
+  const rawTitle = cleanStr(row.site_title || "", 40);
+  const siteTitle = !rawTitle || rawTitle === "与娜娜 · With Nana" ? "千里暖居 · 栖光" : rawTitle;
+  const rawSub = cleanStr(row.subtitle || "", 100);
+  const subtitle = !rawSub || rawSub === "上海 ⇄ 太原 · 跨越山海的每一次奔赴" ? "上海 ⇄ 太原 · 千里共一盏暖灯" : rawSub;
   return {
-    siteTitle: row.site_title || "与娜娜 · With Nana",
-    subtitle: row.subtitle || "上海 ⇄ 太原 · 跨越山海的每一次奔赴",
+    siteTitle,
+    subtitle,
     startDate: row.start_date || "",
     him: {
       name: row.him_name || "振国",
@@ -999,7 +1066,8 @@ async function checkPartnerAuth(request, env, helpers) {
 
   const profile = await loadProfileRaw(env.DB);
   const currentVer = Number(profile?.partner_token_version) || 1;
-  if (Number(payload.tv || 0) !== currentVer) return null;
+  // Partner revocation increments partner_token_version for her sessions without locking out owner PIN sessions
+  if (matchedRole === "her" && Number(payload.tv || 0) !== currentVer) return null;
 
   return {
     role: matchedRole,
@@ -1116,8 +1184,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         renewedCookie = buildPartnerCookie(refreshed.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain);
       }
     }
-    const himCodeConfigured = Boolean(cleanStr(env.WITHNANA_HIM_CODE || "", 64));
+    const v2Row = await loadCottageV2Raw(env.DB);
+    const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const himCodeConfigured = Boolean(cleanStr(env.WITHNANA_HIM_CODE || "", 64) || v2Prefs?.himCodeHash);
     const herCodeConfigured = Boolean(profile?.partner_pass_hash || cleanStr(env.WITHNANA_HER_CODE || "", 64));
+    const hydratedTitle = hydrateProfile(profile, false).siteTitle;
     return jsonResponse(
       {
         ok: true,
@@ -1128,7 +1199,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         tokenLoginEnabled: himCodeConfigured || herCodeConfigured,
         partnerPassEnabled: herCodeConfigured,
         sessionDays: 15,
-        siteTitle: profile?.site_title || "与娜娜 · With Nana"
+        siteTitle: hydratedTitle
       },
       200,
       renewedCookie ? { "Set-Cookie": renewedCookie } : {}
@@ -1394,12 +1465,12 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const startDate = d.startDate !== undefined ? cleanDate(d.startDate) : cur.start_date;
     const himName = d.himName !== undefined ? cleanStr(d.himName, 20) || cur.him_name : cur.him_name;
     const himCity = d.himCity !== undefined ? cleanStr(d.himCity, 24) || cur.him_city : cur.him_city;
-    const himLat = Number.isFinite(Number(d.himLat)) ? Number(d.himLat) : Number(cur.him_lat);
-    const himLon = Number.isFinite(Number(d.himLon)) ? Number(d.himLon) : Number(cur.him_lon);
+    const himLat = parseOptionalCoord(d.himLat, -90, 90) ?? (parseOptionalCoord(cur.him_lat, -90, 90) ?? 31.2304);
+    const himLon = parseOptionalCoord(d.himLon, -180, 180) ?? (parseOptionalCoord(cur.him_lon, -180, 180) ?? 121.4737);
     const herName = d.herName !== undefined ? cleanStr(d.herName, 20) || cur.her_name : cur.her_name;
     const herCity = d.herCity !== undefined ? cleanStr(d.herCity, 24) || cur.her_city : cur.her_city;
-    const herLat = Number.isFinite(Number(d.herLat)) ? Number(d.herLat) : Number(cur.her_lat);
-    const herLon = Number.isFinite(Number(d.herLon)) ? Number(d.herLon) : Number(cur.her_lon);
+    const herLat = parseOptionalCoord(d.herLat, -90, 90) ?? (parseOptionalCoord(cur.her_lat, -90, 90) ?? 37.8706);
+    const herLon = parseOptionalCoord(d.herLon, -180, 180) ?? (parseOptionalCoord(cur.her_lon, -180, 180) ?? 112.5489);
 
     let milestonesJson = cur.milestones_json;
     if (Array.isArray(d.milestones)) {
@@ -1475,6 +1546,9 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   }
 
   if (subPath === "/heartbeat" && method === "POST") {
+    const prevProfile = await loadProfileRaw(env.DB);
+    const prevHb = viewerRole === "him" ? prevProfile.him_heartbeat_at : prevProfile.her_heartbeat_at;
+    const withinCooldown = Boolean(prevHb) && Date.now() - Date.parse(prevHb) < 120 * 1000;
     const now = new Date().toISOString();
     if (viewerRole === "him") {
       await env.DB.prepare("UPDATE wn_profile SET him_heartbeat_at = ?, updated_at = ? WHERE id = 'couple_main'").bind(now, now).run();
@@ -1483,14 +1557,88 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     }
     const updated = await loadProfileRaw(env.DB);
     const actorName = viewerRole === "him" ? updated.him_name || "振国" : updated.her_name || "娜娜";
-    const home = await rewardCottage(env.DB, {
-      actor: viewerRole,
-      warmthDelta: 8,
-      plantDelta: 5,
-      actionType: "heartbeat",
-      logMessage: `${actorName}递来一颗跨城思念星，豆包开心得摇着尾巴转了个圈 ✦`
-    });
+    const home = withinCooldown
+      ? hydrateHome(await loadHomeRaw(env.DB))
+      : await rewardCottage(env.DB, {
+          actor: viewerRole,
+          warmthDelta: 8,
+          plantDelta: 5,
+          actionType: "heartbeat",
+          logMessage: `${actorName}递来一颗跨城思念星，豆包开心得摇着尾巴转了个圈 ✦`
+        });
     return jsonResponse({ ok: true, profile: hydrateProfile(updated, isOwner), home });
+  }
+
+  // Daily Ritual Mood Check-In (SumOne / Widgetable inspired retention loop)
+  if (subPath === "/home/checkin" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const mood = cleanStr(parsed.data?.mood || "", 8) || (viewerRole === "him" ? "☀️" : "🌷");
+    const note = cleanStr(parsed.data?.note || "", 60);
+    const [v2Row, profileRow] = await Promise.all([loadCottageV2Raw(env.DB), loadProfileRaw(env.DB)]);
+    const prefsRaw = parseJsonSafe(v2Row?.prefs_json, {});
+    const today = getBeijingToday();
+    const yesterday = new Date(Date.now() + 8 * 3600 * 1000 - 86400000).toISOString().slice(0, 10);
+    const now = new Date().toISOString();
+    const ck = prefsRaw.dailyCheckin && typeof prefsRaw.dailyCheckin === "object" ? { ...prefsRaw.dailyCheckin } : {};
+    const alreadyCheckedToday = (viewerRole === "him" ? ck.himDate : ck.herDate) === today;
+    if (viewerRole === "him") {
+      ck.himDate = today;
+      ck.himMood = mood;
+      ck.himNote = note;
+      ck.himAt = now;
+    } else {
+      ck.herDate = today;
+      ck.herMood = mood;
+      ck.herNote = note;
+      ck.herAt = now;
+    }
+    let justCompletedBoth = false;
+    if (ck.himDate === today && ck.herDate === today && ck.lastBothDate !== today) {
+      ck.streak = ck.lastBothDate === yesterday ? (Number(ck.streak) || 0) + 1 : Math.max(1, (Number(ck.streak) || 0) + 1);
+      ck.lastBothDate = today;
+      justCompletedBoth = true;
+    }
+    const nextPrefs = { ...prefsRaw, dailyCheckin: ck };
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), now)
+      .run();
+
+    if (note) {
+      if (viewerRole === "him") {
+        await env.DB.prepare("UPDATE wn_profile SET him_status = ?, him_status_emoji = ?, him_status_at = ?, updated_at = ? WHERE id = 'couple_main'").bind(note, mood, now, now).run();
+      } else {
+        await env.DB.prepare("UPDATE wn_profile SET her_status = ?, her_status_emoji = ?, her_status_at = ?, updated_at = ? WHERE id = 'couple_main'").bind(note, mood, now, now).run();
+      }
+    }
+
+    const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+    let home = hydrateHome(await loadHomeRaw(env.DB));
+    if (!alreadyCheckedToday || justCompletedBoth) {
+      home = await rewardCottage(env.DB, {
+        actor: viewerRole,
+        warmthDelta: justCompletedBoth ? 20 : 10,
+        plantDelta: justCompletedBoth ? 10 : 5,
+        actionType: "checkin",
+        logMessage: justCompletedBoth
+          ? `今日双城默契签到达成（连续 ${ck.streak} 天）✦ 屋里洒下一片暖金星光`
+          : `${actorName}打卡了今日心情 ${mood}${note ? `「${note}」` : ""}`
+      });
+    }
+    const [updatedV2, updatedProfile, logsRes] = await Promise.all([
+      loadCottageV2Raw(env.DB),
+      loadProfileRaw(env.DB),
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
+    ]);
+    return jsonResponse({
+      ok: true,
+      justCompletedBoth,
+      cottageV2: hydrateCottageV2(updatedV2),
+      profile: hydrateProfile(updatedProfile, isOwner),
+      home,
+      petLogs: (logsRes.results || []).map(hydratePetLog)
+    });
   }
 
   // Owner-only: Set/Update Nana's passphrase OR generate/revoke one-click invite link
@@ -1558,8 +1706,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
     const d = parsed.data || {};
     const title = cleanStr(d.title || "", 80);
-    const startDate = cleanDate(d.startDate) || getBeijingToday();
-    const endDate = cleanDate(d.endDate) || startDate;
+    const { startDate, endDate } = normalizeDateRange(d.startDate, d.endDate);
     if (!title) return jsonResponse({ error: "请给这次相聚起一个温柔的标题" }, 400);
 
     const maxEp = await env.DB.prepare("SELECT MAX(episode_num) AS mx FROM wn_reunions").first();
@@ -1598,8 +1745,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         startDate,
         endDate,
         cleanStr(d.city || "太原", 30),
-        Number.isFinite(Number(d.cityLat)) ? Number(d.cityLat) : null,
-        Number.isFinite(Number(d.cityLon)) ? Number(d.cityLon) : null,
+        parseOptionalCoord(d.cityLat, -90, 90),
+        parseOptionalCoord(d.cityLon, -180, 180),
         cleanStr(d.fromCity || "上海", 30),
         cleanStr(d.toCity || "太原", 30),
         ["him", "her", "both"].includes(d.traveler) ? d.traveler : "him",
@@ -1657,6 +1804,10 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         );
       }
 
+      const nextRange = normalizeDateRange(
+        d.startDate !== undefined ? cleanDate(d.startDate) || existing.start_date : existing.start_date,
+        d.endDate !== undefined ? cleanDate(d.endDate) || existing.end_date : existing.end_date
+      );
       await env.DB
         .prepare(
           `UPDATE wn_reunions
@@ -1670,11 +1821,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           Number(d.episodeNum) > 0 ? Math.round(Number(d.episodeNum)) : existing.episode_num,
           d.title !== undefined ? cleanStr(d.title, 80) || existing.title : existing.title,
           ["planned", "active", "completed"].includes(d.status) ? d.status : existing.status,
-          d.startDate !== undefined ? cleanDate(d.startDate) || existing.start_date : existing.start_date,
-          d.endDate !== undefined ? cleanDate(d.endDate) || existing.end_date : existing.end_date,
+          nextRange.startDate,
+          nextRange.endDate,
           d.city !== undefined ? cleanStr(d.city, 30) : existing.city,
-          d.cityLat !== undefined ? (Number.isFinite(Number(d.cityLat)) ? Number(d.cityLat) : null) : existing.city_lat,
-          d.cityLon !== undefined ? (Number.isFinite(Number(d.cityLon)) ? Number(d.cityLon) : null) : existing.city_lon,
+          d.cityLat !== undefined ? parseOptionalCoord(d.cityLat, -90, 90) : existing.city_lat,
+          d.cityLon !== undefined ? parseOptionalCoord(d.cityLon, -180, 180) : existing.city_lon,
           d.fromCity !== undefined ? cleanStr(d.fromCity, 30) : existing.from_city,
           d.toCity !== undefined ? cleanStr(d.toCity, 30) : existing.to_city,
           ["him", "her", "both"].includes(d.traveler) ? d.traveler : existing.traveler,
@@ -1757,8 +1908,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         sanitizeHexColor(d.dominantColor, "#C59A5B"),
         takenDate,
         cleanStr(d.city || "", 30),
-        Number.isFinite(Number(d.cityLat)) ? Number(d.cityLat) : null,
-        Number.isFinite(Number(d.cityLon)) ? Number(d.cityLon) : null,
+        parseOptionalCoord(d.cityLat, -90, 90),
+        parseOptionalCoord(d.cityLon, -180, 180),
         cleanStr(d.title || "", 80),
         cleanStr(d.caption || "", 300),
         JSON.stringify(tags),
@@ -1778,15 +1929,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       )
       .run();
 
-    // Auto-set cover photo on reunion if missing!
-    if (reunionId) {
+    const sealDate = cleanDate(d.sealUnlockDate || "");
+    const isFutureSealed = Boolean(sealDate && sealDate > getBeijingToday());
+    if (reunionId && !isFutureSealed) {
       await env.DB
         .prepare("UPDATE wn_reunions SET cover_photo_id = COALESCE(cover_photo_id, ?), updated_at = ? WHERE id = ?")
         .bind(id, now, reunionId)
         .run();
     }
-    // Auto-complete linked wish if wishId provided!
-    if (wishId) {
+    if (wishId && !isFutureSealed) {
       await env.DB
         .prepare("UPDATE wn_wishes SET status = 'done', completed_date = COALESCE(NULLIF(completed_date, ''), ?), photo_id = ?, reunion_id = COALESCE(reunion_id, ?), updated_at = ? WHERE id = ?")
         .bind(takenDate, id, reunionId, now, wishId)
@@ -1860,8 +2011,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           d.wishId !== undefined ? cleanStr(d.wishId || "", 60) || null : existing.wish_id,
           d.takenDate !== undefined ? cleanDate(d.takenDate) || existing.taken_date : existing.taken_date,
           d.city !== undefined ? cleanStr(d.city, 30) : existing.city,
-          d.cityLat !== undefined ? (Number.isFinite(Number(d.cityLat)) ? Number(d.cityLat) : null) : existing.city_lat,
-          d.cityLon !== undefined ? (Number.isFinite(Number(d.cityLon)) ? Number(d.cityLon) : null) : existing.city_lon,
+          d.cityLat !== undefined ? parseOptionalCoord(d.cityLat, -90, 90) : existing.city_lat,
+          d.cityLon !== undefined ? parseOptionalCoord(d.cityLon, -180, 180) : existing.city_lon,
           d.title !== undefined ? cleanStr(d.title, 80) : existing.title,
           d.caption !== undefined ? cleanStr(d.caption, 300) : existing.caption,
           tagsJson,
@@ -1882,9 +2033,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
 
       const updated = await env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(pid).first();
       let home = null;
+      const nextBackHim = d.backNoteHim !== undefined ? cleanStr(d.backNoteHim, 600) : existing.back_note_him;
+      const nextBackHer = d.backNoteHer !== undefined ? cleanStr(d.backNoteHer, 600) : existing.back_note_her;
       const wroteBackNote =
-        (d.backNoteHim !== undefined && cleanStr(d.backNoteHim, 600) !== existing.back_note_him) ||
-        (d.backNoteHer !== undefined && cleanStr(d.backNoteHer, 600) !== existing.back_note_her);
+        (Boolean(nextBackHim) && nextBackHim !== existing.back_note_him) ||
+        (Boolean(nextBackHer) && nextBackHer !== existing.back_note_her);
       if (wroteBackNote) {
         const profileRow = await loadProfileRaw(env.DB);
         const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
@@ -1963,7 +2116,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       return jsonResponse({ error: `这封胶囊信将于 ${row.unlock_date} 自动解封，再等等哦` }, 403);
     }
     const now = new Date().toISOString();
-    if (!row.is_opened) {
+    // Only mark as opened when the recipient (not the author previewing their own draft) unseals the wax!
+    if (!row.is_opened && row.author !== viewerRole) {
       await env.DB
         .prepare("UPDATE wn_letters SET is_opened = 1, opened_at = ?, updated_at = ? WHERE id = ?")
         .bind(now, now, lid)
@@ -1974,10 +2128,44 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   }
 
   const letterMatch = subPath.match(/^\/letters\/([^/]+)$/);
-  if (letterMatch && method === "DELETE") {
+  if (letterMatch) {
     const lid = decodeURIComponent(letterMatch[1]);
-    await env.DB.prepare("DELETE FROM wn_letters WHERE id = ?").bind(lid).run();
-    return jsonResponse({ ok: true, id: lid });
+    if (method === "PUT") {
+      const existing = await env.DB.prepare("SELECT * FROM wn_letters WHERE id = ?").bind(lid).first();
+      if (!existing) return jsonResponse({ error: "未找到这封信" }, 404);
+      if (existing.author !== viewerRole && !isOwner) {
+        return jsonResponse({ error: "只能修改自己写下的信件哦" }, 403);
+      }
+      const parsed = await readJsonBody(request);
+      if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+      const d = parsed.data || {};
+      const title = d.title !== undefined ? cleanStr(d.title, 80) || existing.title : existing.title;
+      const body = d.body !== undefined ? cleanStr(d.body, 6000) || existing.body : existing.body;
+      const kind = ["open_when", "capsule", "love_note"].includes(d.kind) ? d.kind : existing.kind;
+      const triggerLabel = d.triggerLabel !== undefined ? cleanStr(d.triggerLabel, 60) : existing.trigger_label;
+      const unlockDate = d.unlockDate !== undefined ? cleanDate(d.unlockDate) : existing.unlock_date;
+      const waxColor = ["cinnabar", "champagne", "rose", "pine"].includes(d.waxColor) ? d.waxColor : existing.wax_color;
+      const now = new Date().toISOString();
+      await env.DB
+        .prepare(
+          `UPDATE wn_letters
+           SET kind = ?, trigger_label = ?, title = ?, body = ?, unlock_date = ?, wax_color = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(kind, triggerLabel, title, body, unlockDate, waxColor, now, lid)
+        .run();
+      const updated = await env.DB.prepare("SELECT * FROM wn_letters WHERE id = ?").bind(lid).first();
+      return jsonResponse({ ok: true, letter: hydrateLetter(updated, viewerRole) });
+    }
+    if (method === "DELETE") {
+      const existing = await env.DB.prepare("SELECT author FROM wn_letters WHERE id = ?").bind(lid).first();
+      if (!existing) return jsonResponse({ error: "未找到这封信" }, 404);
+      if (existing.author !== viewerRole && !isOwner) {
+        return jsonResponse({ error: "仅写信人或主理人可以删除这封信" }, 403);
+      }
+      await env.DB.prepare("DELETE FROM wn_letters WHERE id = ?").bind(lid).run();
+      return jsonResponse({ ok: true, id: lid });
+    }
   }
 
   /* ==================== 9. BLIND Q&A PROMPTS (MUTUAL REVEAL GATE) ==================== */
@@ -2285,6 +2473,9 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const visit = parseJsonSafe(petRow.visit_json, {});
     if (!visit || !visit.active) {
       return jsonResponse({ error: "当前没有待签收的串门惊喜" }, 400);
+    }
+    if (visit.toRole && visit.toRole !== viewerRole) {
+      return jsonResponse({ error: "正在奔赴另一半的城市，等待对方签收这份小惊喜哦" }, 403);
     }
     const now = new Date().toISOString();
     const postcards = Array.isArray(parseJsonSafe(petRow.postcards_json, [])) ? parseJsonSafe(petRow.postcards_json, []) : [];
@@ -2668,8 +2859,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
     const d = parsed.data || {};
     const v2Row = await loadCottageV2Raw(env.DB);
+    const existingRaw = parseJsonSafe(v2Row?.prefs_json, {});
     const cur = hydrateCottageV2(v2Row).prefs;
+    // Preserve internal fields (himCodeHash, himCodeSalt, footprints, dailyCheckin) intact!
     const nextPrefs = {
+      ...existingRaw,
       curtainsOpen: d.curtainsOpen !== undefined ? Boolean(d.curtainsOpen) : cur.curtainsOpen,
       windowMode: ["split", "him", "her"].includes(d.windowMode) ? d.windowMode : cur.windowMode,
       mixer: {
@@ -2686,6 +2880,82 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .run();
     const updatedV2 = await loadCottageV2Raw(env.DB);
     return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2) });
+  }
+
+  // Real Geographic Footprints — Light up visited cities, pin wishlist cities & save per-city notes!
+  if (subPath === "/footprints" && method === "PUT") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const action = cleanStr(d.action || "upsert", 16);
+    const city = cleanStr(d.city || "", 32);
+    if (!city) return jsonResponse({ error: "请先选择或输入城市名称" }, 400);
+
+    const [v2Row, profileRow] = await Promise.all([loadCottageV2Raw(env.DB), loadProfileRaw(env.DB)]);
+    const existingRaw = parseJsonSafe(v2Row?.prefs_json, {});
+    const list = Array.isArray(existingRaw.footprints) ? [...existingRaw.footprints] : [];
+    const norm = (s) => String(s || "").trim().replace(/[市省]$/, "");
+    const idx = list.findIndex((item) => norm(item.city) === norm(city));
+    const now = new Date().toISOString();
+    let newlyLit = false;
+
+    if (action === "delete") {
+      if (idx !== -1) list.splice(idx, 1);
+    } else {
+      const lat = parseOptionalCoord(d.lat, -90, 90);
+      const lon = parseOptionalCoord(d.lon, -180, 180);
+      if (lat === null || lon === null) {
+        return jsonResponse({ error: "缺少该城市的经纬度坐标，请从城市列表选择或在地图上点选" }, 400);
+      }
+      const status = d.status === "want" ? "want" : "visited";
+      const entry = {
+        id: idx !== -1 ? list[idx].id : genId("fp"),
+        city,
+        province: cleanStr(d.province || (idx !== -1 ? list[idx].province : ""), 32),
+        lat,
+        lon,
+        status,
+        date: cleanDate(d.date || "") || (idx !== -1 ? list[idx].date || "" : status === "visited" ? getBeijingToday() : ""),
+        note: d.note !== undefined ? cleanStr(d.note, 240) : idx !== -1 ? list[idx].note || "" : "",
+        addedBy: idx !== -1 ? list[idx].addedBy || viewerRole : viewerRole,
+        updatedAt: now
+      };
+      if (idx !== -1) {
+        if (list[idx].status === "want" && status === "visited") newlyLit = true;
+        list[idx] = entry;
+      } else {
+        list.unshift(entry);
+        if (status === "visited") newlyLit = true;
+      }
+    }
+
+    const nextPrefs = { ...existingRaw, footprints: list.slice(0, 120) };
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), now)
+      .run();
+
+    let home = null;
+    if (newlyLit) {
+      const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+      home = await rewardCottage(env.DB, {
+        actor: viewerRole,
+        warmthDelta: 15,
+        plantDelta: 8,
+        actionType: "footprint",
+        logMessage: `${actorName}在真实地图上点亮了新足迹「${city}」✦ 你们的世界版图又扩大了一角`
+      });
+    }
+    const [updatedV2, logsRes] = await Promise.all([
+      loadCottageV2Raw(env.DB),
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
+    ]);
+    return jsonResponse({
+      ok: true,
+      newlyLit,
+      cottageV2: hydrateCottageV2(updatedV2),
+      ...(home ? { home, petLogs: (logsRes.results || []).map(hydratePetLog) } : {})
+    });
   }
 
   /* ==================== 11. FULL PORTABLE ARCHIVE EXPORT ==================== */
