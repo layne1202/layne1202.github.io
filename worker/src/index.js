@@ -31,6 +31,7 @@ import {
   handleGetPublicResumeShare,
   handleUnlockPublicResumeShare
 } from "./resume-shares.js";
+import { handleWithNanaRequest } from "./withnana.js";
 
 function scheduleBg(ctx, promise) {
   if (ctx && typeof ctx.waitUntil === "function") {
@@ -3833,6 +3834,81 @@ async function handleLiveWeather(request, env) {
   }
 }
 
+async function fetchWeatherAtCoords(lat, lon, city, env) {
+  const safeLat = Number.isFinite(Number(lat)) ? Math.round(Number(lat) * 10000) / 10000 : 31.2304;
+  const safeLon = Number.isFinite(Number(lon)) ? Math.round(Number(lon) * 10000) / 10000 : 121.4737;
+  const safeCity = sanitizeString(city || "", 32) || guessNearestCityLabel(safeLat, safeLon, 0.85) || "上海";
+  const cacheKey = `${safeLat.toFixed(1)},${safeLon.toFixed(1)}`;
+  const nowMs = Date.now();
+  const cached = LIVE_WEATHER_CACHE.get(cacheKey);
+  if (cached && nowMs - cached.ts < LIVE_WEATHER_TTL_MS) {
+    return { ...cached.payload, city: safeCity, cached: true };
+  }
+  const basePayload = {
+    ok: true,
+    city: safeCity,
+    latitude: safeLat,
+    longitude: safeLon,
+    timezone: "Asia/Shanghai",
+    utcOffsetSeconds: 28800,
+    weatherCode: 0,
+    fx: "clear",
+    label: "晴朗",
+    detail: "clear",
+    intensity: 0,
+    tempC: null,
+    humidity: null,
+    windKmh: null,
+    cloudCover: null,
+    precipitation: null,
+    isDay: 1,
+    fetchedAt: new Date(nowMs).toISOString(),
+    degraded: false
+  };
+  if (env?.RUNTIME_MODE === "test") {
+    return { ...basePayload, tempC: safeLat > 35 ? 11 : 18, humidity: 54, windKmh: 10, cloudCover: 20, precipitation: 0 };
+  }
+  try {
+    const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(safeLat)}&longitude=${encodeURIComponent(safeLon)}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,cloud_cover,precipitation,is_day&timezone=auto`;
+    const resp = await fetch(meteoUrl, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(4800),
+      cf: { cacheTtl: 600, cacheEverything: true }
+    });
+    if (!resp.ok) throw new Error(`open-meteo ${resp.status}`);
+    const data = await resp.json();
+    const cur = data?.current || {};
+    const code = Number(cur.weather_code ?? 0);
+    const mapped = mapLiveWmoCode(code);
+    const payload = {
+      ...basePayload,
+      timezone: typeof data?.timezone === "string" ? data.timezone : "Asia/Shanghai",
+      utcOffsetSeconds: Number.isFinite(Number(data?.utc_offset_seconds)) ? Number(data.utc_offset_seconds) : 28800,
+      weatherCode: code,
+      fx: mapped.fx,
+      label: mapped.label,
+      detail: mapped.detail,
+      intensity: mapped.intensity,
+      tempC: typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null,
+      humidity: typeof cur.relative_humidity_2m === "number" ? Math.round(cur.relative_humidity_2m) : null,
+      windKmh: typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : null,
+      cloudCover: typeof cur.cloud_cover === "number" ? Math.round(cur.cloud_cover) : null,
+      precipitation: typeof cur.precipitation === "number" ? Math.round(cur.precipitation * 10) / 10 : null,
+      isDay: typeof cur.is_day === "number" ? cur.is_day : 1
+    };
+    LIVE_WEATHER_CACHE.set(cacheKey, { ts: nowMs, payload });
+    return payload;
+  } catch {
+    try {
+      const secondary = await fetchSecondaryWttrWeather(safeLat, safeLon, basePayload);
+      LIVE_WEATHER_CACHE.set(cacheKey, { ts: nowMs, payload: secondary });
+      return secondary;
+    } catch {
+      return { ...basePayload, degraded: true };
+    }
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -3957,6 +4033,25 @@ export default {
       if (publicShareMatch && method === "GET") {
         return withCors(
           await handleGetPublicResumeShare(env, decodeURIComponent(publicShareMatch[1]))
+        );
+      }
+
+      // Dedicated Private Long-Distance Couple Space (/withnana/) with Isolated Partner Auth
+      if (path.startsWith("/api/journal/withnana")) {
+        return withCors(
+          await handleWithNanaRequest(request, env, path, method, {
+            checkOwnerAuth: () => (isServerConfigured(env) ? checkAuth(request, env) : Promise.resolve(null)),
+            readJsonBody,
+            derivePasswordHash,
+            createSessionToken,
+            verifySessionToken,
+            parseCookies,
+            isRequestHttps,
+            securityHeaders,
+            jsonResponse,
+            corsHeaders,
+            fetchWeatherAtCoords
+          })
         );
       }
 

@@ -1,0 +1,1040 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="theme-color" content="#FAF6EE" id="wn-theme-color">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="与娜娜">
+    <title>与娜娜 · With Nana — 私人双城拾光馆</title>
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <link rel="apple-touch-icon" href="icon.svg">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Serif+SC:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    >
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("withnana-theme");
+          if (saved === "dark" || (!saved && (new Date().getHours() >= 21 || new Date().getHours() < 6))) {
+            document.documentElement.classList.add("is-candlelight-init");
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="withnana.css?v=20261206b">
+  </head>
+  <body>
+    <!-- Warm Ambient Gallery Glow -->
+    <div class="wn-ambient-bg" aria-hidden="true">
+      <div class="wn-orb wn-orb-1"></div>
+      <div class="wn-orb wn-orb-2"></div>
+      <div class="wn-grain"></div>
+    </div>
+
+    <!-- Zero-Flash Warm Boot Veil -->
+    <div id="wn-boot-veil" class="wn-boot-veil" aria-hidden="true">
+      <div class="wn-boot-card">
+        <div class="wn-boot-emblem">✦</div>
+        <div class="wn-skel-line" style="width:140px;height:14px;"></div>
+        <div class="wn-skel-line" style="width:210px;height:10px;opacity:0.65;"></div>
+      </div>
+    </div>
+
+    <!-- ==================== PRIVATE COUPLE AUTH GATE ==================== -->
+    <section id="wn-auth-gate" class="wn-auth-gate" aria-label="双人私密入口" hidden>
+      <div class="wn-auth-topbar">
+        <span class="wn-auth-kicker">PRIVATE ARCHIVE · SHANGHAI ⇄ TAIYUAN</span>
+        <button type="button" class="wn-pill-btn" id="wn-auth-theme-btn" aria-label="切换暖昼与深夜烛光">
+          <span class="wn-theme-ico" aria-hidden="true">☾</span>
+          <span data-theme-label>深夜烛光</span>
+        </button>
+      </div>
+
+      <div class="wn-auth-card">
+        <div class="wn-auth-emblem" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none">
+            <path d="M12 44 Q32 14 52 44" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 3.5" stroke-linecap="round"/>
+            <circle cx="12" cy="44" r="3.2" fill="#B68243"/>
+            <circle cx="52" cy="44" r="3.2" fill="#B85D4B"/>
+            <path d="M32 25.5 C32 25.5 25.8 20.8 25.8 17.2 C25.8 15 27.5 13.5 29.5 13.5 C30.8 13.5 31.7 14.2 32 15.1 C32.3 14.2 33.2 13.5 34.5 13.5 C36.5 13.5 38.2 15 38.2 17.2 C38.2 20.8 32 25.5 32 25.5 Z" fill="#B85D4B"/>
+          </svg>
+        </div>
+        <h1 class="wn-auth-title">与娜娜 · With Nana</h1>
+        <p class="wn-auth-sub">上海 ⇄ 太原 · 只属于两个人的私密拾光美术馆</p>
+
+        <div id="wn-auth-banner" class="wn-auth-banner" role="alert" hidden></div>
+
+        <div class="wn-auth-tabs" role="tablist" aria-label="选择登录身份">
+          <button type="button" class="wn-auth-tab is-active" data-auth-mode="partner" role="tab" aria-selected="true">
+            娜娜入馆 · 恋爱密语
+          </button>
+          <button type="button" class="wn-auth-tab" data-auth-mode="owner" role="tab" aria-selected="false">
+            主理人入馆
+          </button>
+        </div>
+
+        <!-- Tab A: Nana's Couple Passphrase (Strictly Isolated to /withnana/) -->
+        <form id="wn-partner-form" class="wn-auth-form" autocomplete="off">
+          <label class="wn-field">
+            <span>输入你们约定的专属密语</span>
+            <div class="wn-pass-wrap">
+              <input id="wn-partner-pass" type="password" placeholder="输入恋爱密语，推开拾光馆……" required>
+              <button type="button" class="wn-text-toggle" data-toggle-pw="wn-partner-pass">显示</button>
+            </div>
+          </label>
+          <button type="submit" class="wn-btn-primary wn-btn-full" id="wn-partner-submit">
+            推门进入拾光馆 ✦
+          </button>
+          <p class="wn-auth-hint" id="wn-partner-hint">专属伴侣通道仅连接本纪念馆，记住登录 30 天，可添加到手机主屏幕作为专属 App。</p>
+        </form>
+
+        <!-- Tab B: Owner Account Login -->
+        <form id="wn-owner-form" class="wn-auth-form" hidden>
+          <label class="wn-field">
+            <span>主理人账号</span>
+            <input id="wn-owner-user" type="text" autocomplete="username" placeholder="输入账号" required>
+          </label>
+          <label class="wn-field">
+            <span>主理人密码</span>
+            <div class="wn-pass-wrap">
+              <input id="wn-owner-pass" type="password" autocomplete="current-password" placeholder="输入密码" required>
+              <button type="button" class="wn-text-toggle" data-toggle-pw="wn-owner-pass">显示</button>
+            </div>
+          </label>
+          <button type="submit" class="wn-btn-primary wn-btn-full" id="wn-owner-submit">
+            以主理人身份入馆
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== MAIN COUPLE MUSEUM SHELL ==================== -->
+    <div id="wn-app" class="wn-app" hidden>
+      <!-- Top Editorial Museum Header -->
+      <header class="wn-header">
+        <div class="wn-header-inner">
+          <div class="wn-brand-group">
+            <button type="button" class="wn-brand-btn" id="wn-brand-home" title="回到此刻序厅">
+              <span class="wn-brand-mark" aria-hidden="true">✦</span>
+              <span class="wn-brand-copy">
+                <strong id="wn-header-title">与娜娜 · With Nana</strong>
+                <small id="wn-header-sub">上海 ⇄ 太原 · 1,089 km</small>
+              </span>
+            </button>
+            <span class="wn-role-badge" id="wn-role-badge">振国</span>
+          </div>
+
+          <!-- Desktop 5-Space Editorial Nav -->
+          <nav class="wn-nav" aria-label="拾光馆主导航">
+            <button type="button" class="wn-nav-item is-active" data-wn-tab="now">
+              <span>此刻</span>
+            </button>
+            <button type="button" class="wn-nav-item" data-wn-tab="reunions">
+              <span>相聚</span>
+              <em class="wn-nav-count" id="nav-cnt-reunions">0</em>
+            </button>
+            <button type="button" class="wn-nav-item" data-wn-tab="gallery">
+              <span>影壁</span>
+              <em class="wn-nav-count" id="nav-cnt-photos">0</em>
+            </button>
+            <button type="button" class="wn-nav-item" data-wn-tab="letters">
+              <span>信笺</span>
+              <em class="wn-nav-dot" id="nav-dot-letters" hidden></em>
+            </button>
+            <button type="button" class="wn-nav-item" data-wn-tab="footprints">
+              <span>足迹</span>
+            </button>
+          </nav>
+
+          <!-- Right Actions -->
+          <div class="wn-header-actions">
+            <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-quick-upload-btn">
+              <span>+ 冲印照片</span>
+            </button>
+            <button type="button" class="wn-icon-btn" id="wn-cinema-trigger-btn" title="深夜烛光放映厅" aria-label="打开深夜烛光放映厅">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            </button>
+            <button type="button" class="wn-icon-btn" id="wn-theme-toggle-btn" title="切换暖昼棉纸 / 深夜烛光" aria-label="切换画廊光照">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            </button>
+            <button type="button" class="wn-icon-btn" id="wn-settings-btn" title="双人设定与密语" aria-label="双人设定">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+            <!-- Owner-only subtle link back to Study (Strictly hidden for Nana!) -->
+            <a id="wn-owner-study-link" class="wn-icon-btn" href="../journal/" title="返回午后书房" aria-label="返回午后书房" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5A2.5 2.5 0 014.5 3H10a2 2 0 012 2v14a1.5 1.5 0 00-1.5-1.5H4.5A2.5 2.5 0 012 15V5.5z"/><path d="M22 5.5A2.5 2.5 0 0019.5 3H14a2 2 0 00-2 2v14a1.5 1.5 0 011.5-1.5h6A2.5 2.5 0 0022 15V5.5z"/></svg>
+            </a>
+            <button type="button" class="wn-icon-btn" id="wn-logout-btn" title="退出登录" aria-label="退出登录">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Content Container -->
+      <main class="wn-main">
+        <!-- ==================== TAB 1: 此刻 · 双城序厅 ==================== -->
+        <section id="wn-view-now" class="wn-view is-active">
+          <!-- Twin-City Horizon Card (Shanghai ⇄ Taiyuan Live Weather & Arc) -->
+          <div class="wn-horizon-card">
+            <div class="wn-horizon-top">
+              <div class="wn-city-col is-him">
+                <div class="wn-city-person">
+                  <span class="wn-person-dot is-him"></span>
+                  <strong id="now-him-name">振国</strong>
+                  <span class="wn-city-tag" id="now-him-city">上海</span>
+                </div>
+                <div class="wn-city-weather" id="now-him-weather">晴朗 · 18°C</div>
+                <div class="wn-city-status" id="now-him-status">☕ 在上海想你，盼下一次见面</div>
+              </div>
+
+              <div class="wn-arc-col">
+                <svg class="wn-arc-svg" viewBox="0 0 260 76" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="wnArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#C59A5B"/>
+                      <stop offset="50%" stop-color="#C96D59"/>
+                      <stop offset="100%" stop-color="#C59A5B"/>
+                    </linearGradient>
+                  </defs>
+                  <path id="wn-arc-track" d="M 18 58 Q 130 4 242 58" fill="none" stroke="url(#wnArcGrad)" stroke-width="1.8" stroke-dasharray="4 5" stroke-opacity="0.72"/>
+                  <circle cx="18" cy="58" r="4.5" fill="#B68243"/>
+                  <circle cx="242" cy="58" r="4.5" fill="#B85D4B"/>
+                  <g id="wn-arc-plane" transform="translate(130, 31)">
+                    <circle r="10" fill="rgba(198,138,76,0.16)"/>
+                    <path d="M-5 1 L5 -2 L1 4 L-1 1.2 Z" fill="#B85D4B"/>
+                  </g>
+                </svg>
+                <div class="wn-arc-dist" id="now-distance-label">1,089 km</div>
+                <div class="wn-arc-whisper" id="now-weather-whisper">同看一片天空，隔着千里也很近</div>
+              </div>
+
+              <div class="wn-city-col is-her">
+                <div class="wn-city-person">
+                  <span class="wn-city-tag" id="now-her-city">太原</span>
+                  <strong id="now-her-name">娜娜</strong>
+                  <span class="wn-person-dot is-her"></span>
+                </div>
+                <div class="wn-city-weather" id="now-her-weather">微风 · 12°C</div>
+                <div class="wn-city-status" id="now-her-status">🌷 在太原好好生活，等下次相聚</div>
+              </div>
+            </div>
+
+            <!-- Dual Counters + Gentle Heartbeat Ping -->
+            <div class="wn-horizon-metrics">
+              <div class="wn-metric-pill" id="now-together-card">
+                <span class="wn-metric-kicker">OUR DAYS · 在一起</span>
+                <div class="wn-metric-val" id="now-together-days">设置纪念日</div>
+                <small id="now-together-sub">点击设定你们的第一天</small>
+              </div>
+
+              <div class="wn-metric-pill is-highlight" id="now-countdown-card">
+                <span class="wn-metric-kicker" id="now-countdown-kicker">NEXT REUNION · 下次重逢</span>
+                <div class="wn-metric-val" id="now-countdown-val">预约下一次相聚</div>
+                <small id="now-countdown-sub">添一张待检票车票，把等待变成盼头</small>
+              </div>
+
+              <div class="wn-metric-pill">
+                <span class="wn-metric-kicker">MILES OF LOVE · 累计奔赴</span>
+                <div class="wn-metric-val" id="now-reunion-stats">0 次 · 0 km</div>
+                <small id="now-reunion-sub">每一公里，都是向你走近的证据</small>
+              </div>
+            </div>
+
+            <!-- 10-Second Micro-Interaction Bar -->
+            <div class="wn-micro-bar">
+              <button type="button" class="wn-heart-btn" id="wn-heartbeat-btn">
+                <span class="wn-heart-ico" aria-hidden="true">✦</span>
+                <span>想你了 · 递一颗星</span>
+              </button>
+              <span class="wn-heartbeat-note" id="wn-heartbeat-note">轻触传递此刻的思念</span>
+              <div class="wn-micro-right">
+                <button type="button" class="wn-ghost-btn" id="wn-edit-status-btn">更新此刻状态</button>
+                <button type="button" class="wn-ghost-btn" id="wn-quick-moment-btn">随手拍此刻</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Optional On-This-Day / Unread Back-Note / Pending Blind Q&A Gentle Ribbons -->
+          <div id="wn-now-ribbons" class="wn-now-ribbons" hidden></div>
+
+          <!-- Two-Column Showcase: Featured Frame ("想你时翻一帧") + Recent Moments & Upcoming Reunion -->
+          <div class="wn-now-grid">
+            <article class="wn-panel wn-featured-panel">
+              <div class="wn-panel-head">
+                <div>
+                  <span class="wn-kicker">CURATED MEMORY · 今日定格</span>
+                  <h2>想你时，就翻一帧回忆</h2>
+                </div>
+                <div class="wn-head-actions">
+                  <button type="button" class="wn-ghost-btn" id="wn-shuffle-memory-btn">↻ 换一帧</button>
+                </div>
+              </div>
+              <div id="wn-featured-memory" class="wn-featured-memory"></div>
+            </article>
+
+            <div class="wn-now-side">
+              <!-- Upcoming / Latest Reunion Ticket Preview -->
+              <article class="wn-panel">
+                <div class="wn-panel-head">
+                  <div>
+                    <span class="wn-kicker">BOARDING PASS · 相聚车票</span>
+                    <h2 id="now-ticket-heading">下一次奔赴</h2>
+                  </div>
+                  <button type="button" class="wn-text-link" data-wn-jump="reunions">全部相聚 →</button>
+                </div>
+                <div id="wn-now-ticket-slot"></div>
+              </article>
+
+              <!-- Recent Casual Moments (Locket-Style) -->
+              <article class="wn-panel">
+                <div class="wn-panel-head">
+                  <div>
+                    <span class="wn-kicker">RIGHT NOW · 此刻碎影</span>
+                    <h2>两座城市的日常碎片</h2>
+                  </div>
+                  <button type="button" class="wn-text-link" id="wn-add-moment-link">+ 拍一张</button>
+                </div>
+                <div id="wn-moments-strip" class="wn-moments-strip"></div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 2: 相聚 · 票根卷宗 ==================== -->
+        <section id="wn-view-reunions" class="wn-view" hidden>
+          <div class="wn-section-hero">
+            <div>
+              <span class="wn-kicker">REUNION ARCHIVE · 每一次跨越山海的相见</span>
+              <h1>相聚票根卷宗</h1>
+              <p id="reunion-hero-summary">把每一次上海与太原之间的奔赴，装帧成永不褪色的车票与合影卷宗。</p>
+            </div>
+            <div class="wn-hero-actions">
+              <button type="button" class="wn-btn-primary" id="wn-new-reunion-btn">+ 记录 / 预约一次相聚</button>
+            </div>
+          </div>
+
+          <div class="wn-reunion-kpi-row" id="wn-reunion-kpis"></div>
+
+          <div id="wn-reunions-list" class="wn-reunions-list"></div>
+        </section>
+
+        <!-- ==================== TAB 3: 影壁 · 拾光美术馆 ==================== -->
+        <section id="wn-view-gallery" class="wn-view" hidden>
+          <div class="wn-section-hero">
+            <div>
+              <span class="wn-kicker">QUIET GALLERY · 慢慢累积的幸福光影</span>
+              <h1>我们的影壁</h1>
+              <p>点击任何照片可 3D 翻面写下双人背面手记；相聚卷宗里的合影也会自动汇聚于此。</p>
+            </div>
+            <div class="wn-hero-actions">
+              <button type="button" class="wn-ghost-btn" id="wn-postcard-btn">✦ 冲印明信片 / 四连拍</button>
+              <button type="button" class="wn-ghost-btn" id="wn-gallery-cinema-btn">▶ 深夜放映厅</button>
+              <button type="button" class="wn-btn-primary" id="wn-gallery-upload-btn">+ 冲印新照片</button>
+            </div>
+          </div>
+
+          <!-- Annual Color Spectrum Ribbon -->
+          <div class="wn-spectrum-bar" id="wn-spectrum-bar" hidden>
+            <span class="wn-spectrum-label">记忆色卡</span>
+            <div class="wn-spectrum-swatches" id="wn-spectrum-swatches"></div>
+            <button type="button" class="wn-text-link" id="wn-spectrum-clear" hidden>全部色系</button>
+          </div>
+
+          <!-- View Switch + Filters -->
+          <div class="wn-gallery-toolbar">
+            <div class="wn-seg-group" role="group" aria-label="浏览形态">
+              <button type="button" class="wn-seg-btn is-active" data-gallery-layout="editorial">策展画廊</button>
+              <button type="button" class="wn-seg-btn" data-gallery-layout="polaroid">麻绳拍立得</button>
+            </div>
+
+            <div class="wn-filter-group">
+              <select id="wn-filter-reunion" aria-label="按相聚筛选">
+                <option value="all">全部时光</option>
+              </select>
+              <select id="wn-filter-city" aria-label="按城市筛选">
+                <option value="all">全部城市</option>
+              </select>
+              <button type="button" class="wn-chip-filter" id="wn-filter-starred">★ 仅看精选</button>
+              <button type="button" class="wn-chip-filter" id="wn-filter-unread">✦ 新背面留言</button>
+            </div>
+          </div>
+
+          <div id="wn-gallery-grid" class="wn-gallery-grid is-editorial"></div>
+        </section>
+
+        <!-- ==================== TAB 4: 信笺 · 慢话匣 ==================== -->
+        <section id="wn-view-letters" class="wn-view" hidden>
+          <div class="wn-section-hero">
+            <div>
+              <span class="wn-kicker">LETTERS &amp; SLOW DIALOGUE · 隔空留信与灵魂问答</span>
+              <h1>火漆信箱与慢话匣</h1>
+              <p>把不好意思当面说的话封进火漆信；在零打卡压力的盲盒问答里，双向奔赴彼此的心事。</p>
+            </div>
+            <div class="wn-hero-actions">
+              <button type="button" class="wn-ghost-btn" id="wn-draw-prompt-btn">✦ 抽一道新问题</button>
+              <button type="button" class="wn-btn-primary" id="wn-new-letter-btn">+ 写一封火漆信</button>
+            </div>
+          </div>
+
+          <div class="wn-letters-layout">
+            <!-- Left: Open When + Time Capsule Letters -->
+            <div class="wn-letters-col">
+              <div class="wn-subhead">
+                <h2>「当你……时打开」与未来胶囊</h2>
+                <div class="wn-mini-tabs" role="group" aria-label="信笺筛选">
+                  <button type="button" class="wn-mini-tab is-active" data-letter-filter="all">全部</button>
+                  <button type="button" class="wn-mini-tab" data-letter-filter="open_when">情绪锦囊</button>
+                  <button type="button" class="wn-mini-tab" data-letter-filter="capsule">未来胶囊</button>
+                </div>
+              </div>
+              <div id="wn-letters-grid" class="wn-letters-grid"></div>
+            </div>
+
+            <!-- Right: Blind Mutual-Reveal Q&A -->
+            <div class="wn-prompts-col">
+              <div class="wn-subhead">
+                <h2>双人盲盒慢问答</h2>
+                <small>双方各自作答后，同步揭晓彼此的答案</small>
+              </div>
+              <div id="wn-prompts-list" class="wn-prompts-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 5: 足迹 · 未来 ==================== -->
+        <section id="wn-view-footprints" class="wn-view" hidden>
+          <div class="wn-section-hero">
+            <div>
+              <span class="wn-kicker">FOOTPRINTS &amp; FUTURE · 走过的城与想一起做的事</span>
+              <h1>共同足迹与未来清单</h1>
+              <p>回头看一起点亮过的城市航线，抬头看一格格变成彩色胶片的心愿清单。</p>
+            </div>
+            <div class="wn-hero-actions">
+              <button type="button" class="wn-btn-primary" id="wn-new-wish-btn">+ 添一件想做的事</button>
+            </div>
+          </div>
+
+          <!-- Interactive China / World Route Footprint Map -->
+          <article class="wn-panel wn-map-panel">
+            <div class="wn-panel-head">
+              <div>
+                <span class="wn-kicker">ROUTE MAP · 双城航线与共同足迹</span>
+                <h2 id="wn-map-title">上海 ⇄ 太原 · 已共同点亮的城市</h2>
+              </div>
+              <span class="wn-map-legend" id="wn-map-stats">点亮城市光点，直达该城合影</span>
+            </div>
+            <div class="wn-map-stage">
+              <svg id="wn-footprint-svg" class="wn-footprint-svg" viewBox="0 0 820 440" role="img" aria-label="共同足迹航线图"></svg>
+              <div id="wn-map-cities-bar" class="wn-map-cities-bar"></div>
+            </div>
+          </article>
+
+          <!-- Bottom 2 Columns: 100 Little Things Wish Film Wall + Forget-Me-Not Notebook -->
+          <div class="wn-future-grid">
+            <article class="wn-panel">
+              <div class="wn-panel-head">
+                <div>
+                  <span class="wn-kicker">BUCKET LIST · 想和你一起做的小事</span>
+                  <h2>心愿胶片清单 <span class="wn-count-pill" id="wn-wish-progress">0/0</span></h2>
+                </div>
+                <div class="wn-mini-tabs" role="group">
+                  <button type="button" class="wn-mini-tab is-active" data-wish-filter="all">全部</button>
+                  <button type="button" class="wn-mini-tab" data-wish-filter="todo">待点亮</button>
+                  <button type="button" class="wn-mini-tab" data-wish-filter="done">已实现</button>
+                </div>
+              </div>
+              <div id="wn-wishes-list" class="wn-wishes-list"></div>
+            </article>
+
+            <article class="wn-panel">
+              <div class="wn-panel-head">
+                <div>
+                  <span class="wn-kicker">FORGET-ME-NOT · 把在乎写进细节里</span>
+                  <h2>关于彼此的备忘手账</h2>
+                </div>
+                <div class="wn-mini-tabs" role="group">
+                  <button type="button" class="wn-mini-tab is-active" data-fmn-tab="forHer">关于娜娜</button>
+                  <button type="button" class="wn-mini-tab" data-fmn-tab="forHim">关于振国</button>
+                </div>
+              </div>
+              <div id="wn-fmn-list" class="wn-fmn-list"></div>
+              <div class="wn-fmn-footer">
+                <button type="button" class="wn-ghost-btn" id="wn-fmn-add-btn">+ 添一条专属小备忘</button>
+                <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-fmn-save-btn">保存手账</button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <!-- Mobile Bottom 5-Tab Navigation Bar -->
+      <nav id="wn-mobile-nav" class="wn-mobile-bar" aria-label="移动端导航">
+        <button type="button" class="wn-mob-tab is-active" data-wn-tab="now">
+          <svg viewBox="0 0 24 24"><path d="M12 3l8 7v10a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1V10l8-7z"/></svg>
+          <span>此刻</span>
+        </button>
+        <button type="button" class="wn-mob-tab" data-wn-tab="reunions">
+          <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M9 6v12"/></svg>
+          <span>相聚</span>
+        </button>
+        <button type="button" class="wn-mob-tab" data-wn-tab="gallery">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-6 6-3-3-4 4"/></svg>
+          <span>影壁</span>
+        </button>
+        <button type="button" class="wn-mob-tab" data-wn-tab="letters">
+          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+          <span>信笺</span>
+        </button>
+        <button type="button" class="wn-mob-tab" data-wn-tab="footprints">
+          <svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1112 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg>
+          <span>足迹</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ==================== MODAL 1: PHOTO UPLOAD & DARKROOM ==================== -->
+    <div id="wn-upload-modal" class="wn-modal" hidden>
+      <div class="wn-modal-backdrop" data-close-modal="wn-upload-modal"></div>
+      <div class="wn-modal-dialog wn-modal-lg" role="dialog" aria-modal="true" aria-label="暗房冲印照片">
+        <div class="wn-modal-head">
+          <div>
+            <span class="wn-kicker">INSTANT DARKROOM · 暗房冲印台</span>
+            <h3 id="wn-upload-heading">冲印新照片</h3>
+          </div>
+          <button type="button" class="wn-modal-close" data-close-modal="wn-upload-modal" aria-label="关闭">×</button>
+        </div>
+
+        <form id="wn-upload-form" class="wn-modal-body wn-upload-grid">
+          <div class="wn-upload-preview-col">
+            <label class="wn-dropzone" id="wn-dropzone">
+              <input id="wn-file-input" type="file" accept="image/*" hidden>
+              <div id="wn-dropzone-empty" class="wn-dropzone-empty">
+                <span class="wn-drop-ico">✦</span>
+                <strong>点击选图、拖拽或 Ctrl+V 粘贴</strong>
+                <small>自动本地压缩为高清 WebP 并提取色调与拍摄日期</small>
+              </div>
+              <div id="wn-develop-stage" class="wn-develop-stage" hidden>
+                <figure id="wn-preview-frame" class="wn-preview-frame is-polaroid">
+                  <div class="wn-preview-photo-box">
+                    <img id="wn-preview-img" alt="预览照片">
+                    <div class="wn-develop-veil" id="wn-develop-veil"></div>
+                  </div>
+                  <figcaption id="wn-preview-caption-live">写一句此刻手记……</figcaption>
+                </figure>
+                <p class="wn-shake-hint" id="wn-shake-hint">✦ 显影中… 在相纸上左右轻晃可加速显影</p>
+              </div>
+            </label>
+
+            <div class="wn-darkroom-controls">
+              <div class="wn-ctrl-row">
+                <span>相纸装裱</span>
+                <div class="wn-pill-choices" id="wn-frame-choices">
+                  <button type="button" class="is-active" data-frame="polaroid">拍立得</button>
+                  <button type="button" data-frame="editorial">无边画幅</button>
+                  <button type="button" data-frame="film35">35mm 胶片</button>
+                  <button type="button" data-frame="museum">美术馆框</button>
+                </div>
+              </div>
+              <div class="wn-ctrl-row">
+                <span>胶片色温</span>
+                <div class="wn-pill-choices" id="wn-filter-choices">
+                  <button type="button" class="is-active" data-filter="original">原片</button>
+                  <button type="button" data-filter="fuji">富士暖清</button>
+                  <button type="button" data-filter="kodak">柯达金暮</button>
+                  <button type="button" data-filter="hk">港风柔光</button>
+                  <button type="button" data-filter="cream">奶油棉纸</button>
+                  <button type="button" data-filter="mono">黑白银盐</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="wn-upload-fields-col">
+            <label class="wn-field">
+              <span>照片标题 / 一句话手记</span>
+              <input id="wn-up-caption" type="text" maxlength="120" placeholder="比如：出站后的第一碗刀削面，你在对面笑得超开心">
+            </label>
+            <div class="wn-field-row-2">
+              <label class="wn-field">
+                <span>拍摄日期</span>
+                <input id="wn-up-date" type="date">
+              </label>
+              <label class="wn-field">
+                <span>拍摄城市</span>
+                <input id="wn-up-city" type="text" list="wn-city-datalist" placeholder="上海 / 太原 / 杭州…">
+              </label>
+            </div>
+            <div class="wn-field-row-2">
+              <label class="wn-field">
+                <span>归属相聚卷宗</span>
+                <select id="wn-up-reunion">
+                  <option value="">不绑定相聚（日常影壁）</option>
+                </select>
+              </label>
+              <label class="wn-field">
+                <span>点亮心愿（可选）</span>
+                <select id="wn-up-wish">
+                  <option value="">不关联心愿</option>
+                </select>
+              </label>
+            </div>
+            <label class="wn-field">
+              <span>相纸背面小纸条（你的视角）</span>
+              <textarea id="wn-up-backnote" rows="3" maxlength="500" placeholder="写下镜头外的小插曲、当时的心情，另一半翻面就能看见……"></textarea>
+            </label>
+            <div class="wn-field-row-2">
+              <label class="wn-field">
+                <span>标签（空格或逗号分隔）</span>
+                <input id="wn-up-tags" type="text" placeholder="看海 好吃的店 抓拍">
+              </label>
+              <label class="wn-field">
+                <span>未来胶囊封存至（可选）</span>
+                <input id="wn-up-seal-date" type="date">
+              </label>
+            </div>
+            <div class="wn-check-row">
+              <label class="wn-checkbox"><input type="checkbox" id="wn-up-starred"><span>★ 收入精选画廊与放映厅</span></label>
+              <label class="wn-checkbox"><input type="checkbox" id="wn-up-moment"><span>记作「此刻碎影」随手拍</span></label>
+            </div>
+            <div class="wn-modal-foot">
+              <button type="button" class="wn-ghost-btn" data-close-modal="wn-upload-modal">取消</button>
+              <button type="submit" class="wn-btn-primary" id="wn-upload-submit">定格并挂上影壁 ✦</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 2: 3D FLIP PHOTO LIGHTBOX ==================== -->
+    <div id="wn-lightbox-modal" class="wn-modal" hidden>
+      <div class="wn-modal-backdrop" data-close-modal="wn-lightbox-modal"></div>
+      <div class="wn-modal-dialog wn-lightbox-dialog" role="dialog" aria-modal="true" aria-label="照片详情与双人背面手记">
+        <div class="wn-lightbox-bar">
+          <span class="wn-lb-stamp" id="wn-lb-stamp">No. 001 · 2026-10-01 · 太原</span>
+          <div class="wn-lb-actions">
+            <button type="button" class="wn-ghost-btn" id="wn-lb-flip-btn">↺ 翻转背面手记</button>
+            <button type="button" class="wn-ghost-btn" id="wn-lb-star-btn">☆ 精选</button>
+            <button type="button" class="wn-ghost-btn" id="wn-lb-postcard-btn">✦ 印成明信片</button>
+            <button type="button" class="wn-ghost-btn is-danger" id="wn-lb-del-btn">删除</button>
+            <button type="button" class="wn-modal-close" data-close-modal="wn-lightbox-modal" aria-label="关闭">×</button>
+          </div>
+        </div>
+
+        <div class="wn-lb-stage">
+          <button type="button" class="wn-lb-nav is-prev" id="wn-lb-prev" aria-label="上一张">‹</button>
+
+          <div class="wn-flip-scene">
+            <div class="wn-flip-card" id="wn-lb-flip-card">
+              <!-- Front Face -->
+              <div class="wn-flip-face wn-flip-front">
+                <div class="wn-lb-img-wrap" id="wn-lb-img-wrap">
+                  <img id="wn-lb-img" alt="合影大图">
+                </div>
+                <div class="wn-lb-front-meta">
+                  <p id="wn-lb-caption" class="wn-lb-caption"></p>
+                  <div class="wn-lb-chips" id="wn-lb-chips"></div>
+                </div>
+              </div>
+
+              <!-- Back Face: Dual His & Hers Handwritten Notes -->
+              <div class="wn-flip-face wn-flip-back">
+                <div class="wn-back-paper-head">
+                  <span class="wn-back-postmark" id="wn-lb-back-postmark">SHANGHAI ⇄ TAIYUAN</span>
+                  <button type="button" class="wn-ghost-btn" id="wn-lb-flip-return">↩ 翻回照片正面</button>
+                </div>
+                <div class="wn-dual-notes-grid">
+                  <div class="wn-dual-note-box is-him">
+                    <div class="wn-dual-note-head">
+                      <span class="wn-person-dot is-him"></span>
+                      <strong id="wn-back-him-label">振国的记忆</strong>
+                      <small id="wn-back-him-time"></small>
+                    </div>
+                    <textarea id="wn-back-him-input" rows="5" maxlength="500" placeholder="写下你记得的细节、那一刻的心跳……"></textarea>
+                  </div>
+                  <div class="wn-dual-note-box is-her">
+                    <div class="wn-dual-note-head">
+                      <span class="wn-person-dot is-her"></span>
+                      <strong id="wn-back-her-label">娜娜的记忆</strong>
+                      <small id="wn-back-her-time"></small>
+                    </div>
+                    <textarea id="wn-back-her-input" rows="5" maxlength="500" placeholder="写下她的悄悄话、镜头外的小事……"></textarea>
+                  </div>
+                </div>
+                <div class="wn-back-paper-foot">
+                  <span class="wn-back-seal-mark">WITH NANA · ARCHIVE</span>
+                  <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-lb-save-notes">保存背面手记 ✦</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="wn-lb-nav is-next" id="wn-lb-next" aria-label="下一张">›</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 3: REUNION EDITOR & BOARDING PASS DOSSIER ==================== -->
+    <div id="wn-reunion-modal" class="wn-modal" hidden>
+      <div class="wn-modal-backdrop" data-close-modal="wn-reunion-modal"></div>
+      <div class="wn-modal-dialog wn-modal-md" role="dialog" aria-modal="true" aria-label="记录相聚卷宗">
+        <div class="wn-modal-head">
+          <div>
+            <span class="wn-kicker">REUNION BOARDING PASS · 相聚车票</span>
+            <h3 id="wn-reunion-modal-title">记录一次相聚</h3>
+          </div>
+          <button type="button" class="wn-modal-close" data-close-modal="wn-reunion-modal" aria-label="关闭">×</button>
+        </div>
+        <form id="wn-reunion-form" class="wn-modal-body wn-form-stack">
+          <input type="hidden" id="wn-reu-id">
+          <label class="wn-field">
+            <span>本次相聚标题</span>
+            <input id="wn-reu-title" type="text" maxlength="80" placeholder="比如：国庆太原重逢 · 刀削面与迎泽公园晚风" required>
+          </label>
+          <div class="wn-field-row-3">
+            <label class="wn-field">
+              <span>第几次相聚</span>
+              <input id="wn-reu-ep" type="number" min="1" max="999" placeholder="1">
+            </label>
+            <label class="wn-field">
+              <span>出发日期</span>
+              <input id="wn-reu-start" type="date" required>
+            </label>
+            <label class="wn-field">
+              <span>返程日期</span>
+              <input id="wn-reu-end" type="date">
+            </label>
+          </div>
+          <div class="wn-field-row-3">
+            <label class="wn-field">
+              <span>出发城</span>
+              <input id="wn-reu-from" type="text" list="wn-city-datalist" value="上海">
+            </label>
+            <label class="wn-field">
+              <span>到达 / 相聚城</span>
+              <input id="wn-reu-to" type="text" list="wn-city-datalist" value="太原">
+            </label>
+            <label class="wn-field">
+              <span>单程里程 (km)</span>
+              <input id="wn-reu-km" type="number" min="0" max="50000" value="1089">
+            </label>
+          </div>
+          <div class="wn-field-row-3">
+            <label class="wn-field">
+              <span>奔赴方式</span>
+              <select id="wn-reu-traveler">
+                <option value="him">他奔赴她</option>
+                <option value="her">她奔赴他</option>
+                <option value="both">双向奔赴第三城</option>
+              </select>
+            </label>
+            <label class="wn-field">
+              <span>交通工具</span>
+              <select id="wn-reu-transport">
+                <option value="train">高铁动车</option>
+                <option value="flight">航班飞行</option>
+                <option value="car">自驾公路</option>
+              </select>
+            </label>
+            <label class="wn-field">
+              <span>车次 / 航班号</span>
+              <input id="wn-reu-ticket" type="text" maxlength="24" placeholder="如 G1952 / MU5211">
+            </label>
+          </div>
+          <label class="wn-field">
+            <span>状态</span>
+            <select id="wn-reu-status">
+              <option value="planned">待检票（预约下一次相聚 · 自动开启倒计时）</option>
+              <option value="active">✦ 正在相聚中</option>
+              <option value="completed">已珍藏（计入历史相聚卷宗）</option>
+            </select>
+          </label>
+          <label class="wn-field">
+            <span>本次想一起做的事 / 行程小清单（每行一条）</span>
+            <textarea id="wn-reu-highlights" rows="3" placeholder="吃一碗正宗刀削面&#10;去汾河边散步看日落&#10;拍一套胶片四连拍"></textarea>
+          </label>
+          <div class="wn-field-row-2">
+            <label class="wn-field">
+              <span id="wn-reu-notehim-lbl">振国的相聚后记</span>
+              <textarea id="wn-reu-notehim" rows="3" placeholder="记下出站第一眼、或送站回程时的心情……"></textarea>
+            </label>
+            <label class="wn-field">
+              <span id="wn-reu-noteher-lbl">娜娜的相聚后记</span>
+              <textarea id="wn-reu-noteher" rows="3" placeholder="记下这次见面最让你开心的小瞬间……"></textarea>
+            </label>
+          </div>
+          <div class="wn-modal-foot">
+            <button type="button" class="wn-ghost-btn is-danger" id="wn-reu-delete-btn" hidden>删除卷宗</button>
+            <span class="wn-spacer"></span>
+            <button type="button" class="wn-ghost-btn" data-close-modal="wn-reunion-modal">取消</button>
+            <button type="submit" class="wn-btn-primary">保存相聚票根 ✦</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 4: REUNION DOSSIER DETAIL ==================== -->
+    <div id="wn-dossier-modal" class="wn-modal" hidden>
+      <div class="wn-modal-backdrop" data-close-modal="wn-dossier-modal"></div>
+      <div class="wn-modal-dialog wn-modal-lg" role="dialog" aria-modal="true" aria-label="相聚卷宗详情">
+        <div class="wn-modal-head">
+          <div>
+            <span class="wn-kicker" id="wn-dos-kicker">EPISODE 01 · 上海 ⇄ 太原</span>
+            <h3 id="wn-dos-title">相聚卷宗</h3>
+          </div>
+          <div class="wn-head-actions">
+            <button type="button" class="wn-ghost-btn" id="wn-dos-upload-btn">+ 往本次相聚传合影</button>
+            <button type="button" class="wn-ghost-btn" id="wn-dos-edit-btn">编辑票根</button>
+            <button type="button" class="wn-modal-close" data-close-modal="wn-dossier-modal" aria-label="关闭">×</button>
+          </div>
+        </div>
+        <div id="wn-dos-body" class="wn-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 5: LETTER COMPOSER & WAX-SEAL READER ==================== -->
+    <div id="wn-letter-modal" class="wn-modal" hidden>
+      <div class="wn-modal-backdrop" data-close-modal="wn-letter-modal"></div>
+      <div class="wn-modal-dialog wn-modal-md" role="dialog" aria-modal="true" aria-label="撰写火漆信">
+        <div class="wn-modal-head">
+          <div>
+            <span class="wn-kicker">WAX-SEALED LETTER · 封一封信</span>
+            <h3>写给对方的一封信</h3>
+          </div>
+          <button type="button" class="wn-modal-close" data-close-modal="wn-letter-modal" aria-label="关闭">×</button>
+        </div>
+        <form id="wn-letter-form" class="wn-modal-body wn-form-stack">
+          <div class="wn-field-row-2">
+            <label class="wn-field">
+              <span>信笺类型</span>
+              <select id="wn-ltr-kind">
+                <option value="open_when">「当你……时打开」情绪锦囊</option>
+                <option value="capsule">未来时间胶囊（到期自动解封）</option>
+                <option value="love_note">日常小情书</option>
+              </select>
+            </label>
+            <label class="wn-field">
+              <span>火漆蜡色</span>
+              <select id="wn-ltr-wax">
+                <option value="cinnabar">朱砂陶红</option>
+                <option value="champagne">香槟鎏金</option>
+                <option value="rose">暮色玫瑰</option>
+                <option value="pine">松烟墨绿</option>
+              </select>
+            </label>
+          </div>
+          <label class="wn-field" id="wn-ltr-trigger-wrap">
+            <span>开启契机（Open When…）</span>
+            <input id="wn-ltr-trigger" type="text" maxlength="60" placeholder="比如：当你非常想我的时候 / 加班委屈的时候 / 分别回程车上">
+          </label>
+          <label class="wn-field" id="wn-ltr-unlock-wrap" hidden>
+            <span>解封日期（到期前自动封存正文）</span>
+            <input id="wn-ltr-unlock" type="date">
+          </label>
+          <label class="wn-field">
+            <span>信件标题</span>
+            <input id="wn-ltr-title" type="text" maxlength="80" placeholder="给信起一个温柔的名字" required>
+          </label>
+          <label class="wn-field">
+            <span>信纸正文</span>
+            <textarea id="wn-ltr-body" rows="7" maxlength="5000" placeholder="慢慢写下此刻最想对 Ta 说的话……" required></textarea>
+          </label>
+          <div class="wn-modal-foot">
+            <button type="button" class="wn-ghost-btn" data-close-modal="wn-letter-modal">取消</button>
+            <button type="submit" class="wn-btn-primary">滴蜡封缄 ✦</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="wn-letter-read-modal" class="wn-modal" hidden>
+      <div class="wn-modal-backdrop" data-close-modal="wn-letter-read-modal"></div>
+      <div class="wn-modal-dialog wn-modal-md wn-letter-paper-dialog" role="dialog" aria-modal="true" aria-label="展信阅读">
+        <div class="wn-modal-head">
+          <div>
+            <span class="wn-kicker" id="wn-lread-kicker">OPEN WHEN · 展信佳</span>
+            <h3 id="wn-lread-title">信件标题</h3>
+          </div>
+          <button type="button" class="wn-modal-close" data-close-modal="wn-letter-read-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="wn-modal-body">
+          <div id="wn-lread-body" class="wn-letter-body-prose"></div>
+          <div class="wn-letter-signoff" id="wn-lread-signoff"></div>
+        </div>
+        <div class="wn-modal-foot">
+          <button type="button" class="wn-ghost-btn is-danger" id="wn-lread-del-btn">撤回删除</button>
+          <span class="wn-spacer"></span>
+          <button type="button" class="wn-btn-primary" data-close-modal="wn-letter-read-modal">小心收好</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 6: POSTCARD / 4-STRIP FILM PRINTER ==================== -->
+    <div id="wn-postcard-modal" class="wn-modal" hidden>
+      <div class="wn-modal-backdrop" data-close-modal="wn-postcard-modal"></div>
+      <div class="wn-modal-dialog wn-modal-lg" role="dialog" aria-modal="true" aria-label="冲印纪念明信片与胶片四连拍">
+        <div class="wn-modal-head">
+          <div>
+            <span class="wn-kicker">MUSEUM PRINT · 纪念海报冲印台</span>
+            <h3>一键生成明信片 / 胶片四连拍</h3>
+          </div>
+          <button type="button" class="wn-modal-close" data-close-modal="wn-postcard-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="wn-modal-body wn-postcard-layout">
+          <div class="wn-postcard-preview-wrap">
+            <canvas id="wn-postcard-canvas" width="900" height="1200"></canvas>
+          </div>
+          <div class="wn-postcard-controls">
+            <div class="wn-ctrl-row">
+              <span>版式选择</span>
+              <div class="wn-pill-choices" id="wn-pc-mode-choices">
+                <button type="button" class="is-active" data-pc-mode="single">单张博物馆明信片</button>
+                <button type="button" data-pc-mode="strip4">复古 4 连拍胶片条</button>
+              </div>
+            </div>
+            <div class="wn-ctrl-row">
+              <span>相纸色调</span>
+              <div class="wn-pill-choices" id="wn-pc-theme-choices">
+                <button type="button" class="is-active" data-pc-theme="ivory">暖象牙棉纸</button>
+                <button type="button" data-pc-theme="walnut">深夜乌木胶片</button>
+              </div>
+            </div>
+            <label class="wn-field">
+              <span>印在底部的寄语</span>
+              <input id="wn-pc-quote" type="text" maxlength="70" placeholder="山海虽远，每次奔赴都值得">
+            </label>
+            <div class="wn-field">
+              <span id="wn-pc-pick-hint">点选 1 张照片（或切四连拍选最多 4 张）</span>
+              <div id="wn-pc-picker" class="wn-pc-picker"></div>
+            </div>
+            <div class="wn-modal-foot">
+              <button type="button" class="wn-btn-primary wn-btn-full" id="wn-pc-download-btn">保存高清纪念图 (PNG) ✦</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 7: SETTINGS & PARTNER ACCESS ==================== -->
+    <div id="wn-settings-modal" class="wn-modal" hidden>
+      <div class="wn-modal-backdrop" data-close-modal="wn-settings-modal"></div>
+      <div class="wn-modal-dialog wn-modal-md" role="dialog" aria-modal="true" aria-label="双人空间设定">
+        <div class="wn-modal-head">
+          <div>
+            <span class="wn-kicker">SPACE SETTINGS · 双城与纪念日设定</span>
+            <h3>我们的空间设定</h3>
+          </div>
+          <button type="button" class="wn-modal-close" data-close-modal="wn-settings-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="wn-modal-body wn-form-stack">
+          <form id="wn-profile-form" class="wn-form-stack">
+            <div class="wn-field-row-2">
+              <label class="wn-field">
+                <span>网站名称</span>
+                <input id="wn-set-title" type="text" maxlength="40">
+              </label>
+              <label class="wn-field">
+                <span>在一起的纪念日</span>
+                <input id="wn-set-start" type="date">
+              </label>
+            </div>
+            <div class="wn-field-row-2">
+              <label class="wn-field">
+                <span>他的称呼</span>
+                <input id="wn-set-him-name" type="text" maxlength="20">
+              </label>
+              <label class="wn-field">
+                <span>他所在城市</span>
+                <input id="wn-set-him-city" type="text" list="wn-city-datalist" maxlength="24">
+              </label>
+            </div>
+            <div class="wn-field-row-2">
+              <label class="wn-field">
+                <span>她的称呼</span>
+                <input id="wn-set-her-name" type="text" maxlength="20">
+              </label>
+              <label class="wn-field">
+                <span>她所在城市</span>
+                <input id="wn-set-her-city" type="text" list="wn-city-datalist" maxlength="24">
+              </label>
+            </div>
+            <button type="submit" class="wn-btn-primary">保存双城与纪念日设定</button>
+          </form>
+
+          <!-- Owner-only Partner Access Card -->
+          <div id="wn-partner-security-card" class="wn-security-card" hidden>
+            <div class="wn-sec-head">
+              <strong>✦ 娜娜的专属入馆钥匙（与书房/简历完全隔离）</strong>
+              <small id="wn-partner-key-status">尚未设置密语</small>
+            </div>
+            <div class="wn-field-row-2">
+              <input id="wn-new-partner-pass" type="text" maxlength="64" placeholder="设置 4~32 位专属密语（如纪念日）">
+              <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-save-partner-pass-btn">保存密语</button>
+            </div>
+            <div class="wn-sec-invite-row">
+              <button type="button" class="wn-ghost-btn" id="wn-gen-invite-btn">生成娜娜免密直达邀请链接</button>
+              <button type="button" class="wn-ghost-btn is-danger" id="wn-revoke-partner-btn">一键作废旧邀请与登录态</button>
+            </div>
+            <div id="wn-invite-output" class="wn-invite-output" hidden>
+              <input id="wn-invite-url-box" type="text" readonly>
+              <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-copy-invite-btn">复制发给娜娜</button>
+            </div>
+          </div>
+
+          <div class="wn-backup-row">
+            <a id="wn-export-link" class="wn-ghost-btn" href="/api/journal/withnana/export" download>导出完整回忆备份 (JSON)</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== FULLSCREEN CANDLELIGHT CINEMA OVERLAY ==================== -->
+    <div id="wn-cinema-overlay" class="wn-cinema-overlay" hidden>
+      <div class="wn-cinema-top">
+        <span id="wn-cinema-counter">01 / 01</span>
+        <div class="wn-cinema-controls">
+          <button type="button" class="wn-cinema-pill" id="wn-cinema-sound-btn">♫ 声景：静音</button>
+          <button type="button" class="wn-cinema-pill" id="wn-cinema-play-btn">❚❚ 暂停</button>
+          <button type="button" class="wn-cinema-pill" id="wn-cinema-close-btn">✕ 退出放映厅</button>
+        </div>
+      </div>
+      <div class="wn-cinema-stage">
+        <img id="wn-cinema-img" class="wn-cinema-img" alt="深夜放映画面">
+      </div>
+      <div class="wn-cinema-subtitles">
+        <div class="wn-cinema-meta" id="wn-cinema-meta"></div>
+        <p class="wn-cinema-caption" id="wn-cinema-caption"></p>
+        <div class="wn-cinema-dual-sub" id="wn-cinema-dual-sub"></div>
+      </div>
+    </div>
+
+    <!-- Reusable Quick Prompt / Status / Wish Light Dialog -->
+    <div id="wn-simple-modal" class="wn-modal" hidden>
+      <div class="wn-modal-backdrop" data-close-modal="wn-simple-modal"></div>
+      <div class="wn-modal-dialog wn-modal-sm" role="dialog" aria-modal="true" aria-label="轻交互弹窗">
+        <div class="wn-modal-head">
+          <h3 id="wn-simple-title">更新</h3>
+          <button type="button" class="wn-modal-close" data-close-modal="wn-simple-modal" aria-label="关闭">×</button>
+        </div>
+        <div id="wn-simple-body" class="wn-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="wn-toast" class="wn-toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Built-in City Autocomplete Datalist -->
+    <datalist id="wn-city-datalist"></datalist>
+
+    <script src="../assets/site-sso.js?v=20261206a"></script>
+    <script src="withnana-data.js?v=20261206b"></script>
+    <script src="withnana.js?v=20261206b"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "与娜娜 · With Nana",
+  "short_name": "与娜娜",
+  "description": "上海 ⇄ 太原 · 跨越山海的每一次奔赴与私人记忆美术馆",
+  "start_url": "/withnana/",
+  "scope": "/withnana/",
+  "display": "standalone",
+  "background_color": "#FAF6EE",
+  "theme_color": "#FAF6EE",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

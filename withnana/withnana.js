@@ -1,0 +1,2358 @@
+/**
+ * With Nana (/withnana/) — Dedicated Private Long-Distance Couple Space Controller
+ * Features:
+ * - Zero-flash dual-role auth (Owner SSO / Partner Couple Passphrase / Revocable Invite Link)
+ * - Twin-city live weather horizon (Shanghai ⇄ Taiyuan) + reunion countdown + arc plane progress
+ * - Boarding-pass Reunion Dossiers with auto mileage + checkable trip highlights + photo linkage
+ * - Quiet Gallery + Polaroid String Wall + Annual Color Spectrum + Shake-to-Develop Darkroom
+ * - 3D Flip Dual His & Hers Back-Notes with unread glow badges
+ * - Fullscreen Candlelight Cinema (Ken Burns + dual subtitles + Web Audio rain/vinyl ambience)
+ * - Museum Postcard & 35mm 4-Strip Film Printer
+ * - Open When Wax-Seal Letters + Sealed Future Capsules + Blind Mutual-Reveal Q&A
+ * - Interactive SVG Footprint Route Map + 100 Little Things Wish Film Wall + Forget-Me-Not Notebook
+ */
+(function () {
+  "use strict";
+
+  const DATA = window.WithNanaData;
+  const API_BASE = "/api/journal/withnana";
+  const OWNER_LOGIN_URL = "/api/journal/auth/login";
+  const OWNER_LOGOUT_URL = "/api/journal/auth/logout";
+  const THEME_KEY = "withnana-theme";
+  const SEEN_NOTES_KEY = "withnana-seen-notes-v1";
+
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    authenticated: false,
+    viewer: { role: "him", isOwner: false, name: "振国" },
+    profile: null,
+    reunions: [],
+    photos: [],
+    fullPhotoCache: new Map(),
+    letters: [],
+    prompts: [],
+    wishes: [],
+    twinWeather: null,
+
+    activeTab: "now",
+    featuredPhotoId: null,
+    galleryLayout: "editorial", // editorial | polaroid
+    filterReunion: "all",
+    filterCity: "all",
+    filterColor: "",
+    filterStarred: false,
+    filterUnread: false,
+    letterFilter: "all",
+    wishFilter: "all",
+    fmnTab: "forHer",
+
+    // Modals & Players
+    lightboxList: [],
+    lightboxIndex: 0,
+    lightboxFlipped: false,
+    activeDossierReunionId: null,
+    activeReadLetterId: null,
+    uploadDraft: null,
+    uploadFrame: "polaroid",
+    uploadFilter: "original",
+    developProgress: 1,
+    developRaf: 0,
+
+    // Postcard printer
+    pcMode: "single",
+    pcTheme: "ivory",
+    pcSelectedIds: [],
+
+    // Candlelight Cinema
+    cinemaList: [],
+    cinemaIdx: 0,
+    cinemaTimer: 0,
+    cinemaPlaying: true
+  };
+
+  /* ==================== HELPERS ==================== */
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function getBeijingToday() {
+    return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+
+  function daysBetween(dateA, dateB) {
+    if (!dateA || !dateB) return null;
+    const a = Date.parse(`${dateA}T00:00:00Z`);
+    const b = Date.parse(`${dateB}T00:00:00Z`);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+    return Math.round((b - a) / 86400000);
+  }
+
+  function relativeTimeZh(iso) {
+    if (!iso) return "";
+    const diffMs = Date.now() - Date.parse(iso);
+    if (!Number.isFinite(diffMs) || diffMs < 0) return "刚刚";
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return "刚刚";
+    if (mins < 60) return `${mins} 分钟前`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs} 小时前`;
+    const days = Math.floor(hrs / 24);
+    if (days < 30) return `${days} 天前`;
+    return iso.slice(0, 10);
+  }
+
+  let toastTimer = 0;
+  function showToast(msg, ms = 2400) {
+    const el = $("wn-toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      el.hidden = true;
+    }, ms);
+  }
+
+  async function apiFetch(subPath, opts = {}) {
+    const url = subPath.startsWith("/api/") ? subPath : `${API_BASE}${subPath}`;
+    const headers = { ...(opts.headers || {}) };
+    if (opts.body && !headers["Content-Type"]) {
+      headers["Content-Type"] = "application/json";
+    }
+    try {
+      const resp = await fetch(url, {
+        credentials: "include",
+        ...opts,
+        headers
+      });
+      const data = await resp.json().catch(() => null);
+      return { ok: resp.ok, status: resp.status, data };
+    } catch (err) {
+      return { ok: false, status: 0, data: { error: err?.message || "网络连接波动，请稍后再试" } };
+    }
+  }
+
+  function getSeenNotesMap() {
+    try {
+      return JSON.parse(localStorage.getItem(SEEN_NOTES_KEY) || "{}") || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function hasUnreadPartnerNote(photo) {
+    if (!photo || photo.isSealed) return false;
+    const isHim = state.viewer.role === "him";
+    const partnerNote = isHim ? photo.backNoteHer : photo.backNoteHim;
+    const partnerAt = isHim ? photo.backNoteHerAt : photo.backNoteHimAt;
+    if (!partnerNote || !partnerAt) return false;
+    const seen = getSeenNotesMap();
+    return seen[photo.id] !== partnerAt;
+  }
+
+  function markPartnerNoteRead(photo) {
+    if (!photo) return;
+    const isHim = state.viewer.role === "him";
+    const partnerAt = isHim ? photo.backNoteHerAt : photo.backNoteHimAt;
+    if (!partnerAt) return;
+    const seen = getSeenNotesMap();
+    seen[photo.id] = partnerAt;
+    try {
+      localStorage.setItem(SEEN_NOTES_KEY, JSON.stringify(seen));
+    } catch {}
+  }
+
+  function getLutClass(filterStyle) {
+    if (!filterStyle || filterStyle === "original") return "";
+    return `lut-${filterStyle}`;
+  }
+
+  function openModal(id) {
+    const el = $(id);
+    if (!el) return;
+    el.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeModal(id) {
+    const el = $(id);
+    if (!el) return;
+    el.hidden = true;
+    const anyOpen = [...document.querySelectorAll(".wn-modal")].some((m) => !m.hidden);
+    if (!anyOpen && $("wn-cinema-overlay")?.hidden) {
+      document.body.style.overflow = "";
+    }
+  }
+
+  /* ==================== THEME & SCROLLBAR ENGINE ==================== */
+  function applyTheme(mode) {
+    const dark = mode === "dark";
+    document.body.classList.toggle("is-candlelight", dark);
+    document.documentElement.classList.toggle("is-candlelight-init", dark);
+    const metaTheme = $("wn-theme-color");
+    if (metaTheme) metaTheme.setAttribute("content", dark ? "#14110E" : "#FAF6EE");
+    document.querySelectorAll("[data-theme-label]").forEach((el) => {
+      el.textContent = dark ? "暖昼棉纸" : "深夜烛光";
+    });
+    try {
+      localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+    } catch {}
+  }
+
+  function initThemeAndScrollbars() {
+    let saved = "";
+    try { saved = localStorage.getItem(THEME_KEY) || ""; } catch {}
+    const hr = new Date().getHours();
+    applyTheme(saved || (hr >= 21 || hr < 6 ? "dark" : "light"));
+
+    let scrollTid = 0;
+    let scrollRaf = 0;
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (scrollRaf) return;
+        scrollRaf = requestAnimationFrame(() => {
+          scrollRaf = 0;
+          document.documentElement.classList.add("is-scrolling");
+          if (scrollTid) window.clearTimeout(scrollTid);
+          scrollTid = window.setTimeout(() => document.documentElement.classList.remove("is-scrolling"), 900);
+        });
+      },
+      { passive: true }
+    );
+  }
+
+  /* ==================== AUTH & BOOTSTRAP ==================== */
+  function dismissBootVeil() {
+    const veil = $("wn-boot-veil");
+    if (veil) veil.classList.add("is-done");
+  }
+
+  function showAuthBanner(msg) {
+    const b = $("wn-auth-banner");
+    if (!b) return;
+    if (!msg) {
+      b.hidden = true;
+      b.textContent = "";
+      return;
+    }
+    b.textContent = msg;
+    b.hidden = false;
+  }
+
+  function setAuthTab(mode) {
+    document.querySelectorAll("[data-auth-mode]").forEach((btn) => {
+      const active = btn.dataset.authMode === mode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    $("wn-partner-form").hidden = mode !== "partner";
+    $("wn-owner-form").hidden = mode !== "owner";
+    showAuthBanner("");
+  }
+
+  function showAuthGate(partnerPassEnabled) {
+    $("wn-app").hidden = true;
+    $("wn-auth-gate").hidden = false;
+    setAuthTab(partnerPassEnabled ? "partner" : "owner");
+    const hint = $("wn-partner-hint");
+    if (hint && !partnerPassEnabled) {
+      hint.textContent = "提示：主理人首次登录后，可在右上角「设置」里为娜娜设定专属恋爱密语或生成一键邀请链接。";
+    }
+    dismissBootVeil();
+  }
+
+  async function bootWorkspace() {
+    const res = await apiFetch("/bootstrap");
+    if (!res.ok || !res.data?.ok) {
+      showAuthGate(true);
+      showAuthBanner(res.data?.error || "登录状态已过期，请重新验证身份");
+      return;
+    }
+    state.authenticated = true;
+    state.viewer = res.data.viewer || { role: "him", isOwner: false, name: "振国" };
+    state.profile = res.data.profile;
+    state.reunions = res.data.reunions || [];
+    state.photos = res.data.photos || [];
+    state.letters = res.data.letters || [];
+    state.prompts = res.data.prompts || [];
+    state.wishes = res.data.wishes || [];
+
+    $("wn-auth-gate").hidden = true;
+    $("wn-app").hidden = false;
+    dismissBootVeil();
+
+    syncRoleUi();
+    renderAll();
+    fetchTwinCityWeather();
+  }
+
+  async function checkSessionOnBoot() {
+    // 1. Check one-click Partner Invite Token in URL (?invite=...)
+    try {
+      const url = new URL(window.location.href);
+      const inviteToken = url.searchParams.get("invite");
+      if (inviteToken) {
+        url.searchParams.delete("invite");
+        window.history.replaceState({}, "", url.pathname + (url.search || "") + url.hash);
+        const invRes = await apiFetch("/auth/invite", {
+          method: "POST",
+          body: JSON.stringify({ token: inviteToken })
+        });
+        if (invRes.ok && invRes.data?.ok) {
+          await bootWorkspace();
+          showToast("欢迎回到只属于你们的拾光馆 ✦", 2800);
+          return;
+        }
+        showAuthGate(true);
+        showAuthBanner(invRes.data?.error || "邀请链接已失效，请用恋爱密语登录或让对方重发一张");
+        return;
+      }
+    } catch {}
+
+    // 2. Normal session check
+    const health = await apiFetch("/health");
+    if (health.ok && health.data?.authenticated) {
+      await bootWorkspace();
+      return;
+    }
+    showAuthGate(Boolean(health.data?.partnerPassEnabled));
+  }
+
+  function syncRoleUi() {
+    const isHer = state.viewer.role === "her";
+    const badge = $("wn-role-badge");
+    if (badge) {
+      badge.textContent = isHer ? state.profile?.her?.name || "娜娜" : state.profile?.him?.name || "振国";
+      badge.classList.toggle("is-her", isHer);
+    }
+    // Strictly hide owner-only controls from Nana!
+    const studyLink = $("wn-owner-study-link");
+    if (studyLink) studyLink.hidden = !state.viewer.isOwner;
+    const secCard = $("wn-partner-security-card");
+    if (secCard) secCard.hidden = !state.viewer.isOwner;
+  }
+
+  async function fetchTwinCityWeather() {
+    const res = await apiFetch("/twin-weather");
+    if (res.ok && res.data?.ok) {
+      state.twinWeather = res.data;
+      renderNowView();
+    }
+  }
+
+  /* ==================== TAB NAVIGATION ==================== */
+  function switchTab(tab) {
+    if (!["now", "reunions", "gallery", "letters", "footprints"].includes(tab)) return;
+    state.activeTab = tab;
+    document.querySelectorAll(".wn-view").forEach((sec) => {
+      const active = sec.id === `wn-view-${tab}`;
+      sec.hidden = !active;
+      sec.classList.toggle("is-active", active);
+    });
+    document.querySelectorAll("[data-wn-tab]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.wnTab === tab);
+    });
+    if (tab === "footprints") renderFootprintsView();
+    if (tab === "gallery") renderGalleryView();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  /* ==================== RENDER ALL ==================== */
+  function renderAll() {
+    const p = state.profile;
+    if (!p) return;
+    $("wn-header-title").textContent = p.siteTitle || "与娜娜 · With Nana";
+    $("wn-header-sub").textContent = `${p.him.city} ⇄ ${p.her.city} · ${p.distanceKm.toLocaleString()} km`;
+    $("nav-cnt-reunions").textContent = String(state.reunions.length);
+    $("nav-cnt-photos").textContent = String(state.photos.length);
+
+    const hasPendingLetterOrPrompt =
+      state.letters.some((l) => !l.isOpened && !l.isLocked && l.author !== state.viewer.role) ||
+      state.prompts.some((q) => !q.bothAnswered && ((state.viewer.role === "him" && q.herAnswered) || (state.viewer.role === "her" && q.himAnswered)));
+    const dot = $("nav-dot-letters");
+    if (dot) dot.hidden = !hasPendingLetterOrPrompt;
+
+    renderNowView();
+    renderReunionsView();
+    renderGalleryView();
+    renderLettersView();
+    renderFootprintsView();
+  }
+
+  /* ==================== TAB 1: NOW (TWIN-CITY HORIZON) ==================== */
+  function getActiveOrNextReunion() {
+    const today = getBeijingToday();
+    const active = state.reunions.find(
+      (r) => r.status === "active" || (r.status === "planned" && r.startDate <= today && (r.endDate || r.startDate) >= today)
+    );
+    if (active) return { mode: "active", reunion: active };
+    const planned = state.reunions
+      .filter((r) => r.status === "planned" && r.startDate >= today)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+    if (planned) return { mode: "planned", reunion: planned };
+    return { mode: "none", reunion: state.reunions[0] || null };
+  }
+
+  function buildWeatherWhisper(tw, himCity, herCity, herName, himName) {
+    if (!tw?.him || !tw?.her) return "同看一片天空，隔着千里也很近";
+    const himW = tw.him;
+    const herW = tw.her;
+    const otherW = state.viewer.role === "him" ? herW : himW;
+    const otherName = state.viewer.role === "him" ? herName : himName;
+    const otherCity = state.viewer.role === "him" ? herCity : himCity;
+    if (otherW.fx === "rain") return `${otherCity}正在下${otherW.label}，记得提醒${otherName}带伞 ☂`;
+    if (otherW.fx === "snow") return `${otherCity}飘雪啦，叮嘱${otherName}多穿一点 ❄`;
+    if (typeof himW.tempC === "number" && typeof herW.tempC === "number") {
+      const diff = Math.abs(himW.tempC - herW.tempC);
+      if (diff >= 8) return `两城温差 ${diff}°C，早晚记得照顾好自己`;
+    }
+    if (himW.fx === "clear" && herW.fx === "clear") return `${himCity}与${herCity}同晴，抬头是同一片天空 ✦`;
+    return `${himCity}与${herCity}隔空相望，心意零时差`;
+  }
+
+  function renderNowView() {
+    const p = state.profile;
+    if (!p) return;
+    const today = getBeijingToday();
+
+    $("now-him-name").textContent = p.him.name;
+    $("now-him-city").textContent = p.him.city;
+    $("now-him-status").textContent = `${p.him.emoji || "☕"} ${p.him.status || "在上海想你"}`;
+
+    $("now-her-name").textContent = p.her.name;
+    $("now-her-city").textContent = p.her.city;
+    $("now-her-status").textContent = `${p.her.emoji || "🌷"} ${p.her.status || "在太原好好生活"}`;
+    $("now-distance-label").textContent = `${p.distanceKm.toLocaleString()} km`;
+
+    if (state.twinWeather) {
+      const hw = state.twinWeather.him;
+      const rw = state.twinWeather.her;
+      $("now-him-weather").textContent = `${hw.label || "晴朗"}${typeof hw.tempC === "number" ? ` · ${hw.tempC}°C` : ""}`;
+      $("now-her-weather").textContent = `${rw.label || "晴朗"}${typeof rw.tempC === "number" ? ` · ${rw.tempC}°C` : ""}`;
+      $("now-weather-whisper").textContent = buildWeatherWhisper(state.twinWeather, p.him.city, p.her.city, p.her.name, p.him.name);
+    }
+
+    // 1. Together Days
+    const togetherDays = p.startDate ? daysBetween(p.startDate, today) : null;
+    if (togetherDays !== null && togetherDays >= 0) {
+      $("now-together-days").textContent = `第 ${togetherDays + 1} 天`;
+      $("now-together-sub").textContent = `始于 ${p.startDate} · 细水长流`;
+    } else {
+      $("now-together-days").textContent = "设定我们的第一天";
+      $("now-together-sub").textContent = "点此填写纪念日，开启时光刻度";
+    }
+
+    // 2. Countdown & Arc Plane Progress
+    const nextInfo = getActiveOrNextReunion();
+    const planeEl = $("wn-arc-plane");
+    let arcT = 0.5;
+    if (nextInfo.mode === "active" && nextInfo.reunion) {
+      const dayIdx = Math.max(1, (daysBetween(nextInfo.reunion.startDate, today) || 0) + 1);
+      $("now-countdown-kicker").textContent = "TOGETHER NOW · 正在相聚";
+      $("now-countdown-val").textContent = `✦ 第 ${nextInfo.reunion.episodeNum} 次相聚 · 第 ${dayIdx} 天`;
+      $("now-countdown-sub").textContent = `${nextInfo.reunion.city} · ${nextInfo.reunion.title}`;
+      arcT = nextInfo.reunion.traveler === "her" ? 0.08 : 0.92;
+    } else if (nextInfo.mode === "planned" && nextInfo.reunion) {
+      const left = Math.max(0, daysBetween(today, nextInfo.reunion.startDate) || 0);
+      $("now-countdown-kicker").textContent = `NEXT REUNION · 第 ${nextInfo.reunion.episodeNum} 次奔赴`;
+      $("now-countdown-val").textContent = left === 0 ? "就是今天！✦" : `还有 ${left} 天`;
+      $("now-countdown-sub").textContent = `${nextInfo.reunion.startDate} · ${nextInfo.reunion.fromCity} → ${nextInfo.reunion.toCity}${nextInfo.reunion.ticketNo ? ` (${nextInfo.reunion.ticketNo})` : ""}`;
+      const progress = Math.max(0.12, Math.min(0.88, 1 - Math.min(45, left) / 45));
+      arcT = nextInfo.reunion.traveler === "her" ? 1 - progress : progress;
+    } else {
+      $("now-countdown-kicker").textContent = "NEXT REUNION · 下次重逢";
+      $("now-countdown-val").textContent = "预约下一次见面";
+      $("now-countdown-sub").textContent = "添一张待检票车票，把等待变成盼头";
+      arcT = 0.5;
+    }
+    if (planeEl) {
+      // Quadratic Bezier point M(18,58) Q(130,4) (242,58)
+      const u = 1 - arcT;
+      const px = u * u * 18 + 2 * u * arcT * 130 + arcT * arcT * 242;
+      const py = u * u * 58 + 2 * u * arcT * 4 + arcT * arcT * 58;
+      planeEl.setAttribute("transform", `translate(${px.toFixed(1)}, ${py.toFixed(1)})`);
+    }
+
+    // 3. Reunion Aggregate Stats
+    const completed = state.reunions.filter((r) => r.status !== "planned");
+    const totalKm = completed.reduce((acc, r) => acc + (Number(r.distanceKm) || 0), 0);
+    const totalDaysTogether = completed.reduce((acc, r) => {
+      const d = daysBetween(r.startDate, r.endDate || r.startDate);
+      return acc + Math.max(1, (d || 0) + 1);
+    }, 0);
+    $("now-reunion-stats").textContent = `${completed.length} 次 · ${totalKm.toLocaleString()} km`;
+    $("now-reunion-sub").textContent = completed.length
+      ? `累计共度 ${totalDaysTogether} 天 · 珍藏 ${state.photos.length} 帧光影`
+      : "每一次奔赴都会累计里程与合影";
+
+    // 4. Heartbeat Note
+    const otherHb = state.viewer.role === "him" ? p.her.heartbeatAt : p.him.heartbeatAt;
+    const otherName = state.viewer.role === "him" ? p.her.name : p.him.name;
+    $("wn-heartbeat-note").textContent = otherHb
+      ? `${otherName}在 ${relativeTimeZh(otherHb)} 悄悄想了你一下 ✦`
+      : "轻触递一颗星，让另一座城市的 Ta 知道你在想念";
+
+    // 5. Gentle Ribbons (On-This-Day / Unread Back Notes / Waiting Blind Q&A / Unopened Letter)
+    const ribbons = [];
+    const mmdd = today.slice(5);
+    const onThisDay = state.photos.filter((ph) => !ph.isSealed && ph.takenDate && ph.takenDate.slice(5) === mmdd && ph.takenDate.slice(0, 4) !== today.slice(0, 4));
+    if (onThisDay.length) {
+      ribbons.push({ label: `✦ 那年今日 · 往年今天留有 ${onThisDay.length} 帧回忆，点击重温`, action: () => openLightboxById(onThisDay[0].id) });
+    }
+    const unreadPhotos = state.photos.filter(hasUnreadPartnerNote);
+    if (unreadPhotos.length) {
+      ribbons.push({
+        label: `💌 ${otherName}在 ${unreadPhotos.length} 张照片背面留了新纸条`,
+        action: () => {
+          state.filterUnread = true;
+          switchTab("gallery");
+        }
+      });
+    }
+    const waitingPrompt = state.prompts.find(
+      (q) => !q.bothAnswered && ((state.viewer.role === "him" && q.herAnswered) || (state.viewer.role === "her" && q.himAnswered))
+    );
+    if (waitingPrompt) {
+      ribbons.push({ label: `✦ ${otherName}已写好一道盲盒问答，等你回答后揭晓`, action: () => switchTab("letters") });
+    }
+    const unreadLetter = state.letters.find((l) => !l.isOpened && !l.isLocked && l.author !== state.viewer.role);
+    if (unreadLetter) {
+      ribbons.push({ label: `✉ 收到一封未拆封的火漆信「${unreadLetter.title}」`, action: () => openLetterReader(unreadLetter.id) });
+    }
+    const ribBox = $("wn-now-ribbons");
+    if (ribbons.length) {
+      ribBox.hidden = false;
+      ribBox.innerHTML = ribbons.map((r, i) => `<button type="button" class="wn-ribbon-chip" data-rib-idx="${i}">${escapeHtml(r.label)}</button>`).join("");
+      ribBox.querySelectorAll("[data-rib-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => ribbons[Number(btn.dataset.ribIdx)]?.action?.());
+      });
+    } else {
+      ribBox.hidden = true;
+      ribBox.innerHTML = "";
+    }
+
+    // 6. Featured Curated Memory
+    renderFeaturedMemory();
+
+    // 7. Upcoming/Latest Ticket Preview
+    const ticketSlot = $("wn-now-ticket-slot");
+    const targetReu = nextInfo.reunion;
+    $("now-ticket-heading").textContent = nextInfo.mode === "planned" ? "待检票 · 下一次奔赴" : nextInfo.mode === "active" ? "正在相聚中" : "最近一次相聚";
+    if (targetReu) {
+      ticketSlot.innerHTML = buildTicketCardHtml(targetReu, true);
+      ticketSlot.querySelector("[data-open-dossier]")?.addEventListener("click", () => openReunionDossier(targetReu.id));
+    } else {
+      ticketSlot.innerHTML = `
+        <div class="wn-empty">
+          <strong>添上第一张相聚票根</strong>
+          <p>无论是过去已走过的上海⇄太原奔赴，还是期待中的下一次重逢，都可以做成精致车票。</p>
+          <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-empty-add-reu">+ 添一张相聚车票</button>
+        </div>
+      `;
+      $("wn-empty-add-reu")?.addEventListener("click", () => openReunionModal(null));
+    }
+
+    // 8. Recent Moments Strip
+    const momentsSlot = $("wn-moments-strip");
+    const moments = state.photos.filter((ph) => !ph.isSealed && ph.isMoment).slice(0, 6);
+    const fallbackMoments = moments.length ? moments : state.photos.filter((ph) => !ph.isSealed).slice(0, 6);
+    if (fallbackMoments.length) {
+      momentsSlot.innerHTML = fallbackMoments
+        .map(
+          (ph) => `
+        <button type="button" class="wn-moment-tile" data-open-photo="${escapeHtml(ph.id)}" title="${escapeHtml(ph.caption || ph.city || ph.takenDate)}">
+          <img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(ph.caption || "回忆片段")}" loading="lazy">
+          <span>${escapeHtml(ph.city || ph.takenDate || "此刻")}</span>
+        </button>
+      `
+        )
+        .join("");
+      momentsSlot.querySelectorAll("[data-open-photo]").forEach((btn) => {
+        btn.addEventListener("click", () => openLightboxById(btn.dataset.openPhoto));
+      });
+    } else {
+      momentsSlot.innerHTML = `<div class="wn-empty" style="grid-column:1/-1;padding:1.4rem;"><p>随手拍下此刻的晚霞、咖啡或街景，让另一座城市的 Ta 也能看见你的日常。</p></div>`;
+    }
+  }
+
+  function renderFeaturedMemory() {
+    const box = $("wn-featured-memory");
+    const pool = state.photos.filter((ph) => !ph.isSealed);
+    if (!pool.length) {
+      box.innerHTML = `
+        <div class="wn-empty">
+          <strong>拾光馆的第一帧，留给你们</strong>
+          <p>上传一张最喜欢的合影，自动提取色调并可 3D 翻面写下两个人的背面悄悄话。</p>
+          <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-first-photo-btn">+ 冲印第一张照片</button>
+        </div>
+      `;
+      $("wn-first-photo-btn")?.addEventListener("click", () => openUploadModal());
+      return;
+    }
+    let chosen = pool.find((ph) => ph.id === state.featuredPhotoId);
+    if (!chosen) {
+      const starred = pool.filter((ph) => ph.isStarred);
+      const src = starred.length ? starred : pool;
+      chosen = src[0];
+      state.featuredPhotoId = chosen.id;
+    }
+    const reu = chosen.reunionId ? state.reunions.find((r) => r.id === chosen.reunionId) : null;
+    const notesPreview = [];
+    if (chosen.backNoteHim) notesPreview.push(`${state.profile.him.name}：“${chosen.backNoteHim.slice(0, 26)}${chosen.backNoteHim.length > 26 ? "…" : ""}”`);
+    if (chosen.backNoteHer) notesPreview.push(`${state.profile.her.name}：“${chosen.backNoteHer.slice(0, 26)}${chosen.backNoteHer.length > 26 ? "…" : ""}”`);
+
+    box.innerHTML = `
+      <div class="wn-featured-card" data-open-featured="${escapeHtml(chosen.id)}">
+        <div class="wn-featured-img-box">
+          <img class="${getLutClass(chosen.filterStyle)}" src="${chosen.thumbData}" alt="${escapeHtml(chosen.caption || "珍藏合影")}">
+        </div>
+        <div class="wn-featured-foot">
+          <span class="wn-featured-meta">${escapeHtml(chosen.takenDate || "")}${chosen.city ? ` · ${escapeHtml(chosen.city)}` : ""}${reu ? ` · 第 ${reu.episodeNum} 次相聚` : ""}</span>
+          <p class="wn-featured-cap">${escapeHtml(chosen.caption || chosen.title || "点击放大，或 3D 翻面写下两个人的背面手记")}</p>
+          ${notesPreview.length ? `<div class="wn-featured-notes-preview">${notesPreview.map((n) => `<span>${escapeHtml(n)}</span>`).join("")}</div>` : ""}
+        </div>
+      </div>
+    `;
+    box.querySelector("[data-open-featured]")?.addEventListener("click", () => openLightboxById(chosen.id));
+  }
+
+  function getTransportIconSvg(mode) {
+    if (mode === "flight") {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>';
+    }
+    if (mode === "car") {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/><path d="M5 12h14"/></svg>';
+    }
+    // Default: high-speed rail / train
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="14" rx="3"/><path d="M4 11h16"/><path d="M12 3v8"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/><path d="M8 17l-2 4"/><path d="M16 17l2 4"/></svg>';
+  }
+
+  function formatOpenWhenLabel(raw) {
+    const t = String(raw || "").trim();
+    if (!t) return "日常小情书";
+    return /^当你/.test(t) ? t : `当你 ${t}`;
+  }
+
+  /* ==================== TAB 2: REUNIONS (BOARDING PASS DOSSIERS) ==================== */
+  function buildTicketCardHtml(r, compact = false) {
+    const photos = state.photos.filter((ph) => ph.reunionId === r.id && !ph.isSealed);
+    const cover = photos.find((ph) => ph.id === r.coverPhotoId) || photos[0] || null;
+    const statusMap = { planned: "待检票 · 期待重逢", active: "✦ 正在相聚中", completed: "已检票 · 永久珍藏" };
+    const transMap = { train: "高铁", flight: "航班", car: "自驾" };
+    const travelerMap = {
+      him: `${state.profile?.him?.name || "他"}奔赴${state.profile?.her?.name || "她"}`,
+      her: `${state.profile?.her?.name || "她"}奔赴${state.profile?.him?.name || "他"}`,
+      both: "双向奔赴"
+    };
+    const days = Math.max(1, (daysBetween(r.startDate, r.endDate || r.startDate) || 0) + 1);
+    const epStr = String(r.episodeNum || 1).padStart(2, "0");
+
+    return `
+      <article class="wn-ticket-card is-${escapeHtml(r.status)}${compact ? " is-compact" : ""}" data-open-dossier="${escapeHtml(r.id)}">
+        <div class="wn-ticket-main">
+          <div class="wn-ticket-top">
+            <span class="wn-ticket-ep">REUNION NO.${epStr} · ${escapeHtml(transMap[r.transport] || "高铁")}${r.ticketNo ? ` ${escapeHtml(r.ticketNo)}` : ""}</span>
+            <span class="wn-ticket-badge is-${escapeHtml(r.status)}">${statusMap[r.status] || "已珍藏"}</span>
+          </div>
+          <div class="wn-ticket-route">
+            <span>${escapeHtml(r.fromCity || "上海")}</span>
+            <span class="wn-ticket-arrow">—— ${getTransportIconSvg(r.transport || "train")} ——</span>
+            <span>${escapeHtml(r.toCity || r.city || "太原")}</span>
+          </div>
+          <h3 class="wn-ticket-title">${escapeHtml(r.title)}</h3>
+          <div class="wn-ticket-meta">
+            <span>${escapeHtml(r.startDate)}${r.endDate && r.endDate !== r.startDate ? ` ~ ${escapeHtml(r.endDate)}` : ""} (${days}天)</span>
+            <span>${escapeHtml(travelerMap[r.traveler] || "")}</span>
+            <span>${Number(r.distanceKm || 0).toLocaleString()} km</span>
+            <span>${photos.length} 帧合影</span>
+          </div>
+        </div>
+        ${
+          compact
+            ? ""
+            : `
+        <div class="wn-ticket-stub">
+          <div class="wn-ticket-cover">
+            ${cover ? `<img class="${getLutClass(cover.filterStyle)}" src="${cover.thumbData}" alt="${escapeHtml(r.title)}" loading="lazy">` : "<span>待收入合影</span>"}
+          </div>
+          <div class="wn-ticket-stub-foot">
+            <span>${escapeHtml(r.city || r.toCity || "")}</span>
+            <span>翻开卷宗 →</span>
+          </div>
+        </div>`
+        }
+      </article>
+    `;
+  }
+
+  function renderReunionsView() {
+    const completed = state.reunions.filter((r) => r.status !== "planned");
+    const plannedCount = state.reunions.filter((r) => r.status === "planned").length;
+    const totalKm = completed.reduce((a, r) => a + (Number(r.distanceKm) || 0), 0);
+    const totalDays = completed.reduce((a, r) => a + Math.max(1, (daysBetween(r.startDate, r.endDate || r.startDate) || 0) + 1), 0);
+    const cities = new Set(completed.map((r) => r.city || r.toCity).filter(Boolean));
+
+    $("wn-reunion-kpis").innerHTML = `
+      <div class="wn-kpi-box"><span>已跨越相聚</span><strong>${completed.length} 次</strong></div>
+      <div class="wn-kpi-box"><span>累计奔赴里程</span><strong>${totalKm.toLocaleString()} km</strong></div>
+      <div class="wn-kpi-box"><span>共度相聚天数</span><strong>${totalDays} 天</strong></div>
+      <div class="wn-kpi-box"><span>点亮相聚城市 / 预约</span><strong>${cities.size} 城 · ${plannedCount} 待赴</strong></div>
+    `;
+
+    const list = $("wn-reunions-list");
+    if (!state.reunions.length) {
+      list.innerHTML = `
+        <div class="wn-empty">
+          <strong>还没有记录第一次相聚</strong>
+          <p>点击右上角「记录 / 预约一次相聚」，写下上海 ⇄ 太原的车次、日期与小清单，每次相聚都会自动长成一本精装回忆卷宗。</p>
+          <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-empty-reu-btn">+ 创建第一张相聚车票</button>
+        </div>
+      `;
+      $("wn-empty-reu-btn")?.addEventListener("click", () => openReunionModal(null));
+      return;
+    }
+
+    // Put planned/active first, then completed newest-first
+    const sorted = [...state.reunions].sort((a, b) => {
+      const rank = { active: 0, planned: 1, completed: 2 };
+      if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
+      return b.startDate.localeCompare(a.startDate);
+    });
+    list.innerHTML = sorted.map((r) => buildTicketCardHtml(r, false)).join("");
+    list.querySelectorAll("[data-open-dossier]").forEach((card) => {
+      card.addEventListener("click", () => openReunionDossier(card.dataset.openDossier));
+    });
+  }
+
+  function openReunionDossier(rid) {
+    const r = state.reunions.find((x) => x.id === rid);
+    if (!r) return;
+    state.activeDossierReunionId = rid;
+    $("wn-dos-kicker").textContent = `REUNION NO.${String(r.episodeNum).padStart(2, "0")} · ${r.fromCity} ⇄ ${r.toCity}${r.ticketNo ? ` · ${r.ticketNo}` : ""} · ${Number(r.distanceKm || 0).toLocaleString()} km`;
+    $("wn-dos-title").textContent = r.title;
+
+    const photos = state.photos.filter((ph) => ph.reunionId === r.id);
+    const body = $("wn-dos-body");
+    const highlights = Array.isArray(r.highlights) ? r.highlights : [];
+    const himName = state.profile?.him?.name || "振国";
+    const herName = state.profile?.her?.name || "娜娜";
+
+    body.innerHTML = `
+      <div class="wn-form-stack">
+        ${
+          r.status === "planned"
+            ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.8rem 1rem;border-radius:14px;background:var(--rose-soft);border:1px solid rgba(184,93,75,0.28);">
+                <span style="font-family:var(--font-serif);font-size:0.86rem;color:var(--rose);">✦ 这是一张待检票的相聚预告票（${escapeHtml(r.startDate)}）</span>
+                <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-dos-checkin-btn">检票启程 / 标记已相聚</button>
+              </div>`
+            : ""
+        }
+
+        ${
+          highlights.length
+            ? `<div>
+                <span class="wn-kicker">TRIP CHECKLIST · 这次一起想做的小事</span>
+                <div style="display:grid;gap:0.45rem;margin-top:0.5rem;">
+                  ${highlights
+                    .map(
+                      (h, idx) => `
+                    <label class="wn-wish-row${h.done ? " is-done" : ""}" style="cursor:pointer;">
+                      <input type="checkbox" data-dos-hl="${idx}" ${h.done ? "checked" : ""}>
+                      <span style="font-family:var(--font-serif);font-size:0.88rem;${h.done ? "text-decoration:line-through;opacity:0.72;" : ""}">${escapeHtml(h.text)}</span>
+                    </label>
+                  `
+                    )
+                    .join("")}
+                </div>
+              </div>`
+            : ""
+        }
+
+        <div class="wn-dual-notes-grid">
+          <div class="wn-dual-note-box is-him">
+            <div class="wn-dual-note-head"><span class="wn-person-dot is-him"></span><strong>${escapeHtml(himName)}的相聚后记</strong></div>
+            <p style="margin:0;font-family:var(--font-serif);font-size:0.88rem;line-height:1.75;white-space:pre-wrap;">${escapeHtml(r.noteHim || "点击右上角「编辑票根」写下这次重逢最难忘的瞬间……")}</p>
+          </div>
+          <div class="wn-dual-note-box is-her">
+            <div class="wn-dual-note-head"><span class="wn-person-dot is-her"></span><strong>${escapeHtml(herName)}的相聚后记</strong></div>
+            <p style="margin:0;font-family:var(--font-serif);font-size:0.88rem;line-height:1.75;white-space:pre-wrap;">${escapeHtml(r.noteHer || "等待写下另一半的视角与悄悄话……")}</p>
+          </div>
+        </div>
+
+        <div>
+          <span class="wn-kicker">REUNION GALLERY · 本次相聚合影（${photos.length} 帧）</span>
+          ${
+            photos.length
+              ? `<div class="wn-gallery-grid is-editorial" style="margin-top:0.65rem;">
+                  ${photos
+                    .map(
+                      (ph) => `
+                    <div class="wn-photo-card" data-dos-photo="${escapeHtml(ph.id)}">
+                      <div class="wn-photo-media">
+                        ${ph.isSealed ? `<div class="wn-photo-sealed-box"><div><div class="wn-wax-dot">封</div><small>封存至 ${escapeHtml(ph.sealUnlockDate)}</small></div></div>` : `<img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(ph.caption || "")}">`}
+                      </div>
+                      <div class="wn-photo-info">
+                        <div class="wn-photo-top-row"><span>${escapeHtml(ph.takenDate)}</span><span>${escapeHtml(ph.city || "")}</span></div>
+                        <p class="wn-photo-cap">${escapeHtml(ph.caption || ph.title || "珍藏合影")}</p>
+                      </div>
+                    </div>`
+                    )
+                    .join("")}
+                </div>`
+              : `<div class="wn-empty" style="margin-top:0.65rem;padding:1.6rem;"><p>这次相聚还没有合影，点击右上角「+ 往本次相聚传合影」立刻归档！</p></div>`
+          }
+        </div>
+      </div>
+    `;
+
+    $("wn-dos-checkin-btn")?.addEventListener("click", async () => {
+      const nextSt = r.startDate <= getBeijingToday() && (r.endDate || r.startDate) >= getBeijingToday() ? "active" : "completed";
+      const res = await apiFetch(`/reunions/${encodeURIComponent(r.id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ status: nextSt })
+      });
+      if (res.ok && res.data?.reunion) {
+        const idx = state.reunions.findIndex((x) => x.id === r.id);
+        if (idx !== -1) state.reunions[idx] = res.data.reunion;
+        renderAll();
+        openReunionDossier(r.id);
+        showToast(nextSt === "active" ? "✦ 已检票启程，祝你们相聚愉快！" : "✦ 本次相聚已珍藏并计入总里程！", 2600);
+      }
+    });
+
+    body.querySelectorAll("[data-dos-hl]").forEach((chk) => {
+      chk.addEventListener("change", async () => {
+        const i = Number(chk.dataset.dosHl);
+        const nextList = highlights.map((item, idx) => (idx === i ? { ...item, done: chk.checked } : item));
+        const res = await apiFetch(`/reunions/${encodeURIComponent(r.id)}`, {
+          method: "PUT",
+          body: JSON.stringify({ highlights: nextList })
+        });
+        if (res.ok && res.data?.reunion) {
+          const idx = state.reunions.findIndex((x) => x.id === r.id);
+          if (idx !== -1) state.reunions[idx] = res.data.reunion;
+          openReunionDossier(r.id);
+        }
+      });
+    });
+
+    body.querySelectorAll("[data-dos-photo]").forEach((card) => {
+      card.addEventListener("click", () => openLightboxById(card.dataset.dosPhoto));
+    });
+
+    openModal("wn-dossier-modal");
+  }
+
+  function openReunionModal(reunion) {
+    const p = state.profile;
+    $("wn-reunion-modal-title").textContent = reunion ? `编辑第 ${reunion.episodeNum} 次相聚` : "记录 / 预约一次相聚";
+    $("wn-reu-id").value = reunion?.id || "";
+    $("wn-reu-title").value = reunion?.title || "";
+    const maxEp = state.reunions.reduce((m, r) => Math.max(m, r.episodeNum || 0), 0);
+    $("wn-reu-ep").value = String(reunion?.episodeNum || maxEp + 1);
+    $("wn-reu-start").value = reunion?.startDate || getBeijingToday();
+    $("wn-reu-end").value = reunion?.endDate || reunion?.startDate || getBeijingToday();
+    $("wn-reu-from").value = reunion?.fromCity || p?.him?.city || "上海";
+    $("wn-reu-to").value = reunion?.toCity || p?.her?.city || "太原";
+    $("wn-reu-km").value = String(reunion?.distanceKm ?? p?.distanceKm ?? 1089);
+    $("wn-reu-traveler").value = reunion?.traveler || "him";
+    $("wn-reu-transport").value = reunion?.transport || "train";
+    $("wn-reu-ticket").value = reunion?.ticketNo || "";
+    $("wn-reu-status").value = reunion?.status || "planned";
+    $("wn-reu-highlights").value = (reunion?.highlights || []).map((h) => h.text).join("\n");
+    $("wn-reu-notehim-lbl").textContent = `${p?.him?.name || "振国"}的相聚后记`;
+    $("wn-reu-noteher-lbl").textContent = `${p?.her?.name || "娜娜"}的相聚后记`;
+    $("wn-reu-notehim").value = reunion?.noteHim || "";
+    $("wn-reu-noteher").value = reunion?.noteHer || "";
+    $("wn-reu-delete-btn").hidden = !reunion;
+    openModal("wn-reunion-modal");
+  }
+
+  /* ==================== TAB 3: GALLERY, POLAROID WALL & COLOR SPECTRUM ==================== */
+  function getFilteredPhotos() {
+    return state.photos.filter((ph) => {
+      if (state.filterReunion !== "all" && ph.reunionId !== state.filterReunion) return false;
+      if (state.filterCity !== "all" && ph.city !== state.filterCity) return false;
+      if (state.filterStarred && !ph.isStarred) return false;
+      if (state.filterUnread && !hasUnreadPartnerNote(ph)) return false;
+      if (state.filterColor && ph.dominantColor !== state.filterColor) return false;
+      return true;
+    });
+  }
+
+  function renderGalleryView() {
+    // Sync filter dropdowns
+    const reuSel = $("wn-filter-reunion");
+    if (reuSel) {
+      const prev = state.filterReunion;
+      reuSel.innerHTML =
+        '<option value="all">全部时光</option>' +
+        state.reunions
+          .map((r) => `<option value="${escapeHtml(r.id)}">第 ${r.episodeNum} 次相聚 · ${escapeHtml(r.city || r.title.slice(0, 8))}</option>`)
+          .join("");
+      reuSel.value = [...reuSel.options].some((o) => o.value === prev) ? prev : "all";
+    }
+    const citySel = $("wn-filter-city");
+    if (citySel) {
+      const prevC = state.filterCity;
+      const cities = [...new Set(state.photos.map((p) => p.city).filter(Boolean))];
+      citySel.innerHTML =
+        '<option value="all">全部城市</option>' +
+        cities.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+      citySel.value = [...citySel.options].some((o) => o.value === prevC) ? prevC : "all";
+    }
+
+    $("wn-filter-starred")?.classList.toggle("is-active", state.filterStarred);
+    $("wn-filter-unread")?.classList.toggle("is-active", state.filterUnread);
+    document.querySelectorAll("[data-gallery-layout]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.galleryLayout === state.galleryLayout);
+    });
+
+    // Annual Color Spectrum Ribbon
+    const uniqueColors = [...new Set(state.photos.filter((p) => !p.isSealed && p.dominantColor).map((p) => p.dominantColor))].slice(0, 24);
+    const specBar = $("wn-spectrum-bar");
+    const specSwatches = $("wn-spectrum-swatches");
+    const specClear = $("wn-spectrum-clear");
+    if (uniqueColors.length >= 1) {
+      specBar.hidden = false;
+      specClear.hidden = !state.filterColor;
+      specSwatches.innerHTML = uniqueColors
+        .map(
+          (hex) => `<button type="button" class="wn-swatch-dot${state.filterColor === hex ? " is-active" : ""}" data-color-pick="${hex}" style="background:${hex};" title="筛选色调 ${hex}"></button>`
+        )
+        .join("");
+      specSwatches.querySelectorAll("[data-color-pick]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.filterColor = state.filterColor === btn.dataset.colorPick ? "" : btn.dataset.colorPick;
+          renderGalleryView();
+        });
+      });
+    } else {
+      specBar.hidden = true;
+    }
+
+    const list = getFilteredPhotos();
+    const grid = $("wn-gallery-grid");
+    grid.className = `wn-gallery-grid is-${state.galleryLayout}`;
+
+    if (!list.length) {
+      grid.innerHTML = `
+        <div class="wn-empty" style="grid-column:1/-1;">
+          <strong>${state.photos.length ? "当前筛选下暂无照片" : "影壁正在等你们的第一张合影"}</strong>
+          <p>${state.photos.length ? "试试切换回「全部时光 / 全部城市」查看所有珍藏。" : "点右上角「+ 冲印新照片」，体验拍立得吐片显影、6 支胶片色调与 3D 翻面双人小纸条。"}</p>
+          ${state.photos.length ? `<button type="button" class="wn-ghost-btn" id="wn-reset-gal-filters">重置筛选</button>` : `<button type="button" class="wn-btn-primary wn-btn-sm" id="wn-empty-gal-up">+ 冲印第一张照片</button>`}
+        </div>
+      `;
+      $("wn-reset-gal-filters")?.addEventListener("click", () => {
+        state.filterReunion = "all";
+        state.filterCity = "all";
+        state.filterColor = "";
+        state.filterStarred = false;
+        state.filterUnread = false;
+        renderGalleryView();
+      });
+      $("wn-empty-gal-up")?.addEventListener("click", () => openUploadModal());
+      return;
+    }
+
+    grid.innerHTML = list
+      .map((ph, idx) => {
+        const frameCls = state.galleryLayout === "editorial" ? ` frame-${escapeHtml(ph.frameStyle || "editorial")}` : "";
+        const unread = hasUnreadPartnerNote(ph);
+        const reu = ph.reunionId ? state.reunions.find((r) => r.id === ph.reunionId) : null;
+        const noTag = `No.${String(list.length - idx).padStart(3, "0")}`;
+        const hasNotes = Boolean(ph.backNoteHim || ph.backNoteHer);
+
+        if (ph.isSealed) {
+          return `
+            <article class="wn-photo-card" style="--tilt:${ph.tiltDeg || 0}deg" data-photo-card="${escapeHtml(ph.id)}">
+              <div class="wn-photo-sealed-box">
+                <div>
+                  <div class="wn-wax-dot">封</div>
+                  <strong style="display:block;font-family:var(--font-serif);font-size:0.94rem;">未来胶囊相纸</strong>
+                  <small style="color:var(--muted);">将于 ${escapeHtml(ph.sealUnlockDate)} 自动显影</small>
+                </div>
+              </div>
+              <div class="wn-photo-info">
+                <div class="wn-photo-top-row"><span>${noTag}</span><span>${escapeHtml(ph.city || "未来")}</span></div>
+                <p class="wn-photo-cap">${escapeHtml(ph.title || "一帧写给未来的合影")}</p>
+              </div>
+            </article>
+          `;
+        }
+
+        return `
+          <article class="wn-photo-card${frameCls}" style="--tilt:${ph.tiltDeg || 0}deg" data-photo-card="${escapeHtml(ph.id)}">
+            <div class="wn-photo-badges">
+              ${unread ? '<span class="wn-pbadge is-unread">✦ 新背面留言</span>' : ""}
+              ${ph.isStarred ? '<span class="wn-pbadge">★</span>' : ""}
+              ${hasNotes && !unread ? '<span class="wn-pbadge">↺ 背面有字</span>' : ""}
+            </div>
+            <div class="wn-photo-media">
+              <img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(ph.caption || "回忆照片")}" loading="lazy">
+            </div>
+            <div class="wn-photo-info">
+              <div class="wn-photo-top-row">
+                <span>${noTag} · ${escapeHtml(ph.takenDate || "")}</span>
+                <span>${escapeHtml(reu ? `第${reu.episodeNum}次相聚` : ph.city || "")}</span>
+              </div>
+              <p class="wn-photo-cap">${escapeHtml(ph.caption || ph.title || "点开可 3D 翻转写背面手记")}</p>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+
+    grid.querySelectorAll("[data-photo-card]").forEach((card) => {
+      card.addEventListener("click", () => openLightboxById(card.dataset.photoCard, list));
+    });
+  }
+
+  /* ==================== PHOTO UPLOAD & SHAKE-TO-DEVELOP DARKROOM ==================== */
+  function openUploadModal({ reunionId = "", wishId = "", isMoment = false, city = "", date = "" } = {}) {
+    state.uploadDraft = null;
+    state.uploadFrame = isMoment ? "polaroid" : "polaroid";
+    state.uploadFilter = "original";
+    $("wn-upload-heading").textContent = isMoment ? "随手拍此刻 · 两城日常" : "暗房冲印新照片";
+    $("wn-file-input").value = "";
+    $("wn-dropzone-empty").hidden = false;
+    $("wn-develop-stage").hidden = true;
+    $("wn-up-caption").value = "";
+    $("wn-up-date").value = date || getBeijingToday();
+    $("wn-up-city").value = city || (state.viewer.role === "him" ? state.profile?.him?.city || "上海" : state.profile?.her?.city || "太原");
+    $("wn-up-backnote").value = "";
+    $("wn-up-tags").value = "";
+    $("wn-up-seal-date").value = "";
+    $("wn-up-starred").checked = false;
+    $("wn-up-moment").checked = Boolean(isMoment);
+
+    // Populate reunion & wish dropdowns
+    const reuSel = $("wn-up-reunion");
+    reuSel.innerHTML =
+      '<option value="">不绑定相聚（日常影壁）</option>' +
+      state.reunions
+        .map((r) => `<option value="${escapeHtml(r.id)}">第 ${r.episodeNum} 次相聚 · ${escapeHtml(r.title)}</option>`)
+        .join("");
+    if (reunionId) reuSel.value = reunionId;
+
+    const wishSel = $("wn-up-wish");
+    wishSel.innerHTML =
+      '<option value="">不关联心愿</option>' +
+      state.wishes
+        .filter((w) => w.status !== "done" || w.id === wishId)
+        .map((w) => `<option value="${escapeHtml(w.id)}">${escapeHtml(w.title)}</option>`)
+        .join("");
+    if (wishId) wishSel.value = wishId;
+
+    syncDarkroomPreviewStyle();
+    openModal("wn-upload-modal");
+  }
+
+  function syncDarkroomPreviewStyle() {
+    const frame = $("wn-preview-frame");
+    const img = $("wn-preview-img");
+    if (frame) {
+      frame.className = `wn-preview-frame is-${state.uploadFrame}`;
+    }
+    if (img) {
+      img.className = getLutClass(state.uploadFilter);
+    }
+    document.querySelectorAll("#wn-frame-choices button").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.frame === state.uploadFrame);
+    });
+    document.querySelectorAll("#wn-filter-choices button").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.filter === state.uploadFilter);
+    });
+  }
+
+  function startPolaroidDevelopAnim() {
+    if (state.developRaf) cancelAnimationFrame(state.developRaf);
+    state.developProgress = 0;
+    const veil = $("wn-develop-veil");
+    const img = $("wn-preview-img");
+    const hint = $("wn-shake-hint");
+    if (hint) hint.textContent = "✦ 银盐显影中… 在相纸上左右轻晃可加速显影";
+
+    let lastT = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.08, (now - lastT) / 1000);
+      lastT = now;
+      state.developProgress = Math.min(1, state.developProgress + dt * 0.36);
+      const p = state.developProgress;
+      if (veil) veil.style.opacity = String(Math.max(0, (1 - p) * 0.92).toFixed(3));
+      if (img) {
+        const blurPx = (1 - p) * 6;
+        img.style.transform = `scale(${(1.03 - p * 0.03).toFixed(3)})`;
+        img.style.opacity = String((0.35 + p * 0.65).toFixed(3));
+        if (blurPx > 0.15) img.style.filter = `blur(${blurPx.toFixed(1)}px) saturate(${(0.4 + p * 0.6).toFixed(2)})`;
+        else img.style.filter = "";
+      }
+      if (p < 1) {
+        state.developRaf = requestAnimationFrame(tick);
+      } else {
+        state.developRaf = 0;
+        if (hint) hint.textContent = "✦ 显影完成！可调整相纸框与胶片色温后定格";
+      }
+    };
+    state.developRaf = requestAnimationFrame(tick);
+  }
+
+  async function handleFileChosen(file) {
+    if (!file) return;
+    try {
+      const processed = await DATA.processUploadedPhoto(file);
+      state.uploadDraft = processed;
+      $("wn-dropzone-empty").hidden = true;
+      $("wn-develop-stage").hidden = false;
+      $("wn-preview-img").src = processed.thumbData;
+      if (processed.takenDate && !$("wn-up-reunion").value) {
+        $("wn-up-date").value = processed.takenDate;
+      }
+      syncDarkroomPreviewStyle();
+      startPolaroidDevelopAnim();
+    } catch (err) {
+      showToast(err?.message || "图片处理失败");
+    }
+  }
+
+  /* ==================== 3D FLIP LIGHTBOX ==================== */
+  async function openLightboxById(photoId, listOverride = null) {
+    const list = (listOverride || state.photos).filter((ph) => !ph.isSealed);
+    const idx = list.findIndex((ph) => ph.id === photoId);
+    if (idx === -1) {
+      const sealed = state.photos.find((ph) => ph.id === photoId && ph.isSealed);
+      if (sealed) showToast(`这帧胶囊相纸将于 ${sealed.sealUnlockDate} 自动显影，再等等哦 ✦`, 2600);
+      return;
+    }
+    state.lightboxList = list;
+    state.lightboxIndex = idx;
+    state.lightboxFlipped = false;
+    renderLightboxCurrent();
+    openModal("wn-lightbox-modal");
+  }
+
+  async function renderLightboxCurrent() {
+    const ph = state.lightboxList[state.lightboxIndex];
+    if (!ph) return;
+    const p = state.profile;
+    const reu = ph.reunionId ? state.reunions.find((r) => r.id === ph.reunionId) : null;
+
+    $("wn-lb-stamp").textContent = `${ph.takenDate || ""}${ph.city ? ` · ${ph.city}` : ""}${reu ? ` · 第 ${reu.episodeNum} 次相聚` : ""}`;
+    $("wn-lb-star-btn").textContent = ph.isStarred ? "★ 已精选" : "☆ 精选";
+    $("wn-lb-flip-card").classList.toggle("is-flipped", state.lightboxFlipped);
+    $("wn-lb-flip-btn").textContent = state.lightboxFlipped ? "↩ 翻回正面" : "↺ 翻转背面手记";
+
+    const imgEl = $("wn-lb-img");
+    imgEl.className = getLutClass(ph.filterStyle);
+    const cachedFull = state.fullPhotoCache.get(ph.id);
+    imgEl.src = cachedFull || ph.imageData || ph.thumbData;
+
+    $("wn-lb-caption").textContent = ph.caption || ph.title || "点击「翻转背面手记」写下此刻的心事";
+    const chips = [];
+    if (reu) chips.push(`🎫 第 ${reu.episodeNum} 次相聚 · ${reu.title}`);
+    if (ph.city) chips.push(`📍 ${ph.city}`);
+    (ph.tags || []).forEach((t) => chips.push(`#${t}`));
+    $("wn-lb-chips").innerHTML = chips.map((c) => `<span class="wn-lb-chip">${escapeHtml(c)}</span>`).join("");
+
+    // Dual back notes
+    $("wn-lb-back-postmark").textContent = `${p?.him?.city || "上海"} ⇄ ${p?.her?.city || "太原"} · ${ph.takenDate || ""}`;
+    $("wn-back-him-label").textContent = `${p?.him?.name || "振国"}的记忆`;
+    $("wn-back-her-label").textContent = `${p?.her?.name || "娜娜"}的记忆`;
+    $("wn-back-him-time").textContent = ph.backNoteHimAt ? relativeTimeZh(ph.backNoteHimAt) : "";
+    $("wn-back-her-time").textContent = ph.backNoteHerAt ? relativeTimeZh(ph.backNoteHerAt) : "";
+
+    const himInput = $("wn-back-him-input");
+    const herInput = $("wn-back-her-input");
+    himInput.value = ph.backNoteHim || "";
+    herInput.value = ph.backNoteHer || "";
+    himInput.readOnly = state.viewer.role !== "him" && !state.viewer.isOwner;
+    herInput.readOnly = state.viewer.role !== "her" && !state.viewer.isOwner;
+
+    if (state.lightboxFlipped) {
+      markPartnerNoteRead(ph);
+      renderNowView();
+      renderGalleryView();
+    }
+
+    // Lazy load high-res imageData
+    if (!cachedFull && !ph.imageData) {
+      const fullRes = await apiFetch(`/photos/${encodeURIComponent(ph.id)}`);
+      if (fullRes.ok && fullRes.data?.photo?.imageData) {
+        state.fullPhotoCache.set(ph.id, fullRes.data.photo.imageData);
+        if (state.lightboxList[state.lightboxIndex]?.id === ph.id) {
+          imgEl.src = fullRes.data.photo.imageData;
+        }
+      }
+    }
+  }
+
+  /* ==================== TAB 4: LETTERS & BLIND Q&A ==================== */
+  function renderLettersView() {
+    document.querySelectorAll("[data-letter-filter]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.letterFilter === state.letterFilter);
+    });
+
+    const filteredLetters = state.letters.filter((l) => state.letterFilter === "all" || l.kind === state.letterFilter);
+    const lGrid = $("wn-letters-grid");
+    const himName = state.profile?.him?.name || "振国";
+    const herName = state.profile?.her?.name || "娜娜";
+
+    if (!filteredLetters.length) {
+      lGrid.innerHTML = `
+        <div class="wn-empty" style="grid-column:1/-1;">
+          <strong>封一封「当你……时打开」的火漆信</strong>
+          <p>写一封《当你非常想我的时候》或《送站回程车上打开》，让对方在低落或思念时随时拆开你的温柔。</p>
+          <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-empty-ltr-btn">+ 写第一封火漆信</button>
+        </div>
+      `;
+      $("wn-empty-ltr-btn")?.addEventListener("click", () => openLetterComposer());
+    } else {
+      lGrid.innerHTML = filteredLetters
+        .map((l) => {
+          const fromName = l.author === "him" ? himName : herName;
+          const badge =
+            l.kind === "capsule"
+              ? l.isLocked
+                ? `🔒 ${l.unlockDate} 解封`
+                : "✦ 胶囊已启封"
+              : formatOpenWhenLabel(l.triggerLabel);
+          return `
+            <article class="wn-envelope-card" data-open-letter="${escapeHtml(l.id)}">
+              <div class="wn-env-top">
+                <span class="wn-env-trigger">${escapeHtml(badge)}</span>
+                <span class="wn-env-wax is-${escapeHtml(l.waxColor || "cinnabar")}">${l.isLocked ? "封" : l.isOpened ? "阅" : "启"}</span>
+              </div>
+              <h3>${escapeHtml(l.title)}</h3>
+              <div class="wn-env-foot">
+                <span>${escapeHtml(fromName)} 落笔</span>
+                <span>${l.isLocked ? "待到期" : l.isOpened ? "已读" : "✦ 待拆封"}</span>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+      lGrid.querySelectorAll("[data-open-letter]").forEach((card) => {
+        card.addEventListener("click", () => openLetterReader(card.dataset.openLetter));
+      });
+    }
+
+    // Blind Q&A List
+    const pList = $("wn-prompts-list");
+    if (!state.prompts.length) {
+      pList.innerHTML = `<div class="wn-empty"><p>点上方「✦ 抽一道新问题」，随时开启一场没有打卡压力的盲盒对话。</p></div>`;
+      return;
+    }
+
+    pList.innerHTML = state.prompts
+      .map((q) => {
+        const myRole = state.viewer.role;
+        const myAns = myRole === "him" ? q.answerHim : q.answerHer;
+        const himText = q.bothAnswered || myRole === "him" ? (q.answerHim || "尚未作答") : q.himAnswered ? "✦ 已写好答案，等你回答后同步揭晓" : "等待写下答案…";
+        const herText = q.bothAnswered || myRole === "her" ? (q.answerHer || "尚未作答") : q.herAnswered ? "✦ 已写好答案，等你回答后同步揭晓" : "等待写下答案…";
+
+        return `
+          <article class="wn-prompt-card">
+            <p class="wn-prompt-q">${escapeHtml(q.question)}</p>
+            <div class="wn-prompt-answers">
+              <div class="wn-ans-box${!q.bothAnswered && myRole !== "him" ? " is-masked" : ""}">
+                <strong><span class="wn-person-dot is-him"></span>${escapeHtml(himName)}</strong>
+                <div>${escapeHtml(himText)}</div>
+              </div>
+              <div class="wn-ans-box${!q.bothAnswered && myRole !== "her" ? " is-masked" : ""}">
+                <strong><span class="wn-person-dot is-her"></span>${escapeHtml(herName)}</strong>
+                <div>${escapeHtml(herText)}</div>
+              </div>
+            </div>
+            <form class="wn-prompt-form" data-prompt-form="${escapeHtml(q.id)}">
+              <input type="text" maxlength="1000" value="${escapeHtml(myAns)}" placeholder="${myAns ? "修改你的回答…" : "写下你的心事，双方都答完立即揭晓…"}">
+              <button type="submit" class="wn-btn-primary wn-btn-sm">${myAns ? "更新" : "提交 ✦"}</button>
+            </form>
+          </article>
+        `;
+      })
+      .join("");
+
+    pList.querySelectorAll("[data-prompt-form]").forEach((form) => {
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const pid = form.dataset.promptForm;
+        const inp = form.querySelector("input");
+        const val = inp?.value?.trim();
+        if (!val) return;
+        const res = await apiFetch(`/prompts/${encodeURIComponent(pid)}/answer`, {
+          method: "PUT",
+          body: JSON.stringify({ answer: val })
+        });
+        if (res.ok && res.data?.prompt) {
+          const idx = state.prompts.findIndex((x) => x.id === pid);
+          if (idx !== -1) state.prompts[idx] = res.data.prompt;
+          renderAll();
+          showToast(res.data.prompt.bothAnswered ? "✦ 双方答案已同步揭晓！" : "已封存你的回答，等另一半答完一同揭晓 ✦", 2400);
+        } else {
+          showToast(res.data?.error || "保存失败");
+        }
+      });
+    });
+  }
+
+  function openLetterComposer() {
+    $("wn-ltr-kind").value = "open_when";
+    $("wn-ltr-wax").value = "cinnabar";
+    $("wn-ltr-trigger").value = "";
+    $("wn-ltr-unlock").value = "";
+    $("wn-ltr-title").value = "";
+    $("wn-ltr-body").value = "";
+    $("wn-ltr-trigger-wrap").hidden = false;
+    $("wn-ltr-unlock-wrap").hidden = true;
+    openModal("wn-letter-modal");
+  }
+
+  async function openLetterReader(lid) {
+    const l = state.letters.find((x) => x.id === lid);
+    if (!l) return;
+    if (l.isLocked && l.author !== state.viewer.role) {
+      showToast(`这封未来胶囊信将于 ${l.unlockDate} 自动解封，再等等哦 ✦`, 2600);
+      return;
+    }
+    const openRes = await apiFetch(`/letters/${encodeURIComponent(lid)}/open`, { method: "POST" });
+    const latest = openRes.ok && openRes.data?.letter ? openRes.data.letter : l;
+    const idx = state.letters.findIndex((x) => x.id === lid);
+    if (idx !== -1) state.letters[idx] = latest;
+
+    state.activeReadLetterId = lid;
+    const fromName = latest.author === "him" ? state.profile?.him?.name || "振国" : state.profile?.her?.name || "娜娜";
+    $("wn-lread-kicker").textContent = latest.triggerLabel ? `OPEN WHEN · ${formatOpenWhenLabel(latest.triggerLabel)}` : latest.kind === "capsule" ? `TIME CAPSULE · 解封日 ${latest.unlockDate}` : "LOVE NOTE · 展信佳";
+    $("wn-lread-title").textContent = latest.title;
+    $("wn-lread-body").textContent = latest.body;
+    $("wn-lread-signoff").textContent = `—— ${fromName} · ${latest.createdAt?.slice(0, 10) || ""}`;
+    $("wn-lread-del-btn").hidden = latest.author !== state.viewer.role && !state.viewer.isOwner;
+    renderAll();
+    openModal("wn-letter-read-modal");
+  }
+
+  /* ==================== TAB 5: FOOTPRINTS, WISHES & FORGET-ME-NOT ==================== */
+  function renderFootprintsView() {
+    const p = state.profile;
+    if (!p) return;
+
+    // 1. Interactive Route Footprint Map
+    const nodes = DATA.renderFootprintSvg($("wn-footprint-svg"), {
+      profile: p,
+      reunions: state.reunions,
+      photos: state.photos.filter((ph) => !ph.isSealed),
+      onCityClick: (cityName) => {
+        state.filterCity = cityName;
+        state.filterReunion = "all";
+        switchTab("gallery");
+        showToast(`已筛选「${cityName}」的回忆合影 ✦`, 1900);
+      }
+    });
+    $("wn-map-title").textContent = `${p.him.city} ⇄ ${p.her.city} · 已共同点亮 ${nodes.length} 座城`;
+    const bar = $("wn-map-cities-bar");
+    bar.innerHTML = nodes
+      .map(
+        (c) => `<button type="button" class="wn-city-pill" data-jump-city="${escapeHtml(c.name)}">📍 ${escapeHtml(c.name)} <small style="color:var(--muted);">${c.photos}图</small></button>`
+      )
+      .join("");
+    bar.querySelectorAll("[data-jump-city]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.filterCity = btn.dataset.jumpCity;
+        state.filterReunion = "all";
+        switchTab("gallery");
+      });
+    });
+
+    // 2. Wishes Film Wall
+    document.querySelectorAll("[data-wish-filter]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.wishFilter === state.wishFilter);
+    });
+    const doneCnt = state.wishes.filter((w) => w.status === "done").length;
+    $("wn-wish-progress").textContent = `${doneCnt} / ${state.wishes.length}`;
+    const filteredWishes = state.wishes.filter((w) => state.wishFilter === "all" || w.status === state.wishFilter);
+    const catLabels = { reunion: "见面必做", remote: "异地也能做", travel: "山海旅行", food: "一起吃顿好的", life: "未来小家" };
+    const wList = $("wn-wishes-list");
+    wList.innerHTML = filteredWishes
+      .map((w) => {
+        const linkedPhoto = w.photoId ? state.photos.find((ph) => ph.id === w.photoId && !ph.isSealed) : null;
+        return `
+          <div class="wn-wish-row${w.status === "done" ? " is-done" : ""}">
+            <button type="button" class="wn-wish-check" data-toggle-wish="${escapeHtml(w.id)}" title="${w.status === "done" ? "改回待完成" : "标记已完成"}">✓</button>
+            <div class="wn-wish-body">
+              <strong>${escapeHtml(w.title)}</strong>
+              <small>${catLabels[w.category] || "小心愿"}${w.completedDate ? ` · ${w.completedDate} 实现 ✦` : ""}</small>
+            </div>
+            ${
+              linkedPhoto
+                ? `<button type="button" class="wn-wish-thumb" data-open-wish-photo="${escapeHtml(linkedPhoto.id)}" title="查看纪念合影"><img src="${linkedPhoto.thumbData}" alt=""></button>`
+                : `<button type="button" class="wn-text-link" data-stamp-wish="${escapeHtml(w.id)}" title="上传合影点亮这条心愿">+ 传合影点亮</button>`
+            }
+          </div>
+        `;
+      })
+      .join("");
+
+    wList.querySelectorAll("[data-toggle-wish]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const w = state.wishes.find((x) => x.id === btn.dataset.toggleWish);
+        if (!w) return;
+        const nextStatus = w.status === "done" ? "todo" : "done";
+        const res = await apiFetch(`/wishes/${encodeURIComponent(w.id)}`, {
+          method: "PUT",
+          body: JSON.stringify({ status: nextStatus })
+        });
+        if (res.ok && res.data?.wish) {
+          const idx = state.wishes.findIndex((x) => x.id === w.id);
+          if (idx !== -1) state.wishes[idx] = res.data.wish;
+          renderFootprintsView();
+          if (nextStatus === "done") showToast("✦ 又一起实现了一件小事！", 2000);
+        }
+      });
+    });
+    wList.querySelectorAll("[data-stamp-wish]").forEach((btn) => {
+      btn.addEventListener("click", () => openUploadModal({ wishId: btn.dataset.stampWish }));
+    });
+    wList.querySelectorAll("[data-open-wish-photo]").forEach((btn) => {
+      btn.addEventListener("click", () => openLightboxById(btn.dataset.openWishPhoto));
+    });
+
+    // 3. Forget-Me-Not Notebook
+    document.querySelectorAll("[data-fmn-tab]").forEach((b) => {
+      const active = b.dataset.fmnTab === state.fmnTab;
+      b.classList.toggle("is-active", active);
+      if (b.dataset.fmnTab === "forHer") b.textContent = `关于${p.her.name}`;
+      if (b.dataset.fmnTab === "forHim") b.textContent = `关于${p.him.name}`;
+    });
+    const list = p.forgetMeNot?.[state.fmnTab] || [];
+    const fmnBox = $("wn-fmn-list");
+    fmnBox.innerHTML = list
+      .map(
+        (item, idx) => `
+      <div class="wn-fmn-row" data-fmn-idx="${idx}">
+        <input class="is-lbl" type="text" value="${escapeHtml(item.label)}" placeholder="项目名称" data-fmn-field="label">
+        <input type="text" value="${escapeHtml(item.value)}" placeholder="悄悄记下细节…" data-fmn-field="value">
+        <button type="button" class="wn-modal-close" data-fmn-del="${idx}" title="移除" style="width:26px;height:26px;font-size:0.9rem;">×</button>
+      </div>
+    `
+      )
+      .join("");
+    fmnBox.querySelectorAll("[data-fmn-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        syncFmnDomToState();
+        state.profile.forgetMeNot[state.fmnTab].splice(Number(btn.dataset.fmnDel), 1);
+        renderFootprintsView();
+      });
+    });
+  }
+
+  function syncFmnDomToState() {
+    if (!state.profile?.forgetMeNot) return;
+    const rows = [...document.querySelectorAll("#wn-fmn-list .wn-fmn-row")];
+    state.profile.forgetMeNot[state.fmnTab] = rows
+      .map((row, idx) => ({
+        id: state.profile.forgetMeNot[state.fmnTab]?.[idx]?.id || `fmn_${Date.now()}_${idx}`,
+        label: row.querySelector('[data-fmn-field="label"]')?.value?.trim() || "",
+        value: row.querySelector('[data-fmn-field="value"]')?.value?.trim() || ""
+      }))
+      .filter((x) => x.label);
+  }
+
+  /* ==================== CANDLELIGHT CINEMA ==================== */
+  function openCinema(photoList = null) {
+    const src = (photoList || getFilteredPhotos()).filter((ph) => !ph.isSealed);
+    const list = src.length ? src : state.photos.filter((ph) => !ph.isSealed);
+    if (!list.length) {
+      showToast("先冲印几张合影，再来开启深夜烛光放映厅吧 ✦");
+      return;
+    }
+    state.cinemaList = list;
+    state.cinemaIdx = 0;
+    state.cinemaPlaying = true;
+    $("wn-cinema-overlay").hidden = false;
+    document.body.style.overflow = "hidden";
+    renderCinemaFrame();
+    restartCinemaTimer();
+  }
+
+  function renderCinemaFrame() {
+    const ph = state.cinemaList[state.cinemaIdx];
+    if (!ph) return;
+    $("wn-cinema-counter").textContent = `${String(state.cinemaIdx + 1).padStart(2, "0")} / ${String(state.cinemaList.length).padStart(2, "0")}`;
+    const img = $("wn-cinema-img");
+    img.src = state.fullPhotoCache.get(ph.id) || ph.imageData || ph.thumbData;
+    img.className = `wn-cinema-img ${getLutClass(ph.filterStyle)}`;
+    $("wn-cinema-meta").textContent = `${ph.takenDate || ""}${ph.city ? ` · ${ph.city}` : ""}`;
+    $("wn-cinema-caption").textContent = ph.caption || ph.title || "";
+    const parts = [];
+    if (ph.backNoteHim) parts.push(`${state.profile.him.name}：${ph.backNoteHim}`);
+    if (ph.backNoteHer) parts.push(`${state.profile.her.name}：${ph.backNoteHer}`);
+    $("wn-cinema-dual-sub").textContent = parts.join("   ·   ");
+    $("wn-cinema-play-btn").textContent = state.cinemaPlaying ? "❚❚ 暂停" : "▶ 继续播放";
+
+    if (!state.fullPhotoCache.has(ph.id)) {
+      apiFetch(`/photos/${encodeURIComponent(ph.id)}`).then((r) => {
+        if (r.ok && r.data?.photo?.imageData) {
+          state.fullPhotoCache.set(ph.id, r.data.photo.imageData);
+          if (state.cinemaList[state.cinemaIdx]?.id === ph.id) {
+            img.src = r.data.photo.imageData;
+          }
+        }
+      });
+    }
+  }
+
+  function restartCinemaTimer() {
+    if (state.cinemaTimer) window.clearInterval(state.cinemaTimer);
+    if (!state.cinemaPlaying || state.cinemaList.length < 2) return;
+    state.cinemaTimer = window.setInterval(() => {
+      state.cinemaIdx = (state.cinemaIdx + 1) % state.cinemaList.length;
+      renderCinemaFrame();
+    }, 6200);
+  }
+
+  function closeCinema() {
+    if (state.cinemaTimer) window.clearInterval(state.cinemaTimer);
+    state.cinemaTimer = 0;
+    DATA.CinemaAudio.stop();
+    $("wn-cinema-sound-btn").textContent = "♫ 声景：静音";
+    $("wn-cinema-overlay").hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  /* ==================== POSTCARD & 4-STRIP FILM PRINTER ==================== */
+  function openPostcardModal(initialPhotoId = null) {
+    const unsealed = state.photos.filter((ph) => !ph.isSealed);
+    if (!unsealed.length) {
+      showToast("先冲印至少一张照片，即可生成高清明信片与胶片四连拍");
+      return;
+    }
+    state.pcSelectedIds = initialPhotoId ? [initialPhotoId] : [unsealed[0].id];
+    $("wn-pc-quote").value = "";
+    renderPostcardPicker();
+    refreshPostcardCanvas();
+    openModal("wn-postcard-modal");
+  }
+
+  function renderPostcardPicker() {
+    const unsealed = state.photos.filter((ph) => !ph.isSealed);
+    const maxPick = state.pcMode === "strip4" ? 4 : 1;
+    $("wn-pc-pick-hint").textContent =
+      state.pcMode === "strip4"
+        ? `点选最多 4 张照片组成四连拍（已选 ${state.pcSelectedIds.length}/4）`
+        : "点选 1 张照片印制博物馆明信片";
+
+    const picker = $("wn-pc-picker");
+    picker.innerHTML = unsealed
+      .map((ph) => {
+        const orderIdx = state.pcSelectedIds.indexOf(ph.id);
+        return `
+          <button type="button" class="wn-pc-pick-btn${orderIdx !== -1 ? " is-picked" : ""}" data-pc-id="${escapeHtml(ph.id)}" data-order="${orderIdx + 1}">
+            <img src="${ph.thumbData}" alt="">
+          </button>
+        `;
+      })
+      .join("");
+    picker.querySelectorAll("[data-pc-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.pcId;
+        if (maxPick === 1) {
+          state.pcSelectedIds = [id];
+        } else {
+          const i = state.pcSelectedIds.indexOf(id);
+          if (i !== -1) state.pcSelectedIds.splice(i, 1);
+          else if (state.pcSelectedIds.length < 4) state.pcSelectedIds.push(id);
+        }
+        renderPostcardPicker();
+        refreshPostcardCanvas();
+      });
+    });
+  }
+
+  async function refreshPostcardCanvas() {
+    const selected = [];
+    for (const id of state.pcSelectedIds) {
+      const base = state.photos.find((ph) => ph.id === id);
+      if (!base) continue;
+      let full = state.fullPhotoCache.get(id);
+      if (!full) {
+        const res = await apiFetch(`/photos/${encodeURIComponent(id)}`);
+        if (res.ok && res.data?.photo?.imageData) {
+          full = res.data.photo.imageData;
+          state.fullPhotoCache.set(id, full);
+        }
+      }
+      selected.push({ ...base, imageData: full || base.thumbData });
+    }
+    const togetherDays = state.profile?.startDate ? (daysBetween(state.profile.startDate, getBeijingToday()) ?? 0) + 1 : null;
+    await DATA.renderPostcardCanvas($("wn-postcard-canvas"), {
+      mode: state.pcMode,
+      theme: state.pcTheme,
+      photos: selected,
+      quote: $("wn-pc-quote").value.trim(),
+      profile: state.profile,
+      togetherDays
+    });
+  }
+
+  /* ==================== SIMPLE QUICK MODAL (STATUS / NEW WISH) ==================== */
+  function openStatusModal() {
+    const cur = state.viewer.role === "him" ? state.profile?.him : state.profile?.her;
+    $("wn-simple-title").textContent = "更新此刻状态";
+    $("wn-simple-body").innerHTML = `
+      <form id="wn-quick-status-form" class="wn-form-stack">
+        <div class="wn-pill-choices" id="wn-status-presets">
+          <button type="button" data-st="☕|科研搬砖中，也在想你">☕ 科研搬砖</button>
+          <button type="button" data-st="🚇|刚下班回程路上">🚇 刚下班</button>
+          <button type="button" data-st="🍜|正在吃顿好吃的">🍜 干饭中</button>
+          <button type="button" data-st="🌧|听着风声有点想你">🌧 很想你</button>
+          <button type="button" data-st="🌙|准备早点休息啦">🌙 准备休息</button>
+        </div>
+        <div class="wn-field-row-2" style="grid-template-columns:84px 1fr;">
+          <label class="wn-field"><span>小图标</span><input id="wn-qs-emoji" type="text" maxlength="6" value="${escapeHtml(cur?.emoji || "✦")}"></label>
+          <label class="wn-field"><span>此刻一句话</span><input id="wn-qs-text" type="text" maxlength="80" value="${escapeHtml(cur?.status || "")}" placeholder="写一句此刻的心情…" required></label>
+        </div>
+        <div class="wn-modal-foot">
+          <button type="button" class="wn-ghost-btn" data-close-modal="wn-simple-modal">取消</button>
+          <button type="submit" class="wn-btn-primary">同步到双城卡片 ✦</button>
+        </div>
+      </form>
+    `;
+    document.querySelectorAll("#wn-status-presets button").forEach((b) => {
+      b.addEventListener("click", () => {
+        const [em, tx] = b.dataset.st.split("|");
+        $("wn-qs-emoji").value = em;
+        $("wn-qs-text").value = tx;
+      });
+    });
+    $("wn-quick-status-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const res = await apiFetch("/status", {
+        method: "PUT",
+        body: JSON.stringify({ emoji: $("wn-qs-emoji").value.trim(), status: $("wn-qs-text").value.trim() })
+      });
+      if (res.ok && res.data?.profile) {
+        state.profile = res.data.profile;
+        renderNowView();
+        closeModal("wn-simple-modal");
+        showToast("已同步你的此刻状态 ✦");
+      }
+    });
+    openModal("wn-simple-modal");
+  }
+
+  function openNewWishModal() {
+    $("wn-simple-title").textContent = "添一件想一起做的小事";
+    $("wn-simple-body").innerHTML = `
+      <form id="wn-quick-wish-form" class="wn-form-stack">
+        <label class="wn-field">
+          <span>小心愿</span>
+          <input id="wn-qw-title" type="text" maxlength="120" placeholder="比如：一起去大同看悬空寺、冬天一起堆雪人…" required>
+        </label>
+        <label class="wn-field">
+          <span>分类</span>
+          <select id="wn-qw-cat">
+            <option value="reunion">见面必做</option>
+            <option value="remote">异地也能做</option>
+            <option value="travel">山海旅行</option>
+            <option value="food">一起吃顿好的</option>
+            <option value="life">未来小家</option>
+          </select>
+        </label>
+        <div class="wn-modal-foot">
+          <button type="button" class="wn-ghost-btn" data-close-modal="wn-simple-modal">取消</button>
+          <button type="submit" class="wn-btn-primary">收入心愿清单 ✦</button>
+        </div>
+      </form>
+    `;
+    $("wn-quick-wish-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const res = await apiFetch("/wishes", {
+        method: "POST",
+        body: JSON.stringify({ title: $("wn-qw-title").value.trim(), category: $("wn-qw-cat").value })
+      });
+      if (res.ok && res.data?.wish) {
+        state.wishes.unshift(res.data.wish);
+        renderFootprintsView();
+        closeModal("wn-simple-modal");
+        showToast("已加入你们的心愿清单 ✦");
+      }
+    });
+    openModal("wn-simple-modal");
+  }
+
+  function openSettingsModal() {
+    const p = state.profile;
+    if (!p) return;
+    $("wn-set-title").value = p.siteTitle || "";
+    $("wn-set-start").value = p.startDate || "";
+    $("wn-set-him-name").value = p.him.name || "";
+    $("wn-set-him-city").value = p.him.city || "";
+    $("wn-set-her-name").value = p.her.name || "";
+    $("wn-set-her-city").value = p.her.city || "";
+    $("wn-partner-key-status").textContent = p.hasPartnerPassphrase ? "✦ 已开启恋爱密语" : "尚未设置恋爱密语";
+    $("wn-new-partner-pass").value = "";
+    $("wn-invite-output").hidden = true;
+    openModal("wn-settings-modal");
+  }
+
+  /* ==================== EVENT BINDINGS ==================== */
+  function bindEvents() {
+    // Populate city datalist
+    const dl = $("wn-city-datalist");
+    if (dl) {
+      dl.innerHTML = DATA.CITY_ATLAS.map((c) => `<option value="${c.name}"></option>`).join("");
+    }
+
+    // Theme toggles
+    const toggleTheme = () => applyTheme(document.body.classList.contains("is-candlelight") ? "light" : "dark");
+    $("wn-auth-theme-btn")?.addEventListener("click", toggleTheme);
+    $("wn-theme-toggle-btn")?.addEventListener("click", toggleTheme);
+
+    // Password visibility toggles
+    document.querySelectorAll("[data-toggle-pw]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const inp = $(btn.dataset.togglePw);
+        if (!inp) return;
+        const show = inp.type === "password";
+        inp.type = show ? "text" : "password";
+        btn.textContent = show ? "隐藏" : "显示";
+      });
+    });
+
+    // Auth mode tabs
+    document.querySelectorAll("[data-auth-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => setAuthTab(btn.dataset.authMode));
+    });
+
+    // Partner passphrase login
+    $("wn-partner-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const pass = $("wn-partner-pass").value.trim();
+      if (!pass) return;
+      showAuthBanner("");
+      const res = await apiFetch("/auth/partner-login", {
+        method: "POST",
+        body: JSON.stringify({ passphrase: pass })
+      });
+      if (!res.ok) {
+        showAuthBanner(res.data?.error || "密语校验未通过，请重试");
+        return;
+      }
+      $("wn-partner-pass").value = "";
+      await bootWorkspace();
+      showToast("欢迎回来，娜娜 ✦", 2400);
+    });
+
+    // Owner login
+    $("wn-owner-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      showAuthBanner("");
+      const res = await apiFetch(OWNER_LOGIN_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          username: $("wn-owner-user").value.trim(),
+          password: $("wn-owner-pass").value,
+          remember: true
+        })
+      });
+      if (!res.ok) {
+        showAuthBanner(res.data?.error || "账号或密码不正确");
+        return;
+      }
+      $("wn-owner-pass").value = "";
+      await bootWorkspace();
+      showToast("已进入与娜娜 · 拾光馆 ✦");
+    });
+
+    // Logout
+    $("wn-logout-btn")?.addEventListener("click", async () => {
+      await apiFetch("/auth/logout", { method: "POST" });
+      if (state.viewer.isOwner) {
+        await apiFetch(OWNER_LOGOUT_URL, { method: "POST" });
+      }
+      state.authenticated = false;
+      showAuthGate(Boolean(state.profile?.hasPartnerPassphrase));
+      showToast("已安全退出拾光馆");
+    });
+
+    // Tab navigation
+    document.querySelectorAll("[data-wn-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.wnTab));
+    });
+    document.querySelectorAll("[data-wn-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.wnJump));
+    });
+    $("wn-brand-home")?.addEventListener("click", () => switchTab("now"));
+
+    // Modal close delegation
+    document.querySelectorAll("[data-close-modal]").forEach((el) => {
+      el.addEventListener("click", () => closeModal(el.dataset.closeModal));
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") {
+        if (!$("wn-cinema-overlay").hidden) {
+          closeCinema();
+          return;
+        }
+        const openModals = [...document.querySelectorAll(".wn-modal")].filter((m) => !m.hidden);
+        if (openModals.length) closeModal(openModals[openModals.length - 1].id);
+      }
+      if (!$("wn-lightbox-modal").hidden && document.activeElement?.tagName !== "TEXTAREA") {
+        if (ev.key === "ArrowLeft" && state.lightboxList.length > 1) {
+          state.lightboxIndex = (state.lightboxIndex - 1 + state.lightboxList.length) % state.lightboxList.length;
+          state.lightboxFlipped = false;
+          renderLightboxCurrent();
+        } else if (ev.key === "ArrowRight" && state.lightboxList.length > 1) {
+          state.lightboxIndex = (state.lightboxIndex + 1) % state.lightboxList.length;
+          state.lightboxFlipped = false;
+          renderLightboxCurrent();
+        } else if (ev.key.toLowerCase() === "f") {
+          state.lightboxFlipped = !state.lightboxFlipped;
+          renderLightboxCurrent();
+        }
+      }
+    });
+
+    // Now view actions
+    $("now-together-card")?.addEventListener("click", openSettingsModal);
+    $("now-countdown-card")?.addEventListener("click", () => {
+      const next = getActiveOrNextReunion();
+      if (next.reunion && next.mode !== "none") openReunionDossier(next.reunion.id);
+      else openReunionModal(null);
+    });
+    $("wn-heartbeat-btn")?.addEventListener("click", async () => {
+      const btn = $("wn-heartbeat-btn");
+      btn.classList.remove("is-pulsing");
+      void btn.offsetWidth;
+      btn.classList.add("is-pulsing");
+      const res = await apiFetch("/heartbeat", { method: "POST" });
+      if (res.ok && res.data?.profile) {
+        state.profile = res.data.profile;
+        const other = state.viewer.role === "him" ? state.profile.her.name : state.profile.him.name;
+        showToast(`✦ 已向 ${other} 递去一颗跨越 ${state.profile.distanceKm.toLocaleString()} 公里的思念星`, 2600);
+      }
+    });
+    $("wn-edit-status-btn")?.addEventListener("click", openStatusModal);
+    $("wn-quick-moment-btn")?.addEventListener("click", () => openUploadModal({ isMoment: true }));
+    $("wn-add-moment-link")?.addEventListener("click", () => openUploadModal({ isMoment: true }));
+    $("wn-shuffle-memory-btn")?.addEventListener("click", () => {
+      const pool = state.photos.filter((ph) => !ph.isSealed);
+      if (pool.length < 2) {
+        showToast("多冲印几张照片后，每次点这里都会遇见不同回忆 ✦");
+        return;
+      }
+      const rest = pool.filter((ph) => ph.id !== state.featuredPhotoId);
+      const pick = rest[Math.floor(Math.random() * rest.length)];
+      state.featuredPhotoId = pick.id;
+      renderFeaturedMemory();
+    });
+
+    // Upload triggers & Darkroom interactions
+    $("wn-quick-upload-btn")?.addEventListener("click", () => openUploadModal());
+    $("wn-gallery-upload-btn")?.addEventListener("click", () => openUploadModal());
+    $("wn-file-input")?.addEventListener("change", (ev) => handleFileChosen(ev.target.files?.[0]));
+
+    const dz = $("wn-dropzone");
+    if (dz) {
+      dz.addEventListener("dragover", (ev) => { ev.preventDefault(); dz.style.borderColor = "var(--gold)"; });
+      dz.addEventListener("dragleave", () => { dz.style.borderColor = ""; });
+      dz.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        dz.style.borderColor = "";
+        handleFileChosen(ev.dataTransfer?.files?.[0]);
+      });
+    }
+    document.addEventListener("paste", (ev) => {
+      if ($("wn-upload-modal").hidden) return;
+      const item = [...(ev.clipboardData?.items || [])].find((it) => it.type.startsWith("image/"));
+      if (item) handleFileChosen(item.getAsFile());
+    });
+
+    // Shake polaroid with cursor to accelerate chemical developing!
+    let lastShakeX = 0;
+    $("wn-preview-frame")?.addEventListener("pointermove", (ev) => {
+      if (!state.developRaf || state.developProgress >= 1) return;
+      const dx = Math.abs(ev.clientX - lastShakeX);
+      lastShakeX = ev.clientX;
+      if (dx > 8) {
+        state.developProgress = Math.min(1, state.developProgress + 0.045);
+      }
+    }, { passive: true });
+
+    $("wn-up-caption")?.addEventListener("input", () => {
+      $("wn-preview-caption-live").textContent = $("wn-up-caption").value.trim() || "写一句此刻手记……";
+    });
+    document.querySelectorAll("#wn-frame-choices button").forEach((b) => {
+      b.addEventListener("click", () => { state.uploadFrame = b.dataset.frame; syncDarkroomPreviewStyle(); });
+    });
+    document.querySelectorAll("#wn-filter-choices button").forEach((b) => {
+      b.addEventListener("click", () => { state.uploadFilter = b.dataset.filter; syncDarkroomPreviewStyle(); });
+    });
+    $("wn-up-reunion")?.addEventListener("change", () => {
+      const r = state.reunions.find((x) => x.id === $("wn-up-reunion").value);
+      if (r) {
+        if (r.city) $("wn-up-city").value = r.city;
+        if (r.startDate) $("wn-up-date").value = r.startDate;
+      }
+    });
+
+    $("wn-upload-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (!state.uploadDraft) {
+        showToast("请先选择或拖入一张照片哦");
+        return;
+      }
+      const btn = $("wn-upload-submit");
+      btn.disabled = true;
+      btn.textContent = "正在定格保存…";
+      const cityName = $("wn-up-city").value.trim();
+      const geo = DATA.lookupCityCoords(cityName);
+      const rawTags = $("wn-up-tags").value.split(/[\s,，#]+/).map((s) => s.trim()).filter(Boolean);
+
+      const res = await apiFetch("/photos", {
+        method: "POST",
+        body: JSON.stringify({
+          reunionId: $("wn-up-reunion").value || null,
+          wishId: $("wn-up-wish").value || null,
+          thumbData: state.uploadDraft.thumbData,
+          imageData: state.uploadDraft.imageData,
+          width: state.uploadDraft.width,
+          height: state.uploadDraft.height,
+          dominantColor: state.uploadDraft.dominantColor,
+          takenDate: $("wn-up-date").value || getBeijingToday(),
+          city: cityName,
+          cityLat: geo?.lat ?? null,
+          cityLon: geo?.lon ?? null,
+          caption: $("wn-up-caption").value.trim(),
+          tags: rawTags,
+          frameStyle: state.uploadFrame,
+          filterStyle: state.uploadFilter,
+          backNote: $("wn-up-backnote").value.trim(),
+          sealUnlockDate: $("wn-up-seal-date").value || "",
+          isStarred: $("wn-up-starred").checked,
+          isMoment: $("wn-up-moment").checked
+        })
+      });
+      btn.disabled = false;
+      btn.textContent = "定格并挂上影壁 ✦";
+      if (!res.ok || !res.data?.photo) {
+        showToast(res.data?.error || "上传失败，请稍后重试");
+        return;
+      }
+      const created = res.data.photo;
+      state.fullPhotoCache.set(created.id, state.uploadDraft.imageData);
+      closeModal("wn-upload-modal");
+      await bootWorkspace();
+      showToast(created.isSealed ? `✦ 胶囊相纸已封存，将于 ${created.sealUnlockDate} 显影` : "✦ 照片已冲印定格，挂上影壁！", 2500);
+    });
+
+    // Lightbox controls
+    $("wn-lb-prev")?.addEventListener("click", () => {
+      if (state.lightboxList.length < 2) return;
+      state.lightboxIndex = (state.lightboxIndex - 1 + state.lightboxList.length) % state.lightboxList.length;
+      state.lightboxFlipped = false;
+      renderLightboxCurrent();
+    });
+    $("wn-lb-next")?.addEventListener("click", () => {
+      if (state.lightboxList.length < 2) return;
+      state.lightboxIndex = (state.lightboxIndex + 1) % state.lightboxList.length;
+      state.lightboxFlipped = false;
+      renderLightboxCurrent();
+    });
+    const flipAction = () => {
+      state.lightboxFlipped = !state.lightboxFlipped;
+      renderLightboxCurrent();
+    };
+    $("wn-lb-flip-btn")?.addEventListener("click", flipAction);
+    $("wn-lb-flip-return")?.addEventListener("click", flipAction);
+
+    $("wn-lb-save-notes")?.addEventListener("click", async () => {
+      const ph = state.lightboxList[state.lightboxIndex];
+      if (!ph) return;
+      const body = {};
+      if (state.viewer.role === "him" || state.viewer.isOwner) body.backNoteHim = $("wn-back-him-input").value.trim();
+      if (state.viewer.role === "her" || state.viewer.isOwner) body.backNoteHer = $("wn-back-her-input").value.trim();
+      const res = await apiFetch(`/photos/${encodeURIComponent(ph.id)}`, { method: "PUT", body: JSON.stringify(body) });
+      if (res.ok && res.data?.photo) {
+        const idx = state.photos.findIndex((x) => x.id === ph.id);
+        if (idx !== -1) state.photos[idx] = { ...state.photos[idx], ...res.data.photo };
+        state.lightboxList[state.lightboxIndex] = state.photos[idx] || res.data.photo;
+        renderLightboxCurrent();
+        renderNowView();
+        renderGalleryView();
+        showToast("✦ 背面手记已悄悄留存在相纸上");
+      }
+    });
+
+    $("wn-lb-star-btn")?.addEventListener("click", async () => {
+      const ph = state.lightboxList[state.lightboxIndex];
+      if (!ph) return;
+      const res = await apiFetch(`/photos/${encodeURIComponent(ph.id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ isStarred: !ph.isStarred })
+      });
+      if (res.ok && res.data?.photo) {
+        const idx = state.photos.findIndex((x) => x.id === ph.id);
+        if (idx !== -1) state.photos[idx].isStarred = res.data.photo.isStarred;
+        ph.isStarred = res.data.photo.isStarred;
+        renderLightboxCurrent();
+        renderGalleryView();
+        showToast(ph.isStarred ? "★ 已收入精选画廊" : "已取消精选");
+      }
+    });
+
+    $("wn-lb-postcard-btn")?.addEventListener("click", () => {
+      const ph = state.lightboxList[state.lightboxIndex];
+      closeModal("wn-lightbox-modal");
+      if (ph) openPostcardModal(ph.id);
+    });
+
+    $("wn-lb-del-btn")?.addEventListener("click", async () => {
+      const ph = state.lightboxList[state.lightboxIndex];
+      if (!ph || !window.confirm("确定要把这张照片从影壁移除吗？")) return;
+      const res = await apiFetch(`/photos/${encodeURIComponent(ph.id)}`, { method: "DELETE" });
+      if (res.ok) {
+        state.photos = state.photos.filter((x) => x.id !== ph.id);
+        closeModal("wn-lightbox-modal");
+        renderAll();
+        showToast("已移除该照片");
+      }
+    });
+
+    // Reunion modal & dossier
+    $("wn-new-reunion-btn")?.addEventListener("click", () => openReunionModal(null));
+    const recalcReuKm = () => {
+      const g1 = DATA.lookupCityCoords($("wn-reu-from").value);
+      const g2 = DATA.lookupCityCoords($("wn-reu-to").value);
+      if (g1 && g2) $("wn-reu-km").value = String(DATA.haversineKm(g1.lat, g1.lon, g2.lat, g2.lon));
+    };
+    $("wn-reu-from")?.addEventListener("change", recalcReuKm);
+    $("wn-reu-to")?.addEventListener("change", recalcReuKm);
+    $("wn-reu-traveler")?.addEventListener("change", () => {
+      const p = state.profile;
+      if (!p) return;
+      if ($("wn-reu-traveler").value === "her") {
+        $("wn-reu-from").value = p.her.city;
+        $("wn-reu-to").value = p.him.city;
+        recalcReuKm();
+      } else if ($("wn-reu-traveler").value === "him") {
+        $("wn-reu-from").value = p.him.city;
+        $("wn-reu-to").value = p.her.city;
+        recalcReuKm();
+      }
+    });
+
+    $("wn-reunion-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const id = $("wn-reu-id").value;
+      const toCity = $("wn-reu-to").value.trim() || "太原";
+      const toGeo = DATA.lookupCityCoords(toCity);
+      const hlLines = $("wn-reu-highlights").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      const existing = id ? state.reunions.find((r) => r.id === id) : null;
+      const prevMap = new Map((existing?.highlights || []).map((h) => [h.text, h.done]));
+      const highlights = hlLines.map((text) => ({ text, done: Boolean(prevMap.get(text)) }));
+
+      const payload = {
+        episodeNum: Number($("wn-reu-ep").value) || 1,
+        title: $("wn-reu-title").value.trim(),
+        status: $("wn-reu-status").value,
+        startDate: $("wn-reu-start").value,
+        endDate: $("wn-reu-end").value || $("wn-reu-start").value,
+        city: toCity,
+        cityLat: toGeo?.lat ?? null,
+        cityLon: toGeo?.lon ?? null,
+        fromCity: $("wn-reu-from").value.trim() || "上海",
+        toCity,
+        traveler: $("wn-reu-traveler").value,
+        transport: $("wn-reu-transport").value,
+        ticketNo: $("wn-reu-ticket").value.trim(),
+        distanceKm: Number($("wn-reu-km").value) || 0,
+        highlights,
+        noteHim: $("wn-reu-notehim").value.trim(),
+        noteHer: $("wn-reu-noteher").value.trim()
+      };
+
+      const res = await apiFetch(id ? `/reunions/${encodeURIComponent(id)}` : "/reunions", {
+        method: id ? "PUT" : "POST",
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok || !res.data?.reunion) {
+        showToast(res.data?.error || "保存失败");
+        return;
+      }
+      if (id) {
+        const idx = state.reunions.findIndex((r) => r.id === id);
+        if (idx !== -1) state.reunions[idx] = res.data.reunion;
+      } else {
+        state.reunions.unshift(res.data.reunion);
+      }
+      closeModal("wn-reunion-modal");
+      renderAll();
+      if (id && !$("wn-dossier-modal").hidden) openReunionDossier(id);
+      showToast(payload.status === "planned" ? "✦ 已预约下一次相聚，首页倒计时已点亮！" : "✦ 相聚票根已收入卷宗！", 2400);
+    });
+
+    $("wn-reu-delete-btn")?.addEventListener("click", async () => {
+      const id = $("wn-reu-id").value;
+      if (!id || !window.confirm("确定删除这次相聚票根吗？（合影本身会保留在影壁里）")) return;
+      const res = await apiFetch(`/reunions/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (res.ok) {
+        state.reunions = state.reunions.filter((r) => r.id !== id);
+        state.photos.forEach((p) => { if (p.reunionId === id) p.reunionId = null; });
+        closeModal("wn-reunion-modal");
+        closeModal("wn-dossier-modal");
+        renderAll();
+        showToast("已删除该相聚票根");
+      }
+    });
+
+    $("wn-dos-edit-btn")?.addEventListener("click", () => {
+      const r = state.reunions.find((x) => x.id === state.activeDossierReunionId);
+      if (r) openReunionModal(r);
+    });
+    $("wn-dos-upload-btn")?.addEventListener("click", () => {
+      const r = state.reunions.find((x) => x.id === state.activeDossierReunionId);
+      closeModal("wn-dossier-modal");
+      if (r) openUploadModal({ reunionId: r.id, city: r.city || r.toCity, date: r.startDate });
+    });
+
+    // Gallery toolbar & filters
+    document.querySelectorAll("[data-gallery-layout]").forEach((b) => {
+      b.addEventListener("click", () => { state.galleryLayout = b.dataset.galleryLayout; renderGalleryView(); });
+    });
+    $("wn-filter-reunion")?.addEventListener("change", (ev) => { state.filterReunion = ev.target.value; renderGalleryView(); });
+    $("wn-filter-city")?.addEventListener("change", (ev) => { state.filterCity = ev.target.value; renderGalleryView(); });
+    $("wn-filter-starred")?.addEventListener("click", () => { state.filterStarred = !state.filterStarred; renderGalleryView(); });
+    $("wn-filter-unread")?.addEventListener("click", () => { state.filterUnread = !state.filterUnread; renderGalleryView(); });
+    $("wn-spectrum-clear")?.addEventListener("click", () => { state.filterColor = ""; renderGalleryView(); });
+
+    // Cinema controls
+    $("wn-cinema-trigger-btn")?.addEventListener("click", () => openCinema(null));
+    $("wn-gallery-cinema-btn")?.addEventListener("click", () => openCinema(getFilteredPhotos()));
+    $("wn-cinema-close-btn")?.addEventListener("click", closeCinema);
+    $("wn-cinema-play-btn")?.addEventListener("click", () => {
+      state.cinemaPlaying = !state.cinemaPlaying;
+      $("wn-cinema-play-btn").textContent = state.cinemaPlaying ? "❚❚ 暂停" : "▶ 继续播放";
+      restartCinemaTimer();
+    });
+    $("wn-cinema-sound-btn")?.addEventListener("click", () => {
+      const on = DATA.CinemaAudio.toggle();
+      $("wn-cinema-sound-btn").textContent = on ? "♫ 声景：暖雨轻响" : "♫ 声景：静音";
+    });
+
+    // Postcard printer
+    $("wn-postcard-btn")?.addEventListener("click", () => openPostcardModal(null));
+    document.querySelectorAll("#wn-pc-mode-choices button").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.pcMode = b.dataset.pcMode;
+        document.querySelectorAll("#wn-pc-mode-choices button").forEach((x) => x.classList.toggle("is-active", x === b));
+        if (state.pcMode === "single" && state.pcSelectedIds.length > 1) state.pcSelectedIds = [state.pcSelectedIds[0]];
+        renderPostcardPicker();
+        refreshPostcardCanvas();
+      });
+    });
+    document.querySelectorAll("#wn-pc-theme-choices button").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.pcTheme = b.dataset.pcTheme;
+        document.querySelectorAll("#wn-pc-theme-choices button").forEach((x) => x.classList.toggle("is-active", x === b));
+        refreshPostcardCanvas();
+      });
+    });
+    $("wn-pc-quote")?.addEventListener("input", refreshPostcardCanvas);
+    $("wn-pc-download-btn")?.addEventListener("click", () => {
+      const cv = $("wn-postcard-canvas");
+      const a = document.createElement("a");
+      a.download = `withnana-${state.pcMode}-${getBeijingToday()}.png`;
+      a.href = cv.toDataURL("image/png");
+      a.click();
+      showToast("✦ 高清纪念海报已保存！");
+    });
+
+    // Letters & Blind Q&A
+    $("wn-new-letter-btn")?.addEventListener("click", openLetterComposer);
+    $("wn-ltr-kind")?.addEventListener("change", (ev) => {
+      const k = ev.target.value;
+      $("wn-ltr-trigger-wrap").hidden = k !== "open_when";
+      $("wn-ltr-unlock-wrap").hidden = k !== "capsule";
+    });
+    $("wn-letter-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const res = await apiFetch("/letters", {
+        method: "POST",
+        body: JSON.stringify({
+          kind: $("wn-ltr-kind").value,
+          waxColor: $("wn-ltr-wax").value,
+          triggerLabel: $("wn-ltr-trigger").value.trim(),
+          unlockDate: $("wn-ltr-unlock").value || "",
+          title: $("wn-ltr-title").value.trim(),
+          body: $("wn-ltr-body").value.trim()
+        })
+      });
+      if (res.ok && res.data?.letter) {
+        state.letters.unshift(res.data.letter);
+        closeModal("wn-letter-modal");
+        renderAll();
+        showToast("✦ 火漆信已封缄入箱！");
+      } else {
+        showToast(res.data?.error || "封信失败");
+      }
+    });
+    $("wn-lread-del-btn")?.addEventListener("click", async () => {
+      const lid = state.activeReadLetterId;
+      if (!lid || !window.confirm("确定撤回并删除这封信吗？")) return;
+      const res = await apiFetch(`/letters/${encodeURIComponent(lid)}`, { method: "DELETE" });
+      if (res.ok) {
+        state.letters = state.letters.filter((l) => l.id !== lid);
+        closeModal("wn-letter-read-modal");
+        renderAll();
+        showToast("已撤回该信件");
+      }
+    });
+    document.querySelectorAll("[data-letter-filter]").forEach((b) => {
+      b.addEventListener("click", () => { state.letterFilter = b.dataset.letterFilter; renderLettersView(); });
+    });
+
+    $("wn-draw-prompt-btn")?.addEventListener("click", async () => {
+      const asked = new Set(state.prompts.map((q) => q.question));
+      const pool = DATA.PROMPT_LIBRARY.filter((p) => !asked.has(p.question));
+      const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : DATA.PROMPT_LIBRARY[Math.floor(Math.random() * DATA.PROMPT_LIBRARY.length)];
+      const res = await apiFetch("/prompts", { method: "POST", body: JSON.stringify(pick) });
+      if (res.ok && res.data?.prompt) {
+        state.prompts.unshift(res.data.prompt);
+        renderLettersView();
+        showToast("✦ 已为你们抽出一道新盲盒问题！");
+      }
+    });
+
+    // Wishes & Forget-Me-Not
+    $("wn-new-wish-btn")?.addEventListener("click", openNewWishModal);
+    document.querySelectorAll("[data-wish-filter]").forEach((b) => {
+      b.addEventListener("click", () => { state.wishFilter = b.dataset.wishFilter; renderFootprintsView(); });
+    });
+    document.querySelectorAll("[data-fmn-tab]").forEach((b) => {
+      b.addEventListener("click", () => {
+        syncFmnDomToState();
+        state.fmnTab = b.dataset.fmnTab;
+        renderFootprintsView();
+      });
+    });
+    $("wn-fmn-add-btn")?.addEventListener("click", () => {
+      syncFmnDomToState();
+      state.profile.forgetMeNot[state.fmnTab].push({ id: `fmn_${Date.now()}`, label: "", value: "" });
+      renderFootprintsView();
+    });
+    $("wn-fmn-save-btn")?.addEventListener("click", async () => {
+      syncFmnDomToState();
+      const res = await apiFetch("/profile", {
+        method: "PUT",
+        body: JSON.stringify({ forgetMeNot: state.profile.forgetMeNot })
+      });
+      if (res.ok && res.data?.profile) {
+        state.profile = res.data.profile;
+        renderFootprintsView();
+        showToast("✦ 备忘手账已妥善收好");
+      }
+    });
+
+    // Settings & Partner Access
+    $("wn-settings-btn")?.addEventListener("click", openSettingsModal);
+    $("wn-profile-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const himCity = $("wn-set-him-city").value.trim() || "上海";
+      const herCity = $("wn-set-her-city").value.trim() || "太原";
+      const himGeo = DATA.lookupCityCoords(himCity);
+      const herGeo = DATA.lookupCityCoords(herCity);
+      const res = await apiFetch("/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          siteTitle: $("wn-set-title").value.trim(),
+          startDate: $("wn-set-start").value || "",
+          himName: $("wn-set-him-name").value.trim(),
+          himCity,
+          himLat: himGeo?.lat ?? state.profile.him.lat,
+          himLon: himGeo?.lon ?? state.profile.him.lon,
+          herName: $("wn-set-her-name").value.trim(),
+          herCity,
+          herLat: herGeo?.lat ?? state.profile.her.lat,
+          herLon: herGeo?.lon ?? state.profile.her.lon
+        })
+      });
+      if (res.ok && res.data?.profile) {
+        state.profile = res.data.profile;
+        renderAll();
+        fetchTwinCityWeather();
+        showToast("✦ 双城与纪念日设定已保存");
+      }
+    });
+
+    $("wn-save-partner-pass-btn")?.addEventListener("click", async () => {
+      const pass = $("wn-new-partner-pass").value.trim();
+      if (pass.length < 4) {
+        showToast("请设置至少 4 位专属恋爱密语");
+        return;
+      }
+      const res = await apiFetch("/partner-access", {
+        method: "PUT",
+        body: JSON.stringify({ passphrase: pass })
+      });
+      if (res.ok && res.data?.profile) {
+        state.profile = res.data.profile;
+        $("wn-partner-key-status").textContent = "✦ 已开启恋爱密语";
+        $("wn-new-partner-pass").value = "";
+        showToast("✦ 已为娜娜设好专属恋爱密语（与书房完全隔离）", 2600);
+      } else {
+        showToast(res.data?.error || "保存密语失败");
+      }
+    });
+
+    $("wn-gen-invite-btn")?.addEventListener("click", async () => {
+      const res = await apiFetch("/partner-access", {
+        method: "PUT",
+        body: JSON.stringify({ generateInvite: true })
+      });
+      if (res.ok && res.data?.inviteToken) {
+        const inviteUrl = `${window.location.origin}${window.location.pathname}?invite=${encodeURIComponent(res.data.inviteToken)}`;
+        $("wn-invite-url-box").value = inviteUrl;
+        $("wn-invite-output").hidden = false;
+        showToast("✦ 专属邀请链接已生成，发给娜娜点开即可直达", 2600);
+      }
+    });
+
+    $("wn-copy-invite-btn")?.addEventListener("click", async () => {
+      const val = $("wn-invite-url-box").value;
+      if (!val) return;
+      try {
+        await navigator.clipboard.writeText(val);
+        showToast("✦ 已复制邀请链接，可以直接发给娜娜啦");
+      } catch {
+        $("wn-invite-url-box").select();
+        showToast("请手动复制上方邀请链接");
+      }
+    });
+
+    $("wn-revoke-partner-btn")?.addEventListener("click", async () => {
+      if (!window.confirm("确定作废旧邀请链接并让娜娜当前登录态重新验证吗？")) return;
+      const res = await apiFetch("/partner-access", {
+        method: "PUT",
+        body: JSON.stringify({ revokeAll: true })
+      });
+      if (res.ok) {
+        $("wn-invite-output").hidden = true;
+        showToast("已作废旧邀请与旧登录态");
+      }
+    });
+  }
+
+  /* ==================== INIT ==================== */
+  initThemeAndScrollbars();
+  bindEvents();
+  checkSessionOnBoot();
+})();

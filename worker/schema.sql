@@ -183,3 +183,144 @@ CREATE TABLE IF NOT EXISTS resume_workspaces (
   payload_json TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- Dedicated Private Long-Distance Couple Space (/withnana/)
+CREATE TABLE IF NOT EXISTS wn_profile (
+  id TEXT PRIMARY KEY,
+  site_title TEXT NOT NULL DEFAULT '与娜娜 · With Nana',
+  subtitle TEXT NOT NULL DEFAULT '上海 ⇄ 太原 · 跨越山海的每一次奔赴',
+  start_date TEXT NOT NULL DEFAULT '',
+  him_name TEXT NOT NULL DEFAULT '振国',
+  him_city TEXT NOT NULL DEFAULT '上海',
+  him_lat REAL NOT NULL DEFAULT 31.2304,
+  him_lon REAL NOT NULL DEFAULT 121.4737,
+  him_status TEXT NOT NULL DEFAULT '',
+  him_status_emoji TEXT NOT NULL DEFAULT '☕',
+  him_status_at TEXT NOT NULL DEFAULT '',
+  her_name TEXT NOT NULL DEFAULT '娜娜',
+  her_city TEXT NOT NULL DEFAULT '太原',
+  her_lat REAL NOT NULL DEFAULT 37.8706,
+  her_lon REAL NOT NULL DEFAULT 112.5489,
+  her_status TEXT NOT NULL DEFAULT '',
+  her_status_emoji TEXT NOT NULL DEFAULT '🌷',
+  her_status_at TEXT NOT NULL DEFAULT '',
+  him_heartbeat_at TEXT NOT NULL DEFAULT '',
+  her_heartbeat_at TEXT NOT NULL DEFAULT '',
+  partner_pass_salt TEXT NOT NULL DEFAULT '',
+  partner_pass_hash TEXT NOT NULL DEFAULT '',
+  partner_invite_hash TEXT NOT NULL DEFAULT '',
+  partner_token_version INTEGER NOT NULL DEFAULT 1,
+  milestones_json TEXT NOT NULL DEFAULT '[]',
+  forget_me_not_json TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS wn_reunions (
+  id TEXT PRIMARY KEY,
+  episode_num INTEGER NOT NULL DEFAULT 1,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'completed',
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT '太原',
+  city_lat REAL DEFAULT NULL,
+  city_lon REAL DEFAULT NULL,
+  from_city TEXT NOT NULL DEFAULT '上海',
+  to_city TEXT NOT NULL DEFAULT '太原',
+  traveler TEXT NOT NULL DEFAULT 'him',
+  transport TEXT NOT NULL DEFAULT 'train',
+  ticket_no TEXT NOT NULL DEFAULT '',
+  distance_km INTEGER NOT NULL DEFAULT 1089,
+  cover_photo_id TEXT DEFAULT NULL,
+  highlights_json TEXT NOT NULL DEFAULT '[]',
+  note_him TEXT NOT NULL DEFAULT '',
+  note_her TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT 'him',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_wn_reunions_date ON wn_reunions(start_date DESC, episode_num DESC);
+
+CREATE TABLE IF NOT EXISTS wn_photos (
+  id TEXT PRIMARY KEY,
+  reunion_id TEXT DEFAULT NULL,
+  wish_id TEXT DEFAULT NULL,
+  thumb_data TEXT NOT NULL,
+  image_data TEXT NOT NULL,
+  width INTEGER NOT NULL DEFAULT 0,
+  height INTEGER NOT NULL DEFAULT 0,
+  dominant_color TEXT NOT NULL DEFAULT '#C59A5B',
+  taken_date TEXT NOT NULL,
+  city TEXT NOT NULL DEFAULT '',
+  city_lat REAL DEFAULT NULL,
+  city_lon REAL DEFAULT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  caption TEXT NOT NULL DEFAULT '',
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  frame_style TEXT NOT NULL DEFAULT 'editorial',
+  filter_style TEXT NOT NULL DEFAULT 'original',
+  tilt_deg REAL NOT NULL DEFAULT 0,
+  is_starred INTEGER NOT NULL DEFAULT 0,
+  is_moment INTEGER NOT NULL DEFAULT 0,
+  back_note_him TEXT NOT NULL DEFAULT '',
+  back_note_him_at TEXT NOT NULL DEFAULT '',
+  back_note_her TEXT NOT NULL DEFAULT '',
+  back_note_her_at TEXT NOT NULL DEFAULT '',
+  seal_unlock_date TEXT NOT NULL DEFAULT '',
+  uploaded_by TEXT NOT NULL DEFAULT 'him',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_wn_photos_date ON wn_photos(taken_date DESC, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_wn_photos_reunion ON wn_photos(reunion_id);
+
+CREATE TABLE IF NOT EXISTS wn_letters (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT 'open_when',
+  trigger_label TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT 'him',
+  recipient TEXT NOT NULL DEFAULT 'her',
+  unlock_date TEXT NOT NULL DEFAULT '',
+  is_opened INTEGER NOT NULL DEFAULT 0,
+  opened_at TEXT DEFAULT NULL,
+  wax_color TEXT NOT NULL DEFAULT 'cinnabar',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_wn_letters_created ON wn_letters(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS wn_prompts (
+  id TEXT PRIMARY KEY,
+  question TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'memory',
+  answer_him TEXT NOT NULL DEFAULT '',
+  answer_him_at TEXT NOT NULL DEFAULT '',
+  answer_her TEXT NOT NULL DEFAULT '',
+  answer_her_at TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT 'system',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_wn_prompts_created ON wn_prompts(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS wn_wishes (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'reunion',
+  status TEXT NOT NULL DEFAULT 'todo',
+  completed_date TEXT NOT NULL DEFAULT '',
+  photo_id TEXT DEFAULT NULL,
+  reunion_id TEXT DEFAULT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT 'him',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_wn_wishes_status ON wn_wishes(status, created_at DESC);

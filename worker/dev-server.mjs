@@ -26,6 +26,7 @@ const MIME_TYPES = {
   ".js": "application/javascript; charset=utf-8",
   ".mjs": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -904,6 +905,7 @@ if (isMain) {
     console.log(`\nLocal Journal Full-Stack Dev Server running at:`);
     console.log(`  Homepage: ${ctx.baseUrl}/`);
     console.log(`  Journal:  ${ctx.baseUrl}/journal/`);
+    console.log(`  WithNana: ${ctx.baseUrl}/withnana/`);
     console.log(`  Stats:    ${ctx.baseUrl}/stats/`);
     console.log(`  Username: ${ctx.credentials.username}`);
     if (ctx.credentials.demoPassword) {

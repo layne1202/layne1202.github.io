@@ -12,6 +12,7 @@
   const SPACES = [
     { id: "home", label: "学术主页", href: "/", short: "主页" },
     { id: "journal", label: "午后书房", href: "/journal/", short: "书房" },
+    { id: "withnana", label: "与娜娜 · 拾光馆", href: "/withnana/", short: "与娜娜" },
     { id: "resume", label: "简历工坊", href: "/resume/", short: "简历" },
     { id: "stats", label: "访客观测台", href: "/stats/", short: "观测台" }
   ];
