@@ -870,13 +870,25 @@
     return `${dataUrl.length}:${dataUrl.slice(0, 32)}:${dataUrl.slice(-32)}`;
   }
 
+  const MAX_COVER_COLOR_MEM = 64;
+
+  function setCoverColorMem(sig, hex) {
+    if (coverColorMemCache.has(sig)) coverColorMemCache.delete(sig);
+    coverColorMemCache.set(sig, hex);
+    while (coverColorMemCache.size > MAX_COVER_COLOR_MEM) {
+      const oldest = coverColorMemCache.keys().next().value;
+      if (oldest === undefined) break;
+      coverColorMemCache.delete(oldest);
+    }
+  }
+
   function getCachedCoverColor(coverDataUrl) {
     const sig = getCoverSignature(coverDataUrl);
     if (!sig) return "";
     if (coverColorMemCache.has(sig)) return coverColorMemCache.get(sig);
     const stored = loadJson(COVER_COLOR_CACHE_KEY, {});
     if (stored && typeof stored[sig] === "string" && normalizeHexColor(stored[sig])) {
-      coverColorMemCache.set(sig, stored[sig]);
+      setCoverColorMem(sig, stored[sig]);
       return stored[sig];
     }
     return "";
@@ -884,7 +896,7 @@
 
   function saveCachedCoverColor(sig, hex) {
     if (!sig || !hex) return;
-    coverColorMemCache.set(sig, hex);
+    setCoverColorMem(sig, hex);
     const stored = loadJson(COVER_COLOR_CACHE_KEY, {});
     stored[sig] = hex;
     const keys = Object.keys(stored);
@@ -1291,6 +1303,27 @@
 
     function fitBookshelfSpineTitles(stageEl) {
       if (!stageEl || stageEl.offsetParent === null) return;
+      const singleSteps = [
+        { fs: 13.0, ls: "0.06em" },
+        { fs: 12.2, ls: "0.05em" },
+        { fs: 11.4, ls: "0.04em" },
+        { fs: 10.6, ls: "0.03em" },
+        { fs: 9.8, ls: "0.02em" },
+        { fs: 9.0, ls: "0.01em" }
+      ];
+      const multiSteps = [
+        { fs: 11.0, ls: "0.03em" },
+        { fs: 10.2, ls: "0.02em" },
+        { fs: 9.4, ls: "0.02em" },
+        { fs: 8.8, ls: "0.01em" },
+        { fs: 8.2, ls: "0.01em" },
+        { fs: 7.6, ls: "0em" },
+        { fs: 7.0, ls: "0em" },
+        { fs: 6.4, ls: "0em" }
+      ];
+
+      // Phase 1: Batch geometry reads once to avoid read-after-write layout thrashing across all spines
+      const items = [];
       stageEl.querySelectorAll(".walnut-book-spine").forEach((spineEl) => {
         const titleEl = spineEl.querySelector(".spine-title-vertical");
         if (!titleEl) return;
@@ -1299,49 +1332,48 @@
         const spineW = spineEl.clientWidth || parseFloat(spineEl.style.width) || 44;
         const maxH = Math.max(110, spineH - (hasEbook ? 50 : 32));
         const maxW = Math.max(24, spineW - 8);
+        const visUnits = Math.max(1, estimateSpineVisualLength(titleEl.textContent || ""));
+        items.push({ titleEl, maxH, maxW, visUnits });
+      });
 
+      // Phase 2: Direct mathematical font-size estimate (cuts up to 14 reflows/book down to 1-2!)
+      for (const it of items) {
+        const { titleEl, maxH, maxW, visUnits } = it;
         titleEl.classList.remove("is-multiline-spine", "is-clamped-fallback");
         titleEl.style.maxHeight = `${maxH}px`;
         titleEl.style.maxWidth = `${maxW}px`;
-        titleEl.style.whiteSpace = "nowrap";
-        titleEl.style.lineHeight = "1.08";
 
-        // Stage 1: Try crisp single-column vertical fit from 13px down to 9px
-        let fitted = false;
-        const singleSteps = [
-          { fs: 13.0, ls: "0.06em" },
-          { fs: 12.2, ls: "0.05em" },
-          { fs: 11.4, ls: "0.04em" },
-          { fs: 10.6, ls: "0.03em" },
-          { fs: 9.8, ls: "0.02em" },
-          { fs: 9.0, ls: "0.01em" }
-        ];
-        for (const step of singleSteps) {
-          titleEl.style.fontSize = `${step.fs}px`;
-          titleEl.style.letterSpacing = step.ls;
-          if (titleEl.scrollHeight <= maxH + 1 && titleEl.scrollWidth <= maxW + 1) {
-            titleEl.dataset.spineFit = `1col-${step.fs}px`;
-            fitted = true;
-            break;
+        const estSingleFs = maxH / (visUnits * 1.07);
+        if (estSingleFs >= 8.6) {
+          titleEl.style.whiteSpace = "nowrap";
+          titleEl.style.lineHeight = "1.08";
+          let idx = singleSteps.findIndex((s) => s.fs <= estSingleFs + 0.45);
+          if (idx < 0) idx = singleSteps.length - 1;
+          let fitted = false;
+          for (let i = idx; i < singleSteps.length; i++) {
+            const step = singleSteps[i];
+            titleEl.style.fontSize = `${step.fs}px`;
+            titleEl.style.letterSpacing = step.ls;
+            if (titleEl.scrollHeight <= maxH + 1 && titleEl.scrollWidth <= maxW + 1) {
+              titleEl.dataset.spineFit = `1col-${step.fs}px`;
+              fitted = true;
+              break;
+            }
           }
+          if (fitted) continue;
         }
-        if (fitted) return;
 
-        // Stage 2: Enable authentic multi-column vertical hardcover wrap so ultra-long titles display 100% completely!
+        // Stage 2: Multi-column vertical hardcover wrap with direct area-based start estimate
         titleEl.classList.add("is-multiline-spine");
         titleEl.style.whiteSpace = "normal";
         titleEl.style.lineHeight = "1.14";
-        const multiSteps = [
-          { fs: 11.0, ls: "0.03em" },
-          { fs: 10.2, ls: "0.02em" },
-          { fs: 9.4, ls: "0.02em" },
-          { fs: 8.8, ls: "0.01em" },
-          { fs: 8.2, ls: "0.01em" },
-          { fs: 7.6, ls: "0em" },
-          { fs: 7.0, ls: "0em" },
-          { fs: 6.4, ls: "0em" }
-        ];
-        for (const step of multiSteps) {
+        const colsGuess = Math.max(2, Math.floor(maxW / 10));
+        const estMultiFs = Math.min(11.0, (maxH * colsGuess) / (visUnits * 1.18));
+        let mIdx = multiSteps.findIndex((s) => s.fs <= estMultiFs + 0.5);
+        if (mIdx < 0) mIdx = multiSteps.length - 1;
+        let fitted = false;
+        for (let i = mIdx; i < multiSteps.length; i++) {
+          const step = multiSteps[i];
           titleEl.style.fontSize = `${step.fs}px`;
           titleEl.style.letterSpacing = step.ls;
           if (titleEl.scrollHeight <= maxH + 1 && titleEl.scrollWidth <= maxW + 1) {
@@ -1354,7 +1386,7 @@
           titleEl.dataset.spineFit = "clamped-6.4px";
           titleEl.classList.add("is-clamped-fallback");
         }
-      });
+      }
     }
 
     for (const cat of catOrder) {
@@ -1943,7 +1975,7 @@
     const diaries = diaryApi()?.getDiaries?.() || [];
     const dia = diaries.find((d) => {
       const r = diaryApi()?.resolveDiaryForDisplay?.(d) || d;
-      return !d.isLocked && (r.title === clean || d.diaryDate === clean || (r.title || "").includes(clean));
+      return (!d.isLocked || r.isTemporarilyUnlocked) && (r.title === clean || d.diaryDate === clean || (r.title || "").includes(clean));
     });
     if (dia) {
       const r = diaryApi()?.resolveDiaryForDisplay?.(dia) || dia;

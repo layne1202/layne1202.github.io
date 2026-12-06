@@ -908,22 +908,57 @@
     const seeds = [];
     const feathers = [];
 
-    function resize() {
+    function escapeHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    let cachedArchRect = null;
+    let archRectDirty = true;
+
+    function hasActiveVisuals() {
+      return Boolean(birds.length || motes.length || notes.length || droplets.length || seeds.length || feathers.length);
+    }
+
+    function ensureCanvasBacked() {
       const nextVw = window.innerWidth || 1440;
       const nextVh = window.innerHeight || 900;
       const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
-      if (nextVw === vw && nextVh === vh && nextDpr === dpr && canvas.width === Math.round(nextVw * nextDpr)) return;
+      const targetW = Math.round(nextVw * nextDpr);
+      const targetH = Math.round(nextVh * nextDpr);
       vw = nextVw;
       vh = nextVh;
       dpr = nextDpr;
-      canvas.width = Math.round(vw * dpr);
-      canvas.height = Math.round(vh * dpr);
+      if (canvas.width === targetW && canvas.height === targetH) return;
+      canvas.width = targetW;
+      canvas.height = targetH;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
+
+    function releaseCanvasMemory() {
+      if (canvas.width !== 0 || canvas.height !== 0) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
+
+    function resize() {
+      archRectDirty = true;
+      vw = window.innerWidth || 1440;
+      vh = window.innerHeight || 900;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (hasActiveVisuals() && !isCanvasSuppressed()) {
+        ensureCanvasBacked();
+      } else {
+        releaseCanvasMemory();
+      }
+    }
     let birdResizeTimer = 0;
-    canvas.width = Math.round(vw * dpr);
-    canvas.height = Math.round(vh * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Zero-VRAM idle invariant: keep canvas 0x0 until a bird, seed, or feather actually appears
+    releaseCanvasMemory();
     window.addEventListener(
       "resize",
       () => {
@@ -1106,8 +1141,8 @@
         const mailText = isDailyPigeonLetterAvailable() ? "今日未启 (0/1)" : "今日已收信 (1/1)";
         journalSummary.innerHTML =
           `<span>已邂逅 <strong>${discoveredCount} / ${SPECIES_CATALOG.length}</strong> 种</span>` +
-          `<span>今日来客 <strong>${rosterText}</strong></span>` +
-          `<span>飞鸽传书 <strong>${mailText}</strong></span>` +
+          `<span>今日来客 <strong>${escapeHtml(rosterText)}</strong></span>` +
+          `<span>飞鸽传书 <strong>${escapeHtml(mailText)}</strong></span>` +
           `<span>收信 <strong>${inboxCount}/${totalLetters}</strong> 封</span>` +
           `<span>拾羽 <strong>${journal.totalFeathers || 0}</strong> 枚</span>`;
       }
@@ -1124,7 +1159,7 @@
             activeJournalTab === "species"
               ? `<div class="bird-filter-pills">
                    <button type="button" class="bird-filter-pill${activeSpeciesFilter === "all" ? " is-active" : ""}" data-bird-filter="all">全部 ${SPECIES_CATALOG.length}</button>
-                   <button type="button" class="bird-filter-pill${activeSpeciesFilter === "scene" ? " is-active" : ""}" data-bird-filter="scene">${activeSceneTitle}</button>
+                   <button type="button" class="bird-filter-pill${activeSpeciesFilter === "scene" ? " is-active" : ""}" data-bird-filter="scene">${escapeHtml(activeSceneTitle)}</button>
                    <button type="button" class="bird-filter-pill${activeSpeciesFilter === "discovered" ? " is-active" : ""}" data-bird-filter="discovered">已邂逅 ${discoveredCount}</button>
                    <button type="button" class="bird-filter-pill${activeSpeciesFilter === "pigeon" ? " is-active" : ""}" data-bird-filter="pigeon">传书信鸽</button>
                  </div>`
@@ -1175,8 +1210,8 @@
                         <strong>${lt.title}</strong>
                         <p>${String(lt.body || "").replace(/\n+/g, " ").slice(0, 62)}……</p>
                         <div class="pigeon-mail-foot">
-                          <span>${lt.from}</span>
-                          <span>由「${entry.speciesName || "信鸽"}」衔至 →</span>
+                          <span>${escapeHtml(lt.from)}</span>
+                          <span>由「${escapeHtml(entry.speciesName || "信鸽")}」衔至 →</span>
                         </div>
                       </button>
                     `;
@@ -1242,7 +1277,7 @@
                    <div class="bird-guide-meta">
                      <span>来访 ${rec.visits || 1} 次</span>
                      <span>拾羽 ${rec.feathers || 0} 枚</span>
-                     <span>初遇 · ${rec.firstScene || sp.regionLabel}</span>
+                     <span>初遇 · ${escapeHtml(rec.firstScene || sp.regionLabel)}</span>
                    </div>`
                 : `<p class="bird-guide-clue">寻踪线索：${sp.clue}</p>`
             }
@@ -1285,12 +1320,15 @@
     }
 
     /* -------------------- 6. PHYSICAL PERCHES (FIXED SILL/DESK vs SCROLLABLE MAIN PAGE!) -------------------- */
-    function getArchRect() {
+    function getArchRect(forceFresh = false) {
+      if (!forceFresh && !archRectDirty && cachedArchRect) return cachedArchRect;
       const frame = document.querySelector(".study-arch-window .arch-window-frame");
       if (frame) {
         const r = frame.getBoundingClientRect();
         if (r.width > 40 && r.height > 40) {
-          return { x: r.left + 4.5, y: r.top + 4.5, w: r.width - 9, h: r.height - 9 };
+          cachedArchRect = { x: r.left + 4.5, y: r.top + 4.5, w: r.width - 9, h: r.height - 9 };
+          archRectDirty = false;
+          return cachedArchRect;
         }
       }
       return { x: vw - 270, y: 88, w: 224, h: 360 };
@@ -1353,7 +1391,7 @@
 
       // Standing Vintage Brass Desk Lamp shade top (fixed desk -> NOT startled by scroll)
       if (document.body.dataset.lampFit === "full") {
-        const lampEl = document.getElementById("desk-lamp-fixture");
+        const lampEl = document.getElementById("desk-lamp-fixture-dock");
         if (lampEl) {
           const lr = lampEl.getBoundingClientRect();
           if (lr.width > 60 && lr.top > 180 && lr.bottom <= vh + 20) {
@@ -1562,20 +1600,43 @@
 
     function ensureLoop() {
       if (rafId) return;
-      if (isCanvasSuppressed()) return;
-      if (!birds.length && !motes.length && !notes.length && !droplets.length && !seeds.length && !feathers.length) return;
+      if (isCanvasSuppressed()) {
+        releaseCanvasMemory();
+        return;
+      }
+      if (!hasActiveVisuals()) {
+        releaseCanvasMemory();
+        return;
+      }
+      archRectDirty = true;
+      ensureCanvasBacked();
       lastTs = performance.now();
       rafId = requestAnimationFrame(tick);
     }
 
     const moBirdSuppress = new MutationObserver(() => {
-      if (!isCanvasSuppressed() && !rafId && (birds.length || seeds.length || feathers.length || motes.length || notes.length || droplets.length)) {
+      archRectDirty = true;
+      if (isCanvasSuppressed()) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        hideHoverPill();
+        releaseCanvasMemory();
+      } else if (!rafId && hasActiveVisuals()) {
         ensureLoop();
       }
     });
     moBirdSuppress.observe(document.body, { attributes: true, attributeFilter: ["class", "data-window-fit"] });
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) ensureLoop();
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      } else if (hasActiveVisuals()) {
+        ensureLoop();
+      }
     });
 
     function evalCubicBezier(p0, p1, p2, p3, t) {
@@ -2506,18 +2567,21 @@
 
       // 2. Perched / Pecking / Hopping state (Unhurried 18–34s stays + micro-life!)
       if (b.phase === "perched" || b.phase === "pecking" || b.phase === "hopping") {
-        // Keep page-perched birds softly aligned if layout nudges subtly
+        // Keep page-perched birds softly aligned (throttled to ~8Hz instead of 60Hz layout reads)
         if (b.perch?.zone === "page" && b.perch.el && b.phase === "perched") {
-          const curTop = b.perch.el.getBoundingClientRect().top;
-          if (Math.abs(curTop - b.perch.lastTop) > 14) {
-            startlePagePerchedBirds(curTop - b.perch.lastTop);
-            if (b.flight) {
-              drawFlyingBird(ctx, b, isDark, true, hasUnreadMail, nowSec);
-              return false;
+          if (!b.perch._lastCheckSec || nowSec - b.perch._lastCheckSec >= 0.12) {
+            b.perch._lastCheckSec = nowSec;
+            const curTop = b.perch.el.getBoundingClientRect().top;
+            if (Math.abs(curTop - b.perch.lastTop) > 14) {
+              startlePagePerchedBirds(curTop - b.perch.lastTop);
+              if (b.flight) {
+                drawFlyingBird(ctx, b, isDark, true, hasUnreadMail, nowSec);
+                return false;
+              }
+            } else {
+              b.y = curTop + 1;
+              b.perch.lastTop = curTop;
             }
-          } else {
-            b.y = curTop + 1;
-            b.perch.lastTop = curTop;
           }
         }
 
@@ -2782,12 +2846,13 @@
       const nowSec = now * 0.001;
 
       if (isCanvasSuppressed()) {
-        ctx.clearRect(0, 0, vw, vh);
         hideHoverPill();
+        releaseCanvasMemory();
         rafId = null;
         return;
       }
 
+      if (canvas.width === 0 || canvas.height === 0) ensureCanvasBacked();
       ctx.clearRect(0, 0, vw, vh);
 
       const arch = getArchRect();
@@ -2982,11 +3047,27 @@
         // Static settled millet grains remain visibly painted on the sill at 0% idle CPU!
         rafId = null;
       } else {
-        // GUARANTEED CLEAN CLEAR ON LOOP TERMINATION -> ZERO WINDOW GHOST AFTERIMAGE EVER!
-        ctx.clearRect(0, 0, vw, vh);
+        // GUARANTEED CLEAN CLEAR & ZERO-VRAM RELEASE ON LOOP TERMINATION
+        releaseCanvasMemory();
         rafId = null;
       }
     }
+
+    function clearBirdJournalModalMemory() {
+      if (!journalGrid) return;
+      journalGrid._renderToken = (journalGrid._renderToken || 0) + 1;
+      journalGrid.querySelectorAll("canvas").forEach((c) => {
+        c.width = 0;
+        c.height = 0;
+      });
+      journalGrid.innerHTML = "";
+    }
+
+    window.addEventListener("study:modal-closed", (ev) => {
+      if (ev?.detail?.id === "bird-journal-modal") {
+        clearBirdJournalModalMemory();
+      }
+    });
 
     // Bind windowsill Bird Bar buttons & Modal controls
     scatterBtn?.addEventListener("click", (ev) => {
@@ -2999,6 +3080,7 @@
     });
     document.getElementById("bird-journal-close-btn")?.addEventListener("click", () => {
       getBridge()?.closeModal?.("bird-journal-modal");
+      clearBirdJournalModalMemory();
     });
     document.getElementById("pigeon-letter-close-btn")?.addEventListener("click", () => {
       getBridge()?.closeModal?.("pigeon-letter-modal");
@@ -3014,12 +3096,29 @@
     return {
       onWindowOpened() {
         quietOpenSession = false;
+        archRectDirty = true;
         syncJournalBadgeUi();
         scheduleNextSpawn(true);
       },
       onWindowClosed() {
         clearSpawnTimer();
         return handleWindowClosedForIndoorBirds();
+      },
+      pauseForLogout() {
+        clearSpawnTimer();
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        birds.length = 0;
+        motes.length = 0;
+        notes.length = 0;
+        droplets.length = 0;
+        seeds.length = 0;
+        feathers.length = 0;
+        hideHoverPill();
+        clearBirdJournalModalMemory();
+        releaseCanvasMemory();
       },
       spawn,
       scatterSeeds: scatterSeedsOnSill,

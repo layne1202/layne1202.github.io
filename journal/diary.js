@@ -51,6 +51,16 @@
 
   const DRAFT_KEY_PREFIX = "study-diary-draft-v1:";
 
+  const DIARY_CONSTRAINTS = Object.freeze({
+    MAX_PHOTOS: 4,
+    MAX_PHOTO_SIDE_PX: 1200,
+    MAX_BACKNOTE_CHARS: 260,
+    DRAFT_DEBOUNCE_MS: 400,
+    AUTOSAVE_DEBOUNCE_MS: 2400,
+    BACKNOTE_DEBOUNCE_MS: 320,
+    E2EE_IDLE_RELOCK_MS: 15 * 60 * 1000
+  });
+
   const dState = {
     subTab: "write", // write | archive
     archiveMode: "list", // list | photos
@@ -67,7 +77,7 @@
     isStarred: false,
     isLocked: false,
     photos: [],
-    // In-memory unlocked plaintexts keyed by diaryId (cleared on page reload)
+    // In-memory unlocked plaintexts keyed by diaryId (cleared on page reload / veil / idle / logout)
     unlockedCache: new Map(),
     // Cached PIN per unlocked diaryId so user can re-lock smoothly if desired
     unlockedPins: new Map(),
@@ -76,6 +86,9 @@
     isDirty: false,
     isSaving: false,
     autoSaveTimer: null,
+    draftSaveTimer: null,
+    e2eeRelockTimer: null,
+    dirtySeq: 0,
     postcardExpanded: false
   };
 
@@ -168,9 +181,12 @@
 
   /* ======================== WEB CRYPTO AES-256-GCM ZERO-KNOWLEDGE LOCK ======================== */
   function bytesToBase64(bytes) {
-    let bin = "";
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin);
+    const CHUNK = 0x8000;
+    const parts = [];
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + CHUNK, bytes.length))));
+    }
+    return btoa(parts.join(""));
   }
 
   function base64ToBytes(b64) {
@@ -219,13 +235,18 @@
   /* ======================== POLAROID CANVAS WEBP COMPRESSOR ======================== */
   function compressImageToPolaroid(file) {
     return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error("读取图片失败"));
-      reader.onload = () => {
-        const img = new Image();
-        img.onerror = () => reject(new Error("图片解码失败"));
-        img.onload = () => {
-          const maxSide = 1200;
+      const objUrl = URL.createObjectURL(file);
+      const img = new Image();
+      const cleanup = () => {
+        try { URL.revokeObjectURL(objUrl); } catch {}
+      };
+      img.onerror = () => {
+        cleanup();
+        reject(new Error("图片解码失败"));
+      };
+      img.onload = () => {
+        try {
+          const maxSide = DIARY_CONSTRAINTS.MAX_PHOTO_SIDE_PX;
           let w = img.naturalWidth || img.width;
           let h = img.naturalHeight || img.height;
           if (w > maxSide || h > maxSide) {
@@ -250,6 +271,9 @@
           if (dataUrl.length > 360000) {
             dataUrl = canvas.toDataURL("image/jpeg", 0.62);
           }
+          // Release offscreen canvas backing store immediately
+          canvas.width = 0;
+          canvas.height = 0;
           const tilt = Number((((Math.random() * 5.6) - 2.8)).toFixed(1));
           resolve({
             id: `ph_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -258,10 +282,13 @@
             angle: Math.abs(tilt) < 0.7 ? (tilt >= 0 ? 1.4 : -1.4) : tilt,
             justAdded: true
           });
-        };
-        img.src = reader.result;
+        } catch (err) {
+          reject(err);
+        } finally {
+          cleanup();
+        }
       };
-      reader.readAsDataURL(file);
+      img.src = objUrl;
     });
   }
 
@@ -387,16 +414,16 @@
     return `fp_${String(p.dataUrl || "").slice(-32)}`;
   }
 
-  function getPhotoBackNote(p) {
+  function getPhotoBackNote(p, preloadedMap) {
     if (!p) return "";
     if (typeof p.backNote === "string" && p.backNote.trim()) return p.backNote;
-    const map = loadBackNotesMap();
+    const map = preloadedMap || loadBackNotesMap();
     return map[getPhotoBackKey(p)] || "";
   }
 
   function savePhotoBackNote(p, text) {
     if (!p) return;
-    const clean = String(text || "").slice(0, 260);
+    const clean = String(text || "").slice(0, DIARY_CONSTRAINTS.MAX_BACKNOTE_CHARS);
     p.backNote = clean;
     try {
       const map = loadBackNotesMap();
@@ -410,7 +437,7 @@
   function renderPolaroidStrip() {
     const strip = $("diary-polaroid-strip");
     const cnt = $("diary-photo-count");
-    if (cnt) cnt.textContent = `${dState.photos.length}/4`;
+    if (cnt) cnt.textContent = `${dState.photos.length}/${DIARY_CONSTRAINTS.MAX_PHOTOS}`;
     if (!strip) return;
     if (!dState.photos.length) {
       strip.hidden = true;
@@ -419,9 +446,10 @@
     }
     strip.hidden = false;
     const stampDate = (dState.selectedDate || getTodayStr()).replace(/-/g, " · ");
+    const backNotesMap = loadBackNotesMap();
     strip.innerHTML = dState.photos
       .map((p, idx) => {
-        const backNote = getPhotoBackNote(p);
+        const backNote = getPhotoBackNote(p, backNotesMap);
         const hasBack = Boolean(backNote.trim());
         return `
         <figure class="polaroid-card polaroid-3d-host${p.justAdded ? " is-developing" : ""}${p._flipped ? " is-flipped" : ""}" style="--tilt:${p.angle || 0}deg" data-photo-idx="${idx}">
@@ -430,7 +458,7 @@
             <div class="polaroid-face polaroid-face-front">
               <button type="button" class="polaroid-remove" data-remove-photo="${idx}" title="移除这张照片" aria-label="移除照片">×</button>
               <button type="button" class="polaroid-img-btn" data-zoom-photo="${idx}" title="点击查看大图">
-                <img src="${p.dataUrl}" alt="${escapeHtml(p.caption || "日记照片")}">
+                <img src="${p.dataUrl}" alt="${escapeHtml(p.caption || "日记照片")}" decoding="async">
                 <span class="polaroid-dev-sheen" aria-hidden="true"></span>
               </button>
               <div class="polaroid-caption-row">
@@ -475,20 +503,21 @@
       });
     });
 
-    let backNoteSaveTimer = 0;
+    const backNoteSaveTimers = new Map();
     strip.querySelectorAll("[data-backnote-idx]").forEach((ta) => {
       ta.addEventListener("input", () => {
         const idx = Number(ta.dataset.backnoteIdx);
-        if (dState.photos[idx]) {
-          const val = ta.value;
-          const frontFlip = ta.closest(".polaroid-card")?.querySelector(".polaroid-face-front .polaroid-flip-btn");
-          if (frontFlip) frontFlip.classList.toggle("has-note", Boolean(val.trim()));
-          if (backNoteSaveTimer) window.clearTimeout(backNoteSaveTimer);
-          backNoteSaveTimer = window.setTimeout(() => {
-            backNoteSaveTimer = 0;
-            if (dState.photos[idx]) savePhotoBackNote(dState.photos[idx], val);
-          }, 320);
-        }
+        const photoRef = dState.photos[idx];
+        if (!photoRef) return;
+        const val = ta.value;
+        const frontFlip = ta.closest(".polaroid-card")?.querySelector(".polaroid-face-front .polaroid-flip-btn");
+        if (frontFlip) frontFlip.classList.toggle("has-note", Boolean(val.trim()));
+        const prev = backNoteSaveTimers.get(idx);
+        if (prev) window.clearTimeout(prev);
+        backNoteSaveTimers.set(idx, window.setTimeout(() => {
+          backNoteSaveTimers.delete(idx);
+          savePhotoBackNote(photoRef, val);
+        }, DIARY_CONSTRAINTS.BACKNOTE_DEBOUNCE_MS));
       });
     });
 
@@ -689,6 +718,21 @@
     return Boolean(plain.title || plain.content.trim() || plain.photos.length);
   }
 
+  function scheduleE2eeAutoRelock() {
+    if (dState.e2eeRelockTimer) {
+      window.clearTimeout(dState.e2eeRelockTimer);
+      dState.e2eeRelockTimer = null;
+    }
+    if (!dState.unlockedCache.size && !dState.unlockedPins.size) return;
+    dState.e2eeRelockTimer = window.setTimeout(() => {
+      dState.e2eeRelockTimer = null;
+      if (dState.unlockedCache.size || dState.unlockedPins.size) {
+        wipeSessionSecrets({ clearDrafts: false, reason: "timeout" });
+        bridge()?.showToast?.("超过 15 分钟无操作，已自动重新火漆封缄私密日记", 2600);
+      }
+    }, DIARY_CONSTRAINTS.E2EE_IDLE_RELOCK_MS);
+  }
+
   function scheduleDiaryAutoSave() {
     if (dState.autoSaveTimer) window.clearTimeout(dState.autoSaveTimer);
     dState.autoSaveTimer = window.setTimeout(() => {
@@ -696,7 +740,7 @@
       if (canAutoSyncCurrentDiary()) {
         saveCurrentDiary({ silent: true });
       }
-    }, 2400);
+    }, DIARY_CONSTRAINTS.AUTOSAVE_DEBOUNCE_MS);
   }
 
   function flushDirtyDiary() {
@@ -705,75 +749,193 @@
       window.clearTimeout(dState.autoSaveTimer);
       dState.autoSaveTimer = null;
     }
+    if (dState.draftSaveTimer) {
+      window.clearTimeout(dState.draftSaveTimer);
+      dState.draftSaveTimer = null;
+    }
     if (!canAutoSyncCurrentDiary()) return;
     const current = dState.activeDiaryId ? getDiaries().find((d) => d.id === dState.activeDiaryId) : null;
-    // Flush only unencrypted diaries synchronously via snapshot to keep date switching 0ms instant
-    if (current?.isLocked) return;
-
     const plain = collectCurrentPlainPayload();
     const targetId = dState.activeDiaryId;
     const targetDate = dState.selectedDate || getTodayStr();
-    const reqBody = {
+    const isEncryptedUpdate = Boolean(current?.isLocked);
+    const pin = isEncryptedUpdate ? dState.unlockedPins.get(current.id) : null;
+    if (isEncryptedUpdate && !pin) return;
+
+    const baseBody = {
       diaryDate: targetDate,
       paperStyle: dState.paperStyle,
       moodColor: dState.moodColor,
       moodLabel: dState.moodLabel,
       isThreeLine: dState.isThreeLine,
       isStarred: dState.isStarred,
-      isLocked: false,
-      ...plain
+      isLocked: isEncryptedUpdate
     };
     const isUpdate = Boolean(targetId);
     const endpoint = isUpdate ? `/diaries/${encodeURIComponent(targetId)}` : "/diaries";
-    dState.isDirty = false;
-    bridge()
-      ?.apiFetch?.(endpoint, { method: isUpdate ? "PUT" : "POST", body: JSON.stringify(reqBody) })
-      .then((res) => {
-        if (res?.ok && res.data?.diary) {
-          const saved = res.data.diary;
-          const list = bridge().state.diaries;
-          const idx = list.findIndex((x) => x.id === saved.id);
-          if (idx >= 0) list[idx] = saved;
-          else list.unshift(saved);
-          list.sort((a, b) => b.diaryDate.localeCompare(a.diaryDate) || (b.createdAt || "").localeCompare(a.createdAt || ""));
-          clearDraft(targetId || targetDate);
-          updateDockDiaryBadge();
-          if (dState.selectedDate === saved.diaryDate) renderDayEntriesStrip();
+    const flushSeq = dState.dirtySeq;
+
+    const sendPayload = async () => {
+      let reqBody;
+      if (isEncryptedUpdate) {
+        const wordCount = `${plain.title} ${plain.content}`.replace(/\s+/g, "").length;
+        const encryptedBlob = await encryptDiaryPayload(pin, plain);
+        reqBody = { ...baseBody, encryptedBlob, wordCount };
+      } else {
+        reqBody = { ...baseBody, ...plain, isLocked: false };
+      }
+      const res = await bridge()?.apiFetch?.(endpoint, {
+        method: isUpdate ? "PUT" : "POST",
+        body: JSON.stringify(reqBody)
+      });
+      if (!res?.ok || !res.data?.diary) {
+        if (dState.activeDiaryId === targetId && dState.selectedDate === targetDate) {
+          dState.isDirty = true;
+          const st = $("diary-draft-status");
+          if (st) st.textContent = isEncryptedUpdate ? "加密同步失败，请点击保存" : "同步失败，草稿已留存";
         }
-      })
-      .catch(() => {});
+        bridge()?.showToast?.(res?.data?.error || "后台保存日记失败，请检查网络后重试", 2200);
+        return;
+      }
+      const saved = res.data.diary;
+      const list = bridge().state.diaries;
+      const idx = list.findIndex((x) => x.id === saved.id);
+      if (idx >= 0) list[idx] = saved;
+      else list.unshift(saved);
+      list.sort((a, b) => b.diaryDate.localeCompare(a.diaryDate) || (b.createdAt || "").localeCompare(a.createdAt || ""));
+      if (isEncryptedUpdate && dState.unlockedPins.has(saved.id)) {
+        dState.unlockedCache.set(saved.id, plain);
+      }
+      if (dState.dirtySeq === flushSeq && dState.activeDiaryId === targetId && dState.selectedDate === targetDate) {
+        dState.isDirty = false;
+        const st = $("diary-draft-status");
+        if (st) st.textContent = saved.isLocked ? "已加密同步" : "已同步";
+      }
+      clearDraft(targetId || targetDate);
+      updateDockDiaryBadge();
+      if (dState.selectedDate === saved.diaryDate) renderDayEntriesStrip();
+    };
+
+    sendPayload().catch(() => {
+      if (dState.activeDiaryId === targetId && dState.selectedDate === targetDate) {
+        dState.isDirty = true;
+        const st = $("diary-draft-status");
+        if (st) st.textContent = "网络波动，待重试保存";
+      }
+    });
   }
 
   function markDirty() {
     dState.isDirty = true;
+    dState.dirtySeq += 1;
     updateWordCount();
     const status = $("diary-draft-status");
     if (status) status.textContent = "编辑中…";
-    try {
-      const key = `${DRAFT_KEY_PREFIX}${dState.activeDiaryId || dState.selectedDate}`;
-      localStorage.setItem(
-        key,
-        JSON.stringify({
-          title: $("diary-title-input")?.value || "",
-          content: getActiveContentText(),
-          weather: $("diary-weather-input")?.value || "",
-          location: $("diary-location-input")?.value || "",
-          bgm: $("diary-bgm-input")?.value || "",
-          tags: $("diary-tags-input")?.value || "",
-          paperStyle: dState.paperStyle,
-          moodColor: dState.moodColor,
-          isThreeLine: dState.isThreeLine,
-          savedAt: Date.now()
-        })
-      );
-    } catch {}
+
+    const current = dState.activeDiaryId ? getDiaries().find((d) => d.id === dState.activeDiaryId) : null;
+    const isEncrypted = Boolean(dState.isLocked || current?.isLocked);
+    if (isEncrypted) {
+      // Zero-knowledge invariant: NEVER write decrypted E2EE plaintext into localStorage
+      if (dState.draftSaveTimer) {
+        window.clearTimeout(dState.draftSaveTimer);
+        dState.draftSaveTimer = null;
+      }
+      clearDraft(dState.activeDiaryId || dState.selectedDate);
+      scheduleE2eeAutoRelock();
+    } else {
+      if (dState.draftSaveTimer) window.clearTimeout(dState.draftSaveTimer);
+      const draftKey = `${DRAFT_KEY_PREFIX}${dState.activeDiaryId || dState.selectedDate}`;
+      dState.draftSaveTimer = window.setTimeout(() => {
+        dState.draftSaveTimer = null;
+        try {
+          localStorage.setItem(
+            draftKey,
+            JSON.stringify({
+              title: $("diary-title-input")?.value || "",
+              content: getActiveContentText(),
+              weather: $("diary-weather-input")?.value || "",
+              location: $("diary-location-input")?.value || "",
+              bgm: $("diary-bgm-input")?.value || "",
+              tags: $("diary-tags-input")?.value || "",
+              paperStyle: dState.paperStyle,
+              moodColor: dState.moodColor,
+              isThreeLine: dState.isThreeLine,
+              savedAt: Date.now()
+            })
+          );
+        } catch {}
+      }, DIARY_CONSTRAINTS.DRAFT_DEBOUNCE_MS);
+    }
     scheduleDiaryAutoSave();
   }
 
   function clearDraft(idOrDate) {
+    if (!idOrDate) return;
     try {
       localStorage.removeItem(`${DRAFT_KEY_PREFIX}${idOrDate}`);
     } catch {}
+  }
+
+  function wipeSessionSecrets({ clearDrafts = true, reason = "logout" } = {}) {
+    if (dState.autoSaveTimer) {
+      window.clearTimeout(dState.autoSaveTimer);
+      dState.autoSaveTimer = null;
+    }
+    if (dState.draftSaveTimer) {
+      window.clearTimeout(dState.draftSaveTimer);
+      dState.draftSaveTimer = null;
+    }
+    if (dState.e2eeRelockTimer) {
+      window.clearTimeout(dState.e2eeRelockTimer);
+      dState.e2eeRelockTimer = null;
+    }
+    const hadUnlocked = dState.unlockedCache.size > 0 || dState.unlockedPins.size > 0;
+    dState.unlockedCache.clear();
+    dState.unlockedPins.clear();
+
+    const photoImg = $("diary-photo-img");
+    if (photoImg) photoImg.removeAttribute("src");
+    const bookPreview = $("diary-book-preview");
+    if (bookPreview) bookPreview.innerHTML = "";
+    const wall = $("diary-polaroid-wall");
+    if (wall && clearDrafts) wall.innerHTML = "";
+
+    if (clearDrafts) {
+      dState.activeDiaryId = null;
+      dState.selectedDate = "";
+      dState.photos = [];
+      dState.isDirty = false;
+      dState.isLocked = false;
+      ["diary-title-input", "diary-content-input", "diary-tl-1", "diary-tl-2", "diary-tl-3",
+        "diary-weather-input", "diary-location-input", "diary-bgm-input", "diary-tags-input"].forEach((id) => {
+        const el = $(id);
+        if (el) el.value = "";
+      });
+      const strip = $("diary-polaroid-strip");
+      if (strip) { strip.hidden = true; strip.innerHTML = ""; }
+      try {
+        const toDelete = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(DRAFT_KEY_PREFIX)) toDelete.push(k);
+        }
+        toDelete.forEach((k) => localStorage.removeItem(k));
+      } catch {}
+      return;
+    }
+
+    // Privacy Veil or 15-min idle auto-relock: immediately re-seal any open E2EE diary in DOM
+    if (hadUnlocked) {
+      const current = dState.activeDiaryId ? getDiaries().find((d) => d.id === dState.activeDiaryId) : null;
+      if (current?.isLocked) {
+        dState.isDirty = false;
+        dState.photos = [];
+        loadDiaryIntoEditor(current);
+      } else if (dState.subTab === "archive") {
+        renderArchiveSubView();
+      }
+    }
+    void reason;
   }
 
   function loadBlankDiaryForDate(dateStr) {
@@ -1124,6 +1286,7 @@
       const plain = await decryptDiaryPayload(pin, target.encryptedBlob);
       dState.unlockedCache.set(target.id, plain);
       dState.unlockedPins.set(target.id, pin);
+      scheduleE2eeAutoRelock();
       bridge().closeModal("diary-lock-modal");
       if (window.StudyAtelier && typeof window.StudyAtelier.playWaxSealAnimation === "function") {
         window.StudyAtelier.playWaxSealAnimation("unseal");
@@ -1335,7 +1498,7 @@
 
         const snippet = (r.content || "").replace(/\s+/g, " ").trim().slice(0, 130);
         const thumb = r.photos && r.photos.length
-          ? `<div class="dac-thumb"><img src="${r.photos[0].dataUrl}" alt="日记照片缩略图">${r.photos.length > 1 ? `<span>+${r.photos.length - 1}</span>` : ""}</div>`
+          ? `<div class="dac-thumb"><img src="${r.photos[0].dataUrl}" alt="日记照片缩略图" loading="lazy" decoding="async">${r.photos.length > 1 ? `<span>+${r.photos.length - 1}</span>` : ""}</div>`
           : "";
         const sensory = [r.weather, r.location, r.bgm ? `♪ ${r.bgm}` : ""].filter(Boolean).join(" · ");
 
@@ -1387,9 +1550,10 @@
       wall.innerHTML = `<div class="diary-empty-state"><p>尚未在日记中贴入拍立得照片</p></div>`;
       return;
     }
+    const wallBackNotesMap = loadBackNotesMap();
     wall.innerHTML = items
       .map((it, idx) => {
-        const backNote = getPhotoBackNote(it.photo);
+        const backNote = getPhotoBackNote(it.photo, wallBackNotesMap);
         const hasBack = Boolean(backNote.trim());
         const stamp = (it.diary.diaryDate || "").replace(/-/g, " · ");
         return `
@@ -1397,7 +1561,7 @@
           <span class="polaroid-tape" aria-hidden="true"></span>
           <div class="polaroid-3d-inner">
             <div class="polaroid-face polaroid-face-front">
-              <img src="${it.photo.dataUrl}" alt="${escapeHtml(it.photo.caption || it.diary.diaryDate)}" data-wall-zoom="${idx}">
+              <img src="${it.photo.dataUrl}" alt="${escapeHtml(it.photo.caption || it.diary.diaryDate)}" data-wall-zoom="${idx}" loading="lazy" decoding="async">
               <figcaption>
                 <div>
                   <strong>${escapeHtml(it.photo.caption || it.diary.title || "日常切片")}</strong>
@@ -1435,15 +1599,22 @@
       });
     });
 
+    const wallBackNoteTimers = new Map();
     wall.querySelectorAll("[data-wall-backnote]").forEach((ta) => {
       ta.addEventListener("click", (ev) => ev.stopPropagation());
       ta.addEventListener("input", () => {
-        const it = items[Number(ta.dataset.wallBacknote)];
-        if (it) {
-          savePhotoBackNote(it.photo, ta.value);
-          const frontFlip = ta.closest(".polaroid-wall-card")?.querySelector(".polaroid-face-front .polaroid-flip-btn");
-          if (frontFlip) frontFlip.classList.toggle("has-note", Boolean(ta.value.trim()));
-        }
+        const idx = Number(ta.dataset.wallBacknote);
+        const it = items[idx];
+        if (!it) return;
+        const val = ta.value;
+        const frontFlip = ta.closest(".polaroid-wall-card")?.querySelector(".polaroid-face-front .polaroid-flip-btn");
+        if (frontFlip) frontFlip.classList.toggle("has-note", Boolean(val.trim()));
+        const prev = wallBackNoteTimers.get(idx);
+        if (prev) window.clearTimeout(prev);
+        wallBackNoteTimers.set(idx, window.setTimeout(() => {
+          wallBackNoteTimers.delete(idx);
+          savePhotoBackNote(it.photo, val);
+        }, DIARY_CONSTRAINTS.BACKNOTE_DEBOUNCE_MS));
       });
     });
   }
@@ -1533,10 +1704,12 @@
       if (t < 1) {
         requestAnimationFrame(frame);
       } else {
-        // Completely zero out text from memory
+        // Completely zero out text from memory and release canvas backing store
         ta.value = "";
         ta.hidden = true;
         canvas.hidden = true;
+        canvas.width = 0;
+        canvas.height = 0;
         $("burn-count").textContent = "已化青烟";
         $("burn-afterglow-text").textContent = AFTERGLOW_QUOTES[Math.floor(Math.random() * AFTERGLOW_QUOTES.length)];
         afterglow.hidden = false;
@@ -1600,7 +1773,7 @@
         const photosHtml = (d.photos || []).length
           ? `<div class="book-photos">${d.photos
               .map(
-                (p) => `<figure class="book-photo"><img src="${p.dataUrl}" alt="${escapeHtml(p.caption || "")}">${p.caption ? `<figcaption>${escapeHtml(p.caption)}</figcaption>` : ""}</figure>`
+                (p) => `<figure class="book-photo"><img src="${p.dataUrl}" alt="${escapeHtml(p.caption || "")}" loading="lazy" decoding="async">${p.caption ? `<figcaption>${escapeHtml(p.caption)}</figcaption>` : ""}</figure>`
               )
               .join("")}</div>`
           : "";
@@ -1878,6 +2051,21 @@
       bridge().appendToTodayGlimmer(snippet);
     });
 
+    // Release heavy modal DOM/Image memory on close
+    window.addEventListener("study:modal-closed", (ev) => {
+      const modalId = ev?.detail?.id;
+      if (modalId === "diary-photo-modal") {
+        const img = $("diary-photo-img");
+        if (img) img.removeAttribute("src");
+      } else if (modalId === "diary-book-modal") {
+        const preview = $("diary-book-preview");
+        if (preview) preview.innerHTML = "";
+      } else if (modalId === "diary-burn-modal") {
+        const canvas = $("burn-canvas");
+        if (canvas) { canvas.width = 0; canvas.height = 0; }
+      }
+    });
+
     // Ctrl+S / Cmd+S shortcut while inside Diary view
     document.addEventListener("keydown", (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
@@ -1924,10 +2112,12 @@
     switchSubTab,
     insertTimestampFragment,
     flushDirtyDiary,
+    wipeSessionSecrets,
     getDiaries,
     resolveDiaryForDisplay,
     getLunarAndSolar,
     dState,
+    DIARY_CONSTRAINTS,
     MOOD_PALETTE,
     MOOD_MAP,
     AFTERGLOW_QUOTES

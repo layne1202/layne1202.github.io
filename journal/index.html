@@ -14,7 +14,18 @@
     <link rel="manifest" href="manifest.json">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    >
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&display=swap"
+        rel="stylesheet"
+      >
+    </noscript>
     <script>
       (function () {
         try {
@@ -50,12 +61,12 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="journal.css?v=20261204a">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261204b">
-    <link rel="stylesheet" href="sanctuary-craft.css?v=20261204a">
-    <link rel="stylesheet" href="sanctuary-reader.css?v=20261203c">
-    <link rel="stylesheet" href="sanctuary-google.css?v=20261204a">
-    <link rel="stylesheet" href="sanctuary-motion.css?v=20261204a">
+    <link rel="stylesheet" href="journal.css?v=20261206p">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261206p">
+    <link rel="stylesheet" href="sanctuary-craft.css?v=20261206p">
+    <link rel="stylesheet" href="sanctuary-motion.css?v=20261206p">
+    <link rel="stylesheet" href="sanctuary-google.css?v=20261206p" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="sanctuary-google.css?v=20261206p"></noscript>
   </head>
   <body data-time-phase="afternoon">
     <!-- Hidden SVG Filter Library: Xuan-Paper Fiber Noise & Dry-Brush Cinnabar Seal -->
@@ -817,8 +828,8 @@
               <svg viewBox="0 0 24 24"><path d="M12 20.5s-7-4.4-9.2-8.4C1.2 9.1 2.9 5.5 6.4 5.5c2 0 3.5 1.1 4.4 2.4.6.9 1.8.9 2.4 0 .9-1.3 2.4-2.4 4.4-2.4 3.5 0 5.2 3.6 3.6 6.6-2.2 4-9.2 8.4-9.2 8.4z"/></svg>
             </span>
             <span class="study-space-copy">
-              <strong>与娜娜 · 拾光馆</strong>
-              <small>上海 ⇄ 太原 · 双人记忆馆</small>
+              <strong>千里暖居 · 栖光</strong>
+              <small>上海 ⇄ 太原 · 千里共一盏暖灯</small>
             </span>
           </a>
           <a class="study-space-item" href="../resume/" role="menuitem">
@@ -3829,22 +3840,17 @@
     <!-- Gentle Toast Notification -->
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="../assets/site-sso.js?v=20261202a"></script>
-    <script src="sanctuary-astronomy.js?v=20261202b"></script>
-    <script src="wisdom-bank.js?v=20261201d"></script>
-    <script src="sanctuary-seal.js?v=20261202a"></script>
-    <script src="sanctuary-motion.js?v=20261204a"></script>
-    <script src="journal.js?v=20261204b"></script>
-    <script src="diary.js?v=20261203c"></script>
-    <script src="sanctuary-window-scenes.js?v=20261204b"></script>
-    <script src="sanctuary-window-gallery.js?v=20261204b"></script>
-    <script src="sanctuary-window-gallery-world.js?v=20261204b"></script>
-    <script src="sanctuary-birds-data.js?v=20261203b"></script>
-    <script src="sanctuary-pigeon-letters.js?v=20261203a"></script>
-    <script src="sanctuary-birds.js?v=20261203c"></script>
-    <script src="sanctuary-atelier.js?v=20261204b"></script>
-    <script src="sanctuary-craft.js?v=20261204a"></script>
-    <script src="sanctuary-google.js?v=20261202e"></script>
-    <script type="module" src="sanctuary-reader.js?v=20261203c"></script>
+    <!-- Core Study scripts (all deferred for non-blocking HTML parse; Reader/Birds/WindowGallery ~646 KB lazy-loaded on demand!) -->
+    <script src="../assets/site-sso.js?v=20261206a" defer></script>
+    <script src="sanctuary-astronomy.js?v=20261206p" defer></script>
+    <script src="wisdom-bank.js?v=20261206p" defer></script>
+    <script src="sanctuary-seal.js?v=20261206p" defer></script>
+    <script src="sanctuary-motion.js?v=20261206p" defer></script>
+    <script src="journal.js?v=20261206p" defer></script>
+    <script src="diary.js?v=20261206p" defer></script>
+    <script src="sanctuary-window-scenes.js?v=20261206p" defer></script>
+    <script src="sanctuary-atelier.js?v=20261206p" defer></script>
+    <script src="sanctuary-craft.js?v=20261206p" defer></script>
+    <script src="sanctuary-google.js?v=20261206p" defer></script>
   </body>
 </html>

@@ -218,7 +218,10 @@ async function decryptTokenPayload(encJson, sessionSecret) {
 /* ============================================================================
    2. D1 SCHEMA INITIALIZATION
    ============================================================================ */
+const googleSchemaByDb = new WeakMap();
+
 export async function ensureGoogleTables(db) {
+  if (googleSchemaByDb.get(db)) return;
   await db
     .prepare(
       `CREATE TABLE IF NOT EXISTS google_connections (
@@ -252,6 +255,9 @@ export async function ensureGoogleTables(db) {
       )`
     )
     .run();
+  await db
+    .prepare("CREATE INDEX IF NOT EXISTS idx_google_drive_file_id ON google_drive_map(drive_file_id)")
+    .run();
 
   await db
     .prepare(
@@ -274,6 +280,9 @@ export async function ensureGoogleTables(db) {
       )`
     )
     .run();
+  await db
+    .prepare("CREATE INDEX IF NOT EXISTS idx_oauth_states_created ON oauth_states(created_at)")
+    .run();
 
   try {
     const cols = await db.prepare("PRAGMA table_info(oauth_states)").all();
@@ -292,6 +301,7 @@ export async function ensureGoogleTables(db) {
       // Column already exists
     }
   }
+  googleSchemaByDb.set(db, true);
 }
 
 function hydrateConnection(row) {
@@ -1818,8 +1828,9 @@ export async function handleGoogleDriveDownloadBook(env, bookKey) {
     return jsonResponse({ error: "从 Google 云盘拉取电子书失败" }, 502);
   }
 
-  const bytes = await mediaRes.arrayBuffer();
-  return new Response(bytes, {
+  // Stream Drive binary directly to client instead of buffering 45 MB into Worker isolate RAM!
+  const streamBody = mediaRes.body || (await mediaRes.arrayBuffer());
+  return new Response(streamBody, {
     status: 200,
     headers: securityHeaders({
       "Content-Type": mediaRes.headers.get("content-type") || "application/octet-stream",

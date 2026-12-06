@@ -617,6 +617,10 @@
       totalEvents: Number(res.data.totalEvents) || 0,
       busyDays: Number(res.data.busyDays) || 0
     };
+    if (gState.monthDensityCache.size >= 18) {
+      const oldestKey = gState.monthDensityCache.keys().next().value;
+      if (oldestKey !== undefined) gState.monthDensityCache.delete(oldestKey);
+    }
     gState.monthDensityCache.set(monthStr, payload);
     return payload;
   }
@@ -848,10 +852,32 @@
     $("gsync-pull-diaries-btn")?.addEventListener("click", handlePullDiariesFromDrive);
     $("gsync-disconnect-btn")?.addEventListener("click", handleDisconnect);
 
-    // Keep next-event countdown live every 30s
+    // Keep next-event countdown live every 30s (skips hidden tabs / disconnected state)
     if (!gState.countdownTimer) {
-      gState.countdownTimer = window.setInterval(updateNextEventCountdown, 30000);
+      gState.countdownTimer = window.setInterval(() => {
+        if (document.hidden || !gState.connected || !gState.dayEvents.length) return;
+        updateNextEventCountdown();
+      }, 30000);
     }
+  }
+
+  function resetSession() {
+    if (gState.countdownTimer) {
+      window.clearInterval(gState.countdownTimer);
+      gState.countdownTimer = null;
+    }
+    gState.loaded = false;
+    gState.connected = false;
+    gState.account = null;
+    gState.dayEvents = [];
+    gState.currentDate = "";
+    gState.monthDensityCache.clear();
+    const strip = $("gcal-agenda-strip");
+    if (strip) strip.hidden = true;
+    const listEl = $("gcal-agenda-list");
+    if (listEl) listEl.innerHTML = "";
+    const form = $("gcal-quick-add-form");
+    if (form) form.hidden = true;
   }
 
   function syncQuickLoginGate(healthData) {
@@ -864,6 +890,12 @@
 
   async function onBootstrap() {
     bindEvents();
+    if (!gState.countdownTimer) {
+      gState.countdownTimer = window.setInterval(() => {
+        if (document.hidden || !gState.connected || !gState.dayEvents.length) return;
+        updateNextEventCountdown();
+      }, 30000);
+    }
     consumePendingOAuthToast(true);
     await refreshStatus();
   }
@@ -880,6 +912,7 @@
     onBootstrap,
     onDateChange,
     refreshStatus,
+    resetSession,
     syncQuickLoginGate,
     isConnected: () => Boolean(gState.connected),
     isConfigured: () => Boolean(gState.configured),

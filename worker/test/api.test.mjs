@@ -778,6 +778,123 @@ test("Private Journal Worker API — Full Security & CRUD Suite", async (t) => {
     assert.equal(finishedData.book.status, "finished");
   });
 
+  await t.test("enforces 1-RTT bootstrap contract, XSS photo filter, E2EE wipe guard, body size cap, cover omission, cascade delete & malformed URI 400", async () => {
+    // 1. 1-RTT unauthenticated bootstrap returns gate discovery flags
+    const unauthBoot = await api("/api/journal/bootstrap");
+    assert.equal(unauthBoot.status, 401);
+    const unauthData = await unauthBoot.json();
+    assert.equal(unauthData.authenticated, false);
+    assert.equal(unauthData.configured, true);
+    assert.equal(typeof unauthData.googleQuickLoginEnabled, "boolean");
+
+    // 2. 1-RTT authenticated bootstrap returns user + expiresAt + hides internal keys
+    const authBoot = await api("/api/journal/bootstrap", { headers: { Cookie: sessionCookie } });
+    assert.equal(authBoot.status, 200);
+    const authData = await authBoot.json();
+    assert.equal(authData.authenticated, true);
+    assert.equal(authData.user.username, "layne");
+    assert.ok(authData.expiresAt);
+    assert.equal("siteAnalyticsConfig" in (authData.preferences || {}), false);
+
+    // 3. Stored XSS filter blocks data:image/svg+xml in diary photos while keeping safe webp
+    const xssDiaryRes = await api("/api/journal/diaries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({
+        diaryDate: "2026-12-07",
+        title: "XSS Photo Filter Test",
+        content: "Testing safe image filter",
+        photos: [
+          { id: "bad", dataUrl: "data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+", caption: "svg" },
+          { id: "good", dataUrl: "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=", caption: "webp" }
+        ]
+      })
+    });
+    assert.equal(xssDiaryRes.status, 201);
+    const xssDiary = (await xssDiaryRes.json()).diary;
+    assert.equal(xssDiary.photos.length, 1);
+    assert.equal(xssDiary.photos[0].id, "good");
+
+    // 4. E2EE partial unlock wipe guard rejects { isLocked: false } without decrypted payload
+    const lockedRes = await api("/api/journal/diaries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({
+        diaryDate: "2026-12-07",
+        isLocked: true,
+        encryptedBlob: { v: 1, salt: "c2FsdA==", iv: "aXY=", ct: "Y2lwaGVy" },
+        wordCount: 42
+      })
+    });
+    assert.equal(lockedRes.status, 201);
+    const lockedId = (await lockedRes.json()).diary.id;
+    const partialUnlock = await api(`/api/journal/diaries/${encodeURIComponent(lockedId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ isLocked: false })
+    });
+    assert.equal(partialUnlock.status, 400);
+
+    // 5. Decoded body size limit rejects >2 MB payloads even without Content-Length header
+    const hugeRes = await api("/api/journal/entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ entryDate: "2026-12-07", title: "A".repeat(2_100_000) })
+    });
+    assert.equal(hugeRes.status, 413);
+
+    // 6. PUT /reader/books/:key omits coverDataUrl echo when cover wasn't modified
+    const coverDataUrl = "data:image/jpeg;base64," + "A".repeat(8000);
+    const bookCreate = await api("/api/journal/reader/books/cover-test", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ bookTitle: "Cover Test Book", coverDataUrl, progressPct: 10 })
+    });
+    assert.equal(bookCreate.status, 200);
+    const bookTurn = await api("/api/journal/reader/books/cover-test", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ progressPct: 55 })
+    });
+    assert.equal(bookTurn.status, 200);
+    const turnBody = await bookTurn.json();
+    assert.equal("coverDataUrl" in turnBody.book, false);
+    assert.equal(turnBody.book.progressPct, 55);
+    // Verify coverDataUrl is still preserved in D1 on GET /reader/state
+    const rState = await (await api("/api/journal/reader/state", { headers: { Cookie: sessionCookie } })).json();
+    const persistedCover = rState.books.find((b) => b.bookKey === "cover-test")?.coverDataUrl;
+    assert.equal(persistedCover, coverDataUrl);
+
+    // 7. DELETE /entries/:id cascades child annotations
+    const entRes = await api("/api/journal/entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ entryDate: "2026-12-07", templateType: "daily", title: "Cascade Parent", grids: [{ id: "g1", prompt: "P", content: "Hello world" }] })
+    });
+    assert.equal(entRes.status, 201);
+    const entId = (await entRes.json()).entry.id;
+    const annRes = await api("/api/journal/annotations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ entryId: entId, content: "Child note" })
+    });
+    assert.equal(annRes.status, 201);
+    const delEnt = await api(`/api/journal/entries/${encodeURIComponent(entId)}`, {
+      method: "DELETE",
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(delEnt.status, 200);
+    const afterBoot = await (await api("/api/journal/bootstrap", { headers: { Cookie: sessionCookie } })).json();
+    assert.equal(afterBoot.annotations.filter((a) => a.entryId === entId).length, 0);
+
+    // 8. Malformed percent-encoding returns graceful 400 instead of 500
+    const badUri = await api("/api/journal/entries/%ZZ", {
+      method: "DELETE",
+      headers: { Cookie: sessionCookie }
+    });
+    assert.equal(badUri.status, 400);
+  });
+
   await t.test("logout clears session cookie cleanly", async () => {
     const logout = await api("/api/journal/auth/logout", {
       method: "POST",

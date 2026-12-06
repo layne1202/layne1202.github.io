@@ -7,6 +7,94 @@
   const LIGHT_OVERRIDE_KEY = "study-light-override";
   const DRAFT_PREFIX = "journal-draft-v1:";
 
+  const STUDY_CONSTRAINTS = Object.freeze({
+    ASSET_VER: "20261206p",
+    API_TIMEOUT_MS: 15000,
+    BOOT_SAFETY_TIMEOUT_MS: 12000,
+    DRAFT_DEBOUNCE_MS: 400,
+    AUTOSAVE_DEBOUNCE_MS: 2200,
+    READER_PREFETCH_DELAY_MS: 3500
+  });
+
+  // Dirty-view lazy rendering & O(1) index caches
+  const dirtyViews = new Set(["review", "vault", "stats"]);
+  let dataCacheVersion = 0;
+  let draftSaveTimer = null;
+  let readerLoadPromise = null;
+  let readerCssLoaded = false;
+
+  function bumpDataCaches() {
+    dataCacheVersion += 1;
+    groupedBooksCache.key = "";
+    entriesByDateCache.key = "";
+    habitCountByDateCache.key = "";
+  }
+
+  const entriesByDateCache = { key: "", map: new Map() };
+  function getEntriesByDateMap() {
+    const sig = `${dataCacheVersion}:${state.entries.length}`;
+    if (entriesByDateCache.key === sig) return entriesByDateCache.map;
+    const m = new Map();
+    for (const e of state.entries) {
+      if (!e || !e.entryDate) continue;
+      let arr = m.get(e.entryDate);
+      if (!arr) {
+        arr = [];
+        m.set(e.entryDate, arr);
+      }
+      arr.push(e);
+    }
+    entriesByDateCache.key = sig;
+    entriesByDateCache.map = m;
+    return m;
+  }
+
+  const habitCountByDateCache = { key: "", map: new Map() };
+  function getCompletedHabitCountByDateMap() {
+    const sig = `${dataCacheVersion}:${state.habitLogs.length}`;
+    if (habitCountByDateCache.key === sig) return habitCountByDateCache.map;
+    const m = new Map();
+    for (const l of state.habitLogs) {
+      if (l && l.completed && l.logDate) {
+        m.set(l.logDate, (m.get(l.logDate) || 0) + 1);
+      }
+    }
+    habitCountByDateCache.key = sig;
+    habitCountByDateCache.map = m;
+    return m;
+  }
+
+  const groupedBooksCache = { key: "", list: [] };
+
+  function ensureReaderStylesheetLoaded() {
+    if (readerCssLoaded || document.querySelector('link[href*="sanctuary-reader.css"]')) {
+      readerCssLoaded = true;
+      return;
+    }
+    readerCssLoaded = true;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = `sanctuary-reader.css?v=${STUDY_CONSTRAINTS.ASSET_VER}`;
+    document.head.appendChild(link);
+  }
+
+  function ensureStudyReaderLoaded() {
+    if (window.StudyReader) return Promise.resolve(window.StudyReader);
+    if (readerLoadPromise) return readerLoadPromise;
+    ensureReaderStylesheetLoaded();
+    readerLoadPromise = import(`./sanctuary-reader.js?v=${STUDY_CONSTRAINTS.ASSET_VER}`)
+      .then(() => {
+        bumpDataCaches();
+        return window.StudyReader || null;
+      })
+      .catch((err) => {
+        readerLoadPromise = null;
+        console.warn("[StudyReader] lazy load failed:", err);
+        return null;
+      });
+    return readerLoadPromise;
+  }
+
   const TEMPLATE_META = {
     daily: {
       label: "每日手札",
@@ -557,25 +645,36 @@
   }
 
   async function apiFetch(pathname, options = {}) {
+    const { timeoutMs = STUDY_CONSTRAINTS.API_TIMEOUT_MS, signal: extSignal, ...restOpts } = options || {};
+    const controller = !extSignal && timeoutMs > 0 && typeof AbortController === "function" ? new AbortController() : null;
+    let timer = null;
+    if (controller) {
+      timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    }
     const opts = {
       credentials: "include",
       headers: {
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...(options.headers || {})
+        ...(restOpts.body ? { "Content-Type": "application/json" } : {}),
+        ...(restOpts.headers || {})
       },
-      ...options
+      ...restOpts,
+      signal: extSignal || controller?.signal
     };
-    const res = await fetch(`${API_BASE}${pathname}`, opts);
-    let data = null;
-    const ct = res.headers.get("content-type") || "";
-    if (ct.includes("application/json")) {
-      try {
-        data = await res.json();
-      } catch {
-        data = null;
+    try {
+      const res = await fetch(`${API_BASE}${pathname}`, opts);
+      let data = null;
+      const ct = res.headers.get("content-type") || "";
+      if (ct.includes("application/json")) {
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
       }
+      return { ok: res.ok, status: res.status, data, response: res };
+    } finally {
+      if (timer) window.clearTimeout(timer);
     }
-    return { ok: res.ok, status: res.status, data, response: res };
   }
 
   async function copyToClipboard(text) {
@@ -935,6 +1034,7 @@
   function showAuthGate() {
     state.authenticated = false;
     state.user = null;
+    document.body.classList.add("is-auth-visible");
     $("auth-gate").hidden = false;
     $("app-shell").hidden = true;
     dismissBootVeil();
@@ -946,6 +1046,7 @@
   }
 
   function showAppShell() {
+    document.body.classList.remove("is-auth-visible");
     $("auth-gate").hidden = true;
     $("app-shell").hidden = false;
     dismissBootVeil();
@@ -957,43 +1058,97 @@
     }
   }
 
+  function clearSessionState({ clearLocalDrafts = true } = {}) {
+    if (state.autoSaveTimer) {
+      window.clearTimeout(state.autoSaveTimer);
+      state.autoSaveTimer = null;
+    }
+    if (draftSaveTimer) {
+      window.clearTimeout(draftSaveTimer);
+      draftSaveTimer = null;
+    }
+    if (state.incenseTimer) {
+      window.clearInterval(state.incenseTimer);
+      state.incenseTimer = null;
+    }
+    if (typeof startGentleReminderLoop === "function" && startGentleReminderLoop._timer) {
+      window.clearInterval(startGentleReminderLoop._timer);
+      startGentleReminderLoop._timer = null;
+    }
+    if (typeof liveWeatherTimer !== "undefined" && liveWeatherTimer) {
+      window.clearInterval(liveWeatherTimer);
+      liveWeatherTimer = null;
+    }
+    if (typeof privacyClockTimer !== "undefined" && privacyClockTimer) {
+      window.clearInterval(privacyClockTimer);
+      privacyClockTimer = null;
+    }
+    studySoundscape?.muteAll?.();
+    state.authenticated = false;
+    state.user = null;
+    state.isDirty = false;
+    state.entries = [];
+    state.habits = [];
+    state.habitLogs = [];
+    state.insights = [];
+    state.diaries = [];
+    state.annotations = [];
+    state.capsules = [];
+    state.modalEntryList = [];
+    state.flashcardDeck = [];
+    state.posterData = null;
+    state.currentEcho = null;
+    bumpDataCaches();
+    dirtyViews.add("review");
+    dirtyViews.add("vault");
+    dirtyViews.add("stats");
+
+    const posterCanvas = $("poster-canvas");
+    if (posterCanvas) {
+      posterCanvas.width = 0;
+      posterCanvas.height = 0;
+    }
+
+    if (clearLocalDrafts) {
+      try {
+        const toRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(DRAFT_PREFIX)) toRemove.push(k);
+        }
+        toRemove.forEach((k) => localStorage.removeItem(k));
+      } catch {}
+    }
+
+    window.StudyDiary?.wipeSessionSecrets?.({ clearDrafts: clearLocalDrafts, reason: "logout" });
+    window.StudyReader?.resetSession?.();
+    window.StudyGoogle?.resetSession?.();
+    window.StudyAtelier?.pauseForLogout?.();
+  }
+
   async function checkSessionOnBoot() {
     const hadHint = hasSessionHint();
+    const safetyTimer = window.setTimeout(() => {
+      if (!state.authenticated && $("study-boot-veil") && !$("study-boot-veil").hidden) {
+        showAuthGate();
+        showAuthBanner("网络连接较慢，已先为你打开登录入口，可随时重试。", true);
+      }
+    }, STUDY_CONSTRAINTS.BOOT_SAFETY_TIMEOUT_MS);
+
     try {
-      // Fast 1-RTT parallel path when device remembers an active session: zero login-gate flash!
-      if (hadHint) {
-        const [me, boot] = await Promise.all([apiFetch("/auth/me"), apiFetch("/bootstrap")]);
-        if (me.ok && me.data?.authenticated && boot.ok && boot.data) {
-          state.authenticated = true;
-          state.user = me.data.user;
-          setSessionHint(true);
-          applyBootstrapPayload(boot.data);
-          return;
-        }
-        if (me.status === 401 || boot.status === 401) {
-          setSessionHint(false);
-          const healthCheck = await apiFetch("/health").catch(() => null);
-          if (healthCheck?.ok && healthCheck.data) {
-            applyGoogleQuickLoginUi(healthCheck.data);
-          }
-          showAuthGate();
-          showAuthBanner("上次登录凭证已过期，请重新验证身份进入书房。", true);
-          return;
-        }
-        if (me.status === 404 || boot.status === 404) {
-          setSessionHint(false);
-          showAuthGate();
-          showAuthBanner(
-            "私人反思空间服务端尚未连接，请稍后重试或完成私有后端绑定后登录。",
-            true
-          );
-          return;
-        }
+      // True 1-RTT Direct Boot: single /bootstrap handles authenticated payload AND 401 gate metadata!
+      const boot = await apiFetch("/bootstrap", { timeoutMs: STUDY_CONSTRAINTS.API_TIMEOUT_MS });
+      window.clearTimeout(safetyTimer);
+
+      if (boot.ok && boot.data) {
+        state.authenticated = true;
+        state.user = boot.data.user || { username: "admin" };
+        setSessionHint(true);
+        applyBootstrapPayload(boot.data);
+        return;
       }
 
-      // Fresh device or cleared local hint: single health probe (still enters directly if HttpOnly cookie is valid)
-      const health = await apiFetch("/health");
-      if (health.status === 404) {
+      if (boot.status === 404) {
         setSessionHint(false);
         showAuthGate();
         showAuthBanner(
@@ -1002,32 +1157,27 @@
         );
         return;
       }
-      if (health.ok && health.data) {
-        applyGoogleQuickLoginUi(health.data);
-      }
-      if (health.ok && health.data && !health.data.configured) {
+
+      if (boot.status === 401) {
         setSessionHint(false);
+        if (boot.data) applyGoogleQuickLoginUi(boot.data);
         showAuthGate();
-        showAuthBanner("服务端已连通，但尚未完成账号安全密钥配置。", true);
+        if (boot.data && boot.data.configured === false) {
+          showAuthBanner("服务端已连通，但尚未完成账号安全密钥配置。", true);
+        } else if (hadHint) {
+          showAuthBanner("上次登录凭证已过期，请重新验证身份进入书房。", true);
+        }
         return;
       }
-      if (health.ok && health.data && health.data.authenticated) {
-        const [me, boot] = await Promise.all([apiFetch("/auth/me"), apiFetch("/bootstrap")]);
-        if (me.ok && me.data?.authenticated && boot.ok && boot.data) {
-          state.authenticated = true;
-          state.user = me.data.user;
-          setSessionHint(true);
-          applyBootstrapPayload(boot.data);
-          return;
-        }
-      }
+
+      setSessionHint(false);
+      showAuthGate();
+      showAuthBanner(boot.data?.error || "服务端暂时不可用，请稍后重试。", true);
     } catch {
+      window.clearTimeout(safetyTimer);
       showAuthGate();
       showAuthBanner("无法连接到反思后端服务，请检查网络或 Cloudflare Worker 路由配置。", true);
-      return;
     }
-    setSessionHint(false);
-    showAuthGate();
   }
 
   function applyGoogleQuickLoginUi(healthData) {
@@ -1042,22 +1192,14 @@
 
   function applyRemoteLogoutLock() {
     if (!state.authenticated) return;
-    state.authenticated = false;
-    state.user = null;
-    state.entries = [];
-    state.habits = [];
-    state.habitLogs = [];
-    state.insights = [];
-    state.diaries = [];
-    state.annotations = [];
-    state.capsules = [];
     setSessionHint(false);
+    clearSessionState({ clearLocalDrafts: true });
     closeAllModals();
     showAuthGate();
     showAuthBanner("已在其他空间退出登录，书房已同步锁定。", true);
-    apiFetch("/health")
+    apiFetch("/bootstrap")
       .then((h) => {
-        if (h?.ok && h.data) applyGoogleQuickLoginUi(h.data);
+        if (h?.data) applyGoogleQuickLoginUi(h.data);
       })
       .catch(() => {});
   }
@@ -1096,7 +1238,7 @@
       setSessionHint(true);
       SSO?.broadcastLogin();
       if (window.StudyAtelier && typeof window.StudyAtelier.playDoorTransition === "function") {
-        window.StudyAtelier.playDoorTransition(() => bootstrapWorkspace());
+        await window.StudyAtelier.playDoorTransition(() => bootstrapWorkspace());
       } else {
         await bootstrapWorkspace();
       }
@@ -1115,22 +1257,14 @@
     } catch {
       // ignore
     }
-    state.authenticated = false;
-    state.user = null;
     setSessionHint(false);
     SSO?.broadcastLogout();
-    state.entries = [];
-    state.habits = [];
-    state.habitLogs = [];
-    state.insights = [];
-    state.diaries = [];
-    state.annotations = [];
-    state.capsules = [];
+    clearSessionState({ clearLocalDrafts: true });
     closeAllModals();
     showAuthGate();
-    apiFetch("/health")
+    apiFetch("/bootstrap")
       .then((h) => {
-        if (h?.ok && h.data) applyGoogleQuickLoginUi(h.data);
+        if (h?.data) applyGoogleQuickLoginUi(h.data);
       })
       .catch(() => {});
     showToast("已安全退出并锁定全部空间");
@@ -1146,6 +1280,7 @@
     state.capsules = data.capsules || [];
     state.diaries = data.diaries || [];
     state.preferences = { ...state.preferences, ...(data.preferences || {}) };
+    bumpDataCaches();
     window.StudySeal?.syncFromPreferences?.(state.preferences);
 
     showAppShell();
@@ -1153,6 +1288,7 @@
     renderDailyWisdom();
     pickMemoryEcho();
     loadDateIntoEditor(state.selectedDate);
+    // Mark auxiliary views dirty & update lightweight nav badges; only active view renders now!
     renderAllAuxiliaryViews();
     checkGentleCallouts();
     syncWeatherFromPreferences();
@@ -1167,6 +1303,15 @@
     }
     if (window.StudyReader && typeof window.StudyReader.onBootstrap === "function") {
       window.StudyReader.onBootstrap();
+    } else if (state.activeView === "vault") {
+      ensureStudyReaderLoaded();
+    } else {
+      // Gentle post-boot idle prefetch so opening Bookshelf later feels instantaneous
+      window.setTimeout(() => {
+        if (state.authenticated && !window.StudyReader) {
+          ensureStudyReaderLoaded();
+        }
+      }, STUDY_CONSTRAINTS.READER_PREFETCH_DELAY_MS);
     }
     if (window.StudyGoogle && typeof window.StudyGoogle.onBootstrap === "function") {
       window.StudyGoogle.onBootstrap();
@@ -1203,12 +1348,26 @@
       mobileDot.title = dirty ? "有未保存草稿" : "云端已同步";
     }
     if (dirty) {
-      saveLocalDraft();
+      scheduleSaveLocalDraft();
       if (scheduleSync) scheduleAutoSave();
-    } else if (state.autoSaveTimer) {
-      window.clearTimeout(state.autoSaveTimer);
-      state.autoSaveTimer = null;
+    } else {
+      if (draftSaveTimer) {
+        window.clearTimeout(draftSaveTimer);
+        draftSaveTimer = null;
+      }
+      if (state.autoSaveTimer) {
+        window.clearTimeout(state.autoSaveTimer);
+        state.autoSaveTimer = null;
+      }
     }
+  }
+
+  function scheduleSaveLocalDraft() {
+    if (draftSaveTimer) window.clearTimeout(draftSaveTimer);
+    draftSaveTimer = window.setTimeout(() => {
+      draftSaveTimer = null;
+      saveLocalDraft();
+    }, STUDY_CONSTRAINTS.DRAFT_DEBOUNCE_MS);
   }
 
   function scheduleAutoSave() {
@@ -1220,11 +1379,11 @@
       if (wc > 0 || hasBook) {
         saveCurrentEntry({ silent: true });
       }
-    }, 2200);
+    }, STUDY_CONSTRAINTS.AUTOSAVE_DEBOUNCE_MS);
   }
 
   /* Flush unsaved edits immediately to cloud in background before switching dates/templates/tabs */
-  function flushDirtyEditorInBackground() {
+  function flushDirtyEditorInBackground(opts = {}) {
     if (!state.authenticated || !state.isDirty || state.isSaving || !state.editor) return;
     const wc = countWords(state.editor);
     const hasBook = Boolean(state.editor.bookMeta && state.editor.bookMeta.bookTitle);
@@ -1233,6 +1392,10 @@
     if (state.autoSaveTimer) {
       window.clearTimeout(state.autoSaveTimer);
       state.autoSaveTimer = null;
+    }
+    if (draftSaveTimer) {
+      window.clearTimeout(draftSaveTimer);
+      draftSaveTimer = null;
     }
     saveLocalDraft();
     const snap = {
@@ -1249,7 +1412,7 @@
     };
     const endpoint = snap.id ? `/entries/${encodeURIComponent(snap.id)}` : "/entries";
     const method = snap.id ? "PUT" : "POST";
-    apiFetch(endpoint, { method, body: JSON.stringify(snap) })
+    apiFetch(endpoint, { method, body: JSON.stringify(snap), keepalive: Boolean(opts.keepalive) })
       .then((res) => {
         if (res.ok && res.data?.entry) {
           const saved = res.data.entry;
@@ -1723,6 +1886,8 @@
     const board = $("grid-diary-board");
     board.innerHTML = "";
     const total = state.editor.grids.length;
+    const frag = document.createDocumentFragment();
+    const pendingResizes = [];
 
     state.editor.grids.forEach((grid, idx) => {
       const layout = getEditorialCardLayout(idx, total, grid);
@@ -1892,9 +2057,18 @@
         });
       }
 
-      board.appendChild(card);
-      autoResizeTextarea(textarea, layout.minH);
+      frag.appendChild(card);
+      pendingResizes.push([textarea, layout.minH]);
     });
+    // Append all cards in 1 DOM commit, then batch textarea auto-resizes (eliminates interleaved layout thrash!)
+    board.appendChild(frag);
+    for (const [ta, minH] of pendingResizes) {
+      ta.style.height = "auto";
+    }
+    const measured = pendingResizes.map(([ta, minH]) => Math.max(minH, ta.scrollHeight + 2));
+    for (let i = 0; i < pendingResizes.length; i++) {
+      pendingResizes[i][0].style.height = `${measured[i]}px`;
+    }
   }
 
   function updateWordStat() {
@@ -1908,23 +2082,38 @@
 
     const dotsWrap = $("editor-grid-dots");
     if (dotsWrap) {
-      dotsWrap.innerHTML = "";
-      state.editor.grids.forEach((g, idx) => {
-        const filled = Boolean(g.content && g.content.trim());
-        const dot = document.createElement("button");
-        dot.type = "button";
-        dot.className = `editor-grid-dot${filled ? " is-filled" : ""}`;
-        dot.title = `跳至 0${idx + 1} ${g.prompt || "便笺"} (Alt+${idx + 1})`;
-        dot.setAttribute("aria-label", dot.title);
-        dot.addEventListener("click", () => {
-          const ta = $("grid-diary-board")?.querySelectorAll(".grid-textarea")?.[idx];
-          if (ta) {
-            ta.scrollIntoView({ behavior: "smooth", block: "center" });
-            window.setTimeout(() => ta.focus(), 160);
+      // Patch existing dots in-place on keystrokes instead of tearing down & recreating DOM nodes
+      if (dotsWrap.children.length === state.editor.grids.length) {
+        state.editor.grids.forEach((g, idx) => {
+          const dot = dotsWrap.children[idx];
+          if (!dot) return;
+          const filled = Boolean(g.content && g.content.trim());
+          dot.classList.toggle("is-filled", filled);
+          const nextTitle = `跳至 0${idx + 1} ${g.prompt || "便笺"} (Alt+${idx + 1})`;
+          if (dot.title !== nextTitle) {
+            dot.title = nextTitle;
+            dot.setAttribute("aria-label", nextTitle);
           }
         });
-        dotsWrap.appendChild(dot);
-      });
+      } else {
+        dotsWrap.innerHTML = "";
+        state.editor.grids.forEach((g, idx) => {
+          const filled = Boolean(g.content && g.content.trim());
+          const dot = document.createElement("button");
+          dot.type = "button";
+          dot.className = `editor-grid-dot${filled ? " is-filled" : ""}`;
+          dot.title = `跳至 0${idx + 1} ${g.prompt || "便笺"} (Alt+${idx + 1})`;
+          dot.setAttribute("aria-label", dot.title);
+          dot.addEventListener("click", () => {
+            const ta = $("grid-diary-board")?.querySelectorAll(".grid-textarea")?.[idx];
+            if (ta) {
+              ta.scrollIntoView({ behavior: "smooth", block: "center" });
+              window.setTimeout(() => ta.focus(), 160);
+            }
+          });
+          dotsWrap.appendChild(dot);
+        });
+      }
     }
   }
 
@@ -2154,23 +2343,39 @@
   }
 
   async function toggleHabit(habitId, logDate, nextState) {
-    // Optimistic UI update
+    // Snapshot prior state for clean rollback on network/API failure
     const idx = state.habitLogs.findIndex((l) => l.habitId === habitId && l.logDate === logDate);
+    const prevEntry = idx >= 0 ? { ...state.habitLogs[idx] } : null;
+
+    // Optimistic UI update
     if (nextState) {
       if (idx >= 0) state.habitLogs[idx].completed = true;
       else state.habitLogs.push({ habitId, logDate, completed: true, note: "" });
     } else if (idx >= 0) {
       state.habitLogs.splice(idx, 1);
     }
+    bumpDataCaches();
     renderHabitStrip();
-    renderStatsView();
+    markViewsDirty("review", "stats");
 
     const res = await apiFetch("/habit-logs/toggle", {
       method: "POST",
       body: JSON.stringify({ habitId, logDate, completed: nextState })
-    });
+    }).catch(() => ({ ok: false }));
+
     if (!res.ok) {
-      showToast("打卡同步失败，请稍后重试");
+      // Exact rollback of optimistic habit mutation
+      const curIdx = state.habitLogs.findIndex((l) => l.habitId === habitId && l.logDate === logDate);
+      if (prevEntry) {
+        if (curIdx >= 0) state.habitLogs[curIdx] = prevEntry;
+        else state.habitLogs.push(prevEntry);
+      } else if (curIdx >= 0) {
+        state.habitLogs.splice(curIdx, 1);
+      }
+      bumpDataCaches();
+      renderHabitStrip();
+      markViewsDirty("review", "stats");
+      showToast("打卡同步失败，已恢复原状态，请稍后重试");
     } else if (nextState) {
       const habit = state.habits.find((h) => h.id === habitId);
       showToast(`已钤印「${habit ? habit.name : "日课"}」✦`, 1400);
@@ -2294,6 +2499,8 @@
       return;
     }
 
+    const habitCountByDate = getCompletedHabitCountByDateMap();
+    const frag = document.createDocumentFragment();
     list.forEach((entry, index) => {
       const card = document.createElement("button");
       card.type = "button";
@@ -2314,7 +2521,7 @@
         )
         .join("");
 
-      const dayHabitCount = state.habitLogs.filter((l) => l.logDate === entry.entryDate && l.completed).length;
+      const dayHabitCount = habitCountByDate.get(entry.entryDate) || 0;
       const moodText = entry.mood ? `心情 ${MOOD_LABELS[entry.mood]}` : "";
       const starMark = entry.isStarred ? " ★" : "";
       const tagsHtml = (entry.tags || [])
@@ -2336,8 +2543,9 @@
       `;
 
       card.addEventListener("click", () => openEntryModal(list, index));
-      grid.appendChild(card);
+      frag.appendChild(card);
     });
+    grid.appendChild(frag);
   }
 
   function openEntryModal(list, index) {
@@ -2633,8 +2841,13 @@
   }
 
   function buildGroupedBooks() {
-    const map = new Map();
     const catalog = Array.isArray(state.preferences.bookCatalog) ? state.preferences.bookCatalog : [];
+    const readerBooks = window.StudyReader?.getSyncedBooks?.() || [];
+    const readerSig = readerBooks.map((rb) => `${rb.bookKey}:${rb.progressPct || 0}:${rb.updatedAt || ""}:${rb.hasLocalFile ? 1 : 0}`).join("|");
+    const cacheKey = `${dataCacheVersion}:${state.entries.length}:${catalog.length}:${readerSig}`;
+    if (groupedBooksCache.key === cacheKey) return groupedBooksCache.list;
+
+    const map = new Map();
 
     // 1. Seed from user's explicit Book Catalog (supports "want to read" & edited shelf category/status)
     catalog.forEach((item) => {
@@ -2701,7 +2914,6 @@
     });
 
     // 3. Merge cloud-synced / locally-imported E-Books from StudyReader
-    const readerBooks = window.StudyReader?.getSyncedBooks?.() || [];
     const readerHighlightCountFn = window.StudyReader?.getHighlightCountForBook;
     readerBooks.forEach((rb) => {
       if (!rb || !rb.bookTitle) return;
@@ -2746,6 +2958,8 @@
       b.notes.sort((a, b2) => (b2.entryDate + (b2.updatedAt || "")).localeCompare(a.entryDate + (a.updatedAt || "")));
     });
     list.sort((a, b) => (b.latestDate || "").localeCompare(a.latestDate || ""));
+    groupedBooksCache.key = cacheKey;
+    groupedBooksCache.list = list;
     return list;
   }
 
@@ -2777,6 +2991,7 @@
     if (idx >= 0) catalog[idx] = { ...existing, ...nextItem };
     else catalog.unshift(nextItem);
     state.preferences.bookCatalog = catalog;
+    bumpDataCaches();
     await apiFetch("/preferences", { method: "PUT", body: JSON.stringify({ bookCatalog: catalog }) });
   }
 
@@ -2847,8 +3062,8 @@
       ) {
         return;
       }
-      if (book.readerBook && window.StudyReader?.openBook) {
-        window.StudyReader.openBook(book.key);
+      if (book.readerBook) {
+        ensureStudyReaderLoaded().then((r) => r?.openBook?.(book.key));
       } else {
         openBookDossier(book.key, false);
       }
@@ -2857,7 +3072,7 @@
     if (readBtn) {
       readBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        window.StudyReader?.openBook?.(book.key);
+        ensureStudyReaderLoaded().then((r) => r?.openBook?.(book.key));
       });
     }
     card.querySelector("[data-quick-book-note]").addEventListener("click", (ev) => {
@@ -2942,6 +3157,9 @@
 
     try {
       // 1. Delete synced reader book(s), local IndexedDB blob, and highlights
+      if (book.readerBook && !window.StudyReader) {
+        await ensureStudyReaderLoaded();
+      }
       const readerKeys = new Set();
       if (book.readerBook?.bookKey) readerKeys.add(book.readerBook.bookKey);
       if (book.key) readerKeys.add(book.key);
@@ -3185,6 +3403,10 @@
 
     if (window.StudyReader && typeof window.StudyReader.renderDossierIntegration === "function") {
       window.StudyReader.renderDossierIntegration(book);
+    } else if (book.readerBook) {
+      ensureStudyReaderLoaded().then((r) => {
+        if (r && state.activeDossierBookKey === book.key) r.renderDossierIntegration?.(book);
+      });
     }
   }
 
@@ -3686,8 +3908,9 @@
     const dates = [];
     for (let i = days - 1; i >= 0; i--) dates.push(addDays(today, -i));
 
+    const entriesByDate = getEntriesByDateMap();
     const points = dates.map((d) => {
-      const dayEntries = state.entries.filter((e) => e.entryDate === d);
+      const dayEntries = entriesByDate.get(d) || [];
       const moods = dayEntries.map((e) => e.mood).filter((v) => v > 0);
       const energies = dayEntries.map((e) => e.energy).filter((v) => v > 0);
       return {
@@ -3898,10 +4121,44 @@
       .join("");
   }
 
+  function updateNavBadgesOnly() {
+    const revBadge = $("nav-badge-review");
+    if (revBadge) revBadge.textContent = String(state.entries.length);
+    const groupedBooks = buildGroupedBooks();
+    const insCnt = $("vault-insights-count");
+    if (insCnt) insCnt.textContent = String(state.insights.length);
+    const bkCnt = $("vault-books-count");
+    if (bkCnt) bkCnt.textContent = String(groupedBooks.length);
+    const vaultBadge = $("nav-badge-vault");
+    if (vaultBadge) vaultBadge.textContent = String(state.insights.length + groupedBooks.length);
+    const streakBadge = $("nav-badge-streak");
+    if (streakBadge) streakBadge.textContent = `${computeStreaks().current}天`;
+  }
+
+  function flushDirtyViewIfActive(viewName) {
+    if (!dirtyViews.has(viewName)) return;
+    dirtyViews.delete(viewName);
+    if (viewName === "review") {
+      renderReviewWall();
+      if (state.reviewMode === "calendar") renderMonthCalendar();
+    } else if (viewName === "vault") {
+      renderVaultView();
+    } else if (viewName === "stats") {
+      renderStatsView();
+    }
+  }
+
+  function markViewsDirty(...views) {
+    for (const v of views) dirtyViews.add(v);
+    updateNavBadgesOnly();
+    if (dirtyViews.has(state.activeView)) {
+      flushDirtyViewIfActive(state.activeView);
+    }
+  }
+
   function renderAllAuxiliaryViews() {
-    renderReviewWall();
-    renderVaultView();
-    renderStatsView();
+    bumpDataCaches();
+    markViewsDirty("review", "vault", "stats");
   }
 
   /* ======================== NAVIGATION & MODALS ======================== */
@@ -3937,11 +4194,23 @@
         window.StudyDiary.onEnterView();
       }
       if (viewName === "review") {
+        dirtyViews.delete("review");
         renderReviewWall();
         if (state.reviewMode === "calendar") renderMonthCalendar();
       }
-      if (viewName === "vault") renderVaultView();
-      if (viewName === "stats") renderStatsView();
+      if (viewName === "vault") {
+        dirtyViews.delete("vault");
+        renderVaultView();
+        if (!window.StudyReader) {
+          ensureStudyReaderLoaded().then((r) => {
+            if (r && state.activeView === "vault") renderVaultView();
+          });
+        }
+      }
+      if (viewName === "stats") {
+        dirtyViews.delete("stats");
+        renderStatsView();
+      }
       if (window.StudyAtelier && typeof window.StudyAtelier.onViewChange === "function") {
         window.StudyAtelier.onViewChange(viewName);
       }
@@ -3971,6 +4240,10 @@
     const el = $(id);
     if (!el) return;
     if (id === "entry-modal") hideSelectionPop();
+    if (id === "poster-modal") {
+      const pc = $("poster-canvas");
+      if (pc) { pc.width = 0; pc.height = 0; }
+    }
     const syncBodyModalState = () => {
       const anyOpen = Array.from(document.querySelectorAll(".modal-overlay")).some((m) =>
         window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(m) : !m.hidden
@@ -3984,6 +4257,7 @@
       el.hidden = true;
       syncBodyModalState();
     }
+    window.dispatchEvent(new CustomEvent("study:modal-closed", { detail: { id } }));
   }
 
   function closeAllModals() {
@@ -4576,7 +4850,7 @@
     ctx.textAlign = "left";
 
     if (sealEnabled && window.StudySeal?.drawSealOnCanvas) {
-      const isDarkTheme = state.posterTheme === "night" || state.posterTheme === "obsidian" || state.posterTheme === "ink";
+      const isDarkTheme = state.posterTheme === "midnight" || state.posterTheme === "night" || state.posterTheme === "obsidian" || state.posterTheme === "ink";
       window.StudySeal.drawSealOnCanvas(ctx, W - 156, H - 148, 60, {
         darkBg: isDarkTheme,
         paperColor: theme.card,
@@ -5836,7 +6110,8 @@
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
-        const ctx = this.ctx || new AudioCtx();
+        if (!this.ctx) this.ctx = new AudioCtx();
+        const ctx = this.ctx;
         if (ctx.state === "suspended") return;
         const now = ctx.currentTime;
         const osc = ctx.createOscillator();
@@ -6618,6 +6893,7 @@
 
     if (nextOpen) {
       privacyVeilOpen = true;
+      window.StudyDiary?.wipeSessionSecrets?.({ clearDrafts: false, reason: "veil" });
       veil.classList.remove("is-closing");
       veil.hidden = false;
       updatePrivacyVeilLiveInfo();
@@ -8284,9 +8560,20 @@
     window.addEventListener("resize", () => window.requestAnimationFrame(syncAllSliders));
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && state.authenticated) {
-        if (state.isDirty) flushDirtyEditorInBackground();
+        if (state.isDirty) flushDirtyEditorInBackground({ keepalive: true });
         window.StudyDiary?.flushDirtyDiary?.();
       }
+    });
+    // Lazy-load StudyReader on first click of #import-ebook-btn before prefetch finishes
+    $("import-ebook-btn")?.addEventListener("click", () => {
+      if (window.StudyReader) return;
+      ensureStudyReaderLoaded().then((r) => {
+        const inp = $("import-ebook-input");
+        if (r && inp) {
+          inp.value = "";
+          inp.click();
+        }
+      });
     });
     window.addEventListener("beforeunload", (ev) => {
       if (!state.authenticated) return;
@@ -8632,6 +8919,8 @@
     getApiBase: () => API_BASE,
     getSelectedDate: () => state.selectedDate,
     getLightMode: () => state.lightMode,
+    ensureStudyReaderLoaded,
+    STUDY_CONSTRAINTS,
     closeAllPopovers,
     showAuthBanner
   };

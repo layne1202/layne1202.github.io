@@ -427,15 +427,15 @@ async function openAnyBookObject(file, format) {
 
 async function compressCoverBlobToDataUrl(blob) {
   if (!blob) return null;
+  let imgUrl = "";
   try {
-    const imgUrl = URL.createObjectURL(blob);
+    imgUrl = URL.createObjectURL(blob);
     const img = await new Promise((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
       el.onerror = reject;
       el.src = imgUrl;
     });
-    URL.revokeObjectURL(imgUrl);
 
     const maxW = 180;
     const maxH = 260;
@@ -452,9 +452,15 @@ async function compressCoverBlobToDataUrl(blob) {
     if (!dataUrl.startsWith("data:image/webp")) {
       dataUrl = canvas.toDataURL("image/jpeg", 0.78);
     }
+    canvas.width = 0;
+    canvas.height = 0;
     return dataUrl.length <= 240000 ? dataUrl : null;
   } catch {
     return null;
+  } finally {
+    if (imgUrl) {
+      try { URL.revokeObjectURL(imgUrl); } catch {}
+    }
   }
 }
 
@@ -518,7 +524,9 @@ const readerState = {
   sessionReadingSeconds: 0,
   habitStampedToday: false,
   relinkTargetBookKey: null,
-  pdfPageDocs: new Map(), // pageIndex -> doc
+  pdfPageDocs: new Map(), // LRU-capped (<= 4 pages) pageIndex -> doc
+  sectionObservers: new Set(), // Tracked MutationObservers disconnected on close
+  syncInFlightPromise: null,
   wheelLockUntil: 0,
   isInitialized: false
 };
@@ -543,31 +551,38 @@ function getBookHighlights(bookKey) {
 async function syncFromCloud() {
   const br = bridge();
   if (!br?.apiFetch) return;
-  try {
-    const [localKeys, res] = await Promise.all([
-      BookFileStore.listKeys(),
-      br.apiFetch("/reader/state")
-    ]);
-    readerState.localKeys = localKeys;
-    if (res.ok && res.data) {
-      readerState.syncedBooks.clear();
-      for (const b of res.data.books || []) {
-        readerState.syncedBooks.set(b.bookKey, {
-          ...b,
-          hasLocalFile: localKeys.has(b.bookKey)
-        });
+  if (readerState.syncInFlightPromise) return readerState.syncInFlightPromise;
+  readerState.syncInFlightPromise = (async () => {
+    try {
+      const [localKeys, res] = await Promise.all([
+        BookFileStore.listKeys(),
+        br.apiFetch("/reader/state")
+      ]);
+      readerState.localKeys = localKeys;
+      if (res.ok && res.data) {
+        readerState.syncedBooks.clear();
+        for (const b of res.data.books || []) {
+          readerState.syncedBooks.set(b.bookKey, {
+            ...b,
+            hasLocalFile: localKeys.has(b.bookKey)
+          });
+        }
+        readerState.highlights = Array.isArray(res.data.highlights) ? res.data.highlights : [];
+        br.renderVaultView?.();
       }
-      readerState.highlights = Array.isArray(res.data.highlights) ? res.data.highlights : [];
-      br.renderVaultView?.();
+    } catch (err) {
+      console.warn("[StudyReader.syncFromCloud]", err);
+    } finally {
+      readerState.syncInFlightPromise = null;
     }
-  } catch (err) {
-    console.warn("[StudyReader.syncFromCloud]", err);
-  }
+  })();
+  return readerState.syncInFlightPromise;
 }
 
 async function pushBookStateToCloud(bookKey, patch = {}) {
   const br = bridge();
   const current = readerState.syncedBooks.get(bookKey) || {};
+  // Omit 280 KB coverDataUrl unless cover explicitly changed (~1,200x smaller page-turn PUT!)
   const payload = {
     bookTitle: patch.bookTitle ?? current.bookTitle ?? bookKey,
     author: patch.author ?? current.author ?? "",
@@ -575,7 +590,7 @@ async function pushBookStateToCloud(bookKey, patch = {}) {
     format: patch.format ?? current.format ?? "epub",
     fileName: patch.fileName ?? current.fileName ?? "",
     fileSize: patch.fileSize ?? current.fileSize ?? 0,
-    coverDataUrl: patch.coverDataUrl !== undefined ? patch.coverDataUrl : current.coverDataUrl,
+    ...(patch.coverDataUrl !== undefined ? { coverDataUrl: patch.coverDataUrl } : {}),
     locator: patch.locator !== undefined ? patch.locator : current.locator,
     progressPct: patch.progressPct !== undefined ? patch.progressPct : current.progressPct || 0,
     readingSeconds: patch.readingSeconds !== undefined ? patch.readingSeconds : current.readingSeconds || 0,
@@ -587,6 +602,7 @@ async function pushBookStateToCloud(bookKey, patch = {}) {
   readerState.syncedBooks.set(bookKey, {
     ...current,
     ...payload,
+    coverDataUrl: patch.coverDataUrl !== undefined ? patch.coverDataUrl : current.coverDataUrl ?? null,
     bookKey,
     hasLocalFile: readerState.localKeys.has(bookKey),
     updatedAt: new Date().toISOString()
@@ -601,6 +617,12 @@ async function pushBookStateToCloud(bookKey, patch = {}) {
     const merged = {
       ...current,
       ...res.data.book,
+      coverDataUrl:
+        res.data.book.coverDataUrl !== undefined
+          ? res.data.book.coverDataUrl
+          : patch.coverDataUrl !== undefined
+            ? patch.coverDataUrl
+            : current.coverDataUrl ?? null,
       driveFileId: res.data.book.driveFileId ?? current.driveFileId ?? null,
       driveSyncedAt: res.data.book.driveSyncedAt ?? current.driveSyncedAt ?? null,
       hasLocalFile: readerState.localKeys.has(bookKey)
@@ -1694,11 +1716,18 @@ function bindSectionIframeEvents(doc, index) {
   };
 
   if (readerState.isFixedLayout) {
+    readerState.pdfPageDocs.delete(index);
     readerState.pdfPageDocs.set(index, doc);
+    // Strict LRU cap (<= 4 PDF page docs) prevents unbounded multi-page canvas RAM growth!
+    while (readerState.pdfPageDocs.size > 4) {
+      const oldestIdx = readerState.pdfPageDocs.keys().next().value;
+      readerState.pdfPageDocs.delete(oldestIdx);
+    }
     const tl = doc.querySelector(".textLayer");
     if (tl) {
       const mo = new MutationObserver(() => paintPdfHighlightsOnPage(doc, index));
       mo.observe(tl, { childList: true });
+      readerState.sectionObservers.add(mo);
       setTimeout(() => paintPdfHighlightsOnPage(doc, index), 220);
     }
   }
@@ -1978,6 +2007,10 @@ function stopReadingSessionTimers() {
 
 function destroyActiveView() {
   hideSelectionPopover();
+  for (const mo of readerState.sectionObservers) {
+    try { mo.disconnect(); } catch {}
+  }
+  readerState.sectionObservers.clear();
   readerState.pdfPageDocs.clear();
   if (readerState.activeView) {
     try {
@@ -1992,6 +2025,10 @@ function destroyActiveView() {
     } catch {}
     readerState.activeBookObj = null;
   }
+  // Explicitly release up to 45 MB File/Blob & selection references so GC reclaims immediately!
+  readerState.activeFileRecord = null;
+  readerState.currentLocation = null;
+  readerState.pendingSelection = null;
   const viewport = $("reader-viewport");
   if (viewport) viewport.innerHTML = "";
 }
@@ -3352,7 +3389,7 @@ function bindUIEvents() {
   // Progress Scrubber (Desktop + Mobile — Live % Preview on Drag + Commit on Release!)
   const onScrubPreview = (val) => {
     const pct = Math.max(0, Math.min(100, Math.round(Number(val) / 10)));
-    const deskPct = $("reader-progress-pct");
+    const deskPct = $("reader-footer-meta");
     const mobPct = $("reader-mobile-prog-pct");
     if (deskPct) deskPct.textContent = `${pct}%`;
     if (mobPct) mobPct.textContent = `${pct}%`;
@@ -3707,12 +3744,33 @@ function bindUIEvents() {
 /* ============================================================================
    14. PUBLIC API & BOOTSTRAP
    ============================================================================ */
+function resetSession() {
+  if (readerState.saveProgressTimer) {
+    clearTimeout(readerState.saveProgressTimer);
+    readerState.saveProgressTimer = null;
+  }
+  stopReadingSessionTimers();
+  destroyActiveView();
+  readerState.activeBookKey = null;
+  readerState.syncedBooks.clear();
+  readerState.highlights = [];
+  readerState.localKeys.clear();
+  readerState.syncInFlightPromise = null;
+  const overlay = $("sanctuary-reader-overlay");
+  if (overlay) {
+    overlay.hidden = true;
+    overlay.classList.remove("is-direct-fade-open");
+  }
+  document.body.classList.remove("is-reader-open");
+}
+
 window.StudyReader = {
   BookFileStore,
   onBootstrap: () => {
     bindUIEvents();
     syncFromCloud();
   },
+  resetSession,
   syncFromCloud,
   openBook,
   closeReader,

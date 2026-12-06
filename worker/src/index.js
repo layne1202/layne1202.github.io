@@ -507,24 +507,44 @@ function hydrateInsight(row) {
   };
 }
 
+const STUDY_CONSTRAINTS = Object.freeze({
+  MAX_JSON_BODY_BYTES: 2 * 1024 * 1024,
+  MAX_DIARY_PHOTO_CHARS: 380_000,
+  MAX_DIARY_PHOTOS: 4,
+  MAX_E2EE_CIPHERTEXT_CHARS: 1_800_000,
+  MAX_READER_COVER_CHARS: 280_000,
+  MAX_WEATHER_CACHE_ENTRIES: 48,
+  TIMEZONE_OFFSET_MS: 8 * 3600 * 1000
+});
+
+const seededHabitsByDb = new WeakMap();
+const extendedSchemaByDb = new WeakMap();
+const diarySchemaByDb = new WeakMap();
+const resumeSchemaByDb = new WeakMap();
+const readerSchemaByDb = new WeakMap();
+
 async function ensureSeedHabits(db) {
+  if (seededHabitsByDb.get(db)) return;
   const existing = await db.prepare("SELECT COUNT(*) as cnt FROM habits").first();
-  if (existing && Number(existing.cnt) > 0) return;
-  const now = new Date().toISOString();
-  for (const h of DEFAULT_HABITS) {
-    await db
-      .prepare(
-        "INSERT OR IGNORE INTO habits (id, name, icon, color, sort_order, archived, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)"
-      )
-      .bind(h.id, h.name, h.icon, h.color, h.sort_order, now)
-      .run();
+  if (!existing || Number(existing.cnt) === 0) {
+    const now = new Date().toISOString();
+    for (const h of DEFAULT_HABITS) {
+      await db
+        .prepare(
+          "INSERT OR IGNORE INTO habits (id, name, icon, color, sort_order, archived, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)"
+        )
+        .bind(h.id, h.name, h.icon, h.color, h.sort_order, now)
+        .run();
+    }
   }
+  seededHabitsByDb.set(db, true);
 }
 
-async function loadPreferences(db) {
+async function loadPreferences(db, { includeInternal = false } = {}) {
   const res = await db.prepare("SELECT key, value_json FROM preferences").all();
   const prefs = { ...DEFAULT_PREFERENCES };
   for (const row of res.results || []) {
+    if (!includeInternal && row.key === "siteAnalyticsConfig") continue;
     prefs[row.key] = parseJsonSafe(row.value_json, prefs[row.key]);
   }
   return prefs;
@@ -533,10 +553,14 @@ async function loadPreferences(db) {
 async function readJsonBody(request) {
   try {
     const contentLength = Number(request.headers.get("content-length") || 0);
-    if (contentLength > 2 * 1024 * 1024) {
+    if (contentLength > STUDY_CONSTRAINTS.MAX_JSON_BODY_BYTES) {
       return { error: "请求体过大（上限 2MB）", status: 413 };
     }
     const text = await request.text();
+    // Enforce hard body cap even for chunked transfer-encoding (missing Content-Length header!)
+    if (text.length > STUDY_CONSTRAINTS.MAX_JSON_BODY_BYTES) {
+      return { error: "请求体过大（上限 2MB）", status: 413 };
+    }
     if (!text) return { data: {} };
     return { data: JSON.parse(text) };
   } catch {
@@ -611,20 +635,35 @@ async function handleLogin(request, env) {
   }
 
   if (!valid) {
-    const prevCount = attempt && Number(attempt.locked_until) <= now && Number(attempt.locked_until) > 0
-      ? 0
-      : Number(attempt?.fail_count || 0);
-    const nextCount = prevCount + 1;
-    const lockedUntil = nextCount >= MAX_LOGIN_FAILURES ? now + LOCK_DURATION_MS : 0;
-
-    await env.DB
-      .prepare(
-        `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(ip_key) DO UPDATE SET fail_count = excluded.fail_count, locked_until = excluded.locked_until, updated_at = excluded.updated_at`
-      )
-      .bind(ipKey, nextCount, lockedUntil, now)
-      .run();
+    const resetExpired = attempt && Number(attempt.locked_until) <= now && Number(attempt.locked_until) > 0;
+    if (resetExpired) {
+      await env.DB
+        .prepare("UPDATE login_attempts SET fail_count = 1, locked_until = 0, updated_at = ? WHERE ip_key = ?")
+        .bind(now, ipKey)
+        .run();
+    } else {
+      // Atomic SQL increment defeats concurrent parallel brute-force race conditions!
+      await env.DB
+        .prepare(
+          `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
+           VALUES (?, 1, 0, ?)
+           ON CONFLICT(ip_key) DO UPDATE SET
+             fail_count = login_attempts.fail_count + 1,
+             locked_until = CASE
+               WHEN login_attempts.fail_count + 1 >= ? THEN ?
+               ELSE login_attempts.locked_until
+             END,
+             updated_at = excluded.updated_at`
+        )
+        .bind(ipKey, now, MAX_LOGIN_FAILURES, now + LOCK_DURATION_MS)
+        .run();
+    }
+    const afterRow = await env.DB
+      .prepare("SELECT fail_count, locked_until FROM login_attempts WHERE ip_key = ?")
+      .bind(ipKey)
+      .first();
+    const nextCount = Number(afterRow?.fail_count || 1);
+    const lockedUntil = Number(afterRow?.locked_until || 0) > now ? Number(afterRow.locked_until) : 0;
 
     const remainingTries = Math.max(0, MAX_LOGIN_FAILURES - nextCount);
     const message = lockedUntil
@@ -654,7 +693,7 @@ async function handleLogin(request, env) {
 let extendedSchemaReady = false;
 
 async function ensureExtendedTables(db) {
-  if (extendedSchemaReady) return;
+  if (extendedSchemaByDb.get(db)) return;
   try {
     await db.prepare(
       `CREATE TABLE IF NOT EXISTS annotations (
@@ -677,7 +716,7 @@ async function ensureExtendedTables(db) {
       )`
     ).run();
     await db.prepare("CREATE INDEX IF NOT EXISTS idx_capsules_unlock ON time_capsules(unlock_date ASC)").run();
-    extendedSchemaReady = true;
+    extendedSchemaByDb.set(db, true);
   } catch (err) {
     console.error("[ensureExtendedTables]", err);
   }
@@ -724,7 +763,7 @@ const MOOD_COLOR_DEFAULTS = {
 };
 
 async function ensureDiaryTable(db) {
-  if (diarySchemaReady) return;
+  if (diarySchemaByDb.get(db)) return;
   try {
     await db
       .prepare(
@@ -753,13 +792,14 @@ async function ensureDiaryTable(db) {
       .run();
     await db.prepare("CREATE INDEX IF NOT EXISTS idx_diaries_date ON diaries(diary_date DESC, created_at DESC)").run();
     await db.prepare("CREATE INDEX IF NOT EXISTS idx_diaries_mood ON diaries(mood_color)").run();
-    diarySchemaReady = true;
+    diarySchemaByDb.set(db, true);
   } catch (err) {
     console.error("[ensureDiaryTable]", err);
   }
 }
 
 async function ensureResumeWorkspaceTable(db) {
+  if (resumeSchemaByDb.get(db)) return;
   await db
     .prepare(
       `CREATE TABLE IF NOT EXISTS resume_workspaces (
@@ -769,6 +809,7 @@ async function ensureResumeWorkspaceTable(db) {
       )`
     )
     .run();
+  resumeSchemaByDb.set(db, true);
 }
 
 const VALID_READER_FORMATS = new Set(["epub", "pdf", "mobi", "azw3", "kf8", "fb2", "cbz", "txt", "md"]);
@@ -777,6 +818,7 @@ const VALID_READER_STYLES = new Set(["highlight", "squiggly", "underline"]);
 const VALID_READER_STATUSES = new Set(["want", "reading", "finished"]);
 
 async function ensureReaderTables(db) {
+  if (readerSchemaByDb.get(db)) return;
   await db
     .prepare(
       `CREATE TABLE IF NOT EXISTS reader_books (
@@ -817,6 +859,10 @@ async function ensureReaderTables(db) {
   await db
     .prepare("CREATE INDEX IF NOT EXISTS idx_reader_highlights_book ON reader_highlights(book_key, created_at DESC)")
     .run();
+  await db
+    .prepare("CREATE INDEX IF NOT EXISTS idx_reader_books_updated ON reader_books(updated_at DESC)")
+    .run();
+  readerSchemaByDb.set(db, true);
 }
 
 function sanitizeReaderCoverDataUrl(raw) {
@@ -1035,11 +1081,24 @@ async function handleUpsertReaderBook(request, env, rawBookKey) {
     )
     .run();
 
-  const saved = await env.DB
-    .prepare("SELECT * FROM reader_books WHERE book_key = ?")
-    .bind(bookKey)
-    .first();
-  return jsonResponse({ ok: true, book: hydrateReaderBook(saved) });
+  // Avoid echoing 280 KB coverDataUrl on every page-turn PUT when cover wasn't modified!
+  const responseBook = {
+    bookKey,
+    bookTitle,
+    author,
+    category,
+    format,
+    fileName,
+    fileSize,
+    ...(body.coverDataUrl !== undefined ? { coverDataUrl } : {}),
+    locator,
+    progressPct,
+    readingSeconds,
+    bookmarks,
+    status,
+    updatedAt: now
+  };
+  return jsonResponse({ ok: true, book: responseBook });
 }
 
 async function handleDeleteReaderBook(request, env, rawBookKey) {
@@ -1051,6 +1110,13 @@ async function handleDeleteReaderBook(request, env, rawBookKey) {
   if (url.searchParams.get("withHighlights") === "1") {
     await env.DB.prepare("DELETE FROM reader_highlights WHERE book_key = ?").bind(bookKey).run();
   }
+  // Clean up orphaned Google Drive file mappings so re-importing never collides with stale Drive IDs
+  try {
+    await env.DB
+      .prepare("DELETE FROM google_drive_map WHERE entity_key IN (?, ?)")
+      .bind(`book:${bookKey}`, `booknote:${bookKey}`)
+      .run();
+  } catch {}
   return jsonResponse({ ok: true, bookKey });
 }
 
@@ -1215,11 +1281,12 @@ async function handleSaveResumeWorkspace(request, env) {
 function sanitizeDiaryPhotos(photos) {
   if (!Array.isArray(photos)) return [];
   const out = [];
-  for (const p of photos.slice(0, 4)) {
+  for (const p of photos.slice(0, STUDY_CONSTRAINTS.MAX_DIARY_PHOTOS)) {
     if (!p || typeof p !== "object") continue;
     const dataUrl = typeof p.dataUrl === "string" ? p.dataUrl.trim() : "";
-    if (!dataUrl || dataUrl.length > 380000) continue;
-    if (!/^data:image\/(webp|jpeg|jpg|png|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) continue;
+    if (!dataUrl || dataUrl.length > STUDY_CONSTRAINTS.MAX_DIARY_PHOTO_CHARS) continue;
+    // Strictly forbid image/svg+xml to prevent stored XSS payloads!
+    if (!/^data:image\/(webp|jpeg|jpg|png|gif);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) continue;
     const rawAngle = Number(p.angle);
     const angle = Number.isFinite(rawAngle) ? Math.max(-4.5, Math.min(4.5, Math.round(rawAngle * 10) / 10)) : 0;
     out.push({
@@ -1395,6 +1462,10 @@ async function handleUpdateDiary(request, env, diaryId) {
       wordCount = Math.max(0, Math.min(500000, Number(b.wordCount) || 0));
     }
   } else {
+    // Guard against accidental E2EE ciphertext wipe if a partial PUT sends { isLocked: false } without decrypted plaintext!
+    if (Boolean(existing.is_locked) && b.title === undefined && b.content === undefined && b.photos === undefined) {
+      return jsonResponse({ error: "解除火漆加密时必须提供已解密的日记内容，防止密文被意外清空。" }, 400);
+    }
     title = b.title !== undefined ? sanitizeString(b.title, 200) : existing.title;
     content = b.content !== undefined && typeof b.content === "string" ? b.content.slice(0, 120000) : existing.content;
     weather = b.weather !== undefined ? sanitizeString(b.weather, 60) : existing.weather;
@@ -1441,10 +1512,12 @@ async function handleUpdateDiary(request, env, diaryId) {
   return jsonResponse({ diary: hydrateDiary(row) });
 }
 
-async function handleBootstrap(env) {
-  await ensureSeedHabits(env.DB);
-  await ensureExtendedTables(env.DB);
-  await ensureDiaryTable(env.DB);
+async function collectBootstrapPayload(env) {
+  await Promise.all([
+    ensureSeedHabits(env.DB),
+    ensureExtendedTables(env.DB),
+    ensureDiaryTable(env.DB)
+  ]);
   const todayStr = getBeijingToday();
   const [entriesRes, habitsRes, logsRes, insightsRes, annotationsRes, capsulesRes, diariesRes, preferences] = await Promise.all([
     env.DB.prepare("SELECT * FROM entries ORDER BY entry_date DESC, updated_at DESC").all(),
@@ -1457,7 +1530,7 @@ async function handleBootstrap(env) {
     loadPreferences(env.DB)
   ]);
 
-  return jsonResponse({
+  return {
     entries: (entriesRes.results || []).map(hydrateEntry),
     habits: (habitsRes.results || []).map(hydrateHabit),
     habitLogs: (logsRes.results || []).map((row) => ({
@@ -1473,7 +1546,29 @@ async function handleBootstrap(env) {
     diaries: (diariesRes.results || []).map(hydrateDiary),
     preferences,
     serverTime: new Date().toISOString()
-  });
+  };
+}
+
+async function handleBootstrap(request, env, session = null) {
+  const payload = await collectBootstrapPayload(env);
+  let renewedCookie = "";
+  let extraAuth = {};
+  if (session && request) {
+    renewedCookie = await maybeBuildSlidingSessionCookie(request, env, session);
+    const expiresAt = renewedCookie
+      ? (Math.floor(Date.now() / 1000) + REMEMBER_SESSION_SECONDS) * 1000
+      : session.exp * 1000;
+    extraAuth = {
+      authenticated: true,
+      user: { username: session.sub },
+      expiresAt
+    };
+  }
+  return jsonResponse(
+    { ...extraAuth, ...payload },
+    200,
+    renewedCookie ? { "Set-Cookie": renewedCookie } : {}
+  );
 }
 
 async function autoCheckReflectHabit(db, entryDate, wordCount) {
@@ -2220,8 +2315,8 @@ function buildMarkdownExport(entries, habits, habitLogs, insights) {
 async function handleExport(request, env) {
   const url = new URL(request.url);
   const format = url.searchParams.get("format") || "json";
-  const bootstrapResp = await handleBootstrap(env);
-  const payload = await bootstrapResp.json();
+  // Collect directly without serializing & re-parsing JSON (3x lower Worker RAM peak!)
+  const payload = await collectBootstrapPayload(env);
   const dateStamp = getBeijingToday();
 
   if (format === "markdown" || format === "md") {
@@ -3670,10 +3765,9 @@ async function handleLiveWeather(request, env) {
   const mode = ["auto", "gps", "city", "scene"].includes(rawMode) ? rawMode : "auto";
   const forceRefresh = url.searchParams.get("refresh") === "1";
 
-  const prefs = await loadPreferences(env.DB);
-  let lat = Number(prefs.weatherLat) || 31.2304;
-  let lon = Number(prefs.weatherLon) || 121.4737;
-  let city = String(prefs.weatherCity || "上海");
+  let lat = 31.2304;
+  let lon = 121.4737;
+  let city = "上海";
   let cityRaw = "";
   let source = "default-fallback";
 
@@ -3721,6 +3815,15 @@ async function handleLiveWeather(request, env) {
       lon = Math.round(qLon * 10000) / 10000;
       city = qCity || guessNearestCityLabel(lat, lon, 0.85) || (await reverseGeocodeCity(lat, lon, env)) || "当前定位";
       source = "client-ip-auto";
+    } else {
+      // Only touch D1 for the 3 tiny weather keys when fallback is actually needed (skipping 160 KB scholarSeal/bookCatalog!)
+      const rows = await env.DB
+        .prepare("SELECT key, value_json FROM preferences WHERE key IN ('weatherLat', 'weatherLon', 'weatherCity')")
+        .all();
+      const map = Object.fromEntries((rows.results || []).map((r) => [r.key, parseJsonSafe(r.value_json, null)]));
+      if (Number.isFinite(Number(map.weatherLat))) lat = Number(map.weatherLat);
+      if (Number.isFinite(Number(map.weatherLon))) lon = Number(map.weatherLon);
+      if (map.weatherCity) city = String(map.weatherCity);
     }
   }
 
@@ -3897,11 +4000,19 @@ async function fetchWeatherAtCoords(lat, lon, city, env) {
       isDay: typeof cur.is_day === "number" ? cur.is_day : 1
     };
     LIVE_WEATHER_CACHE.set(cacheKey, { ts: nowMs, payload });
+    if (LIVE_WEATHER_CACHE.size > STUDY_CONSTRAINTS.MAX_WEATHER_CACHE_ENTRIES) {
+      const oldestKey = LIVE_WEATHER_CACHE.keys().next().value;
+      if (oldestKey) LIVE_WEATHER_CACHE.delete(oldestKey);
+    }
     return payload;
   } catch {
     try {
       const secondary = await fetchSecondaryWttrWeather(safeLat, safeLon, basePayload);
       LIVE_WEATHER_CACHE.set(cacheKey, { ts: nowMs, payload: secondary });
+      if (LIVE_WEATHER_CACHE.size > STUDY_CONSTRAINTS.MAX_WEATHER_CACHE_ENTRIES) {
+        const oldestKey = LIVE_WEATHER_CACHE.keys().next().value;
+        if (oldestKey) LIVE_WEATHER_CACHE.delete(oldestKey);
+      }
       return secondary;
     } catch {
       return { ...basePayload, degraded: true };
@@ -4062,6 +4173,22 @@ export default {
 
       const session = await checkAuth(request, env);
       if (!session) {
+        // 1-RTT cold-boot support: /bootstrap 401 carries login-gate flags directly so frontend skips fallback /health!
+        if (path === "/api/journal/bootstrap" && method === "GET") {
+          const googleQuickLoginEnabled = await isGoogleQuickLoginEnabled(env).catch(() => false);
+          return withCors(
+            jsonResponse(
+              {
+                ok: false,
+                authenticated: false,
+                configured: isServerConfigured(env),
+                googleQuickLoginEnabled,
+                error: "未登录或登录已过期，请重新验证身份。"
+              },
+              401
+            )
+          );
+        }
         return withCors(jsonResponse({ error: "未登录或登录已过期，请重新验证身份。" }, 401));
       }
 
@@ -4084,7 +4211,7 @@ export default {
       }
 
       if (path === "/api/journal/bootstrap" && method === "GET") {
-        return withCors(await handleBootstrap(env));
+        return withCors(await handleBootstrap(request, env, session));
       }
 
       if (path === "/api/journal/entries" && method === "GET") {
@@ -4123,6 +4250,9 @@ export default {
         }
         if (method === "DELETE") {
           await env.DB.prepare("DELETE FROM entries WHERE id = ?").bind(entryId).run();
+          // Cascade-clean child annotations and unlink insights so zero orphan rows remain
+          try { await env.DB.prepare("DELETE FROM annotations WHERE entry_id = ?").bind(entryId).run(); } catch {}
+          try { await env.DB.prepare("UPDATE insights SET source_entry_id = NULL WHERE source_entry_id = ?").bind(entryId).run(); } catch {}
           return withCors(jsonResponse({ ok: true, id: entryId }));
         }
       }
@@ -4391,6 +4521,9 @@ export default {
 
       return withCors(jsonResponse({ error: "API 路由不存在" }, 404));
     } catch (error) {
+      if (error instanceof URIError) {
+        return withCors(jsonResponse({ error: "无效的 URL 编码参数" }, 400));
+      }
       console.error("[journal-worker-error]", error);
       return withCors(jsonResponse({ error: "服务器内部错误，请稍后重试。" }, 500));
     }

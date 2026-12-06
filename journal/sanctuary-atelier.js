@@ -8,7 +8,86 @@
 
   const REDUCED_MOTION = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const BRASS_INBOX_KEY = "study-brass-inbox-v1";
+  const ASSET_VER = "20261206p";
+  const BUILTIN_WINDOW_SCENES = new Set(["campus_jiangwan", "courtyard_hills"]);
   const $ = (id) => document.getElementById(id);
+
+  const scriptLoadCache = new Map();
+  let windowGalleryLoaded = false;
+  let windowGalleryPromise = null;
+  let studyBirdsPromise = null;
+  let bokehWakeFn = null;
+  let dustSyncFn = null;
+
+  function loadScriptOnce(src) {
+    if (scriptLoadCache.has(src)) return scriptLoadCache.get(src);
+    const p = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.async = false;
+      s.onload = () => resolve(true);
+      s.onerror = () => {
+        scriptLoadCache.delete(src);
+        reject(new Error(`Failed to load ${src}`));
+      };
+      document.head.appendChild(s);
+    });
+    scriptLoadCache.set(src, p);
+    return p;
+  }
+
+  function ensureWindowGalleryLoaded() {
+    if (windowGalleryLoaded || (window.StudyWindowScenes?.list?.().length || 0) > 2) {
+      windowGalleryLoaded = true;
+      return Promise.resolve(true);
+    }
+    if (windowGalleryPromise) return windowGalleryPromise;
+    windowGalleryPromise = loadScriptOnce(`sanctuary-window-gallery.js?v=${ASSET_VER}`)
+      .then(() => loadScriptOnce(`sanctuary-window-gallery-world.js?v=${ASSET_VER}`))
+      .then(() => {
+        windowGalleryLoaded = true;
+        syncWindowSceneAndSeasonUi();
+        syncWindowCelestialTelemetry();
+        bokehWakeFn?.(true);
+        return true;
+      })
+      .catch(() => {
+        windowGalleryPromise = null;
+        return false;
+      });
+    return windowGalleryPromise;
+  }
+
+  function ensureStudyBirdsLoaded() {
+    if (studyBirdsCtrl) return Promise.resolve(studyBirdsCtrl);
+    if (window.StudyBirds && typeof window.StudyBirds.init === "function") {
+      studyBirdsCtrl = initStudyBirdSystem();
+      return Promise.resolve(studyBirdsCtrl);
+    }
+    if (studyBirdsPromise) return studyBirdsPromise;
+    studyBirdsPromise = loadScriptOnce(`sanctuary-birds-data.js?v=${ASSET_VER}`)
+      .then(() => loadScriptOnce(`sanctuary-pigeon-letters.js?v=${ASSET_VER}`))
+      .then(() => loadScriptOnce(`sanctuary-birds.js?v=${ASSET_VER}`))
+      .then(() => {
+        if (!studyBirdsCtrl) studyBirdsCtrl = initStudyBirdSystem();
+        return studyBirdsCtrl;
+      })
+      .catch(() => {
+        studyBirdsPromise = null;
+        return null;
+      });
+    return studyBirdsPromise;
+  }
+
+  function syncBootBirdJournalBadge() {
+    const cntEl = $("bird-journal-count");
+    if (!cntEl || studyBirdsCtrl) return;
+    try {
+      const raw = JSON.parse(localStorage.getItem("study-bird-journal-v1") || "null");
+      const discovered = raw && raw.species && typeof raw.species === "object" ? Object.keys(raw.species).length : 0;
+      cntEl.textContent = `${discovered}/56`;
+    } catch {}
+  }
 
   function bridge() {
     return window.StudyDiaryBridge;
@@ -955,9 +1034,19 @@
         bridge()?.showToast?.(openMsg, 2000);
       }
 
-      studyBirdsCtrl?.onWindowOpened?.();
+      if (studyBirdsCtrl) {
+        studyBirdsCtrl.onWindowOpened?.();
+      } else {
+        ensureStudyBirdsLoaded()
+          .then((ctrl) => {
+            if (windowCasementOpen) ctrl?.onWindowOpened?.();
+          })
+          .catch(() => {});
+      }
+      bokehWakeFn?.(true);
     } else {
       const birdCloseInfo = studyBirdsCtrl?.onWindowClosed?.() || { immediate: 0, lingering: 0, total: 0 };
+      bokehWakeFn?.(true);
 
       if (soundscape) {
         if (!options.silent && typeof soundscape.playWindowCasementSound === "function") {
@@ -1148,6 +1237,14 @@
     syncWindowCelestialTelemetry();
     positionWindowPopover();
     window.requestAnimationFrame(positionWindowPopover);
+    // Lazy-load the 10-scene world gallery (181 KB) on demand when user opens window settings
+    ensureWindowGalleryLoaded()
+      .then((ok) => {
+        if (ok && !pop.hidden) {
+          positionWindowPopover();
+        }
+      })
+      .catch(() => {});
   }
 
   function toggleWindowPopover() {
@@ -1296,7 +1393,8 @@
     });
 
     // Serendipity random vista button ("随缘换景")
-    $("window-scene-random-btn")?.addEventListener("click", () => {
+    $("window-scene-random-btn")?.addEventListener("click", async () => {
+      await ensureWindowGalleryLoaded();
       const scApi = window.StudyWindowScenes;
       if (!scApi) return;
       const all = scApi.list();
@@ -1387,6 +1485,28 @@
 
     $("window-sound-toggle")?.addEventListener("click", toggleWindowAudio);
     $("desk-window-sound-btn")?.addEventListener("click", toggleWindowAudio);
+
+    // Lazy-load Study Birds (224 KB) on first explicit bird-bar interaction before idle prefetch
+    $("bird-scatter-seed-btn")?.addEventListener("click", (ev) => {
+      if (studyBirdsCtrl) return;
+      ev.stopPropagation();
+      ensureStudyBirdsLoaded().then((ctrl) => ctrl?.scatterSeeds?.()).catch(() => {});
+    });
+    $("bird-journal-btn")?.addEventListener("click", (ev) => {
+      if (studyBirdsCtrl) return;
+      ev.stopPropagation();
+      ensureStudyBirdsLoaded().then((ctrl) => ctrl?.openJournal?.()).catch(() => {});
+    });
+    syncBootBirdJournalBadge();
+
+    // If user previously chose a gallery scene outside the 2 built-in ones, load gallery non-blockingly
+    try {
+      const savedScene = localStorage.getItem("study-window-scene-v1");
+      if (savedScene && !BUILTIN_WINDOW_SCENES.has(savedScene)) {
+        ensureWindowGalleryLoaded();
+      }
+    } catch {}
+
     syncWindowWeatherUi();
     syncWindowSceneAndSeasonUi();
     syncWindowTriggerGeometry();
@@ -1688,11 +1808,20 @@
       fogCtx.restore();
     }
 
-    // Interactive finger-wipe defogging on rainy/snowy panes via document mousemove (zero z-index interference!)
+    // Interactive finger-wipe defogging on rainy/snowy panes using cached rect (zero layout reads per pixel!)
+    let cachedWinRect = null;
+    let winRectDirty = true;
+    function getCachedWinRect() {
+      if (!winRectDirty && cachedWinRect && cachedWinRect.width > 0) return cachedWinRect;
+      cachedWinRect = canvas.getBoundingClientRect();
+      winRectDirty = false;
+      return cachedWinRect;
+    }
+
     document.addEventListener("mousemove", (ev) => {
       if (windowCasementOpen || document.body.dataset.windowFit !== "full" || fogAmount < 0.12) return;
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
+      const rect = getCachedWinRect();
+      if (!rect || !rect.width || !rect.height) return;
       if (ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
         const nx = (ev.clientX - rect.left) / rect.width;
         const ny = (ev.clientY - rect.top) / rect.height;
@@ -1702,9 +1831,49 @@
 
     let needsWindowPaint = true;
 
+    function isWindowHiddenOrAuth() {
+      return document.body.dataset.windowFit === "hidden" || document.body.classList.contains("is-auth-visible");
+    }
+
+    function isBokehOverlayPaused() {
+      const bCls = document.body.classList;
+      return (
+        bCls.contains("is-book-launching") ||
+        bCls.contains("is-reader-open") ||
+        bCls.contains("is-privacy-veil-open") ||
+        bCls.contains("is-modal-open")
+      );
+    }
+
+    function shouldAnimateBokeh() {
+      return !document.hidden && !isWindowHiddenOrAuth() && !isBokehOverlayPaused();
+    }
+
+    function releaseBokehVram() {
+      if (canvas.width !== 0 || canvas.height !== 0) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      if (fogCanvas.width !== 0 || fogCanvas.height !== 0) {
+        fogCanvas.width = 0;
+        fogCanvas.height = 0;
+      }
+      w = 0;
+      h = 0;
+      cachedWinRect = null;
+      winRectDirty = true;
+    }
+
     function resize() {
+      winRectDirty = true;
+      if (isWindowHiddenOrAuth()) {
+        releaseBokehVram();
+        return;
+      }
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
+      cachedWinRect = rect;
+      winRectDirty = false;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const nextW = Math.round(rect.width);
       const nextH = Math.round(rect.height);
@@ -1773,23 +1942,52 @@
       "scroll",
       () => {
         scrollYieldUntil = performance.now() + 100;
+        winRectDirty = true;
       },
       { passive: true }
     );
 
-    function draw(now) {
-      rafId = requestAnimationFrame(draw);
-      const bCls = document.body.classList;
-      const isPausedOverlay =
-        bCls.contains("is-book-launching") ||
-        bCls.contains("is-reader-open") ||
-        bCls.contains("is-privacy-veil-open") ||
-        bCls.contains("is-modal-open");
-      if (document.hidden || !w || !h || (isPausedOverlay && !needsWindowPaint)) {
-        lastNow = now;
+    function scheduleNextBokehFrame() {
+      if (rafId || REDUCED_MOTION) return;
+      if (shouldAnimateBokeh()) {
+        rafId = requestAnimationFrame(draw);
+      }
+    }
+
+    function wakeBokehWindow(forcePaint = false) {
+      if (forcePaint) needsWindowPaint = true;
+      if (isWindowHiddenOrAuth()) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        releaseBokehVram();
         return;
       }
-      if (document.body.dataset.windowFit === "hidden") {
+      if (!w || !h || canvas.width === 0) {
+        resize();
+      }
+      if (document.hidden || (isBokehOverlayPaused() && !needsWindowPaint)) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        return;
+      }
+      if (!rafId && w && h) {
+        lastNow = performance.now();
+        rafId = requestAnimationFrame(draw);
+      }
+    }
+    bokehWakeFn = wakeBokehWindow;
+
+    function draw(now) {
+      rafId = null;
+      if (isWindowHiddenOrAuth()) {
+        releaseBokehVram();
+        return;
+      }
+      if (document.hidden || !w || !h || (isBokehOverlayPaused() && !needsWindowPaint)) {
         lastNow = now;
         return;
       }
@@ -1809,10 +2007,16 @@
       // Skip redundant frames under reduced-motion or fast scrolling, and adapt FPS by weather/transition
       if (!needsWindowPaint && !stateChanged) {
         if (REDUCED_MOTION) return;
-        if (now < scrollYieldUntil) return;
+        if (now < scrollYieldUntil) {
+          scheduleNextBokehFrame();
+          return;
+        }
         const needHighFps = weather === "rain" || weather === "snow" || now < transitionBoostUntil || windowCasementOpen;
         const minIntervalMs = needHighFps ? 16 : 42; // 60fps when raining/snowing/transitioning, 24fps on calm vistas
-        if (now - lastPaintAt < minIntervalMs) return;
+        if (now - lastPaintAt < minIntervalMs) {
+          scheduleNextBokehFrame();
+          return;
+        }
       }
       needsWindowPaint = false;
       lastPaintAt = now;
@@ -2701,9 +2905,9 @@
           }
         }
       }
+      scheduleNextBokehFrame();
     }
 
-    resize();
     let winResizeTimer = 0;
     window.addEventListener(
       "resize",
@@ -2712,12 +2916,21 @@
         winResizeTimer = window.setTimeout(() => {
           winResizeTimer = 0;
           resize();
+          wakeBokehWindow(true);
         }, 120);
       },
       { passive: true }
     );
-    rafId = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(rafId);
+    document.addEventListener("visibilitychange", () => wakeBokehWindow(false));
+    const moBokeh = new MutationObserver(() => wakeBokehWindow(true));
+    moBokeh.observe(document.body, { attributes: true, attributeFilter: ["class", "data-window-fit", "data-time-phase"] });
+    wakeBokehWindow(true);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      moBokeh.disconnect();
+      releaseBokehVram();
+    };
   }
 
   function initNightDustMotes() {
@@ -2744,6 +2957,7 @@
       return (
         !document.hidden &&
         bCls.contains("dark-mode") &&
+        !bCls.contains("is-auth-visible") &&
         !bCls.contains("is-book-launching") &&
         !bCls.contains("is-reader-open") &&
         !bCls.contains("is-privacy-veil-open") &&
@@ -2751,12 +2965,30 @@
       );
     }
 
+    function releaseDustVram() {
+      if (canvas.width !== 0 || canvas.height !== 0) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      w = 0;
+      h = 0;
+    }
+
     function resize() {
-      w = window.innerWidth;
-      h = window.innerHeight;
+      if (!document.body.classList.contains("dark-mode") || document.body.classList.contains("is-auth-visible")) {
+        releaseDustVram();
+        return;
+      }
+      const nextW = window.innerWidth;
+      const nextH = window.innerHeight;
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+      const cw = Math.round(nextW * dpr);
+      const ch = Math.round(nextH * dpr);
+      if (nextW === w && nextH === h && canvas.width === cw && canvas.height === ch) return;
+      w = nextW;
+      h = nextH;
+      canvas.width = cw;
+      canvas.height = ch;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
@@ -2786,14 +3018,20 @@
 
     const syncDustLoop = () => {
       if (shouldAnimateDust()) {
-        if (!dustRaf) dustRaf = requestAnimationFrame(draw);
-      } else if (dustRaf) {
-        cancelAnimationFrame(dustRaf);
-        dustRaf = 0;
+        resize();
+        if (!dustRaf && w && h) dustRaf = requestAnimationFrame(draw);
+      } else {
+        if (dustRaf) {
+          cancelAnimationFrame(dustRaf);
+          dustRaf = 0;
+        }
+        if (!document.body.classList.contains("dark-mode") || document.body.classList.contains("is-auth-visible")) {
+          releaseDustVram();
+        }
       }
     };
+    dustSyncFn = syncDustLoop;
 
-    resize();
     let dustResizeTimer = 0;
     window.addEventListener(
       "resize",
@@ -2801,7 +3039,7 @@
         if (dustResizeTimer) window.clearTimeout(dustResizeTimer);
         dustResizeTimer = window.setTimeout(() => {
           dustResizeTimer = 0;
-          resize();
+          if (shouldAnimateDust()) resize();
         }, 150);
       },
       { passive: true }
@@ -2819,10 +3057,12 @@
     let typingStartAt = 0;
     let lastKeyAt = 0;
     let activeEditorEl = null;
+    let cachedEditorRect = null;
 
     const exitZenTyping = () => {
       document.body.classList.remove("is-zen-typing");
       typingStartAt = 0;
+      cachedEditorRect = null;
     };
 
     document.addEventListener("input", (ev) => {
@@ -2831,7 +3071,11 @@
       const isWritingField = target.matches(".grid-textarea, #diary-content-input, #diary-title-input, #entry-title-input");
       if (!isWritingField) return;
 
-      activeEditorEl = target.closest(".grid-card, .diary-paper-sheet, .editor-meta-card") || target;
+      const nextHost = target.closest(".grid-card, .diary-paper-sheet, .editor-meta-card") || target;
+      if (nextHost !== activeEditorEl) {
+        activeEditorEl = nextHost;
+        cachedEditorRect = null;
+      }
       const now = Date.now();
       if (!typingStartAt || now - lastKeyAt > 2400) {
         typingStartAt = now;
@@ -2840,12 +3084,16 @@
 
       if (now - typingStartAt >= 2500 && !document.body.classList.contains("is-zen-typing")) {
         document.body.classList.add("is-zen-typing");
+        cachedEditorRect = activeEditorEl.getBoundingClientRect();
       }
     });
 
+    window.addEventListener("scroll", () => { cachedEditorRect = null; }, { passive: true });
+    window.addEventListener("resize", () => { cachedEditorRect = null; }, { passive: true });
+
     document.addEventListener("mousemove", (ev) => {
       if (!document.body.classList.contains("is-zen-typing") || !activeEditorEl) return;
-      const rect = activeEditorEl.getBoundingClientRect();
+      const rect = cachedEditorRect || (cachedEditorRect = activeEditorEl.getBoundingClientRect());
       const pad = 24;
       const outside =
         ev.clientX < rect.left - pad ||
@@ -3511,13 +3759,20 @@
       return true;
     }
 
+    let cachedStageRect = null;
     function mapCoord(clientX, clientY) {
-      const rect = stage.getBoundingClientRect();
+      const rect = cachedStageRect || (cachedStageRect = stage.getBoundingClientRect());
       return {
         x: ((clientX - rect.left) / Math.max(1, rect.width)) * INCENSE_GEOM.vw,
         y: ((clientY - rect.top) / Math.max(1, rect.height)) * INCENSE_GEOM.vh
       };
     }
+
+    stage.addEventListener("mouseenter", () => {
+      cachedStageRect = stage.getBoundingClientRect();
+    }, { passive: true });
+    window.addEventListener("scroll", () => { cachedStageRect = null; }, { passive: true });
+    window.addEventListener("resize", () => { cachedStageRect = null; }, { passive: true });
 
     stage.addEventListener("mousemove", (ev) => {
       const pt = mapCoord(ev.clientX, ev.clientY);
@@ -4282,6 +4537,10 @@
         textarea.value = "";
         textarea.hidden = true;
         canvas.hidden = true;
+        canvas.width = 0;
+        canvas.height = 0;
+        off.width = 0;
+        off.height = 0;
         if (countEl) countEl.textContent = "已化青烟";
         if (afterglowTextEl && Array.isArray(quotes) && quotes.length) {
           afterglowTextEl.textContent = quotes[Math.floor(Math.random() * quotes.length)];
@@ -4314,7 +4573,7 @@
     });
 
     window.setInterval(() => {
-      if (document.hidden) return;
+      if (document.hidden || document.body.classList.contains("is-auth-visible")) return;
       const now = Date.now();
       while (keyTimestamps.length && now - keyTimestamps[0] > 10000) keyTimestamps.shift();
       const sound = bridge()?.studySoundscape;
@@ -4760,8 +5019,14 @@
     }
 
     let lastTipNode = null;
+    let cachedConstellationRect = null;
+    canvas.addEventListener("mouseenter", () => {
+      cachedConstellationRect = canvas.getBoundingClientRect();
+    }, { passive: true });
+    window.addEventListener("scroll", () => { cachedConstellationRect = null; }, { passive: true });
+    window.addEventListener("resize", () => { cachedConstellationRect = null; }, { passive: true });
     canvas.addEventListener("mousemove", (ev) => {
-      const rect = canvas.getBoundingClientRect();
+      const rect = cachedConstellationRect || (cachedConstellationRect = canvas.getBoundingClientRect());
       const mx = ev.clientX - rect.left;
       const my = ev.clientY - rect.top;
       hoverNode = findNodeAt(mx, my);
@@ -5682,7 +5947,7 @@
       }
     });
     window.setInterval(() => {
-      if (document.hidden) return;
+      if (document.hidden || document.body.classList.contains("is-auth-visible")) return;
       syncTeaUi(true);
     }, 10 * 1000);
   }
@@ -5947,7 +6212,18 @@
       const lunar = computeLunarPhase(new Date());
       solarBadge.title = `今夜月相：${lunar.name}（光照 ${Math.round(lunar.illumination * 100)}%）`;
     }
-    window.setInterval(updateSolarAndLateNight, 60 * 1000);
+    window.setInterval(() => {
+      if (document.hidden || document.body.classList.contains("is-auth-visible")) return;
+      updateSolarAndLateNight();
+    }, 60 * 1000);
+  }
+
+  function pauseForLogout() {
+    closeWindowPopover();
+    if (windowCasementOpen) setWindowOpen(false, { silent: true });
+    studyBirdsCtrl?.pauseForLogout?.();
+    bokehWakeFn?.(false);
+    dustSyncFn?.();
   }
 
   window.StudyAtelier = {
@@ -5965,9 +6241,22 @@
     toggleWindowCasement,
     setWindowOpen,
     isWindowOpen: () => windowCasementOpen,
-    spawnStudyBird: (mode, species, perch) => studyBirdsCtrl?.spawn?.(mode || null, species || null, perch || null) || null,
-    scatterBirdSeeds: () => studyBirdsCtrl?.scatterSeeds?.() || false,
-    openBirdJournal: () => studyBirdsCtrl?.openJournal?.(),
+    ensureWindowGalleryLoaded,
+    ensureStudyBirdsLoaded,
+    pauseForLogout,
+    spawnStudyBird: (mode, species, perch) => {
+      if (studyBirdsCtrl) return studyBirdsCtrl.spawn?.(mode || null, species || null, perch || null) || null;
+      return ensureStudyBirdsLoaded().then((c) => c?.spawn?.(mode || null, species || null, perch || null) || null);
+    },
+    scatterBirdSeeds: () => {
+      if (studyBirdsCtrl) return studyBirdsCtrl.scatterSeeds?.() || false;
+      ensureStudyBirdsLoaded().then((c) => c?.scatterSeeds?.()).catch(() => {});
+      return true;
+    },
+    openBirdJournal: () => {
+      if (studyBirdsCtrl) return studyBirdsCtrl.openJournal?.();
+      ensureStudyBirdsLoaded().then((c) => c?.openJournal?.()).catch(() => {});
+    },
     greetActiveBird: () => studyBirdsCtrl?.greetActiveBird?.() || false,
     getBirdJournalStats: () => studyBirdsCtrl?.getJournalStats?.() || null,
     getStudyBirdSnapshot: () => studyBirdsCtrl?.getSnapshot?.() || [],
@@ -6015,6 +6304,7 @@
         }
       }
       syncWindowWeatherUi(weather);
+      bokehWakeFn?.(true);
       $("weather-refresh-btn")?.classList.remove("is-refreshing");
       if (meta && typeof meta === "object" && !meta.manualDisabled && window.StudyWindowScenes?.updateGeoLocation) {
         window.StudyWindowScenes.updateGeoLocation(meta);
@@ -6036,6 +6326,8 @@
       syncAtelierVisibility(bridge()?.state?.activeView || "today");
       updateAdaptiveLayout();
       syncWindowWeatherUi();
+      bokehWakeFn?.(true);
+      dustSyncFn?.();
       const prefs = bridge()?.state?.preferences;
       if (!hasLiveWeatherResolved && prefs && prefs.weatherMode === "city") {
         if (window.StudyWindowScenes?.updateGeoLocation) {
@@ -6056,6 +6348,14 @@
       syncWindowSceneAndSeasonUi();
       const badge = $("vault-stars-count");
       if (badge) badge.textContent = String((bridge()?.state?.insights || []).length);
+      // Gentle post-boot idle prefetch for desktop Birds (never downloaded on mobile!)
+      if (!studyBirdsCtrl && window.innerWidth > 1024) {
+        window.setTimeout(() => {
+          if (!document.body.classList.contains("is-auth-visible") && !studyBirdsCtrl) {
+            ensureStudyBirdsLoaded().catch(() => {});
+          }
+        }, 4500);
+      }
     },
     onViewChange(viewName) {
       syncAtelierVisibility(viewName);

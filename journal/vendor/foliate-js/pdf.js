@@ -175,6 +175,17 @@ export const makePDF = async file => {
     }
     book.getTOCFragment = doc => doc.documentElement
     book.getCover = async () => renderPage(await pdf.getPage(1), true)
-    book.destroy = () => pdf.destroy()
+    book.destroy = () => {
+        for (const entry of cache.values()) {
+            if (entry?.src) {
+                try { URL.revokeObjectURL(entry.src) } catch {}
+            }
+        }
+        cache.clear()
+        for (const el of document.querySelectorAll('.hiddenCanvasElement')) {
+            try { el.width = 0; el.height = 0; el.remove() } catch {}
+        }
+        return pdf.destroy()
+    }
     return book
 }
