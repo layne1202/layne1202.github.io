@@ -25,9 +25,13 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
 
   const api = (pathname, opts = {}) => fetch(`${ctx.baseUrl}${pathname}`, opts);
 
-  // 1. Unauthenticated barrier
+  // 1. Unauthenticated barrier (1-RTT boot metadata returned directly on 401!)
   const unauthBoot = await api("/api/journal/withnana/bootstrap");
   assert.equal(unauthBoot.status, 401);
+  const unauthMeta = await unauthBoot.json();
+  assert.equal(unauthMeta.authenticated, false);
+  assert.equal(unauthMeta.sessionDays, 15);
+  assert.equal(unauthMeta.siteTitle, "千里暖居 · 栖光");
 
   // 2. Owner signs into main SSO -> seamlessly gets role = "him", isOwner = true on /withnana/*
   const loginRes = await api("/api/journal/auth/login", {
@@ -151,7 +155,27 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
     })
   });
   assert.equal(photoRes.status, 201);
-  const photoId = (await photoRes.json()).photo.id;
+  const photoCreateData = await photoRes.json();
+  const photoId = photoCreateData.photo.id;
+  // Payload-cap invariant: POST /photos NEVER echoes back full imageData, and returns updatedReunion/updatedWish for O(1) client patch!
+  assert.equal(photoCreateData.photo.imageData, "");
+  assert.equal(photoCreateData.updatedReunion?.coverPhotoId, photoId);
+  assert.equal(photoCreateData.updatedWish?.status, "done");
+
+  // Nana tries to spoof Him's back-note field -> ignored AND MUST NOT award warmth!
+  const beforeSpoofWarmth = (await (await api("/api/journal/withnana/pulse", { headers: { Cookie: nanaCookie } })).json()).warmth;
+  const spoofNoteRes = await api(`/api/journal/withnana/photos/${photoId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ backNoteHim: "Unauthorized spoofed note" })
+  });
+  assert.equal(spoofNoteRes.status, 200);
+  const spoofData = await spoofNoteRes.json();
+  assert.equal(spoofData.photo.backNoteHim, "你抢着帮我加醋的样子太可爱了");
+  assert.equal(spoofData.photo.imageData, ""); // PUT /photos/:id NEVER echoes 780 KB full imageData!
+  assert.equal(spoofData.home, undefined); // Zero warmth awarded on unauthorized field!
+  const afterSpoofWarmth = (await (await api("/api/journal/withnana/pulse", { headers: { Cookie: nanaCookie } })).json()).warmth;
+  assert.equal(afterSpoofWarmth, beforeSpoofWarmth);
 
   // Nana flips the photo and writes HER back-note!
   const nanaNoteRes = await api(`/api/journal/withnana/photos/${photoId}`, {
@@ -160,9 +184,12 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
     body: JSON.stringify({ backNoteHer: "其实那天提前半小时就在出站口紧张地等你啦！" })
   });
   assert.equal(nanaNoteRes.status, 200);
-  const updatedPhoto = (await nanaNoteRes.json()).photo;
+  const nanaNoteData = await nanaNoteRes.json();
+  const updatedPhoto = nanaNoteData.photo;
+  assert.equal(updatedPhoto.imageData, ""); // Lean response invariant!
   assert.equal(updatedPhoto.backNoteHim, "你抢着帮我加醋的样子太可爱了");
   assert.equal(updatedPhoto.backNoteHer, "其实那天提前半小时就在出站口紧张地等你啦！");
+  assert.ok(nanaNoteData.home.warmth > beforeSpoofWarmth);
 
   // Verify Reunion auto-got coverPhotoId & Wish auto-completed with photoId!
   const checkBoot = await (await api("/api/journal/withnana/bootstrap", { headers: { Cookie: nanaCookie } })).json();

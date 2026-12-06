@@ -141,6 +141,8 @@
     { name: "悉尼", province: "澳大利亚", lat: -33.8688, lon: 151.2093, region: "intl" }
   ];
 
+  const CITY_ATLAS_INDEX = new Map(CITY_ATLAS.map((c) => [c.name, c]));
+
   function normalizeCityName(name) {
     return String(name || "")
       .trim()
@@ -150,7 +152,7 @@
   function lookupCityCoords(name) {
     const clean = normalizeCityName(name);
     if (!clean) return null;
-    const exact = CITY_ATLAS.find((c) => c.name === clean);
+    const exact = CITY_ATLAS_INDEX.get(clean);
     if (exact) return exact;
     const partial = CITY_ATLAS.find((c) => clean.includes(c.name) || c.name.includes(clean));
     return partial || null;
@@ -726,7 +728,97 @@
     }
   };
 
+  /* ==================== 7. EXPLICIT CLIENT INVARIANTS & BOUNDED LRU CACHE ==================== */
+  const CONSTRAINTS = Object.freeze({
+    MAX_IMAGE_CHARS: 780_000,
+    MAX_THUMB_CHARS: 220_000,
+    MAX_LRU_PHOTOS: 10,
+    MAX_LRU_BYTES: 6 * 1024 * 1024, // Hard 6 MB UTF-16 cap for full-res photos in RAM
+    GALLERY_PAGE_SIZE: 36,
+    API_TIMEOUT_MS: 15_000,
+    WEATHER_CACHE_TTL_MS: 10 * 60 * 1000,
+    PULSE_INTERVAL_MS: 30_000,
+    HEARTBEAT_COOLDOWN_MS: 120_000,
+    SESSION_DAYS: 15,
+    TIMEZONE_OFFSET_MS: 8 * 3600 * 1000
+  });
+
+  class BoundedLruCache {
+    constructor(maxEntries = CONSTRAINTS.MAX_LRU_PHOTOS, maxBytes = CONSTRAINTS.MAX_LRU_BYTES) {
+      this.maxEntries = Math.max(1, Number(maxEntries) || 10);
+      this.maxBytes = Math.max(256 * 1024, Number(maxBytes) || 6 * 1024 * 1024);
+      this.map = new Map();
+      this.totalBytes = 0;
+    }
+
+    _estimateBytes(val) {
+      return typeof val === "string" ? val.length * 2 : 0;
+    }
+
+    get size() {
+      return this.map.size;
+    }
+
+    get bytes() {
+      return this.totalBytes;
+    }
+
+    has(key) {
+      return this.map.has(key);
+    }
+
+    get(key) {
+      if (!this.map.has(key)) return undefined;
+      const entry = this.map.get(key);
+      // Promote to MRU position in O(1)
+      this.map.delete(key);
+      this.map.set(key, entry);
+      return entry.value;
+    }
+
+    set(key, value) {
+      if (!key || !value) return;
+      const byteSize = this._estimateBytes(value);
+      if (this.map.has(key)) {
+        const prev = this.map.get(key);
+        this.totalBytes -= prev.bytes;
+        this.map.delete(key);
+      }
+      this.map.set(key, { value, bytes: byteSize });
+      this.totalBytes += byteSize;
+      // Enforce strict entry-count & byte-budget invariants
+      while (this.map.size > this.maxEntries || (this.totalBytes > this.maxBytes && this.map.size > 1)) {
+        const oldestKey = this.map.keys().next().value;
+        const oldest = this.map.get(oldestKey);
+        this.totalBytes -= oldest ? oldest.bytes : 0;
+        this.map.delete(oldestKey);
+      }
+    }
+
+    delete(key) {
+      const prev = this.map.get(key);
+      if (!prev) return false;
+      this.totalBytes -= prev.bytes;
+      return this.map.delete(key);
+    }
+
+    clear() {
+      this.map.clear();
+      this.totalBytes = 0;
+    }
+  }
+
+  function stripHeavyPhoto(photo) {
+    if (!photo || typeof photo !== "object") return photo;
+    if (!photo.imageData) return photo;
+    const { imageData: _dropped, ...light } = photo;
+    return light;
+  }
+
   window.WithNanaData = {
+    CONSTRAINTS,
+    BoundedLruCache,
+    stripHeavyPhoto,
     escapeHtml,
     CITY_ATLAS,
     PROMPT_LIBRARY,

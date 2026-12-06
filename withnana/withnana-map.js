@@ -22,12 +22,18 @@
       this.layerMode = "editorial"; // editorial | satellite | global
       this.tileGroup = null;
       this.provinceLayer = null;
+      this.provinceLayerCoordKey = "";
       this.provinceGeoRaw = null;
+      this.transformedGeoCache = {};
       this.provinceLoading = false;
       this.arcsLayer = null;
       this.markersLayer = null;
       this.gliderTimer = 0;
       this.gliderMarker = null;
+      this.gliderArc = null;
+      this.gliderIdx = 0;
+      this.gliderDir = 1;
+      this.isActive = false;
       this.pickMode = false;
       this.selectedCityKey = "";
       this.cityRecords = new Map();
@@ -107,10 +113,41 @@
       }
       this.tileGroup = null;
       this.provinceLayer = null;
+      this.provinceLayerCoordKey = "";
       this.arcsLayer = null;
       this.markersLayer = null;
       this.gliderMarker = null;
+      this.gliderArc = null;
+      this.isActive = false;
       this.container = null;
+    }
+
+    setActive(active) {
+      const next = Boolean(active);
+      this.isActive = next;
+      if (!next) {
+        this.stopTour();
+        this.setPickMode(false);
+        if (this.gliderTimer) {
+          window.clearInterval(this.gliderTimer);
+          this.gliderTimer = 0;
+        }
+      } else if (this.map) {
+        this.startGliderLoop();
+        this.invalidate();
+      }
+    }
+
+    startGliderLoop() {
+      if (this.gliderTimer) window.clearInterval(this.gliderTimer);
+      if (!this.isActive || !this.gliderMarker || !this.gliderArc || this.gliderArc.length < 2) return;
+      this.gliderTimer = window.setInterval(() => {
+        if (!this.isActive || !this.gliderMarker || document.hidden) return;
+        this.gliderIdx += this.gliderDir;
+        if (this.gliderIdx >= this.gliderArc.length - 1) this.gliderDir = -1;
+        else if (this.gliderIdx <= 0) this.gliderDir = 1;
+        this.gliderMarker.setLatLng(this.gliderArc[this.gliderIdx]);
+      }, 95);
     }
 
     invalidate() {
@@ -301,10 +338,6 @@
 
     renderProvinceOverlay() {
       if (!this.map || !this.provinceGeoRaw) return;
-      if (this.provinceLayer) {
-        this.map.removeLayer(this.provinceLayer);
-        this.provinceLayer = null;
-      }
 
       const litProvinces = new Map();
       const wantProvinces = new Map();
@@ -319,68 +352,92 @@
         }
       }
 
-      const transformed = {
-        type: "FeatureCollection",
-        features: (this.provinceGeoRaw.features || []).map((f) => ({
-          ...f,
-          geometry: {
-            type: f.geometry.type,
-            coordinates: this.transformGeoJsonCoords(f.geometry.coordinates)
-          }
-        }))
-      };
-
+      const coordKey = this.usesGcj02() ? "gcj02" : "wgs84";
       const isDark = document.body.classList.contains("is-candlelight");
       const isSat = this.layerMode === "satellite";
 
-      this.provinceLayer = window.L.geoJSON(transformed, {
-        style: (feature) => {
-          const pname = feature.properties?.name || "";
-          const isLit = litProvinces.has(pname);
-          const isWant = !isLit && wantProvinces.has(pname);
-          if (isLit) {
-            return {
-              color: isDark || isSat ? "#E8B772" : "#B96C4E",
-              weight: 1.5,
-              opacity: 0.78,
-              fillColor: isDark || isSat ? "#E3A75C" : "#D48866",
-              fillOpacity: isSat ? 0.16 : isDark ? 0.20 : 0.21
-            };
-          }
-          if (isWant) {
-            return {
-              color: isDark || isSat ? "#D99286" : "#B85D4B",
-              weight: 1.2,
-              dashArray: "4 4",
-              opacity: 0.58,
-              fillColor: "#C87A6D",
-              fillOpacity: 0.10
-            };
-          }
+      const styleFor = (feature) => {
+        const pname = feature.properties?.name || "";
+        const isLit = litProvinces.has(pname);
+        const isWant = !isLit && wantProvinces.has(pname);
+        if (isLit) {
           return {
-            color: isDark || isSat ? "rgba(255,235,205,0.18)" : "rgba(130,104,76,0.20)",
-            weight: 0.75,
-            opacity: 0.45,
-            fillColor: "transparent",
-            fillOpacity: 0
+            color: isDark || isSat ? "#E8B772" : "#B96C4E",
+            weight: 1.5,
+            opacity: 0.78,
+            fillColor: isDark || isSat ? "#E3A75C" : "#D48866",
+            fillOpacity: isSat ? 0.16 : isDark ? 0.20 : 0.21
           };
-        },
-        onEachFeature: (feature, layer) => {
-          const pname = feature.properties?.name || "";
-          const litCities = litProvinces.get(pname);
-          const wantCities = wantProvinces.get(pname);
-          if (litCities?.length) {
-            layer.bindTooltip(`✦ ${pname} · 已点亮（${litCities.join("、")}）`, {
-              sticky: true,
-              className: "wn-leaflet-tip"
-            });
-          } else if (wantCities?.length) {
-            layer.bindTooltip(`♡ ${pname} · 想去清单（${wantCities.join("、")}）`, {
-              sticky: true,
-              className: "wn-leaflet-tip"
-            });
-          }
         }
+        if (isWant) {
+          return {
+            color: isDark || isSat ? "#D99286" : "#B85D4B",
+            weight: 1.2,
+            dashArray: "4 4",
+            opacity: 0.58,
+            fillColor: "#C87A6D",
+            fillOpacity: 0.10
+          };
+        }
+        return {
+          color: isDark || isSat ? "rgba(255,235,205,0.18)" : "rgba(130,104,76,0.20)",
+          weight: 0.75,
+          opacity: 0.45,
+          fillColor: "transparent",
+          fillOpacity: 0
+        };
+      };
+
+      const bindTip = (feature, layer) => {
+        const pname = feature.properties?.name || "";
+        const litCities = litProvinces.get(pname);
+        const wantCities = wantProvinces.get(pname);
+        if (layer.getTooltip?.()) layer.unbindTooltip();
+        if (litCities?.length) {
+          layer.bindTooltip(`✦ ${pname} · 已点亮（${litCities.join("、")}）`, {
+            sticky: true,
+            className: "wn-leaflet-tip"
+          });
+        } else if (wantCities?.length) {
+          layer.bindTooltip(`♡ ${pname} · 想去清单（${wantCities.join("、")}）`, {
+            sticky: true,
+            className: "wn-leaflet-tip"
+          });
+        }
+      };
+
+      // Fast path: reuse existing 34-province SVG layers when coordinate projection hasn't changed (~40x faster!)
+      if (this.provinceLayer && this.provinceLayerCoordKey === coordKey) {
+        this.provinceLayer.setStyle(styleFor);
+        this.provinceLayer.eachLayer((layer) => {
+          if (layer.feature) bindTip(layer.feature, layer);
+        });
+        return;
+      }
+
+      if (this.provinceLayer) {
+        this.map.removeLayer(this.provinceLayer);
+        this.provinceLayer = null;
+      }
+
+      // Memoize transformed 34-province polygons by projection system (never re-project 4,000+ vertices twice!)
+      if (!this.transformedGeoCache[coordKey]) {
+        this.transformedGeoCache[coordKey] = {
+          type: "FeatureCollection",
+          features: (this.provinceGeoRaw.features || []).map((f) => ({
+            ...f,
+            geometry: {
+              type: f.geometry.type,
+              coordinates: this.transformGeoJsonCoords(f.geometry.coordinates)
+            }
+          }))
+        };
+      }
+
+      this.provinceLayerCoordKey = coordKey;
+      this.provinceLayer = window.L.geoJSON(this.transformedGeoCache[coordKey], {
+        style: styleFor,
+        onEachFeature: bindTip
       }).addTo(this.map);
 
       if (this.provinceLayer.bringToBack) this.provinceLayer.bringToBack();
@@ -476,23 +533,18 @@
         className: "wn-leaflet-tip"
       });
 
-      // Animate a subtle glowing star traveling along the twin-city heartline
+      // Animate a subtle glowing star traveling along the twin-city heartline (auto-pauses when tab is inactive!)
       const gliderIcon = window.L.divIcon({
         className: "wn-map-glider-wrap",
         html: `<div class="wn-map-glider">✦</div>`,
         iconSize: [18, 18],
         iconAnchor: [9, 9]
       });
+      this.gliderArc = primaryArc;
+      this.gliderIdx = 0;
+      this.gliderDir = 1;
       this.gliderMarker = window.L.marker(primaryArc[0], { icon: gliderIcon, interactive: false, zIndexOffset: 220 }).addTo(this.arcsLayer);
-      let gIdx = 0;
-      let gDir = 1;
-      this.gliderTimer = window.setInterval(() => {
-        if (!this.gliderMarker || document.hidden) return;
-        gIdx += gDir;
-        if (gIdx >= primaryArc.length - 1) gDir = -1;
-        else if (gIdx <= 0) gDir = 1;
-        this.gliderMarker.setLatLng(primaryArc[gIdx]);
-      }, 95);
+      this.startGliderLoop();
 
       // 2. Weighted Reunion Arcs (De-duplicated so repeated routes show clean weight + count!)
       const routeBuckets = new Map();

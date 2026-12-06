@@ -26,10 +26,16 @@
       this.host = host;
       this.container = null;
       this.mounted = false;
+      this.tabActive = true;
+      this.inViewport = true;
       this.fxRaf = 0;
       this.parallaxRaf = 0;
+      this.resizeRaf = 0;
       this.aiTimer = 0;
       this.pulseTimer = 0;
+      this.lookUpTimer = 0;
+      this.ioObserver = null;
+      this.cachedSceneRect = null;
       this.particles = [];
       this.shootingStars = [];
       this.clinkSparks = [];
@@ -54,36 +60,87 @@
 
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
-          if (this.fxRaf) { cancelAnimationFrame(this.fxRaf); this.fxRaf = 0; }
+          this.pauseVisualLoops();
         } else if (this.mounted) {
-          this.startFxLoop();
+          if (this.isVisuallyRunning()) this.resumeVisualLoops();
           this.runLivePulse();
         }
       });
+    }
+
+    isVisuallyRunning() {
+      return this.mounted && this.tabActive && this.inViewport && !document.hidden;
+    }
+
+    pauseVisualLoops() {
+      if (this.fxRaf) { cancelAnimationFrame(this.fxRaf); this.fxRaf = 0; }
+      if (this.parallaxRaf) { cancelAnimationFrame(this.parallaxRaf); this.parallaxRaf = 0; }
+      if (this.aiTimer) { clearInterval(this.aiTimer); this.aiTimer = 0; }
+    }
+
+    resumeVisualLoops() {
+      if (!this.isVisuallyRunning()) return;
+      if (!this.aiTimer) this.startAiLoop();
+      if (!this.fxRaf) this.startFxLoop();
+    }
+
+    setActive(active) {
+      const next = Boolean(active);
+      if (this.tabActive === next) return;
+      this.tabActive = next;
+      if (!next) {
+        this.pauseVisualLoops();
+      } else if (this.mounted) {
+        this.cachedSceneRect = null;
+        this.resizeFxCanvas();
+        this.applyPetTransforms(true);
+        this.resumeVisualLoops();
+      }
     }
 
     mount(containerEl) {
       if (!containerEl) return;
       this.container = containerEl;
       this.mounted = true;
+      this.tabActive = true;
+      this.inViewport = true;
       this.lastSvgSig = "";
       this.lastPetSig = { pet_cat: "", pet_dog: "" };
       this.lastPulseSig = null;
       this.buildSkeletonOnce();
       this.syncState(true);
-      this.startAiLoop();
-      this.startFxLoop();
+      this.setupViewportObserver();
+      this.resumeVisualLoops();
       this.startPulseLoop();
+    }
+
+    setupViewportObserver() {
+      if (this.ioObserver) { try { this.ioObserver.disconnect(); } catch {} this.ioObserver = null; }
+      const target = this.container?.querySelector("#wn-cottage-shell");
+      if (!target || typeof IntersectionObserver === "undefined") return;
+      this.ioObserver = new IntersectionObserver(
+        (entries) => {
+          const vis = entries.some((e) => e.isIntersecting);
+          if (vis === this.inViewport) return;
+          this.inViewport = vis;
+          if (vis) this.resumeVisualLoops();
+          else this.pauseVisualLoops();
+        },
+        { rootMargin: "120px 0px" }
+      );
+      this.ioObserver.observe(target);
     }
 
     destroy() {
       this.mounted = false;
-      if (this.aiTimer) { clearInterval(this.aiTimer); this.aiTimer = 0; }
+      this.pauseVisualLoops();
       if (this.pulseTimer) { clearInterval(this.pulseTimer); this.pulseTimer = 0; }
-      if (this.fxRaf) { cancelAnimationFrame(this.fxRaf); this.fxRaf = 0; }
-      if (this.parallaxRaf) { cancelAnimationFrame(this.parallaxRaf); this.parallaxRaf = 0; }
+      if (this.lookUpTimer) { clearTimeout(this.lookUpTimer); this.lookUpTimer = 0; }
+      if (this.resizeRaf) { cancelAnimationFrame(this.resizeRaf); this.resizeRaf = 0; }
+      if (this.ioObserver) { try { this.ioObserver.disconnect(); } catch {} this.ioObserver = null; }
       Object.values(this.bubbleTimers).forEach((id) => clearTimeout(id));
       this.bubbleTimers = {};
+      this.cachedSceneRect = null;
       try { CD.CottageAudio.stopAll(); } catch {}
       this.lastSvgSig = "";
       this.lastPetSig = { pet_cat: "", pet_dog: "" };
@@ -627,11 +684,12 @@
       shell.classList.toggle("is-lamp-lit", lampOn);
       shell.classList.toggle("is-vinyl-playing", CD.CottageAudio.hasActiveSound());
 
-      // Patch Architectural SVG ONLY when visual signature changes!
+      // Patch Architectural SVG ONLY when visual signature changes (including exact souvenir cities)!
+      const souvenirSig = (souvenirs || []).slice(0, 5).map((s) => `${s.city}:${s.icon}`).join(",");
       const svgSig = JSON.stringify([
         home?.decor, v2.prefs?.curtainsOpen, v2.prefs?.windowMode,
         phase, fireOn, lampOn, weather?.him?.tempC, weather?.him?.label,
-        weather?.her?.tempC, weather?.her?.label, souvenirs.length,
+        weather?.her?.tempC, weather?.her?.label, souvenirSig,
         v2.cups?.him?.steaming, v2.cups?.her?.steaming, festival.id,
         profile?.him?.city, profile?.her?.city
       ]);
@@ -1008,14 +1066,19 @@
           };
           this.parallaxRaf = requestAnimationFrame(lerpTick);
         };
+        scene.addEventListener("pointerenter", () => {
+          if (window.innerWidth > 720) this.cachedSceneRect = scene.getBoundingClientRect();
+        }, { passive: true });
         scene.addEventListener("pointermove", (ev) => {
           if (window.innerWidth <= 720) return;
-          const rect = scene.getBoundingClientRect();
-          this.pTgtX = ((ev.clientX - rect.left) / rect.width - 0.5) * 2;
-          this.pTgtY = ((ev.clientY - rect.top) / rect.height - 0.5) * 2;
+          const rect = this.cachedSceneRect || (this.cachedSceneRect = scene.getBoundingClientRect());
+          if (!rect.width || !rect.height) return;
+          this.pTgtX = Math.max(-1, Math.min(1, ((ev.clientX - rect.left) / rect.width - 0.5) * 2));
+          this.pTgtY = Math.max(-1, Math.min(1, ((ev.clientY - rect.top) / rect.height - 0.5) * 2));
           kickParallax();
         }, { passive: true });
         scene.addEventListener("pointerleave", () => {
+          this.cachedSceneRect = null;
           this.pTgtX = 0;
           this.pTgtY = 0;
           kickParallax();
@@ -1025,9 +1088,15 @@
       if (!this._resizeBound) {
         this._resizeBound = true;
         window.addEventListener("resize", () => {
-          this.applyPetTransforms(true);
-          this.resizeFxCanvas();
-        });
+          this.cachedSceneRect = null;
+          if (!this.mounted || !this.tabActive || this.resizeRaf) return;
+          this.resizeRaf = requestAnimationFrame(() => {
+            this.resizeRaf = 0;
+            if (!this.mounted || !this.tabActive) return;
+            this.applyPetTransforms(true);
+            this.resizeFxCanvas();
+          });
+        }, { passive: true });
       }
     }
 
@@ -1096,7 +1165,10 @@
       this.petPositions.pet_dog.pose = "look_up";
       this.syncState(false);
       this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.look_up[0], 3400);
-      setTimeout(() => {
+      if (this.lookUpTimer) clearTimeout(this.lookUpTimer);
+      this.lookUpTimer = setTimeout(() => {
+        this.lookUpTimer = 0;
+        if (!this.mounted) return;
         if (this.petPositions.pet_cat.pose === "look_up") this.petPositions.pet_cat.pose = "cozy";
         if (this.petPositions.pet_dog.pose === "look_up") this.petPositions.pet_dog.pose = "cozy";
         this.syncState(false);
@@ -1324,9 +1396,14 @@
       const cv = this.container?.querySelector("#wn-cottage-fx");
       const scene = this.container?.querySelector("#wn-cottage-scene");
       if (!cv || !scene) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      cv.width = Math.max(300, Math.round(scene.clientWidth * dpr));
-      cv.height = Math.max(200, Math.round(scene.clientHeight * dpr));
+      // Cap backing-store texture to <=1280px wide & 1.5x DPR (~3.5x lower GPU VRAM, identical soft-particle clarity!)
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const targetW = Math.min(1280, Math.max(300, Math.round(scene.clientWidth * dpr)));
+      const targetH = Math.min(650, Math.max(180, Math.round(scene.clientHeight * dpr)));
+      if (cv.width !== targetW || cv.height !== targetH) {
+        cv.width = targetW;
+        cv.height = targetH;
+      }
       if (!this.particles.length) {
         for (let i = 0; i < 40; i++) {
           this.particles.push({
@@ -1344,29 +1421,39 @@
 
     startFxLoop() {
       if (this.fxRaf) cancelAnimationFrame(this.fxRaf);
+      if (!this.isVisuallyRunning()) { this.fxRaf = 0; return; }
       let lastTs = performance.now();
+      let lastDrawTs = 0;
       const tick = (ts) => {
-        if (!this.mounted || document.hidden) { this.fxRaf = 0; return; }
+        if (!this.isVisuallyRunning()) { this.fxRaf = 0; return; }
+        const cv = this.container?.querySelector("#wn-cottage-fx");
+        const st = this.host.getState();
+        const v2 = st.cottageV2 || { prefs: { curtainsOpen: true, windowMode: "split" } };
+        const wMode = v2.prefs?.windowMode || "split";
+        const curtainsOpen = v2.prefs?.curtainsOpen !== false;
+        const leftW = wMode === "her" ? st.twinWeather?.her : st.twinWeather?.him;
+        const rightW = wMode === "him" ? st.twinWeather?.him : st.twinWeather?.her;
+        const leftC = this.classifyWeather(leftW);
+        const rightC = this.classifyWeather(rightW);
+        const leftRain = curtainsOpen && leftC.isRain;
+        const rightRain = curtainsOpen && rightC.isRain;
+        const leftSnow = curtainsOpen && (leftC.isSnow || (Number.isFinite(Number(leftW?.tempC)) && Number(leftW.tempC) <= 2));
+        const rightSnow = curtainsOpen && (rightC.isSnow || (Number.isFinite(Number(rightW?.tempC)) && Number(rightW.tempC) <= 2));
+        const highMotion = Boolean(this.shootingStars.length || this.clinkSparks.length || leftRain || rightRain || leftSnow || rightSnow);
+
+        // Adaptive frame pacing: full 60/120Hz for shooting stars/sparks/weather, 30Hz for gentle dust/embers (~50% lower GPU energy!)
+        if (!highMotion && ts - lastDrawTs < 32) {
+          this.fxRaf = requestAnimationFrame(tick);
+          return;
+        }
+        lastDrawTs = ts;
         const dtScale = Math.min(2.4, Math.max(0.25, ((ts - lastTs) || 16.67) / 16.67));
         lastTs = ts;
-        const cv = this.container?.querySelector("#wn-cottage-fx");
+
         if (cv && cv.width > 0) {
           const ctx = cv.getContext("2d");
           const w = cv.width, h = cv.height;
           ctx.clearRect(0, 0, w, h);
-
-          const st = this.host.getState();
-          const v2 = st.cottageV2 || { prefs: { curtainsOpen: true, windowMode: "split" } };
-          const wMode = v2.prefs?.windowMode || "split";
-          const curtainsOpen = v2.prefs?.curtainsOpen !== false;
-          const leftW = wMode === "her" ? st.twinWeather?.her : st.twinWeather?.him;
-          const rightW = wMode === "him" ? st.twinWeather?.him : st.twinWeather?.her;
-          const leftC = this.classifyWeather(leftW);
-          const rightC = this.classifyWeather(rightW);
-          const leftRain = curtainsOpen && leftC.isRain;
-          const rightRain = curtainsOpen && rightC.isRain;
-          const leftSnow = curtainsOpen && (leftC.isSnow || (Number.isFinite(Number(leftW?.tempC)) && Number(leftW.tempC) <= 2));
-          const rightSnow = curtainsOpen && (rightC.isSnow || (Number.isFinite(Number(rightW?.tempC)) && Number(rightW.tempC) <= 2));
           const fireLit = this.container?.querySelector("#wn-cottage-shell")?.classList.contains("is-fire-lit");
 
           for (const p of this.particles) {

@@ -1,21 +1,43 @@
 /**
- * With Nana (/withnana/) — Dedicated Private Long-Distance Couple Space API Module
+ * 千里暖居 · 栖光 (/withnana/) — Dedicated Private Long-Distance Couple Space API Module
  * Routes: /api/journal/withnana/*
  *
- * Security & Isolation Architecture:
- * - Owner ("him"): automatically authenticated via main `journal_session` cookie (SSO),
- *   full management permissions (partner passphrase / invite token rotation, settings, backup).
- * - Partner ("her", Nana): authenticated ONLY via `withnana_session` cookie scoped to
- *   `Path=/api/journal/withnana` (HttpOnly, SameSite=Strict, 30-day sliding TTL).
- *   Because main `/api/journal/*` checks `journal_session` exclusively, Nana's cookie
- *   CANNOT access `/journal/`, `/resume/`, or `/stats/` under any circumstances.
+ * Explicit Architectural Invariants & Security Boundaries:
+ * 1. Dual-Role Strict Isolation:
+ *    - Owner ("him"): authenticated via main `journal_session` SSO OR `withnana_session` ("withnana:him", 15d).
+ *    - Partner ("her", Nana): authenticated ONLY via `withnana_session` ("withnana:her") scoped strictly to
+ *      `Path=/api/journal/withnana` (HttpOnly, SameSite=Strict, 15-day sliding TTL).
+ *    - `withnana_session` NEVER grants access to `/api/journal/*` (Study / Resume / Analytics).
+ * 2. Coordinate Invariant:
+ *    - Valid WGS-84 coordinates obey `lat ∈ [-90, 90]`, `lon ∈ [-180, 180]`; missing coordinates stay `null` (NEVER `0, 0`).
+ * 3. Payload & Memory Invariant:
+ *    - Full-resolution `imageData` (<= 780 KB) is ONLY returned by `GET /photos/:id` & `GET /export`.
+ *    - List/mutation endpoints (`/bootstrap`, `POST /photos`, `PUT /photos/:id`) NEVER echo full `imageData`.
+ * 4. Timezone Invariant:
+ *    - All logical calendar dates (capsules, check-in streaks, sealed photos) use Asia/Shanghai (UTC+8).
  */
 
-const PARTNER_COOKIE = "withnana_session";
-const PARTNER_SESSION_SECONDS = 15 * 24 * 60 * 60; // Exact 15-day persistent login
-const PARTNER_RENEW_THRESHOLD_SECONDS = 7.5 * 24 * 60 * 60; // Sliding renewal when < 7.5 days left
-const MAX_LOGIN_FAILS = 5;
-const LOCKOUT_MS = 15 * 60 * 1000;
+export const WITHNANA_CONSTRAINTS = Object.freeze({
+  PARTNER_COOKIE: "withnana_session",
+  SESSION_DAYS: 15,
+  PARTNER_SESSION_SECONDS: 15 * 24 * 60 * 60,
+  PARTNER_RENEW_THRESHOLD_SECONDS: 7.5 * 24 * 60 * 60,
+  MAX_LOGIN_FAILS: 5,
+  LOCKOUT_MS: 15 * 60 * 1000,
+  HEARTBEAT_COOLDOWN_MS: 120 * 1000,
+  MAX_IMAGE_CHARS: 780_000,
+  MAX_THUMB_CHARS: 220_000,
+  MAX_FOOTPRINTS: 120,
+  MAX_PET_LOGS_BOOT: 24,
+  MAX_PET_LOGS_STORED: 40,
+  TIMEZONE_OFFSET_MS: 8 * 3600 * 1000
+});
+
+const PARTNER_COOKIE = WITHNANA_CONSTRAINTS.PARTNER_COOKIE;
+const PARTNER_SESSION_SECONDS = WITHNANA_CONSTRAINTS.PARTNER_SESSION_SECONDS;
+const PARTNER_RENEW_THRESHOLD_SECONDS = WITHNANA_CONSTRAINTS.PARTNER_RENEW_THRESHOLD_SECONDS;
+const MAX_LOGIN_FAILS = WITHNANA_CONSTRAINTS.MAX_LOGIN_FAILS;
+const LOCKOUT_MS = WITHNANA_CONSTRAINTS.LOCKOUT_MS;
 
 const DEFAULT_FORGET_ME_NOT = {
   forHer: [
@@ -1335,13 +1357,32 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   /* ==================== 2. AUTHENTICATION BARRIER (HIM OR HER ONLY) ==================== */
   const auth = await resolveWithNanaAuth(request, env, helpers);
   if (!auth) {
-    return jsonResponse({ error: "请先验证你们的专属身份后再进入拾光馆" }, 401);
+    // On /bootstrap 401, include auth-gate discovery flags so the frontend boots in 1 RTT instead of 2!
+    if (subPath === "/bootstrap" && method === "GET") {
+      const [profile, v2Row] = await Promise.all([loadProfileRaw(env.DB), loadCottageV2Raw(env.DB)]);
+      const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+      const himCodeConfigured = Boolean(cleanStr(env.WITHNANA_HIM_CODE || "", 64) || v2Prefs?.himCodeHash);
+      const herCodeConfigured = Boolean(profile?.partner_pass_hash || cleanStr(env.WITHNANA_HER_CODE || "", 64));
+      return jsonResponse(
+        {
+          ok: false,
+          authenticated: false,
+          error: "请先验证你们的专属身份后再进入千里暖居",
+          tokenLoginEnabled: himCodeConfigured || herCodeConfigured,
+          partnerPassEnabled: herCodeConfigured,
+          sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
+          siteTitle: hydrateProfile(profile, false).siteTitle
+        },
+        401
+      );
+    }
+    return jsonResponse({ error: "请先验证你们的专属身份后再进入千里暖居" }, 401);
   }
 
   const viewerRole = auth.role; // "him" | "her"
   const isOwner = Boolean(auth.isOwner);
 
-  /* ==================== 3. FULL BOOTSTRAP ==================== */
+  /* ==================== 3. FULL BOOTSTRAP (WITH SLIDING 15-DAY COOKIE RENEWAL) ==================== */
   if (subPath === "/bootstrap" && method === "GET") {
     const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes, v2Row] = await Promise.all([
       loadProfileRaw(env.DB),
@@ -1364,66 +1405,87 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       loadCottageV2Raw(env.DB)
     ]);
 
+    // Sliding 15-day renewal directly on /bootstrap so 1-RTT boot never skips renewal!
+    let renewedCookie = "";
+    if (auth.authVia === "token" && auth.payload) {
+      const remaining = Number(auth.payload.exp || 0) - Math.floor(Date.now() / 1000);
+      if (remaining > 0 && remaining < PARTNER_RENEW_THRESHOLD_SECONDS) {
+        const refreshed = await createPartnerSessionToken(env.SESSION_SECRET, profileRow.partner_token_version, helpers, auth.role);
+        renewedCookie = buildPartnerCookie(refreshed.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain);
+      }
+    }
+
     const hydratedReunions = (reunionsRes.results || []).map(hydrateReunion);
 
-    return jsonResponse({
-      ok: true,
-      viewer: {
-        role: viewerRole,
-        isOwner,
-        authVia: auth.authVia || "token",
-        hasJournalSso: Boolean(auth.hasJournalSso),
-        sessionDays: 15,
-        name: viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜",
-        displayName:
-          viewerRole === "him"
-            ? (profileRow.him_name || "振国") === "振国"
-              ? "王振国"
-              : profileRow.him_name
-            : profileRow.her_name || "娜娜"
+    return jsonResponse(
+      {
+        ok: true,
+        viewer: {
+          role: viewerRole,
+          isOwner,
+          authVia: auth.authVia || "token",
+          hasJournalSso: Boolean(auth.hasJournalSso),
+          sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
+          name: viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜",
+          displayName:
+            viewerRole === "him"
+              ? (profileRow.him_name || "振国") === "振国"
+                ? "王振国"
+                : profileRow.him_name
+              : profileRow.her_name || "娜娜"
+        },
+        profile: hydrateProfile(profileRow, isOwner),
+        reunions: hydratedReunions,
+        photos: (photosRes.results || []).map((r) => hydratePhoto(r, false)),
+        letters: (lettersRes.results || []).map((r) => hydrateLetter(r, viewerRole)),
+        prompts: (promptsRes.results || []).map((r) => hydratePrompt(r, viewerRole)),
+        wishes: (wishesRes.results || []).map(hydrateWish),
+        home: hydrateHome(homeRow),
+        pets: (petsRes.results || []).map(hydratePet),
+        petLogs: (logsRes.results || []).map(hydratePetLog),
+        souvenirs: deriveCitySouvenirs(hydratedReunions),
+        cottageV2: hydrateCottageV2(v2Row)
       },
-      profile: hydrateProfile(profileRow, isOwner),
-      reunions: hydratedReunions,
-      photos: (photosRes.results || []).map((r) => hydratePhoto(r, false)),
-      letters: (lettersRes.results || []).map((r) => hydrateLetter(r, viewerRole)),
-      prompts: (promptsRes.results || []).map((r) => hydratePrompt(r, viewerRole)),
-      wishes: (wishesRes.results || []).map(hydrateWish),
-      home: hydrateHome(homeRow),
-      pets: (petsRes.results || []).map(hydratePet),
-      petLogs: (logsRes.results || []).map(hydratePetLog),
-      souvenirs: deriveCitySouvenirs(hydratedReunions),
-      cottageV2: hydrateCottageV2(v2Row)
-    });
+      200,
+      renewedCookie ? { "Set-Cookie": renewedCookie } : {}
+    );
   }
 
-  /* ==================== 3.5. LIGHTWEIGHT 30S FOREGROUND LIVE PULSE ==================== */
+  /* ==================== 3.5. LIGHTWEIGHT 30S FOREGROUND LIVE PULSE (LEAN SQL AGGREGATES) ==================== */
   if (subPath === "/pulse" && method === "GET") {
-    const [profileRow, homeRow, petsRes, v2Row, lettersRes, promptsRes] = await Promise.all([
-      loadProfileRaw(env.DB),
+    const today = getBeijingToday();
+    const waitPromptSql =
+      viewerRole === "him"
+        ? "SELECT COUNT(*) AS cnt FROM wn_prompts WHERE (answer_him IS NULL OR TRIM(answer_him) = '') AND (answer_her IS NOT NULL AND TRIM(answer_her) != '')"
+        : "SELECT COUNT(*) AS cnt FROM wn_prompts WHERE (answer_her IS NULL OR TRIM(answer_her) = '') AND (answer_him IS NOT NULL AND TRIM(answer_him) != '')";
+    const [profileRow, homeRow, petsRes, v2Row, unreadLtrRow, waitPrmRow] = await Promise.all([
+      env.DB.prepare("SELECT him_heartbeat_at, her_heartbeat_at, updated_at FROM wn_profile WHERE id = 'couple_main'").first(),
       loadHomeRaw(env.DB),
-      env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all(),
+      env.DB.prepare("SELECT id, visit_json FROM wn_pets ORDER BY id ASC").all(),
       loadCottageV2Raw(env.DB),
-      env.DB.prepare("SELECT author, is_opened, kind, unlock_date FROM wn_letters").all(),
-      env.DB.prepare("SELECT answer_him, answer_her FROM wn_prompts").all()
+      env.DB
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM wn_letters
+           WHERE is_opened = 0 AND author != ?
+             AND NOT (kind = 'capsule' AND unlock_date != '' AND unlock_date > ?)`
+        )
+        .bind(viewerRole, today)
+        .first(),
+      env.DB.prepare(waitPromptSql).first()
     ]);
     const home = hydrateHome(homeRow);
-    const pets = (petsRes.results || []).map(hydratePet);
     const v2 = hydrateCottageV2(v2Row);
-    const today = getBeijingToday();
-    const unreadLetters = (lettersRes.results || []).filter(
-      (l) => !l.is_opened && l.author !== viewerRole && !(l.kind === "capsule" && l.unlock_date && l.unlock_date > today)
-    ).length;
-    const waitingPrompts = (promptsRes.results || []).filter((q) => {
-      const h = Boolean(q.answer_him);
-      const r = Boolean(q.answer_her);
-      return !(h && r) && ((viewerRole === "him" && r) || (viewerRole === "her" && h));
-    }).length;
-    const incomingPet = pets.find((p) => p.visit?.active && p.visit.toRole === viewerRole);
+    const unreadLetters = Number(unreadLtrRow?.cnt || 0);
+    const waitingPrompts = Number(waitPrmRow?.cnt || 0);
+    const incomingPet = (petsRes.results || []).find((p) => {
+      const v = parseJsonSafe(p.visit_json, {});
+      return Boolean(v?.active && v.toRole === viewerRole);
+    });
 
     return jsonResponse({
       ok: true,
-      himHeartbeatAt: profileRow.him_heartbeat_at || "",
-      herHeartbeatAt: profileRow.her_heartbeat_at || "",
+      himHeartbeatAt: profileRow?.him_heartbeat_at || "",
+      herHeartbeatAt: profileRow?.her_heartbeat_at || "",
       warmth: home.warmth,
       doubleWarmthActive: home.coCareToday.doubleWarmthActive,
       goodnight: home.goodnight,
@@ -1432,7 +1494,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       notesCount: v2.notes.length,
       unreadMailCount: unreadLetters + waitingPrompts,
       incomingVisitPetId: incomingPet ? incomingPet.id : "",
-      updatedAt: [profileRow.updated_at, home.updatedAt, v2.updatedAt].filter(Boolean).sort().pop() || ""
+      updatedAt: [profileRow?.updated_at, home.updatedAt, v2.updatedAt].filter(Boolean).sort().pop() || ""
     });
   }
 
@@ -1763,8 +1825,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       )
       .run();
 
-    const row = await env.DB.prepare("SELECT * FROM wn_reunions WHERE id = ?").bind(id).first();
-    const profileRow = await loadProfileRaw(env.DB);
+    const [row, allReunionsRes, profileRow] = await Promise.all([
+      env.DB.prepare("SELECT * FROM wn_reunions WHERE id = ?").bind(id).first(),
+      env.DB.prepare("SELECT status, city, to_city FROM wn_reunions").all(),
+      loadProfileRaw(env.DB)
+    ]);
     const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
     const home = await rewardCottage(env.DB, {
       actor: viewerRole,
@@ -1776,7 +1841,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           ? `${actorName}预约了第 ${episodeNum} 次相聚「${title}」，豆包已经把小行李箱放到了门口`
           : `${actorName}珍藏了第 ${episodeNum} 次相聚「${title}」，壁炉架添了一件${cleanStr(d.city || "太原", 24)}纪念摆件`
     });
-    return jsonResponse({ ok: true, reunion: hydrateReunion(row), home }, 201);
+    const souvenirs = deriveCitySouvenirs((allReunionsRes.results || []).map((r) => ({ status: r.status, city: r.city, toCity: r.to_city })));
+    return jsonResponse({ ok: true, reunion: hydrateReunion(row), home, souvenirs }, 201);
   }
 
   const reunionMatch = subPath.match(/^\/reunions\/([^/]+)$/);
@@ -1841,7 +1907,10 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         )
         .run();
 
-      const updated = await env.DB.prepare("SELECT * FROM wn_reunions WHERE id = ?").bind(rid).first();
+      const [updated, allReunionsRes] = await Promise.all([
+        env.DB.prepare("SELECT * FROM wn_reunions WHERE id = ?").bind(rid).first(),
+        env.DB.prepare("SELECT status, city, to_city FROM wn_reunions").all()
+      ]);
       let home = null;
       if (existing.status === "planned" && updated.status !== "planned") {
         home = await rewardCottage(env.DB, {
@@ -1852,13 +1921,16 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           logMessage: `相聚「${updated.title}」已检票启程，小屋收获了${updated.city || updated.to_city}纪念摆件 ✦`
         });
       }
-      return jsonResponse({ ok: true, reunion: hydrateReunion(updated), ...(home ? { home } : {}) });
+      const souvenirs = deriveCitySouvenirs((allReunionsRes.results || []).map((r) => ({ status: r.status, city: r.city, toCity: r.to_city })));
+      return jsonResponse({ ok: true, reunion: hydrateReunion(updated), souvenirs, ...(home ? { home } : {}) });
     }
     if (method === "DELETE") {
       await env.DB.prepare("UPDATE wn_photos SET reunion_id = NULL WHERE reunion_id = ?").bind(rid).run();
       await env.DB.prepare("UPDATE wn_wishes SET reunion_id = NULL WHERE reunion_id = ?").bind(rid).run();
       await env.DB.prepare("DELETE FROM wn_reunions WHERE id = ?").bind(rid).run();
-      return jsonResponse({ ok: true, id: rid });
+      const allReunionsRes = await env.DB.prepare("SELECT status, city, to_city FROM wn_reunions").all();
+      const souvenirs = deriveCitySouvenirs((allReunionsRes.results || []).map((r) => ({ status: r.status, city: r.city, toCity: r.to_city })));
+      return jsonResponse({ ok: true, id: rid, souvenirs });
     }
   }
 
@@ -1944,8 +2016,12 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         .run();
     }
 
-    const row = await env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(id).first();
-    const profileRow = await loadProfileRaw(env.DB);
+    const [row, profileRow, updatedReuRow, updatedWishRow] = await Promise.all([
+      env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(id).first(),
+      loadProfileRaw(env.DB),
+      reunionId && !isFutureSealed ? env.DB.prepare("SELECT * FROM wn_reunions WHERE id = ?").bind(reunionId).first() : Promise.resolve(null),
+      wishId && !isFutureSealed ? env.DB.prepare("SELECT * FROM wn_wishes WHERE id = ?").bind(wishId).first() : Promise.resolve(null)
+    ]);
     const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
     const home = await rewardCottage(env.DB, {
       actor: viewerRole,
@@ -1954,7 +2030,17 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       actionType: "photo",
       logMessage: `${actorName}往影壁挂上了一张新合影，小屋客厅画框也同步换上了温柔新光影`
     });
-    return jsonResponse({ ok: true, photo: hydratePhoto(row, true), home }, 201);
+    // Invariant: NEVER echo back 780 KB full imageData on POST /photos (client already holds it in LRU cache!)
+    return jsonResponse(
+      {
+        ok: true,
+        photo: hydratePhoto(row, false),
+        home,
+        ...(updatedReuRow ? { updatedReunion: hydrateReunion(updatedReuRow) } : {}),
+        ...(updatedWishRow ? { updatedWish: hydrateWish(updatedWishRow) } : {})
+      },
+      201
+    );
   }
 
   const photoMatch = subPath.match(/^\/photos\/([^/]+)$/);
@@ -2031,13 +2117,21 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         )
         .run();
 
-      const updated = await env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(pid).first();
+      const updated = await env.DB
+        .prepare(
+          `SELECT id, reunion_id, wish_id, thumb_data, width, height, dominant_color, taken_date, city, city_lat, city_lon,
+                  title, caption, tags_json, frame_style, filter_style, tilt_deg, is_starred, is_moment,
+                  back_note_him, back_note_him_at, back_note_her, back_note_her_at, seal_unlock_date,
+                  uploaded_by, created_at, updated_at
+           FROM wn_photos WHERE id = ?`
+        )
+        .bind(pid)
+        .first();
       let home = null;
-      const nextBackHim = d.backNoteHim !== undefined ? cleanStr(d.backNoteHim, 600) : existing.back_note_him;
-      const nextBackHer = d.backNoteHer !== undefined ? cleanStr(d.backNoteHer, 600) : existing.back_note_her;
+      // Compare validated backHim/backHer (NOT raw payload) so unauthorized role fields cannot spoof warmth rewards!
       const wroteBackNote =
-        (Boolean(nextBackHim) && nextBackHim !== existing.back_note_him) ||
-        (Boolean(nextBackHer) && nextBackHer !== existing.back_note_her);
+        (Boolean(backHim) && backHim !== (existing.back_note_him || "")) ||
+        (Boolean(backHer) && backHer !== (existing.back_note_her || ""));
       if (wroteBackNote) {
         const profileRow = await loadProfileRaw(env.DB);
         const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
@@ -2049,7 +2143,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           logMessage: `${actorName}悄悄在照片背面写下了一段手记，窗台小花轻轻舒展了一片叶子`
         });
       }
-      return jsonResponse({ ok: true, photo: hydratePhoto(updated, true), ...(home ? { home } : {}) });
+      // Invariant: NEVER echo back 780 KB full imageData on metadata/back-note PUT (~100x smaller response!)
+      return jsonResponse({ ok: true, photo: hydratePhoto(updated, false), ...(home ? { home } : {}) });
     }
     if (method === "DELETE") {
       await env.DB.prepare("UPDATE wn_reunions SET cover_photo_id = NULL WHERE cover_photo_id = ?").bind(pid).run();
