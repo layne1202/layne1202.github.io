@@ -324,3 +324,53 @@ CREATE TABLE IF NOT EXISTS wn_wishes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_wn_wishes_status ON wn_wishes(status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS wn_home_state (
+  id TEXT PRIMARY KEY,
+  warmth INTEGER NOT NULL DEFAULT 120,
+  total_warmth_earned INTEGER NOT NULL DEFAULT 120,
+  plant_exp INTEGER NOT NULL DEFAULT 15,
+  decor_json TEXT NOT NULL DEFAULT '{}',
+  unlocked_json TEXT NOT NULL DEFAULT '[]',
+  goodnight_json TEXT NOT NULL DEFAULT '{}',
+  focus_json TEXT NOT NULL DEFAULT '{}',
+  vinyl_json TEXT NOT NULL DEFAULT '{}',
+  fortune_json TEXT NOT NULL DEFAULT '{}',
+  co_care_date TEXT NOT NULL DEFAULT '',
+  co_care_him INTEGER NOT NULL DEFAULT 0,
+  co_care_her INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS wn_pets (
+  id TEXT PRIMARY KEY,
+  species TEXT NOT NULL,
+  name TEXT NOT NULL,
+  breed TEXT NOT NULL,
+  accessory TEXT NOT NULL DEFAULT 'none',
+  exp INTEGER NOT NULL DEFAULT 18,
+  affection INTEGER NOT NULL DEFAULT 72,
+  satiety INTEGER NOT NULL DEFAULT 84,
+  mood TEXT NOT NULL DEFAULT 'cozy',
+  last_fed_at TEXT NOT NULL DEFAULT '',
+  last_fed_by TEXT NOT NULL DEFAULT '',
+  last_pet_at TEXT NOT NULL DEFAULT '',
+  last_pet_by TEXT NOT NULL DEFAULT '',
+  last_play_at TEXT NOT NULL DEFAULT '',
+  last_play_by TEXT NOT NULL DEFAULT '',
+  visit_json TEXT NOT NULL DEFAULT '{}',
+  postcards_json TEXT NOT NULL DEFAULT '[]',
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS wn_pet_logs (
+  id TEXT PRIMARY KEY,
+  actor TEXT NOT NULL DEFAULT 'him',
+  pet_id TEXT NOT NULL DEFAULT '',
+  action_type TEXT NOT NULL DEFAULT 'care',
+  message TEXT NOT NULL,
+  warmth_delta INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_wn_pet_logs_created ON wn_pet_logs(created_at DESC);

@@ -52,6 +52,93 @@ const STARTER_PROMPTS = [
   { id: "prm_seed_3", category: "future", question: "如果下一次相聚多出完全空闲的一整天，你最想怎么和我虚度？" }
 ];
 
+const DEFAULT_HOME_DECOR = {
+  wallpaper: "ivory_french",
+  nest: "knit_cloud",
+  plant: "tulip",
+  lamp: "pleated_warm",
+  garland: "fairy_lights",
+  fireplace: "hearth_warm"
+};
+
+const DECOR_CATALOG = {
+  wallpaper: {
+    ivory_french: { label: "暖象牙法式奶油木屋", cost: 0 },
+    walnut_hearth: { label: "深夜胡桃木复古壁炉", cost: 45 },
+    kyoto_wood: { label: "日式原木阳光茶室", cost: 55 },
+    parisian_dusk: { label: "橘粉落日画室", cost: 65 }
+  },
+  nest: {
+    knit_cloud: { label: "针织云朵暖窝", cost: 0 },
+    vintage_trunk: { label: "复古行李箱改暖窝", cost: 40 },
+    rattan_cabin: { label: "藤编小树洞窝", cost: 50 },
+    berry_plush: { label: "奶油草莓毛绒窝", cost: 60 }
+  },
+  plant: {
+    tulip: { label: "奶油郁金香", cost: 0 },
+    monstera: { label: "晴日龟背竹", cost: 30 },
+    osmanthus: { label: "秋日金桂枝", cost: 45 },
+    sakura: { label: "春樱玻璃瓶", cost: 55 }
+  },
+  lamp: {
+    pleated_warm: { label: "百褶奶油台灯", cost: 0 },
+    wax_warmer: { label: "融蜡香薰暖灯", cost: 35 },
+    paper_lantern: { label: "和纸月光灯笼", cost: 45 },
+    star_globe: { label: "星河玻璃夜灯", cost: 60 }
+  },
+  garland: {
+    fairy_lights: { label: "暖金星星灯串", cost: 0 },
+    ivy_vine: { label: "常春藤干花串", cost: 30 },
+    bunting_linen: { label: "亚麻手工小旗", cost: 35 },
+    none: { label: "留白极简墙面", cost: 0 }
+  },
+  fireplace: {
+    hearth_warm: { label: "经典奶油砖壁炉", cost: 0 },
+    cast_iron: { label: "复古铸铁小火炉", cost: 50 }
+  }
+};
+
+const PET_BREEDS = {
+  cat: ["orange", "ragdoll", "calico", "silver", "tuxedo"],
+  dog: ["shiba", "corgi", "golden", "bichon", "border"]
+};
+
+const PET_ACCESSORIES = {
+  none: { label: "自然原貌", cost: 0 },
+  backpack: { label: "串门小书包", cost: 0 },
+  scarf_rose: { label: "暖红针织围巾", cost: 35 },
+  bow_fudan: { label: "复旦蓝小领结", cost: 35 },
+  straw_hat: { label: "海边假日草帽", cost: 45 },
+  crown_star: { label: "星光小王冠", cost: 70 }
+};
+
+const DEFAULT_FORTUNE_SLIPS = [
+  "今晚各自买一杯喜欢的饮品，开语音同步看同一部老电影",
+  "下一次太原/上海见面，挑一条没走过的小马路牵手散步",
+  "各自拍一张此刻窗外天空传上影壁，拼成双城纪念明信片",
+  "挑一张影壁里的旧合影 3D 翻到背面，补写一句当时没说出口的话",
+  "趁着今晚微风，给对方封一封「当你很累时打开」的火漆信",
+  "各自为对方挑一首歌，把歌名挂到小屋角落的黑胶留声机上",
+  "开启 25 分钟台灯云自习陪伴，结束时互发一张桌面照",
+  "派糯米或豆包背上小书包去对方城市串门，带一句专属悄悄话",
+  "今晚早点放下手机，点击茶几台灯替彼此留一盏晚安小夜灯",
+  "去「足迹」里的心愿清单，一起添一件今年最想完成的小事",
+  "下一次重逢，各自偷偷给对方挑一件 50 元以内的小礼物",
+  "认真写下这周最想感谢对方的三件小事，发在今晚的语音前"
+];
+
+const CITY_SOUVENIR_MAP = {
+  太原: { id: "suv_taiyuan", city: "太原", name: "晋祠古柏小盆景", icon: "pine", desc: "来自龙城太原的温暖重逢纪念" },
+  上海: { id: "suv_shanghai", city: "上海", name: "梧桐复古小台灯", icon: "lamp", desc: "来自申城梧桐树下的晚风纪念" },
+  杭州: { id: "suv_hangzhou", city: "杭州", name: "西湖青瓷小茶盏", icon: "tea", desc: "烟雨西湖畔的慢时光" },
+  北京: { id: "suv_beijing", city: "北京", name: "红墙银杏铜书签", icon: "leaf", desc: "北平秋色里的并肩同行" },
+  成都: { id: "suv_chengdu", city: "成都", name: "竹编小熊猫茶宠", icon: "tea", desc: "锦官城里的安逸烟火气" },
+  青岛: { id: "suv_qingdao", city: "青岛", name: "海风贝壳风铃", icon: "shell", desc: "听见海浪拍岸的夏日约定" },
+  厦门: { id: "suv_xiamen", city: "厦门", name: "鼓浪屿贝壳风铃", icon: "shell", desc: "海岛阳光与咸湿海风" },
+  南京: { id: "suv_nanjing", city: "南京", name: "紫金山梧桐标本", icon: "leaf", desc: "金陵城里的温柔秋日" },
+  苏州: { id: "suv_suzhou", city: "苏州", name: "平江路桂花香囊", icon: "flower", desc: "江南小桥流水的甜香" }
+};
+
 const textEncoder = new TextEncoder();
 
 function cleanStr(val, maxLen = 500) {
@@ -271,7 +358,53 @@ async function ensureWithNanaTables(db) {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )`,
-    `CREATE INDEX IF NOT EXISTS idx_wn_wishes_status ON wn_wishes(status, created_at DESC)`
+    `CREATE INDEX IF NOT EXISTS idx_wn_wishes_status ON wn_wishes(status, created_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS wn_home_state (
+      id TEXT PRIMARY KEY,
+      warmth INTEGER NOT NULL DEFAULT 120,
+      total_warmth_earned INTEGER NOT NULL DEFAULT 120,
+      plant_exp INTEGER NOT NULL DEFAULT 15,
+      decor_json TEXT NOT NULL DEFAULT '{}',
+      unlocked_json TEXT NOT NULL DEFAULT '[]',
+      goodnight_json TEXT NOT NULL DEFAULT '{}',
+      focus_json TEXT NOT NULL DEFAULT '{}',
+      vinyl_json TEXT NOT NULL DEFAULT '{}',
+      fortune_json TEXT NOT NULL DEFAULT '{}',
+      co_care_date TEXT NOT NULL DEFAULT '',
+      co_care_him INTEGER NOT NULL DEFAULT 0,
+      co_care_her INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT ''
+    )`,
+    `CREATE TABLE IF NOT EXISTS wn_pets (
+      id TEXT PRIMARY KEY,
+      species TEXT NOT NULL,
+      name TEXT NOT NULL,
+      breed TEXT NOT NULL,
+      accessory TEXT NOT NULL DEFAULT 'none',
+      exp INTEGER NOT NULL DEFAULT 18,
+      affection INTEGER NOT NULL DEFAULT 72,
+      satiety INTEGER NOT NULL DEFAULT 84,
+      mood TEXT NOT NULL DEFAULT 'cozy',
+      last_fed_at TEXT NOT NULL DEFAULT '',
+      last_fed_by TEXT NOT NULL DEFAULT '',
+      last_pet_at TEXT NOT NULL DEFAULT '',
+      last_pet_by TEXT NOT NULL DEFAULT '',
+      last_play_at TEXT NOT NULL DEFAULT '',
+      last_play_by TEXT NOT NULL DEFAULT '',
+      visit_json TEXT NOT NULL DEFAULT '{}',
+      postcards_json TEXT NOT NULL DEFAULT '[]',
+      updated_at TEXT NOT NULL DEFAULT ''
+    )`,
+    `CREATE TABLE IF NOT EXISTS wn_pet_logs (
+      id TEXT PRIMARY KEY,
+      actor TEXT NOT NULL DEFAULT 'him',
+      pet_id TEXT NOT NULL DEFAULT '',
+      action_type TEXT NOT NULL DEFAULT 'care',
+      message TEXT NOT NULL,
+      warmth_delta INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_wn_pet_logs_created ON wn_pet_logs(created_at DESC)`
   ];
   for (const sql of stmts) {
     await db.prepare(sql).run();
@@ -322,6 +455,265 @@ async function ensureSeedCoupleData(db) {
         .run();
     }
   }
+
+  const homeRow = await db.prepare("SELECT id FROM wn_home_state WHERE id = 'home_main'").first();
+  if (!homeRow) {
+    const defaultUnlocked = [
+      "wallpaper:ivory_french",
+      "nest:knit_cloud",
+      "plant:tulip",
+      "lamp:pleated_warm",
+      "garland:fairy_lights",
+      "garland:none",
+      "fireplace:hearth_warm",
+      "acc:none",
+      "acc:backpack"
+    ];
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO wn_home_state
+         (id, warmth, total_warmth_earned, plant_exp, decor_json, unlocked_json, goodnight_json, focus_json, vinyl_json, fortune_json, updated_at)
+         VALUES ('home_main', 120, 120, 15, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        JSON.stringify(DEFAULT_HOME_DECOR),
+        JSON.stringify(defaultUnlocked),
+        JSON.stringify({ active: false, by: "", note: "", at: "" }),
+        JSON.stringify({ him: { active: false, label: "", endsAt: "", startedAt: "" }, her: { active: false, label: "", endsAt: "", startedAt: "" } }),
+        JSON.stringify({ sound: "fireplace", trackTitle: "坂本龙一 · Aqua", sharedBy: "him", updatedAt: now }),
+        JSON.stringify({ customSlips: [], lastDrawn: null }),
+        now
+      )
+      .run();
+  }
+
+  const petCnt = await db.prepare("SELECT COUNT(*) AS cnt FROM wn_pets").first();
+  if (!petCnt || Number(petCnt.cnt) === 0) {
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO wn_pets
+         (id, species, name, breed, accessory, exp, affection, satiety, mood, visit_json, postcards_json, updated_at)
+         VALUES ('pet_cat', 'cat', '糯米', 'orange', 'none', 18, 76, 86, 'cozy', '{}', '[]', ?)`
+      )
+      .bind(now)
+      .run();
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO wn_pets
+         (id, species, name, breed, accessory, exp, affection, satiety, mood, visit_json, postcards_json, updated_at)
+         VALUES ('pet_dog', 'dog', '豆包', 'shiba', 'none', 18, 78, 86, 'cozy', '{}', '[]', ?)`
+      )
+      .bind(now)
+      .run();
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO wn_pet_logs (id, actor, pet_id, action_type, message, warmth_delta, created_at)
+         VALUES ('log_seed_1', 'pet', 'pet_cat', 'welcome', '糯米和豆包已经搬进你们的暖象牙木屋，正窝在圆形地毯上等你们回家 ✦', 0, ?)`
+      )
+      .bind(now)
+      .run();
+  }
+}
+
+function getPetStageInfo(exp) {
+  const e = Math.max(0, Number(exp) || 0);
+  const level = Math.min(20, 1 + Math.floor(e / 35));
+  const stage = level <= 3 ? "初遇奶团" : level <= 7 ? "调皮少年" : level <= 12 ? "粘人搭档" : "守屋小天使";
+  const nextLevelExp = level >= 20 ? e : level * 35;
+  const curBaseExp = (level - 1) * 35;
+  const progressPct = level >= 20 ? 100 : Math.min(100, Math.round(((e - curBaseExp) / 35) * 100));
+  return { level, stage, nextLevelExp, progressPct };
+}
+
+function getPlantStageInfo(plantExp) {
+  const e = Math.max(0, Number(plantExp) || 0);
+  if (e < 30) return { stage: 1, name: "破土嫩芽", nextAt: 30 };
+  if (e < 75) return { stage: 2, name: "舒展双叶", nextAt: 75 };
+  if (e < 140) return { stage: 3, name: "含苞待放", nextAt: 140 };
+  if (e < 240) return { stage: 4, name: "初绽花影", nextAt: 240 };
+  return { stage: 5, name: "满枝繁花", nextAt: 240 };
+}
+
+function hydrateHome(row) {
+  const decorRaw = parseJsonSafe(row?.decor_json, DEFAULT_HOME_DECOR);
+  const decor = { ...DEFAULT_HOME_DECOR, ...(decorRaw && typeof decorRaw === "object" ? decorRaw : {}) };
+  const unlocked = Array.isArray(parseJsonSafe(row?.unlocked_json, [])) ? parseJsonSafe(row?.unlocked_json, []) : [];
+  const goodnight = parseJsonSafe(row?.goodnight_json, { active: false, by: "", note: "", at: "" });
+  const focusRaw = parseJsonSafe(row?.focus_json, {});
+  const nowMs = Date.now();
+  const cleanFocusSide = (side) => {
+    const active = Boolean(side?.active) && (!side?.endsAt || Date.parse(side.endsAt) > nowMs);
+    return {
+      active,
+      label: cleanStr(side?.label || "", 40),
+      startedAt: side?.startedAt || "",
+      endsAt: side?.endsAt || ""
+    };
+  };
+  const vinyl = parseJsonSafe(row?.vinyl_json, { sound: "fireplace", trackTitle: "坂本龙一 · Aqua", sharedBy: "him", updatedAt: "" });
+  const fortuneRaw = parseJsonSafe(row?.fortune_json, { customSlips: [], lastDrawn: null });
+  const today = getBeijingToday();
+  const isTodayCare = row?.co_care_date === today;
+  const coCareHim = isTodayCare && Boolean(row?.co_care_him);
+  const coCareHer = isTodayCare && Boolean(row?.co_care_her);
+  const plantExp = Math.max(0, Number(row?.plant_exp) || 0);
+  return {
+    warmth: Math.max(0, Number(row?.warmth) || 0),
+    totalWarmthEarned: Math.max(0, Number(row?.total_warmth_earned) || 0),
+    plantExp,
+    plantStage: getPlantStageInfo(plantExp),
+    decor,
+    unlocked,
+    goodnight: {
+      active: Boolean(goodnight?.active),
+      by: goodnight?.by || "",
+      note: goodnight?.note || "",
+      at: goodnight?.at || ""
+    },
+    focus: {
+      him: cleanFocusSide(focusRaw?.him),
+      her: cleanFocusSide(focusRaw?.her)
+    },
+    vinyl: {
+      sound: ["fireplace", "rain", "vinyl", "purr", "off"].includes(vinyl?.sound) ? vinyl.sound : "fireplace",
+      trackTitle: cleanStr(vinyl?.trackTitle || "坂本龙一 · Aqua", 60),
+      sharedBy: vinyl?.sharedBy || "him",
+      updatedAt: vinyl?.updatedAt || ""
+    },
+    fortune: {
+      customSlips: Array.isArray(fortuneRaw?.customSlips) ? fortuneRaw.customSlips : [],
+      lastDrawn: fortuneRaw?.lastDrawn || null
+    },
+    coCareToday: {
+      date: today,
+      him: coCareHim,
+      her: coCareHer,
+      doubleWarmthActive: coCareHim && coCareHer
+    },
+    updatedAt: row?.updated_at || ""
+  };
+}
+
+function hydratePet(row) {
+  const visitRaw = parseJsonSafe(row?.visit_json, {});
+  const postcards = Array.isArray(parseJsonSafe(row?.postcards_json, [])) ? parseJsonSafe(row?.postcards_json, []) : [];
+  const lastFedMs = row?.last_fed_at ? Date.parse(row.last_fed_at) : 0;
+  const hoursSinceFed = lastFedMs > 0 ? Math.max(0, (Date.now() - lastFedMs) / 3600000) : 0;
+  // Zero-guilt gentle resting satiety: NEVER drops below 58, NEVER starves or gets sick!
+  const effectiveSatiety = Math.max(58, Math.min(100, Math.round((Number(row?.satiety) || 84) - hoursSinceFed * 0.9)));
+  const effectiveAffection = Math.max(65, Math.min(100, Number(row?.affection) || 74));
+  const stageInfo = getPetStageInfo(row?.exp);
+  const visit = visitRaw && visitRaw.active
+    ? {
+        active: true,
+        fromRole: visitRaw.fromRole || "him",
+        toRole: visitRaw.toRole || "her",
+        fromCity: visitRaw.fromCity || "上海",
+        toCity: visitRaw.toCity || "太原",
+        message: visitRaw.message || "",
+        gift: visitRaw.gift || "",
+        departedAt: visitRaw.departedAt || "",
+        postcardId: visitRaw.postcardId || ""
+      }
+    : { active: false };
+  return {
+    id: row.id,
+    species: row.species,
+    name: row.name,
+    breed: row.breed,
+    accessory: row.accessory || "none",
+    exp: Number(row.exp) || 0,
+    ...stageInfo,
+    affection: effectiveAffection,
+    satiety: effectiveSatiety,
+    mood: visit.active ? "visiting" : hoursSinceFed > 30 ? "sleepy" : row.mood || "cozy",
+    lastFedAt: row.last_fed_at || "",
+    lastFedBy: row.last_fed_by || "",
+    lastPetAt: row.last_pet_at || "",
+    lastPetBy: row.last_pet_by || "",
+    lastPlayAt: row.last_play_at || "",
+    lastPlayBy: row.last_play_by || "",
+    visit,
+    postcards: postcards.slice(0, 24),
+    updatedAt: row.updated_at || ""
+  };
+}
+
+function hydratePetLog(row) {
+  return {
+    id: row.id,
+    actor: row.actor,
+    petId: row.pet_id || "",
+    actionType: row.action_type || "care",
+    message: row.message,
+    warmthDelta: Number(row.warmth_delta) || 0,
+    createdAt: row.created_at
+  };
+}
+
+function deriveCitySouvenirs(reunions) {
+  const seen = new Set();
+  const out = [];
+  for (const r of reunions || []) {
+    if (r.status === "planned") continue;
+    const city = cleanStr(r.city || r.toCity || "", 24);
+    if (!city || seen.has(city)) continue;
+    seen.add(city);
+    const preset = CITY_SOUVENIR_MAP[city];
+    out.push(
+      preset || {
+        id: `suv_${city}`,
+        city,
+        name: `${city}时光纪念玻璃球`,
+        icon: "globe",
+        desc: `跨越山海在${city}相聚的珍藏纪念`
+      }
+    );
+  }
+  return out.slice(0, 8);
+}
+
+async function loadHomeRaw(db) {
+  await ensureSeedCoupleData(db);
+  return await db.prepare("SELECT * FROM wn_home_state WHERE id = 'home_main'").first();
+}
+
+async function appendPetLog(db, { actor = "him", petId = "", actionType = "care", message = "", warmthDelta = 0 }) {
+  if (!message) return;
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO wn_pet_logs (id, actor, pet_id, action_type, message, warmth_delta, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(genId("log"), actor, petId, actionType, cleanStr(message, 220), Math.round(Number(warmthDelta) || 0), now)
+    .run();
+  await db
+    .prepare(
+      `DELETE FROM wn_pet_logs WHERE id NOT IN (SELECT id FROM wn_pet_logs ORDER BY created_at DESC LIMIT 40)`
+    )
+    .run();
+}
+
+async function rewardCottage(db, { actor = "him", warmthDelta = 0, plantDelta = 0, actionType = "memory", logMessage = "", petId = "" }) {
+  const home = await loadHomeRaw(db);
+  const now = new Date().toISOString();
+  const nextWarmth = Math.max(0, (Number(home?.warmth) || 0) + warmthDelta);
+  const nextTotal = Math.max(0, (Number(home?.total_warmth_earned) || 0) + Math.max(0, warmthDelta));
+  const nextPlant = Math.max(0, (Number(home?.plant_exp) || 0) + plantDelta);
+  await db
+    .prepare(
+      `UPDATE wn_home_state
+       SET warmth = ?, total_warmth_earned = ?, plant_exp = ?, updated_at = ?
+       WHERE id = 'home_main'`
+    )
+    .bind(nextWarmth, nextTotal, nextPlant, now)
+    .run();
+  if (logMessage) {
+    await appendPetLog(db, { actor, petId, actionType, message: logMessage, warmthDelta });
+  }
+  const updated = await loadHomeRaw(db);
+  return hydrateHome(updated);
 }
 
 async function loadProfileRaw(db) {
@@ -709,7 +1101,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
 
   /* ==================== 3. FULL BOOTSTRAP ==================== */
   if (subPath === "/bootstrap" && method === "GET") {
-    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes] = await Promise.all([
+    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes] = await Promise.all([
       loadProfileRaw(env.DB),
       env.DB.prepare("SELECT * FROM wn_reunions ORDER BY start_date DESC, episode_num DESC").all(),
       env.DB
@@ -723,8 +1115,13 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         .all(),
       env.DB.prepare("SELECT * FROM wn_letters ORDER BY created_at DESC").all(),
       env.DB.prepare("SELECT * FROM wn_prompts ORDER BY created_at DESC").all(),
-      env.DB.prepare("SELECT * FROM wn_wishes ORDER BY status ASC, created_at DESC").all()
+      env.DB.prepare("SELECT * FROM wn_wishes ORDER BY status ASC, created_at DESC").all(),
+      loadHomeRaw(env.DB),
+      env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all(),
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
     ]);
+
+    const hydratedReunions = (reunionsRes.results || []).map(hydrateReunion);
 
     return jsonResponse({
       ok: true,
@@ -734,11 +1131,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         name: viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜"
       },
       profile: hydrateProfile(profileRow, isOwner),
-      reunions: (reunionsRes.results || []).map(hydrateReunion),
+      reunions: hydratedReunions,
       photos: (photosRes.results || []).map((r) => hydratePhoto(r, false)),
       letters: (lettersRes.results || []).map((r) => hydrateLetter(r, viewerRole)),
       prompts: (promptsRes.results || []).map((r) => hydratePrompt(r, viewerRole)),
-      wishes: (wishesRes.results || []).map(hydrateWish)
+      wishes: (wishesRes.results || []).map(hydrateWish),
+      home: hydrateHome(homeRow),
+      pets: (petsRes.results || []).map(hydratePet),
+      petLogs: (logsRes.results || []).map(hydratePetLog),
+      souvenirs: deriveCitySouvenirs(hydratedReunions)
     });
   }
 
@@ -859,7 +1260,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       await env.DB.prepare("UPDATE wn_profile SET her_heartbeat_at = ?, updated_at = ? WHERE id = 'couple_main'").bind(now, now).run();
     }
     const updated = await loadProfileRaw(env.DB);
-    return jsonResponse({ ok: true, profile: hydrateProfile(updated, isOwner) });
+    const actorName = viewerRole === "him" ? updated.him_name || "振国" : updated.her_name || "娜娜";
+    const home = await rewardCottage(env.DB, {
+      actor: viewerRole,
+      warmthDelta: 8,
+      plantDelta: 5,
+      actionType: "heartbeat",
+      logMessage: `${actorName}递来一颗跨城思念星，豆包开心得摇着尾巴转了个圈 ✦`
+    });
+    return jsonResponse({ ok: true, profile: hydrateProfile(updated, isOwner), home });
   }
 
   // Owner-only: Set/Update Nana's passphrase OR generate/revoke one-click invite link
@@ -986,7 +1395,19 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .run();
 
     const row = await env.DB.prepare("SELECT * FROM wn_reunions WHERE id = ?").bind(id).first();
-    return jsonResponse({ ok: true, reunion: hydrateReunion(row) }, 201);
+    const profileRow = await loadProfileRaw(env.DB);
+    const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+    const home = await rewardCottage(env.DB, {
+      actor: viewerRole,
+      warmthDelta: status === "planned" ? 25 : 40,
+      plantDelta: 16,
+      actionType: "reunion",
+      logMessage:
+        status === "planned"
+          ? `${actorName}预约了第 ${episodeNum} 次相聚「${title}」，豆包已经把小行李箱放到了门口`
+          : `${actorName}珍藏了第 ${episodeNum} 次相聚「${title}」，壁炉架添了一件${cleanStr(d.city || "太原", 24)}纪念摆件`
+    });
+    return jsonResponse({ ok: true, reunion: hydrateReunion(row), home }, 201);
   }
 
   const reunionMatch = subPath.match(/^\/reunions\/([^/]+)$/);
@@ -1048,7 +1469,17 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         .run();
 
       const updated = await env.DB.prepare("SELECT * FROM wn_reunions WHERE id = ?").bind(rid).first();
-      return jsonResponse({ ok: true, reunion: hydrateReunion(updated) });
+      let home = null;
+      if (existing.status === "planned" && updated.status !== "planned") {
+        home = await rewardCottage(env.DB, {
+          actor: viewerRole,
+          warmthDelta: 30,
+          plantDelta: 14,
+          actionType: "reunion",
+          logMessage: `相聚「${updated.title}」已检票启程，小屋收获了${updated.city || updated.to_city}纪念摆件 ✦`
+        });
+      }
+      return jsonResponse({ ok: true, reunion: hydrateReunion(updated), ...(home ? { home } : {}) });
     }
     if (method === "DELETE") {
       await env.DB.prepare("UPDATE wn_photos SET reunion_id = NULL WHERE reunion_id = ?").bind(rid).run();
@@ -1141,7 +1572,16 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     }
 
     const row = await env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(id).first();
-    return jsonResponse({ ok: true, photo: hydratePhoto(row, true) }, 201);
+    const profileRow = await loadProfileRaw(env.DB);
+    const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+    const home = await rewardCottage(env.DB, {
+      actor: viewerRole,
+      warmthDelta: 25,
+      plantDelta: 12,
+      actionType: "photo",
+      logMessage: `${actorName}往影壁挂上了一张新合影，小屋客厅画框也同步换上了温柔新光影`
+    });
+    return jsonResponse({ ok: true, photo: hydratePhoto(row, true), home }, 201);
   }
 
   const photoMatch = subPath.match(/^\/photos\/([^/]+)$/);
@@ -1219,7 +1659,22 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         .run();
 
       const updated = await env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(pid).first();
-      return jsonResponse({ ok: true, photo: hydratePhoto(updated, true) });
+      let home = null;
+      const wroteBackNote =
+        (d.backNoteHim !== undefined && cleanStr(d.backNoteHim, 600) !== existing.back_note_him) ||
+        (d.backNoteHer !== undefined && cleanStr(d.backNoteHer, 600) !== existing.back_note_her);
+      if (wroteBackNote) {
+        const profileRow = await loadProfileRaw(env.DB);
+        const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+        home = await rewardCottage(env.DB, {
+          actor: viewerRole,
+          warmthDelta: 12,
+          plantDelta: 6,
+          actionType: "note",
+          logMessage: `${actorName}悄悄在照片背面写下了一段手记，窗台小花轻轻舒展了一片叶子`
+        });
+      }
+      return jsonResponse({ ok: true, photo: hydratePhoto(updated, true), ...(home ? { home } : {}) });
     }
     if (method === "DELETE") {
       await env.DB.prepare("UPDATE wn_reunions SET cover_photo_id = NULL WHERE cover_photo_id = ?").bind(pid).run();
@@ -1264,7 +1719,16 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .run();
 
     const row = await env.DB.prepare("SELECT * FROM wn_letters WHERE id = ?").bind(id).first();
-    return jsonResponse({ ok: true, letter: hydrateLetter(row, viewerRole) }, 201);
+    const profileRow = await loadProfileRaw(env.DB);
+    const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+    const home = await rewardCottage(env.DB, {
+      actor: viewerRole,
+      warmthDelta: 20,
+      plantDelta: 8,
+      actionType: "letter",
+      logMessage: `${actorName}封缄了一封火漆信「${title}」，玄关小信箱亮起了温柔金光`
+    });
+    return jsonResponse({ ok: true, letter: hydrateLetter(row, viewerRole), home }, 201);
   }
 
   const letterOpenMatch = subPath.match(/^\/letters\/([^/]+)\/open$/);
@@ -1338,7 +1802,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         .run();
     }
     const updated = await env.DB.prepare("SELECT * FROM wn_prompts WHERE id = ?").bind(pid).first();
-    return jsonResponse({ ok: true, prompt: hydratePrompt(updated, viewerRole) });
+    const hydrated = hydratePrompt(updated, viewerRole);
+    const home = await rewardCottage(env.DB, {
+      actor: viewerRole,
+      warmthDelta: hydrated.bothAnswered ? 25 : 15,
+      plantDelta: hydrated.bothAnswered ? 12 : 6,
+      actionType: "prompt",
+      logMessage: hydrated.bothAnswered ? "你们同步揭晓了一道盲盒问答，小屋洒下了一片双倍星光 ✦" : "在盲盒慢问答里封存了一句真心话，等待另一半同步拆开"
+    });
+    return jsonResponse({ ok: true, prompt: hydrated, home });
   }
 
   const promptDelMatch = subPath.match(/^\/prompts\/([^/]+)$/);
@@ -1422,20 +1894,467 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     }
   }
 
+  /* ==================== 10.5. COZY COTTAGE & TWIN-PET SANCTUARY ==================== */
+  const petInteractMatch = subPath.match(/^\/pets\/([^/]+)\/interact$/);
+  if (petInteractMatch && method === "POST") {
+    const petId = decodeURIComponent(petInteractMatch[1]);
+    await ensureSeedCoupleData(env.DB);
+    const petRow = await env.DB.prepare("SELECT * FROM wn_pets WHERE id = ?").bind(petId).first();
+    if (!petRow) return jsonResponse({ error: "未找到这只小宠物" }, 404);
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const action = ["pet", "feed", "play"].includes(parsed.data?.action) ? parsed.data.action : "pet";
+    const now = new Date().toISOString();
+    const today = getBeijingToday();
+
+    const [profileRow, homeRow] = await Promise.all([loadProfileRaw(env.DB), loadHomeRaw(env.DB)]);
+    const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+
+    // Dual-care relay bonus: if both Him and Her care for pets on the same Beijing day!
+    const sameDay = homeRow.co_care_date === today;
+    const prevHim = sameDay && Boolean(homeRow.co_care_him);
+    const prevHer = sameDay && Boolean(homeRow.co_care_her);
+    const nextHim = viewerRole === "him" ? true : prevHim;
+    const nextHer = viewerRole === "her" ? true : prevHer;
+    const wasBoth = prevHim && prevHer;
+    const nowBoth = nextHim && nextHer;
+    const bonusTriggered = !wasBoth && nowBoth;
+
+    const baseExp = action === "feed" ? 12 : action === "play" ? 14 : 9;
+    const baseWarmth = action === "feed" ? 12 : action === "play" ? 14 : 8;
+    const bonusWarmth = bonusTriggered ? 25 : 0;
+    const bonusExp = bonusTriggered ? 10 : 0;
+
+    const nextExp = (Number(petRow.exp) || 0) + baseExp + bonusExp;
+    const nextAffection = Math.min(100, Math.max(65, (Number(petRow.affection) || 74) + (action === "pet" ? 6 : action === "play" ? 5 : 4)));
+    const curSat = hydratePet(petRow).satiety;
+    const nextSatiety = action === "feed" ? Math.min(100, curSat + 22) : Math.max(62, curSat - (action === "play" ? 2 : 0));
+    const nextMood = action === "pet" ? "purring" : action === "play" ? "playful" : "excited";
+
+    await env.DB
+      .prepare(
+        `UPDATE wn_pets
+         SET exp = ?, affection = ?, satiety = ?, mood = ?,
+             last_fed_at = CASE WHEN ? = 'feed' THEN ? ELSE last_fed_at END,
+             last_fed_by = CASE WHEN ? = 'feed' THEN ? ELSE last_fed_by END,
+             last_pet_at = CASE WHEN ? = 'pet' THEN ? ELSE last_pet_at END,
+             last_pet_by = CASE WHEN ? = 'pet' THEN ? ELSE last_pet_by END,
+             last_play_at = CASE WHEN ? = 'play' THEN ? ELSE last_play_at END,
+             last_play_by = CASE WHEN ? = 'play' THEN ? ELSE last_play_by END,
+             updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(
+        nextExp, nextAffection, nextSatiety, nextMood,
+        action, now, action, viewerRole,
+        action, now, action, viewerRole,
+        action, now, action, viewerRole,
+        now, petId
+      )
+      .run();
+
+    const nextWarmth = (Number(homeRow.warmth) || 0) + baseWarmth + bonusWarmth;
+    const nextTotalWarmth = (Number(homeRow.total_warmth_earned) || 0) + baseWarmth + bonusWarmth;
+    const nextPlantExp = (Number(homeRow.plant_exp) || 0) + (bonusTriggered ? 12 : 4);
+    await env.DB
+      .prepare(
+        `UPDATE wn_home_state
+         SET warmth = ?, total_warmth_earned = ?, plant_exp = ?,
+             co_care_date = ?, co_care_him = ?, co_care_her = ?, updated_at = ?
+         WHERE id = 'home_main'`
+      )
+      .bind(nextWarmth, nextTotalWarmth, nextPlantExp, today, nextHim ? 1 : 0, nextHer ? 1 : 0, now)
+      .run();
+
+    const treatName = petRow.species === "cat" ? "冻干小鱼干" : "奶香肉骨头";
+    const toyName = petRow.species === "cat" ? "羽毛逗猫棒" : "弹力小网球";
+    const baseMsg =
+      action === "feed"
+        ? `${actorName}给${petRow.name}添了满满一碗${treatName}，吃得直晃尾巴`
+        : action === "play"
+          ? `${actorName}拿${toyName}陪${petRow.name}在暖窝地毯上疯玩了一会儿`
+          : `${actorName}温柔地摸了摸${petRow.name}的头，${petRow.species === "cat" ? "发出满足的呼噜声" : "开心得眯起眼睛蹭手心"}`;
+    await appendPetLog(env.DB, {
+      actor: viewerRole,
+      petId,
+      actionType: action,
+      message: bonusTriggered ? `${baseMsg} · ✦ 触发双人接力「双倍暖意时刻」+25 暖意` : baseMsg,
+      warmthDelta: baseWarmth + bonusWarmth
+    });
+
+    const [updatedPet, updatedHome, logsRes] = await Promise.all([
+      env.DB.prepare("SELECT * FROM wn_pets WHERE id = ?").bind(petId).first(),
+      loadHomeRaw(env.DB),
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
+    ]);
+
+    return jsonResponse({
+      ok: true,
+      pet: hydratePet(updatedPet),
+      home: hydrateHome(updatedHome),
+      petLogs: (logsRes.results || []).map(hydratePetLog),
+      bonusTriggered,
+      warmthEarned: baseWarmth + bonusWarmth
+    });
+  }
+
+  const petVisitMatch = subPath.match(/^\/pets\/([^/]+)\/visit$/);
+  if (petVisitMatch && method === "POST") {
+    const petId = decodeURIComponent(petVisitMatch[1]);
+    await ensureSeedCoupleData(env.DB);
+    const petRow = await env.DB.prepare("SELECT * FROM wn_pets WHERE id = ?").bind(petId).first();
+    if (!petRow) return jsonResponse({ error: "未找到这只小宠物" }, 404);
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const profileRow = await loadProfileRaw(env.DB);
+    const fromCity = viewerRole === "him" ? profileRow.him_city || "上海" : profileRow.her_city || "太原";
+    const toCity = viewerRole === "him" ? profileRow.her_city || "太原" : profileRow.him_city || "上海";
+    const fromName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+    const toName = viewerRole === "him" ? profileRow.her_name || "娜娜" : profileRow.him_name || "振国";
+    const defaultGift = viewerRole === "him" ? "热乎乎的上海蝴蝶酥" : "一罐甜甜的太原老陈醋软糖";
+    const gift = cleanStr(d.gift || "", 40) || defaultGift;
+    const message = cleanStr(d.message || "", 160) || `替${fromName}带去一份跨越千里的拥抱，好好照顾自己呀 ✦`;
+    const now = new Date().toISOString();
+
+    const visitObj = {
+      active: true,
+      fromRole: viewerRole,
+      toRole: viewerRole === "him" ? "her" : "him",
+      fromCity,
+      toCity,
+      message,
+      gift,
+      departedAt: now,
+      postcardId: genId("pcv")
+    };
+    await env.DB
+      .prepare("UPDATE wn_pets SET visit_json = ?, mood = 'visiting', updated_at = ? WHERE id = ?")
+      .bind(JSON.stringify(visitObj), now, petId)
+      .run();
+
+    const home = await rewardCottage(env.DB, {
+      actor: viewerRole,
+      petId,
+      warmthDelta: 15,
+      plantDelta: 6,
+      actionType: "visit_send",
+      logMessage: `${fromName}给${petRow.name}背上小书包，带着「${gift}」从${fromCity}坐高铁去${toCity}看${toName}啦！`
+    });
+
+    const [updatedPet, logsRes] = await Promise.all([
+      env.DB.prepare("SELECT * FROM wn_pets WHERE id = ?").bind(petId).first(),
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
+    ]);
+    return jsonResponse({
+      ok: true,
+      pet: hydratePet(updatedPet),
+      home,
+      petLogs: (logsRes.results || []).map(hydratePetLog)
+    });
+  }
+
+  const petVisitReceiveMatch = subPath.match(/^\/pets\/([^/]+)\/visit\/receive$/);
+  if (petVisitReceiveMatch && method === "POST") {
+    const petId = decodeURIComponent(petVisitReceiveMatch[1]);
+    await ensureSeedCoupleData(env.DB);
+    const petRow = await env.DB.prepare("SELECT * FROM wn_pets WHERE id = ?").bind(petId).first();
+    if (!petRow) return jsonResponse({ error: "未找到这只小宠物" }, 404);
+    const visit = parseJsonSafe(petRow.visit_json, {});
+    if (!visit || !visit.active) {
+      return jsonResponse({ error: "当前没有待签收的串门惊喜" }, 400);
+    }
+    const now = new Date().toISOString();
+    const postcards = Array.isArray(parseJsonSafe(petRow.postcards_json, [])) ? parseJsonSafe(petRow.postcards_json, []) : [];
+    const newCard = {
+      id: visit.postcardId || genId("pcv"),
+      petName: petRow.name,
+      species: petRow.species,
+      fromCity: visit.fromCity || "上海",
+      toCity: visit.toCity || "太原",
+      fromRole: visit.fromRole || "him",
+      gift: visit.gift || "一朵小花",
+      message: visit.message || "",
+      date: getBeijingToday(),
+      receivedAt: now
+    };
+    postcards.unshift(newCard);
+    const nextExp = (Number(petRow.exp) || 0) + 18;
+    const nextAffection = Math.min(100, (Number(petRow.affection) || 76) + 8);
+    await env.DB
+      .prepare("UPDATE wn_pets SET visit_json = '{}', postcards_json = ?, exp = ?, affection = ?, mood = 'excited', updated_at = ? WHERE id = ?")
+      .bind(JSON.stringify(postcards.slice(0, 24)), nextExp, nextAffection, now, petId)
+      .run();
+
+    const profileRow = await loadProfileRaw(env.DB);
+    const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+    const home = await rewardCottage(env.DB, {
+      actor: viewerRole,
+      petId,
+      warmthDelta: 25,
+      plantDelta: 10,
+      actionType: "visit_receive",
+      logMessage: `${actorName}把风尘仆仆的${petRow.name}迎进屋，收下了来自${newCard.fromCity}的「${newCard.gift}」与旅行明信片 ✦`
+    });
+    const [updatedPet, logsRes] = await Promise.all([
+      env.DB.prepare("SELECT * FROM wn_pets WHERE id = ?").bind(petId).first(),
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
+    ]);
+    return jsonResponse({
+      ok: true,
+      postcard: newCard,
+      pet: hydratePet(updatedPet),
+      home,
+      petLogs: (logsRes.results || []).map(hydratePetLog)
+    });
+  }
+
+  const petUpdateMatch = subPath.match(/^\/pets\/([^/]+)$/);
+  if (petUpdateMatch && method === "PUT") {
+    const petId = decodeURIComponent(petUpdateMatch[1]);
+    await ensureSeedCoupleData(env.DB);
+    const petRow = await env.DB.prepare("SELECT * FROM wn_pets WHERE id = ?").bind(petId).first();
+    if (!petRow) return jsonResponse({ error: "未找到这只小宠物" }, 404);
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const now = new Date().toISOString();
+
+    const nextName = d.name !== undefined ? cleanStr(d.name, 16) || petRow.name : petRow.name;
+    const validBreeds = PET_BREEDS[petRow.species] || [];
+    const nextBreed = validBreeds.includes(d.breed) ? d.breed : petRow.breed;
+    let nextAcc = petRow.accessory || "none";
+    const homeRow = await loadHomeRaw(env.DB);
+    let nextWarmth = Number(homeRow.warmth) || 0;
+    const unlocked = Array.isArray(parseJsonSafe(homeRow.unlocked_json, [])) ? parseJsonSafe(homeRow.unlocked_json, []) : [];
+
+    if (d.accessory !== undefined && Object.prototype.hasOwnProperty.call(PET_ACCESSORIES, d.accessory)) {
+      const accKey = `acc:${d.accessory}`;
+      const accInfo = PET_ACCESSORIES[d.accessory];
+      if (!unlocked.includes(accKey) && accInfo.cost > 0) {
+        if (nextWarmth < accInfo.cost) {
+          return jsonResponse({ error: `暖意值还差 ${accInfo.cost - nextWarmth} 点即可解锁「${accInfo.label}」` }, 400);
+        }
+        nextWarmth -= accInfo.cost;
+        unlocked.push(accKey);
+        await env.DB
+          .prepare("UPDATE wn_home_state SET warmth = ?, unlocked_json = ?, updated_at = ? WHERE id = 'home_main'")
+          .bind(nextWarmth, JSON.stringify(unlocked), now)
+          .run();
+      }
+      nextAcc = d.accessory;
+    }
+
+    await env.DB
+      .prepare("UPDATE wn_pets SET name = ?, breed = ?, accessory = ?, updated_at = ? WHERE id = ?")
+      .bind(nextName, nextBreed, nextAcc, now, petId)
+      .run();
+
+    const [updatedPet, updatedHome] = await Promise.all([
+      env.DB.prepare("SELECT * FROM wn_pets WHERE id = ?").bind(petId).first(),
+      loadHomeRaw(env.DB)
+    ]);
+    return jsonResponse({ ok: true, pet: hydratePet(updatedPet), home: hydrateHome(updatedHome) });
+  }
+
+  if (subPath === "/home/decor" && method === "PUT") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const slot = cleanStr(parsed.data?.slot || "", 24);
+    const itemId = cleanStr(parsed.data?.itemId || "", 32);
+    if (!Object.prototype.hasOwnProperty.call(DECOR_CATALOG, slot) || !Object.prototype.hasOwnProperty.call(DECOR_CATALOG[slot], itemId)) {
+      return jsonResponse({ error: "未知的小屋软装选项" }, 400);
+    }
+    const homeRow = await loadHomeRaw(env.DB);
+    const now = new Date().toISOString();
+    const decor = { ...DEFAULT_HOME_DECOR, ...parseJsonSafe(homeRow.decor_json, {}) };
+    const unlocked = Array.isArray(parseJsonSafe(homeRow.unlocked_json, [])) ? parseJsonSafe(homeRow.unlocked_json, []) : [];
+    const unlockKey = `${slot}:${itemId}`;
+    const item = DECOR_CATALOG[slot][itemId];
+    let nextWarmth = Number(homeRow.warmth) || 0;
+    let newlyUnlocked = false;
+
+    if (!unlocked.includes(unlockKey) && item.cost > 0) {
+      if (nextWarmth < item.cost) {
+        return jsonResponse({ error: `暖意值还差 ${item.cost - nextWarmth} 点即可解锁「${item.label}」` }, 400);
+      }
+      nextWarmth -= item.cost;
+      unlocked.push(unlockKey);
+      newlyUnlocked = true;
+    } else if (!unlocked.includes(unlockKey)) {
+      unlocked.push(unlockKey);
+    }
+    decor[slot] = itemId;
+
+    await env.DB
+      .prepare("UPDATE wn_home_state SET warmth = ?, decor_json = ?, unlocked_json = ?, updated_at = ? WHERE id = 'home_main'")
+      .bind(nextWarmth, JSON.stringify(decor), JSON.stringify(unlocked), now)
+      .run();
+
+    const profileRow = await loadProfileRaw(env.DB);
+    const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+    if (newlyUnlocked) {
+      await appendPetLog(env.DB, {
+        actor: viewerRole,
+        actionType: "decor",
+        message: `${actorName}用暖意值为小屋添置了「${item.label}」，屋里更温馨了 ✦`,
+        warmthDelta: -item.cost
+      });
+    }
+
+    const [updatedHome, logsRes] = await Promise.all([
+      loadHomeRaw(env.DB),
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
+    ]);
+    return jsonResponse({
+      ok: true,
+      newlyUnlocked,
+      home: hydrateHome(updatedHome),
+      petLogs: (logsRes.results || []).map(hydratePetLog)
+    });
+  }
+
+  if (subPath === "/home/goodnight" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const active = parsed.data?.active !== false;
+    const note = cleanStr(parsed.data?.note || "", 100) || "替你留一盏小夜灯，晚安好梦 ✦";
+    const now = new Date().toISOString();
+    const homeRow = await loadHomeRaw(env.DB);
+    const gn = active ? { active: true, by: viewerRole, note, at: now } : { active: false, by: "", note: "", at: "" };
+    await env.DB
+      .prepare("UPDATE wn_home_state SET goodnight_json = ?, updated_at = ? WHERE id = 'home_main'")
+      .bind(JSON.stringify(gn), now)
+      .run();
+
+    let updatedHome;
+    if (active) {
+      const profileRow = await loadProfileRaw(env.DB);
+      const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+      updatedHome = await rewardCottage(env.DB, {
+        actor: viewerRole,
+        warmthDelta: 10,
+        plantDelta: 4,
+        actionType: "goodnight",
+        logMessage: `${actorName}替彼此留了一盏晚安灯：“${note}”`
+      });
+    } else {
+      updatedHome = hydrateHome(await loadHomeRaw(env.DB));
+    }
+    const logsRes = await env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all();
+    return jsonResponse({ ok: true, home: updatedHome, petLogs: (logsRes.results || []).map(hydratePetLog) });
+  }
+
+  if (subPath === "/home/focus" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const active = Boolean(parsed.data?.active);
+    const minutes = Math.max(5, Math.min(180, Math.round(Number(parsed.data?.minutes) || 25)));
+    const label = cleanStr(parsed.data?.label || "", 40) || (viewerRole === "him" ? "在台灯下专注科研" : "在台灯下认真忙事情");
+    const now = new Date().toISOString();
+    const endsAt = new Date(Date.now() + minutes * 60000).toISOString();
+    const homeRow = await loadHomeRaw(env.DB);
+    const focusObj = parseJsonSafe(homeRow.focus_json, { him: {}, her: {} });
+    focusObj[viewerRole] = active ? { active: true, label, startedAt: now, endsAt } : { active: false, label: "", startedAt: "", endsAt: "" };
+    await env.DB
+      .prepare("UPDATE wn_home_state SET focus_json = ?, updated_at = ? WHERE id = 'home_main'")
+      .bind(JSON.stringify(focusObj), now)
+      .run();
+
+    if (active) {
+      const profileRow = await loadProfileRaw(env.DB);
+      const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+      await rewardCottage(env.DB, {
+        actor: viewerRole,
+        warmthDelta: 6,
+        plantDelta: 3,
+        actionType: "focus",
+        logMessage: `${actorName}点亮小屋台灯开始「${label}」（${minutes} 分钟），糯米正安静趴在手边陪伴`
+      });
+    }
+    const [updatedHome, logsRes] = await Promise.all([
+      loadHomeRaw(env.DB),
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
+    ]);
+    return jsonResponse({ ok: true, home: hydrateHome(updatedHome), petLogs: (logsRes.results || []).map(hydratePetLog) });
+  }
+
+  if (subPath === "/home/vinyl" && method === "PUT") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const homeRow = await loadHomeRaw(env.DB);
+    const prev = parseJsonSafe(homeRow.vinyl_json, { sound: "fireplace", trackTitle: "坂本龙一 · Aqua", sharedBy: "him" });
+    const now = new Date().toISOString();
+    const nextVinyl = {
+      sound: ["fireplace", "rain", "vinyl", "purr", "off"].includes(parsed.data?.sound) ? parsed.data.sound : prev.sound || "fireplace",
+      trackTitle: parsed.data?.trackTitle !== undefined ? cleanStr(parsed.data.trackTitle, 60) || prev.trackTitle : prev.trackTitle,
+      sharedBy: parsed.data?.trackTitle !== undefined ? viewerRole : prev.sharedBy || viewerRole,
+      updatedAt: now
+    };
+    await env.DB
+      .prepare("UPDATE wn_home_state SET vinyl_json = ?, updated_at = ? WHERE id = 'home_main'")
+      .bind(JSON.stringify(nextVinyl), now)
+      .run();
+    const updatedHome = await loadHomeRaw(env.DB);
+    return jsonResponse({ ok: true, home: hydrateHome(updatedHome) });
+  }
+
+  if (subPath === "/home/fortune/draw" && method === "POST") {
+    const homeRow = await loadHomeRaw(env.DB);
+    const fortune = parseJsonSafe(homeRow.fortune_json, { customSlips: [], lastDrawn: null });
+    const pool = [...DEFAULT_FORTUNE_SLIPS, ...(Array.isArray(fortune.customSlips) ? fortune.customSlips : [])];
+    const lastText = fortune.lastDrawn?.text || "";
+    const candidates = pool.length > 1 ? pool.filter((s) => s !== lastText) : pool;
+    const picked = candidates[Math.floor(Math.random() * candidates.length)] || DEFAULT_FORTUNE_SLIPS[0];
+    const now = new Date().toISOString();
+    fortune.lastDrawn = { text: picked, by: viewerRole, at: now };
+    await env.DB
+      .prepare("UPDATE wn_home_state SET fortune_json = ?, updated_at = ? WHERE id = 'home_main'")
+      .bind(JSON.stringify(fortune), now)
+      .run();
+    const updatedHome = await loadHomeRaw(env.DB);
+    return jsonResponse({ ok: true, slip: fortune.lastDrawn, home: hydrateHome(updatedHome) });
+  }
+
+  if (subPath === "/home/fortune/add" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const text = cleanStr(parsed.data?.text || "", 80);
+    if (!text) return jsonResponse({ error: "请写下想塞进签筒的小点子" }, 400);
+    const homeRow = await loadHomeRaw(env.DB);
+    const fortune = parseJsonSafe(homeRow.fortune_json, { customSlips: [], lastDrawn: null });
+    const custom = Array.isArray(fortune.customSlips) ? fortune.customSlips : [];
+    if (!custom.includes(text)) custom.unshift(text);
+    fortune.customSlips = custom.slice(0, 40);
+    const now = new Date().toISOString();
+    await env.DB
+      .prepare("UPDATE wn_home_state SET fortune_json = ?, updated_at = ? WHERE id = 'home_main'")
+      .bind(JSON.stringify(fortune), now)
+      .run();
+    const updatedHome = await loadHomeRaw(env.DB);
+    return jsonResponse({ ok: true, home: hydrateHome(updatedHome) }, 201);
+  }
+
   /* ==================== 11. FULL PORTABLE ARCHIVE EXPORT ==================== */
   if (subPath === "/export" && method === "GET") {
-    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes] = await Promise.all([
+    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes] = await Promise.all([
       loadProfileRaw(env.DB),
       env.DB.prepare("SELECT * FROM wn_reunions ORDER BY start_date DESC").all(),
       env.DB.prepare("SELECT * FROM wn_photos ORDER BY taken_date DESC").all(),
       env.DB.prepare("SELECT * FROM wn_letters ORDER BY created_at DESC").all(),
       env.DB.prepare("SELECT * FROM wn_prompts ORDER BY created_at DESC").all(),
-      env.DB.prepare("SELECT * FROM wn_wishes ORDER BY created_at DESC").all()
+      env.DB.prepare("SELECT * FROM wn_wishes ORDER BY created_at DESC").all(),
+      loadHomeRaw(env.DB),
+      env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all(),
+      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 40").all()
     ]);
     const payload = {
-      schema: "withnana-archive-v1",
+      schema: "withnana-archive-v2",
       exportedAt: new Date().toISOString(),
       profile: hydrateProfile(profileRow, false),
+      home: hydrateHome(homeRow),
+      pets: (petsRes.results || []).map(hydratePet),
+      petLogs: (logsRes.results || []).map(hydratePetLog),
       reunions: (reunionsRes.results || []).map(hydrateReunion),
       photos: (photosRes.results || []).map((r) => hydratePhoto(r, true)),
       letters: (lettersRes.results || []).map((r) => hydrateLetter(r, viewerRole)),

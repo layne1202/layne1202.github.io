@@ -33,6 +33,10 @@
     letters: [],
     prompts: [],
     wishes: [],
+    home: null,
+    pets: [],
+    petLogs: [],
+    souvenirs: [],
     twinWeather: null,
 
     activeTab: "now",
@@ -203,6 +207,9 @@
     try {
       localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
     } catch {}
+    if (typeof cottage !== "undefined" && cottage && cottage.mounted) {
+      cottage.render();
+    }
   }
 
   function initThemeAndScrollbars() {
@@ -283,6 +290,10 @@
     state.letters = res.data.letters || [];
     state.prompts = res.data.prompts || [];
     state.wishes = res.data.wishes || [];
+    state.home = res.data.home || null;
+    state.pets = res.data.pets || [];
+    state.petLogs = res.data.petLogs || [];
+    state.souvenirs = res.data.souvenirs || [];
 
     $("wn-auth-gate").hidden = true;
     $("wn-app").hidden = false;
@@ -421,6 +432,15 @@
     const p = state.profile;
     if (!p) return;
     const today = getBeijingToday();
+
+    // 0. Render or mount the Living Twin-City Cottage & Cat/Dog Warm Nest
+    if (cottage) {
+      const mountEl = $("wn-cottage-mount");
+      if (mountEl) {
+        if (!cottage.mounted) cottage.mount(mountEl);
+        else cottage.render();
+      }
+    }
 
     $("now-him-name").textContent = p.him.name;
     $("now-him-city").textContent = p.him.city;
@@ -1293,8 +1313,9 @@
         if (res.ok && res.data?.prompt) {
           const idx = state.prompts.findIndex((x) => x.id === pid);
           if (idx !== -1) state.prompts[idx] = res.data.prompt;
+          if (res.data.home) state.home = res.data.home;
           renderAll();
-          showToast(res.data.prompt.bothAnswered ? "✦ 双方答案已同步揭晓！" : "已封存你的回答，等另一半答完一同揭晓 ✦", 2400);
+          showToast(res.data.prompt.bothAnswered ? "✦ 双方答案已同步揭晓！小屋暖意 +25" : "已封存你的回答，等另一半答完一同揭晓 ✦", 2400);
         } else {
           showToast(res.data?.error || "保存失败");
         }
@@ -1836,8 +1857,10 @@
       const res = await apiFetch("/heartbeat", { method: "POST" });
       if (res.ok && res.data?.profile) {
         state.profile = res.data.profile;
+        if (res.data.home) state.home = res.data.home;
+        renderNowView();
         const other = state.viewer.role === "him" ? state.profile.her.name : state.profile.him.name;
-        showToast(`✦ 已向 ${other} 递去一颗跨越 ${state.profile.distanceKm.toLocaleString()} 公里的思念星`, 2600);
+        showToast(`✦ 已向 ${other} 递去一颗跨越 ${state.profile.distanceKm.toLocaleString()} 公里的思念星 · 小屋暖意 +8`, 2600);
       }
     });
     $("wn-edit-status-btn")?.addEventListener("click", openStatusModal);
@@ -1984,6 +2007,7 @@
       if (res.ok && res.data?.photo) {
         const idx = state.photos.findIndex((x) => x.id === ph.id);
         if (idx !== -1) state.photos[idx] = { ...state.photos[idx], ...res.data.photo };
+        if (res.data.home) state.home = res.data.home;
         state.lightboxList[state.lightboxIndex] = state.photos[idx] || res.data.photo;
         renderLightboxCurrent();
         renderNowView();
@@ -2094,8 +2118,9 @@
       } else {
         state.reunions.unshift(res.data.reunion);
       }
+      if (res.data.home) state.home = res.data.home;
       closeModal("wn-reunion-modal");
-      renderAll();
+      await bootWorkspace();
       if (id && !$("wn-dossier-modal").hidden) openReunionDossier(id);
       showToast(payload.status === "planned" ? "✦ 已预约下一次相聚，首页倒计时已点亮！" : "✦ 相聚票根已收入卷宗！", 2400);
     });
@@ -2198,9 +2223,10 @@
       });
       if (res.ok && res.data?.letter) {
         state.letters.unshift(res.data.letter);
+        if (res.data.home) state.home = res.data.home;
         closeModal("wn-letter-modal");
         renderAll();
-        showToast("✦ 火漆信已封缄入箱！");
+        showToast("✦ 火漆信已封缄入箱！小屋暖意 +20");
       } else {
         showToast(res.data?.error || "封信失败");
       }
@@ -2350,6 +2376,23 @@
       }
     });
   }
+
+  /* ==================== LIVING COTTAGE CONTROLLER INSTANCE ==================== */
+  const cottage = window.WithNanaCottageController
+    ? new window.WithNanaCottageController({
+        getState: () => state,
+        apiFetch,
+        showToast,
+        openModal,
+        closeModal,
+        openLightboxById,
+        openReunionDossier,
+        openReunionModal,
+        openUploadModal,
+        switchTab,
+        refreshAll: bootWorkspace
+      })
+    : null;
 
   /* ==================== INIT ==================== */
   initThemeAndScrollbars();

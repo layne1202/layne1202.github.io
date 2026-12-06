@@ -1,0 +1,834 @@
+/* ==========================================================================
+   With Nana (/withnana/) — Cozy Twin-City Cottage & Twin-Pet Sanctuary CSS
+   60–120 FPS GPU transforms, responsive PC wide diorama + Mobile portrait pan
+   ========================================================================== */
+
+.wn-cottage-shell {
+  position: relative;
+  border-radius: 26px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-card), inset 0 1px 0 var(--rim-hi);
+  overflow: hidden;
+  margin-bottom: 1.25rem;
+}
+
+.wn-modal-md {
+  width: min(640px, 100%);
+}
+
+.wn-cottage-stage-wrap {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+/* ==================== PANORAMIC DIORAMA VIEWPORT ==================== */
+.wn-cottage-viewport {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #EFE2CE;
+}
+
+.wn-cottage-scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1200 / 610;
+  min-height: 410px;
+  max-height: 550px;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+.wn-room-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.wn-cottage-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* Goodnight / Candlelight Warm Dimming Veil */
+.wn-cottage-night-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  background: radial-gradient(circle at 78% 66%, rgba(255, 198, 112, 0.14) 0%, rgba(24, 16, 11, 0.42) 48%, rgba(12, 8, 6, 0.62) 100%);
+  transition: opacity 650ms var(--ease-enter);
+}
+.wn-cottage-shell.is-night-glow .wn-cottage-night-veil,
+body.is-candlelight .wn-cottage-night-veil {
+  opacity: 1;
+}
+.wn-cottage-shell.is-goodnight .wn-cottage-night-veil {
+  opacity: 1;
+  background: radial-gradient(circle at 78% 65%, rgba(255, 206, 128, 0.24) 0%, rgba(19, 13, 9, 0.56) 44%, rgba(9, 6, 5, 0.76) 100%);
+}
+
+/* ==================== TOP FLOATING HUD PILLS ==================== */
+.wn-cottage-hud {
+  position: absolute;
+  top: 0.78rem;
+  left: 0.9rem;
+  right: 0.9rem;
+  z-index: 14;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+  pointer-events: none;
+}
+.wn-hud-left,
+.wn-hud-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.42rem;
+  pointer-events: auto;
+}
+.wn-hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.3rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 248, 236, 0.45);
+  background: rgba(253, 248, 240, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #3B2B1F;
+  font-family: var(--font-serif);
+  font-size: 0.74rem;
+  font-weight: 600;
+  box-shadow: 0 6px 18px -8px rgba(32, 18, 8, 0.26);
+  cursor: pointer;
+  transition: transform 180ms var(--ease-hover), background-color 180ms ease;
+}
+.wn-hud-pill:hover {
+  transform: translate3d(0, -1px, 0);
+  background: rgba(255, 251, 244, 0.94);
+}
+.wn-hud-pill.is-warmth {
+  color: #9A6024;
+  border-color: rgba(198, 146, 76, 0.45);
+}
+.wn-hud-pill.is-accent {
+  background: linear-gradient(135deg, rgba(190, 135, 74, 0.94), rgba(176, 94, 75, 0.94));
+  color: #FFFDF9;
+  border-color: rgba(255, 236, 206, 0.4);
+  animation: wnSoftPulse 2.4s ease-in-out infinite;
+}
+.wn-hud-pill.is-night {
+  background: rgba(34, 24, 18, 0.78);
+  color: #F8DFB4;
+  border-color: rgba(236, 186, 114, 0.38);
+}
+body.is-candlelight .wn-hud-pill:not(.is-accent) {
+  background: rgba(28, 21, 16, 0.78);
+  color: #F4E6D3;
+  border-color: rgba(235, 194, 132, 0.26);
+}
+@keyframes wnSoftPulse {
+  0%, 100% { box-shadow: 0 6px 18px -6px rgba(184, 93, 75, 0.45); }
+  50% { box-shadow: 0 6px 24px -2px rgba(212, 142, 74, 0.75); }
+}
+
+/* ==================== WALL PHOTO FRAMES (LINKED TO GALLERY) ==================== */
+.wn-wall-frame {
+  position: absolute;
+  z-index: 4;
+  padding: 5px;
+  border-radius: 5px;
+  background: linear-gradient(145deg, #D8B992, #AE8658);
+  box-shadow: 0 8px 18px -6px rgba(42, 24, 10, 0.34), inset 0 1px 0 rgba(255, 247, 232, 0.55);
+  border: 1px solid rgba(114, 76, 40, 0.35);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 220ms var(--ease-hover), box-shadow 220ms var(--ease-hover);
+}
+.wn-wall-frame:hover {
+  transform: translate3d(0, -3px, 0) scale(1.03);
+  box-shadow: 0 14px 26px -8px rgba(42, 24, 10, 0.45);
+}
+.wn-wall-frame-mat {
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  background: #FAF5EC;
+  border-radius: 2px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.wn-wall-frame-mat img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 1px;
+}
+.wn-wall-frame-empty {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(150deg, #F5EBD9, #E9D9C1);
+  color: #9A7D5E;
+  font-family: var(--font-serif);
+  font-size: 0.65rem;
+  text-align: center;
+  padding: 4px;
+  line-height: 1.3;
+}
+.wn-wf-1 { left: 9.2%; top: 18%; width: 11.2%; height: 18.8%; transform: rotate(-1.5deg); }
+.wn-wf-2 { left: 70.4%; top: 17.5%; width: 10.6%; height: 17.2%; transform: rotate(1.2deg); }
+.wn-wf-3 { left: 82.6%; top: 21.8%; width: 9.4%; height: 15.6%; transform: rotate(-1.4deg); }
+
+/* ==================== INTERACTIVE ROOM HOTSPOTS ==================== */
+.wn-hotspot {
+  position: absolute;
+  z-index: 8;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  transition: transform 200ms var(--ease-hover);
+}
+.wn-hotspot:hover {
+  transform: translate3d(0, -2px, 0);
+}
+.wn-hotspot-tip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translate3d(-50%, 4px, 0);
+  padding: 0.22rem 0.56rem;
+  border-radius: 999px;
+  background: rgba(32, 23, 17, 0.88);
+  color: #FAF2E6;
+  font-family: var(--font-serif);
+  font-size: 0.69rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms var(--ease-hover);
+  box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.4);
+}
+.wn-hotspot:hover .wn-hotspot-tip,
+.wn-hotspot:focus-visible .wn-hotspot-tip {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0);
+}
+.wn-hotspot-badge {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #C45242;
+  color: #FFFDF9;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 3px rgba(196, 82, 66, 0.28);
+  animation: wnSoftPulse 2s ease-in-out infinite;
+}
+
+/* Precise Responsive Percentage Coordinates on 1200x610 Diorama */
+.wn-hs-window   { left: 34.5%; top: 7%;  width: 31%;  height: 39%; z-index: 3; }
+.wn-hs-fireplace{ left: 6.2%;  top: 44%; width: 17.5%; height: 32%; }
+.wn-hs-vinyl    { left: 24.4%; top: 57%; width: 8.6%; height: 19%; }
+.wn-hs-plant    { left: 66.2%; top: 46%; width: 6.4%; height: 19%; }
+.wn-hs-lamp     { left: 72.5%; top: 53%; width: 7.4%; height: 18%; }
+.wn-hs-ticket   { left: 79.4%; top: 62%; width: 6.8%; height: 12%; }
+.wn-hs-fortune  { left: 85.8%; top: 59%; width: 5.5%; height: 14%; }
+.wn-hs-mailbox  { left: 90.4%; top: 48%; width: 7.4%; height: 21%; }
+
+/* Plant SVG inside Hotspot */
+.wn-plant-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transform-origin: bottom center;
+  animation: wnPlantSway 6.5s ease-in-out infinite;
+}
+@keyframes wnPlantSway {
+  0%, 100% { transform: rotate(-1.2deg); }
+  50% { transform: rotate(1.6deg); }
+}
+
+/* Subtle Vinyl Playback Groove Pulse & Floating Music Note */
+.wn-vinyl-note {
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+.wn-cottage-shell.is-vinyl-playing .wn-vinyl-note {
+  opacity: 1;
+  animation: wnVinylNoteFloat 2.6s ease-in-out infinite;
+}
+@keyframes wnVinylNoteFloat {
+  0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.85); }
+  35% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate3d(6px, -18px, 0) scale(1.08); }
+}
+
+/* Fireplace Flicker */
+.wn-fire-flame {
+  transform-origin: bottom center;
+  transform-box: fill-box;
+  animation: wnFlameFlicker 1.5s ease-in-out infinite alternate;
+}
+.wn-fire-flame.is-inner {
+  animation-duration: 1.05s;
+  animation-delay: -0.4s;
+}
+@keyframes wnFlameFlicker {
+  0% { transform: scaleY(0.92) scaleX(1.03) rotate(-1.5deg); opacity: 0.9; }
+  50% { transform: scaleY(1.06) scaleX(0.96) rotate(1.2deg); opacity: 1; }
+  100% { transform: scaleY(0.97) scaleX(1.02) rotate(-0.8deg); opacity: 0.94; }
+}
+
+/* Twinkling Fairy Lights */
+.wn-fairy-bulb {
+  animation: wnTwinkle 2.8s ease-in-out infinite alternate;
+}
+.wn-fairy-bulb:nth-child(even) {
+  animation-delay: -1.3s;
+}
+@keyframes wnTwinkle {
+  0% { opacity: 0.55; }
+  100% { opacity: 1; }
+}
+
+/* ==================== LIVING TWIN-PET ACTORS ==================== */
+.wn-pet-actor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 9.8%;
+  min-width: 78px;
+  max-width: 118px;
+  aspect-ratio: 112 / 108;
+  z-index: 10;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  will-change: transform;
+  transition: transform 920ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: bottom center;
+}
+.wn-pet-actor.is-facing-left .wn-pet-svg {
+  transform: scaleX(-1);
+}
+.wn-pet-actor.is-jumping {
+  animation: wnPetHop 460ms var(--ease-enter);
+}
+@keyframes wnPetHop {
+  0% { margin-top: 0; }
+  45% { margin-top: -18px; }
+  100% { margin-top: 0; }
+}
+
+.wn-pet-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  transition: transform 240ms var(--ease-hover);
+}
+.wn-pet-actor:hover .wn-pet-svg {
+  filter: drop-shadow(0 6px 12px rgba(182, 130, 67, 0.32));
+}
+
+/* Subtle Organic Skeletal Animations (GPU) */
+.wn-pet-body {
+  transform-origin: 56px 92px;
+  animation: wnPetBreathe 3.2s ease-in-out infinite;
+}
+.wn-pet-svg.is-sleepy .wn-pet-body {
+  animation-duration: 4.4s;
+}
+@keyframes wnPetBreathe {
+  0%, 100% { transform: scaleY(1) scaleX(1); }
+  50% { transform: scaleY(1.028) scaleX(0.99); }
+}
+
+.wn-pet-tail {
+  transform-origin: 76px 79px;
+  animation: wnCatTail 3.4s ease-in-out infinite;
+}
+@keyframes wnCatTail {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(9deg); }
+}
+
+.wn-pet-tail-dog {
+  transform-origin: 79px 80px;
+  animation: wnDogWag 0.65s ease-in-out infinite alternate;
+}
+.wn-pet-svg.is-sleepy .wn-pet-tail-dog {
+  animation-duration: 3.2s;
+}
+@keyframes wnDogWag {
+  0% { transform: rotate(-10deg); }
+  100% { transform: rotate(14deg); }
+}
+
+.wn-pet-eyes {
+  transform-origin: 56px 48px;
+  animation: wnBlink 5.2s ease-in-out infinite;
+}
+@keyframes wnBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+.wn-pet-zzz {
+  animation: wnZzzFloat 2.8s ease-in-out infinite;
+}
+@keyframes wnZzzFloat {
+  0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.85); }
+  45% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate3d(6px, -12px, 0) scale(1.1); }
+}
+
+/* Pet Nameplate & Speech Bubble */
+.wn-pet-name-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 250, 242, 0.86);
+  border: 1px solid rgba(182, 130, 67, 0.28);
+  color: #463222;
+  font-family: var(--font-serif);
+  font-size: 0.64rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 3px 8px -4px rgba(32, 18, 8, 0.3);
+}
+body.is-candlelight .wn-pet-name-tag {
+  background: rgba(28, 21, 16, 0.84);
+  color: #F4E6D3;
+}
+
+.wn-pet-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translate3d(-50%, 0, 0);
+  width: max-content;
+  min-width: 96px;
+  max-width: 215px;
+  padding: 0.34rem 0.68rem;
+  border-radius: 14px;
+  background: rgba(255, 252, 246, 0.96);
+  border: 1px solid rgba(182, 130, 67, 0.35);
+  color: #3B2B1F;
+  font-family: var(--font-serif);
+  font-size: 0.73rem;
+  line-height: 1.45;
+  text-align: center;
+  white-space: normal;
+  box-shadow: 0 10px 22px -8px rgba(38, 22, 10, 0.32);
+  pointer-events: none;
+  z-index: 15;
+  animation: wnBubblePop 260ms var(--ease-enter) both;
+}
+@keyframes wnBubblePop {
+  from { opacity: 0; transform: translate3d(-50%, 8px, 0) scale(0.92); }
+  to { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+}
+
+/* Floating Heart / Star Burst on Petting */
+.wn-float-burst {
+  position: absolute;
+  z-index: 16;
+  pointer-events: none;
+  font-size: 0.92rem;
+  color: #C96656;
+  animation: wnFloatUp 1.05s var(--ease-enter) forwards;
+}
+@keyframes wnFloatUp {
+  0% { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.65); }
+  25% { opacity: 1; transform: translate3d(0, -10px, 0) scale(1.1); }
+  100% { opacity: 0; transform: translate3d(var(--dx, 8px), -42px, 0) scale(0.9); }
+}
+
+/* Thrown Toy (Ball / Teaser Feather) */
+.wn-toy-actor {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  z-index: 11;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  font-size: 0.92rem;
+  filter: drop-shadow(0 4px 6px rgba(38, 22, 10, 0.28));
+  transition: transform 620ms cubic-bezier(0.22, 0.85, 0.36, 1), opacity 220ms ease;
+}
+
+/* Mobile Panoramic Edge Hints */
+.wn-pan-hint {
+  display: none;
+}
+
+/* ==================== COTTAGE INTERACTION DOCK (PC & MOBILE) ==================== */
+.wn-cottage-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.82rem 1.15rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface-solid);
+}
+.wn-dock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.wn-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  padding: 0.42rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text-strong);
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 160ms var(--ease-hover), border-color 180ms ease, background-color 180ms ease;
+}
+.wn-dock-btn:hover {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  transform: translate3d(0, -1px, 0);
+}
+.wn-dock-btn:active {
+  transform: scale(0.965);
+}
+.wn-dock-btn.is-warm {
+  background: linear-gradient(135deg, var(--gold-soft), var(--rose-soft));
+  border-color: rgba(184, 93, 75, 0.35);
+  color: var(--rose);
+}
+.wn-dock-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-shrink: 0;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.wn-cocare-badge {
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  border: 1px solid rgba(182, 130, 67, 0.28);
+  color: var(--gold);
+  font-family: var(--font-serif);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.wn-cocare-badge.is-double {
+  background: linear-gradient(135deg, rgba(190, 135, 74, 0.18), rgba(184, 93, 75, 0.18));
+  color: var(--rose);
+  border-color: rgba(184, 93, 75, 0.35);
+}
+
+/* ==================== COTTAGE DRAWERS / MODALS (DECOR, PETS, RITUALS) ==================== */
+.wn-decor-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.9rem;
+}
+.wn-decor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.wn-decor-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.78rem 0.85rem;
+  border-radius: 15px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 180ms var(--ease-hover), border-color 180ms ease;
+}
+.wn-decor-card:hover {
+  transform: translate3d(0, -1px, 0);
+  border-color: var(--gold);
+}
+.wn-decor-card.is-equipped {
+  border-color: var(--rose);
+  background: linear-gradient(135deg, var(--surface-solid), var(--rose-soft));
+}
+.wn-decor-swatch {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid rgba(90, 60, 32, 0.18);
+  flex-shrink: 0;
+}
+.wn-decor-info { flex: 1; min-width: 0; }
+.wn-decor-info strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 0.86rem;
+  color: var(--text-strong);
+}
+.wn-decor-info small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: 0.12rem;
+}
+.wn-decor-price {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.wn-decor-card.is-equipped .wn-decor-price { color: var(--rose); }
+
+/* Pet Profile & Visit Cards */
+.wn-pet-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem;
+}
+.wn-pet-panel-card {
+  padding: 1rem;
+  border-radius: 18px;
+  background: var(--surface-solid);
+  border: 1px solid var(--line-strong);
+  display: grid;
+  gap: 0.7rem;
+}
+.wn-pet-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.wn-pet-avatar-box {
+  width: 68px;
+  height: 66px;
+  border-radius: 16px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.wn-pet-bars {
+  display: grid;
+  gap: 0.4rem;
+}
+.wn-pet-bar-row {
+  display: grid;
+  grid-template-columns: 52px 1fr 34px;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.wn-pet-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  overflow: hidden;
+}
+.wn-pet-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #D9A25B, #C96A58);
+}
+
+/* Postcard & Log Feeds */
+.wn-log-feed {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.wn-log-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.7rem;
+  padding: 0.52rem 0.75rem;
+  border-radius: 12px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  color: var(--text);
+}
+.wn-log-item small {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.wn-fortune-card {
+  padding: 1.35rem 1.25rem;
+  border-radius: 16px;
+  background: linear-gradient(145deg, var(--gold-soft), var(--rose-soft));
+  border: 1px dashed rgba(182, 130, 67, 0.45);
+  text-align: center;
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  line-height: 1.7;
+  color: var(--text-strong);
+}
+
+.wn-visit-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(190, 135, 74, 0.14), rgba(184, 93, 75, 0.14));
+  border: 1px solid rgba(184, 93, 75, 0.3);
+}
+
+/* ==================== MOBILE ADAPTATION (PORTRAIT PAN + BOTTOM SHEETS) ==================== */
+@media (max-width: 720px) {
+  .wn-cottage-shell {
+    border-radius: 20px;
+  }
+  .wn-cottage-viewport {
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .wn-cottage-viewport::-webkit-scrollbar {
+    display: none;
+  }
+  .wn-cottage-scene {
+    width: 760px;
+    height: 392px;
+    min-height: 392px;
+    max-height: 392px;
+    aspect-ratio: auto;
+  }
+  .wn-cottage-hud {
+    position: absolute;
+    left: 0.55rem;
+    right: 0.55rem;
+    top: 0.52rem;
+    padding: 0;
+    background: transparent;
+  }
+  body.is-candlelight .wn-cottage-hud {
+    background: transparent;
+  }
+  .wn-hud-pill {
+    font-size: 0.69rem;
+    padding: 0.25rem 0.58rem;
+  }
+  .wn-pan-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22rem;
+    position: absolute;
+    bottom: 0.55rem;
+    z-index: 14;
+    padding: 0.24rem 0.58rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 248, 236, 0.4);
+    background: rgba(32, 23, 17, 0.64);
+    color: #FAF2E6;
+    font-family: var(--font-serif);
+    font-size: 0.67rem;
+    backdrop-filter: blur(8px);
+    cursor: pointer;
+  }
+  .wn-pan-hint.is-left { left: 0.55rem; }
+  .wn-pan-hint.is-right { right: 0.55rem; }
+
+  .wn-cottage-dock {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.7rem 0.75rem;
+    gap: 0.55rem;
+  }
+  .wn-dock-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .wn-dock-actions::-webkit-scrollbar { display: none; }
+  .wn-dock-btn {
+    min-height: 40px;
+    padding: 0.42rem 0.82rem;
+    font-size: 0.78rem;
+    flex-shrink: 0;
+  }
+  .wn-dock-meta {
+    justify-content: space-between;
+  }
+  .wn-decor-grid,
+  .wn-pet-cards-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Native-feeling Bottom Sheet Modals on Mobile */
+  .wn-modal {
+    align-items: end;
+    padding: 0;
+  }
+  .wn-modal-dialog {
+    width: 100%;
+    max-height: 88vh;
+    border-radius: 22px 22px 0 0;
+  }
+}

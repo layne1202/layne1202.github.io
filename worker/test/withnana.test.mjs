@@ -231,6 +231,124 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
   assert.equal(twData.him.city, "上海");
   assert.equal(twData.her.city, "太原");
 
+  // 10.5. Cozy Cottage & Twin-Pet Sanctuary (Dual-Care Relay Bonus, Cross-City Visit, Decor, Rituals & Souvenirs)
+  const cottageBoot = await (await api("/api/journal/withnana/bootstrap", { headers: { Cookie: nanaCookie } })).json();
+  assert.equal(cottageBoot.home.decor.wallpaper, "ivory_french");
+  assert.equal(cottageBoot.pets.length, 2);
+  assert.equal(cottageBoot.pets.some((p) => p.species === "cat" && p.name === "糯米"), true);
+  assert.equal(cottageBoot.pets.some((p) => p.species === "dog" && p.name === "豆包"), true);
+  // Taiyuan reunion automatically unlocked Taiyuan city souvenir on mantelpiece!
+  assert.equal(cottageBoot.souvenirs.some((s) => s.city === "太原"), true);
+  // Cross-module actions (reunion + photo + backnote + blind Q&A + letter) boosted warmth above initial 120
+  assert.ok(cottageBoot.home.warmth > 200);
+
+  // Dual-care relay bonus: Him feeds cat first -> no bonus yet; Her pets dog -> triggers Double Warmth Bonus!
+  const himCareRes = await api("/api/journal/withnana/pets/pet_cat/interact", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ action: "feed" })
+  });
+  assert.equal(himCareRes.status, 200);
+  const himCareData = await himCareRes.json();
+  assert.equal(himCareData.bonusTriggered, false);
+
+  const herCareRes = await api("/api/journal/withnana/pets/pet_dog/interact", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ action: "pet" })
+  });
+  assert.equal(herCareRes.status, 200);
+  const herCareData = await herCareRes.json();
+  assert.equal(herCareData.bonusTriggered, true);
+  assert.equal(herCareData.home.coCareToday.doubleWarmthActive, true);
+
+  // Customize cat breed, name & unlock accessory
+  const customCatRes = await api("/api/journal/withnana/pets/pet_cat", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ name: "糯米团", breed: "ragdoll", accessory: "scarf_rose" })
+  });
+  assert.equal(customCatRes.status, 200);
+  const customCat = (await customCatRes.json()).pet;
+  assert.equal(customCat.name, "糯米团");
+  assert.equal(customCat.breed, "ragdoll");
+  assert.equal(customCat.accessory, "scarf_rose");
+
+  // Cross-city pet visit: Him sends dog from Shanghai to Taiyuan -> Nana receives gift & postcard!
+  const sendVisitRes = await api("/api/journal/withnana/pets/pet_dog/visit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ gift: "刚出炉的上海蝴蝶酥", message: "豆包替我抱抱太原的你！" })
+  });
+  assert.equal(sendVisitRes.status, 200);
+  const sentDog = (await sendVisitRes.json()).pet;
+  assert.equal(sentDog.visit.active, true);
+  assert.equal(sentDog.visit.toCity, "太原");
+
+  const recvVisitRes = await api("/api/journal/withnana/pets/pet_dog/visit/receive", {
+    method: "POST",
+    headers: { Cookie: nanaCookie }
+  });
+  assert.equal(recvVisitRes.status, 200);
+  const recvData = await recvVisitRes.json();
+  assert.equal(recvData.pet.visit.active, false);
+  assert.equal(recvData.pet.postcards.length, 1);
+  assert.equal(recvData.postcard.gift, "刚出炉的上海蝴蝶酥");
+
+  // Unlock & equip cottage decor, goodnight lamp, focus presence, vinyl & fortune slip
+  const decorRes = await api("/api/journal/withnana/home/decor", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ slot: "nest", itemId: "vintage_trunk" })
+  });
+  assert.equal(decorRes.status, 200);
+  const decorData = await decorRes.json();
+  assert.equal(decorData.home.decor.nest, "vintage_trunk");
+  assert.equal(decorData.newlyUnlocked, true);
+
+  const gnRes = await api("/api/journal/withnana/home/goodnight", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ active: true, note: "太原降温啦，盖好被子早点睡" })
+  });
+  assert.equal(gnRes.status, 200);
+  assert.equal((await gnRes.json()).home.goodnight.active, true);
+
+  const focusRes = await api("/api/journal/withnana/home/focus", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ active: true, label: "修改 FDU-BTR 讨论段", minutes: 30 })
+  });
+  assert.equal(focusRes.status, 200);
+  assert.equal((await focusRes.json()).home.focus.him.active, true);
+
+  const vinylRes = await api("/api/journal/withnana/home/vinyl", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ sound: "purr", trackTitle: "久石让 · Summer" })
+  });
+  assert.equal(vinylRes.status, 200);
+  assert.equal((await vinylRes.json()).home.vinyl.trackTitle, "久石让 · Summer");
+
+  await api("/api/journal/withnana/home/fortune/add", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ text: "下次见面一起去拍大头贴" })
+  });
+  const drawRes = await api("/api/journal/withnana/home/fortune/draw", {
+    method: "POST",
+    headers: { Cookie: nanaCookie }
+  });
+  assert.equal(drawRes.status, 200);
+  assert.ok((await drawRes.json()).slip.text.length > 0);
+
+  // Full export includes v2 cottage home & pets
+  const exportRes = await api("/api/journal/withnana/export", { headers: { Cookie: ownerCookie } });
+  assert.equal(exportRes.status, 200);
+  const exported = await exportRes.json();
+  assert.equal(exported.schema, "withnana-archive-v2");
+  assert.equal(exported.pets.length, 2);
+
   // 11. Revoking all partner tokens immediately invalidates Nana's previous session cookie!
   await api("/api/journal/withnana/partner-access", {
     method: "PUT",
