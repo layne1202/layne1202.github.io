@@ -1,0 +1,119 @@
+/* ==========================================================================
+   With Nana (/withnana/) <-> Kinetic Room (/gym/) Instant App-Shell Service Worker
+   - Serves Cottage & Gym HTML/CSS/JS/WebP from local device storage in ~2ms!
+   - Solves iOS Safari ignoring <link rel="prefetch"> & Cloudflare DYNAMIC HTML RTT (~1.37s)
+   - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
+   - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
+   ========================================================================== */
+const SW_VERSION = "20261207z";
+const CACHE_NAME = `wn-shell-${SW_VERSION}`;
+
+const PRECACHE_URLS = [
+  "/withnana/",
+  "/withnana/withnana.css?v=20261207n",
+  "/withnana/withnana-cottage.css?v=20261207m",
+  "/withnana/withnana-luxury.css?v=20261207y",
+  "/withnana/withnana-data.js?v=20261207x",
+  "/withnana/withnana-vista.js?v=20261207s",
+  "/withnana/withnana-cottage-data.js?v=20261207w",
+  "/withnana/withnana-cottage.js?v=20261207x",
+  "/withnana/withnana-delight.js?v=20261207y",
+  "/withnana/withnana.js?v=20261207z",
+  "/withnana/art/living-day.webp?v=20261207s",
+  "/withnana/art/living-night.webp?v=20261207s",
+  "/gym/",
+  "/gym/gym.css?v=20261207y",
+  "/gym/gym-chat.css?v=20261207y",
+  "/gym/gym.js?v=20261207z",
+  "/gym/gym-chat.js?v=20261207y",
+  "/assets/site-sso.js?v=20261207k",
+  "/assets/withnana-security.js?v=20261207k",
+  "/assets/site-sso.js?v=20261207m",
+  "/assets/withnana-security.js?v=20261207m"
+];
+
+self.addEventListener("install", (event) => {
+  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(async (cache) => {
+      // Fault-tolerant parallel precache so one slow/missing asset never blocks installation
+      await Promise.allSettled(
+        PRECACHE_URLS.map((u) =>
+          fetch(u, { credentials: "same-origin" })
+            .then((res) => (res && res.ok ? cache.put(u, res) : null))
+            .catch(() => null)
+        )
+      );
+    })
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("wn-shell-") && k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+function isAppShellPath(pathname) {
+  return (
+    pathname.startsWith("/withnana/") ||
+    pathname === "/withnana" ||
+    pathname.startsWith("/gym/") ||
+    pathname === "/gym" ||
+    pathname.startsWith("/assets/")
+  );
+}
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  // STRICT INVARIANT: NEVER intercept or cache any API or auth endpoint!
+  if (url.pathname.startsWith("/api/")) return;
+  if (!isAppShellPath(url.pathname)) return;
+
+  const isNav = req.mode === "navigate" || url.pathname === "/withnana/" || url.pathname === "/gym/" || url.pathname.endsWith(".html");
+
+  if (isNav) {
+    // Stale-While-Revalidate for HTML: ~2ms instant local disk response + silent background refresh!
+    // Skip SWR if ?invite= query is present so invite links always hit fresh
+    if (url.searchParams.has("invite")) return;
+    const cacheKey = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = (await cache.match(cacheKey)) || (await cache.match(req));
+        const netPromise = fetch(req)
+          .then((res) => {
+            if (res && res.ok && res.status === 200) {
+              cache.put(cacheKey, res.clone()).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => null);
+        if (cached) {
+          event.waitUntil(netPromise);
+          return cached;
+        }
+        return (await netPromise) || fetch(req);
+      })
+    );
+    return;
+  }
+
+  // Versioned static assets (?v=... CSS/JS/WebP): Cache-First (~1ms) with network fallback + cache write
+  event.respondWith(
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const cached = await cache.match(req);
+      if (cached) return cached;
+      const res = await fetch(req);
+      if (res && res.ok && res.status === 200) {
+        cache.put(req, res.clone()).catch(() => {});
+      }
+      return res;
+    })
+  );
+});

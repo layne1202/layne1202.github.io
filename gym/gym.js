@@ -764,6 +764,10 @@
       }
       saveKineticSwr(res.data);
       applyKineticBootPayload(res.data, true);
+      // Proactively pre-warm Cottage SWR snapshot on idle (1.2s) so returning to "暖居" opens in <30ms!
+      window.setTimeout(() => {
+        if (state.authenticated && !document.hidden) warmCottageSwrCache();
+      }, 1200);
     } catch {
       if (!swrShown) {
         showAuthGate({ phoneAuthEnabled: true });

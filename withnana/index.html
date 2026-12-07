@@ -52,6 +52,10 @@
               })
               .catch(function () { return null; });
           }
+          // Register Instant App-Shell Service Worker immediately (never wait for slow Google Fonts!)
+          if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+          }
         } catch (e) {}
       })();
     </script>
@@ -61,7 +65,7 @@
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
     <link rel="prefetch" href="../gym/gym.css?v=20261207y">
-    <link rel="prefetch" href="../gym/gym.js?v=20261207y">
+    <link rel="prefetch" href="../gym/gym.js?v=20261207z">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -1311,6 +1315,6 @@
     <script src="withnana-cottage-data.js?v=20261207w" defer></script>
     <script src="withnana-cottage.js?v=20261207x" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
-    <script src="withnana.js?v=20261207y" defer></script>
+    <script src="withnana.js?v=20261207z" defer></script>
   </body>
 </html>

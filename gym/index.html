@@ -49,6 +49,10 @@
               })
               .catch(function () { return null; });
           }
+          // Register Instant App-Shell Service Worker immediately (caches both /gym/ and /withnana/ locally!)
+          if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+          }
         } catch (e) {}
       })();
     </script>
@@ -57,7 +61,7 @@
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
     <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261207y">
-    <link rel="prefetch" href="../withnana/withnana.js?v=20261207y">
+    <link rel="prefetch" href="../withnana/withnana.js?v=20261207z">
   </head>
   <body>
     <!-- Ambient Kinetic Studio Backdrop -->
@@ -1135,7 +1139,7 @@
 
     <script src="../assets/site-sso.js?v=20261207k" defer></script>
     <script src="../assets/withnana-security.js?v=20261207k" defer></script>
-    <script src="gym.js?v=20261207y" defer></script>
+    <script src="gym.js?v=20261207z" defer></script>
     <script src="gym-chat.js?v=20261207y" defer></script>
   </body>
 </html>

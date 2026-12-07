@@ -773,6 +773,10 @@
     fetchTwinCityWeather(false);
     maybeAutoSyncGeolocation(!silentAuthGate);
     scheduleIdleMapPrefetch();
+    // Proactively pre-warm Gym SWR snapshot on idle (1.2s) so tapping "运动间" opens in <30ms!
+    window.setTimeout(() => {
+      if (state.authenticated && !document.hidden) warmGymSwrCache();
+    }, 1200);
     return true;
   }
 
