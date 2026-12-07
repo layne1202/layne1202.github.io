@@ -78,6 +78,7 @@
       this.isEveningLampWindow = false;
       this.currentLampLevel = 0;
       this.lampManualPref = this.loadLampPref();
+      this.lampSyncTimer = 0;
 
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
@@ -815,8 +816,25 @@
       let lampLevel = 0;
       if (isEveningLampWindow) {
         const cycle = getEveningCycleKey();
-        if (this.lampManualPref && this.lampManualPref.cycle === cycle && Number.isInteger(this.lampManualPref.level)) {
-          lampLevel = Math.max(0, Math.min(3, this.lampManualPref.level));
+        const cloudLamp = v2?.prefs?.lampState;
+        const cloudValid = cloudLamp && cloudLamp.cycle === cycle && Number.isInteger(cloudLamp.level);
+        const localValid = this.lampManualPref && this.lampManualPref.cycle === cycle && Number.isInteger(this.lampManualPref.level);
+        let chosen = null;
+        if (cloudValid && localValid) {
+          const cTs = Date.parse(cloudLamp.updatedAt || "") || 0;
+          const lTs = Date.parse(this.lampManualPref.updatedAt || "") || 0;
+          chosen = cTs >= lTs ? cloudLamp : this.lampManualPref;
+        } else if (cloudValid) {
+          chosen = cloudLamp;
+        } else if (localValid) {
+          chosen = this.lampManualPref;
+        }
+        if (chosen) {
+          lampLevel = Math.max(0, Math.min(3, chosen.level));
+          if (chosen === cloudLamp && (!localValid || chosen.updatedAt !== this.lampManualPref.updatedAt)) {
+            this.lampManualPref = { cycle: cloudLamp.cycle, level: lampLevel, by: cloudLamp.by, updatedAt: cloudLamp.updatedAt };
+            try { localStorage.setItem(LAMP_STORAGE_KEY, JSON.stringify(this.lampManualPref)); } catch {}
+          }
         } else {
           lampLevel = 2; // Sunset auto-on default: warm comfortable brightness
         }
@@ -1375,7 +1393,7 @@
       if (this.pulseTimer) clearInterval(this.pulseTimer);
       this.pulseTimer = window.setInterval(() => {
         if (!document.hidden && this.mounted) this.runLivePulse();
-      }, 30000);
+      }, 8000);
     }
 
     async runLivePulse() {
@@ -1400,6 +1418,27 @@
       if (d.cups?.lastClinkAt && d.cups.lastClinkAt !== prev.cups?.lastClinkAt) {
         CD.CottageAudio.playFoley("clink");
         this.spawnClinkSparks();
+      }
+      // Real-time dual-partner table lamp sync
+      const lampNow = d.lampState;
+      const lampPrev = prev.lampState;
+      if (lampNow && lampNow.updatedAt && lampNow.updatedAt !== (lampPrev?.updatedAt || "")) {
+        const localTs = Date.parse(this.lampManualPref?.updatedAt || "") || 0;
+        const remoteTs = Date.parse(lampNow.updatedAt) || 0;
+        if (remoteTs > localTs) {
+          this.lampManualPref = { cycle: lampNow.cycle, level: lampNow.level, by: lampNow.by, updatedAt: lampNow.updatedAt };
+          try { localStorage.setItem(LAMP_STORAGE_KEY, JSON.stringify(this.lampManualPref)); } catch {}
+          if (st.cottageV2?.prefs) st.cottageV2.prefs.lampState = lampNow;
+          this.syncState(false);
+          if (lampNow.by && lampNow.by !== st.viewer.role) {
+            CD.CottageAudio.playFoley("lamp");
+            const partnerName = lampNow.by === "him" ? (st.profile?.him?.name || "振国") : (st.profile?.her?.name || "娜娜");
+            const msg = lampNow.level === 0
+              ? `🌙 ${partnerName}轻轻关上了客厅台灯`
+              : `💡 ${partnerName}把台灯调到了 ${lampNow.level} 档 · ${LAMP_LEVEL_META[lampNow.level]?.name || ""}`;
+            this.host.showToast(msg, 2200);
+          }
+        }
       }
       if (
         d.updatedAt !== prev.updatedAt ||
@@ -1829,8 +1868,13 @@
         return;
       }
       // Touch-lamp 4-step cycle: 2(暖亮, sunset default) → 3(通明) → 0(关灯) → 1(柔光) → 2(暖亮)
+      const st = this.host.getState();
+      const myRole = st.viewer?.role === "her" ? "her" : "him";
       const nextLevel = (Number(this.currentLampLevel || 0) + 1) % 4;
-      this.lampManualPref = { cycle: getEveningCycleKey(), level: nextLevel };
+      const cycle = getEveningCycleKey();
+      const updatedAt = new Date().toISOString();
+      this.lampManualPref = { cycle, level: nextLevel, by: myRole, updatedAt };
+      if (st.cottageV2?.prefs) st.cottageV2.prefs.lampState = this.lampManualPref;
       try { localStorage.setItem(LAMP_STORAGE_KEY, JSON.stringify(this.lampManualPref)); } catch {}
       if (nextLevel > 0) {
         this.spawnSceneFloat(78.5, 47, nextLevel === 3 ? ["✦", "✨", "✦"] : ["✦"], nextLevel === 3 ? 3 : 2);
@@ -1840,6 +1884,23 @@
       this.syncState(false);
       const meta = LAMP_LEVEL_META[nextLevel] || LAMP_LEVEL_META[0];
       this.host.showToast(meta.toast, 1600);
+      // Coalesce rapid taps into a single cloud D1 sync so partner sees the change live!
+      if (this.lampSyncTimer) clearTimeout(this.lampSyncTimer);
+      this.lampSyncTimer = window.setTimeout(async () => {
+        this.lampSyncTimer = 0;
+        try {
+          const r = await this.host.apiFetch("/home/prefs", {
+            method: "PUT",
+            body: JSON.stringify({ lampState: { cycle, level: nextLevel } })
+          });
+          if (r.ok && r.data?.cottageV2?.prefs?.lampState) {
+            const saved = r.data.cottageV2.prefs.lampState;
+            this.lampManualPref = saved;
+            if (st.cottageV2) st.cottageV2 = r.data.cottageV2;
+            try { localStorage.setItem(LAMP_STORAGE_KEY, JSON.stringify(saved)); } catch {}
+          }
+        } catch {}
+      }, 220);
     }
 
     spawnClinkSparks() {

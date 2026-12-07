@@ -852,6 +852,16 @@ function hydrateCottageV2(row) {
     if (!Number.isFinite(ms)) return false;
     return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10) === today;
   }).length;
+  const rawLamp = prefsRaw?.lampState && typeof prefsRaw.lampState === "object" ? prefsRaw.lampState : null;
+  const lampState =
+    rawLamp && /^\d{4}-\d{2}-\d{2}$/.test(String(rawLamp.cycle || "")) && Number.isInteger(Number(rawLamp.level))
+      ? {
+          cycle: String(rawLamp.cycle),
+          level: Math.max(0, Math.min(3, Number(rawLamp.level))),
+          by: rawLamp.by === "her" ? "her" : "him",
+          updatedAt: String(rawLamp.updatedAt || "")
+        }
+      : null;
   return {
     cups: {
       him: himCup,
@@ -869,6 +879,7 @@ function hydrateCottageV2(row) {
       curtainsOpen: prefsRaw?.curtainsOpen !== false,
       windowMode: ["split", "him", "her"].includes(prefsRaw?.windowMode) ? prefsRaw.windowMode : "split",
       festivalTheme: VALID_FESTIVAL_THEMES.includes(prefsRaw?.festivalTheme) ? prefsRaw.festivalTheme : "auto",
+      lampState,
       wallFrames: {
         frame1: normalizeWallFrameEntry(prefsRaw?.wallFrames?.frame1),
         frame2: normalizeWallFrameEntry(prefsRaw?.wallFrames?.frame2)
@@ -2600,6 +2611,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       goodnight: home.goodnight,
       focus: home.focus,
       cups: v2.cups,
+      lampState: v2.prefs.lampState || null,
       notesCount: v2.notes.length,
       unreadMailCount: unreadLetters,
       unreadSignal,
@@ -4302,11 +4314,21 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       frame1: d.wallFrames?.frame1 !== undefined ? normalizeWallFrameEntry(d.wallFrames.frame1) : normalizeWallFrameEntry(cur.wallFrames?.frame1),
       frame2: d.wallFrames?.frame2 !== undefined ? normalizeWallFrameEntry(d.wallFrames.frame2) : normalizeWallFrameEntry(cur.wallFrames?.frame2)
     };
+    const now = new Date().toISOString();
+    let nextLampState = cur.lampState || null;
+    if (d.lampState && typeof d.lampState === "object") {
+      const cyc = cleanDate(d.lampState.cycle || "");
+      const lvl = Number(d.lampState.level);
+      if (cyc && Number.isInteger(lvl) && lvl >= 0 && lvl <= 3) {
+        nextLampState = { cycle: cyc, level: lvl, by: viewerRole, updatedAt: now };
+      }
+    }
     const nextPrefs = {
       ...existingRaw,
       curtainsOpen: d.curtainsOpen !== undefined ? Boolean(d.curtainsOpen) : cur.curtainsOpen,
       windowMode: ["split", "him", "her"].includes(d.windowMode) ? d.windowMode : cur.windowMode,
       festivalTheme: VALID_FESTIVAL_THEMES.includes(d.festivalTheme) ? d.festivalTheme : (cur.festivalTheme || "auto"),
+      lampState: nextLampState,
       wallFrames: nextWallFrames,
       mixer: {
         fireplace: Number.isFinite(Number(d.mixer?.fireplace)) ? Math.max(0, Math.min(1, Number(d.mixer.fireplace))) : cur.mixer.fireplace,
@@ -4315,7 +4337,6 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         piano: Number.isFinite(Number(d.mixer?.piano)) ? Math.max(0, Math.min(1, Number(d.mixer.piano))) : cur.mixer.piano
       }
     };
-    const now = new Date().toISOString();
     await env.DB
       .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
       .bind(JSON.stringify(nextPrefs), now)

@@ -678,4 +678,27 @@ test("owner tri-space SSO issues journal_session & studySummary strictly for own
   // Partner CANNOT access Study API
   const herStudyBlocked = await call("/api/journal/bootstrap", { headers: { Cookie: herWnCookie } });
   assert.equal(herStudyBlocked.status, 401);
+
+  // 3. Real-time dual-partner table lamp cloud sync: Him sets lamp OFF (level 0) -> Her sees it in /pulse AND /bootstrap!
+  const lampSetRes = await call("/api/journal/withnana/home/prefs", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: himWnCookie },
+    body: JSON.stringify({ lampState: { cycle: "2026-12-07", level: 0 } })
+  });
+  assert.equal(lampSetRes.status, 200);
+  const lampSetData = await lampSetRes.json();
+  assert.equal(lampSetData.cottageV2.prefs.lampState.level, 0);
+  assert.equal(lampSetData.cottageV2.prefs.lampState.by, "him");
+
+  const herPulseRes = await call("/api/journal/withnana/pulse", { headers: { Cookie: herWnCookie } });
+  assert.equal(herPulseRes.status, 200);
+  const herPulse = await herPulseRes.json();
+  assert.equal(herPulse.lampState.level, 0);
+  assert.equal(herPulse.lampState.by, "him");
+  assert.equal(herPulse.lampState.cycle, "2026-12-07");
+
+  const herBoot2Res = await call("/api/journal/withnana/bootstrap", { headers: { Cookie: herWnCookie } });
+  assert.equal(herBoot2Res.status, 200);
+  const herBoot2 = await herBoot2Res.json();
+  assert.equal(herBoot2.cottageV2.prefs.lampState.level, 0);
 });
