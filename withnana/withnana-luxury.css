@@ -2728,9 +2728,12 @@ body.is-candlelight .wn-pet-svg {
     overflow-x: clip;
   }
   .wn-header {
-    padding: calc(env(safe-area-inset-top, 0px) + 0.42rem) 12px 0.46rem !important;
-    gap: 0.4rem !important;
-    min-height: 54px;
+    padding: env(safe-area-inset-top, 0px) 0 0 !important;
+    min-height: 0 !important;
+  }
+  .wn-header-inner {
+    padding: 0.44rem 12px !important;
+    gap: 0.34rem !important;
   }
   .wn-brand {
     gap: 0.42rem !important;
