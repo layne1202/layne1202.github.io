@@ -3954,6 +3954,8 @@ async function fetchWeatherAtCoords(lat, lon, city, env) {
     longitude: safeLon,
     timezone: "Asia/Shanghai",
     utcOffsetSeconds: 28800,
+    sunriseIso: null,
+    sunsetIso: null,
     weatherCode: 0,
     fx: "clear",
     label: "晴朗",
@@ -3972,7 +3974,7 @@ async function fetchWeatherAtCoords(lat, lon, city, env) {
     return { ...basePayload, tempC: safeLat > 35 ? 11 : 18, humidity: 54, windKmh: 10, cloudCover: 20, precipitation: 0 };
   }
   try {
-    const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(safeLat)}&longitude=${encodeURIComponent(safeLon)}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,cloud_cover,precipitation,is_day&timezone=auto`;
+    const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(safeLat)}&longitude=${encodeURIComponent(safeLon)}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,cloud_cover,precipitation,is_day&daily=sunrise,sunset&forecast_days=1&timezone=auto`;
     const resp = await fetch(meteoUrl, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(4800),
@@ -3981,12 +3983,15 @@ async function fetchWeatherAtCoords(lat, lon, city, env) {
     if (!resp.ok) throw new Error(`open-meteo ${resp.status}`);
     const data = await resp.json();
     const cur = data?.current || {};
+    const daily = data?.daily || {};
     const code = Number(cur.weather_code ?? 0);
     const mapped = mapLiveWmoCode(code);
     const payload = {
       ...basePayload,
       timezone: typeof data?.timezone === "string" ? data.timezone : "Asia/Shanghai",
       utcOffsetSeconds: Number.isFinite(Number(data?.utc_offset_seconds)) ? Number(data.utc_offset_seconds) : 28800,
+      sunriseIso: Array.isArray(daily.sunrise) && daily.sunrise[0] ? String(daily.sunrise[0]) : null,
+      sunsetIso: Array.isArray(daily.sunset) && daily.sunset[0] ? String(daily.sunset[0]) : null,
       weatherCode: code,
       fx: mapped.fx,
       label: mapped.label,
@@ -4161,7 +4166,9 @@ export default {
             securityHeaders,
             jsonResponse,
             corsHeaders,
-            fetchWeatherAtCoords
+            fetchWeatherAtCoords,
+            reverseGeocodeCity,
+            guessNearestCityLabel
           })
         );
       }

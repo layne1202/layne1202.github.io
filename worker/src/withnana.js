@@ -713,6 +713,27 @@ function hydrateCottageV2(row) {
     himToday: rawCheckin.himDate === today ? { mood: cleanStr(rawCheckin.himMood || "☀️", 8), note: cleanStr(rawCheckin.himNote || "", 60), at: rawCheckin.himAt || "" } : null,
     herToday: rawCheckin.herDate === today ? { mood: cleanStr(rawCheckin.herMood || "🌷", 8), note: cleanStr(rawCheckin.herNote || "", 60), at: rawCheckin.herAt || "" } : null
   };
+  const rawSignals = Array.isArray(prefsRaw?.signals) ? prefsRaw.signals : [];
+  const signals = rawSignals
+    .slice(0, 24)
+    .map((s) => ({
+      id: cleanStr(s?.id || genId("sig"), 40),
+      from: s?.from === "her" ? "her" : "him",
+      to: s?.to === "her" ? "her" : "him",
+      kind: ["kiss", "miss", "hug", "meal", "sleep", "note"].includes(s?.kind) ? s.kind : "miss",
+      emoji: cleanStr(s?.emoji || "💕", 8),
+      text: cleanStr(s?.text || "", 80),
+      replyToId: cleanStr(s?.replyToId || "", 40),
+      createdAt: s?.createdAt || "",
+      readAt: s?.readAt || ""
+    }))
+    .filter((s) => s.text || s.emoji);
+  const todaySignalsCount = signals.filter((s) => {
+    if (!s.createdAt) return false;
+    const ms = Date.parse(s.createdAt);
+    if (!Number.isFinite(ms)) return false;
+    return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10) === today;
+  }).length;
   return {
     cups: {
       him: himCup,
@@ -723,6 +744,8 @@ function hydrateCottageV2(row) {
     notes,
     footprints,
     dailyCheckin,
+    signals,
+    todaySignalsCount,
     prefs: {
       curtainsOpen: prefsRaw?.curtainsOpen !== false,
       windowMode: ["split", "him", "her"].includes(prefsRaw?.windowMode) ? prefsRaw.windowMode : "split",
@@ -2161,11 +2184,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const home = hydrateHome(homeRow);
     const v2 = hydrateCottageV2(v2Row);
     const unreadLetters = Number(unreadLtrRow?.cnt || 0);
-    const waitingPrompts = Number(waitPrmRow?.cnt || 0);
     const incomingPet = (petsRes.results || []).find((p) => {
       const v = parseJsonSafe(p.visit_json, {});
       return Boolean(v?.active && v.toRole === viewerRole);
     });
+    const unreadSignal = (v2.signals || []).find((s) => s.to === viewerRole && !s.readAt) || null;
 
     return jsonResponse({
       ok: true,
@@ -2177,7 +2200,9 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       focus: home.focus,
       cups: v2.cups,
       notesCount: v2.notes.length,
-      unreadMailCount: unreadLetters + waitingPrompts,
+      unreadMailCount: unreadLetters,
+      unreadSignal,
+      todaySignalsCount: v2.todaySignalsCount || 0,
       incomingVisitPetId: incomingPet ? incomingPet.id : "",
       updatedAt: [profileRow?.updated_at, home.updatedAt, v2.updatedAt].filter(Boolean).sort().pop() || ""
     });
@@ -2269,6 +2294,141 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
 
     const updated = await loadProfileRaw(env.DB);
     return jsonResponse({ ok: true, profile: hydrateProfile(updated, isOwner) });
+  }
+
+  /* ==================== 5.2. REAL-TIME GPS LOCATION SYNC (PER-ROLE) ==================== */
+  if (subPath === "/location" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const lat = parseOptionalCoord(d.lat, -90, 90);
+    const lon = parseOptionalCoord(d.lon, -180, 180);
+    if (lat === null || lon === null) {
+      return jsonResponse({ error: "坐标无效，无法更新定位" }, 400);
+    }
+    const safeLat = Math.round(lat * 10000) / 10000;
+    const safeLon = Math.round(lon * 10000) / 10000;
+    let city = cleanStr(d.city || "", 24);
+    if (!city && typeof helpers.guessNearestCityLabel === "function") {
+      city = cleanStr(helpers.guessNearestCityLabel(safeLat, safeLon, 0.55) || "", 24);
+    }
+    if (!city && typeof helpers.reverseGeocodeCity === "function") {
+      try {
+        city = cleanStr((await helpers.reverseGeocodeCity(safeLat, safeLon, env)) || "", 24);
+      } catch {}
+    }
+    const cur = await loadProfileRaw(env.DB);
+    if (!city) city = viewerRole === "him" ? cur.him_city || "上海" : cur.her_city || "太原";
+    const now = new Date().toISOString();
+    if (viewerRole === "him") {
+      await env.DB
+        .prepare("UPDATE wn_profile SET him_city = ?, him_lat = ?, him_lon = ?, updated_at = ? WHERE id = 'couple_main'")
+        .bind(city, safeLat, safeLon, now)
+        .run();
+    } else {
+      await env.DB
+        .prepare("UPDATE wn_profile SET her_city = ?, her_lat = ?, her_lon = ?, updated_at = ? WHERE id = 'couple_main'")
+        .bind(city, safeLat, safeLon, now)
+        .run();
+    }
+    const updated = await loadProfileRaw(env.DB);
+    const p = hydrateProfile(updated, isOwner);
+    const [himW, herW] = await Promise.all([
+      helpers.fetchWeatherAtCoords(p.him.lat, p.him.lon, p.him.city, env),
+      helpers.fetchWeatherAtCoords(p.her.lat, p.her.lon, p.her.city, env)
+    ]);
+    return jsonResponse({
+      ok: true,
+      city,
+      profile: p,
+      twinWeather: {
+        ok: true,
+        distanceKm: p.distanceKm,
+        him: himW,
+        her: herW
+      }
+    });
+  }
+
+  /* ==================== 5.3. COUPLE INSTANT SIGNALS (KISS / MISS / HUG / NOTE) ==================== */
+  if (subPath === "/signals" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const PRESETS = {
+      kiss: { emoji: "😘", text: "给你发来一个亲亲" },
+      miss: { emoji: "💭", text: "此刻很想你" },
+      hug: { emoji: "🫂", text: "隔空抱抱你" },
+      meal: { emoji: "🍚", text: "记得按时好好吃饭" },
+      sleep: { emoji: "🌙", text: "早点休息，梦里见" },
+      note: { emoji: "💌", text: "想对你说句话" }
+    };
+    const kind = Object.prototype.hasOwnProperty.call(PRESETS, d.kind) ? d.kind : "miss";
+    const emoji = cleanStr(d.emoji || "", 8) || PRESETS[kind].emoji;
+    const text = cleanStr(d.text || "", 80) || PRESETS[kind].text;
+    const replyToId = cleanStr(d.replyToId || "", 40);
+    const otherRole = viewerRole === "him" ? "her" : "him";
+    const now = new Date().toISOString();
+
+    const [v2Row, profileRow] = await Promise.all([loadCottageV2Raw(env.DB), loadProfileRaw(env.DB)]);
+    const prefsRaw = parseJsonSafe(v2Row?.prefs_json, {});
+    const prevSignals = Array.isArray(prefsRaw.signals) ? prefsRaw.signals.slice(0, 24) : [];
+    // If replying to partner's signal, auto-mark partner's unread signals as read
+    const markedPrev = prevSignals.map((s) =>
+      s && s.to === viewerRole && !s.readAt ? { ...s, readAt: now } : s
+    );
+    const newSig = {
+      id: genId("sig"),
+      from: viewerRole,
+      to: otherRole,
+      kind,
+      emoji,
+      text,
+      replyToId,
+      createdAt: now,
+      readAt: ""
+    };
+    const nextSignals = [newSig, ...markedPrev].slice(0, 24);
+    const nextPrefs = { ...prefsRaw, signals: nextSignals };
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), now)
+      .run();
+
+    const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+    const home = await rewardCottage(env.DB, {
+      actor: viewerRole,
+      warmthDelta: 5,
+      plantDelta: 3,
+      actionType: "signal",
+      logMessage: `${actorName}悄悄传来心意：${emoji} ${text}`
+    });
+    const updatedV2 = hydrateCottageV2(await loadCottageV2Raw(env.DB));
+    return jsonResponse({
+      ok: true,
+      signal: newSig,
+      signals: updatedV2.signals,
+      todaySignalsCount: updatedV2.todaySignalsCount,
+      home,
+      cottageV2: updatedV2
+    });
+  }
+
+  if (subPath === "/signals/ack" && method === "POST") {
+    const now = new Date().toISOString();
+    const v2Row = await loadCottageV2Raw(env.DB);
+    const prefsRaw = parseJsonSafe(v2Row?.prefs_json, {});
+    const prevSignals = Array.isArray(prefsRaw.signals) ? prefsRaw.signals : [];
+    const nextSignals = prevSignals.map((s) =>
+      s && s.to === viewerRole && !s.readAt ? { ...s, readAt: now } : s
+    );
+    const nextPrefs = { ...prefsRaw, signals: nextSignals };
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), now)
+      .run();
+    const updatedV2 = hydrateCottageV2(await loadCottageV2Raw(env.DB));
+    return jsonResponse({ ok: true, signals: updatedV2.signals, cottageV2: updatedV2 });
   }
 
   if (subPath === "/status" && method === "PUT") {

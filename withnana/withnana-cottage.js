@@ -277,36 +277,142 @@
     classifyWeather(w) {
       const fx = String(w?.fx || w?.icon || "").toLowerCase();
       const lbl = String(w?.label || "");
-      const isRain = fx.includes("rain") || fx.includes("storm") || lbl.includes("雨");
-      const isSnow = fx.includes("snow") || lbl.includes("雪");
-      const isCloudy = isRain || isSnow || fx.includes("cloud") || fx.includes("fog") || fx.includes("overcast") || /[云阴雾霾]/u.test(lbl);
-      return { isRain, isSnow, isCloudy };
+      const code = Number(w?.weatherCode);
+      const isRain = fx.includes("rain") || fx.includes("storm") || fx.includes("drizzle") || lbl.includes("雨") || (Number.isFinite(code) && ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95));
+      const isSnow = fx.includes("snow") || lbl.includes("雪") || (Number.isFinite(code) && ((code >= 71 && code <= 77) || code === 85 || code === 86));
+      const isFog = fx.includes("fog") || /[雾霾]/u.test(lbl) || code === 45 || code === 48;
+      const isCloudy = isRain || isSnow || isFog || fx.includes("cloud") || fx.includes("overcast") || /[云阴]/u.test(lbl) || (Number.isFinite(Number(w?.cloudCover)) && Number(w.cloudCover) >= 55);
+      return { isRain, isSnow, isFog, isCloudy };
+    }
+
+    resolveCitySkyPhase(weatherObj = null) {
+      // Strictly follow REAL outdoor astronomical daylight (never overridden by indoor goodnight lamp!)
+      const nowMs = Date.now();
+      const offsetSec = Number.isFinite(Number(weatherObj?.utcOffsetSeconds)) ? Number(weatherObj.utcOffsetSeconds) : 28800;
+      const localDate = new Date(nowMs + offsetSec * 1000);
+      const localMinutes = localDate.getUTCHours() * 60 + localDate.getUTCMinutes();
+
+      const parseLocalIsoMinutes = (iso) => {
+        if (!iso || typeof iso !== "string") return null;
+        const m = iso.match(/T(\d{2}):(\d{2})/);
+        if (!m) return null;
+        return Number(m[1]) * 60 + Number(m[2]);
+      };
+
+      const srMin = parseLocalIsoMinutes(weatherObj?.sunriseIso);
+      const ssMin = parseLocalIsoMinutes(weatherObj?.sunsetIso);
+
+      if (srMin !== null && ssMin !== null && ssMin > srMin) {
+        if (localMinutes >= srMin - 35 && localMinutes < srMin + 55) return "dawn";
+        if (localMinutes >= srMin + 55 && localMinutes < ssMin - 65) return "day";
+        if (localMinutes >= ssMin - 65 && localMinutes < ssMin + 35) return "dusk";
+        return "night";
+      }
+
+      if (weatherObj && (weatherObj.isDay === 0 || weatherObj.isDay === 1)) {
+        if (weatherObj.isDay === 0) {
+          if (localMinutes >= 315 && localMinutes < 420) return "dawn";
+          if (localMinutes >= 1030 && localMinutes < 1140) return "dusk";
+          return "night";
+        }
+        if (localMinutes < 480) return "dawn";
+        if (localMinutes >= 1010) return "dusk";
+        return "day";
+      }
+
+      // Accurate Beijing / local fallback
+      if (localMinutes >= 350 && localMinutes < 480) return "dawn";
+      if (localMinutes >= 480 && localMinutes < 1010) return "day";
+      if (localMinutes >= 1010 && localMinutes < 1135) return "dusk";
+      return "night";
     }
 
     getSkyPalette(phase, weatherObj = null) {
-      const { isRain, isSnow, isCloudy } = this.classifyWeather(weatherObj);
-      if (phase === "night") return { top: "#111A2E", mid: "#1F2E4A", bot: "#3A4864", sunBeam: 0, isCloudy, isRain, isSnow };
-      if (phase === "dawn") return { top: "#6A8CB3", mid: "#DCA391", bot: "#F9DCB6", sunBeam: isCloudy ? 0.14 : 0.38, isCloudy, isRain, isSnow };
-      if (phase === "dusk") return { top: "#4E5B88", mid: "#CE7F73", bot: "#F6BE88", sunBeam: isCloudy ? 0.14 : 0.42, isCloudy, isRain, isSnow };
-      if (isRain) return { top: "#6D8196", mid: "#96A8BA", bot: "#C6D2DC", sunBeam: 0.05, isCloudy, isRain, isSnow };
-      if (isCloudy) return { top: "#87A0B8", mid: "#B7C8D8", bot: "#DFE7EE", sunBeam: 0.11, isCloudy, isRain, isSnow };
-      return { top: "#6BA0D2", mid: "#A3C8E6", bot: "#E4F0FA", sunBeam: 0.45, isCloudy, isRain, isSnow };
+      const { isRain, isSnow, isFog, isCloudy } = this.classifyWeather(weatherObj);
+      if (phase === "night") {
+        if (isSnow) return { top: "#162238", mid: "#273A58", bot: "#485E7E", sunBeam: 0, isCloudy, isRain, isSnow, isFog };
+        if (isRain) return { top: "#111927", mid: "#1E2B3E", bot: "#334257", sunBeam: 0, isCloudy, isRain, isSnow, isFog };
+        return { top: "#0E1729", mid: "#1B2C4B", bot: "#344A6D", sunBeam: 0, isCloudy, isRain, isSnow, isFog };
+      }
+      if (phase === "dawn") return { top: "#5E86B6", mid: "#DF9F93", bot: "#FDE2BF", sunBeam: isCloudy ? 0.16 : 0.42, isCloudy, isRain, isSnow, isFog };
+      if (phase === "dusk") return { top: "#425285", mid: "#C9756E", bot: "#F7BE84", sunBeam: isCloudy ? 0.14 : 0.44, isCloudy, isRain, isSnow, isFog };
+      if (isSnow) return { top: "#8DA4BA", mid: "#BCCCD9", bot: "#E7EFF5", sunBeam: 0.08, isCloudy, isRain, isSnow, isFog };
+      if (isRain) return { top: "#63788E", mid: "#8EA2B5", bot: "#C2CFD9", sunBeam: 0.05, isCloudy, isRain, isSnow, isFog };
+      if (isFog) return { top: "#9AAABA", mid: "#C2CDD6", bot: "#E4EAEF", sunBeam: 0.08, isCloudy, isRain, isSnow, isFog };
+      if (isCloudy) return { top: "#7EA2C5", mid: "#B0C8DE", bot: "#E1ECF5", sunBeam: 0.16, isCloudy, isRain, isSnow, isFog };
+      return { top: "#4F93D4", mid: "#8DC0EB", bot: "#DEF0FD", sunBeam: 0.48, isCloudy, isRain, isSnow, isFog };
     }
 
-    buildRoomSvg({ home, v2, profile, weather, souvenirs, festival, phase, fireOn, lampOn }) {
+    buildPaneSkyDetails(panePhase, sky, isLeft) {
+      const cxSun = isLeft ? 484 : 716;
+      const cxCloud1 = isLeft ? 476 : 696;
+      const cxCloud2 = isLeft ? 544 : 644;
+      if (panePhase === "night") {
+        const stars = isLeft
+          ? `<circle cx="446" cy="92" r="1.4" opacity="0.9"/><circle cx="478" cy="74" r="1.1" opacity="0.65"/><circle cx="512" cy="112" r="1.6" opacity="0.85"/><circle cx="556" cy="84" r="1.2" opacity="0.72"/><circle cx="574" cy="126" r="1.0" opacity="0.6"/>`
+          : `<circle cx="634" cy="88" r="1.3" opacity="0.82"/><circle cx="672" cy="114" r="1.5" opacity="0.88"/><circle cx="718" cy="76" r="1.1" opacity="0.68"/><circle cx="752" cy="108" r="1.6" opacity="0.9"/><circle cx="648" cy="136" r="1.0" opacity="0.55"/>`;
+        const moon = !sky.isRain && !sky.isSnow
+          ? `<g>
+               <circle cx="${isLeft ? 542 : 728}" cy="98" r="24" fill="rgba(255, 240, 198, 0.14)"/>
+               <circle cx="${isLeft ? 542 : 728}" cy="98" r="15" fill="rgba(255, 242, 206, 0.22)"/>
+               <path d="M ${isLeft ? 548 : 734} 98 A 11 11 0 1 1 ${isLeft ? 537 : 723} 87 A 8.8 8.8 0 1 0 ${isLeft ? 548 : 734} 98 Z" fill="#FFF3CA"/>
+             </g>`
+          : "";
+        const nightClouds = sky.isCloudy
+          ? `<g fill="rgba(166, 188, 218, 0.16)">
+               <ellipse cx="${cxCloud1}" cy="132" rx="46" ry="12"/><ellipse cx="${cxCloud2}" cy="148" rx="38" ry="10"/>
+             </g>`
+          : "";
+        return `<g fill="#FFF9E6">${sky.isRain || sky.isSnow ? "" : stars}</g>${moon}${nightClouds}`;
+      }
+
+      const sunY = panePhase === "day" ? 96 : panePhase === "dawn" ? 168 : 178;
+      const sunCore = panePhase === "day" ? "#FFFDF0" : panePhase === "dawn" ? "#FFE7B8" : "#FFC88A";
+      const sunHalo = panePhase === "day" ? "rgba(255, 249, 216, 0.34)" : "rgba(255, 196, 134, 0.34)";
+      const sunArt = !sky.isRain && !sky.isSnow
+        ? `<g opacity="${sky.isCloudy ? 0.52 : 0.96}">
+             <circle cx="${cxSun}" cy="${sunY}" r="36" fill="${sunHalo}" opacity="0.55"/>
+             <circle cx="${cxSun}" cy="${sunY}" r="22" fill="${sunHalo}"/>
+             <circle cx="${cxSun}" cy="${sunY}" r="13" fill="${sunCore}"/>
+           </g>`
+        : "";
+
+      const cloudFill = sky.isRain
+        ? "rgba(218, 228, 238, 0.58)"
+        : sky.isSnow
+          ? "rgba(246, 250, 255, 0.72)"
+          : panePhase === "dusk" || panePhase === "dawn"
+            ? "rgba(255, 232, 212, 0.66)"
+            : "rgba(255, 255, 255, 0.78)";
+      const cloudLayers = `
+        <g fill="${cloudFill}" class="wn-cloud-drift">
+          <ellipse cx="${cxCloud1}" cy="118" rx="36" ry="11"/>
+          <ellipse cx="${cxCloud1 + 16}" cy="112" rx="22" ry="10"/>
+          <ellipse cx="${cxCloud1 - 18}" cy="120" rx="18" ry="8"/>
+          ${sky.isCloudy ? `<ellipse cx="${cxCloud2}" cy="142" rx="42" ry="12"/><ellipse cx="${cxCloud2 - 14}" cy="136" rx="24" ry="10"/>` : `<ellipse cx="${cxCloud2}" cy="134" rx="26" ry="8" opacity="0.72"/>`}
+        </g>`;
+      return `${sunArt}${cloudLayers}`;
+    }
+
+    buildRoomSvg({ home, v2, profile, weather, souvenirs, festival, leftPhase, rightPhase, fireOn, lampOn }) {
       const wp = CD.getWallpaper(home?.decor?.wallpaper);
-      const himW = weather?.him || { label: "晴朗", tempC: 18, fx: "clear" };
-      const herW = weather?.her || { label: "微风", tempC: 12, fx: "cloudy" };
+      const himW = weather?.him || { label: "晴朗", tempC: 18, fx: "clear", isDay: 1 };
+      const herW = weather?.her || { label: "晴朗", tempC: 12, fx: "clear", isDay: 1 };
       const windowMode = v2?.prefs?.windowMode || "split";
       const curtainsOpen = v2?.prefs?.curtainsOpen !== false;
-      const isNight = phase === "night";
 
       const leftW = windowMode === "her" ? herW : himW;
       const rightW = windowMode === "him" ? himW : herW;
-      const leftSky = this.getSkyPalette(phase, leftW);
-      const rightSky = this.getSkyPalette(phase, rightW);
+      const lPhase = windowMode === "her" ? rightPhase : leftPhase;
+      const rPhase = windowMode === "him" ? leftPhase : rightPhase;
+      const leftNight = lPhase === "night";
+      const rightNight = rPhase === "night";
+      const leftSky = this.getSkyPalette(lPhase, leftW);
+      const rightSky = this.getSkyPalette(rPhase, rightW);
       const sunAlpha = curtainsOpen ? Math.max(leftSky.sunBeam, rightSky.sunBeam) : 0.05;
-      const herSnow = rightSky.isSnow || Number(rightW.tempC) <= 2;
+      // Strictly snow-covered hills ONLY when it is actually snowing (never fake snow on clear cold days!)
+      const herSnow = rightSky.isSnow;
+      const himSnow = leftSky.isSnow;
 
       // Garland
       const garlandId = home?.decor?.garland || "fairy_lights";
@@ -403,18 +509,9 @@
           ${cups.bothSteaming ? `<text x="25" y="-4" text-anchor="middle" font-size="11" fill="#F0C066">✦</text>` : ""}
         </g>`;
 
-      // Sky Details & Swaying Sheer Linen Curtains
-      const skyStars = isNight
-        ? `<g fill="#FFF7DE" opacity="0.86">
-             <circle cx="452" cy="96" r="1.6"/><circle cx="496" cy="118" r="1.2"/><circle cx="548" cy="88" r="1.8"/>
-             <circle cx="646" cy="92" r="1.5"/><circle cx="712" cy="112" r="1.8"/><circle cx="748" cy="86" r="1.3"/>
-             <path d="M 728 96 A 12 12 0 1 1 716 84 A 9.5 9.5 0 1 0 728 96 Z" fill="#FFEAB5"/>
-           </g>`
-        : `<g fill="rgba(255, 252, 245, 0.74)">
-             <ellipse cx="478" cy="118" rx="34" ry="12"/><ellipse cx="496" cy="114" rx="22" ry="10"/>
-             <ellipse cx="704" cy="126" rx="32" ry="11"/><ellipse cx="684" cy="122" rx="20" ry="9"/>
-             ${phase === "day" || phase === "dawn" ? `<circle cx="468" cy="96" r="17" fill="#FFF4C9" opacity="0.9"/>` : `<circle cx="718" cy="186" r="19" fill="#FFD39B" opacity="0.88"/>`}
-           </g>`;
+      // Per-Pane Sky Details (Real Astronomical Daylight/Night & Volumetric Clouds)
+      const leftSkyDetails = this.buildPaneSkyDetails(lPhase, leftSky, true);
+      const rightSkyDetails = this.buildPaneSkyDetails(rPhase, rightSky, false);
 
       const leftCityName = windowMode === "her" ? profile?.her?.city || "太原" : profile?.him?.city || "上海";
       const rightCityName = windowMode === "him" ? profile?.him?.city || "上海" : profile?.her?.city || "太原";
@@ -516,22 +613,22 @@
             <!-- Left Pane -->
             <g clip-path="url(#wnWinClipL)">
               <rect x="424" y="54" width="174" height="226" fill="url(#wnSkyLeft)"/>
-              ${skyStars}
-              <!-- Shanghai Bund & Wutong Skyline with Warm Glowing Windows at Night -->
+              ${leftSkyDetails}
+              <!-- Left City Skyline with Warm Glowing Windows at Night -->
               <path d="M 424 246 L 448 246 L 448 224 L 462 224 L 462 246 L 484 246 L 489 192 L 494 246 L 512 246 L 512 212 L 528 212 L 528 246 L 598 246 L 598 282 L 424 282 Z"
-                    fill="${isNight ? "#1A2538" : "#7A91A4"}" opacity="0.68"/>
-              <circle cx="491.5" cy="218" r="5" fill="${isNight ? "#F6CC7E" : "#97ACBD"}" opacity="0.9"/>
-              ${isNight ? `<g fill="#F8D489" opacity="0.72"><rect x="452" y="232" width="2.5" height="2.5"/><rect x="516" y="220" width="2.5" height="2.5"/><rect x="521" y="226" width="2.5" height="2.5"/></g>` : ""}
-              <path d="M 424 268 Q 468 245 518 264 Q 560 248 598 268 L 598 284 L 424 284 Z" fill="${isNight ? "#1B2A26" : "#698770"}" opacity="0.84"/>
+                    fill="${leftNight ? "#1A2538" : "#7A91A4"}" opacity="0.68"/>
+              <circle cx="491.5" cy="218" r="5" fill="${leftNight ? "#F6CC7E" : "#97ACBD"}" opacity="0.9"/>
+              ${leftNight ? `<g fill="#F8D489" opacity="0.72"><rect x="452" y="232" width="2.5" height="2.5"/><rect x="516" y="220" width="2.5" height="2.5"/><rect x="521" y="226" width="2.5" height="2.5"/></g>` : ""}
+              <path d="M 424 268 Q 468 245 518 264 Q 560 248 598 268 L 598 284 L 424 284 Z" fill="${himSnow ? "#ECF2F7" : leftNight ? "#1B2A26" : "#698770"}" opacity="0.86"/>
             </g>
             <!-- Right Pane -->
             <g clip-path="url(#wnWinClipR)">
               <rect x="602" y="54" width="174" height="226" fill="url(#wnSkyRight)"/>
-              ${skyStars}
-              <!-- Taiyuan Layered Hills & Twin Pagodas -->
-              <path d="M 602 252 Q 656 224 706 244 Q 748 226 776 248 L 776 282 L 602 282 Z" fill="${isNight ? "#1E2636" : "#8B919C"}" opacity="0.68"/>
-              <path d="M 678 244 L 682 208 L 686 244 Z M 694 246 L 698 212 L 702 246 Z" fill="${isNight ? "#30394D" : "#737882"}" opacity="0.82"/>
-              <path d="M 602 268 Q 660 253 720 266 Q 752 257 776 268 L 776 284 L 602 284 Z" fill="${herSnow ? "#ECF1F6" : isNight ? "#1E2924" : "#788D74"}" opacity="0.9"/>
+              ${rightSkyDetails}
+              <!-- Right City Layered Hills & Twin Pagodas -->
+              <path d="M 602 252 Q 656 224 706 244 Q 748 226 776 248 L 776 282 L 602 282 Z" fill="${rightNight ? "#1E2636" : "#8B919C"}" opacity="0.68"/>
+              <path d="M 678 244 L 682 208 L 686 244 Z M 694 246 L 698 212 L 702 246 Z" fill="${rightNight ? "#30394D" : "#737882"}" opacity="0.82"/>
+              <path d="M 602 268 Q 660 253 720 266 Q 752 257 776 268 L 776 284 L 602 284 Z" fill="${herSnow ? "#ECF2F7" : rightNight ? "#1E2924" : "#788D74"}" opacity="0.9"/>
             </g>
             <!-- Subtle Glass Diagonal Reflection -->
             <path d="M 442 104 L 478 70 L 494 70 L 442 122 Z" fill="rgba(255,255,255,0.08)"/>
@@ -662,16 +759,19 @@
       const souvenirs = st.souvenirs || [];
       const festival = CD.detectCottageFestival(profile, st.reunions);
 
-      const forceNight = document.body.classList.contains("is-candlelight") || Boolean(home?.goodnight?.active);
-      const phase = CD.getSkyPhase(forceNight);
+      // Real outdoor astronomical sky phase per city (NEVER forced to night by indoor goodnight lamp!)
+      const leftPhase = this.resolveCitySkyPhase(weather?.him);
+      const rightPhase = this.resolveCitySkyPhase(weather?.her);
+      const bothNight = leftPhase === "night" && rightPhase === "night";
+      const indoorWarmNight = bothNight || Boolean(home?.goodnight?.active) || document.body.classList.contains("is-candlelight");
       const herTemp = Number(weather?.her?.tempC);
       const himTemp = Number(weather?.him?.tempC);
       const isCold = (Number.isFinite(herTemp) && herTemp <= 10) || (Number.isFinite(himTemp) && himTemp <= 10);
-      const fireOn = phase === "night" || isCold || Boolean(home?.goodnight?.active) || document.body.classList.contains("is-candlelight");
-      const lampOn = phase === "night" || Boolean(home?.goodnight?.active) || Boolean(home?.focus?.him?.active) || Boolean(home?.focus?.her?.active);
+      const fireOn = indoorWarmNight || isCold;
+      const lampOn = indoorWarmNight || Boolean(home?.focus?.him?.active) || Boolean(home?.focus?.her?.active);
       const warmRim = fireOn || lampOn;
 
-      shell.classList.toggle("is-night-glow", phase === "night");
+      shell.classList.toggle("is-night-glow", bothNight);
       shell.classList.toggle("is-goodnight", Boolean(home?.goodnight?.active));
       shell.classList.toggle("is-fire-lit", fireOn);
       shell.classList.toggle("is-lamp-lit", lampOn);
@@ -681,8 +781,8 @@
       const souvenirSig = (souvenirs || []).slice(0, 5).map((s) => `${s.city}:${s.icon}`).join(",");
       const svgSig = JSON.stringify([
         home?.decor, v2.prefs?.curtainsOpen, v2.prefs?.windowMode,
-        phase, fireOn, lampOn, weather?.him?.tempC, weather?.him?.label,
-        weather?.her?.tempC, weather?.her?.label, souvenirSig,
+        leftPhase, rightPhase, fireOn, lampOn, weather?.him?.tempC, weather?.him?.label, weather?.him?.fx,
+        weather?.her?.tempC, weather?.her?.label, weather?.her?.fx, souvenirSig,
         v2.cups?.him?.steaming, v2.cups?.her?.steaming, festival.id,
         profile?.him?.city, profile?.her?.city
       ]);
@@ -690,7 +790,7 @@
         this.lastSvgSig = svgSig;
         const layer = shell.querySelector("#wn-room-svg-layer");
         if (layer) {
-          layer.innerHTML = this.buildRoomSvg({ home, v2, profile, weather, souvenirs, festival, phase, fireOn, lampOn });
+          layer.innerHTML = this.buildRoomSvg({ home, v2, profile, weather, souvenirs, festival, leftPhase, rightPhase, fireOn, lampOn });
         }
       }
 
@@ -1206,7 +1306,12 @@
         CD.CottageAudio.playFoley("clink");
         this.spawnClinkSparks();
       }
-      if (d.updatedAt !== prev.updatedAt || d.incomingVisitPetId !== prev.incomingVisitPetId || d.unreadMailCount !== prev.unreadMailCount) {
+      if (
+        d.updatedAt !== prev.updatedAt ||
+        d.incomingVisitPetId !== prev.incomingVisitPetId ||
+        d.unreadMailCount !== prev.unreadMailCount ||
+        (d.unreadSignal?.id || "") !== (prev.unreadSignal?.id || "")
+      ) {
         if (typeof this.host.refreshLivePulse === "function") {
           await this.host.refreshLivePulse(d);
         }
@@ -1456,15 +1561,21 @@
         cv.height = targetH;
       }
       if (!this.particles.length) {
-        for (let i = 0; i < 40; i++) {
+        for (let i = 0; i < 66; i++) {
+          const kind = i < 16 ? "dust" : i < 44 ? "snow" : i < 58 ? "rain" : "ember";
+          const depth = kind === "snow" ? (i % 3) : (i % 2); // 0=far, 1=mid, 2=near bokeh
           this.particles.push({
             x: Math.random(),
             y: Math.random(),
-            r: 1 + Math.random() * 2.1,
+            r: kind === "snow" ? (depth === 0 ? 1.1 : depth === 1 ? 2.1 : 3.4) + Math.random() * 0.9 : 1 + Math.random() * 2.0,
+            depth,
+            phase: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * 0.03,
+            angle: Math.random() * Math.PI,
             vx: (Math.random() - 0.5) * 0.00018,
             vy: -0.00009 - Math.random() * 0.00016,
-            a: 0.25 + Math.random() * 0.55,
-            kind: i < 16 ? "dust" : i < 28 ? "snow" : i < 34 ? "rain" : "ember"
+            a: kind === "snow" ? (depth === 0 ? 0.36 : depth === 1 ? 0.68 : 0.45) : 0.25 + Math.random() * 0.55,
+            kind
           });
         }
       }
@@ -1488,8 +1599,9 @@
         const rightC = this.classifyWeather(rightW);
         const leftRain = curtainsOpen && leftC.isRain;
         const rightRain = curtainsOpen && rightC.isRain;
-        const leftSnow = curtainsOpen && (leftC.isSnow || (Number.isFinite(Number(leftW?.tempC)) && Number(leftW.tempC) <= 2));
-        const rightSnow = curtainsOpen && (rightC.isSnow || (Number.isFinite(Number(rightW?.tempC)) && Number(rightW.tempC) <= 2));
+        // Strictly snow ONLY when real weather reports snowfall (no fake snow on cold clear days!)
+        const leftSnow = curtainsOpen && leftC.isSnow;
+        const rightSnow = curtainsOpen && rightC.isSnow;
         const highMotion = Boolean(this.shootingStars.length || this.clinkSparks.length || leftRain || rightRain || leftSnow || rightSnow);
 
         // Adaptive frame pacing: full 60/120Hz for shooting stars/sparks/weather, 30Hz for gentle dust/embers (~50% lower GPU energy!)
@@ -1525,25 +1637,72 @@
               ctx.fillStyle = `rgba(255, 198, 96, ${(0.35 + (p.y - 0.61) * 4).toFixed(2)})`;
               ctx.beginPath(); ctx.arc(p.x * w, p.y * h, p.r * 0.8, 0, Math.PI * 2); ctx.fill();
             } else if (p.kind === "snow" && (leftSnow || rightSnow)) {
-              const minX = leftSnow ? 0.358 : 0.506;
-              const maxX = rightSnow ? 0.642 : 0.494;
-              if (p.x < minX || p.x > maxX || p.y < 0.12 || p.y > 0.44) {
+              const minX = leftSnow ? 0.356 : 0.505;
+              const maxX = rightSnow ? 0.644 : 0.495;
+              if (p.x < minX || p.x > maxX || p.y < 0.10 || p.y > 0.445) {
                 p.x = minX + Math.random() * (maxX - minX);
-                p.y = 0.12 + Math.random() * 0.04;
+                p.y = 0.105 + Math.random() * 0.04;
               }
-              p.y += 0.0012 * dtScale; p.x += Math.sin(p.y * 28) * 0.00035 * dtScale;
-              ctx.fillStyle = `rgba(255, 255, 255, ${(p.a * 0.92).toFixed(2)})`;
-              ctx.beginPath(); ctx.arc(p.x * w, p.y * h, p.r * 0.95, 0, Math.PI * 2); ctx.fill();
+              const speedMul = p.depth === 0 ? 0.55 : p.depth === 1 ? 0.92 : 1.32;
+              const gust = Math.sin(ts * 0.0009 + p.phase + p.y * 14) * (0.00028 + p.depth * 0.00014);
+              p.y += 0.00095 * speedMul * dtScale;
+              p.x += gust * dtScale;
+              p.angle += p.spin * dtScale;
+              const px = p.x * w, py = p.y * h;
+              const fade = Math.min(1, (py / h - 0.10) * 16) * Math.min(1, (0.445 - py / h) * 14);
+              const alpha = Math.max(0, p.a * fade);
+              if (p.depth === 2) {
+                // Soft bokeh foreground snowflake
+                const rg = ctx.createRadialGradient(px, py, 0, px, py, p.r * 1.45);
+                rg.addColorStop(0, `rgba(255, 255, 255, ${(alpha * 0.95).toFixed(2)})`);
+                rg.addColorStop(0.55, `rgba(235, 245, 255, ${(alpha * 0.42).toFixed(2)})`);
+                rg.addColorStop(1, "rgba(235, 245, 255, 0)");
+                ctx.fillStyle = rg;
+                ctx.beginPath(); ctx.arc(px, py, p.r * 1.45, 0, Math.PI * 2); ctx.fill();
+              } else if (p.depth === 1) {
+                // Delicate tumbling 6-spoke crystal flake
+                ctx.save();
+                ctx.translate(px, py);
+                ctx.rotate(p.angle);
+                ctx.strokeStyle = `rgba(248, 252, 255, ${(alpha * 0.88).toFixed(2)})`;
+                ctx.lineWidth = 0.95;
+                for (let k = 0; k < 3; k++) {
+                  const a = (k * Math.PI) / 3;
+                  const dx = Math.cos(a) * p.r;
+                  const dy = Math.sin(a) * p.r;
+                  ctx.beginPath(); ctx.moveTo(-dx, -dy); ctx.lineTo(dx, dy); ctx.stroke();
+                }
+                ctx.restore();
+              } else {
+                // Distant fine snow grain
+                ctx.fillStyle = `rgba(242, 248, 255, ${(alpha * 0.78).toFixed(2)})`;
+                ctx.beginPath(); ctx.arc(px, py, p.r * 0.85, 0, Math.PI * 2); ctx.fill();
+              }
             } else if (p.kind === "rain" && (leftRain || rightRain)) {
-              const minX = leftRain ? 0.357 : 0.506;
-              const maxX = rightRain ? 0.642 : 0.494;
-              if (p.x < minX || p.x > maxX || p.y < 0.12 || p.y > 0.44) {
+              const minX = leftRain ? 0.356 : 0.505;
+              const maxX = rightRain ? 0.644 : 0.495;
+              if (p.x < minX || p.x > maxX || p.y < 0.10 || p.y > 0.445) {
                 p.x = minX + Math.random() * (maxX - minX);
-                p.y = 0.12 + Math.random() * 0.05;
+                p.y = 0.105 + Math.random() * 0.05;
               }
-              p.y += 0.006 * dtScale; p.x -= 0.001 * dtScale;
-              ctx.strokeStyle = "rgba(218, 236, 252, 0.55)"; ctx.lineWidth = 1.2;
-              ctx.beginPath(); ctx.moveTo(p.x * w, p.y * h); ctx.lineTo((p.x - 0.004) * w, (p.y + 0.022) * h); ctx.stroke();
+              if (p.depth === 1) {
+                // Glass condensation droplet gliding gently down the windowpane
+                p.y += 0.00055 * dtScale;
+                p.x += Math.sin(p.y * 50 + p.phase) * 0.00008 * dtScale;
+                const px = p.x * w, py = p.y * h;
+                ctx.fillStyle = "rgba(232, 244, 255, 0.46)";
+                ctx.beginPath(); ctx.ellipse(px, py, 1.5, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+                ctx.beginPath(); ctx.arc(px - 0.4, py - 0.6, 0.55, 0, Math.PI * 2); ctx.fill();
+              } else {
+                // Slanted atmospheric rain streak
+                p.y += 0.0068 * dtScale; p.x -= 0.0012 * dtScale;
+                const grad = ctx.createLinearGradient(p.x * w, p.y * h, (p.x - 0.0045) * w, (p.y + 0.024) * h);
+                grad.addColorStop(0, "rgba(218, 236, 252, 0)");
+                grad.addColorStop(1, "rgba(226, 242, 255, 0.62)");
+                ctx.strokeStyle = grad; ctx.lineWidth = 1.15;
+                ctx.beginPath(); ctx.moveTo(p.x * w, p.y * h); ctx.lineTo((p.x - 0.0045) * w, (p.y + 0.024) * h); ctx.stroke();
+              }
             }
           }
 

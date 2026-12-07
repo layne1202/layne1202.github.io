@@ -657,6 +657,7 @@
     renderAll();
     cottage?.setActive(state.activeTab === "now");
     fetchTwinCityWeather(false);
+    maybeAutoSyncGeolocation();
     scheduleIdleMapPrefetch();
     return true;
   }
@@ -777,13 +778,11 @@
     $("nav-cnt-reunions").textContent = String(state.reunions.length);
     $("nav-cnt-photos").textContent = String(state.photos.length);
 
-    const hasPendingLetterOrPrompt =
-      state.letters.some((l) => !l.isOpened && !l.isLocked && l.author !== state.viewer.role) ||
-      state.prompts.some((q) => !q.bothAnswered && ((state.viewer.role === "him" && q.herAnswered) || (state.viewer.role === "her" && q.himAnswered)));
+    const hasPendingLetter = state.letters.some((l) => !l.isOpened && !l.isLocked && l.author !== state.viewer.role);
     const dot = $("nav-dot-letters");
-    if (dot) dot.hidden = !hasPendingLetterOrPrompt;
+    if (dot) dot.hidden = !hasPendingLetter;
     const mobDot = $("mob-dot-letters");
-    if (mobDot) mobDot.hidden = !hasPendingLetterOrPrompt;
+    if (mobDot) mobDot.hidden = !hasPendingLetter;
   }
 
   function loadStyleOnce(href) {
@@ -827,7 +826,7 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261207f");
+          await loadScriptOnce("withnana-map.js?v=20261207g");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
@@ -984,6 +983,260 @@
     return { mode: "none", reunion: state.reunions[0] || null };
   }
 
+  /* ==================== REAL-TIME GPS GEOLOCATION & COUPLE SIGNALS ==================== */
+  const GEO_SYNC_SESSION_KEY = "withnana-geo-synced-v1";
+  let geoSyncInFlight = false;
+
+  async function syncMyGeolocation(silent = false) {
+    if (geoSyncInFlight) return;
+    if (!navigator.geolocation) {
+      if (!silent) showToast("当前浏览器不支持定位服务");
+      return;
+    }
+    const btn = $("wn-sync-geo-btn");
+    geoSyncInFlight = true;
+    if (btn && !silent) {
+      btn.disabled = true;
+      btn.textContent = "📍 定位中…";
+    }
+    try {
+      const pos = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: false,
+          timeout: 9000,
+          maximumAge: 10 * 60 * 1000
+        });
+      });
+      const lat = pos?.coords?.latitude;
+      const lon = pos?.coords?.longitude;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error("coords_invalid");
+      const res = await apiFetch("/location", {
+        method: "POST",
+        body: JSON.stringify({ lat, lon })
+      });
+      if (res.ok && res.data?.profile) {
+        state.profile = res.data.profile;
+        if (res.data.twinWeather?.ok) {
+          state.twinWeather = res.data.twinWeather;
+          try {
+            const ck = `${state.profile.him.city}|${state.profile.her.city}`;
+            sessionStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ cityKey: ck, savedAt: Date.now(), data: res.data.twinWeather }));
+          } catch {}
+        }
+        try { sessionStorage.setItem(GEO_SYNC_SESSION_KEY, String(Date.now())); } catch {}
+        renderNowView();
+        cottage?.syncState?.(false);
+        realMap?.renderData?.();
+        if (!silent) showToast(`📍 已同步你的实时位置：${res.data.city} · 双城天气与距离已联动更新`, 2400);
+      } else if (!silent) {
+        showToast(res.data?.error || "定位同步失败");
+      }
+    } catch (err) {
+      if (!silent) {
+        if (err && err.code === 1) showToast("请在 iPhone 设置 → Safari → 位置 中允许定位权限", 3000);
+        else showToast("未能获取定位，请稍后重试");
+      }
+    } finally {
+      geoSyncInFlight = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "📍 同步我的定位";
+      }
+    }
+  }
+
+  function maybeAutoSyncGeolocation() {
+    if (!navigator.geolocation || !state.authenticated) return;
+    try {
+      if (sessionStorage.getItem(GEO_SYNC_SESSION_KEY)) return;
+    } catch {}
+    // Automatically request location once per session (on iOS Safari this smoothly prompts permission)
+    setTimeout(() => {
+      if (!state.authenticated || document.hidden) return;
+      syncMyGeolocation(true);
+    }, 900);
+  }
+
+  function renderSignalIsland() {
+    const island = $("wn-signal-island");
+    if (!island || !state.profile) return;
+    const signals = Array.isArray(state.cottageV2?.signals) ? state.cottageV2.signals : [];
+    const unread = signals.find((s) => s && s.to === state.viewer.role && !s.readAt);
+    const todayPill = $("wn-today-signals-pill");
+    const todayCnt = Number(state.cottageV2?.todaySignalsCount) || 0;
+    if (todayPill) {
+      todayPill.hidden = todayCnt <= 0;
+      if (todayCnt > 0) todayPill.textContent = `💕 今日互动 ${todayCnt} 次`;
+    }
+    if (!unread) {
+      island.hidden = true;
+      island.dataset.signalId = "";
+      return;
+    }
+    const fromName = unread.from === "him" ? (state.profile.him?.name || "振国") : (state.profile.her?.name || "娜娜");
+    $("wn-si-emoji").textContent = unread.emoji || "💕";
+    $("wn-si-title").textContent = `${fromName}：${unread.text || "发来一份想念"}`;
+    $("wn-si-time").textContent = unread.createdAt ? relativeTimeZh(unread.createdAt) : "刚刚";
+    const replyMap = {
+      kiss: { label: "回亲一口 😘", kind: "kiss", emoji: "😘", text: "也回亲你一大口" },
+      miss: { label: "我也想你 💭", kind: "miss", emoji: "💭", text: "我此刻也超级想你" },
+      hug: { label: "抱紧你 🫂", kind: "hug", emoji: "🫂", text: "稳稳接住并抱紧你" },
+      meal: { label: "好哒 🍚", kind: "meal", emoji: "🍚", text: "收到啦，这就好好吃饭" },
+      sleep: { label: "晚安呀 🌙", kind: "sleep", emoji: "🌙", text: "晚安好梦，梦里见" },
+      note: { label: "回个亲亲 😘", kind: "kiss", emoji: "😘", text: "收到你的悄悄话啦，亲亲你" }
+    };
+    const r = replyMap[unread.kind] || replyMap.kiss;
+    const replyBtn = $("wn-si-reply-btn");
+    if (replyBtn) {
+      replyBtn.textContent = r.label;
+      replyBtn.dataset.replyKind = r.kind;
+      replyBtn.dataset.replyEmoji = r.emoji;
+      replyBtn.dataset.replyText = r.text;
+      replyBtn.dataset.replyToId = unread.id;
+    }
+    island.dataset.signalId = unread.id;
+    island.hidden = false;
+  }
+
+  async function sendCoupleSignal(kind, emoji, text, replyToId = "") {
+    spawnEmojiShower(emoji || "💕", 15);
+    playKeyholeChime(2);
+    if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
+    cottage?.triggerShootingStar?.(state.viewer.role);
+    const res = await apiFetch("/signals", {
+      method: "POST",
+      body: JSON.stringify({ kind, emoji, text, replyToId })
+    });
+    if (res.ok && res.data?.ok) {
+      if (res.data.cottageV2) state.cottageV2 = res.data.cottageV2;
+      if (res.data.home) state.home = res.data.home;
+      renderSignalIsland();
+      cottage?.syncState?.(false);
+      const otherName = state.viewer.role === "him" ? (state.profile?.her?.name || "娜娜") : (state.profile?.him?.name || "振国");
+      showToast(`${emoji} 已传给${otherName}，TA 一打开就能第一眼看见 ✦`, 2200);
+    } else {
+      showToast(res.data?.error || "发送失败，请稍后重试");
+    }
+  }
+
+  async function ackPartnerSignals() {
+    const island = $("wn-signal-island");
+    if (island) island.hidden = true;
+    const res = await apiFetch("/signals/ack", { method: "POST" });
+    if (res.ok && res.data?.cottageV2) {
+      state.cottageV2 = res.data.cottageV2;
+      renderSignalIsland();
+    }
+  }
+
+  function openCustomSignalModal() {
+    $("wn-simple-title").textContent = "传一句悄悄话";
+    $("wn-simple-body").innerHTML = `
+      <form id="wn-custom-signal-form" class="wn-form-stack">
+        <div class="wn-field-row-2">
+          <label class="wn-field">
+            <span>表情</span>
+            <input id="wn-cs-emoji" type="text" maxlength="6" value="💌">
+          </label>
+          <label class="wn-field">
+            <span>想对 TA 说（对方打开即见）</span>
+            <input id="wn-cs-text" type="text" maxlength="60" required placeholder="例如：今天下班早，想和你视频呀">
+          </label>
+        </div>
+        <div class="wn-modal-foot">
+          <button type="button" class="wn-ghost-btn" data-close-modal="wn-simple-modal">取消</button>
+          <button type="submit" class="wn-btn-primary">发送心意</button>
+        </div>
+      </form>
+    `;
+    $("wn-custom-signal-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const emoji = $("wn-cs-emoji").value.trim() || "💌";
+      const text = $("wn-cs-text").value.trim();
+      if (!text) return;
+      closeModal("wn-simple-modal");
+      await sendCoupleSignal("note", emoji, text);
+    });
+    openModal("wn-simple-modal");
+    setTimeout(() => $("wn-cs-text")?.focus(), 80);
+  }
+
+  async function batchUploadGalleryPhotos(fileList) {
+    const files = [...(fileList || [])].filter((f) => f && f.type && f.type.startsWith("image/"));
+    if (!files.length) return;
+    const statusEl = $("wn-gallery-batch-status");
+    const myCity = state.filterCity && state.filterCity !== "all"
+      ? state.filterCity
+      : (state.viewer.role === "him" ? (state.profile?.him?.city || "上海") : (state.profile?.her?.city || "太原"));
+    const reuId = state.filterReunion && state.filterReunion !== "all" ? state.filterReunion : "";
+    let okCount = 0;
+    if (statusEl) {
+      statusEl.hidden = false;
+      statusEl.textContent = `正在处理上传 0 / ${files.length} 张…`;
+    }
+    for (let i = 0; i < files.length; i++) {
+      if (statusEl) statusEl.textContent = `正在压缩并上传 ${i + 1} / ${files.length} 张…`;
+      try {
+        const processed = await DATA.processUploadedPhoto(files[i]);
+        const res = await apiFetch("/photos", {
+          method: "POST",
+          body: JSON.stringify({
+            imageData: processed.imageData,
+            thumbData: processed.thumbData,
+            width: processed.width,
+            height: processed.height,
+            dominantColor: processed.dominantColor,
+            caption: "",
+            city: myCity,
+            takenDate: getBeijingToday(),
+            reunionId: reuId,
+            frameStyle: "polaroid",
+            filterPreset: "original",
+            tags: myCity ? [myCity] : [],
+            isStarred: false,
+            isMoment: false
+          })
+        });
+        if (res.ok && res.data?.photo) {
+          state.photos.unshift(res.data.photo);
+          if (res.data.home) state.home = res.data.home;
+          okCount++;
+        }
+      } catch (e) {
+        console.warn("Gallery batch upload error:", e);
+      }
+    }
+    if (statusEl) {
+      statusEl.textContent = okCount ? `✦ 已批量上传 ${okCount} 张至「${myCity}」影壁与城市相册` : "上传未完成，请重试";
+      setTimeout(() => { if (statusEl) statusEl.hidden = true; }, 3200);
+    }
+    if (okCount) {
+      renderNavCounts();
+      renderGalleryView();
+      realMap?.renderData?.();
+      cottage?.syncState?.(false);
+      showToast(`📷 已批量上传 ${okCount} 张照片 ✦`, 2200);
+    }
+  }
+
+  function buildWeatherCareTip(tw, himCity, herCity, herName, himName) {
+    if (!tw?.him || !tw?.her) return "";
+    const otherW = state.viewer.role === "him" ? tw.her : tw.him;
+    const myW = state.viewer.role === "him" ? tw.him : tw.her;
+    const otherName = state.viewer.role === "him" ? herName : himName;
+    const otherCity = state.viewer.role === "him" ? herCity : himCity;
+    if (otherW.fx === "rain") return `☂️ ${otherCity}在下雨，提醒${otherName}带伞`;
+    if (otherW.fx === "snow") return `❄️ ${otherCity}在下雪，叮嘱${otherName}穿暖`;
+    if (typeof myW.tempC === "number" && typeof otherW.tempC === "number") {
+      const diff = myW.tempC - otherW.tempC;
+      if (diff >= 6) return `🧥 ${otherCity}比你低 ${diff}°C，提醒${otherName}加件外套`;
+      if (diff <= -6) return `🧥 你这边比${otherCity}低 ${Math.abs(diff)}°C，记得保暖`;
+    }
+    if (typeof otherW.tempC === "number" && otherW.tempC <= 8) return `🧣 ${otherCity}仅 ${otherW.tempC}°C，注意防寒`;
+    if (otherW.fx === "clear" && myW.fx === "clear") return `☀️ 双城晴好，适合晒太阳`;
+    return "";
+  }
+
   function buildWeatherWhisper(tw, himCity, herCity, herName, himName) {
     if (!tw?.him || !tw?.her) return "同看一片天空，隔着千里也很近";
     const himW = tw.him;
@@ -1006,7 +1259,8 @@
     if (!p) return;
     const today = getBeijingToday();
 
-    // 0. Render or mount the Living Twin-City Cottage & Cat/Dog Warm Nest
+    // 0. Render Dynamic Island Unread Partner Signal + Living Twin-City Cottage
+    renderSignalIsland();
     if (cottage) {
       const mountEl = $("wn-cottage-mount");
       if (mountEl) {
@@ -1030,6 +1284,12 @@
       $("now-him-weather").textContent = `${hw.label || "晴朗"}${typeof hw.tempC === "number" ? ` · ${hw.tempC}°C` : ""}`;
       $("now-her-weather").textContent = `${rw.label || "晴朗"}${typeof rw.tempC === "number" ? ` · ${rw.tempC}°C` : ""}`;
       $("now-weather-whisper").textContent = buildWeatherWhisper(state.twinWeather, p.him.city, p.her.city, p.her.name, p.him.name);
+      const careTip = buildWeatherCareTip(state.twinWeather, p.him.city, p.her.city, p.her.name, p.him.name);
+      const careEl = $("now-care-tip");
+      if (careEl) {
+        careEl.textContent = careTip;
+        careEl.hidden = !careTip;
+      }
     }
 
     // 1. Together Days
@@ -1130,12 +1390,6 @@
           switchTab("gallery");
         }
       });
-    }
-    const waitingPrompt = state.prompts.find(
-      (q) => !q.bothAnswered && ((state.viewer.role === "him" && q.herAnswered) || (state.viewer.role === "her" && q.himAnswered))
-    );
-    if (waitingPrompt) {
-      ribbons.push({ label: `✦ ${otherName}已写好一道盲盒问答，等你回答后揭晓`, action: () => switchTab("letters") });
     }
     const unreadLetter = state.letters.find((l) => !l.isOpened && !l.isLocked && l.author !== state.viewer.role);
     if (unreadLetter) {
@@ -1990,81 +2244,6 @@
         card.addEventListener("click", () => openLetterReader(card.dataset.openLetter));
       });
     }
-
-    // Blind Q&A List
-    const pList = $("wn-prompts-list");
-    if (!state.prompts.length) {
-      pList.innerHTML = `<div class="wn-empty"><p>点上方「✦ 抽一道新问题」，随时开启一场没有打卡压力的盲盒对话。</p></div>`;
-      return;
-    }
-
-    pList.innerHTML = state.prompts
-      .map((q) => {
-        const myRole = state.viewer.role;
-        const myAns = myRole === "him" ? q.answerHim : q.answerHer;
-        const himText = q.bothAnswered || myRole === "him" ? (q.answerHim || "尚未作答") : q.himAnswered ? "✦ 已写好答案，等你回答后同步揭晓" : "等待写下答案…";
-        const herText = q.bothAnswered || myRole === "her" ? (q.answerHer || "尚未作答") : q.herAnswered ? "✦ 已写好答案，等你回答后同步揭晓" : "等待写下答案…";
-
-        return `
-          <article class="wn-prompt-card">
-            <div class="wn-prompt-head">
-              <p class="wn-prompt-q">${escapeHtml(q.question)}</p>
-              <button type="button" class="wn-prompt-del" data-del-prompt="${escapeHtml(q.id)}" title="移除这道问答" aria-label="移除问答">×</button>
-            </div>
-            <div class="wn-prompt-answers">
-              <div class="wn-ans-box${!q.bothAnswered && myRole !== "him" ? " is-masked" : ""}">
-                <strong><span class="wn-person-dot is-him"></span>${escapeHtml(himName)}</strong>
-                <div>${escapeHtml(himText)}</div>
-              </div>
-              <div class="wn-ans-box${!q.bothAnswered && myRole !== "her" ? " is-masked" : ""}">
-                <strong><span class="wn-person-dot is-her"></span>${escapeHtml(herName)}</strong>
-                <div>${escapeHtml(herText)}</div>
-              </div>
-            </div>
-            <form class="wn-prompt-form" data-prompt-form="${escapeHtml(q.id)}">
-              <textarea rows="2" maxlength="1000" placeholder="${myAns ? "修改你的回答…" : "写下你的心事，双方都答完立即揭晓…"}">${escapeHtml(myAns)}</textarea>
-              <button type="submit" class="wn-btn-primary wn-btn-sm">${myAns ? "更新" : "提交 ✦"}</button>
-            </form>
-          </article>
-        `;
-      })
-      .join("");
-
-    pList.querySelectorAll("[data-del-prompt]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const pid = btn.dataset.delPrompt;
-        if (!pid || !window.confirm("确定移除这道盲盒问答卡片吗？")) return;
-        const res = await apiFetch(`/prompts/${encodeURIComponent(pid)}`, { method: "DELETE" });
-        if (res.ok) {
-          state.prompts = state.prompts.filter((x) => x.id !== pid);
-          renderAll();
-          showToast("已移除该问答卡片");
-        }
-      });
-    });
-
-    pList.querySelectorAll("[data-prompt-form]").forEach((form) => {
-      form.addEventListener("submit", async (ev) => {
-        ev.preventDefault();
-        const pid = form.dataset.promptForm;
-        const inp = form.querySelector("textarea, input");
-        const val = inp?.value?.trim();
-        if (!val) return;
-        const res = await apiFetch(`/prompts/${encodeURIComponent(pid)}/answer`, {
-          method: "PUT",
-          body: JSON.stringify({ answer: val })
-        });
-        if (res.ok && res.data?.prompt) {
-          const idx = state.prompts.findIndex((x) => x.id === pid);
-          if (idx !== -1) state.prompts[idx] = res.data.prompt;
-          if (res.data.home) state.home = res.data.home;
-          renderAll();
-          showToast(res.data.prompt.bothAnswered ? "✦ 双方答案已同步揭晓！小屋暖意 +25" : "已封存你的回答，等另一半答完一同揭晓 ✦", 2400);
-        } else {
-          showToast(res.data?.error || "保存失败");
-        }
-      });
-    });
   }
 
   function openLetterComposer(letter = null) {
@@ -2935,10 +3114,10 @@
       btn.addEventListener("click", () => {
         closeModal("wn-mob-more-sheet");
         const act = btn.dataset.mobAct;
-        if (act === "upload") openUploadModal();
+        if (act === "upload") switchTab("gallery");
         else if (act === "postcard") $("wn-postcard-btn")?.click();
         else if (act === "cinema") $("wn-cinema-trigger-btn")?.click();
-        else if (act === "custom-prompt") $("wn-custom-prompt-btn")?.click();
+        else if (act === "geo-sync") syncMyGeolocation(false);
         else if (act === "settings") openSettingsModal();
         else if (act === "logout") $("wn-logout-btn")?.click();
       });
@@ -3058,25 +3237,24 @@
       }
     });
     $("wn-edit-status-btn")?.addEventListener("click", openStatusModal);
-    $("wn-quick-moment-btn")?.addEventListener("click", () => openUploadModal({ isMoment: true }));
-    $("wn-add-moment-link")?.addEventListener("click", () => openUploadModal({ isMoment: true }));
+    $("wn-sync-geo-btn")?.addEventListener("click", () => syncMyGeolocation(false));
+    $("wn-si-reply-btn")?.addEventListener("click", () => {
+      const btn = $("wn-si-reply-btn");
+      sendCoupleSignal(
+        btn?.dataset.replyKind || "kiss",
+        btn?.dataset.replyEmoji || "😘",
+        btn?.dataset.replyText || "也回亲你一口",
+        btn?.dataset.replyToId || ""
+      );
+    });
+    $("wn-si-ack-btn")?.addEventListener("click", () => ackPartnerSignals());
+    $("wn-custom-signal-btn")?.addEventListener("click", openCustomSignalModal);
 
-    // Interactive Cross-City Poke Strip (Instant Emoji Rain + Live Status Sync!)
-    document.querySelectorAll("#wn-poke-strip [data-poke]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const [emoji, text] = (btn.dataset.poke || "🫶|抱抱你").split("|");
-        spawnEmojiShower(emoji, 14);
-        playKeyholeChime(2);
-        if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
-        const res = await apiFetch("/status", {
-          method: "PUT",
-          body: JSON.stringify({ emoji, status: text })
-        });
-        if (res.ok && res.data?.profile) {
-          state.profile = res.data.profile;
-          renderNowView();
-        }
-        showToast(`${emoji} 已发给对方`, 1600);
+    // Persistent Couple Signal Dock (Instant Emoji Rain + Dynamic Island Delivery!)
+    document.querySelectorAll("#wn-poke-strip [data-signal]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [kind, emoji, text] = (btn.dataset.signal || "miss|💭|此刻很想你").split("|");
+        sendCoupleSignal(kind, emoji, text);
       });
     });
 
@@ -3135,8 +3313,12 @@
       renderFeaturedMemory();
     });
 
-    // Upload triggers & Darkroom interactions
-    $("wn-quick-upload-btn")?.addEventListener("click", () => openUploadModal());
+    // Unified Gallery Upload triggers (Batch multi-photo + Darkroom single)
+    $("wn-gallery-batch-btn")?.addEventListener("click", () => $("wn-gallery-batch-input")?.click());
+    $("wn-gallery-batch-input")?.addEventListener("change", (ev) => {
+      batchUploadGalleryPhotos(ev.target.files);
+      ev.target.value = "";
+    });
     $("wn-gallery-upload-btn")?.addEventListener("click", () => openUploadModal());
     $("wn-change-photo-btn")?.addEventListener("click", () => $("wn-file-input")?.click());
     $("wn-file-input")?.addEventListener("change", (ev) => handleFileChosen(ev.target.files?.[0]));

@@ -37,8 +37,8 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="withnana.css?v=20261207f">
-    <link rel="stylesheet" href="withnana-cottage.css?v=20261207f">
+    <link rel="stylesheet" href="withnana.css?v=20261207g">
+    <link rel="stylesheet" href="withnana-cottage.css?v=20261207g">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -257,9 +257,6 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h2.5l1.4-3.3 2.1 6.6 1.4-3.3h2.1"/></svg>
               <span>运动间</span>
             </a>
-            <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-quick-upload-btn">
-              <span>+ 冲印照片</span>
-            </button>
             <button type="button" class="wn-icon-btn wn-desk-action" id="wn-cinema-trigger-btn" title="深夜烛光放映厅" aria-label="打开深夜烛光放映厅">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
             </button>
@@ -298,6 +295,21 @@
             </div>
           </div>
 
+          <!-- iOS Dynamic Island: Unread Partner Signal Banner (Seen Immediately on Open!) -->
+          <div id="wn-signal-island" class="wn-signal-island" hidden role="status" aria-live="polite">
+            <div class="wn-signal-island-left">
+              <span class="wn-signal-emoji" id="wn-si-emoji">😘</span>
+              <div class="wn-signal-copy">
+                <strong id="wn-si-title">娜娜给你发来一个亲亲</strong>
+                <small id="wn-si-time">刚刚</small>
+              </div>
+            </div>
+            <div class="wn-signal-island-acts">
+              <button type="button" class="wn-signal-reply-btn" id="wn-si-reply-btn">回一个 😘</button>
+              <button type="button" class="wn-signal-ack-btn" id="wn-si-ack-btn" aria-label="收下">收下</button>
+            </div>
+          </div>
+
           <!-- Interactive Living Twin-City Cottage & Cat/Dog Warm Nest -->
           <div id="wn-cottage-mount"></div>
 
@@ -333,6 +345,10 @@
                 </svg>
                 <div class="wn-arc-dist" id="now-distance-label">1,089 km</div>
                 <div class="wn-arc-whisper" id="now-weather-whisper">同看一片天空，隔着千里也很近</div>
+                <div class="wn-geo-row">
+                  <button type="button" class="wn-geo-sync-btn" id="wn-sync-geo-btn" title="授予定位权限，同步我的实时城市与天气">📍 同步我的定位</button>
+                  <span class="wn-care-pill" id="now-care-tip" hidden></span>
+                </div>
               </div>
 
               <div class="wn-city-col is-her">
@@ -367,7 +383,7 @@
               </div>
             </div>
 
-            <!-- Playful 1-Tap Mood + Cross-City Poke Bar (Zero-Typing Interaction!) -->
+            <!-- Playful 1-Tap Mood + Persistent Couple Signal Bar (Zero-Typing Interaction!) -->
             <div class="wn-checkin-bar">
               <div class="wn-checkin-left">
                 <span class="wn-checkin-label" id="wn-checkin-streak">✦ 心情</span>
@@ -380,17 +396,20 @@
                 </div>
                 <span class="wn-heartbeat-note" id="wn-heartbeat-note"></span>
               </div>
-              <div class="wn-poke-strip" id="wn-poke-strip" role="group" aria-label="隔空互动">
-                <button type="button" class="wn-poke-chip" data-poke="🫶|隔空抱抱你">🫶 抱抱</button>
-                <button type="button" class="wn-poke-chip" data-poke="😘|隔空亲一口">😘 亲亲</button>
-                <button type="button" class="wn-poke-chip" data-poke="🧋|投喂一杯奶茶">🧋 投喂</button>
+              <div class="wn-poke-strip" id="wn-poke-strip" role="group" aria-label="传心意给对方">
+                <button type="button" class="wn-poke-chip" data-signal="kiss|😘|给你发来一个亲亲">😘 亲亲</button>
+                <button type="button" class="wn-poke-chip" data-signal="miss|💭|此刻很想你">💭 想你</button>
+                <button type="button" class="wn-poke-chip" data-signal="hug|🫂|隔空抱抱你">🫂 抱抱</button>
+                <button type="button" class="wn-poke-chip" data-signal="meal|🍚|记得按时好好吃饭">🍚 吃饭</button>
+                <button type="button" class="wn-poke-chip" data-signal="sleep|🌙|早点休息，梦里见">🌙 早点睡</button>
+                <button type="button" class="wn-poke-chip is-note" id="wn-custom-signal-btn">✍️ 悄悄话</button>
                 <button type="button" class="wn-poke-chip is-firework" id="wn-firework-btn">🎇 烟花</button>
                 <button type="button" class="wn-poke-chip is-gacha" id="wn-gacha-open-btn">🎲 扭蛋</button>
               </div>
               <div class="wn-micro-right">
+                <span class="wn-signal-today-pill" id="wn-today-signals-pill" hidden>💕 今日互动 0 次</span>
                 <button type="button" class="wn-ghost-btn wn-dup-star-btn" id="wn-heartbeat-btn" title="递思念星">✦</button>
                 <button type="button" class="wn-ghost-btn" id="wn-edit-status-btn">状态</button>
-                <button type="button" class="wn-ghost-btn" id="wn-quick-moment-btn">📷 随手拍</button>
               </div>
             </div>
           </div>
@@ -448,14 +467,14 @@
                 <div id="wn-now-ticket-slot"></div>
               </article>
 
-              <!-- Recent Casual Moments (Locket-Style) -->
+              <!-- Recent Casual Moments (Unified Gallery Preview) -->
               <article class="wn-panel">
                 <div class="wn-panel-head">
                   <div>
-                    <span class="wn-kicker">RIGHT NOW</span>
-                    <h2>此刻碎影</h2>
+                    <span class="wn-kicker">RECENT MOMENTS</span>
+                    <h2>最新影像</h2>
                   </div>
-                  <button type="button" class="wn-text-link" id="wn-add-moment-link">+ 拍一张</button>
+                  <button type="button" class="wn-text-link" data-wn-jump="gallery">去影壁 →</button>
                 </div>
                 <div id="wn-moments-strip" class="wn-moments-strip"></div>
               </article>
@@ -492,9 +511,12 @@
             <div class="wn-hero-actions">
               <button type="button" class="wn-ghost-btn wn-desk-only-act" id="wn-postcard-btn">✦ 印明信片</button>
               <button type="button" class="wn-ghost-btn wn-desk-only-act" id="wn-gallery-cinema-btn">▶ 放映厅</button>
-              <button type="button" class="wn-btn-primary" id="wn-gallery-upload-btn">+ 冲印照片</button>
+              <input id="wn-gallery-batch-input" type="file" accept="image/*" multiple hidden />
+              <button type="button" class="wn-btn-primary" id="wn-gallery-batch-btn">📷 批量上传</button>
+              <button type="button" class="wn-ghost-btn" id="wn-gallery-upload-btn">✦ 暗房冲印</button>
             </div>
           </div>
+          <div id="wn-gallery-batch-status" class="wn-ca-upload-status" hidden></div>
 
           <!-- Annual Color Spectrum Ribbon -->
           <div class="wn-spectrum-bar" id="wn-spectrum-bar" hidden>
@@ -525,26 +547,20 @@
           <div id="wn-gallery-grid" class="wn-gallery-grid is-editorial"></div>
         </section>
 
-        <!-- ==================== TAB 4: 信笺 · 慢话匣 ==================== -->
+        <!-- ==================== TAB 4: 信笺 · 纯粹书信 ==================== -->
         <section id="wn-view-letters" class="wn-view" hidden>
           <div class="wn-section-hero">
             <div>
-              <span class="wn-kicker">LETTERS &amp; SLOW DIALOGUE</span>
-              <h1>信笺与问答</h1>
-              <p>封存悄悄话，双向揭晓盲盒问答。</p>
+              <h1>信笺</h1>
             </div>
             <div class="wn-hero-actions">
-              <button type="button" class="wn-ghost-btn wn-desk-only-act" id="wn-custom-prompt-btn">+ 出一题</button>
-              <button type="button" class="wn-ghost-btn" id="wn-draw-prompt-btn">✦ 抽一题</button>
               <button type="button" class="wn-btn-primary" id="wn-new-letter-btn">+ 写信</button>
             </div>
           </div>
 
-          <div class="wn-letters-layout">
-            <!-- Left: Open When + Time Capsule Letters -->
+          <div class="wn-letters-layout is-single">
             <div class="wn-letters-col">
               <div class="wn-subhead">
-                <h2>火漆信箱</h2>
                 <div class="wn-mini-tabs" role="group" aria-label="信笺筛选">
                   <button type="button" class="wn-mini-tab is-active" data-letter-filter="all">全部</button>
                   <button type="button" class="wn-mini-tab" data-letter-filter="open_when">锦囊</button>
@@ -553,15 +569,6 @@
                 </div>
               </div>
               <div id="wn-letters-grid" class="wn-letters-grid"></div>
-            </div>
-
-            <!-- Right: Blind Mutual-Reveal Q&A -->
-            <div class="wn-prompts-col">
-              <div class="wn-subhead">
-                <h2>盲盒问答</h2>
-                <small>双方作答后同步揭晓</small>
-              </div>
-              <div id="wn-prompts-list" class="wn-prompts-list"></div>
             </div>
           </div>
         </section>
@@ -1274,7 +1281,7 @@
           <button type="button" class="wn-sheet-tile" data-mob-act="upload"><span>📷</span><strong>冲印照片</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="postcard"><span>🖼</span><strong>印明信片</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="cinema"><span>▶</span><strong>深夜放映厅</strong></button>
-          <button type="button" class="wn-sheet-tile" data-mob-act="custom-prompt"><span>💬</span><strong>自出问答</strong></button>
+          <button type="button" class="wn-sheet-tile" data-mob-act="geo-sync"><span>📍</span><strong>同步定位</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="settings"><span>🛡</span><strong>安全与设定</strong></button>
           <a href="../gym/" class="wn-sheet-tile" data-door-target="gym"><span>⚡</span><strong>栖光运动间</strong></a>
           <a href="../journal/" class="wn-sheet-tile" id="wn-mob-study-link" hidden><span>📖</span><strong>午后书房</strong></a>
@@ -1290,11 +1297,11 @@
     <datalist id="wn-city-datalist"></datalist>
 
     <!-- Leaflet + Map engine (~196 KB) are lazy-loaded on demand when entering 足迹 tab -->
-    <script src="../assets/site-sso.js?v=20261207f" defer></script>
-    <script src="../assets/withnana-security.js?v=20261207f" defer></script>
-    <script src="withnana-data.js?v=20261207f" defer></script>
-    <script src="withnana-cottage-data.js?v=20261207f" defer></script>
-    <script src="withnana-cottage.js?v=20261207f" defer></script>
-    <script src="withnana.js?v=20261207f" defer></script>
+    <script src="../assets/site-sso.js?v=20261207g" defer></script>
+    <script src="../assets/withnana-security.js?v=20261207g" defer></script>
+    <script src="withnana-data.js?v=20261207g" defer></script>
+    <script src="withnana-cottage-data.js?v=20261207g" defer></script>
+    <script src="withnana-cottage.js?v=20261207g" defer></script>
+    <script src="withnana.js?v=20261207g" defer></script>
   </body>
 </html>
