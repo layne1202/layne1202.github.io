@@ -665,12 +665,45 @@
   function saveSwrBootSnapshot(data) {
     try {
       if (!data || !data.ok || !data.profile) return;
-      const lightPhotos = (data.photos || []).slice(0, 6).map((p) => ({
-        id: p.id, city: p.city, takenDate: p.takenDate, caption: p.caption,
-        isStarred: p.isStarred, filterStyle: p.filterStyle, frameStyle: p.frameStyle,
-        reunionId: p.reunionId, isSealed: p.isSealed,
-        thumbData: typeof p.thumbData === "string" && p.thumbData.length <= 24000 ? p.thumbData : ""
-      }));
+      const allPhotos = Array.isArray(data.photos) ? data.photos : [];
+      const visiblePhotos = allPhotos.filter((p) => p && !p.isSealed);
+      const starredFirst = [
+        ...visiblePhotos.filter((p) => p.isStarred),
+        ...visiblePhotos.filter((p) => !p.isStarred)
+      ];
+      const wf = data.cottageV2?.prefs?.wallFrames || {};
+      const readSlotId = (raw) => {
+        if (!raw) return "";
+        if (typeof raw === "string") return raw;
+        return String(raw.id || "");
+      };
+      const pinnedIds = new Set();
+      [readSlotId(wf.frame1), readSlotId(wf.frame2)].forEach((id) => {
+        if (id && id !== "__none__") pinnedIds.add(id);
+      });
+      // Always include top-2 fallback photos too so unpinned frames render at 0ms
+      starredFirst.slice(0, 2).forEach((p) => { if (p?.id) pinnedIds.add(p.id); });
+
+      const picked = [];
+      const seen = new Set();
+      const pushUnique = (p) => {
+        if (!p || !p.id || seen.has(p.id)) return;
+        seen.add(p.id);
+        picked.push(p);
+      };
+      allPhotos.forEach((p) => { if (p && pinnedIds.has(p.id)) pushUnique(p); });
+      allPhotos.forEach((p) => { if (picked.length < 6) pushUnique(p); });
+
+      const lightPhotos = picked.map((p) => {
+        const isWallFrame = pinnedIds.has(p.id);
+        const maxThumb = isWallFrame ? 140_000 : 24_000;
+        return {
+          id: p.id, city: p.city, takenDate: p.takenDate, caption: p.caption,
+          isStarred: p.isStarred, filterStyle: p.filterStyle, frameStyle: p.frameStyle,
+          reunionId: p.reunionId, isSealed: p.isSealed,
+          thumbData: typeof p.thumbData === "string" && p.thumbData.length <= maxThumb ? p.thumbData : ""
+        };
+      });
       const snap = {
         savedAt: Date.now(),
         data: {
@@ -692,7 +725,7 @@
         }
       };
       const serialized = JSON.stringify(snap);
-      if (serialized.length <= (CONSTRAINTS.SWR_MAX_BYTES || 160_000)) {
+      if (serialized.length <= (CONSTRAINTS.SWR_MAX_BYTES || 380_000)) {
         sessionStorage.setItem(SWR_CACHE_KEY, serialized);
       }
     } catch {}
@@ -1659,7 +1692,7 @@
       togBtn.classList.toggle("is-active", togetherInfo.active);
     }
 
-    if (state.twinWeather) {
+    if (state.twinWeather?.him && state.twinWeather?.her) {
       const hw = state.twinWeather.him;
       const rw = state.twinWeather.her;
       $("now-him-weather").textContent = `${hw.label || "晴朗"}${typeof hw.tempC === "number" ? ` · ${hw.tempC}°C` : ""}`;

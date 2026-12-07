@@ -1908,7 +1908,7 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
   padding: 0 !important;
   background: transparent !important;
   overflow: visible !important;
-  z-index: 10 !important;
+  z-index: 12 !important;
 }
 .wn-wf-1 {
   left: 72.76% !important;
@@ -1986,6 +1986,18 @@ body.is-candlelight .wn-wf-3 img {
 .wn-wf-3:hover .wn-wf-empty-ico {
   background: rgba(245, 238, 226, 0.56);
   color: #4A3321;
+}
+.wn-wf-shimmer {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(110deg, rgba(226, 214, 196, 0.65) 20%, rgba(248, 241, 230, 0.88) 48%, rgba(226, 214, 196, 0.65) 76%);
+  background-size: 220% 100%;
+  animation: wnWfShimmer 1.3s ease-in-out infinite;
+}
+@keyframes wnWfShimmer {
+  0% { background-position: 110% 0; }
+  100% { background-position: -110% 0; }
 }
 
 /* Live Twin-City Window Weather & Temp Badges (2 Compact Lines Strictly Inside Twin French Arch Glass!) */
@@ -2580,51 +2592,132 @@ body.is-candlelight .wn-photo-card.is-instax {
   background: linear-gradient(180deg, rgba(160, 62, 48, 0.12), rgba(160, 62, 48, 0.88));
 }
 
-/* Pixel-Locked 7 Tactile Living Room Object Hotspots (16:10 Exact Coords · Zero Yellow Dots!) */
+/* Pixel-Locked 14 Tactile Living Room Object Hotspots (16:10 Exact Coords · Zero Yellow Dots!) */
 .wn-hotspot::after {
   display: none !important;
+}
+.wn-hs-left-art {
+  left: 1.5% !important;
+  top: 14.5% !important;
+  width: 9.0% !important;
+  height: 25% !important;
+  z-index: 6 !important;
+}
+.wn-hs-left-art .wn-hotspot-tip {
+  left: 0 !important;
+  transform: translate3d(0, 4px, 0) !important;
+}
+.wn-hs-left-art:hover .wn-hotspot-tip,
+.wn-hs-left-art:focus-visible .wn-hotspot-tip {
+  transform: translate3d(0, 0, 0) !important;
+}
+.wn-hs-vase {
+  left: 10.6% !important;
+  top: 28.5% !important;
+  width: 7.8% !important;
+  height: 20.5% !important;
+  z-index: 7 !important;
+}
+.wn-hs-tapestry {
+  left: 18.6% !important;
+  top: 26% !important;
+  width: 8.6% !important;
+  height: 22.5% !important;
+  z-index: 6 !important;
+}
+.wn-hs-curtain-left {
+  left: 27.6% !important;
+  top: 9% !important;
+  width: 8.0% !important;
+  height: 50% !important;
+  z-index: 6 !important;
+}
+.wn-hs-curtain-right {
+  left: 65.2% !important;
+  top: 9% !important;
+  width: 7.0% !important;
+  height: 50% !important;
+  z-index: 6 !important;
 }
 .wn-hs-window {
   left: 36% !important;
   top: 12% !important;
   width: 29% !important;
   height: 49% !important;
+  z-index: 6 !important;
 }
 .wn-hs-fireplace {
   left: 0.5% !important;
   top: 50% !important;
   width: 15.5% !important;
   height: 38% !important;
+  z-index: 7 !important;
+}
+.wn-hs-fireplace .wn-hotspot-tip {
+  left: 4px !important;
+  transform: translate3d(0, 4px, 0) !important;
+}
+.wn-hs-fireplace:hover .wn-hotspot-tip,
+.wn-hs-fireplace:focus-visible .wn-hotspot-tip {
+  transform: translate3d(0, 0, 0) !important;
 }
 .wn-hs-sofa {
   left: 30% !important;
   top: 61% !important;
   width: 40% !important;
   height: 11.5% !important;
+  z-index: 7 !important;
 }
 .wn-hs-cups {
   left: 41% !important;
   top: 72% !important;
   width: 18% !important;
   height: 11% !important;
+  z-index: 9 !important;
+}
+.wn-hs-rug {
+  left: 36% !important;
+  top: 83.5% !important;
+  width: 28% !important;
+  height: 12% !important;
+  z-index: 7 !important;
 }
 .wn-hs-lamp {
   left: 74.5% !important;
   top: 43% !important;
   width: 9.8% !important;
   height: 18% !important;
+  z-index: 9 !important;
 }
 .wn-hs-mailbox {
   left: 85% !important;
   top: 52.5% !important;
   width: 9.4% !important;
   height: 11.5% !important;
+  z-index: 10 !important;
+}
+.wn-hs-console {
+  left: 74.5% !important;
+  top: 62.0% !important;
+  width: 14.2% !important;
+  height: 17.5% !important;
+  z-index: 8 !important;
 }
 .wn-hs-olive {
   left: 89% !important;
   top: 23% !important;
   width: 11% !important;
   height: 60% !important;
+  z-index: 6 !important;
+}
+.wn-hs-olive .wn-hotspot-tip {
+  left: auto !important;
+  right: 4px !important;
+  transform: translate3d(0, 4px, 0) !important;
+}
+.wn-hs-olive:hover .wn-hotspot-tip,
+.wn-hs-olive:focus-visible .wn-hotspot-tip {
+  transform: translate3d(0, 0, 0) !important;
 }
 .wn-hotspot {
   border-radius: 14px;
@@ -2634,6 +2727,26 @@ body.is-candlelight .wn-photo-card.is-instax {
   .wn-hotspot:hover {
     background: radial-gradient(ellipse at center, rgba(255, 240, 210, 0.14) 0%, transparent 72%);
   }
+}
+
+/* Tactile Warm Champagne-Gold Tap Ripple inside Living Room */
+.wn-tap-ripple {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 232, 184, 0.85);
+  background: radial-gradient(circle, rgba(255, 238, 198, 0.38) 0%, rgba(255, 214, 140, 0) 70%);
+  box-shadow: 0 0 12px rgba(255, 216, 138, 0.48);
+  pointer-events: none;
+  z-index: 18;
+  animation: wnTapRipple 640ms cubic-bezier(0.18, 0.78, 0.24, 1) forwards;
+}
+@keyframes wnTapRipple {
+  0% { transform: scale(0.5); opacity: 0.95; }
+  100% { transform: scale(5.4); opacity: 0; }
 }
 
 /* Restored Storybook Animated SVG Pets Grounded Directly on the Plush Ivory Wool Rug */

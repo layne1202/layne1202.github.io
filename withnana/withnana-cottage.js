@@ -79,6 +79,8 @@
       this.currentLampLevel = 0;
       this.lampManualPref = this.loadLampPref();
       this.lampSyncTimer = 0;
+      this.fireBoostUntil = 0;
+      this.breezeBoostUntil = 0;
 
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
@@ -215,37 +217,59 @@
                 <!-- Layer 1.5: Reserved Atmospheric Hook -->
                 <div class="wn-festival-layer" id="wn-festival-layer" aria-hidden="true"></div>
 
-                <!-- Layer 2: Mid-Depth Interactive Objects (Real Wall Frames + 7 Tactile Living Room Objects) -->
+                <!-- Layer 2: Mid-Depth Interactive Objects (Real Wall Frames + 14 Tactile Living Room Objects) -->
                 <div class="wn-layer-mid">
                   <button type="button" class="wn-wall-frame wn-wf-1" id="wn-wf-1" data-frame-slot="frame1" aria-label="客厅左画框 · 点击选照片"></button>
                   <button type="button" class="wn-wall-frame wn-wf-2" id="wn-wf-2" aria-label="客厅画框 2"></button>
                   <button type="button" class="wn-wall-frame wn-wf-3" id="wn-wf-3" data-frame-slot="frame2" aria-label="客厅右画框 · 点击选照片"></button>
 
-                  <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="window-weather" aria-label="刷新双城实时天气">
-                    <span class="wn-hotspot-tip" id="wn-tip-window">点击刷新双城天气</span>
+                  <button type="button" class="wn-hotspot wn-hs-left-art" data-cottage-action="fortune" aria-label="左侧挂画 · 抽一支双城今日幸运签">
+                    <span class="wn-hotspot-tip">🎋 抽今日幸运签</span>
+                  </button>
+                  <button type="button" class="wn-hotspot wn-hs-vase" data-cottage-action="vase" aria-label="壁炉花瓶 · 给橄榄枝洒水养护">
+                    <span class="wn-hotspot-tip">💧 养护花瓶绿植</span>
+                  </button>
+                  <button type="button" class="wn-hotspot wn-hs-tapestry" data-cottage-action="notes" aria-label="法式墙面挂毯 · 双人便利贴墙">
+                    <span class="wn-hotspot-tip">📌 客厅便利贴墙</span>
+                  </button>
+                  <button type="button" class="wn-hotspot wn-hs-curtain-left" data-cottage-action="mixer" aria-label="左侧亚麻纱帘 · 4 轨白噪音混音台">
+                    <span class="wn-hotspot-tip">♫ 白噪音与晚风混音</span>
+                  </button>
+                  <button type="button" class="wn-hotspot wn-hs-curtain-right" data-cottage-action="breeze" aria-label="右侧亚麻纱帘 · 轻拂纱帘切换双城窗景">
+                    <span class="wn-hotspot-tip">🍃 拂帘换窗景</span>
+                  </button>
+
+                  <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="window-weather" aria-label="刷新双城实时天气与流星">
+                    <span class="wn-hotspot-tip" id="wn-tip-window">🪟 刷新双城天光</span>
                   </button>
                   <div class="wn-win-weather-bar" id="wn-win-weather-bar" aria-hidden="true">
                     <span class="wn-win-badge is-left" id="wn-win-badge-him">上海 · 晴</span>
                     <span class="wn-win-badge is-right" id="wn-win-badge-her">太原 · 晴</span>
                   </div>
                   <button type="button" class="wn-hotspot wn-hs-fireplace" data-cottage-action="fireplace" aria-label="拨旺壁炉柴火与壁炉白噪音">
-                    <span class="wn-hotspot-tip" id="wn-tip-fireplace">添块柴火 · 听壁炉声</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-fireplace">🔥 添柴拨旺炉火</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-sofa" data-cottage-action="sofa" aria-label="云朵沙发与抱枕">
-                    <span class="wn-hotspot-tip">云朵沙发</span>
+                    <span class="wn-hotspot-tip">🛋 拍松云朵抱枕</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-cups" data-cottage-action="clink" aria-label="茶几陶瓷杯隔空碰杯">
-                    <span class="wn-hotspot-tip">轻点隔空碰一杯</span>
+                    <span class="wn-hotspot-tip">🥂 隔空碰一杯热饮</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="点击开关客厅台灯">
-                    <span class="wn-hotspot-tip" id="wn-tip-lamp">轻点开灯照亮客厅</span>
+                  <button type="button" class="wn-hotspot wn-hs-rug" data-cottage-action="playball" aria-label="羊毛地毯 · 抛毛线球与网球陪宠玩耍">
+                    <span class="wn-hotspot-tip">🧶 抛球陪糯米豆包玩</span>
+                  </button>
+                  <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="点击调节客厅台灯亮度或关灯">
+                    <span class="wn-hotspot-tip" id="wn-tip-lamp">💡 轻点调光或关灯</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-mailbox" data-cottage-action="mailbox" aria-label="点击黄铜信盘查看火漆信笺">
                     <span class="wn-hotspot-badge" id="wn-mail-badge" hidden>0</span>
-                    <span class="wn-hotspot-tip" id="wn-tip-mailbox">火漆信笺</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-mailbox">✉ 火漆信笺</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-olive" data-cottage-action="olive" aria-label="切换客厅节日装扮">
-                    <span class="wn-hotspot-tip">节日实景装扮</span>
+                  <button type="button" class="wn-hotspot wn-hs-console" data-cottage-action="console" aria-label="胡桃木边柜 · 猫狗暖窝换装与跨城寄礼">
+                    <span class="wn-hotspot-tip">🐾 宠窝换装与寄礼</span>
+                  </button>
+                  <button type="button" class="wn-hotspot wn-hs-olive" data-cottage-action="olive" aria-label="切换客厅节日实景装扮">
+                    <span class="wn-hotspot-tip">🌿 14 套节日实景装扮</span>
                   </button>
                 </div>
 
@@ -876,11 +900,20 @@
           const meta = [temp, lbl].filter(Boolean).join(" ");
           return `<span class="wn-wb-city">${esc(city)}${suffix}</span>${meta ? `<span class="wn-wb-meta">${esc(meta)}</span>` : ""}`;
         };
-        winBar.classList.toggle("is-together", togetherActive);
+        const wMode = togetherActive ? "together" : (v2.prefs?.windowMode || "split");
+        winBar.classList.toggle("is-together", wMode !== "split");
         if (togetherActive) {
           const activeCity = st.togetherMode?.city || (st.viewer?.role === "her" ? herCity : himCity);
           const activeW = st.viewer?.role === "her" ? weather?.her : weather?.him;
           const html = buildBadgeHtml(activeCity, activeW, " ✦");
+          if (badgeHim.dataset.html !== html) { badgeHim.dataset.html = html; badgeHim.innerHTML = html; }
+          badgeHer.hidden = true;
+        } else if (wMode === "him") {
+          const html = buildBadgeHtml(himCity, weather?.him, " · 全景");
+          if (badgeHim.dataset.html !== html) { badgeHim.dataset.html = html; badgeHim.innerHTML = html; }
+          badgeHer.hidden = true;
+        } else if (wMode === "her") {
+          const html = buildBadgeHtml(herCity, weather?.her, " · 全景");
           if (badgeHim.dataset.html !== html) { badgeHim.dataset.html = html; badgeHim.innerHTML = html; }
           badgeHer.hidden = true;
         } else {
@@ -925,6 +958,7 @@
         if (pref.id && byId.has(pref.id)) return { ph: byId.get(pref.id), x: pref.x, y: pref.y, zoom: pref.zoom };
         return { ph: starredFirst[fallbackIdx] || null, x: 50, y: 26, zoom: 1 };
       };
+      const hasValidThumb = (p) => Boolean(p && typeof p.thumbData === "string" && p.thumbData.startsWith("data:image/"));
       [
         { sel: "#wn-wf-1", slot: "frame1", fbIdx: 1, label: "左画框" },
         { sel: "#wn-wf-3", slot: "frame2", fbIdx: 0, label: "右画框" }
@@ -932,25 +966,48 @@
         const frameEl = shell.querySelector(sel);
         if (!frameEl) return;
         const { ph, x, y, zoom } = resolveFrameSlot(slot, fbIdx);
-        const fSig = ph ? `${ph.id}:${ph.filterStyle}:${x}:${y}:${zoom}` : "empty";
-        if (frameEl.dataset.sig === fSig) return;
-        frameEl.dataset.sig = fSig;
         frameEl.hidden = false;
         if (!ph) {
+          if (frameEl.dataset.sig === "empty") return;
+          frameEl.dataset.sig = "empty";
           frameEl.classList.add("is-empty");
+          frameEl.classList.remove("is-loading");
           frameEl.dataset.photoId = "";
           frameEl.title = `点击为${label}挑选照片与裁剪构图`;
           frameEl.innerHTML = `<span class="wn-wf-empty-ico" aria-hidden="true">+</span>`;
-        } else {
+          return;
+        }
+        if (!hasValidThumb(ph)) {
+          // Transient SWR shell before full /bootstrap arrives: show warm shimmer without locking real signature!
+          const pendingSig = `pending:${ph.id}`;
+          if (frameEl.dataset.sig === pendingSig) return;
+          frameEl.dataset.sig = pendingSig;
           frameEl.classList.remove("is-empty");
+          frameEl.classList.add("is-loading");
           frameEl.dataset.photoId = ph.id;
-          frameEl.dataset.cropX = String(x);
-          frameEl.dataset.cropY = String(y);
-          frameEl.dataset.cropZoom = String(zoom);
-          frameEl.title = `${ph.caption || ph.city || label} · 点击更换照片或微调裁剪`;
-          const lutCls = ph.filterStyle && ph.filterStyle !== "original" ? `lut-${esc(ph.filterStyle)}` : "";
-          const imgStyle = `object-position:${x}% ${y}%;transform:scale(${zoom});transform-origin:${x}% ${y}%;`;
-          frameEl.innerHTML = `<span class="wn-wf-clip"><img class="${lutCls}" src="${ph.thumbData}" alt="${esc(ph.caption || label)}" style="${imgStyle}" loading="lazy" decoding="async"></span>`;
+          frameEl.title = `${ph.caption || ph.city || label} · 正在加载相片…`;
+          frameEl.innerHTML = `<span class="wn-wf-clip wn-wf-shimmer" aria-hidden="true"></span>`;
+          return;
+        }
+        const thumbTail = ph.thumbData.slice(-16);
+        const fSig = `${ph.id}:${ph.filterStyle || ""}:${x}:${y}:${zoom}:${ph.thumbData.length}:${thumbTail}`;
+        const existingImg = frameEl.querySelector("img");
+        if (frameEl.dataset.sig === fSig && existingImg && existingImg.complete && existingImg.naturalWidth > 0) return;
+        frameEl.dataset.sig = fSig;
+        frameEl.classList.remove("is-empty", "is-loading");
+        frameEl.dataset.photoId = ph.id;
+        frameEl.dataset.cropX = String(x);
+        frameEl.dataset.cropY = String(y);
+        frameEl.dataset.cropZoom = String(zoom);
+        frameEl.title = `${ph.caption || ph.city || label} · 点击更换照片或微调裁剪`;
+        const lutCls = ph.filterStyle && ph.filterStyle !== "original" ? `lut-${esc(ph.filterStyle)}` : "";
+        const imgStyle = `object-position:${x}% ${y}%;transform:scale(${zoom});transform-origin:${x}% ${y}%;`;
+        frameEl.innerHTML = `<span class="wn-wf-clip"><img class="${lutCls}" src="${ph.thumbData}" alt="${esc(ph.caption || label)}" style="${imgStyle}" loading="eager" decoding="sync" draggable="false"></span>`;
+        const newImg = frameEl.querySelector("img");
+        if (newImg) {
+          newImg.onerror = () => {
+            if (frameEl.dataset.sig === fSig) frameEl.dataset.sig = "";
+          };
         }
       });
 
@@ -1139,10 +1196,12 @@
         });
       });
 
-      // Real living room object interactions (direct tactile feedback, zero dock clutter!)
+      // Real living room object interactions (direct tactile feedback across every corner!)
       shell.querySelectorAll("[data-cottage-action]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", (ev) => {
           this.hidePetRadial();
+          this.spawnTapRipple(ev);
+          if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
           const act = btn.dataset.cottageAction;
           if (act === "window-weather") this.refreshWindowWeather();
           else if (act === "fireplace") this.interactFireplace();
@@ -1151,6 +1210,13 @@
           else if (act === "olive") this.interactOliveTree();
           else if (act === "lamp") this.toggleLamp();
           else if (act === "mailbox") this.host.switchTab("letters");
+          else if (act === "fortune") this.interactLeftArt();
+          else if (act === "vase") this.interactVase();
+          else if (act === "notes") this.interactTapestry();
+          else if (act === "mixer") this.interactCurtainLeft();
+          else if (act === "breeze") this.interactCurtainRight();
+          else if (act === "console") this.interactConsole();
+          else if (act === "playball") this.tossPlayBall();
         });
       });
 
@@ -1223,10 +1289,10 @@
           dragging = false;
           try { el.releasePointerCapture(ev.pointerId); } catch {}
           if (strokeDist < 14) {
-            this.hidePetRadial();
             this.spawnBurst(pid, "♡", 3);
             CD.CottageAudio.playFoley("purr_stroke");
             this.interactWithPet(pid, "pet", true);
+            this.showPetRadial(pid);
           }
         };
         el.addEventListener("pointerup", finishPointer);
@@ -1501,6 +1567,7 @@
       setTimeout(() => this.playToyAnimation("pet_dog"), 140);
       this.spawnBurst("pet_cat", "🧶", 4);
       this.spawnBurst("pet_dog", "🎾", 4);
+      this.host.showToast("🧶 向羊毛地毯抛出了毛线球与网球，糯米和豆包追过去啦 ✦", 2200);
       // Also credit pet play gently in background
       const pickId = Math.random() < 0.5 ? "pet_cat" : "pet_dog";
       this.host.apiFetch(`/pets/${encodeURIComponent(pickId)}/interact`, {
@@ -1535,8 +1602,31 @@
       }
     }
 
+    spawnTapRipple(ev) {
+      const scene = this.container?.querySelector("#wn-cottage-scene");
+      if (!scene || !ev) return;
+      const rect = scene.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = Number.isFinite(ev.clientX) && ev.clientX > 0 ? ev.clientX - rect.left : rect.width * 0.5;
+      const y = Number.isFinite(ev.clientY) && ev.clientY > 0 ? ev.clientY - rect.top : rect.height * 0.5;
+      const ring = document.createElement("span");
+      ring.className = "wn-tap-ripple";
+      ring.style.left = `${x.toFixed(1)}px`;
+      ring.style.top = `${y.toFixed(1)}px`;
+      scene.appendChild(ring);
+      window.setTimeout(() => ring.remove(), 680);
+    }
+
     async refreshWindowWeather() {
       const st = this.host.getState();
+      const leftPhase = this.resolveCitySkyPhase(st.twinWeather?.him);
+      const rightPhase = this.resolveCitySkyPhase(st.twinWeather?.her);
+      if (leftPhase === "night" || rightPhase === "night" || leftPhase === "dusk" || rightPhase === "dusk") {
+        this.triggerShootingStar(st.viewer?.role || "him");
+      } else {
+        CD.CottageAudio.playFoley("chime");
+        this.spawnSceneFloat(50, 30, ["☀", "✦", "🌤"], 5);
+      }
       if (typeof this.host.refreshTwinWeather === "function") {
         await this.host.refreshTwinWeather();
       }
@@ -1546,7 +1636,7 @@
       const rw = st.twinWeather?.her;
       const himStr = `${himCity} ${typeof hw?.tempC === "number" ? `${Math.round(hw.tempC)}°C ` : ""}${hw?.label || "晴"}`;
       const herStr = `${herCity} ${typeof rw?.tempC === "number" ? `${Math.round(rw.tempC)}°C ` : ""}${rw?.label || "晴"}`;
-      this.host.showToast(`🪟 ${himStr} ⇄ ${herStr} · 双城实况已更新`, 2400);
+      this.host.showToast(`🪟 ${himStr} ⇄ ${herStr} · 双城天光已同步`, 2400);
     }
 
     openWallFramePicker(slotKey = "frame2") {
@@ -1601,6 +1691,33 @@
         });
         if (res.ok && res.data?.cottageV2) {
           st.cottageV2 = res.data.cottageV2;
+          // Keep SWR cache synchronized immediately so reload displays the newly chosen wall frame at 0ms
+          try {
+            const raw = sessionStorage.getItem("withnana-swr-v1");
+            if (raw) {
+              const snap = JSON.parse(raw);
+              if (snap?.data) {
+                snap.data.cottageV2 = res.data.cottageV2;
+                const chosenPhoto = photos.find((p) => p.id === entry.id);
+                if (chosenPhoto && typeof chosenPhoto.thumbData === "string" && chosenPhoto.thumbData.startsWith("data:image/")) {
+                  const arr = Array.isArray(snap.data.photos) ? snap.data.photos : [];
+                  const idx = arr.findIndex((p) => p && p.id === chosenPhoto.id);
+                  const slim = {
+                    id: chosenPhoto.id, city: chosenPhoto.city, takenDate: chosenPhoto.takenDate,
+                    caption: chosenPhoto.caption, isStarred: chosenPhoto.isStarred,
+                    filterStyle: chosenPhoto.filterStyle, frameStyle: chosenPhoto.frameStyle,
+                    reunionId: chosenPhoto.reunionId, isSealed: chosenPhoto.isSealed,
+                    thumbData: chosenPhoto.thumbData
+                  };
+                  if (idx !== -1) arr[idx] = slim;
+                  else arr.unshift(slim);
+                  snap.data.photos = arr;
+                }
+                const nextRaw = JSON.stringify(snap);
+                if (nextRaw.length <= 380000) sessionStorage.setItem("withnana-swr-v1", nextRaw);
+              }
+            }
+          } catch {}
           this.syncState(false);
           this.host.closeModal("wn-simple-modal");
           this.host.showToast(entry.id === "__none__" ? `已清空${slotLabel}` : `✦ 已保存客厅挂画与裁剪构图`, 2200);
@@ -1804,14 +1921,28 @@
     }
 
     interactFireplace() {
+      this.fireBoostUntil = Date.now() + 5000;
       const playing = CD.CottageAudio.hasActiveSound();
       if (playing) {
-        CD.CottageAudio.stop?.();
-        this.host.showToast("🔥 已轻声收起壁炉柴火声", 1800);
+        CD.CottageAudio.stopAll();
+        this.spawnSceneFloat(10.8, 72, ["✨", "🔥"], 4);
+        this.host.showToast("🔥 炉火轻摇，已收起壁炉柴火声", 1900);
       } else {
-        CD.CottageAudio.start?.({ fireplace: 0.65, rain: 0, purr: 0, piano: 0 });
-        this.spawnSceneFloat(13.5, 76, ["✨", "🔥", "✦"], 6);
-        this.host.showToast("🔥 添了一块胡桃木柴，壁炉正噼啪作响（再点静默）", 2400);
+        CD.CottageAudio.startMixer({ fireplace: 0.68, rain: 0, purr: 0, piano: 0 });
+        this.spawnSceneFloat(10.8, 72, ["✨", "🔥", "✦"], 7);
+        for (let i = 0; i < 14; i++) {
+          this.clinkSparks.push({
+            x: 0.095 + Math.random() * 0.025,
+            y: 0.78 + Math.random() * 0.04,
+            vx: (Math.random() - 0.35) * 0.0024,
+            vy: -0.0025 - Math.random() * 0.0038,
+            life: 1.05,
+            color: i % 2 === 0 ? "255,196,88" : "255,126,56",
+            r: 1.8 + Math.random() * 1.4
+          });
+        }
+        this.showPetBubble("pet_cat", "烤烤壁炉好暖和呀~ 🔥", 2800);
+        this.host.showToast("🔥 添了一块胡桃木柴，炉火窜起正噼啪作响（再点静默）", 2500);
       }
       this.syncState(false);
     }
@@ -1836,11 +1967,92 @@
       const whispers = [
         "🛋 留好你最爱的羊羔绒角落，下次见面窝着看老电影 ✦",
         "🛋 靠垫已经拍松啦，随时等你靠过来休息一会儿",
-        "🛋 糯米和豆包刚才也在沙发边晒太阳打盹呢"
+        "🛋 糯米和豆包听见动静，立刻摇着尾巴望过来啦"
       ];
       CD.CottageAudio.playFoley("purr_stroke");
-      this.spawnSceneFloat(50, 65, ["✦", "♡"], 3);
+      this.spawnSceneFloat(50, 65, ["✦", "♡", "☁"], 5);
+      this.petPositions.pet_cat.facingLeft = false;
+      this.petPositions.pet_cat.pose = "purring";
+      this.petPositions.pet_dog.facingLeft = true;
+      this.petPositions.pet_dog.pose = "excited";
+      this.syncState(false);
+      this.showPetBubble("pet_cat", "沙发位置留给你们啦 ♡", 2600);
+      setTimeout(() => this.showPetBubble("pet_dog", "汪！我也可以上来挤挤吗", 2600), 220);
       this.host.showToast(whispers[Math.floor(Math.random() * whispers.length)], 2400);
+    }
+
+    interactLeftArt() {
+      CD.CottageAudio.playFoley("chime");
+      this.spawnSceneFloat(6.2, 26, ["🎋", "✦", "✨"], 5);
+      this.openFortuneModal();
+    }
+
+    interactVase() {
+      CD.CottageAudio.playFoley("chime");
+      this.spawnSceneFloat(14.5, 36, ["💧", "🌿", "✨", "🍃"], 6);
+      const st = this.host.getState();
+      const exp = Number(st.home?.plantExp || 0);
+      const stageName = st.home?.plantStage?.name || "舒展新枝";
+      const lines = [
+        `🌿 轻洒了一小捧清水，壁炉台上的橄榄枝更翠绿了（${stageName} · 成长 ${exp}）`,
+        "💧 橄榄枝挂上细密水珠，屋里飘起淡淡草木清香 ✦",
+        "🌱 认真照顾着这束枝叶，等下一次相聚一起看它抽新芽"
+      ];
+      this.host.showToast(lines[Math.floor(Math.random() * lines.length)], 2500);
+    }
+
+    interactTapestry() {
+      CD.CottageAudio.playFoley("chime");
+      this.spawnSceneFloat(22.5, 36, ["📌", "✦", "✉"], 4);
+      this.openNotesModal();
+    }
+
+    interactCurtainLeft() {
+      CD.CottageAudio.playFoley("curtain");
+      this.spawnSceneFloat(31.5, 34, ["♫", "♪", "✦"], 5);
+      this.openMixerModal();
+    }
+
+    async interactCurtainRight() {
+      CD.CottageAudio.playFoley("curtain");
+      this.breezeBoostUntil = Date.now() + 3600;
+      this.spawnSceneFloat(68.2, 34, ["🍃", "✦", "〰"], 5);
+      const st = this.host.getState();
+      if (st.togetherMode?.active) {
+        this.host.showToast("🍃 晚风轻拂亚麻纱帘，此刻正共享同一片天光 ✦", 2200);
+        return;
+      }
+      const curMode = st.cottageV2?.prefs?.windowMode || "split";
+      const order = ["split", "him", "her"];
+      const nextMode = order[(order.indexOf(curMode) + 1) % order.length];
+      if (!st.cottageV2) st.cottageV2 = { prefs: {} };
+      if (!st.cottageV2.prefs) st.cottageV2.prefs = {};
+      st.cottageV2.prefs.windowMode = nextMode;
+      this.syncState(false);
+      const himCity = st.profile?.him?.city || "上海";
+      const herCity = st.profile?.her?.city || "太原";
+      const msg = nextMode === "him"
+        ? `🍃 轻拂纱帘 · 整扇拱窗已切为「${himCity}」全景天光`
+        : nextMode === "her"
+          ? `🍃 轻拂纱帘 · 整扇拱窗已切为「${herCity}」全景天光`
+          : `🍃 轻拂纱帘 · 恢复左${himCity} · 右${herCity}双城分屏窗`;
+      this.host.showToast(msg, 2200);
+      try {
+        const res = await this.host.apiFetch("/home/prefs", {
+          method: "PUT",
+          body: JSON.stringify({ windowMode: nextMode })
+        });
+        if (res.ok && res.data?.cottageV2) {
+          st.cottageV2 = res.data.cottageV2;
+          this.syncState(false);
+        }
+      } catch {}
+    }
+
+    interactConsole() {
+      CD.CottageAudio.playFoley("chime");
+      this.spawnSceneFloat(81.5, 68, ["🐾", "🎀", "✦"], 5);
+      this.openPetsModal("profile");
     }
 
     interactOliveTree() {
@@ -2118,18 +2330,20 @@
 
     drawFireplaceFlames(ctx, w, h, ts) {
       const t = ts * 0.001;
-      const flicker = 0.76 + 0.13 * Math.sin(t * 7.4) + 0.07 * Math.sin(t * 13.7 + 1.1) + 0.04 * Math.cos(t * 21.3);
+      const boostRem = Math.max(0, (this.fireBoostUntil || 0) - Date.now()) / 5000;
+      const boostScale = 1 + 0.36 * boostRem;
+      const flicker = (0.76 + 0.13 * Math.sin(t * 7.4) + 0.07 * Math.sin(t * 13.7 + 1.1) + 0.04 * Math.cos(t * 21.3)) * (1 + 0.24 * boostRem);
 
       // 1. Soft breathing warm firelight bounce onto hearth stone & rug edge (outside firebox clip)
       ctx.save();
       ctx.globalCompositeOperation = "screen";
-      const bounce = ctx.createRadialGradient(w * 0.108, h * 0.785, 0, w * 0.118, h * 0.79, w * 0.13);
-      bounce.addColorStop(0, `rgba(255, 166, 68, ${(0.24 * flicker).toFixed(3)})`);
-      bounce.addColorStop(0.45, `rgba(242, 118, 42, ${(0.11 * flicker).toFixed(3)})`);
+      const bounce = ctx.createRadialGradient(w * 0.108, h * 0.785, 0, w * 0.118, h * 0.79, w * (0.13 + 0.03 * boostRem));
+      bounce.addColorStop(0, `rgba(255, 166, 68, ${Math.min(0.42, 0.24 * flicker).toFixed(3)})`);
+      bounce.addColorStop(0.45, `rgba(242, 118, 42, ${Math.min(0.22, 0.11 * flicker).toFixed(3)})`);
       bounce.addColorStop(1, "rgba(242, 118, 42, 0)");
       ctx.fillStyle = bounce;
       ctx.beginPath();
-      ctx.arc(w * 0.118, h * 0.79, w * 0.13, 0, Math.PI * 2);
+      ctx.arc(w * 0.118, h * 0.79, w * (0.13 + 0.03 * boostRem), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
@@ -2145,20 +2359,21 @@
       ctx.globalCompositeOperation = "screen";
 
       const drawTongue = (bx, by, fw, fh, swayFreq, swayPhase, alphaMul) => {
+        const scaledH = fh * boostScale;
         const sway = Math.sin(t * swayFreq + swayPhase) * fw * 0.34 + Math.cos(t * (swayFreq * 1.63) + swayPhase) * fw * 0.16;
         const stretch = 0.86 + 0.20 * Math.sin(t * (swayFreq * 1.18) + swayPhase * 1.7);
         const topX = bx + sway;
-        const topY = by - fh * stretch;
-        const g = ctx.createRadialGradient(bx, by - fh * 0.24, fw * 0.08, bx + sway * 0.35, by - fh * 0.45, fh * 0.92);
-        g.addColorStop(0, `rgba(255, 250, 224, ${(0.82 * alphaMul * flicker).toFixed(3)})`);
-        g.addColorStop(0.30, `rgba(255, 198, 86, ${(0.66 * alphaMul * flicker).toFixed(3)})`);
-        g.addColorStop(0.66, `rgba(238, 102, 28, ${(0.38 * alphaMul * flicker).toFixed(3)})`);
+        const topY = by - scaledH * stretch;
+        const g = ctx.createRadialGradient(bx, by - scaledH * 0.24, fw * 0.08, bx + sway * 0.35, by - scaledH * 0.45, scaledH * 0.92);
+        g.addColorStop(0, `rgba(255, 250, 224, ${Math.min(1, 0.82 * alphaMul * flicker).toFixed(3)})`);
+        g.addColorStop(0.30, `rgba(255, 198, 86, ${Math.min(0.95, 0.66 * alphaMul * flicker).toFixed(3)})`);
+        g.addColorStop(0.66, `rgba(238, 102, 28, ${Math.min(0.75, 0.38 * alphaMul * flicker).toFixed(3)})`);
         g.addColorStop(1, "rgba(220, 62, 16, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.moveTo(bx - fw * 0.56, by);
-        ctx.bezierCurveTo(bx - fw * 0.72, by - fh * 0.36, topX - fw * 0.28, topY + fh * 0.26, topX, topY);
-        ctx.bezierCurveTo(topX + fw * 0.28, topY + fh * 0.26, bx + fw * 0.72, by - fh * 0.36, bx + fw * 0.56, by);
+        ctx.bezierCurveTo(bx - fw * 0.72, by - scaledH * 0.36, topX - fw * 0.28, topY + scaledH * 0.26, topX, topY);
+        ctx.bezierCurveTo(topX + fw * 0.28, topY + scaledH * 0.26, bx + fw * 0.72, by - scaledH * 0.36, bx + fw * 0.56, by);
         ctx.quadraticCurveTo(bx, by + fw * 0.24, bx - fw * 0.56, by);
         ctx.closePath();
         ctx.fill();
@@ -2197,7 +2412,7 @@
         const togetherActive = Boolean(st.togetherMode?.active);
         const wMode = togetherActive
           ? (st.viewer?.role === "her" ? "her" : "him")
-          : "split";
+          : (v2.prefs?.windowMode || "split");
         const curtainsOpen = true;
         const leftW = wMode === "her" ? st.twinWeather?.her : st.twinWeather?.him;
         const rightW = wMode === "him" ? st.twinWeather?.him : st.twinWeather?.her;
@@ -2208,7 +2423,10 @@
         // Strictly snow ONLY when real weather reports snowfall (no fake snow on cold clear days!)
         const leftSnow = curtainsOpen && leftC.isSnow;
         const rightSnow = curtainsOpen && rightC.isSnow;
-        const highMotion = Boolean(this.shootingStars.length || this.clinkSparks.length || leftRain || rightRain || leftSnow || rightSnow);
+        const nowWall = Date.now();
+        const breezeActive = nowWall < (this.breezeBoostUntil || 0);
+        const fireBoosting = nowWall < (this.fireBoostUntil || 0);
+        const highMotion = Boolean(this.shootingStars.length || this.clinkSparks.length || leftRain || rightRain || leftSnow || rightSnow || breezeActive || fireBoosting);
         const fireLit = Boolean(this.container?.querySelector("#wn-cottage-shell")?.classList.contains("is-fire-lit"));
 
         // Yield GPU & main thread completely during active touch scroll for locked 60/120fps scrolling
@@ -2265,7 +2483,9 @@
 
           for (const p of this.particles) {
             if (p.kind === "dust") {
-              p.x += p.vx * dtScale; p.y += p.vy * dtScale;
+              const breezeDx = breezeActive ? -0.0022 : 0;
+              const breezeDy = breezeActive ? Math.sin(ts * 0.006 + p.phase) * 0.0008 : 0;
+              p.x += (p.vx + breezeDx) * dtScale; p.y += (p.vy + breezeDy) * dtScale;
               if (p.y < 0.14) p.y = 0.88;
               if (p.x < 0.15) p.x = 0.85;
               if (p.x > 0.85) p.x = 0.15;

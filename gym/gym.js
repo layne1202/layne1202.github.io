@@ -342,12 +342,37 @@
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!data || !data.ok || !data.profile) return;
-        const lightPhotos = (data.photos || []).slice(0, 6).map((p) => ({
-          id: p.id, city: p.city, takenDate: p.takenDate, caption: p.caption,
-          isStarred: p.isStarred, filterStyle: p.filterStyle, frameStyle: p.frameStyle,
-          reunionId: p.reunionId, isSealed: p.isSealed,
-          thumbData: typeof p.thumbData === "string" && p.thumbData.length <= 24000 ? p.thumbData : ""
-        }));
+        const allPhotos = Array.isArray(data.photos) ? data.photos : [];
+        const visiblePhotos = allPhotos.filter((p) => p && !p.isSealed);
+        const starredFirst = [
+          ...visiblePhotos.filter((p) => p.isStarred),
+          ...visiblePhotos.filter((p) => !p.isStarred)
+        ];
+        const wf = data.cottageV2?.prefs?.wallFrames || {};
+        const readSlotId = (raw) => (!raw ? "" : typeof raw === "string" ? raw : String(raw.id || ""));
+        const pinnedIds = new Set();
+        [readSlotId(wf.frame1), readSlotId(wf.frame2)].forEach((id) => {
+          if (id && id !== "__none__") pinnedIds.add(id);
+        });
+        starredFirst.slice(0, 2).forEach((p) => { if (p?.id) pinnedIds.add(p.id); });
+        const picked = [];
+        const seen = new Set();
+        const pushUnique = (p) => {
+          if (!p || !p.id || seen.has(p.id)) return;
+          seen.add(p.id);
+          picked.push(p);
+        };
+        allPhotos.forEach((p) => { if (p && pinnedIds.has(p.id)) pushUnique(p); });
+        allPhotos.forEach((p) => { if (picked.length < 6) pushUnique(p); });
+        const lightPhotos = picked.map((p) => {
+          const maxThumb = pinnedIds.has(p.id) ? 140000 : 24000;
+          return {
+            id: p.id, city: p.city, takenDate: p.takenDate, caption: p.caption,
+            isStarred: p.isStarred, filterStyle: p.filterStyle, frameStyle: p.frameStyle,
+            reunionId: p.reunionId, isSealed: p.isSealed,
+            thumbData: typeof p.thumbData === "string" && p.thumbData.length <= maxThumb ? p.thumbData : ""
+          };
+        });
         const raw = JSON.stringify({
           savedAt: Date.now(),
           data: {
@@ -358,7 +383,7 @@
             prompts: [], wishes: [], petLogs: []
           }
         });
-        if (raw.length <= 160000) sessionStorage.setItem("withnana-swr-v1", raw);
+        if (raw.length <= 380000) sessionStorage.setItem("withnana-swr-v1", raw);
       })
       .catch(() => {});
   }
