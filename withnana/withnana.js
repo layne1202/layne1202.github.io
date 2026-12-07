@@ -1110,13 +1110,25 @@
     $("wn-si-emoji").textContent = unread.emoji || "💕";
     $("wn-si-title").textContent = `${fromName}：${unread.text || "发来一份想念"}`;
     $("wn-si-time").textContent = unread.createdAt ? relativeTimeZh(unread.createdAt) : "刚刚";
+    const playBtn = $("wn-si-play-btn");
+    if (playBtn) {
+      if (unread.audioData) {
+        playBtn.hidden = false;
+        playBtn.textContent = `▶ 听 ${unread.audioDuration || 5}" 语音`;
+        playBtn.dataset.audioData = unread.audioData;
+      } else {
+        playBtn.hidden = true;
+        playBtn.dataset.audioData = "";
+      }
+    }
     const replyMap = {
       kiss: { label: "回亲一口 😘", kind: "kiss", emoji: "😘", text: "也回亲你一大口" },
       miss: { label: "我也想你 💭", kind: "miss", emoji: "💭", text: "我此刻也超级想你" },
       hug: { label: "抱紧你 🫂", kind: "hug", emoji: "🫂", text: "稳稳接住并抱紧你" },
       meal: { label: "好哒 🍚", kind: "meal", emoji: "🍚", text: "收到啦，这就好好吃饭" },
       sleep: { label: "晚安呀 🌙", kind: "sleep", emoji: "🌙", text: "晚安好梦，梦里见" },
-      note: { label: "回个亲亲 😘", kind: "kiss", emoji: "😘", text: "收到你的悄悄话啦，亲亲你" }
+      note: { label: "回个亲亲 😘", kind: "kiss", emoji: "😘", text: "收到你的悄悄话啦，亲亲你" },
+      voice: { label: "回个亲亲 😘", kind: "kiss", emoji: "😘", text: "听完你的声音好开心，亲亲你" }
     };
     const r = replyMap[unread.kind] || replyMap.kiss;
     const replyBtn = $("wn-si-reply-btn");
@@ -1131,14 +1143,14 @@
     island.hidden = false;
   }
 
-  async function sendCoupleSignal(kind, emoji, text, replyToId = "") {
+  async function sendCoupleSignal(kind, emoji, text, replyToId = "", extra = {}) {
     spawnEmojiShower(emoji || "💕", 15);
     playKeyholeChime(2);
     if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
     cottage?.triggerShootingStar?.(state.viewer.role);
     const res = await apiFetch("/signals", {
       method: "POST",
-      body: JSON.stringify({ kind, emoji, text, replyToId })
+      body: JSON.stringify({ kind, emoji, text, replyToId, ...extra })
     });
     if (res.ok && res.data?.ok) {
       if (res.data.cottageV2) state.cottageV2 = res.data.cottageV2;
@@ -1352,20 +1364,42 @@
   async function runQuickPhotoBatchUpload(fileList) {
     const files = [...(fileList || [])].filter((f) => f && f.type && f.type.startsWith("image/"));
     if (!files.length) return;
-    const city = ($("wn-qp-city")?.value || "").trim() || (state.viewer.role === "him" ? (state.profile?.him?.city || "上海") : (state.profile?.her?.city || "太原"));
-    const reunionId = $("wn-qp-reunion")?.value || "";
+    const userCity = ($("wn-qp-city")?.value || "").trim();
+    const userReunionId = $("wn-qp-reunion")?.value || "";
     const caption = ($("wn-qp-caption")?.value || "").trim();
+    const fallbackCity = state.viewer.role === "him" ? (state.profile?.him?.city || "上海") : (state.profile?.her?.city || "太原");
     const statusEl = $("wn-qp-status");
     const batchBtn = $("wn-qp-batch-btn");
     if (batchBtn) batchBtn.disabled = true;
     if (statusEl) {
       statusEl.hidden = false;
-      statusEl.textContent = `正在处理上传 0 / ${files.length} 张…`;
+      statusEl.textContent = `正在识别拍摄信息并上传 0 / ${files.length} 张…`;
     }
     let okCount = 0;
+    let exifMatchedCount = 0;
+    const litCities = new Set();
     for (let i = 0; i < files.length; i++) {
       if (statusEl) statusEl.textContent = `正在压缩并上传 ${i + 1} / ${files.length} 张…`;
       try {
+        const exif = window.WithNanaDelight ? await window.WithNanaDelight.parsePhotoExif(files[i]) : { takenDate: "", lat: null, lon: null };
+        const takenDate = exif.takenDate || getBeijingToday();
+        let photoCity = userCity || fallbackCity;
+        if (exif.lat !== null && exif.lon !== null && typeof DATA.findNearestAtlasCity === "function") {
+          const near = DATA.findNearestAtlasCity(exif.lat, exif.lon);
+          if (near && near.distanceKm <= 65) {
+            photoCity = near.name;
+            exifMatchedCount++;
+          }
+        } else if (exif.takenDate) {
+          exifMatchedCount++;
+        }
+        let photoReunionId = userReunionId;
+        if (!photoReunionId && takenDate) {
+          const matchedReu = (state.reunions || []).find(
+            (r) => r && r.startDate && r.startDate <= takenDate && (r.endDate || r.startDate) >= takenDate
+          );
+          if (matchedReu) photoReunionId = matchedReu.id;
+        }
         const processed = await DATA.processUploadedPhoto(files[i]);
         const res = await apiFetch("/photos", {
           method: "POST",
@@ -1376,12 +1410,14 @@
             height: processed.height,
             dominantColor: processed.dominantColor,
             caption,
-            city,
-            takenDate: getBeijingToday(),
-            reunionId,
+            city: photoCity,
+            cityLat: exif.lat,
+            cityLon: exif.lon,
+            takenDate,
+            reunionId: photoReunionId,
             frameStyle: "polaroid",
             filterPreset: "original",
-            tags: city ? [city] : [],
+            tags: photoCity ? [photoCity] : [],
             isStarred: false,
             isMoment: false
           })
@@ -1389,6 +1425,7 @@
         if (res.ok && res.data?.photo) {
           state.photos.unshift(res.data.photo);
           if (res.data.home) state.home = res.data.home;
+          if (photoCity) litCities.add(photoCity);
           okCount++;
         }
       } catch (e) {
@@ -1397,8 +1434,7 @@
     }
     if (batchBtn) batchBtn.disabled = false;
     if (okCount > 0) {
-      // Auto-sync across ALL 4 tabs: Footprints city lighting + Gallery + Reunions + Cottage frames!
-      await ensureCityFootprintLit(city);
+      for (const cName of litCities) await ensureCityFootprintLit(cName);
       updateNavBadges();
       dirtyTabs.add("now");
       dirtyTabs.add("reunions");
@@ -1408,8 +1444,9 @@
       cottage?.syncState?.(false);
       realMap?.renderData?.();
       closeModal("wn-quick-photo-sheet");
-      const syncTargets = reunionId ? `影壁 · ${city}相册 · 对应相聚 · 小屋` : `影壁 · ${city}城市相册 · 小屋`;
-      showToast(`📷 已上传 ${okCount} 张并同步至「${syncTargets}」✦`, 2800);
+      const cityLabel = [...litCities].slice(0, 2).join("·") || fallbackCity;
+      const exifHint = exifMatchedCount > 0 ? "（已自动识别拍摄时间/地点）" : "";
+      showToast(`📷 已上传 ${okCount} 张至「${cityLabel}」并同步四栏 ${exifHint}✦`, 3000);
     } else if (statusEl) {
       statusEl.textContent = "上传未完成，请稍后重试";
     }
@@ -1472,7 +1509,25 @@
     $("now-her-name").textContent = p.her.name;
     $("now-her-city").textContent = p.her.city;
     $("now-her-status").textContent = `${p.her.emoji || "🌷"} ${p.her.status || "在太原好好生活"}`;
-    $("now-distance-label").textContent = `${p.distanceKm.toLocaleString()} km`;
+
+    const togetherInfo = window.WithNanaDelight
+      ? window.WithNanaDelight.detectTogetherMode(state, today)
+      : { active: false, city: "", source: "" };
+    state.togetherMode = togetherInfo;
+    const distEl = $("now-distance-label");
+    const togBtn = $("wn-together-toggle-btn");
+    const horizonCard = document.querySelector(".wn-horizon-card");
+    if (horizonCard) horizonCard.classList.toggle("is-together-now", togetherInfo.active);
+    if (distEl) {
+      distEl.textContent = togetherInfo.active
+        ? `0 km · 同在${togetherInfo.city} ✦`
+        : `${p.distanceKm.toLocaleString()} km`;
+      distEl.classList.toggle("is-together-now", togetherInfo.active);
+    }
+    if (togBtn) {
+      togBtn.textContent = togetherInfo.active ? "💕 相聚中" : "💕 见面啦";
+      togBtn.classList.toggle("is-active", togetherInfo.active);
+    }
 
     if (state.twinWeather) {
       const hw = state.twinWeather.him;
@@ -1570,8 +1625,46 @@
       btn.classList.toggle("is-active", myChecked && emoji === myMood);
     });
 
-    // 5. Gentle Ribbons (On-This-Day / Unread Back Notes / Waiting Blind Q&A / Unopened Letter)
+    // 5. Gentle Ribbons (Milestones / Gym Cheer Linkage / On-This-Day / Unread Back Notes / Unopened Letter)
     const ribbons = [];
+    if (window.WithNanaDelight) {
+      const upcomingMs = window.WithNanaDelight.computeUpcomingMilestones(p, today);
+      for (const m of upcomingMs) {
+        if (m.isToday) {
+          ribbons.push({ label: `${m.icon} 今天是「${m.title}」✦ 点此撒花庆祝`, action: () => window.WithNanaDelight.triggerCelebrationPetals() });
+          window.WithNanaDelight.triggerCelebrationPetals(`${today}:${m.target}`);
+        } else {
+          ribbons.push({ label: `${m.icon} 距离「${m.title}」还有 ${m.daysLeft} 天`, action: () => openSettingsModal() });
+        }
+      }
+    }
+    const otherRoleKey = state.viewer.role === "him" ? "her" : "him";
+    const latestWk = state.gymSummary?.[otherRoleKey]?.latestWorkout;
+    if (latestWk && latestWk.id && state.cheeredGymWorkoutId !== latestWk.id) {
+      const wkAgeHours = latestWk.createdAt ? (Date.now() - Date.parse(latestWk.createdAt)) / 3600000 : 99;
+      if (latestWk.workoutDate === today || (Number.isFinite(wkAgeHours) && wkAgeHours <= 24)) {
+        ribbons.push({
+          label: `⚡ ${otherName}刚完成了 ${latestWk.durationMin} 分钟${latestWk.label || "运动"} · 点此递冰水鼓励 🧊`,
+          action: async () => {
+            state.cheeredGymWorkoutId = latestWk.id;
+            spawnEmojiShower("🧊", 14);
+            const r = await apiFetch("/gym/cheers", {
+              method: "POST",
+              body: JSON.stringify({
+                targetRole: otherRoleKey,
+                workoutId: latestWk.id,
+                emoji: "🧊",
+                message: "运动辛苦啦！从暖居给你递一瓶冰水 ✦"
+              })
+            });
+            if (r.ok) {
+              showToast(`🧊 已给${otherName}送出运动鼓励并同步至运动间 ✦`, 2400);
+              renderNowView();
+            }
+          }
+        });
+      }
+    }
     const mmdd = today.slice(5);
     const onThisDay = state.photos.filter((ph) => !ph.isSealed && ph.takenDate && ph.takenDate.slice(5) === mmdd && ph.takenDate.slice(0, 4) !== today.slice(0, 4));
     if (onThisDay.length) {
@@ -2917,72 +3010,146 @@
   };
 
   function openGachaModal() {
-    let activeCat = "food";
+    let activeCat = "pocket";
     let spinning = false;
-    let lastPicked = "";
 
-    $("wn-simple-title").textContent = "🎲 灵感扭蛋机";
-    $("wn-simple-body").innerHTML = `
-      <div class="wn-gacha-wrap">
-        <div class="wn-mini-tabs wn-gacha-tabs" id="wn-gacha-tabs">
-          <button type="button" class="wn-mini-tab is-active" data-gcat="food">🍜 吃什么</button>
-          <button type="button" class="wn-mini-tab" data-gcat="play">🎬 一起玩</button>
-          <button type="button" class="wn-mini-tab" data-gcat="travel">🗺 去哪玩</button>
+    const renderPocketModal = () => {
+      const pocket = Array.isArray(state.cottageV2?.datePocket) ? state.cottageV2.datePocket : [];
+      const todoPocket = pocket.filter((x) => !x.done);
+      $("wn-simple-title").textContent = "🎲 下次见面愿望口袋";
+      $("wn-simple-body").innerHTML = `
+        <div class="wn-gacha-wrap">
+          <form id="wn-dp-add-form" class="wn-dp-add-row">
+            <input id="wn-dp-title" type="text" maxlength="50" placeholder="随手记一条下次想一起吃的店 / 电影 / 地方…" required>
+            <button type="submit" class="wn-btn-primary wn-btn-sm">+ 放进口袋</button>
+          </form>
+
+          <div class="wn-mini-tabs wn-gacha-tabs" id="wn-gacha-tabs">
+            <button type="button" class="wn-mini-tab ${activeCat === "pocket" ? "is-active" : ""}" data-gcat="pocket">💕 我们的口袋 (${todoPocket.length})</button>
+            <button type="button" class="wn-mini-tab ${activeCat === "food" ? "is-active" : ""}" data-gcat="food">🍜 吃什么</button>
+            <button type="button" class="wn-mini-tab ${activeCat === "play" ? "is-active" : ""}" data-gcat="play">🎬 一起玩</button>
+            <button type="button" class="wn-mini-tab ${activeCat === "travel" ? "is-active" : ""}" data-gcat="travel">🗺 去哪玩</button>
+          </div>
+
+          <div class="wn-gacha-stage" id="wn-gacha-stage">
+            <div class="wn-gacha-orb">🎲</div>
+            <strong class="wn-gacha-result" id="wn-gacha-result">${todoPocket.length ? "从你们攒的愿望里随机抽一个" : "先往口袋塞一条，或直接摇灵感"}</strong>
+          </div>
+
+          <div class="wn-gacha-actions">
+            <button type="button" class="wn-btn-primary wn-flex-1" id="wn-gacha-spin-btn">🎲 摇一颗</button>
+          </div>
+
+          ${
+            pocket.length
+              ? `<div class="wn-dp-list">
+                   ${pocket
+                     .slice(0, 14)
+                     .map(
+                       (item) => `
+                     <div class="wn-dp-item${item.done ? " is-done" : ""}">
+                       <button type="button" class="wn-dp-check" data-dp-toggle="${escapeHtml(item.id)}" data-dp-done="${item.done ? "1" : "0"}">${item.done ? "✓" : "○"}</button>
+                       <span class="wn-dp-txt">${escapeHtml(item.title)}</span>
+                       <button type="button" class="wn-dp-del" data-dp-del="${escapeHtml(item.id)}" aria-label="删除">×</button>
+                     </div>`
+                     )
+                     .join("")}
+                 </div>`
+              : ""
+          }
         </div>
-        <div class="wn-gacha-stage" id="wn-gacha-stage">
-          <div class="wn-gacha-orb">🎲</div>
-          <strong class="wn-gacha-result" id="wn-gacha-result">点一下，摇出灵感</strong>
-        </div>
-        <div class="wn-gacha-actions">
-          <button type="button" class="wn-btn-primary wn-flex-1" id="wn-gacha-spin-btn">🎲 摇一颗</button>
-        </div>
-      </div>
-    `;
+      `;
 
-    const resultEl = $("wn-gacha-result");
-    const stageEl = $("wn-gacha-stage");
-    const spinBtn = $("wn-gacha-spin-btn");
+      const resultEl = $("wn-gacha-result");
+      const stageEl = $("wn-gacha-stage");
+      const spinBtn = $("wn-gacha-spin-btn");
 
-    document.querySelectorAll("#wn-gacha-tabs button").forEach((b) => {
-      b.addEventListener("click", () => {
-        if (spinning) return;
-        activeCat = b.dataset.gcat;
-        document.querySelectorAll("#wn-gacha-tabs button").forEach((x) => x.classList.toggle("is-active", x === b));
-        resultEl.textContent = "点一下，摇出灵感";
-      });
-    });
-
-    spinBtn?.addEventListener("click", () => {
-      if (spinning) return;
-      spinning = true;
-      stageEl.classList.add("is-spinning");
-      spinBtn.disabled = true;
-      const pool = GACHA_POOLS[activeCat] || GACHA_POOLS.food;
-      let step = 0;
-      const totalSteps = 16;
-      const runStep = () => {
-        const item = pool[Math.floor(Math.random() * pool.length)];
-        resultEl.textContent = item;
-        step += 1;
-        if (step < totalSteps) {
-          const delay = 45 + step * step * 1.4;
-          window.setTimeout(runStep, delay);
-        } else {
-          lastPicked = item;
-          spinning = false;
-          spinBtn.disabled = false;
-          stageEl.classList.remove("is-spinning");
-          stageEl.classList.remove("is-pop");
-          void stageEl.offsetWidth;
-          stageEl.classList.add("is-pop");
-          playKeyholeUnlockChord();
-          if (navigator.vibrate) try { navigator.vibrate([14, 24, 18]); } catch {}
-          spawnEmojiShower(item.split(" ")[0] || "✨", 12);
+      $("wn-dp-add-form")?.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const inp = $("wn-dp-title");
+        const title = (inp?.value || "").trim();
+        if (!title) return;
+        const r = await apiFetch("/date-pocket", {
+          method: "POST",
+          body: JSON.stringify({ title, cat: activeCat === "pocket" ? "date" : activeCat })
+        });
+        if (r.ok && r.data?.cottageV2) {
+          state.cottageV2 = r.data.cottageV2;
+          activeCat = "pocket";
+          showToast("✦ 已放进你们的愿望口袋", 1600);
+          renderPocketModal();
         }
-      };
-      runStep();
-    });
+      });
 
+      document.querySelectorAll("#wn-gacha-tabs button").forEach((b) => {
+        b.addEventListener("click", () => {
+          if (spinning) return;
+          activeCat = b.dataset.gcat;
+          document.querySelectorAll("#wn-gacha-tabs button").forEach((x) => x.classList.toggle("is-active", x === b));
+          resultEl.textContent = activeCat === "pocket" && todoPocket.length ? "从你们攒的愿望里随机抽一个" : "点一下，摇出灵感";
+        });
+      });
+
+      document.querySelectorAll("[data-dp-toggle]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.dpToggle;
+          const nextDone = btn.dataset.dpDone !== "1";
+          const r = await apiFetch(`/date-pocket/${encodeURIComponent(id)}`, {
+            method: "PUT",
+            body: JSON.stringify({ done: nextDone })
+          });
+          if (r.ok && r.data?.cottageV2) {
+            state.cottageV2 = r.data.cottageV2;
+            if (nextDone) spawnEmojiShower("✨", 12);
+            renderPocketModal();
+          }
+        });
+      });
+
+      document.querySelectorAll("[data-dp-del]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.dpDel;
+          const r = await apiFetch(`/date-pocket/${encodeURIComponent(id)}`, { method: "DELETE" });
+          if (r.ok && r.data?.cottageV2) {
+            state.cottageV2 = r.data.cottageV2;
+            renderPocketModal();
+          }
+        });
+      });
+
+      spinBtn?.addEventListener("click", () => {
+        if (spinning) return;
+        spinning = true;
+        stageEl.classList.add("is-spinning");
+        spinBtn.disabled = true;
+        const pocketPool = todoPocket.map((x) => x.title);
+        const pool = activeCat === "pocket" && pocketPool.length ? pocketPool : (GACHA_POOLS[activeCat] || GACHA_POOLS.food);
+        let step = 0;
+        const totalSteps = 16;
+        const runStep = () => {
+          const item = pool[Math.floor(Math.random() * pool.length)];
+          resultEl.textContent = item;
+          step += 1;
+          if (step < totalSteps) {
+            const delay = 45 + step * step * 1.4;
+            window.setTimeout(runStep, delay);
+          } else {
+            spinning = false;
+            spinBtn.disabled = false;
+            stageEl.classList.remove("is-spinning");
+            stageEl.classList.remove("is-pop");
+            void stageEl.offsetWidth;
+            stageEl.classList.add("is-pop");
+            playKeyholeUnlockChord();
+            if (navigator.vibrate) try { navigator.vibrate([14, 24, 18]); } catch {}
+            spawnEmojiShower(item.split(" ")[0] || "✨", 12);
+          }
+        };
+        runStep();
+      });
+    };
+
+    renderPocketModal();
     openModal("wn-simple-modal");
   }
 
@@ -3346,6 +3513,7 @@
           else $("wn-cinema-trigger-btn")?.click();
         }
         else if (act === "geo-sync") syncMyGeolocation(false);
+        else if (act === "pwa-guide") window.WithNanaDelight?.openPwaInstallGuideModal?.({ openModal, closeModal });
         else if (act === "settings") openSettingsModal();
         else if (act === "logout") $("wn-logout-btn")?.click();
       });
@@ -3482,6 +3650,45 @@
     });
     $("wn-edit-status-btn")?.addEventListener("click", openStatusModal);
     $("wn-sync-geo-btn")?.addEventListener("click", () => syncMyGeolocation(false));
+    $("wn-together-toggle-btn")?.addEventListener("click", () => {
+      if (!window.WithNanaDelight) return;
+      const cur = window.WithNanaDelight.isManualTogetherOn();
+      window.WithNanaDelight.setManualTogether(!cur);
+      renderNowView();
+      cottage?.syncState?.(false);
+      if (!cur) {
+        window.WithNanaDelight.triggerCelebrationPetals();
+        showToast("💕 已开启同城相聚 0 km 模式，好好享受见面时光 ✦", 2600);
+      } else {
+        showToast("已恢复双城实时距离显示");
+      }
+    });
+    $("wn-si-play-btn")?.addEventListener("click", (ev) => {
+      const btn = ev.currentTarget;
+      const audio = btn?.dataset.audioData;
+      if (audio) window.WithNanaDelight?.playSignalAudio?.(audio, btn);
+    });
+    $("wn-voice-signal-btn")?.addEventListener("click", () => {
+      window.WithNanaDelight?.openVoiceRecorderModal?.({
+        openModal,
+        closeModal,
+        showToast,
+        onSend: async (audioData, audioDuration) => {
+          await sendCoupleSignal("voice", "🎙️", `发来一条 ${audioDuration}" 语音悄悄话`, "", { audioData, audioDuration });
+        }
+      });
+    });
+    document.querySelectorAll("#wn-back-stickers [data-back-sticker]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const text = btn.dataset.backSticker || "";
+        const inp = state.viewer.role === "him" ? $("wn-back-him-input") : $("wn-back-her-input");
+        if (!inp || !text) return;
+        inp.value = inp.value.trim() ? `${inp.value.trim()} ${text}` : text;
+        inp.focus();
+      });
+    });
+    const pwaTile = $("wn-mob-pwa-tile");
+    if (pwaTile && window.WithNanaSecurity?.isStandalonePwa?.()) pwaTile.hidden = true;
     $("wn-si-reply-btn")?.addEventListener("click", () => {
       const btn = $("wn-si-reply-btn");
       sendCoupleSignal(

@@ -1142,3 +1142,219 @@ body.is-clean-frame .wn-main {
   gap: 0.5rem;
   margin-top: 0.15rem;
 }
+
+
+/* ==========================================================================
+   All-8 Delight Features: Voice Whisper, Together-0km Glow, Celebration Petals,
+   Date Pocket Gacha, Photo Back Stickers & iOS PWA Guide (v20261207m)
+   ========================================================================== */
+
+/* Dynamic Island Voice Play Pill */
+.wn-signal-play-btn {
+  padding: 0.42rem 0.78rem;
+  border-radius: 999px;
+  border: 0.5px solid rgba(255, 224, 182, 0.45);
+  background: rgba(255, 234, 198, 0.18);
+  color: #FFF6E6;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+.wn-signal-play-btn.is-playing {
+  background: linear-gradient(135deg, #D99B4E, #C96A4B);
+  border-color: transparent;
+}
+
+/* Together-Now 0 km Warm Glow */
+.wn-horizon-card.is-together-now {
+  border-color: rgba(196, 102, 86, 0.44) !important;
+  box-shadow: 0 18px 46px -20px rgba(188, 92, 74, 0.32), inset 0 1px 0 rgba(255, 245, 232, 0.85) !important;
+}
+.wn-arc-dist.is-together-now {
+  color: var(--lux-rose) !important;
+}
+.wn-together-btn.is-active {
+  background: rgba(184, 93, 75, 0.14) !important;
+  border-color: rgba(184, 93, 75, 0.42) !important;
+  color: var(--lux-rose) !important;
+  font-weight: 600;
+}
+
+/* Celebration Petals on Anniversary / Birthday / Reunion Day */
+.wn-petal-shower {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 180;
+  overflow: hidden;
+}
+.wn-petal-item {
+  position: absolute;
+  top: -8%;
+  opacity: 0;
+  animation: wnPetalFall 3.5s cubic-bezier(0.25, 0.6, 0.35, 1) forwards;
+}
+@keyframes wnPetalFall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.92; }
+  85% { opacity: 0.82; }
+  100% { transform: translate3d(28px, 106vh, 0) rotate(240deg); opacity: 0; }
+}
+
+/* 15s Voice Whisper Recorder Sheet */
+.wn-voice-rec-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.65rem 0.2rem;
+  text-align: center;
+}
+.wn-vr-timer {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-strong);
+}
+.wn-vr-circle {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(135deg, #C78449, #B45546);
+  color: #FFFDF9;
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 14px 32px -10px rgba(180, 85, 70, 0.55);
+  transition: transform 0.2s var(--lux-spring), box-shadow 0.2s ease;
+}
+.wn-vr-circle:active { transform: scale(0.94); }
+.wn-vr-circle.is-recording {
+  background: linear-gradient(135deg, #D0493B, #9A2B22);
+  animation: wnVoicePulse 1.15s ease-in-out infinite;
+}
+@keyframes wnVoicePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(208, 73, 59, 0.45); }
+  50% { box-shadow: 0 0 0 18px rgba(208, 73, 59, 0); }
+}
+.wn-vr-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.wn-vr-preview {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.2rem;
+}
+
+/* Date Pocket Gacha Upgrade */
+.wn-dp-add-row {
+  display: flex;
+  gap: 0.45rem;
+  width: 100%;
+}
+.wn-dp-add-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  padding: 0 0.78rem;
+  border-radius: 12px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--surface-solid);
+  color: var(--text-strong);
+  font-size: 14px;
+}
+.wn-dp-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  max-height: 190px;
+  overflow-y: auto;
+  padding-top: 0.25rem;
+}
+.wn-dp-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.42rem 0.6rem;
+  border-radius: 12px;
+  background: var(--lux-card);
+  border: 0.5px solid var(--lux-hairline);
+  font-size: 0.82rem;
+}
+.wn-dp-item.is-done .wn-dp-txt {
+  text-decoration: line-through;
+  opacity: 0.56;
+}
+.wn-dp-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 0.5px solid var(--lux-hairline);
+  background: transparent;
+  color: var(--lux-gold);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.wn-dp-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wn-dp-del {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+/* Photo Back-Note 1-Tap Stickers */
+.wn-back-stickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+  margin-top: 0.6rem;
+}
+
+/* iOS PWA Guide Steps */
+.wn-pwa-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.wn-pwa-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.78rem 0.88rem;
+  border-radius: 15px;
+  background: var(--lux-card);
+  border: 0.5px solid var(--lux-hairline);
+}
+.wn-pwa-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #C78449, #B45546);
+  color: #FFFDF9;
+  font-size: 0.8rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.wn-pwa-step strong { display: block; font-size: 0.88rem; margin-bottom: 0.18rem; }
+.wn-pwa-step small { display: block; font-size: 0.76rem; color: var(--muted); line-height: 1.45; }

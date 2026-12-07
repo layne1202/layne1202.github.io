@@ -1604,7 +1604,10 @@
         const cv = this.container?.querySelector("#wn-cottage-fx");
         const st = this.host.getState();
         const v2 = st.cottageV2 || { prefs: { curtainsOpen: true, windowMode: "split" } };
-        const wMode = v2.prefs?.windowMode || "split";
+        const togetherActive = Boolean(st.togetherMode?.active);
+        const wMode = togetherActive
+          ? (st.viewer?.role === "her" ? "her" : "him")
+          : (v2.prefs?.windowMode || "split");
         const curtainsOpen = v2.prefs?.curtainsOpen !== false;
         const leftW = wMode === "her" ? st.twinWeather?.her : st.twinWeather?.him;
         const rightW = wMode === "him" ? st.twinWeather?.him : st.twinWeather?.her;

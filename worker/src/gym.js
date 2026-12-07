@@ -17,6 +17,8 @@
  *    - All calendar dates, weekly rings (Monday–Sunday), and streaks strictly use Asia/Shanghai (UTC+8).
  */
 
+import { handleGoogleCalendarCreateEvent } from "./google-sync.js";
+
 export const GYM_CONSTRAINTS = Object.freeze({
   WORKOUT_TYPES: Object.freeze(["badminton", "posture", "fitness", "swim", "cycle", "walk", "incline", "hiit"]),
   LEGACY_WORKOUT_TYPE_MAP: Object.freeze({
@@ -267,11 +269,27 @@ export async function ensureGymTables(db) {
         poke_suffix TEXT NOT NULL DEFAULT '的肩膀，问今晚要不要去流汗 💦',
         last_read_at TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT ''
-      )`
+      )`,
+      `CREATE TABLE IF NOT EXISTS gym_rest_days (
+        owner_role TEXT NOT NULL,
+        rest_date TEXT NOT NULL,
+        reason TEXT NOT NULL DEFAULT '温柔休整日',
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (owner_role, rest_date)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_rest_days_date ON gym_rest_days(rest_date DESC)`
     ];
     for (const sql of stmts) {
       await db.prepare(sql).run();
     }
+    // Idempotent column migration for co-workout join tracking
+    try {
+      const cols = await db.prepare("PRAGMA table_info(gym_workouts)").all();
+      const hasJoinedCol = (cols.results || []).some((c) => c.name === "joined_from_id");
+      if (!hasJoinedCol) {
+        await db.prepare("ALTER TABLE gym_workouts ADD COLUMN joined_from_id TEXT NOT NULL DEFAULT ''").run();
+      }
+    } catch {}
     const now = new Date().toISOString();
     const today = getBeijingToday();
     const end90 = shiftIsoDate(today, 90);
@@ -332,6 +350,7 @@ function hydrateWorkout(row) {
     cheeredByPartner: Boolean(row.cheered_by_partner),
     cheerNote: row.cheer_note || "",
     cheeredAt: row.cheered_at || "",
+    joinedFromId: row.joined_from_id || "",
     createdAt: row.created_at || "",
     updatedAt: row.updated_at || ""
   };
@@ -406,7 +425,7 @@ function hydrateCheer(row) {
   };
 }
 
-function hydratePartnerStatus(row, role, nowIso = new Date().toISOString()) {
+function hydratePartnerStatus(row, role, nowIso = new Date().toISOString(), isRestToday = false, restDates = []) {
   const defaultSuffix = role === "her" ? "的小脸，夸夸今天超自律 ✨" : "的肩膀，问今晚打不打羽毛球 🏸";
   const expiresAt = row?.status_expires_at || "";
   const expired = Boolean(expiresAt && expiresAt < nowIso);
@@ -417,6 +436,8 @@ function hydratePartnerStatus(row, role, nowIso = new Date().toISOString()) {
     statusExpiresAt: expired ? "" : expiresAt,
     pokeSuffix: row?.poke_suffix || defaultSuffix,
     lastReadAt: row?.last_read_at || "",
+    isRestToday: Boolean(isRestToday),
+    restDates: Array.isArray(restDates) ? restDates : [],
     updatedAt: row?.updated_at || ""
   };
 }
@@ -439,19 +460,125 @@ function hydrateMessage(row) {
   };
 }
 
-async function fetchPartnerStatuses(db) {
-  const nowIso = new Date().toISOString();
-  const res = await db.prepare("SELECT * FROM gym_partner_status").all();
-  const out = {
-    him: hydratePartnerStatus(null, "him", nowIso),
-    her: hydratePartnerStatus(null, "her", nowIso)
-  };
+async function fetchRestDaysMap(db) {
+  const cutoff = shiftIsoDate(getBeijingToday(), -90);
+  const res = await db
+    .prepare("SELECT owner_role, rest_date FROM gym_rest_days WHERE rest_date >= ? ORDER BY rest_date DESC")
+    .bind(cutoff)
+    .all();
+  const out = { him: new Set(), her: new Set() };
   for (const r of res.results || []) {
     if (r.owner_role === "him" || r.owner_role === "her") {
-      out[r.owner_role] = hydratePartnerStatus(r, r.owner_role, nowIso);
+      out[r.owner_role].add(r.rest_date);
     }
   }
   return out;
+}
+
+async function fetchPartnerStatuses(db, restMapInput = null) {
+  const nowIso = new Date().toISOString();
+  const today = getBeijingToday();
+  const [res, restMap] = await Promise.all([
+    db.prepare("SELECT * FROM gym_partner_status").all(),
+    restMapInput ? Promise.resolve(restMapInput) : fetchRestDaysMap(db)
+  ]);
+  const out = {
+    him: hydratePartnerStatus(null, "him", nowIso, restMap.him.has(today), [...restMap.him].slice(0, 30)),
+    her: hydratePartnerStatus(null, "her", nowIso, restMap.her.has(today), [...restMap.her].slice(0, 30))
+  };
+  for (const r of res.results || []) {
+    if (r.owner_role === "him" || r.owner_role === "her") {
+      out[r.owner_role] = hydratePartnerStatus(r, r.owner_role, nowIso, restMap[r.owner_role].has(today), [...restMap[r.owner_role]].slice(0, 30));
+    }
+  }
+  return out;
+}
+
+async function fetchWalletCoupons(db) {
+  const res = await db
+    .prepare("SELECT * FROM gym_messages WHERE msg_type = 'coupon' AND recalled = 0 ORDER BY created_at DESC LIMIT 40")
+    .all();
+  return (res.results || []).map(hydrateMessage);
+}
+
+async function fetchActiveInvites(db) {
+  const cutoffIso = new Date(Date.now() - 14 * 86400 * 1000).toISOString();
+  const res = await db
+    .prepare(
+      `SELECT * FROM gym_messages
+       WHERE msg_type = 'invite' AND recalled = 0 AND created_at >= ?
+       ORDER BY created_at DESC
+       LIMIT 20`
+    )
+    .bind(cutoffIso)
+    .all();
+  return (res.results || [])
+    .map(hydrateMessage)
+    .filter((m) => m.payload?.status === "accepted" || m.payload?.status === "pending");
+}
+
+async function autoCheckStudyExerciseHabit(db, workoutDate, sportLabel, durationMin) {
+  try {
+    const habit = await db
+      .prepare(
+        `SELECT id FROM habits
+         WHERE archived = 0 AND (id = 'habit_exercise' OR name LIKE '%运动%' OR name LIKE '%锻炼%')
+         ORDER BY CASE WHEN id = 'habit_exercise' THEN 0 ELSE 1 END
+         LIMIT 1`
+      )
+      .first();
+    if (!habit?.id) return false;
+    const now = new Date().toISOString();
+    const note = `栖光运动间自动同步 · ${sportLabel} ${durationMin}分钟`;
+    await db
+      .prepare(
+        `INSERT INTO habit_logs (habit_id, log_date, completed, note, updated_at)
+         VALUES (?, ?, 1, ?, ?)
+         ON CONFLICT(habit_id, log_date) DO UPDATE SET
+           completed = 1,
+           note = CASE WHEN habit_logs.note = '' THEN excluded.note ELSE habit_logs.note END,
+           updated_at = excluded.updated_at`
+      )
+      .bind(habit.id, workoutDate, note, now)
+      .run();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function parseInviteScheduleToDateTime(scheduledTime, todayStr) {
+  const raw = String(scheduledTime || "").trim();
+  const timeMatch = raw.match(/(\d{1,2})\s*[:：]\s*(\d{2})/);
+  let hh = 20;
+  let mm = 0;
+  if (timeMatch) {
+    hh = Math.max(0, Math.min(23, Number(timeMatch[1])));
+    mm = Math.max(0, Math.min(59, Number(timeMatch[2])));
+  } else if (/早|晨/.test(raw)) {
+    hh = 7;
+    mm = 30;
+  } else if (/午|下午/.test(raw)) {
+    hh = 15;
+    mm = 0;
+  }
+  const startTime = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+
+  const isoMatch = raw.match(/(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch) return { date: isoMatch[1], startTime };
+  if (/明天|明早|明晚/.test(raw)) return { date: shiftIsoDate(todayStr, 1), startTime };
+  if (/后天/.test(raw)) return { date: shiftIsoDate(todayStr, 2), startTime };
+  const wkMatch = raw.match(/周([一二三四五六日天])/);
+  if (wkMatch) {
+    const map = { 日: 0, 天: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
+    const targetDow = map[wkMatch[1]];
+    const [y, m, d] = todayStr.split("-").map(Number);
+    const curDow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    let diff = (targetDow - curDow + 7) % 7;
+    if (diff === 0) diff = 7;
+    return { date: shiftIsoDate(todayStr, diff), startTime };
+  }
+  return { date: todayStr, startTime };
 }
 
 async function countUnreadMessages(db, partnerRole) {
@@ -462,7 +589,7 @@ async function countUnreadMessages(db, partnerRole) {
   return Number(row?.cnt || 0);
 }
 
-function computeRoleStats(workouts, goals, todayStr, weekStartStr) {
+function computeRoleStats(workouts, goals, todayStr, weekStartStr, restSet = new Set()) {
   let weekWorkouts = 0;
   let weekMinutes = 0;
   let weekCardioKm = 0;
@@ -497,25 +624,31 @@ function computeRoleStats(workouts, goals, todayStr, weekStartStr) {
     }
   }
 
-  // Current streak (graceful: today or yesterday counts)
+  // Current streak (graceful: today or yesterday counts; Rest Days act as Streak Protection Shield!)
   const yesterday = shiftIsoDate(todayStr, -1);
   let streak = 0;
-  let cursor = activeDates.has(todayStr) ? todayStr : activeDates.has(yesterday) ? yesterday : "";
-  while (cursor && activeDates.has(cursor)) {
-    streak += 1;
+  let cursor =
+    activeDates.has(todayStr) || restSet.has(todayStr)
+      ? todayStr
+      : activeDates.has(yesterday) || restSet.has(yesterday)
+        ? yesterday
+        : "";
+  let guard = 0;
+  while (cursor && (activeDates.has(cursor) || restSet.has(cursor)) && guard < 400) {
+    if (activeDates.has(cursor)) streak += 1;
     cursor = shiftIsoDate(cursor, -1);
+    guard += 1;
   }
 
-  // Best streak
-  const sortedDates = [...activeDates].sort();
+  // Best streak (with rest-day shield bridging)
+  const combinedDates = [...new Set([...activeDates, ...restSet])].sort();
   let bestStreak = 0;
   let run = 0;
-  for (let i = 0; i < sortedDates.length; i++) {
-    if (i === 0 || shiftIsoDate(sortedDates[i - 1], 1) === sortedDates[i]) {
-      run += 1;
-    } else {
-      run = 1;
-    }
+  for (let i = 0; i < combinedDates.length; i++) {
+    const d = combinedDates[i];
+    const contiguous = i > 0 && shiftIsoDate(combinedDates[i - 1], 1) === d;
+    if (!contiguous) run = 0;
+    if (activeDates.has(d)) run += 1;
     if (run > bestStreak) bestStreak = run;
   }
 
@@ -542,30 +675,50 @@ function computeRoleStats(workouts, goals, todayStr, weekStartStr) {
     longestSwimM,
     longestSessionMin,
     challengeSessions,
+    isRestToday: restSet.has(todayStr),
     lastWorkoutDate: latest?.workoutDate || "",
     lastWorkoutType: latest?.type || "",
     lastWorkoutDuration: latest?.durationMin || 0
   };
 }
 
+function countCoWorkoutDaysWeek(himWorkouts, herWorkouts, weekStartStr, todayStr) {
+  const himDates = new Set(
+    himWorkouts.filter((w) => w.workoutDate >= weekStartStr && w.workoutDate <= todayStr).map((w) => w.workoutDate)
+  );
+  const herDates = new Set(
+    herWorkouts.filter((w) => w.workoutDate >= weekStartStr && w.workoutDate <= todayStr).map((w) => w.workoutDate)
+  );
+  let count = 0;
+  for (const d of himDates) {
+    if (herDates.has(d)) count += 1;
+  }
+  return count;
+}
+
 /**
  * Ultra-lightweight Gym summary for the Cottage (/withnana/) side-door live status card.
- * Executes 2 indexed queries and never loads any photos or heavy rows.
+ * Includes live unread chat badge, pending invites & partner live status with 0 extra RTTs!
  */
-export async function getGymSummaryForCottage(db) {
+export async function getGymSummaryForCottage(db, viewerRole = "him") {
   await ensureGymTables(db);
   const today = getBeijingToday();
   const weekStart = getBeijingWeekStart(today);
-  const [wkRes, goalsRes] = await Promise.all([
+  const partnerRole = viewerRole === "her" ? "him" : "her";
+  const [wkRes, goalsRes, restMap, partnerStatuses, unreadChatCount, activeInvites] = await Promise.all([
     db
       .prepare(
-        `SELECT owner_role, workout_date, type, duration_min, distance_km, calories
+        `SELECT id, owner_role, workout_date, type, duration_min, distance_km, calories, created_at
          FROM gym_workouts
          ORDER BY workout_date DESC, created_at DESC
          LIMIT 120`
       )
       .all(),
-    db.prepare("SELECT * FROM gym_goals").all()
+    db.prepare("SELECT * FROM gym_goals").all(),
+    fetchRestDaysMap(db),
+    fetchPartnerStatuses(db),
+    countUnreadMessages(db, partnerRole),
+    fetchActiveInvites(db)
   ]);
 
   const goalMap = { him: hydrateGoal(null, "him"), her: hydrateGoal(null, "her") };
@@ -576,17 +729,34 @@ export async function getGymSummaryForCottage(db) {
   }
 
   const all = (wkRes.results || []).map((r) => ({
+    id: r.id || "",
     ownerRole: r.owner_role === "her" ? "her" : "him",
     workoutDate: r.workout_date,
     type: normalizeWorkoutType(r.type, "badminton"),
     durationMin: Number(r.duration_min) || 0,
     distanceKm: r.distance_km !== null && r.distance_km !== undefined ? Number(r.distance_km) : null,
-    calories: Number(r.calories) || 0
+    calories: Number(r.calories) || 0,
+    createdAt: r.created_at || ""
   }));
   const himList = all.filter((w) => w.ownerRole === "him");
   const herList = all.filter((w) => w.ownerRole === "her");
-  const himStats = computeRoleStats(himList, goalMap.him, today, weekStart);
-  const herStats = computeRoleStats(herList, goalMap.her, today, weekStart);
+  const himStats = computeRoleStats(himList, goalMap.him, today, weekStart, restMap.him);
+  const herStats = computeRoleStats(herList, goalMap.her, today, weekStart, restMap.her);
+  const coWorkoutDaysWeek = countCoWorkoutDaysWeek(himList, herList, weekStart, today);
+  const pendingInviteCount = activeInvites.filter((inv) => inv.toRole === viewerRole && inv.payload?.status === "pending").length;
+  const pSt = partnerStatuses[partnerRole];
+  const pickLatest = (list) =>
+    list[0]
+      ? {
+          id: list[0].id,
+          type: list[0].type,
+          label: WORKOUT_TYPE_LABELS[list[0].type] || "运动",
+          durationMin: list[0].durationMin,
+          distanceKm: list[0].distanceKm,
+          workoutDate: list[0].workoutDate,
+          createdAt: list[0].createdAt
+        }
+      : null;
 
   return {
     today,
@@ -596,21 +766,31 @@ export async function getGymSummaryForCottage(db) {
       weeklyGoal: goalMap.him.weeklyWorkouts,
       weekMinutes: himStats.weekMinutes,
       streak: himStats.streak,
+      isRestToday: himStats.isRestToday,
       lastWorkoutDate: himStats.lastWorkoutDate,
       lastWorkoutType: himStats.lastWorkoutType,
-      lastWorkoutLabel: WORKOUT_TYPE_LABELS[himStats.lastWorkoutType] || ""
+      lastWorkoutLabel: WORKOUT_TYPE_LABELS[himStats.lastWorkoutType] || "",
+      latestWorkout: pickLatest(himList)
     },
     her: {
       weekWorkouts: herStats.weekWorkouts,
       weeklyGoal: goalMap.her.weeklyWorkouts,
       weekMinutes: herStats.weekMinutes,
       streak: herStats.streak,
+      isRestToday: herStats.isRestToday,
       lastWorkoutDate: herStats.lastWorkoutDate,
       lastWorkoutType: herStats.lastWorkoutType,
-      lastWorkoutLabel: WORKOUT_TYPE_LABELS[herStats.lastWorkoutType] || ""
+      lastWorkoutLabel: WORKOUT_TYPE_LABELS[herStats.lastWorkoutType] || "",
+      latestWorkout: pickLatest(herList)
     },
     coupleWeekWorkouts: himStats.weekWorkouts + herStats.weekWorkouts,
-    coupleWeekMinutes: himStats.weekMinutes + herStats.weekMinutes
+    coupleWeekMinutes: himStats.weekMinutes + herStats.weekMinutes,
+    coWorkoutDaysWeek,
+    unreadChatCount,
+    pendingInviteCount,
+    partnerStatus: pSt
+      ? { statusEmoji: pSt.statusEmoji, statusText: pSt.statusText, isRestToday: pSt.isRestToday }
+      : { statusEmoji: "", statusText: "", isRestToday: false }
   };
 }
 
@@ -646,7 +826,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const today = getBeijingToday();
     const weekStart = getBeijingWeekStart(today);
 
-    const [workoutsRes, photosRes, metricsRes, goalsRes, cheersRes, msgsRes, partnerStatuses, unreadChatCount] = await Promise.all([
+    const [workoutsRes, photosRes, metricsRes, goalsRes, cheersRes, msgsRes, restMap, unreadChatCount, coupons, activeInvites] = await Promise.all([
       env.DB
         .prepare(
           `SELECT * FROM gym_workouts
@@ -693,9 +873,13 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         )
         .bind(GYM_CONSTRAINTS.MAX_CHAT_MESSAGES_BOOT)
         .all(),
-      fetchPartnerStatuses(env.DB),
-      countUnreadMessages(env.DB, partnerRole)
+      fetchRestDaysMap(env.DB),
+      countUnreadMessages(env.DB, partnerRole),
+      fetchWalletCoupons(env.DB),
+      fetchActiveInvites(env.DB)
     ]);
+
+    const partnerStatuses = await fetchPartnerStatuses(env.DB, restMap);
 
     const goals = {
       him: hydrateGoal(null, "him"),
@@ -718,8 +902,9 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const summary = {
       today,
       weekStart,
-      him: computeRoleStats(himWorkouts, goals.him, today, weekStart),
-      her: computeRoleStats(herWorkouts, goals.her, today, weekStart)
+      coWorkoutDaysWeek: countCoWorkoutDaysWeek(himWorkouts, herWorkouts, weekStart, today),
+      him: computeRoleStats(himWorkouts, goals.him, today, weekStart, restMap.him),
+      her: computeRoleStats(herWorkouts, goals.her, today, weekStart, restMap.her)
     };
 
     return jsonResponse(
@@ -748,6 +933,9 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         goals,
         cheers,
         messages,
+        coupons,
+        activeInvites,
+        restDays: { him: [...restMap.him], her: [...restMap.her] },
         partnerStatuses,
         unreadChatCount,
         summary
@@ -772,33 +960,176 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const title = cleanStr(d.title || "", 60);
     const note = cleanStr(d.note || "", 400);
     const location = cleanStr(d.location || "", 48);
+    const inviteMessageId = cleanStr(d.inviteMessageId || "", 60);
     const now = new Date().toISOString();
     const id = genId("wk");
 
     await env.DB
       .prepare(
         `INSERT INTO gym_workouts
-         (id, owner_role, workout_date, type, duration_min, distance_km, calories, intensity, title, note, location, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (id, owner_role, workout_date, type, duration_min, distance_km, calories, intensity, title, note, location, joined_from_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)`
       )
       .bind(id, viewerRole, workoutDate, type, durationMin, distanceKm, calories, intensity, title, note, location, now, now)
       .run();
 
-    // Gently reward Cottage warmth & pet diary so both rooms live together!
+    // Check same-day co-workout resonance!
+    const partnerSameDay = await env.DB
+      .prepare("SELECT id FROM gym_workouts WHERE owner_role = ? AND workout_date = ? LIMIT 1")
+      .bind(partnerRole, workoutDate)
+      .first();
+    const coWorkoutTriggered = Boolean(partnerSameDay?.id);
+    const label = WORKOUT_TYPE_LABELS[type] || "运动";
+
+    // Auto-complete linked couple invite card if user checked in via an accepted invite!
+    let completedInvite = null;
+    if (inviteMessageId) {
+      const invRow = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ? AND msg_type = 'invite' AND recalled = 0").bind(inviteMessageId).first();
+      if (invRow) {
+        const invPayload = safeJsonParse(invRow.payload_json, {});
+        invPayload.status = "completed";
+        invPayload.completedAt = now;
+        invPayload.completedBy = viewerRole;
+        await env.DB
+          .prepare("UPDATE gym_messages SET payload_json = ?, updated_at = ? WHERE id = ?")
+          .bind(JSON.stringify(invPayload), now, inviteMessageId)
+          .run();
+        const updInv = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(inviteMessageId).first();
+        completedInvite = updInv ? hydrateMessage(updInv) : null;
+      }
+    }
+
+    // Gently reward Cottage warmth & pet diary (Double resonance warmth when both trained today!)
     if (typeof rewardCottage === "function") {
-      const label = WORKOUT_TYPE_LABELS[type] || "运动";
       const distTxt = distanceKm ? (type === "swim" ? ` · ${Math.round(distanceKm * 1000)}m` : ` · ${distanceKm}km`) : "";
+      const partnerNm = partnerRole === "her" ? herName : himName;
       await rewardCottage(env.DB, {
         actor: viewerRole,
-        warmthDelta: 10,
-        plantDelta: 5,
+        warmthDelta: coWorkoutTriggered ? 25 : 10,
+        plantDelta: coWorkoutTriggered ? 10 : 5,
         actionType: "gym",
-        logMessage: `${actorName}在栖光运动间完成了 ${durationMin} 分钟${label}${distTxt}，回来时眼里满是元气 ✦`
+        logMessage: coWorkoutTriggered
+          ? `${actorName}完成了 ${durationMin} 分钟${label}${distTxt}，和${partnerNm}同日默契流汗，暖居亮起双倍暖光 ✦`
+          : `${actorName}在栖光运动间完成了 ${durationMin} 分钟${label}${distTxt}，回来时眼里满是元气 ✦`
       }).catch(() => {});
     }
 
+    // Owner-only silent sync to Warm Study Sanctuary's exercise habit (strict zero-privilege escalation for partner!)
+    const studyHabitSynced = viewerRole === "him" ? await autoCheckStudyExerciseHabit(env.DB, workoutDate, label, durationMin) : false;
+
     const row = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(id).first();
-    return jsonResponse({ ok: true, workout: hydrateWorkout(row) }, 201);
+    return jsonResponse({ ok: true, workout: hydrateWorkout(row), coWorkoutTriggered, studyHabitSynced, completedInvite }, 201);
+  }
+
+  // 1-Tap Co-Workout Join ("🤝 我也一起练了") — zero-form clone of partner's workout + chat celebration + double warmth
+  const wkJoinMatch = gymPath.match(/^\/workouts\/([^/]+)\/join$/);
+  if (wkJoinMatch && method === "POST") {
+    let sourceId;
+    try {
+      sourceId = decodeURIComponent(wkJoinMatch[1]);
+    } catch {
+      return jsonResponse({ error: "无效的训练记录 ID" }, 400);
+    }
+    const src = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(sourceId).first();
+    if (!src) return jsonResponse({ error: "对应的训练记录不存在" }, 404);
+    if (src.owner_role === viewerRole) {
+      return jsonResponse({ error: "这条已经是你的打卡记录啦 ✦" }, 400);
+    }
+
+    // Idempotency guard: avoid accidental double-tap duplicates
+    const existingJoin = await env.DB
+      .prepare("SELECT * FROM gym_workouts WHERE owner_role = ? AND joined_from_id = ? LIMIT 1")
+      .bind(viewerRole, sourceId)
+      .first();
+    if (existingJoin) {
+      return jsonResponse({ ok: true, alreadyJoined: true, workout: hydrateWorkout(existingJoin) }, 200);
+    }
+
+    const type = normalizeWorkoutType(src.type, "badminton");
+    const label = WORKOUT_TYPE_LABELS[type] || "运动";
+    const partnerNm = partnerRole === "her" ? herName : himName;
+    const now = new Date().toISOString();
+    const newId = genId("wk");
+    const joinNote = `与${partnerNm}一起合练 ✦`;
+
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_workouts
+         (id, owner_role, workout_date, type, duration_min, distance_km, calories, intensity, title, note, location, joined_from_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        newId,
+        viewerRole,
+        src.workout_date,
+        type,
+        src.duration_min,
+        src.distance_km,
+        src.calories,
+        src.intensity,
+        src.title || label,
+        joinNote,
+        src.location || "",
+        sourceId,
+        now,
+        now
+      )
+      .run();
+
+    // Post celebratory co-workout badge card in 「陪练」 chat
+    const msgId = genId("gms");
+    const msgPayload = {
+      workoutId: newId,
+      ownerRole: viewerRole,
+      type,
+      sportLabel: label,
+      title: `🤝 双人合练 · ${src.title || label}`,
+      durationMin: Number(src.duration_min) || 30,
+      distanceKm: src.distance_km !== null && src.distance_km !== undefined ? Number(src.distance_km) : null,
+      calories: Number(src.calories) || 0,
+      intensity: src.intensity || "moderate",
+      workoutDate: src.workout_date,
+      location: src.location || "",
+      note: `${actorName} & ${partnerNm} 今日并肩挥汗达成 ✦`,
+      isCoWorkout: true,
+      reactions: {}
+    };
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_messages
+         (id, from_role, to_role, msg_type, text_content, payload_json, reply_to_id, read_at, recalled, created_at, updated_at)
+         VALUES (?, ?, ?, 'workout_card', ?, ?, '', '', 0, ?, ?)`
+      )
+      .bind(msgId, viewerRole, partnerRole, `🤝 和${partnerNm}合练达成 · ${src.title || label} ${src.duration_min}分钟`, JSON.stringify(msgPayload), now, now)
+      .run();
+
+    // Double Cottage warmth & Study habit auto-check for owner
+    if (typeof rewardCottage === "function") {
+      await rewardCottage(env.DB, {
+        actor: viewerRole,
+        warmthDelta: 25,
+        plantDelta: 10,
+        actionType: "gym",
+        logMessage: `${actorName}与${partnerNm}今天一起合练了 ${src.duration_min} 分钟${label}，暖居亮起双倍暖光 ✦`
+      }).catch(() => {});
+    }
+    const studyHabitSynced = viewerRole === "him" ? await autoCheckStudyExerciseHabit(env.DB, src.workout_date, label, Number(src.duration_min) || 30) : false;
+
+    const [wkRow, msgRow] = await Promise.all([
+      env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(newId).first(),
+      env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(msgId).first()
+    ]);
+    return jsonResponse(
+      {
+        ok: true,
+        coWorkoutTriggered: true,
+        studyHabitSynced,
+        workout: hydrateWorkout(wkRow),
+        message: msgRow ? hydrateMessage(msgRow) : null,
+        serverTime: now
+      },
+      201
+    );
   }
 
   const wkMatch = gymPath.match(/^\/workouts\/([^/]+)$/);
@@ -1308,15 +1639,19 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       rows = (res.results || []).reverse();
     }
 
-    const [partnerStatuses, unreadChatCount] = await Promise.all([
+    const [partnerStatuses, unreadChatCount, coupons, activeInvites] = await Promise.all([
       fetchPartnerStatuses(env.DB),
-      countUnreadMessages(env.DB, partnerRole)
+      countUnreadMessages(env.DB, partnerRole),
+      fetchWalletCoupons(env.DB),
+      fetchActiveInvites(env.DB)
     ]);
 
     return jsonResponse({
       ok: true,
       serverTime: new Date().toISOString(),
       messages: rows.map(hydrateMessage),
+      coupons,
+      activeInvites,
       partnerStatuses,
       unreadChatCount
     });
@@ -1546,6 +1881,19 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: now });
     }
 
+    if (action === "invite_complete") {
+      if (cur.msg_type !== "invite") return jsonResponse({ error: "不是约练邀请卡" }, 400);
+      payload.status = "completed";
+      payload.completedAt = now;
+      payload.completedBy = viewerRole;
+      await env.DB
+        .prepare("UPDATE gym_messages SET payload_json = ?, updated_at = ? WHERE id = ?")
+        .bind(JSON.stringify(payload), now, id)
+        .run();
+      const updated = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
+      return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: now });
+    }
+
     if (action === "coupon_redeem") {
       if (cur.msg_type !== "coupon") return jsonResponse({ error: "不是奖励券卡片" }, 400);
       if (cur.to_role !== viewerRole) return jsonResponse({ error: "这张奖励券是送给另一半的哦 ✦" }, 403);
@@ -1593,6 +1941,33 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     return jsonResponse({ error: "不支持的互动操作" }, 400);
   }
 
+  // Owner-only 1-tap sync of accepted couple invite to Google Calendar (partner seamlessly uses client .ics!)
+  const invCalMatch = gymPath.match(/^\/invites\/([^/]+)\/calendar$/);
+  if (invCalMatch && method === "POST") {
+    if (!isOwner || viewerRole !== "him") {
+      return jsonResponse({ error: "伴侣请直接下载 .ics 日历文件添加到手机日历 ✦", useIcs: true }, 403);
+    }
+    let id;
+    try {
+      id = decodeURIComponent(invCalMatch[1]);
+    } catch {
+      return jsonResponse({ error: "无效的邀请 ID" }, 400);
+    }
+    const cur = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ? AND msg_type = 'invite' AND recalled = 0").bind(id).first();
+    if (!cur) return jsonResponse({ error: "约练邀请不存在" }, 404);
+    const p = safeJsonParse(cur.payload_json, {});
+    const today = getBeijingToday();
+    const { date, startTime } = parseInviteScheduleToDateTime(p.scheduledTime, today);
+    const sportLabel = p.sportLabel || WORKOUT_TYPE_LABELS[normalizeWorkoutType(p.sport, "badminton")] || "运动";
+    const summary = `🤝 和${herName}约练 · ${sportLabel}${p.location ? ` @ ${p.location}` : ""}`;
+    const description = [p.note ? `附言：${p.note}` : "", p.location ? `地点：${p.location}` : "", "来自栖光运动间 · Kinetic Room"]
+      .filter(Boolean)
+      .join("\n");
+    return handleGoogleCalendarCreateEvent(request, env, async () => ({
+      data: { summary, date, startTime, durationMinutes: 60, description, kind: "custom" }
+    }));
+  }
+
   if (gymPath === "/status" && method === "PUT") {
     const parsed = await readJsonBody(request);
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
@@ -1600,6 +1975,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const curRow = await env.DB.prepare("SELECT * FROM gym_partner_status WHERE owner_role = ?").bind(viewerRole).first();
     const cur = hydratePartnerStatus(curRow, viewerRole);
     const now = new Date().toISOString();
+    const today = getBeijingToday();
 
     const statusEmoji = d.statusEmoji !== undefined ? cleanStr(d.statusEmoji, 8) : cur.statusEmoji;
     const statusText = d.statusText !== undefined ? cleanStr(d.statusText, 24) : cur.statusText;
@@ -1627,8 +2003,29 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .bind(viewerRole, clearStatus ? "" : statusEmoji, clearStatus ? "" : statusText, statusExpiresAt, pokeSuffix, cur.lastReadAt, now)
       .run();
 
-    const statuses = await fetchPartnerStatuses(env.DB);
-    return jsonResponse({ ok: true, status: statuses[viewerRole], partnerStatuses: statuses });
+    // Gentle Rest Day Shield ("🫖 温柔休整日"): protects streak without breaking!
+    const isGentleRestText = /休整|恢复|生理期|姨妈/.test(clearStatus ? "" : statusText);
+    if (clearStatus || d.restDay === false || (d.statusText !== undefined && !isGentleRestText && d.restDay !== true)) {
+      await env.DB.prepare("DELETE FROM gym_rest_days WHERE owner_role = ? AND rest_date = ?").bind(viewerRole, today).run();
+    } else if (d.restDay === true || isGentleRestText) {
+      await env.DB
+        .prepare(
+          `INSERT INTO gym_rest_days (owner_role, rest_date, reason, created_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(owner_role, rest_date) DO UPDATE SET reason = excluded.reason`
+        )
+        .bind(viewerRole, today, statusText || "温柔休整日", now)
+        .run();
+    }
+
+    const restMap = await fetchRestDaysMap(env.DB);
+    const statuses = await fetchPartnerStatuses(env.DB, restMap);
+    return jsonResponse({
+      ok: true,
+      status: statuses[viewerRole],
+      partnerStatuses: statuses,
+      restDays: { him: [...restMap.him], her: [...restMap.her] }
+    });
   }
 
   /* -------------------- 7. PERSONAL BACKUP EXPORT (PRIVACY-SAFE) -------------------- */

@@ -720,14 +720,30 @@ function hydrateCottageV2(row) {
       id: cleanStr(s?.id || genId("sig"), 40),
       from: s?.from === "her" ? "her" : "him",
       to: s?.to === "her" ? "her" : "him",
-      kind: ["kiss", "miss", "hug", "meal", "sleep", "note"].includes(s?.kind) ? s.kind : "miss",
+      kind: ["kiss", "miss", "hug", "meal", "sleep", "note", "voice"].includes(s?.kind) ? s.kind : "miss",
       emoji: cleanStr(s?.emoji || "💕", 8),
       text: cleanStr(s?.text || "", 80),
+      audioData: typeof s?.audioData === "string" && s.audioData.startsWith("data:audio/") && s.audioData.length <= 280000 ? s.audioData : "",
+      audioDuration: Number.isFinite(Number(s?.audioDuration)) ? Math.max(1, Math.min(20, Math.round(Number(s.audioDuration)))) : 0,
       replyToId: cleanStr(s?.replyToId || "", 40),
       createdAt: s?.createdAt || "",
       readAt: s?.readAt || ""
     }))
-    .filter((s) => s.text || s.emoji);
+    .filter((s) => s.text || s.emoji || s.audioData);
+  const rawPocket = Array.isArray(prefsRaw?.datePocket) ? prefsRaw.datePocket : [];
+  const datePocket = rawPocket
+    .slice(0, 60)
+    .map((p) => ({
+      id: cleanStr(p?.id || genId("dp"), 40),
+      title: cleanStr(p?.title || "", 60),
+      city: cleanStr(p?.city || "", 24),
+      cat: ["food", "date", "movie", "trip"].includes(p?.cat) ? p.cat : "date",
+      addedBy: p?.addedBy === "her" ? "her" : "him",
+      done: Boolean(p?.done),
+      doneAt: cleanDate(p?.doneAt || ""),
+      createdAt: p?.createdAt || ""
+    }))
+    .filter((p) => p.title);
   const todaySignalsCount = signals.filter((s) => {
     if (!s.createdAt) return false;
     const ms = Date.parse(s.createdAt);
@@ -745,6 +761,7 @@ function hydrateCottageV2(row) {
     footprints,
     dailyCheckin,
     signals,
+    datePocket,
     todaySignalsCount,
     prefs: {
       curtainsOpen: prefsRaw?.curtainsOpen !== false,
@@ -2361,7 +2378,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all(),
       env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all(),
       loadCottageV2Raw(env.DB),
-      getGymSummaryForCottage(env.DB).catch(() => null),
+      getGymSummaryForCottage(env.DB, viewerRole).catch(() => null),
       getPasskeyStats(env.DB, viewerRole)
     ]);
 
@@ -2620,12 +2637,26 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       hug: { emoji: "🫂", text: "隔空抱抱你" },
       meal: { emoji: "🍚", text: "记得按时好好吃饭" },
       sleep: { emoji: "🌙", text: "早点休息，梦里见" },
-      note: { emoji: "💌", text: "想对你说句话" }
+      note: { emoji: "💌", text: "想对你说句话" },
+      voice: { emoji: "🎙️", text: "给你发来一条语音悄悄话" }
     };
     const kind = Object.prototype.hasOwnProperty.call(PRESETS, d.kind) ? d.kind : "miss";
     const emoji = cleanStr(d.emoji || "", 8) || PRESETS[kind].emoji;
     const text = cleanStr(d.text || "", 80) || PRESETS[kind].text;
     const replyToId = cleanStr(d.replyToId || "", 40);
+    let audioData = "";
+    let audioDuration = 0;
+    if (kind === "voice" && typeof d.audioData === "string") {
+      const rawAudio = d.audioData.trim();
+      if (rawAudio.length > 280000) {
+        return jsonResponse({ error: "语音超过 15 秒体积限制，请录简短一点" }, 400);
+      }
+      if (!/^data:audio\/(webm|mp4|mpeg|ogg|aac|wav|x-m4a|mp3)[^,]*;base64,[A-Za-z0-9+/=]+$/i.test(rawAudio)) {
+        return jsonResponse({ error: "不支持的语音格式" }, 400);
+      }
+      audioData = rawAudio;
+      audioDuration = Math.max(1, Math.min(20, Math.round(Number(d.audioDuration) || 5)));
+    }
     const otherRole = viewerRole === "him" ? "her" : "him";
     const now = new Date().toISOString();
 
@@ -2642,12 +2673,22 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       to: otherRole,
       kind,
       emoji,
-      text,
+      text: kind === "voice" && audioDuration ? `发来一条 ${audioDuration}" 语音悄悄话` : text,
+      audioData,
+      audioDuration,
       replyToId,
       createdAt: now,
       readAt: ""
     };
-    const nextSignals = [newSig, ...markedPrev].slice(0, 24);
+    // Keep audioData on at most the 6 newest voice signals so D1 row stays ultra-fast!
+    let voiceKept = 0;
+    const nextSignals = [newSig, ...markedPrev].slice(0, 24).map((s) => {
+      if (s && s.audioData) {
+        voiceKept++;
+        if (voiceKept > 6) return { ...s, audioData: "" };
+      }
+      return s;
+    });
     const nextPrefs = { ...prefsRaw, signals: nextSignals };
     await env.DB
       .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
@@ -2688,6 +2729,56 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .run();
     const updatedV2 = hydrateCottageV2(await loadCottageV2Raw(env.DB));
     return jsonResponse({ ok: true, signals: updatedV2.signals, cottageV2: updatedV2 });
+  }
+
+  /* ==================== 5.4. CUSTOM COUPLE DATE / FOOD POCKET (GACHA UPGRADE) ==================== */
+  if (subPath === "/date-pocket" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const title = cleanStr(d.title || "", 60);
+    if (!title) return jsonResponse({ error: "请输入想一起去的店、电影或地方" }, 400);
+    const city = cleanStr(d.city || "", 24);
+    const cat = ["food", "date", "movie", "trip"].includes(d.cat) ? d.cat : "date";
+    const now = new Date().toISOString();
+    const v2Row = await loadCottageV2Raw(env.DB);
+    const prefsRaw = parseJsonSafe(v2Row?.prefs_json, {});
+    const prev = Array.isArray(prefsRaw.datePocket) ? prefsRaw.datePocket.slice(0, 59) : [];
+    const item = { id: genId("dp"), title, city, cat, addedBy: viewerRole, done: false, doneAt: "", createdAt: now };
+    const nextPrefs = { ...prefsRaw, datePocket: [item, ...prev] };
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), now)
+      .run();
+    const updatedV2 = hydrateCottageV2(await loadCottageV2Raw(env.DB));
+    return jsonResponse({ ok: true, item, datePocket: updatedV2.datePocket, cottageV2: updatedV2 });
+  }
+
+  if (subPath.startsWith("/date-pocket/") && (method === "PUT" || method === "DELETE")) {
+    const itemId = decodeURIComponent(subPath.slice("/date-pocket/".length)).trim();
+    if (!itemId) return jsonResponse({ error: "缺少条目 ID" }, 400);
+    const v2Row = await loadCottageV2Raw(env.DB);
+    const prefsRaw = parseJsonSafe(v2Row?.prefs_json, {});
+    const prev = Array.isArray(prefsRaw.datePocket) ? prefsRaw.datePocket : [];
+    const now = new Date().toISOString();
+    let nextList = prev;
+    if (method === "DELETE") {
+      nextList = prev.filter((x) => x && x.id !== itemId);
+    } else {
+      const parsed = await readJsonBody(request);
+      if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+      const done = Boolean(parsed.data?.done);
+      nextList = prev.map((x) =>
+        x && x.id === itemId ? { ...x, done, doneAt: done ? getBeijingToday() : "" } : x
+      );
+    }
+    const nextPrefs = { ...prefsRaw, datePocket: nextList };
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), now)
+      .run();
+    const updatedV2 = hydrateCottageV2(await loadCottageV2Raw(env.DB));
+    return jsonResponse({ ok: true, datePocket: updatedV2.datePocket, cottageV2: updatedV2 });
   }
 
   if (subPath === "/status" && method === "PUT") {

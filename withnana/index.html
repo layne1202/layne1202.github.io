@@ -37,9 +37,9 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="withnana.css?v=20261207l">
-    <link rel="stylesheet" href="withnana-cottage.css?v=20261207l">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261207l">
+    <link rel="stylesheet" href="withnana.css?v=20261207m">
+    <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261207m">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -317,6 +317,7 @@
               </div>
             </div>
             <div class="wn-signal-island-acts">
+              <button type="button" class="wn-signal-play-btn" id="wn-si-play-btn" hidden>▶ 听语音</button>
               <button type="button" class="wn-signal-reply-btn" id="wn-si-reply-btn">回一个 😘</button>
               <button type="button" class="wn-signal-ack-btn" id="wn-si-ack-btn" aria-label="收下">收下</button>
             </div>
@@ -359,6 +360,7 @@
                 <div class="wn-arc-whisper" id="now-weather-whisper">同看一片天空，隔着千里也很近</div>
                 <div class="wn-geo-row">
                   <button type="button" class="wn-geo-sync-btn" id="wn-sync-geo-btn" title="授予定位权限，同步我的实时城市与天气">📍 同步我的定位</button>
+                  <button type="button" class="wn-geo-sync-btn wn-together-btn" id="wn-together-toggle-btn" title="切换同城相聚 0 km 模式">💕 见面啦</button>
                   <span class="wn-care-pill" id="now-care-tip" hidden></span>
                 </div>
               </div>
@@ -414,9 +416,10 @@
                 <button type="button" class="wn-poke-chip" data-signal="hug|🫂|隔空抱抱你">🫂 抱抱</button>
                 <button type="button" class="wn-poke-chip" data-signal="meal|🍚|记得按时好好吃饭">🍚 吃饭</button>
                 <button type="button" class="wn-poke-chip" data-signal="sleep|🌙|早点休息，梦里见">🌙 早点睡</button>
+                <button type="button" class="wn-poke-chip is-voice" id="wn-voice-signal-btn">🎙 语音</button>
                 <button type="button" class="wn-poke-chip is-note" id="wn-custom-signal-btn">✍️ 悄悄话</button>
                 <button type="button" class="wn-poke-chip is-firework" id="wn-firework-btn">🎇 烟花</button>
-                <button type="button" class="wn-poke-chip is-gacha" id="wn-gacha-open-btn">🎲 扭蛋</button>
+                <button type="button" class="wn-poke-chip is-gacha" id="wn-gacha-open-btn">🎲 愿望口袋</button>
               </div>
               <div class="wn-micro-right">
                 <span class="wn-signal-today-pill" id="wn-today-signals-pill" hidden>💕 今日互动 0 次</span>
@@ -868,8 +871,14 @@
                       <textarea id="wn-back-her-input" rows="4" maxlength="500" placeholder="写下她的悄悄话、镜头外的小事……"></textarea>
                     </div>
                   </div>
+                  <div class="wn-back-stickers" id="wn-back-stickers" role="group" aria-label="一键温柔短评">
+                    <button type="button" class="wn-qp-chip" data-back-sticker="这张超喜欢 ✦">✦ 超喜欢</button>
+                    <button type="button" class="wn-qp-chip" data-back-sticker="想回到这一天，再抱抱你">想回到这天</button>
+                    <button type="button" class="wn-qp-chip" data-back-sticker="偷偷亲一口，要一直这样笑 😘">😘 偷偷亲一口</button>
+                    <button type="button" class="wn-qp-chip" data-back-sticker="和你在一起的每一秒都闪闪发光">✨ 闪闪发光</button>
+                  </div>
                   <div class="wn-back-paper-foot">
-                    <span class="wn-back-seal-mark">千里暖居 · ARCHIVE</span>
+                    <span class="wn-back-seal-mark">Z &amp; N · ARCHIVE</span>
                     <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-lb-save-notes">保存背面手记 ✦</button>
                   </div>
                 </div>
@@ -1291,6 +1300,7 @@
           <button type="button" class="wn-sheet-tile" data-mob-act="postcard"><span>🖼</span><strong>印明信片</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="cinema"><span>▶</span><strong>我们的故事</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="geo-sync"><span>📍</span><strong>同步定位</strong></button>
+          <button type="button" class="wn-sheet-tile" data-mob-act="pwa-guide" id="wn-mob-pwa-tile"><span>📲</span><strong>添加到桌面</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="settings"><span>🛡</span><strong>安全与设定</strong></button>
           <a href="../gym/" class="wn-sheet-tile" data-door-target="gym"><span>⚡</span><strong>栖光运动间</strong></a>
           <a href="../journal/" class="wn-sheet-tile" id="wn-mob-study-link" hidden><span>📖</span><strong>午后书房</strong></a>
@@ -1340,12 +1350,13 @@
     <datalist id="wn-city-datalist"></datalist>
 
     <!-- Leaflet + Map engine + Wedding Suite are lazy-loaded strictly on demand for instant startup -->
-    <script src="../assets/site-sso.js?v=20261207l" defer></script>
-    <script src="../assets/withnana-security.js?v=20261207l" defer></script>
-    <script src="withnana-data.js?v=20261207l" defer></script>
-    <script src="withnana-vista.js?v=20261207l" defer></script>
-    <script src="withnana-cottage-data.js?v=20261207l" defer></script>
-    <script src="withnana-cottage.js?v=20261207l" defer></script>
-    <script src="withnana.js?v=20261207l" defer></script>
+    <script src="../assets/site-sso.js?v=20261207m" defer></script>
+    <script src="../assets/withnana-security.js?v=20261207m" defer></script>
+    <script src="withnana-data.js?v=20261207m" defer></script>
+    <script src="withnana-vista.js?v=20261207m" defer></script>
+    <script src="withnana-cottage-data.js?v=20261207m" defer></script>
+    <script src="withnana-cottage.js?v=20261207m" defer></script>
+    <script src="withnana-delight.js?v=20261207m" defer></script>
+    <script src="withnana.js?v=20261207m" defer></script>
   </body>
 </html>
