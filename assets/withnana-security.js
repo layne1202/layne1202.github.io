@@ -709,6 +709,57 @@
     });
   }
 
+  /* ==================== NATIVE iOS APP TOUCH GUARD (ZERO DOUBLE-TAP / GESTURE ZOOM) ==================== */
+  let touchGuardInitialized = false;
+  function initNativeTouchGuard() {
+    if (touchGuardInitialized) return;
+    touchGuardInitialized = true;
+
+    // 1. Block Safari proprietary two-finger pinch-zoom on app UI (keep Leaflet map pinch-zoom intact!)
+    const blockGesture = (ev) => {
+      if (ev.target && ev.target.closest && ev.target.closest(".leaflet-container")) return;
+      ev.preventDefault();
+    };
+    document.addEventListener("gesturestart", blockGesture, { passive: false });
+    document.addEventListener("gesturechange", blockGesture, { passive: false });
+
+    // 2. Block synthetic double-click zoom outside text editing controls
+    document.addEventListener(
+      "dblclick",
+      (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest("input, textarea, [contenteditable='true'], .leaflet-container")) {
+          return;
+        }
+        ev.preventDefault();
+      },
+      { passive: false }
+    );
+
+    // 3. Block rapid double-tap zoom on non-interactive chrome WITHOUT ever dropping rapid button/PIN taps!
+    let lastBgTouchEnd = 0;
+    const interactiveSel =
+      "button, a, input, textarea, select, label, summary, [role='button'], .leaflet-container, .wn-pet-actor, .wn-hotspot, .kr-cmp-slider-stage";
+    document.addEventListener(
+      "touchend",
+      (ev) => {
+        if (ev.touches && ev.touches.length > 0) return;
+        const target = ev.target;
+        if (target && target.closest && target.closest(interactiveSel)) {
+          lastBgTouchEnd = 0;
+          return;
+        }
+        const now = Date.now();
+        if (now - lastBgTouchEnd > 0 && now - lastBgTouchEnd <= 320) {
+          ev.preventDefault();
+        }
+        lastBgTouchEnd = now;
+      },
+      { passive: false }
+    );
+  }
+
+  initNativeTouchGuard();
+
   window.WithNanaSecurity = Object.freeze({
     isPasskeySupported,
     isWeChatBrowser,
@@ -722,6 +773,7 @@
     registerPasskey,
     loginWithPasskey,
     initPrivacyCurtain,
+    initNativeTouchGuard,
     renderSecurityCenterInto
   });
 })();

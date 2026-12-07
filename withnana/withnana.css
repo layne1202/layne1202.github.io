@@ -3896,3 +3896,19 @@ body.is-candlelight .wn-pin-coord-hint {
   .wn-sheet-tile { min-height: 66px; padding: 0.55rem 0.25rem; }
   .wn-toast { bottom: calc(5.1rem + env(safe-area-inset-bottom)); }
 }
+
+/* ==================== NATIVE MOBILE APP TOUCH BEHAVIOR (NO DOUBLE-TAP ZOOM) ==================== */
+html, body {
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: contain;
+}
+button, a, input, select, textarea, label, summary, [role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button, [role="button"], .wn-mob-tab, .wn-num-key, .wn-dock-btn, .wn-mood-btn, .wn-sheet-tile {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}

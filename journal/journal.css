@@ -7753,3 +7753,14 @@ body.dark-mode .polaroid-lightbox-dialog {
     border: 0 !important;
   }
 }
+
+/* Native Mobile App Touch Behavior (Eliminate iOS Double-Tap Zoom) */
+html, body {
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: contain;
+}
+button, a, input, select, textarea, label, summary, [role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}

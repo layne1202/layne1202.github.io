@@ -2700,3 +2700,22 @@ body.is-privacy-blur .kr-physique-photo.is-peeking {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==================== NATIVE MOBILE APP TOUCH BEHAVIOR (NO DOUBLE-TAP ZOOM) ==================== */
+html, body {
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: contain;
+}
+button, a, input, select, textarea, label, summary, [role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile, .kr-cmp-thumb {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.kr-cmp-slider-stage {
+  touch-action: none;
+}
