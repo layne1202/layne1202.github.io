@@ -1723,6 +1723,22 @@ body.is-clean-frame .wn-main {
 body.is-candlelight .wn-room-photo.is-night {
   opacity: 1;
 }
+/* Pixel-Locked 1440x900 Photorealistic Festival Living Room Plate (Smooth Lazy Cross-Fade) */
+.wn-room-photo.is-festival {
+  opacity: 0;
+  z-index: 2;
+  transition: opacity 640ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wn-room-photo.is-festival.is-loaded {
+  opacity: 1;
+}
+/* Prevent double-bloom over festival plates that already carry rich Architectural Digest candlelight */
+.wn-cottage-shell[data-festival]:not([data-festival="none"]) .wn-fire-bounce {
+  opacity: 0.45 !important;
+}
+.wn-cottage-shell[data-festival]:not([data-festival="none"]) .wn-lamp-cone {
+  opacity: 0.4 !important;
+}
 
 /* Soft Sheer Ivory Linen Curtain Veil when curtains are drawn closed */
 .wn-curtain-veil {
@@ -1923,7 +1939,7 @@ body.is-candlelight .wn-wf-3 img {
   overflow: hidden;
 }
 
-/* Bespoke 8-Festival Architectural Living Room Decoration Layer (1440x900 Pixel-Locked) */
+/* Zero-Occlusion Top-Left Festival Badge & Festival Theme Picker Modal */
 .wn-festival-layer {
   position: absolute;
   inset: 0;
@@ -1931,31 +1947,32 @@ body.is-candlelight .wn-wf-3 img {
   pointer-events: none;
   overflow: hidden;
 }
-.wn-festival-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
+.wn-cottage-hud {
+  top: 0.56rem !important;
+  left: 0.62rem !important;
+  right: 0.62rem !important;
+  justify-content: flex-start !important;
 }
-.wn-fest-sway {
-  animation: wnFestSway 4.8s ease-in-out infinite alternate;
+.wn-hud-left {
+  max-width: 44%;
 }
-.wn-fest-twinkle {
-  animation: wnFestTwinkle 2.8s ease-in-out infinite alternate;
+.wn-hud-pill.is-festival {
+  background: rgba(24, 18, 14, 0.62);
+  color: #FAF1E2;
+  border: 0.5px solid rgba(242, 212, 162, 0.34);
+  box-shadow: 0 2px 10px rgba(14, 10, 6, 0.24);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  padding: 0.22rem 0.62rem;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.wn-fest-float {
-  animation: wnFestFloat 6.2s ease-in-out infinite alternate;
-}
-@keyframes wnFestSway {
-  0% { transform: rotate(-2.2deg); }
-  100% { transform: rotate(2.2deg); }
-}
-@keyframes wnFestTwinkle {
-  0% { opacity: 0.62; }
-  100% { opacity: 1; }
-}
-@keyframes wnFestFloat {
-  0% { transform: translateY(4px); }
-  100% { transform: translateY(-7px); }
+.wn-hud-pill.is-festival:hover {
+  background: rgba(34, 24, 18, 0.78);
+  color: #FFF9EE;
 }
 
 /* Festival Theme Picker Modal */
@@ -1976,7 +1993,7 @@ body.is-candlelight .wn-wf-3 img {
   gap: 0.48rem;
 }
 .wn-fest-card {
-  padding: 0.68rem 0.72rem;
+  padding: 0.68rem 0.76rem;
   border-radius: 14px;
   border: 0.5px solid var(--lux-hairline);
   background: var(--lux-card);
@@ -1988,14 +2005,26 @@ body.is-candlelight .wn-wf-3 img {
 .wn-fest-card:active { transform: scale(0.97); }
 .wn-fest-card strong {
   display: block;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 600;
+  line-height: 1.35;
+}
+.wn-fest-card small {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.7rem;
   line-height: 1.38;
+  color: var(--muted);
+  font-weight: 400;
 }
 .wn-fest-card.is-active {
   border-color: var(--lux-rose);
   background: rgba(184, 93, 75, 0.11);
   color: var(--lux-rose);
+}
+.wn-fest-card.is-active small {
+  color: var(--lux-rose);
+  opacity: 0.86;
 }
 
 /* Interactive Wall Frame Auto-Crop & Framing Studio */
@@ -2653,11 +2682,14 @@ body.is-candlelight .wn-pet-svg {
     aspect-ratio: 16 / 10 !important;
   }
   .wn-cottage-hud {
-    padding: 0.38rem 0.48rem !important;
+    top: 0.38rem !important;
+    left: 0.42rem !important;
+    right: 0.42rem !important;
+    padding: 0 !important;
   }
   .wn-hud-pill {
-    font-size: 0.66rem !important;
-    padding: 0.2rem 0.52rem !important;
+    font-size: 0.62rem !important;
+    padding: 0.16rem 0.48rem !important;
   }
   .wn-win-weather-bar {
     left: 36.9%;

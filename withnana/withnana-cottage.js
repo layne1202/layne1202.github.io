@@ -185,14 +185,15 @@
                 <!-- Layer 0: 2x HiDPI Studio-Ghibli Painted Twin-City Real Window Vista -->
                 <canvas class="wn-window-vista-canvas" id="wn-window-vista-canvas" aria-hidden="true"></canvas>
 
-                <!-- Layer 1: Photorealistic 16:10 Architectural Digest Living Room Plates (Day + Pixel-Locked Evening Firelight) -->
+                <!-- Layer 1: Photorealistic 16:10 Architectural Digest Living Room Plates (Day + Evening Firelight + Lazy Photorealistic Festival Editions) -->
                 <div class="wn-room-svg-layer" id="wn-room-svg-layer">
                   <img class="wn-room-photo is-day" src="art/living-day.webp?v=20261207s" alt="双城实景客厅" decoding="async" fetchpriority="high" draggable="false">
                   <img class="wn-room-photo is-night" src="art/living-night.webp?v=20261207s" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false">
+                  <img class="wn-room-photo is-festival" id="wn-room-festival-photo" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false" hidden>
                   <div class="wn-curtain-veil" id="wn-curtain-veil" aria-hidden="true"></div>
                 </div>
 
-                <!-- Layer 1.5: Bespoke Festival Architectural Living Room Decorations (1440x900 Pixel-Locked) -->
+                <!-- Layer 1.5: Reserved Atmospheric Hook -->
                 <div class="wn-festival-layer" id="wn-festival-layer" aria-hidden="true"></div>
 
                 <!-- Layer 2: Mid-Depth Interactive Objects (Real Wall Frames + 7 Tactile Living Room Objects) -->
@@ -224,8 +225,8 @@
                     <span class="wn-hotspot-badge" id="wn-mail-badge" hidden>0</span>
                     <span class="wn-hotspot-tip" id="wn-tip-mailbox">火漆信笺</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-olive" data-cottage-action="olive" aria-label="轻拂室内橄榄树">
-                    <span class="wn-hotspot-tip">常青橄榄树</span>
+                  <button type="button" class="wn-hotspot wn-hs-olive" data-cottage-action="olive" aria-label="切换客厅节日装扮">
+                    <span class="wn-hotspot-tip">节日实景装扮</span>
                   </button>
                 </div>
 
@@ -741,13 +742,38 @@
       const festivalTheme = v2.prefs?.festivalTheme || "auto";
       const festival = CD.detectCottageFestival(profile, st.reunions, festivalTheme);
 
-      // Patch Bespoke 1440x900 Festival Architectural Decorations Layer
-      const festLayer = shell.querySelector("#wn-festival-layer");
-      if (festLayer && festLayer.dataset.festId !== (festival.id || "none")) {
-        festLayer.dataset.festId = festival.id || "none";
-        festLayer.innerHTML = CD.buildFestivalDecorSvg ? CD.buildFestivalDecorSvg(festival.id) : "";
+      // Patch Pixel-Locked 1440x900 Photorealistic Festival Living Room Plate (Lazy-Loaded On Demand)
+      const festImg = shell.querySelector("#wn-room-festival-photo");
+      const festId = festival.id || "none";
+      const festUrl = festival.plateUrl || (CD.getFestivalPlateUrl ? CD.getFestivalPlateUrl(festId) : "");
+      if (festImg) {
+        if (festId !== "none" && festUrl) {
+          if (festImg.dataset.festId !== festId) {
+            festImg.dataset.festId = festId;
+            festImg.classList.remove("is-loaded");
+            festImg.hidden = false;
+            festImg.onload = () => {
+              if (festImg.dataset.festId === festId) festImg.classList.add("is-loaded");
+            };
+            festImg.onerror = () => {
+              festImg.classList.remove("is-loaded");
+              festImg.hidden = true;
+            };
+            festImg.src = festUrl;
+            if (festImg.complete && festImg.naturalWidth > 0) {
+              festImg.classList.add("is-loaded");
+            }
+          }
+        } else if (festImg.dataset.festId !== "none") {
+          festImg.dataset.festId = "none";
+          festImg.classList.remove("is-loaded");
+          festImg.hidden = true;
+          festImg.removeAttribute("src");
+        }
       }
-      shell.dataset.festival = festival.id || "none";
+      const festLayer = shell.querySelector("#wn-festival-layer");
+      if (festLayer && festLayer.innerHTML) festLayer.innerHTML = "";
+      shell.dataset.festival = festId;
 
       // Real outdoor astronomical sky phase per city (NEVER forced to night by indoor goodnight lamp!)
       const leftPhase = this.resolveCitySkyPhase(weather?.him);
@@ -898,21 +924,26 @@
           : "☕ 倒一杯热饮 · 跨越千里云干杯";
       }
 
-      // Patch Top HUD Pills (Quiet Luxury: Festival Decor Switcher + Emotional Evening Lamp)
+      // Patch Top-Left Minimal HUD Pill (Strict Zero-Occlusion: Top-Right stays 100% clear for Christmas Tree / Lanterns / Wall Frames!)
       const hudLeft = shell.querySelector("#wn-hud-left");
-      if (hudLeft) hudLeft.innerHTML = "";
       const hudRight = shell.querySelector("#wn-hud-right");
-      if (hudRight) {
+      if (hudRight) hudRight.innerHTML = "";
+      if (hudLeft) {
         const pills = [];
         const gn = home?.goodnight;
-        if (festival.label) {
-          pills.push(`<button type="button" class="wn-hud-pill is-warmth" data-hud-act="festival" title="点击切换或预览节日装扮">${esc(festival.label)}</button>`);
+        const festPillText = festival.pill || festival.label;
+        if (festPillText) {
+          pills.push(`<button type="button" class="wn-hud-pill is-festival" data-hud-act="festival" title="点击切换或预览 8 套节日实景装扮">${esc(festPillText)}</button>`);
         }
-        if (gn?.active && isEveningOrNight) {
+        if (gn?.active && isEveningOrNight && !festPillText) {
           const gnBy = gn.by === "him" ? profile?.him?.name || "振国" : profile?.her?.name || "娜娜";
           pills.push(`<button type="button" class="wn-hud-pill is-night" data-hud-act="lamp">🌙 ${esc(gnBy)}留了晚安灯</button>`);
         }
-        hudRight.innerHTML = pills.join("");
+        const hudSig = pills.join("");
+        if (hudLeft.dataset.sig !== hudSig) {
+          hudLeft.dataset.sig = hudSig;
+          hudLeft.innerHTML = hudSig;
+        }
       }
       // Patch Original Storybook Animated SVG Pets (warm rim-lit, grounded on ivory wool rug)
       const effCatPose = effectiveGoodnight || bothNight ? "curled_sleep" : this.petPositions.pet_cat.pose || cat.mood || "cozy";
@@ -1641,16 +1672,17 @@
       const titleEl = document.getElementById("wn-simple-title");
       const bodyEl = document.getElementById("wn-simple-body");
       if (!titleEl || !bodyEl) return;
-      titleEl.textContent = "客厅节日装扮 · 8 套专属主题";
+      titleEl.textContent = "客厅节日实景 · 8 套专属装扮";
       bodyEl.innerHTML = `
         <div class="wn-fest-picker">
-          <p class="wn-fest-picker-desc">默认按农历与公历纪念日自动换装；也可以随时点击预览每一套节日客厅装扮 ✦</p>
+          <p class="wn-fest-picker-desc">每套节日均为实景级客厅换装（窗外双城天气实时透出），默认按农历与公历纪念日自动切换 ✦</p>
           <div class="wn-fest-grid">
             ${themes
               .map(
                 (t) => `
               <button type="button" class="wn-fest-card${t.id === curTheme ? " is-active" : ""}" data-fest-pick="${esc(t.id)}">
                 <strong>${esc(t.label)}</strong>
+                ${t.desc ? `<small>${esc(t.desc)}</small>` : ""}
               </button>
             `
               )

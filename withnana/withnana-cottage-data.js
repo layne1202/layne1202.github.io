@@ -270,21 +270,29 @@
     return "night";
   }
 
+  const FESTIVAL_PLATE_VERSION = "20261207zb";
+  const FESTIVAL_PLATE_IDS = new Set(["spring", "valentine", "qixi", "midautumn", "christmas", "newyear", "birthday", "reunion"]);
+
   const FESTIVAL_THEMES = [
-    { id: "auto", label: "自动按真实节日（推荐）", short: "自动", particle: "none" },
-    { id: "spring", label: "🏮 新春佳节 · 红灯梅韵", short: "新春", particle: "gold_red" },
-    { id: "valentine", label: "🌹 情人节 / 520 · 玫瑰烛光", short: "情人节", particle: "petal" },
-    { id: "qixi", label: "🌌 七夕鹊桥 · 星河天灯", short: "七夕", particle: "lantern" },
-    { id: "midautumn", label: "🌕 中秋团圆 · 金桂满月", short: "中秋", particle: "osmanthus" },
-    { id: "christmas", label: "🎄 平安夜圣诞 · 松枝星灯", short: "圣诞", particle: "snow_gold" },
-    { id: "newyear", label: "🎆 跨年元旦 · 香槟焰火", short: "跨年", particle: "confetti" },
-    { id: "birthday", label: "🎂 专属生日 · 奶油彩旗", short: "生日", particle: "confetti" },
-    { id: "reunion", label: "✦ 重逢相聚 · 暖光心灯", short: "重逢", particle: "petal" },
-    { id: "none", label: "静谧日常（不挂节日装饰）", short: "日常", particle: "none" }
+    { id: "auto", label: "自动按真实节日（推荐）", short: "自动", pill: "", desc: "农历与公历纪念日自动实景换装", particle: "none" },
+    { id: "christmas", label: "🎄 圣诞暖冬", short: "圣诞", pill: "🎄 圣诞暖冬", desc: "7尺暖灯圣诞树、松枝壁炉花环与礼盒", particle: "snow_gold" },
+    { id: "spring", label: "🏮 新春佳节", short: "新春", pill: "🏮 新春佳节", desc: "红金宫灯、年桔红梅与绒面烫金福字", particle: "gold_red" },
+    { id: "valentine", label: "🌹 情人节 / 520", short: "情人节", pill: "🌹 情人节", desc: "水晶瓶园艺玫瑰、黄铜长烛与花瓣", particle: "petal" },
+    { id: "midautumn", label: "🌕 中秋团圆", short: "中秋", pill: "🌕 中秋团圆", desc: "藤编和纸月灯、青瓷茶席与桂花月饼", particle: "osmanthus" },
+    { id: "qixi", label: "🌌 七夕鹊桥", short: "七夕", pill: "🌌 七夕鹊桥", desc: "帘畔微光星瀑、镂空铜星灯与水碗花烛", particle: "lantern" },
+    { id: "newyear", label: "🎆 跨年元旦", short: "跨年", pill: "🎆 跨年元旦", desc: "黄铜香槟冰桶、水晶笛杯与星灯橄榄树", particle: "confetti" },
+    { id: "birthday", label: "🎂 专属生日", short: "生日", pill: "🎂 专属生日", desc: "五支金烛奶油果莓蛋糕、气球与花束", particle: "confetti" },
+    { id: "reunion", label: "✦ 重逢相聚", short: "重逢", pill: "✦ 重逢相聚", desc: "郁金香芍药花束、热饮点心与蜂蜡长烛", particle: "petal" },
+    { id: "none", label: "静谧日常（原生客厅）", short: "日常", pill: "", desc: "极简法式暖居，不加载节日实景", particle: "none" }
   ];
 
   const FESTIVAL_META_MAP = Object.fromEntries(FESTIVAL_THEMES.map((f) => [f.id, f]));
   const _festivalCache = { key: "", val: null };
+
+  function getFestivalPlateUrl(festivalId) {
+    if (!festivalId || !FESTIVAL_PLATE_IDS.has(festivalId)) return "";
+    return `art/fest-${festivalId}.webp?v=${FESTIVAL_PLATE_VERSION}`;
+  }
 
   function getLunarMonthDay(dateObj) {
     try {
@@ -304,10 +312,10 @@
 
   function detectCottageFestival(profile, reunions, festivalTheme = "auto") {
     const mode = FESTIVAL_META_MAP[festivalTheme] ? festivalTheme : "auto";
-    if (mode === "none") return { id: "none", label: "", particle: "none" };
+    if (mode === "none") return { id: "none", label: "", pill: "", plateUrl: "", particle: "none" };
     if (mode !== "auto") {
       const meta = FESTIVAL_META_MAP[mode];
-      return { id: mode, label: meta.label, particle: meta.particle, isPreview: true };
+      return { id: mode, label: meta.label, pill: meta.pill || meta.label, plateUrl: getFestivalPlateUrl(mode), particle: meta.particle, isPreview: true };
     }
 
     const d = getBeijingNow();
@@ -324,7 +332,7 @@
     const day = d.getUTCDate();
     const lunar = getLunarMonthDay(new Date());
 
-    let out = { id: "none", label: "", particle: "none" };
+    let out = { id: "none", label: "", pill: "", plateUrl: "", particle: "none" };
     const bdayHit = (profile?.milestones || []).find((ms) => {
       if (ms.category !== "birthday") return false;
       if (ms.calendar === "lunar" && ms.lunarMonth && ms.lunarDay) {
@@ -334,22 +342,22 @@
     });
 
     if (bdayHit) {
-      out = { id: "birthday", label: `🎂 ${bdayHit.title || "生日快乐"} · 烛光为你点亮`, particle: "confetti" };
+      out = { id: "birthday", label: `🎂 ${bdayHit.title || "生日快乐"}`, pill: "🎂 专属生日", plateUrl: getFestivalPlateUrl("birthday"), particle: "confetti" };
     } else if (activeReu) {
-      out = { id: "reunion", label: "✦ 今日重逢日 · 小屋为你撒金花", particle: "petal" };
+      out = { id: "reunion", label: "✦ 今日重逢日", pill: "✦ 今日重逢", plateUrl: getFestivalPlateUrl("reunion"), particle: "petal" };
     } else if ((profile?.startDate && profile.startDate.slice(5) === mmdd) || mmdd === "02-14" || mmdd === "03-14" || mmdd === "05-20") {
-      const lbl = mmdd === "02-14" ? "🌹 情人节 · 在一起纪念日快乐" : mmdd === "05-20" ? "🌹 520 · 玫瑰与晚风都归你" : mmdd === "03-14" ? "🌹 白色情人节 · 双向奔赴" : "🌹 纪念日快乐 · 愿岁岁年年";
-      out = { id: "valentine", label: lbl, particle: "petal" };
+      const lbl = mmdd === "02-14" ? "🌹 情人节快乐" : mmdd === "05-20" ? "🌹 520 快乐" : mmdd === "03-14" ? "🌹 白色情人节" : "🌹 纪念日快乐";
+      out = { id: "valentine", label: lbl, pill: lbl, plateUrl: getFestivalPlateUrl("valentine"), particle: "petal" };
     } else if (!lunar.isLeap && ((lunar.month === 12 && lunar.day >= 28) || (lunar.month === 1 && lunar.day <= 7))) {
-      out = { id: "spring", label: "🏮 新春佳节 · 万家灯火共团圆", particle: "gold_red" };
+      out = { id: "spring", label: "🏮 新春佳节", pill: "🏮 新春佳节", plateUrl: getFestivalPlateUrl("spring"), particle: "gold_red" };
     } else if (!lunar.isLeap && lunar.month === 7 && (lunar.day === 6 || lunar.day === 7)) {
-      out = { id: "qixi", label: "🌌 七夕鹊桥 · 银河跨越千里", particle: "lantern" };
+      out = { id: "qixi", label: "🌌 七夕鹊桥", pill: "🌌 七夕鹊桥", plateUrl: getFestivalPlateUrl("qixi"), particle: "lantern" };
     } else if (!lunar.isLeap && lunar.month === 8 && lunar.day >= 14 && lunar.day <= 16) {
-      out = { id: "midautumn", label: "🌕 中秋团圆 · 千里共婵娟", particle: "osmanthus" };
+      out = { id: "midautumn", label: "🌕 中秋团圆", pill: "🌕 中秋团圆", plateUrl: getFestivalPlateUrl("midautumn"), particle: "osmanthus" };
     } else if (m === 12 && day >= 22 && day <= 26) {
-      out = { id: "christmas", label: "🎄 平安夜 · 圣诞暖冬小屋", particle: "snow_gold" };
+      out = { id: "christmas", label: "🎄 圣诞暖冬", pill: "🎄 圣诞暖冬", plateUrl: getFestivalPlateUrl("christmas"), particle: "snow_gold" };
     } else if ((m === 12 && day === 31) || (m === 1 && day <= 2)) {
-      out = { id: "newyear", label: "🎆 跨年元旦 · 岁岁常欢愉", particle: "confetti" };
+      out = { id: "newyear", label: "🎆 跨年元旦", pill: "🎆 跨年元旦", plateUrl: getFestivalPlateUrl("newyear"), particle: "confetti" };
     }
 
     _festivalCache.key = cacheKey;
@@ -357,197 +365,9 @@
     return out;
   }
 
-  /* ==================== 8 BESPOKE ARCHITECTURAL FESTIVAL LIVING ROOM DECORATIONS (1440x900) ==================== */
-  function buildFestivalDecorSvg(festivalId) {
-    if (!festivalId || festivalId === "none") return "";
-    const wrap = (inner) => `<svg class="wn-festival-svg is-fest-${escSvg(festivalId)}" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">${inner}</svg>`;
-
-    if (festivalId === "spring") {
-      // Twin warm red-gold silk lanterns flanking the French arches + gold-foil 福 diamond on fireplace mantel + plum blossom twig
-      const lantern = (cx, topY) => `
-        <g class="wn-fest-sway" style="transform-origin:${cx}px ${topY}px">
-          <line x1="${cx}" y1="${topY}" x2="${cx}" y2="${topY + 28}" stroke="#D9A852" stroke-width="2.2"/>
-          <rect x="${cx - 14}" y="${topY + 26}" width="28" height="7" rx="3" fill="#C9963E"/>
-          <ellipse cx="${cx}" cy="${topY + 56}" rx="28" ry="25" fill="url(#fs_red_grad)" stroke="#8F1D18" stroke-width="1.5"/>
-          <path d="M ${cx - 12} ${topY + 32} Q ${cx - 18} ${topY + 56} ${cx - 12} ${topY + 80} M ${cx + 12} ${topY + 32} Q ${cx + 18} ${topY + 56} ${cx + 12} ${topY + 80}" fill="none" stroke="#E8B85C" stroke-width="1.1" opacity="0.65"/>
-          <rect x="${cx - 12}" y="${topY + 79}" width="24" height="6" rx="2.5" fill="#C9963E"/>
-          <path d="M ${cx} ${topY + 85} L ${cx} ${topY + 112} M ${cx - 5} ${topY + 86} L ${cx - 7} ${topY + 108} M ${cx + 5} ${topY + 86} L ${cx + 7} ${topY + 108}" stroke="#C92E26" stroke-width="2" stroke-linecap="round"/>
-          <circle cx="${cx}" cy="${topY + 56}" r="42" fill="url(#fs_glow)" opacity="0.48"/>
-        </g>`;
-      return wrap(`
-        <defs>
-          <radialGradient id="fs_red_grad" cx="42%" cy="38%" r="62%"><stop offset="0%" stop-color="#E54638"/><stop offset="68%" stop-color="#B5221B"/><stop offset="100%" stop-color="#7A1310"/></radialGradient>
-          <radialGradient id="fs_glow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFB95E" stop-opacity="0.72"/><stop offset="100%" stop-color="#FFB95E" stop-opacity="0"/></radialGradient>
-        </defs>
-        ${lantern(516, 102)}
-        ${lantern(928, 102)}
-        <!-- Gold-foil Fu diamond on fireplace mantel & plum blossom branches -->
-        <g transform="translate(132, 424)">
-          <rect x="-24" y="-24" width="48" height="48" rx="4" transform="rotate(45)" fill="#A82019" stroke="#E4B55A" stroke-width="2.2"/>
-          <text x="0" y="9" text-anchor="middle" font-family="serif" font-size="26" font-weight="700" fill="#F5D589">福</text>
-        </g>
-        <g opacity="0.92">
-          <path d="M 185 456 Q 218 408 258 378 M 214 416 Q 238 410 256 398" fill="none" stroke="#5A3928" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="218" cy="408" r="5" fill="#D94B43"/><circle cx="236" cy="392" r="4.5" fill="#E86A60"/><circle cx="256" cy="378" r="5" fill="#D94B43"/><circle cx="246" cy="404" r="4" fill="#F08B7E"/>
-        </g>
-        <!-- Warm gold knot accent on olive tree -->
-        <circle cx="1312" cy="368" r="7" fill="#C4261E" stroke="#E8B85C" stroke-width="1.5"/>
-        <circle cx="1358" cy="436" r="6" fill="#C4261E" stroke="#E8B85C" stroke-width="1.5"/>
-      `);
-    }
-
-    if (festivalId === "christmas") {
-      // Pine & eucalyptus garland draped across fireplace mantel + window crown with glowing warm-white fairy bulbs + champagne ornaments on olive tree
-      const bulb = (x, y) => `<g class="wn-fest-twinkle"><circle cx="${x}" cy="${y}" r="9" fill="#FFE09C" opacity="0.34"/><circle cx="${x}" cy="${y}" r="3.2" fill="#FFF7DC"/></g>`;
-      return wrap(`
-        <!-- Arched window evergreen crown garland -->
-        <path d="M 500 124 Q 618 82 722 114 Q 828 82 946 124" fill="none" stroke="#2D4A35" stroke-width="15" stroke-linecap="round" opacity="0.88"/>
-        <path d="M 504 126 Q 618 88 722 118 Q 828 88 942 126" fill="none" stroke="#456B4D" stroke-width="7" stroke-dasharray="10 8" stroke-linecap="round" opacity="0.85"/>
-        ${[526,574,626,676,722,770,822,872,920].map((x,i) => bulb(x, i % 2 === 0 ? 112 : 102)).join("")}
-        <!-- Fireplace mantel pine garland + red-gold bows -->
-        <path d="M 10 462 Q 118 476 238 462" fill="none" stroke="#2A4631" stroke-width="16" stroke-linecap="round" opacity="0.9"/>
-        <path d="M 14 464 Q 118 478 234 464" fill="none" stroke="#4D7354" stroke-width="7" stroke-dasharray="9 7" stroke-linecap="round"/>
-        ${[36,78,124,172,216].map((x,i) => bulb(x, i % 2 === 0 ? 464 : 472)).join("")}
-        <circle cx="96" cy="468" r="5.5" fill="#B5332A"/><circle cx="154" cy="469" r="5.5" fill="#D9A852"/>
-        <!-- Olive tree transformed with subtle champagne & burgundy ornaments -->
-        <g>
-          <circle cx="1310" cy="342" r="7.5" fill="#C99848" stroke="#FFF2CC" stroke-width="1"/>
-          <circle cx="1364" cy="386" r="8" fill="#A62D27" stroke="#F5C6A8" stroke-width="1"/>
-          <circle cx="1294" cy="422" r="6.5" fill="#DFB86B" stroke="#FFF4D4" stroke-width="1"/>
-          <circle cx="1352" cy="462" r="7.5" fill="#C99848" stroke="#FFF2CC" stroke-width="1"/>
-          <circle cx="1398" cy="414" r="6.5" fill="#A62D27" stroke="#F5C6A8" stroke-width="1"/>
-          ${bulb(1332, 318)}${bulb(1382, 356)}${bulb(1322, 396)}${bulb(1372, 434)}${bulb(1338, 492)}
-        </g>
-      `);
-    }
-
-    if (festivalId === "valentine") {
-      // Soft rose-champagne vine garland over twin arches + blush candle & rose vase on coffee table
-      const rose = (x, y, r = 6.5) => `<g><circle cx="${x}" cy="${y}" r="${r}" fill="#C95952"/><circle cx="${x - 1.5}" cy="${y - 1.5}" r="${r * 0.55}" fill="#E6867E"/></g>`;
-      return wrap(`
-        <defs>
-          <radialGradient id="fv_candle" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFD4A3" stop-opacity="0.72"/><stop offset="100%" stop-color="#FFD4A3" stop-opacity="0"/></radialGradient>
-        </defs>
-        <path d="M 510 120 Q 620 88 722 116 Q 824 88 936 120" fill="none" stroke="#5A725A" stroke-width="5.5" stroke-linecap="round" opacity="0.82"/>
-        ${rose(538, 114, 7)}${rose(608, 100, 8)}${rose(676, 108, 6.5)}${rose(722, 116, 8.5)}${rose(772, 106, 6.5)}${rose(836, 100, 8)}${rose(906, 114, 7)}
-        <!-- Coffee table rose bud vase & glowing romantic taper candle -->
-        <g transform="translate(768, 646)">
-          <circle cx="0" cy="-18" r="34" fill="url(#fv_candle)" class="wn-fest-twinkle"/>
-          <rect x="-4" y="-8" width="8" height="22" rx="3" fill="#FFF5E6" stroke="#DECBB4" stroke-width="1"/>
-          <ellipse cx="0" cy="-13" rx="3.2" ry="6.2" fill="#FFD178"/>
-          <ellipse cx="0" cy="-12" rx="1.6" ry="3.4" fill="#FFF9E6"/>
-        </g>
-        <g transform="translate(650, 650)">
-          <path d="M -9 14 Q -10 0 -4 -8 L 4 -8 Q 10 0 9 14 Z" fill="rgba(255,250,244,0.82)" stroke="#D4C2AE" stroke-width="1"/>
-          <path d="M 0 -8 L -5 -24 M 0 -8 L 5 -26" stroke="#4D6E4E" stroke-width="1.8"/>
-          ${rose(-6, -26, 6)}${rose(6, -28, 6.5)}
-        </g>
-      `);
-    }
-
-    if (festivalId === "qixi") {
-      // Starry Milky Way ribbon across arch header + glowing sky lanterns drifting outside window
-      const skyLantern = (x, y, s = 1) => `
-        <g transform="translate(${x},${y}) scale(${s})" class="wn-fest-float">
-          <circle cx="0" cy="0" r="22" fill="#FFBE6B" opacity="0.28"/>
-          <path d="M -9 -11 Q 0 -15 9 -11 L 6 10 Q 0 12 -6 10 Z" fill="url(#fq_lan)" stroke="#D98B38" stroke-width="0.9"/>
-          <ellipse cx="0" cy="8" rx="4.5" ry="2.2" fill="#FFF5D6"/>
-        </g>`;
-      return wrap(`
-        <defs>
-          <linearGradient id="fq_lan" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F69B42"/><stop offset="70%" stop-color="#FFD98C"/><stop offset="100%" stop-color="#FFF5D4"/></linearGradient>
-        </defs>
-        <path d="M 512 126 Q 722 72 934 126" fill="none" stroke="#F8D994" stroke-width="2" stroke-dasharray="4 9" opacity="0.72"/>
-        ${[546,602,658,722,786,842,898].map((x, i) => `<circle cx="${x}" cy="${114 - Math.sin((i / 6) * Math.PI) * 18}" r="${i === 3 ? 4.5 : 2.8}" fill="#FFF4CC" class="wn-fest-twinkle"/>`).join("")}
-        ${skyLantern(608, 224, 0.92)}
-        ${skyLantern(658, 266, 0.72)}
-        ${skyLantern(812, 212, 0.95)}
-        ${skyLantern(862, 258, 0.76)}
-      `);
-    }
-
-    if (festivalId === "midautumn") {
-      // Glowing full harvest moon in the window sky + woven rattan moon lanterns + celadon mooncake plate on coffee table
-      return wrap(`
-        <defs>
-          <radialGradient id="fm_moon" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF8DF" stop-opacity="0.95"/><stop offset="48%" stop-color="#FFE09A" stop-opacity="0.48"/><stop offset="100%" stop-color="#FFE09A" stop-opacity="0"/></radialGradient>
-        </defs>
-        <circle cx="834" cy="212" r="56" fill="url(#fm_moon)"/>
-        <circle cx="834" cy="212" r="22" fill="#FFF5D2" opacity="0.94"/>
-        <!-- Woven amber round moon lanterns hanging gracefully -->
-        <g class="wn-fest-sway" style="transform-origin:528px 104px">
-          <line x1="528" y1="104" x2="528" y2="146" stroke="#C9A25B" stroke-width="1.8"/>
-          <circle cx="528" cy="166" r="20" fill="#F4C46A" stroke="#B68034" stroke-width="1.4" opacity="0.92"/>
-          <circle cx="528" cy="166" r="32" fill="url(#fm_moon)" opacity="0.42"/>
-        </g>
-        <g class="wn-fest-sway" style="transform-origin:918px 104px">
-          <line x1="918" y1="104" x2="918" y2="146" stroke="#C9A25B" stroke-width="1.8"/>
-          <circle cx="918" cy="166" r="20" fill="#F4C46A" stroke="#B68034" stroke-width="1.4" opacity="0.92"/>
-          <circle cx="918" cy="166" r="32" fill="url(#fm_moon)" opacity="0.42"/>
-        </g>
-        <!-- Celadon mooncake plate on coffee table -->
-        <g transform="translate(772, 668)">
-          <ellipse cx="0" cy="4" rx="22" ry="7" fill="#D5DFD4" stroke="#9EB09E" stroke-width="1.2"/>
-          <ellipse cx="-6" cy="0" rx="7" ry="4.5" fill="#C6843E" stroke="#8C561E" stroke-width="1"/>
-          <ellipse cx="7" cy="1" rx="7" ry="4.5" fill="#D19147" stroke="#8C561E" stroke-width="1"/>
-        </g>
-      `);
-    }
-
-    if (festivalId === "newyear") {
-      // Champagne gold star bunting across arch header + subtle golden burst in sky + champagne glasses sparkle
-      const star = (x, y, s = 1) => `<path d="M ${x} ${y - 9 * s} L ${x + 2.5 * s} ${y - 2.5 * s} L ${x + 9 * s} ${y} L ${x + 2.5 * s} ${y + 2.5 * s} L ${x} ${y + 9 * s} L ${x - 2.5 * s} ${y + 2.5 * s} L ${x - 9 * s} ${y} L ${x - 2.5 * s} ${y - 2.5 * s} Z" fill="#F6D483" class="wn-fest-twinkle"/>`;
-      return wrap(`
-        <path d="M 508 118 Q 618 156 722 126 Q 828 156 938 118" fill="none" stroke="#E2B967" stroke-width="2" opacity="0.88"/>
-        ${star(554, 134, 0.95)}${star(618, 146, 1.15)}${star(676, 136, 0.85)}${star(722, 128, 1.25)}${star(772, 136, 0.85)}${star(828, 146, 1.15)}${star(892, 134, 0.95)}
-        <!-- Distant celebratory gold firework shimmer in window sky -->
-        <g opacity="0.65">
-          <circle cx="622" cy="218" r="24" fill="none" stroke="#FFE09C" stroke-width="1.5" stroke-dasharray="2 7"/>
-          <circle cx="838" cy="204" r="28" fill="none" stroke="#F8B49A" stroke-width="1.5" stroke-dasharray="2 8"/>
-        </g>
-      `);
-    }
-
-    if (festivalId === "birthday") {
-      // Minimalist cream & champagne-gold linen bunting + glowing birthday cake on coffee table!
-      const flagColors = ["#E6C285", "#E4A89B", "#F3E8D4", "#D8A45C", "#E4A89B", "#F3E8D4", "#E6C285", "#D8A45C"];
-      const flags = flagColors.map((col, i) => {
-        const x1 = 516 + i * 52;
-        const x2 = x1 + 44;
-        const mx = (x1 + x2) / 2;
-        const drop = 114 + Math.sin(((i + 0.5) / 8) * Math.PI) * 26;
-        return `<polygon points="${x1},${drop - 16} ${x2},${drop - 16} ${mx},${drop + 12}" fill="${col}" stroke="rgba(120,84,48,0.28)" stroke-width="1" opacity="0.92"/>`;
-      }).join("");
-      return wrap(`
-        <defs>
-          <radialGradient id="fb_glow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFE09C" stop-opacity="0.82"/><stop offset="100%" stop-color="#FFE09C" stop-opacity="0"/></radialGradient>
-        </defs>
-        <path d="M 510 100 Q 722 136 936 100" fill="none" stroke="#C9A26B" stroke-width="2"/>
-        ${flags}
-        <!-- Cream birthday cake with flickering candle on coffee table -->
-        <g transform="translate(766, 654)">
-          <circle cx="0" cy="-22" r="36" fill="url(#fb_glow)" class="wn-fest-twinkle"/>
-          <ellipse cx="0" cy="12" rx="24" ry="7" fill="#F2E8DC" stroke="#CFC0AE" stroke-width="1"/>
-          <rect x="-17" y="-8" width="34" height="19" rx="5" fill="#FFF9F0" stroke="#DFC9B0" stroke-width="1.2"/>
-          <path d="M -17 -3 Q -11 3 -5 -3 Q 1 3 7 -3 Q 13 3 17 -3" fill="none" stroke="#DE8B7F" stroke-width="2.6" stroke-linecap="round"/>
-          <rect x="-1.6" y="-20" width="3.2" height="12" rx="1" fill="#E39D73"/>
-          <ellipse cx="0" cy="-25" rx="3" ry="5.5" fill="#FFD166"/>
-          <ellipse cx="0" cy="-24" rx="1.4" ry="3" fill="#FFFBE6"/>
-        </g>
-      `);
-    }
-
-    if (festivalId === "reunion") {
-      // Warm fairy light string across the twin arches + soft rose-gold twin hearts glow
-      return wrap(`
-        <path d="M 508 118 Q 722 158 936 118" fill="none" stroke="#E5B974" stroke-width="1.8" opacity="0.85"/>
-        ${[538,584,630,676,722,768,814,860,906].map((x, i) => {
-          const y = 122 + Math.sin((i / 8) * Math.PI) * 20;
-          return `<g class="wn-fest-twinkle"><circle cx="${x}" cy="${y}" r="10" fill="#FFD9A0" opacity="0.34"/><circle cx="${x}" cy="${y}" r="3.4" fill="#FFF8E2"/></g>`;
-        }).join("")}
-        <path d="M 722 162 C 722 162 710 153 710 146 C 710 142 713 139 717 139 C 719.5 139 721 140.5 722 142 C 723 140.5 724.5 139 727 139 C 731 139 734 142 734 146 C 734 153 722 162 722 162 Z" fill="#D86C5E" opacity="0.9"/>
-      `);
-    }
+  /* ==================== PHOTOREALISTIC FESTIVAL PLATES (1440x900 RGBA WEBP) ==================== */
+  // Flat cartoon SVG overlays retired in favor of pixel-locked photorealistic WebP living room plates (art/fest-*.webp).
+  function buildFestivalDecorSvg() {
     return "";
   }
 
@@ -1760,6 +1580,7 @@
     getBeijingHour,
     getSkyPhase,
     detectCottageFestival,
+    getFestivalPlateUrl,
     buildFestivalDecorSvg,
     buildCatSvg,
     buildDogSvg,
