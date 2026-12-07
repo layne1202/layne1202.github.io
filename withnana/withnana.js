@@ -959,6 +959,9 @@
   function switchTab(tab) {
     if (!ALL_TABS.includes(tab)) return;
     const prevTab = state.activeTab;
+    if (prevTab && prevTab !== "letters" && tab === "letters") {
+      state.prevMainTab = prevTab;
+    }
     state.activeTab = tab;
 
     // Gate live RAF/timer loops to 0.0% idle CPU on inactive tabs!
@@ -1243,10 +1246,172 @@
     if (okCount) {
       updateNavBadges();
       dirtyTabs.add("now");
+      dirtyTabs.add("reunions");
+      dirtyTabs.add("footprints");
       renderGalleryView();
       realMap?.renderData?.();
       cottage?.syncState?.(false);
       showToast(`📷 已批量上传 ${okCount} 张照片 ✦`, 2200);
+    }
+  }
+
+  /* ==================== SMART CENTER "+" QUICK PHOTO HUB (4-TAB LINKED) ==================== */
+  function openQuickPhotoSheet() {
+    const cityInp = $("wn-qp-city");
+    const chipsWrap = $("wn-qp-city-chips");
+    const reuSel = $("wn-qp-reunion");
+    const capInp = $("wn-qp-caption");
+    const statusEl = $("wn-qp-status");
+    if (statusEl) { statusEl.hidden = true; statusEl.textContent = ""; }
+    if (capInp) capInp.value = "";
+
+    const p = state.profile;
+    const myCity = state.viewer.role === "him" ? (p?.him?.city || "上海") : (p?.her?.city || "太原");
+    const otherCity = state.viewer.role === "him" ? (p?.her?.city || "太原") : (p?.him?.city || "上海");
+    const nextInfo = getActiveOrNextReunion();
+
+    // Context-aware default city & reunion
+    let defaultCity = myCity;
+    if (state.activeTab === "gallery" && state.filterCity && state.filterCity !== "all") {
+      defaultCity = state.filterCity;
+    } else if (nextInfo.mode === "active" && nextInfo.reunion) {
+      defaultCity = nextInfo.reunion.city || nextInfo.reunion.toCity || myCity;
+    }
+    if (cityInp) cityInp.value = defaultCity;
+
+    // 1-tap City Quick Chips (Him City, Her City + Recent Lit Footprint Cities)
+    if (chipsWrap) {
+      const cityList = [];
+      const pushCity = (c) => {
+        const clean = String(c || "").trim();
+        if (clean && !cityList.includes(clean)) cityList.push(clean);
+      };
+      pushCity(myCity);
+      pushCity(otherCity);
+      (state.cottageV2?.footprints || []).filter((f) => f.status !== "want").forEach((f) => pushCity(f.city));
+      (state.reunions || []).forEach((r) => pushCity(r.city || r.toCity));
+      chipsWrap.innerHTML = cityList
+        .slice(0, 6)
+        .map((c) => `<button type="button" class="wn-qp-chip${c === defaultCity ? " is-active" : ""}" data-qp-city="${escapeHtml(c)}">${escapeHtml(c)}</button>`)
+        .join("");
+      chipsWrap.querySelectorAll("[data-qp-city]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (cityInp) cityInp.value = btn.dataset.qpCity || "";
+          chipsWrap.querySelectorAll("[data-qp-city]").forEach((b) => b.classList.toggle("is-active", b === btn));
+        });
+      });
+    }
+
+    // Reunion selector (auto-select active reunion or current gallery reunion filter)
+    if (reuSel) {
+      const defReu =
+        (state.activeTab === "gallery" && state.filterReunion && state.filterReunion !== "all" ? state.filterReunion : "") ||
+        (nextInfo.mode === "active" && nextInfo.reunion ? nextInfo.reunion.id : "");
+      reuSel.innerHTML =
+        `<option value="">不关联（存入影壁与城市相册）</option>` +
+        (state.reunions || [])
+          .map(
+            (r) =>
+              `<option value="${escapeHtml(r.id)}"${r.id === defReu ? " selected" : ""}>No.${String(r.episodeNum || 1).padStart(2, "0")} · ${escapeHtml(r.city || r.toCity || "")} · ${escapeHtml(r.title || "相聚")}</option>`
+          )
+          .join("");
+    }
+
+    openModal("wn-quick-photo-sheet");
+  }
+
+  async function ensureCityFootprintLit(cityName) {
+    const clean = String(cityName || "").trim();
+    if (!clean) return;
+    const existing = (state.cottageV2?.footprints || []).find((f) => f.city === clean);
+    if (existing && existing.status === "visited") return;
+    let lat = null, lon = null, province = "";
+    const p = state.profile;
+    if (p?.him?.city === clean && Number.isFinite(Number(p.him.lat)) && Number.isFinite(Number(p.him.lon))) {
+      lat = Number(p.him.lat); lon = Number(p.him.lon);
+    } else if (p?.her?.city === clean && Number.isFinite(Number(p.her.lat)) && Number.isFinite(Number(p.her.lon))) {
+      lat = Number(p.her.lat); lon = Number(p.her.lon);
+    } else {
+      const hit = typeof DATA.lookupCityCoords === "function" ? DATA.lookupCityCoords(clean) : null;
+      if (hit) { lat = hit.lat; lon = hit.lon; province = hit.province || ""; }
+    }
+    if (lat === null || lon === null) return;
+    const prevList = Array.isArray(state.cottageV2?.footprints) ? state.cottageV2.footprints : [];
+    const nextList = existing
+      ? prevList.map((f) => (f.city === clean ? { ...f, status: "visited", date: f.date || getBeijingToday() } : f))
+      : [...prevList, { id: `fp_${Date.now()}`, city: clean, province, lat, lon, status: "visited", date: getBeijingToday(), note: "" }];
+    const fpRes = await apiFetch("/footprints", {
+      method: "PUT",
+      body: JSON.stringify({ footprints: nextList })
+    });
+    if (fpRes.ok && fpRes.data?.cottageV2) {
+      state.cottageV2 = fpRes.data.cottageV2;
+    }
+  }
+
+  async function runQuickPhotoBatchUpload(fileList) {
+    const files = [...(fileList || [])].filter((f) => f && f.type && f.type.startsWith("image/"));
+    if (!files.length) return;
+    const city = ($("wn-qp-city")?.value || "").trim() || (state.viewer.role === "him" ? (state.profile?.him?.city || "上海") : (state.profile?.her?.city || "太原"));
+    const reunionId = $("wn-qp-reunion")?.value || "";
+    const caption = ($("wn-qp-caption")?.value || "").trim();
+    const statusEl = $("wn-qp-status");
+    const batchBtn = $("wn-qp-batch-btn");
+    if (batchBtn) batchBtn.disabled = true;
+    if (statusEl) {
+      statusEl.hidden = false;
+      statusEl.textContent = `正在处理上传 0 / ${files.length} 张…`;
+    }
+    let okCount = 0;
+    for (let i = 0; i < files.length; i++) {
+      if (statusEl) statusEl.textContent = `正在压缩并上传 ${i + 1} / ${files.length} 张…`;
+      try {
+        const processed = await DATA.processUploadedPhoto(files[i]);
+        const res = await apiFetch("/photos", {
+          method: "POST",
+          body: JSON.stringify({
+            imageData: processed.imageData,
+            thumbData: processed.thumbData,
+            width: processed.width,
+            height: processed.height,
+            dominantColor: processed.dominantColor,
+            caption,
+            city,
+            takenDate: getBeijingToday(),
+            reunionId,
+            frameStyle: "polaroid",
+            filterPreset: "original",
+            tags: city ? [city] : [],
+            isStarred: false,
+            isMoment: false
+          })
+        });
+        if (res.ok && res.data?.photo) {
+          state.photos.unshift(res.data.photo);
+          if (res.data.home) state.home = res.data.home;
+          okCount++;
+        }
+      } catch (e) {
+        console.warn("Quick photo batch upload error:", e);
+      }
+    }
+    if (batchBtn) batchBtn.disabled = false;
+    if (okCount > 0) {
+      // Auto-sync across ALL 4 tabs: Footprints city lighting + Gallery + Reunions + Cottage frames!
+      await ensureCityFootprintLit(city);
+      updateNavBadges();
+      dirtyTabs.add("now");
+      dirtyTabs.add("reunions");
+      dirtyTabs.add("gallery");
+      dirtyTabs.add("footprints");
+      flushTab(state.activeTab);
+      cottage?.syncState?.(false);
+      realMap?.renderData?.();
+      closeModal("wn-quick-photo-sheet");
+      const syncTargets = reunionId ? `影壁 · ${city}相册 · 对应相聚 · 小屋` : `影壁 · ${city}城市相册 · 小屋`;
+      showToast(`📷 已上传 ${okCount} 张并同步至「${syncTargets}」✦`, 2800);
+    } else if (statusEl) {
+      statusEl.textContent = "上传未完成，请稍后重试";
     }
   }
 
@@ -3168,7 +3333,8 @@
       btn.addEventListener("click", async () => {
         closeModal("wn-mob-more-sheet");
         const act = btn.dataset.mobAct;
-        if (act === "upload") switchTab("gallery");
+        if (act === "letters") switchTab("letters");
+        else if (act === "upload") openQuickPhotoSheet();
         else if (act === "wedding") {
           const ws = await ensureWeddingSuite();
           ws?.openKeepsakeStudio?.();
@@ -3189,7 +3355,7 @@
     const fmnFold = $("wn-fmn-fold");
     if (fmnFold && window.innerWidth > 960) fmnFold.open = true;
 
-    // Tab navigation
+    // Tab navigation + Center "+" Quick Photo Upload Hub + Letters Back Navigation
     document.querySelectorAll("[data-wn-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.wnTab));
     });
@@ -3197,6 +3363,22 @@
       btn.addEventListener("click", () => switchTab(btn.dataset.wnJump));
     });
     $("wn-brand-home")?.addEventListener("click", () => switchTab("now"));
+    $("wn-letters-back-btn")?.addEventListener("click", () => switchTab(state.prevMainTab || "now"));
+
+    document.querySelectorAll("[data-quick-photo-trigger]").forEach((btn) => {
+      btn.addEventListener("click", () => openQuickPhotoSheet());
+    });
+    $("wn-qp-batch-btn")?.addEventListener("click", () => $("wn-qp-batch-input")?.click());
+    $("wn-qp-batch-input")?.addEventListener("change", (ev) => {
+      runQuickPhotoBatchUpload(ev.target.files);
+      ev.target.value = "";
+    });
+    $("wn-qp-darkroom-btn")?.addEventListener("click", () => {
+      const city = ($("wn-qp-city")?.value || "").trim();
+      const reunionId = $("wn-qp-reunion")?.value || "";
+      closeModal("wn-quick-photo-sheet");
+      openUploadModal({ city, reunionId });
+    });
 
     // Delegated modal close handler (works for both static & dynamically rendered modals!)
     document.addEventListener("click", (ev) => {

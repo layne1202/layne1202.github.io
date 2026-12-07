@@ -973,3 +973,172 @@ body.is-clean-frame .wn-main {
 @media (max-width: 540px) {
   .wn-ks-actions { grid-template-columns: 1fr; }
 }
+
+
+/* ==========================================================================
+   5-Slot Symmetrical Nav (小屋 · 相聚 · + · 影壁 · 足迹) +
+   Compact Letters Button + Smart Quick Photo Sheet (v20261207l)
+   ========================================================================== */
+
+/* Desktop Center "+" Quick Photo Button */
+.wn-nav-plus-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 30px;
+  margin: 0 0.25rem;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #C78449, #B25241);
+  color: #FFFDF9;
+  cursor: pointer;
+  box-shadow: 0 6px 16px -6px rgba(178, 82, 65, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  transition: transform 0.22s var(--lux-spring), box-shadow 0.22s ease;
+}
+.wn-nav-plus-btn svg {
+  width: 17px;
+  height: 17px;
+}
+.wn-nav-plus-btn:hover {
+  transform: translateY(-1px) scale(1.04);
+  box-shadow: 0 10px 22px -6px rgba(178, 82, 65, 0.65);
+}
+.wn-nav-plus-btn:active {
+  transform: scale(0.93);
+}
+
+/* Mobile Center "+" Floating Orb Button inside Liquid Glass Bottom Bar */
+.wn-mob-plus-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wn-mob-plus-orb {
+  width: 44px;
+  height: 36px;
+  border-radius: 16px;
+  display: inline-grid;
+  place-items: center;
+  background: linear-gradient(135deg, #C9884B, #B45546);
+  color: #FFFDF9;
+  box-shadow: 0 8px 20px -6px rgba(180, 85, 70, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  transition: transform 0.2s var(--lux-spring);
+}
+.wn-mob-plus-orb svg {
+  width: 20px;
+  height: 20px;
+}
+.wn-mob-plus-btn:active .wn-mob-plus-orb {
+  transform: scale(0.9);
+}
+
+/* Compact Letters Entry Buttons + Unread Dot */
+.wn-letters-entry-btn {
+  position: relative;
+}
+.wn-letters-entry-btn.is-active {
+  border-color: rgba(176, 134, 75, 0.55) !important;
+  color: var(--lux-gold) !important;
+  background: var(--lux-gold-soft) !important;
+}
+.wn-ico-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #D04E3E;
+  box-shadow: 0 0 0 2px var(--surface-solid);
+}
+.wn-home-letters-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+.wn-inline-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #D04E3E;
+  display: inline-block;
+}
+.wn-letters-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.wn-letters-back-btn {
+  padding: 0.36rem 0.72rem !important;
+  font-size: 0.8rem !important;
+  border-radius: 999px !important;
+}
+
+/* Smart Quick Photo Sheet */
+.wn-qp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.88rem;
+}
+.wn-qp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.wn-qp-field label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.wn-qp-field input,
+.wn-qp-field select {
+  width: 100%;
+  box-sizing: border-box;
+  height: 42px;
+  padding: 0 0.82rem;
+  border-radius: 13px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--surface-solid);
+  color: var(--text-strong);
+  font-size: 15px;
+  outline: none;
+}
+.wn-qp-field input:focus,
+.wn-qp-field select:focus {
+  border-color: var(--lux-gold);
+  box-shadow: 0 0 0 3px rgba(176, 134, 75, 0.16);
+}
+.wn-qp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.36rem;
+  margin-top: 0.15rem;
+}
+.wn-qp-chip {
+  padding: 0.24rem 0.62rem;
+  border-radius: 999px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card);
+  color: var(--text);
+  font-size: 0.74rem;
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+.wn-qp-chip.is-active {
+  background: var(--lux-gold-soft);
+  border-color: rgba(176, 134, 75, 0.5);
+  color: var(--lux-gold);
+  font-weight: 600;
+}
+.wn-qp-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
+}
