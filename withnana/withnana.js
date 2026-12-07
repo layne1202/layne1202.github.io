@@ -678,11 +678,11 @@
         return String(raw.id || "");
       };
       const pinnedIds = new Set();
-      [readSlotId(wf.frame1), readSlotId(wf.frame2)].forEach((id) => {
+      [readSlotId(wf.frame1), readSlotId(wf.frame2), readSlotId(wf.frame3)].forEach((id) => {
         if (id && id !== "__none__") pinnedIds.add(id);
       });
-      // Always include top-2 fallback photos too so unpinned frames render at 0ms
-      starredFirst.slice(0, 2).forEach((p) => { if (p?.id) pinnedIds.add(p.id); });
+      // Always include top-3 fallback photos too so all 3 wall frames render at 0ms
+      starredFirst.slice(0, 3).forEach((p) => { if (p?.id) pinnedIds.add(p.id); });
 
       const picked = [];
       const seen = new Set();
@@ -725,7 +725,7 @@
         }
       };
       const serialized = JSON.stringify(snap);
-      if (serialized.length <= (CONSTRAINTS.SWR_MAX_BYTES || 380_000)) {
+      if (serialized.length <= (CONSTRAINTS.SWR_MAX_BYTES || 520_000)) {
         sessionStorage.setItem(SWR_CACHE_KEY, serialized);
       }
     } catch {}

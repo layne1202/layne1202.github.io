@@ -219,9 +219,9 @@
 
                 <!-- Layer 2: Mid-Depth Interactive Objects (Real Wall Frames + 14 Tactile Living Room Objects) -->
                 <div class="wn-layer-mid">
-                  <button type="button" class="wn-wall-frame wn-wf-1" id="wn-wf-1" data-frame-slot="frame1" aria-label="客厅左画框 · 点击选照片"></button>
-                  <button type="button" class="wn-wall-frame wn-wf-2" id="wn-wf-2" aria-label="客厅画框 2"></button>
-                  <button type="button" class="wn-wall-frame wn-wf-3" id="wn-wf-3" data-frame-slot="frame2" aria-label="客厅右画框 · 点击选照片"></button>
+                  <button type="button" class="wn-wall-frame wn-wf-1" id="wn-wf-1" data-frame-slot="frame1" aria-label="右墙左画框 · 点击选照片"></button>
+                  <button type="button" class="wn-wall-frame wn-wf-2" id="wn-wf-2" data-frame-slot="frame3" aria-label="窗左侧竖画框 · 点击选照片"></button>
+                  <button type="button" class="wn-wall-frame wn-wf-3" id="wn-wf-3" data-frame-slot="frame2" aria-label="右墙右画框 · 点击选照片"></button>
 
                   <button type="button" class="wn-hotspot wn-hs-left-art" data-cottage-action="fortune" aria-label="左侧挂画 · 抽一支双城今日幸运签">
                     <span class="wn-hotspot-tip">🎋 抽今日幸运签</span>
@@ -229,7 +229,7 @@
                   <button type="button" class="wn-hotspot wn-hs-vase" data-cottage-action="vase" aria-label="壁炉花瓶 · 给橄榄枝洒水养护">
                     <span class="wn-hotspot-tip">💧 养护花瓶绿植</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-tapestry" data-cottage-action="notes" aria-label="法式墙面挂毯 · 双人便利贴墙">
+                  <button type="button" class="wn-hotspot wn-hs-tapestry" data-cottage-action="notes" aria-label="左侧护墙板 · 双人客厅便利贴墙">
                     <span class="wn-hotspot-tip">📌 客厅便利贴墙</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-curtain-left" data-cottage-action="mixer" aria-label="左侧亚麻纱帘 · 4 轨白噪音混音台">
@@ -960,8 +960,9 @@
       };
       const hasValidThumb = (p) => Boolean(p && typeof p.thumbData === "string" && p.thumbData.startsWith("data:image/"));
       [
-        { sel: "#wn-wf-1", slot: "frame1", fbIdx: 1, label: "左画框" },
-        { sel: "#wn-wf-3", slot: "frame2", fbIdx: 0, label: "右画框" }
+        { sel: "#wn-wf-1", slot: "frame1", fbIdx: 1, label: "右墙左画框" },
+        { sel: "#wn-wf-3", slot: "frame2", fbIdx: 0, label: "右墙右画框" },
+        { sel: "#wn-wf-2", slot: "frame3", fbIdx: 2, label: "窗左侧竖画框" }
       ].forEach(({ sel, slot, fbIdx, label }) => {
         const frameEl = shell.querySelector(sel);
         if (!frameEl) return;
@@ -1186,10 +1187,11 @@
         else if (act === "cups") this.openCupsModal();
       });
 
-      // Twin custom-selectable walnut wall frames (#wn-wf-1 = frame1, #wn-wf-3 = frame2)
+      // Three custom-selectable walnut wall frames (#wn-wf-1 = frame1, #wn-wf-3 = frame2, #wn-wf-2 = frame3 left of window)
       [
         { id: "#wn-wf-1", slot: "frame1" },
-        { id: "#wn-wf-3", slot: "frame2" }
+        { id: "#wn-wf-3", slot: "frame2" },
+        { id: "#wn-wf-2", slot: "frame3" }
       ].forEach(({ id, slot }) => {
         shell.querySelector(id)?.addEventListener("click", () => {
           this.openWallFramePicker(slot);
@@ -1653,7 +1655,10 @@
           zoom: Number.isFinite(Number(raw.zoom)) ? Math.max(1, Math.min(2.4, Number(raw.zoom))) : 1
         };
       };
-      const selEl = this.container?.querySelector(slotKey === "frame1" ? "#wn-wf-1" : "#wn-wf-3");
+      const isPortraitSlot = slotKey === "frame3";
+      const selEl = this.container?.querySelector(
+        slotKey === "frame1" ? "#wn-wf-1" : slotKey === "frame3" ? "#wn-wf-2" : "#wn-wf-3"
+      );
       const initPref = parsePref(wf[slotKey]);
       let draft = {
         id: selEl?.dataset.photoId || initPref.id || (photos[0]?.id || ""),
@@ -1661,7 +1666,11 @@
         y: Number.isFinite(Number(selEl?.dataset.cropY)) ? Number(selEl.dataset.cropY) : initPref.y,
         zoom: Number.isFinite(Number(selEl?.dataset.cropZoom)) ? Number(selEl.dataset.cropZoom) : initPref.zoom
       };
-      const slotLabel = slotKey === "frame1" ? "左侧胡桃木画框" : "右侧胡桃木画框";
+      const slotLabel = slotKey === "frame1"
+        ? "右墙左胡桃木画框"
+        : slotKey === "frame3"
+          ? "窗左侧竖幅画框"
+          : "右墙右胡桃木画框";
 
       const titleEl = document.getElementById("wn-simple-title");
       const bodyEl = document.getElementById("wn-simple-body");
@@ -1671,6 +1680,11 @@
       const computeSmartAutoCrop = (ph) => {
         const w = Number(ph?.width) || 0;
         const h = Number(ph?.height) || 0;
+        if (isPortraitSlot) {
+          // Vertical 4:5 frame to the left of the window: center subjects gently
+          if (w > 0 && h > 0 && w / h > 1.15) return { x: 50, y: 36, zoom: 1.08 };
+          return { x: 50, y: 24, zoom: 1.02 };
+        }
         if (w > 0 && h > 0 && w / h > 1.25) {
           // Landscape photo -> slightly tighter zoom & upper-middle framing for subjects
           return { x: 50, y: 34, zoom: 1.08 };
@@ -1683,6 +1697,7 @@
         const nextFrames = {
           frame1: parsePref(wf.frame1),
           frame2: parsePref(wf.frame2),
+          frame3: parsePref(wf.frame3),
           [slotKey]: entry
         };
         const res = await this.host.apiFetch("/home/prefs", {
@@ -1714,7 +1729,7 @@
                   snap.data.photos = arr;
                 }
                 const nextRaw = JSON.stringify(snap);
-                if (nextRaw.length <= 380000) sessionStorage.setItem("withnana-swr-v1", nextRaw);
+                if (nextRaw.length <= 520000) sessionStorage.setItem("withnana-swr-v1", nextRaw);
               }
             }
           } catch {}
@@ -1734,7 +1749,7 @@
               activePh
                 ? `<div class="wn-wfp-crop-card">
                     <div class="wn-wfp-stage-col">
-                      <div class="wn-wfp-frame-preview" id="wn-wfp-preview" title="拖动照片调整构图位置">
+                      <div class="wn-wfp-frame-preview ${isPortraitSlot ? "is-portrait" : "is-landscape"}" id="wn-wfp-preview" title="拖动照片调整构图位置">
                         <img id="wn-wfp-preview-img" src="${activePh.thumbData}" alt="裁剪预览" draggable="false" style="object-position:${draft.x}% ${draft.y}%;transform:scale(${draft.zoom});transform-origin:${draft.x}% ${draft.y}%;">
                       </div>
                     </div>

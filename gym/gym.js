@@ -351,10 +351,10 @@
         const wf = data.cottageV2?.prefs?.wallFrames || {};
         const readSlotId = (raw) => (!raw ? "" : typeof raw === "string" ? raw : String(raw.id || ""));
         const pinnedIds = new Set();
-        [readSlotId(wf.frame1), readSlotId(wf.frame2)].forEach((id) => {
+        [readSlotId(wf.frame1), readSlotId(wf.frame2), readSlotId(wf.frame3)].forEach((id) => {
           if (id && id !== "__none__") pinnedIds.add(id);
         });
-        starredFirst.slice(0, 2).forEach((p) => { if (p?.id) pinnedIds.add(p.id); });
+        starredFirst.slice(0, 3).forEach((p) => { if (p?.id) pinnedIds.add(p.id); });
         const picked = [];
         const seen = new Set();
         const pushUnique = (p) => {
@@ -383,7 +383,7 @@
             prompts: [], wishes: [], petLogs: []
           }
         });
-        if (raw.length <= 380000) sessionStorage.setItem("withnana-swr-v1", raw);
+        if (raw.length <= 520000) sessionStorage.setItem("withnana-swr-v1", raw);
       })
       .catch(() => {});
   }

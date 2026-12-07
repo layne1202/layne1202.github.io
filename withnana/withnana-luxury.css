@@ -1893,11 +1893,9 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
   50% { transform: translate(-50%, -4px) scale(1.1); opacity: 1; }
 }
 
-/* Twin Color-Harmonized Borderless Walnut Wall Frames (#wn-wf-1 left + #wn-wf-3 right diptych, Zero White Border!) */
-.wn-wf-2 {
-  display: none !important;
-}
+/* Three Color-Harmonized Walnut Wall Frames: Left-of-Window Vertical (#wn-wf-2) + Right-Wall Diptych (#wn-wf-1 & #wn-wf-3) */
 .wn-wf-1,
+.wn-wf-2,
 .wn-wf-3 {
   display: block !important;
   top: 32.64% !important;
@@ -1918,23 +1916,35 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
   border: 2px solid #4A3321 !important;
   box-shadow: 0 3px 10px -2px rgba(24, 14, 6, 0.36), inset 0 1px 4px rgba(24, 14, 6, 0.45) !important;
 }
+.wn-wf-2 {
+  left: 17.75% !important;
+  top: 28.55% !important;
+  width: 7.75% !important;
+  height: 15.85% !important;
+  border: 2px solid #4A3321 !important;
+  border-radius: 1.5px !important;
+  box-shadow: 0 4px 12px -3px rgba(24, 14, 6, 0.38), inset 0 1px 4px rgba(24, 14, 6, 0.42) !important;
+}
 .wn-wf-3 {
   left: 80.70% !important;
   border: 0 !important;
   box-shadow: inset 0 1px 4px rgba(24, 14, 6, 0.45) !important;
 }
-/* Invisible expanded touch target so tapping either frame on mobile is effortless */
+/* Invisible expanded touch target so tapping any frame on mobile is effortless */
 .wn-wf-1::after,
+.wn-wf-2::after,
 .wn-wf-3::after {
   content: "";
   position: absolute;
   inset: -8px;
 }
 .wn-wf-1:hover,
+.wn-wf-2:hover,
 .wn-wf-3:hover {
-  transform: scale(1.04) !important;
+  transform: scale(1.035) !important;
 }
 .wn-wf-1 img,
+.wn-wf-2 img,
 .wn-wf-3 img {
   width: 100%;
   height: 100%;
@@ -1944,6 +1954,7 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
   transition: filter 900ms ease;
 }
 .wn-cottage-shell.is-dusk-glow .wn-wf-1 img,
+.wn-cottage-shell.is-dusk-glow .wn-wf-2 img,
 .wn-cottage-shell.is-dusk-glow .wn-wf-3 img {
   filter: brightness(0.84) saturate(0.80) sepia(0.16);
 }
@@ -1952,6 +1963,15 @@ body.is-candlelight .wn-wf-1 img,
 .wn-cottage-shell.is-night-glow .wn-wf-3 img,
 body.is-candlelight .wn-wf-3 img {
   filter: brightness(0.60) saturate(0.76) sepia(0.24);
+}
+/* Left-of-window frame sits on the warm fireplace wall: harmonize to soft hearth luminance at night */
+.wn-cottage-shell.is-night-glow .wn-wf-2 img,
+body.is-candlelight .wn-wf-2 img {
+  filter: brightness(0.58) saturate(0.76) sepia(0.24);
+}
+.wn-cottage-shell.is-night-glow.is-fire-lit .wn-wf-2 img,
+body.is-candlelight .wn-cottage-shell.is-fire-lit .wn-wf-2 img {
+  filter: brightness(0.68) saturate(0.82) sepia(0.22);
 }
 .wn-cottage-shell.is-lamp-lit .wn-wf-1 img,
 .wn-cottage-shell.is-lamp-lit .wn-wf-3 img {
@@ -1965,8 +1985,16 @@ body.is-candlelight .wn-wf-3 img {
 .wn-cottage-shell.is-lamp-off-night .wn-wf-3 img {
   filter: brightness(0.46) saturate(0.70) sepia(0.22) !important;
 }
+.wn-cottage-shell.is-lamp-off-night .wn-wf-2 img {
+  filter: brightness(0.54) saturate(0.74) sepia(0.24);
+}
 .wn-wf-1.is-empty {
   background: rgba(232, 222, 206, 0.72) !important;
+}
+.wn-wf-2.is-empty {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 .wn-wf-3.is-empty {
   background: transparent !important;
@@ -1982,7 +2010,12 @@ body.is-candlelight .wn-wf-3 img {
   background: rgba(245, 238, 226, 0.28);
   transition: background 200ms ease, color 200ms ease;
 }
+.wn-wf-2.is-empty .wn-wf-empty-ico {
+  background: rgba(245, 238, 226, 0.14);
+  color: rgba(74, 51, 33, 0.42);
+}
 .wn-wf-1:hover .wn-wf-empty-ico,
+.wn-wf-2:hover .wn-wf-empty-ico,
 .wn-wf-3:hover .wn-wf-empty-ico {
   background: rgba(245, 238, 226, 0.56);
   color: #4A3321;
@@ -2194,6 +2227,10 @@ body.is-candlelight .wn-wf-3 img {
   touch-action: none;
   cursor: grab;
   user-select: none;
+}
+.wn-wfp-frame-preview.is-landscape {
+  width: 118px;
+  aspect-ratio: 5 / 4;
 }
 .wn-wfp-frame-preview:active { cursor: grabbing; }
 .wn-wfp-frame-preview img {
@@ -2614,15 +2651,15 @@ body.is-candlelight .wn-photo-card.is-instax {
 .wn-hs-vase {
   left: 10.6% !important;
   top: 28.5% !important;
-  width: 7.8% !important;
+  width: 6.7% !important;
   height: 20.5% !important;
   z-index: 7 !important;
 }
 .wn-hs-tapestry {
-  left: 18.6% !important;
-  top: 26% !important;
-  width: 8.6% !important;
-  height: 22.5% !important;
+  left: 17.2% !important;
+  top: 47.0% !important;
+  width: 9.8% !important;
+  height: 22.0% !important;
   z-index: 6 !important;
 }
 .wn-hs-curtain-left {
@@ -2968,13 +3005,18 @@ body.is-candlelight .wn-pet-svg {
   .wn-wfp-frame-preview {
     width: 94px;
   }
+  .wn-wfp-frame-preview.is-landscape {
+    width: 106px;
+  }
   .wn-fest-grid {
     grid-template-columns: 1fr;
   }
-  .wn-wf-1 {
+  .wn-wf-1,
+  .wn-wf-2 {
     border-width: 1.5px !important;
   }
   .wn-wf-1::after,
+  .wn-wf-2::after,
   .wn-wf-3::after {
     inset: -10px;
   }

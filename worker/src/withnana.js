@@ -886,7 +886,8 @@ function hydrateCottageV2(row, opts = {}) {
       lampState,
       wallFrames: {
         frame1: normalizeWallFrameEntry(prefsRaw?.wallFrames?.frame1),
-        frame2: normalizeWallFrameEntry(prefsRaw?.wallFrames?.frame2)
+        frame2: normalizeWallFrameEntry(prefsRaw?.wallFrames?.frame2),
+        frame3: normalizeWallFrameEntry(prefsRaw?.wallFrames?.frame3)
       },
       mixer: {
         fireplace: clampVol(mixRaw.fireplace, 0.45),
@@ -4315,7 +4316,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     // Preserve internal fields (himCodeHash, himCodeSalt, footprints, dailyCheckin) intact!
     const nextWallFrames = {
       frame1: d.wallFrames?.frame1 !== undefined ? normalizeWallFrameEntry(d.wallFrames.frame1) : normalizeWallFrameEntry(cur.wallFrames?.frame1),
-      frame2: d.wallFrames?.frame2 !== undefined ? normalizeWallFrameEntry(d.wallFrames.frame2) : normalizeWallFrameEntry(cur.wallFrames?.frame2)
+      frame2: d.wallFrames?.frame2 !== undefined ? normalizeWallFrameEntry(d.wallFrames.frame2) : normalizeWallFrameEntry(cur.wallFrames?.frame2),
+      frame3: d.wallFrames?.frame3 !== undefined ? normalizeWallFrameEntry(d.wallFrames.frame3) : normalizeWallFrameEntry(cur.wallFrames?.frame3)
     };
     const now = new Date().toISOString();
     let nextLampState = cur.lampState || null;
