@@ -18,16 +18,28 @@
   });
 
   const SPORTS = [
-    { id: "run", name: "跑步", icon: "🏃", unit: "km", showDist: true },
+    { id: "badminton", name: "羽毛球", icon: "🏸", unit: "", showDist: false },
+    { id: "posture", name: "体态改善", icon: "🧘‍♀️", unit: "", showDist: false },
+    { id: "fitness", name: "健身", icon: "🏋️", unit: "", showDist: false },
     { id: "swim", name: "游泳", icon: "🏊", unit: "m", showDist: true },
-    { id: "strength", name: "力量", icon: "🏋️", unit: "", showDist: false },
     { id: "cycle", name: "骑行", icon: "🚴", unit: "km", showDist: true },
-    { id: "ball", name: "球类", icon: "🏸", unit: "", showDist: false },
-    { id: "hike", name: "徒步", icon: "🥾", unit: "km", showDist: true },
-    { id: "hiit", name: "HIIT", icon: "🔥", unit: "", showDist: false },
-    { id: "yoga", name: "拉伸", icon: "🧘", unit: "", showDist: false }
+    { id: "walk", name: "散步", icon: "🚶", unit: "km", showDist: true },
+    { id: "incline", name: "爬坡", icon: "⛰️", unit: "km", showDist: true },
+    { id: "hiit", name: "HIIT", icon: "🔥", unit: "", showDist: false }
   ];
+  const LEGACY_SPORT_MAP = {
+    ball: "badminton",
+    yoga: "posture",
+    strength: "fitness",
+    hike: "incline",
+    run: "walk"
+  };
   const SPORT_MAP = Object.fromEntries(SPORTS.map((s) => [s.id, s]));
+  function normalizeSportType(raw) {
+    if (SPORT_MAP[raw]) return raw;
+    if (LEGACY_SPORT_MAP[raw]) return LEGACY_SPORT_MAP[raw];
+    return SPORTS[0].id;
+  }
 
   const POSE_LABELS = {
     front: "正面",
@@ -98,10 +110,14 @@
     metrics: [],
     goals: { him: null, her: null },
     cheers: [],
+    messages: [],
+    partnerStatuses: { him: null, her: null },
+    unreadChatCount: 0,
+    lastChatSyncAt: "",
     summary: null,
 
     activeTab: "today",
-    dirtyTabs: new Set(["today", "transform", "logs", "goals"]),
+    dirtyTabs: new Set(["today", "transform", "logs", "chat"]),
 
     // UI Filters
     heatmapScope: "me", // me | partner | both
@@ -115,7 +131,7 @@
     themeMode: "auto", // auto | light | dark
 
     // Workout modal working state
-    wkType: "run",
+    wkType: "badminton",
     wkIntensity: "moderate",
 
     // Photo upload working state
@@ -191,7 +207,7 @@
       const s = String(secPer100m % 60).padStart(2, "0");
       return `${m}'${s}" /100m`;
     }
-    if (type === "run" || type === "hike") {
+    if (type === "walk" || type === "incline" || type === "run" || type === "hike") {
       const secPerKm = Math.round((durationMin * 60) / distanceKm);
       const m = Math.floor(secPerKm / 60);
       const s = String(secPerKm % 60).padStart(2, "0");
@@ -504,17 +520,20 @@
       let totalMinutes = 0;
       let totalCalories = 0;
       let longestRunKm = 0;
+      let longestCardioKm = 0;
       let longestSwimM = 0;
       let longestSessionMin = 0;
       const activeDates = new Set();
 
       for (const w of list) {
+        const t = normalizeSportType(w.type);
         activeDates.add(w.workoutDate);
         totalMinutes += w.durationMin;
         totalCalories += w.calories;
         if (w.durationMin > longestSessionMin) longestSessionMin = w.durationMin;
-        if (w.type === "run" && w.distanceKm > longestRunKm) longestRunKm = w.distanceKm;
-        if (w.type === "swim" && w.distanceKm) {
+        if ((t === "walk" || t === "incline") && w.distanceKm > longestRunKm) longestRunKm = w.distanceKm;
+        if (["walk", "incline", "cycle"].includes(t) && w.distanceKm > longestCardioKm) longestCardioKm = w.distanceKm;
+        if (t === "swim" && w.distanceKm) {
           const m = Math.round(w.distanceKm * 1000);
           if (m > longestSwimM) longestSwimM = m;
         }
@@ -522,7 +541,7 @@
           weekWorkouts += 1;
           weekMinutes += w.durationMin;
           weekCalories += w.calories;
-          if (w.distanceKm && ["run", "swim", "cycle", "hike"].includes(w.type)) {
+          if (w.distanceKm && ["swim", "cycle", "walk", "incline"].includes(t)) {
             weekCardioKm += w.distanceKm;
           }
         }
@@ -561,6 +580,7 @@
         streak,
         bestStreak,
         longestRunKm: Math.round(longestRunKm * 100) / 100,
+        longestCardioKm: Math.round(longestCardioKm * 100) / 100,
         longestSwimM,
         longestSessionMin,
         challengeSessions,
@@ -603,11 +623,15 @@
       state.names = d.names || state.names;
       state.today = d.today || getBeijingToday();
       state.weekStart = d.weekStart || computeWeekStart(state.today);
-      state.workouts = d.workouts || [];
+      state.workouts = (d.workouts || []).map((w) => ({ ...w, type: normalizeSportType(w.type) }));
       state.photos = d.photos || [];
       state.metrics = d.metrics || [];
       state.goals = d.goals || state.goals;
       state.cheers = d.cheers || [];
+      state.messages = d.messages || [];
+      state.partnerStatuses = d.partnerStatuses || { him: null, her: null };
+      state.unreadChatCount = Number(d.unreadChatCount || 0);
+      state.lastChatSyncAt = d.serverTime || new Date().toISOString();
       recomputeClientSummary();
 
       // Update header role badge & owner Study link
@@ -623,6 +647,7 @@
       syncPasskeyNudgeUi();
       markAllTabsDirty();
       renderNavBadges();
+      window.KineticChat?.onBoot?.();
       renderActiveTab();
     } catch {
       showAuthGate();
@@ -643,7 +668,7 @@
     state.dirtyTabs.add("today");
     state.dirtyTabs.add("transform");
     state.dirtyTabs.add("logs");
-    state.dirtyTabs.add("goals");
+    state.dirtyTabs.add("chat");
   }
 
   function renderNavBadges() {
@@ -651,12 +676,25 @@
     if (pCnt) pCnt.textContent = String(state.photos.filter((p) => p.ownerRole === myRole()).length);
     const wCnt = $("kr-nav-wk-cnt");
     if (wCnt) wCnt.textContent = String(state.workouts.length);
+    const unread = Math.max(0, Number(state.unreadChatCount || 0));
+    const badgeText = unread > 99 ? "99+" : String(unread);
+    const navUnread = $("kr-nav-chat-unread");
+    if (navUnread) {
+      navUnread.hidden = unread === 0;
+      navUnread.textContent = badgeText;
+    }
+    const dockUnread = $("kr-dock-chat-unread");
+    if (dockUnread) {
+      dockUnread.hidden = unread === 0;
+      dockUnread.textContent = badgeText;
+    }
   }
 
   function switchTab(tab) {
-    if (!["today", "transform", "logs", "goals"].includes(tab)) return;
+    if (!["today", "transform", "logs", "chat"].includes(tab)) return;
     clearAllPeekingPhotos();
     state.activeTab = tab;
+    document.body.classList.toggle("is-chat-tab", tab === "chat");
     document.querySelectorAll(".kr-view").forEach((sec) => {
       const active = sec.id === `kr-view-${tab}`;
       sec.hidden = !active;
@@ -666,7 +704,8 @@
       btn.classList.toggle("is-active", btn.dataset.krTab === tab);
     });
     renderActiveTab();
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.KineticChat?.onTabChange?.(tab);
+    if (tab !== "chat") window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function renderActiveTab() {
@@ -677,7 +716,7 @@
     if (tab === "today") renderTodayView();
     else if (tab === "transform") renderTransformView();
     else if (tab === "logs") renderLogsView();
-    else if (tab === "goals") renderGoalsView();
+    else if (tab === "chat") window.KineticChat?.render?.();
   }
 
   /* ==================== TAB 1: TODAY DASHBOARD ==================== */
@@ -788,49 +827,39 @@
       `;
     }
 
-    // Latest Cheer Line
+    // Latest Cheer / Companion Chat Preview Line (click opens 「陪练」)
+    const latestMsg = [...(state.messages || [])].reverse().find((m) => !m.recalled);
     const latestCheer = state.cheers[0];
     const cheerEl = $("kr-latest-cheer-line");
     if (cheerEl) {
-      if (latestCheer) {
+      if (latestMsg) {
+        const fromNm = roleName(latestMsg.fromRole);
+        const unreadTag = state.unreadChatCount > 0 ? ` · ${state.unreadChatCount}条未读` : "";
+        const preview = latestMsg.textContent || "发来一条互动消息";
+        cheerEl.innerHTML = `
+          <span class="kr-cheer-badge">💬 ${escapeHtml(fromNm)}${escapeHtml(unreadTag)}</span>
+          <span class="kr-cheer-preview-txt">${escapeHtml(preview)}</span>
+        `;
+      } else if (latestCheer) {
         const fromNm = roleName(latestCheer.fromRole);
         const toNm = roleName(latestCheer.toRole);
         cheerEl.innerHTML = `
           <span class="kr-cheer-badge">${escapeHtml(latestCheer.emoji)} ${escapeHtml(fromNm)}→${escapeHtml(toNm)}</span>
-          <span>${escapeHtml(latestCheer.message)}</span>
+          <span class="kr-cheer-preview-txt">${escapeHtml(latestCheer.message)}</span>
         `;
       } else {
-        cheerEl.innerHTML = `<span class="kr-cheer-badge">✦ 互督</span><span>点表情给 ${escapeHtml(roleName(other))} 加油</span>`;
+        cheerEl.innerHTML = `<span class="kr-cheer-badge">✦ 陪练</span><span class="kr-cheer-preview-txt">点这里去和 ${escapeHtml(roleName(other))} 互相打气约练 →</span>`;
       }
     }
 
-    // 3-Second Sport Quick Grid
-    const quickGrid = $("kr-sport-quick-grid");
-    if (quickGrid && !quickGrid.children.length) {
-      quickGrid.innerHTML = SPORTS.map(
-        (sp) => `
-        <button type="button" class="kr-sport-tile" data-quick-sport="${sp.id}">
-          <span class="kr-sport-ico">${sp.icon}</span>
-          <span class="kr-sport-name">${sp.name}</span>
-        </button>`
-      ).join("");
-      quickGrid.addEventListener("click", (ev) => {
-        const btn = ev.target.closest("[data-quick-sport]");
-        if (btn) openWorkoutModal(null, btn.dataset.quickSport);
-      });
-    }
-
-    // Physique Snapshot Card
-    renderSnapshotCard();
-
-    // Recent Couple Activity Feed (Top 5)
+    // Recent Couple Activity Feed (Top 6, full-width uncluttered stream)
     const feedEl = $("kr-recent-feed");
-    const recent = state.workouts.slice(0, 5);
+    const recent = state.workouts.slice(0, 6);
     if (!recent.length) {
       feedEl.innerHTML = `
         <div class="kr-empty">
           <strong>暂无打卡</strong>
-          <p>点上方运动图标开始</p>
+          <p>点击底部「+」或右上角「+ 记一练」开启第一次流汗</p>
         </div>`;
     } else {
       feedEl.innerHTML = recent.map((w) => renderWorkoutRowHtml(w)).join("");
@@ -840,53 +869,8 @@
     renderHeatmap();
   }
 
-  function renderSnapshotCard() {
-    const slot = $("kr-snapshot-slot");
-    if (!slot) return;
-    const myPhotos = state.photos.filter((p) => p.ownerRole === myRole());
-    if (!myPhotos.length) {
-      slot.innerHTML = `
-        <div class="kr-empty">
-          <strong>留一张 Day 1 体态照</strong>
-          <button type="button" class="kr-btn-primary" id="kr-snap-first-btn">+ 拍第一张</button>
-        </div>`;
-      $("kr-snap-first-btn")?.addEventListener("click", () => openPhotoUploadModal());
-      return;
-    }
-
-    const latest = myPhotos[0];
-    const earliest = myPhotos[myPhotos.length - 1];
-    const sinceDays = Math.max(0, daysBetween(latest.takenDate, state.today));
-    const spanDays = Math.max(0, daysBetween(earliest.takenDate, latest.takenDate));
-    const nudge =
-      sinceDays === 0
-        ? `已存 ${myPhotos.length} 张 · 今日已留影`
-        : sinceDays >= 10
-          ? `距上次 ${sinceDays} 天 · 适合新拍`
-          : `已存 ${myPhotos.length} 张 · 跨度 ${spanDays} 天`;
-
-    slot.innerHTML = `
-      <div class="kr-snapshot-box">
-        <div class="kr-snapshot-thumb" id="kr-snap-thumb-click" title="查看高清原图">
-          <img src="${latest.thumbData}" alt="最新体态照" class="kr-physique-photo" loading="lazy" decoding="async">
-        </div>
-        <div class="kr-snapshot-info">
-          <strong>${escapeHtml(latest.takenDate)} · ${escapeHtml(POSE_LABELS[latest.pose] || "体态照")}${latest.weightKg ? ` · ${latest.weightKg} kg` : ""}</strong>
-          <p>${escapeHtml(nudge)}</p>
-          <div class="kr-snapshot-btns">
-            <button type="button" class="kr-btn-primary" id="kr-snap-upload-btn">+ 新留影</button>
-            ${myPhotos.length >= 2 ? `<button type="button" class="kr-btn-ghost" id="kr-snap-compare-btn">⇄ 对比蜕变</button>` : ""}
-          </div>
-        </div>
-      </div>
-    `;
-    $("kr-snap-thumb-click")?.addEventListener("click", () => openPhotoDetailModal(latest.id));
-    $("kr-snap-upload-btn")?.addEventListener("click", () => openPhotoUploadModal());
-    $("kr-snap-compare-btn")?.addEventListener("click", () => openCompareStudio(earliest.id, latest.id));
-  }
-
   function renderWorkoutRowHtml(w) {
-    const sp = SPORT_MAP[w.type] || SPORTS[0];
+    const sp = SPORT_MAP[normalizeSportType(w.type)] || SPORTS[0];
     const isMine = w.ownerRole === myRole();
     const whoLabel = roleName(w.ownerRole);
     const distStr = formatDistDisplay(w.type, w.distanceKm);
@@ -916,10 +900,12 @@
             ${
               isMine
                 ? `<button type="button" class="kr-mini-btn" data-edit-wk="${escapeHtml(w.id)}">编辑</button>
+                   <button type="button" class="kr-mini-btn" data-share-wk="${escapeHtml(w.id)}">💬 晒到陪练</button>
                    ${w.cheeredByPartner ? `<span class="kr-mini-btn is-cheered">👏 ${escapeHtml(roleName(partnerRole()))}：${escapeHtml(w.cheerNote || "加油！")}</span>` : ""}`
                 : `<button type="button" class="kr-mini-btn${w.cheeredByPartner ? " is-cheered" : ""}" data-cheer-wk="${escapeHtml(w.id)}">
                      ${w.cheeredByPartner ? `👏 已给TA鼓掌` : `👏 给${escapeHtml(whoLabel)}加油`}
-                   </button>`
+                   </button>
+                   <button type="button" class="kr-mini-btn" data-share-wk="${escapeHtml(w.id)}">💬 夸夸转发</button>`
             }
           </div>
         </div>
@@ -1123,8 +1109,8 @@
         <div class="kr-pb-sub">共 ${s.totalWorkouts} 次 · ${s.totalCalories.toLocaleString()} kcal</div>
       </div>
       <div class="kr-pb-card">
-        <div class="kr-pb-lbl">单次最远跑步</div>
-        <div class="kr-pb-val">${s.longestRunKm || "—"}<small>${s.longestRunKm ? "km" : ""}</small></div>
+        <div class="kr-pb-lbl">单次最远有氧</div>
+        <div class="kr-pb-val">${s.longestCardioKm || s.longestRunKm || "—"}<small>${s.longestCardioKm || s.longestRunKm ? "km" : ""}</small></div>
         <div class="kr-pb-sub">最长单次训练 ${s.longestSessionMin} 分钟</div>
       </div>
       <div class="kr-pb-card">
@@ -1311,7 +1297,12 @@
     `;
   }
 
-  /* ==================== TAB 4: GOALS & CHALLENGE ==================== */
+  /* ==================== MODAL 10: GOALS, CHALLENGE & BACKUP SETTINGS ==================== */
+  function openGoalsModal() {
+    renderGoalsView();
+    openModal("kr-goals-modal");
+  }
+
   function renderGoalsView() {
     const me = myRole();
     const other = partnerRole();
@@ -1319,6 +1310,7 @@
     const s = state.summary[me];
     const gOther = state.goals[other];
     const sOther = state.summary[other];
+    if (!g || !s || !$("kr-challenge-hero")) return;
 
     // Stage Challenge Hero
     const pct = Math.min(100, Math.round((s.challengeSessions / Math.max(1, g.challengeTargetSessions)) * 100));
@@ -1381,7 +1373,10 @@
       </div>
       ${gapRows || `<div class="kr-empty"><strong>尚未设定体重/腰围目标</strong><p>在左侧填上理想目标，每一次称重都会自动计算进度。</p></div>`}
     `;
-    $("kr-goals-add-metric")?.addEventListener("click", openMetricModal);
+    $("kr-goals-add-metric")?.addEventListener("click", () => {
+      closeModal("kr-goals-modal");
+      openMetricModal();
+    });
 
     // Partner Goals Glance Card
     const otherPct = Math.min(100, Math.round((sOther.challengeSessions / Math.max(1, gOther.challengeTargetSessions)) * 100));
@@ -1463,6 +1458,8 @@
     const distWrap = $("kr-wk-dist-wrap");
     const distLbl = $("kr-wk-dist-label");
     const distInp = $("kr-wk-distance");
+    const inclineRow = $("kr-wk-incline-presets");
+    if (inclineRow) inclineRow.hidden = sp.id !== "incline";
     if (distWrap) distWrap.hidden = !sp.showDist;
     if (distLbl && distInp) {
       if (sp.id === "swim") {
@@ -1472,7 +1469,7 @@
         distInp.max = "20000";
       } else {
         distLbl.textContent = "距离 (km · 选填)";
-        distInp.placeholder = sp.id === "cycle" ? "例如 20.0" : "例如 5.0";
+        distInp.placeholder = sp.id === "cycle" ? "例如 20.0" : sp.id === "incline" ? "例如 3.5" : "例如 5.0";
         distInp.step = "0.05";
         distInp.max = "300";
       }
@@ -1513,7 +1510,7 @@
     if (editWorkout) {
       $("kr-wk-modal-title").textContent = "编辑训练打卡";
       $("kr-wk-edit-id").value = editWorkout.id;
-      state.wkType = editWorkout.type;
+      state.wkType = normalizeSportType(editWorkout.type);
       state.wkIntensity = editWorkout.intensity || "moderate";
       $("kr-wk-duration").value = String(Math.min(180, editWorkout.durationMin));
       $("kr-wk-dur-display").textContent = `${editWorkout.durationMin} 分钟`;
@@ -1529,12 +1526,13 @@
       $("kr-wk-note").value = editWorkout.note || "";
       $("kr-wk-delete-btn").hidden = false;
       $("kr-wk-submit-btn").textContent = "保存修改 ✓";
+      if ($("kr-wk-share-wrap")) $("kr-wk-share-wrap").hidden = true;
       const optDetails = $("kr-wk-opt-details");
       if (optDetails) optDetails.open = Boolean(editWorkout.title || editWorkout.location || editWorkout.note);
     } else {
       $("kr-wk-modal-title").textContent = "快速运动打卡";
       $("kr-wk-edit-id").value = "";
-      state.wkType = preselectedType && SPORT_MAP[preselectedType] ? preselectedType : "run";
+      state.wkType = preselectedType ? normalizeSportType(preselectedType) : SPORTS[0].id;
       state.wkIntensity = "moderate";
       $("kr-wk-duration").value = "45";
       $("kr-wk-dur-display").textContent = "45 分钟";
@@ -1545,6 +1543,8 @@
       $("kr-wk-note").value = "";
       $("kr-wk-delete-btn").hidden = true;
       $("kr-wk-submit-btn").textContent = "完成打卡 ✦";
+      if ($("kr-wk-share-wrap")) $("kr-wk-share-wrap").hidden = false;
+      if ($("kr-wk-share-chat")) $("kr-wk-share-chat").checked = false;
       const optDetails = $("kr-wk-opt-details");
       if (optDetails) optDetails.open = false;
     }
@@ -1584,18 +1584,24 @@
         showToast(res.data?.error || "保存失败，请重试");
         return;
       }
-      const saved = res.data.workout;
+      const saved = { ...res.data.workout, type: normalizeSportType(res.data.workout.type) };
       const idx = state.workouts.findIndex((x) => x.id === saved.id);
       if (idx >= 0) state.workouts[idx] = saved;
       else state.workouts.unshift(saved);
       state.workouts.sort((a, b) => b.workoutDate.localeCompare(a.workoutDate) || b.createdAt.localeCompare(a.createdAt));
       recomputeClientSummary();
+      const shouldShareToChat = !editId && Boolean($("kr-wk-share-chat")?.checked);
       closeModal("kr-workout-modal");
       markAllTabsDirty();
       renderNavBadges();
       renderActiveTab();
       if (!editId) window._spawnKineticConfetti?.();
-      showToast(editId ? "已更新 ✓" : "打卡成功 · 暖意 +10 ✦", 2000);
+      if (shouldShareToChat && window.KineticChat?.shareWorkoutCard) {
+        window.KineticChat.shareWorkoutCard(saved.id, { silentSwitch: true });
+        showToast("打卡成功 · 已同步晒到陪练 ✦", 2200);
+      } else {
+        showToast(editId ? "已更新 ✓" : "打卡成功 · 暖意 +10 ✦", 2000);
+      }
     } finally {
       btn.disabled = false;
     }
@@ -1646,6 +1652,58 @@
           }
           const thumb = renderSized(GYM_CLIENT_CONSTRAINTS.MAX_THUMB_SIDE, 0.76);
           resolve({ imageData: full.dataUrl, thumbData: thumb.dataUrl, width: full.w, height: full.h });
+        } catch (err) {
+          reject(err);
+        } finally {
+          cleanup();
+        }
+      };
+      img.src = objUrl;
+    });
+  }
+
+  function compressChatImage(file) {
+    return new Promise((resolve, reject) => {
+      const objUrl = URL.createObjectURL(file);
+      const img = new Image();
+      const cleanup = () => {
+        try { URL.revokeObjectURL(objUrl); } catch {}
+      };
+      img.onerror = () => {
+        cleanup();
+        reject(new Error("图片解码失败，请换一张尝试"));
+      };
+      img.onload = () => {
+        try {
+          const nw = img.naturalWidth || img.width;
+          const nh = img.naturalHeight || img.height;
+          const renderSized = (maxSide, quality) => {
+            let w = nw;
+            let h = nh;
+            if (w > maxSide || h > maxSide) {
+              if (w >= h) {
+                h = Math.round((h * maxSide) / w);
+                w = maxSide;
+              } else {
+                w = Math.round((w * maxSide) / h);
+                h = maxSide;
+              }
+            }
+            const c = document.createElement("canvas");
+            c.width = w;
+            c.height = h;
+            const ctx = c.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h); // Canvas redraw strips all EXIF GPS/camera metadata
+            let dataUrl = c.toDataURL("image/webp", quality);
+            if (!dataUrl.startsWith("data:image/webp")) dataUrl = c.toDataURL("image/jpeg", quality);
+            c.width = 0;
+            c.height = 0;
+            return { dataUrl, w, h };
+          };
+          let out = renderSized(1080, 0.78);
+          if (out.dataUrl.length > 330_000) out = renderSized(840, 0.68);
+          if (out.dataUrl.length > 330_000) out = renderSized(680, 0.6);
+          resolve({ imageData: out.dataUrl, width: out.w, height: out.h });
         } catch (err) {
           reject(err);
         } finally {
@@ -2148,7 +2206,11 @@
     });
     if (res.ok && res.data?.cheer) {
       state.cheers.unshift(res.data.cheer);
-      markTabsDirty("today");
+      if (res.data.message) {
+        state.messages.push(res.data.message);
+        window.KineticChat?.onExternalMessage?.(res.data.message);
+      }
+      markTabsDirty("today", "chat");
       showToast(`已送达给 ${roleName(partnerRole())} ✦`, 1900);
     }
   }
@@ -2190,6 +2252,9 @@
     state.photos = [];
     state.metrics = [];
     state.cheers = [];
+    state.messages = [];
+    state.unreadChatCount = 0;
+    window.KineticChat?.onLogout?.();
     const c = $("kr-poster-canvas");
     if (c) { c.width = 0; c.height = 0; }
     window.SanctuarySSO?.broadcastLogout?.();
@@ -2276,20 +2341,19 @@
       btn.addEventListener("click", () => switchTab(btn.dataset.krJump));
     });
 
-    // Primary Check-In & Metric triggers
+    // Primary Check-In, Goals Gear & Metric triggers
     $("kr-header-checkin-btn")?.addEventListener("click", () => openWorkoutModal());
     $("kr-mobile-fab-btn")?.addEventListener("click", () => openWorkoutModal());
-    $("kr-logs-checkin-btn")?.addEventListener("click", () => openWorkoutModal());
-    $("kr-open-metric-quick-btn")?.addEventListener("click", openMetricModal);
+    $("kr-open-goals-btn")?.addEventListener("click", openGoalsModal);
     $("kr-logs-metric-btn")?.addEventListener("click", openMetricModal);
 
-    // Quick Cheers
+    // Quick Cheers & Jump to 「陪练」 Chat
     document.querySelectorAll("[data-quick-cheer]").forEach((btn) => {
       btn.addEventListener("click", () => sendQuickCheer(btn.dataset.quickCheer));
     });
     $("kr-custom-cheer-btn")?.addEventListener("click", () => {
-      const text = window.prompt(`给 ${roleName(partnerRole())} 捎一句运动鼓励或监督的话：`, "");
-      if (text && text.trim()) sendQuickCheer("cheer", text.trim());
+      switchTab("chat");
+      setTimeout(() => $("kr-chat-input")?.focus?.(), 120);
     });
 
     // Heatmap Scope
@@ -2366,12 +2430,17 @@
       }
     });
 
-    // Delegated Workout Edit & Cheer (both Today feed and Logs list)
+    // Delegated Workout Edit, Cheer & Share to 「陪练」 (both Today feed and Logs list)
     const handleFeedClick = (ev) => {
       const editBtn = ev.target.closest("[data-edit-wk]");
       if (editBtn) {
         const wk = state.workouts.find((w) => w.id === editBtn.dataset.editWk);
         if (wk) openWorkoutModal(wk);
+        return;
+      }
+      const shareBtn = ev.target.closest("[data-share-wk]");
+      if (shareBtn) {
+        window.KineticChat?.shareWorkoutCard?.(shareBtn.dataset.shareWk);
         return;
       }
       const cheerBtn = ev.target.closest("[data-cheer-wk]");
@@ -2397,7 +2466,7 @@
       const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/metrics/${encodeURIComponent(id)}`, { method: "DELETE" });
       if (res.ok) {
         state.metrics = state.metrics.filter((m) => m.id !== id);
-        markTabsDirty("logs", "goals");
+        markTabsDirty("logs");
         showToast("已删除该条指标记录");
       }
     });
@@ -2446,8 +2515,10 @@
         if (res.ok && res.data?.goal) {
           state.goals[myRole()] = res.data.goal;
           recomputeClientSummary();
+          renderGoalsView();
           markAllTabsDirty();
           renderActiveTab();
+          closeModal("kr-goals-modal");
           showToast("目标契约已更新 ✓", 1800);
         }
       } finally {
@@ -2463,7 +2534,18 @@
       el.addEventListener("click", () => closeModal(el.dataset.closeModal));
     });
 
-    // Modal 1: Workout Form
+    // Modal 1: Workout Form + Incline Quick Presets
+    $("kr-wk-incline-presets")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-incline]");
+      if (!b) return;
+      const preset = b.dataset.incline || "";
+      const titleInp = $("kr-wk-title");
+      if (titleInp) titleInp.value = `爬坡 · ${preset}`;
+      const det = $("kr-wk-opt-details");
+      if (det) det.open = true;
+      $("kr-wk-incline-presets").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      showToast(`已套用模板：${preset}`, 1400);
+    });
     $("kr-wk-dur-presets")?.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-dur]");
       if (!b) return;
@@ -2659,7 +2741,7 @@
       else state.metrics.unshift(m);
       state.metrics.sort((a, b) => b.logDate.localeCompare(a.logDate));
       closeModal("kr-metric-modal");
-      markTabsDirty("logs", "goals");
+      markTabsDirty("logs");
       showToast("身体指标已记录 ✓", 1800);
     });
 
@@ -2720,6 +2802,8 @@
       if (navigator.vibrate) try { navigator.vibrate([16, 26, 20]); } catch {}
     }
     window._spawnKineticConfetti = spawnKineticConfetti;
+    window._spawnEmojiBomb = spawnEmojiBomb;
+    window._playKineticBeep = playKineticBeep;
 
     // Extra 1-Tap Emoji Bomb Cheers
     document.querySelectorAll("[data-bomb-cheer]").forEach((btn) => {
@@ -2734,7 +2818,11 @@
         });
         if (res.ok && res.data?.cheer) {
           state.cheers.unshift(res.data.cheer);
-          markTabsDirty("today");
+          if (res.data.message) {
+            state.messages.push(res.data.message);
+            window.KineticChat?.onExternalMessage?.(res.data.message);
+          }
+          markTabsDirty("today", "chat");
           showToast(`${emoji} 已发给 ${roleName(partnerRole())}`, 1600);
         }
       });
@@ -2746,16 +2834,16 @@
       });
     });
 
-    // Workout Mystery Gacha
+    // Workout Mystery Gacha (Strictly aligned with the 8 exclusive sports)
     const WORKOUT_GACHA_POOL = [
-      { type: "run", icon: "🏃", name: "畅快慢跑", dur: 30, intensity: "moderate", meta: "30 分钟 · 燃脂" },
-      { type: "swim", icon: "🏊", name: "泳池畅游", dur: 40, intensity: "moderate", meta: "40 分钟 · 燃脂" },
-      { type: "hiit", icon: "🔥", name: "核心 HIIT", dur: 20, intensity: "hard", meta: "20 分钟 · 极限" },
-      { type: "strength", icon: "🏋️", name: "力量塑形", dur: 45, intensity: "moderate", meta: "45 分钟 · 燃脂" },
-      { type: "yoga", icon: "🧘", name: "全身拉伸", dur: 25, intensity: "easy", meta: "25 分钟 · 轻松" },
-      { type: "cycle", icon: "🚴", name: "动感骑行", dur: 45, intensity: "moderate", meta: "45 分钟 · 燃脂" },
-      { type: "ball", icon: "🏸", name: "球场流汗", dur: 60, intensity: "hard", meta: "60 分钟 · 极限" },
-      { type: "hike", icon: "🥾", name: "快走燃脂", dur: 35, intensity: "easy", meta: "35 分钟 · 轻松" }
+      { type: "badminton", icon: "🏸", name: "畅打羽毛球", dur: 60, intensity: "hard", meta: "60 分钟 · 酣畅挥拍" },
+      { type: "posture", icon: "🧘‍♀️", name: "体态改善", dur: 25, intensity: "easy", meta: "25 分钟 · 舒展挺拔" },
+      { type: "fitness", icon: "🏋️", name: "力量健身", dur: 45, intensity: "moderate", meta: "45 分钟 · 雕刻线条" },
+      { type: "swim", icon: "🏊", name: "泳池畅游", dur: 40, intensity: "moderate", meta: "40 分钟 · 全身燃脂" },
+      { type: "cycle", icon: "🚴", name: "动感骑行", dur: 45, intensity: "moderate", meta: "45 分钟 · 破风燃脂" },
+      { type: "walk", icon: "🚶", name: "轻快散步", dur: 35, intensity: "easy", meta: "35 分钟 · 放空充电" },
+      { type: "incline", icon: "⛰️", name: "12% 爬坡", dur: 35, intensity: "moderate", meta: "35 分钟 · 高效刷脂" },
+      { type: "hiit", icon: "🔥", name: "燃脂 HIIT", dur: 20, intensity: "hard", meta: "20 分钟 · 极限燃脂" }
     ];
     let gachaPick = null;
     let gachaSpinning = false;
@@ -2790,6 +2878,7 @@
       run();
     };
     $("kr-open-gacha-btn")?.addEventListener("click", () => {
+      closeModal("kr-workout-modal");
       openModal("kr-gacha-modal");
       spinWorkoutGacha();
     });
@@ -2863,6 +2952,7 @@
       renderTimerUi();
     };
     $("kr-open-timer-btn")?.addEventListener("click", () => {
+      closeModal("kr-workout-modal");
       renderTimerUi();
       openModal("kr-timer-modal");
     });
@@ -2892,7 +2982,7 @@
     });
     $("kr-timer-finish-btn")?.addEventListener("click", () => {
       const mins = Math.max(5, Math.min(180, Math.round((timerState.elapsedSec || 300) / 60 / 5) * 5 || 15));
-      const modeType = timerState.mode === "hiit" ? "hiit" : "strength";
+      const modeType = timerState.mode === "hiit" ? "hiit" : "fitness";
       stopTimerInterval();
       closeModal("kr-timer-modal");
       openWorkoutModal(null, modeType);
@@ -2997,11 +3087,32 @@
 
   window.KineticRoom = {
     GYM_CLIENT_CONSTRAINTS,
+    SPORTS,
+    SPORT_MAP,
+    normalizeSportType,
+    getState: () => state,
+    apiFetch,
+    myRole,
+    partnerRole,
+    roleName,
+    escapeHtml,
+    formatDistDisplay,
+    formatPace,
+    showToast,
+    openModal,
+    closeModal,
+    openGoalsModal,
     openWorkoutModal,
     openPhotoUploadModal,
     openCompareStudio,
     openTimelapseTheater,
-    switchTab
+    switchTab,
+    markTabsDirty,
+    renderNavBadges,
+    compressChatImage,
+    spawnEmojiBomb: (...args) => window._spawnEmojiBomb?.(...args),
+    spawnKineticConfetti: (...args) => window._spawnKineticConfetti?.(...args),
+    playKineticBeep: (...args) => window._playKineticBeep?.(...args)
   };
 
   if (document.readyState === "loading") {

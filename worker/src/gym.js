@@ -18,12 +18,28 @@
  */
 
 export const GYM_CONSTRAINTS = Object.freeze({
-  WORKOUT_TYPES: Object.freeze(["run", "swim", "strength", "cycle", "ball", "hike", "hiit", "yoga"]),
+  WORKOUT_TYPES: Object.freeze(["badminton", "posture", "fitness", "swim", "cycle", "walk", "incline", "hiit"]),
+  LEGACY_WORKOUT_TYPE_MAP: Object.freeze({
+    ball: "badminton",
+    yoga: "posture",
+    strength: "fitness",
+    hike: "incline",
+    run: "walk"
+  }),
   POSE_TYPES: Object.freeze(["front", "side", "back", "gym"]),
   INTENSITY_LEVELS: Object.freeze(["easy", "moderate", "hard"]),
   VISIBILITY_MODES: Object.freeze(["private", "shared"]),
+  MESSAGE_TYPES: Object.freeze(["text", "sticker", "photo", "workout_card", "invite", "coupon", "poke", "voice"]),
+  REACTION_EMOJIS: Object.freeze(["🔥", "❤️", "👏", "😂", "💪", "🏆"]),
   MAX_IMAGE_CHARS: 820_000,
   MAX_THUMB_CHARS: 200_000,
+  MAX_CHAT_PHOTO_CHARS: 360_000,
+  MAX_CHAT_VOICE_CHARS: 220_000,
+  MAX_CHAT_VOICE_SEC: 15,
+  MAX_CHAT_MESSAGES_BOOT: 80,
+  MAX_CHAT_MESSAGES_STORED: 500,
+  RECALL_WINDOW_MS: 125_000,
+  STATUS_TTL_MS: 12 * 3600 * 1000,
   MAX_DURATION_MIN: 600,
   MAX_DISTANCE_KM: 300,
   MAX_WORKOUTS_BOOT: 450,
@@ -34,26 +50,34 @@ export const GYM_CONSTRAINTS = Object.freeze({
 });
 
 const WORKOUT_TYPE_LABELS = {
-  run: "跑步",
+  badminton: "羽毛球",
+  posture: "体态改善",
+  fitness: "健身",
   swim: "游泳",
-  strength: "力量器械",
   cycle: "骑行",
-  ball: "球类运动",
-  hike: "徒步快走",
-  hiit: "核心 HIIT",
-  yoga: "拉伸瑜伽"
+  walk: "散步",
+  incline: "爬坡",
+  hiit: "HIIT"
 };
 
 const KCAL_PER_MIN = {
-  run: 10.2,
+  badminton: 8.0,
+  posture: 3.8,
+  fitness: 6.8,
   swim: 9.4,
-  strength: 6.4,
-  cycle: 8.2,
-  ball: 7.8,
-  hike: 5.5,
-  hiit: 10.8,
-  yoga: 3.4
+  cycle: 8.4,
+  walk: 5.2,
+  incline: 7.8,
+  hiit: 11.0
 };
+
+function normalizeWorkoutType(raw, fallback = "badminton") {
+  if (typeof raw !== "string") return fallback;
+  const k = raw.trim().toLowerCase();
+  if (GYM_CONSTRAINTS.WORKOUT_TYPES.includes(k)) return k;
+  if (GYM_CONSTRAINTS.LEGACY_WORKOUT_TYPE_MAP[k]) return GYM_CONSTRAINTS.LEGACY_WORKOUT_TYPE_MAP[k];
+  return fallback;
+}
 
 const INTENSITY_MUL = {
   easy: 0.82,
@@ -113,6 +137,27 @@ function sanitizeImageDataUrl(val, maxChars) {
   // Strictly allow raster formats only (blocks stored XSS via data:image/svg+xml)
   if (!/^data:image\/(webp|jpeg|jpg|png|gif);base64,[A-Za-z0-9+/=]+$/.test(s)) return "";
   return s;
+}
+
+function sanitizeAudioDataUrl(val, maxChars) {
+  if (typeof val !== "string") return "";
+  const s = val.trim();
+  if (!s || s.length > maxChars) return "";
+  // Strictly allow safe browser-recorded audio MIME types only
+  if (!/^data:audio\/(webm|mp4|ogg|mpeg|wav|aac|x-m4a)(?:;\s*codecs=[A-Za-z0-9.,_-]+)?;base64,[A-Za-z0-9+/=]+$/.test(s)) {
+    return "";
+  }
+  return s;
+}
+
+function safeJsonParse(raw, fallback = {}) {
+  if (!raw || typeof raw !== "string") return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 /* ==================== SCHEMA INITIALIZATION (PER-DB WEAKMAP CACHED) ==================== */
@@ -198,7 +243,31 @@ export async function ensureGymTables(db) {
         message TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL
       )`,
-      `CREATE INDEX IF NOT EXISTS idx_gym_cheers_created ON gym_cheers(created_at DESC)`
+      `CREATE INDEX IF NOT EXISTS idx_gym_cheers_created ON gym_cheers(created_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS gym_messages (
+        id TEXT PRIMARY KEY,
+        from_role TEXT NOT NULL DEFAULT 'him',
+        to_role TEXT NOT NULL DEFAULT 'her',
+        msg_type TEXT NOT NULL DEFAULT 'text',
+        text_content TEXT NOT NULL DEFAULT '',
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        reply_to_id TEXT NOT NULL DEFAULT '',
+        read_at TEXT NOT NULL DEFAULT '',
+        recalled INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_messages_created ON gym_messages(created_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_messages_updated ON gym_messages(updated_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS gym_partner_status (
+        owner_role TEXT PRIMARY KEY,
+        status_emoji TEXT NOT NULL DEFAULT '',
+        status_text TEXT NOT NULL DEFAULT '',
+        status_expires_at TEXT NOT NULL DEFAULT '',
+        poke_suffix TEXT NOT NULL DEFAULT '的肩膀，问今晚要不要去流汗 💦',
+        last_read_at TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT ''
+      )`
     ];
     for (const sql of stmts) {
       await db.prepare(sql).run();
@@ -222,6 +291,22 @@ export async function ensureGymTables(db) {
       )
       .bind(today, end90, now)
       .run();
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO gym_partner_status
+         (owner_role, status_emoji, status_text, status_expires_at, poke_suffix, last_read_at, updated_at)
+         VALUES ('him', '', '', '', '的肩膀，问今晚打不打羽毛球 🏸', '', ?)`
+      )
+      .bind(now)
+      .run();
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO gym_partner_status
+         (owner_role, status_emoji, status_text, status_expires_at, poke_suffix, last_read_at, updated_at)
+         VALUES ('her', '', '', '', '的小脸，夸夸今天超自律 ✨', '', ?)`
+      )
+      .bind(now)
+      .run();
   })().catch((err) => {
     gymSchemaPromisesByDb.delete(db);
     throw err;
@@ -236,7 +321,7 @@ function hydrateWorkout(row) {
     id: row.id,
     ownerRole: row.owner_role === "her" ? "her" : "him",
     workoutDate: row.workout_date,
-    type: GYM_CONSTRAINTS.WORKOUT_TYPES.includes(row.type) ? row.type : "run",
+    type: normalizeWorkoutType(row.type, "badminton"),
     durationMin: Math.max(1, Number(row.duration_min) || 30),
     distanceKm: row.distance_km !== null && row.distance_km !== undefined ? Number(row.distance_km) : null,
     calories: Math.max(0, Number(row.calories) || 0),
@@ -321,6 +406,62 @@ function hydrateCheer(row) {
   };
 }
 
+function hydratePartnerStatus(row, role, nowIso = new Date().toISOString()) {
+  const defaultSuffix = role === "her" ? "的小脸，夸夸今天超自律 ✨" : "的肩膀，问今晚打不打羽毛球 🏸";
+  const expiresAt = row?.status_expires_at || "";
+  const expired = Boolean(expiresAt && expiresAt < nowIso);
+  return {
+    ownerRole: role,
+    statusEmoji: expired ? "" : row?.status_emoji || "",
+    statusText: expired ? "" : row?.status_text || "",
+    statusExpiresAt: expired ? "" : expiresAt,
+    pokeSuffix: row?.poke_suffix || defaultSuffix,
+    lastReadAt: row?.last_read_at || "",
+    updatedAt: row?.updated_at || ""
+  };
+}
+
+function hydrateMessage(row) {
+  const recalled = Boolean(row.recalled);
+  const payload = recalled ? {} : safeJsonParse(row.payload_json, {});
+  return {
+    id: row.id,
+    fromRole: row.from_role === "her" ? "her" : "him",
+    toRole: row.to_role === "her" ? "her" : "him",
+    msgType: GYM_CONSTRAINTS.MESSAGE_TYPES.includes(row.msg_type) ? row.msg_type : "text",
+    textContent: recalled ? "" : row.text_content || "",
+    payload,
+    replyToId: row.reply_to_id || "",
+    readAt: row.read_at || "",
+    recalled,
+    createdAt: row.created_at || "",
+    updatedAt: row.updated_at || ""
+  };
+}
+
+async function fetchPartnerStatuses(db) {
+  const nowIso = new Date().toISOString();
+  const res = await db.prepare("SELECT * FROM gym_partner_status").all();
+  const out = {
+    him: hydratePartnerStatus(null, "him", nowIso),
+    her: hydratePartnerStatus(null, "her", nowIso)
+  };
+  for (const r of res.results || []) {
+    if (r.owner_role === "him" || r.owner_role === "her") {
+      out[r.owner_role] = hydratePartnerStatus(r, r.owner_role, nowIso);
+    }
+  }
+  return out;
+}
+
+async function countUnreadMessages(db, partnerRole) {
+  const row = await db
+    .prepare("SELECT COUNT(*) as cnt FROM gym_messages WHERE from_role = ? AND read_at = '' AND recalled = 0")
+    .bind(partnerRole)
+    .first();
+  return Number(row?.cnt || 0);
+}
+
 function computeRoleStats(workouts, goals, todayStr, weekStartStr) {
   let weekWorkouts = 0;
   let weekMinutes = 0;
@@ -329,17 +470,20 @@ function computeRoleStats(workouts, goals, todayStr, weekStartStr) {
   let totalMinutes = 0;
   let totalCalories = 0;
   let longestRunKm = 0;
+  let longestCardioKm = 0;
   let longestSwimM = 0;
   let longestSessionMin = 0;
   const activeDates = new Set();
 
   for (const w of workouts) {
+    const t = normalizeWorkoutType(w.type, "badminton");
     activeDates.add(w.workoutDate);
     totalMinutes += w.durationMin;
     totalCalories += w.calories;
     if (w.durationMin > longestSessionMin) longestSessionMin = w.durationMin;
-    if (w.type === "run" && w.distanceKm && w.distanceKm > longestRunKm) longestRunKm = w.distanceKm;
-    if (w.type === "swim" && w.distanceKm) {
+    if ((t === "walk" || t === "incline") && w.distanceKm && w.distanceKm > longestRunKm) longestRunKm = w.distanceKm;
+    if (["walk", "incline", "cycle"].includes(t) && w.distanceKm && w.distanceKm > longestCardioKm) longestCardioKm = w.distanceKm;
+    if (t === "swim" && w.distanceKm) {
       const meters = Math.round(w.distanceKm * 1000);
       if (meters > longestSwimM) longestSwimM = meters;
     }
@@ -347,7 +491,7 @@ function computeRoleStats(workouts, goals, todayStr, weekStartStr) {
       weekWorkouts += 1;
       weekMinutes += w.durationMin;
       weekCalories += w.calories;
-      if (w.distanceKm && ["run", "swim", "cycle", "hike"].includes(w.type)) {
+      if (w.distanceKm && ["swim", "cycle", "walk", "incline"].includes(t)) {
         weekCardioKm += w.distanceKm;
       }
     }
@@ -394,6 +538,7 @@ function computeRoleStats(workouts, goals, todayStr, weekStartStr) {
     streak,
     bestStreak,
     longestRunKm: Math.round(longestRunKm * 100) / 100,
+    longestCardioKm: Math.round(longestCardioKm * 100) / 100,
     longestSwimM,
     longestSessionMin,
     challengeSessions,
@@ -433,7 +578,7 @@ export async function getGymSummaryForCottage(db) {
   const all = (wkRes.results || []).map((r) => ({
     ownerRole: r.owner_role === "her" ? "her" : "him",
     workoutDate: r.workout_date,
-    type: r.type,
+    type: normalizeWorkoutType(r.type, "badminton"),
     durationMin: Number(r.duration_min) || 0,
     distanceKm: r.distance_km !== null && r.distance_km !== undefined ? Number(r.distance_km) : null,
     calories: Number(r.calories) || 0
@@ -501,7 +646,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const today = getBeijingToday();
     const weekStart = getBeijingWeekStart(today);
 
-    const [workoutsRes, photosRes, metricsRes, goalsRes, cheersRes] = await Promise.all([
+    const [workoutsRes, photosRes, metricsRes, goalsRes, cheersRes, msgsRes, partnerStatuses, unreadChatCount] = await Promise.all([
       env.DB
         .prepare(
           `SELECT * FROM gym_workouts
@@ -539,7 +684,17 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
            LIMIT ?`
         )
         .bind(GYM_CONSTRAINTS.MAX_CHEERS_BOOT)
-        .all()
+        .all(),
+      env.DB
+        .prepare(
+          `SELECT * FROM gym_messages
+           ORDER BY created_at DESC
+           LIMIT ?`
+        )
+        .bind(GYM_CONSTRAINTS.MAX_CHAT_MESSAGES_BOOT)
+        .all(),
+      fetchPartnerStatuses(env.DB),
+      countUnreadMessages(env.DB, partnerRole)
     ]);
 
     const goals = {
@@ -556,6 +711,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const photos = (photosRes.results || []).map((r) => hydratePhoto(r, false));
     const metrics = (metricsRes.results || []).map(hydrateMetric);
     const cheers = (cheersRes.results || []).map(hydrateCheer);
+    const messages = (msgsRes.results || []).map(hydrateMessage).reverse();
 
     const himWorkouts = workouts.filter((w) => w.ownerRole === "him");
     const herWorkouts = workouts.filter((w) => w.ownerRole === "her");
@@ -570,6 +726,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       {
         ok: true,
         authenticated: true,
+        serverTime: new Date().toISOString(),
         viewer: {
           role: viewerRole,
           isOwner,
@@ -590,6 +747,9 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         metrics,
         goals,
         cheers,
+        messages,
+        partnerStatuses,
+        unreadChatCount,
         summary
       },
       200,
@@ -602,7 +762,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const parsed = await readJsonBody(request);
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
     const d = parsed.data || {};
-    const type = GYM_CONSTRAINTS.WORKOUT_TYPES.includes(d.type) ? d.type : "run";
+    const type = normalizeWorkoutType(d.type, "badminton");
     const workoutDate = cleanDate(d.workoutDate) || getBeijingToday();
     const durationMin = Math.max(1, Math.min(GYM_CONSTRAINTS.MAX_DURATION_MIN, Math.round(Number(d.durationMin) || 30)));
     const distanceKm = parseOptionalNumber(d.distanceKm, 0.01, GYM_CONSTRAINTS.MAX_DISTANCE_KM, 2);
@@ -661,7 +821,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const parsed = await readJsonBody(request);
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
     const d = parsed.data || {};
-    const type = d.type !== undefined && GYM_CONSTRAINTS.WORKOUT_TYPES.includes(d.type) ? d.type : cur.type;
+    const type = d.type !== undefined ? normalizeWorkoutType(d.type, normalizeWorkoutType(cur.type, "badminton")) : normalizeWorkoutType(cur.type, "badminton");
     const workoutDate = d.workoutDate !== undefined ? cleanDate(d.workoutDate) || cur.workout_date : cur.workout_date;
     const durationMin =
       d.durationMin !== undefined
@@ -1099,8 +1259,376 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .prepare("DELETE FROM gym_cheers WHERE id NOT IN (SELECT id FROM gym_cheers ORDER BY created_at DESC LIMIT 80)")
       .run();
 
-    const row = await env.DB.prepare("SELECT * FROM gym_cheers WHERE id = ?").bind(id).first();
-    return jsonResponse({ ok: true, cheer: hydrateCheer(row) }, 201);
+    // Unify Today's quick cheer bar with the 「陪练」 chat stream
+    const mirrorMsgId = genId("gms");
+    const mirrorPayload = JSON.stringify({ fromQuickCheer: true, kind, emoji, reactions: {} });
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_messages
+         (id, from_role, to_role, msg_type, text_content, payload_json, reply_to_id, read_at, recalled, created_at, updated_at)
+         VALUES (?, ?, ?, 'text', ?, ?, '', '', 0, ?, ?)`
+      )
+      .bind(mirrorMsgId, viewerRole, partnerRole, `${emoji} ${message}`.trim(), mirrorPayload, now, now)
+      .run();
+
+    const [row, msgRow] = await Promise.all([
+      env.DB.prepare("SELECT * FROM gym_cheers WHERE id = ?").bind(id).first(),
+      env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(mirrorMsgId).first()
+    ]);
+    return jsonResponse({ ok: true, cheer: hydrateCheer(row), message: msgRow ? hydrateMessage(msgRow) : null }, 201);
+  }
+
+  /* -------------------- 6B. COUPLE COMPANION CHAT（「陪练」聊天室）-------------------- */
+  if (gymPath === "/messages" && method === "GET") {
+    const url = new URL(request.url);
+    const after = cleanStr(url.searchParams.get("after") || "", 40);
+    const limit = Math.max(10, Math.min(120, Math.round(Number(url.searchParams.get("limit")) || GYM_CONSTRAINTS.MAX_CHAT_MESSAGES_BOOT)));
+
+    let rows;
+    if (after) {
+      const res = await env.DB
+        .prepare(
+          `SELECT * FROM gym_messages
+           WHERE updated_at > ?
+           ORDER BY created_at ASC
+           LIMIT ?`
+        )
+        .bind(after, limit)
+        .all();
+      rows = res.results || [];
+    } else {
+      const res = await env.DB
+        .prepare(
+          `SELECT * FROM gym_messages
+           ORDER BY created_at DESC
+           LIMIT ?`
+        )
+        .bind(limit)
+        .all();
+      rows = (res.results || []).reverse();
+    }
+
+    const [partnerStatuses, unreadChatCount] = await Promise.all([
+      fetchPartnerStatuses(env.DB),
+      countUnreadMessages(env.DB, partnerRole)
+    ]);
+
+    return jsonResponse({
+      ok: true,
+      serverTime: new Date().toISOString(),
+      messages: rows.map(hydrateMessage),
+      partnerStatuses,
+      unreadChatCount
+    });
+  }
+
+  if (gymPath === "/messages" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const msgType = GYM_CONSTRAINTS.MESSAGE_TYPES.includes(d.msgType) ? d.msgType : "text";
+    const replyToId = cleanStr(d.replyToId || "", 60);
+    const now = new Date().toISOString();
+    const id = genId("gms");
+
+    let textContent = "";
+    let payload = { reactions: {} };
+
+    if (msgType === "text") {
+      textContent = cleanStr(d.text || d.textContent || "", 500);
+      if (!textContent) {
+        return jsonResponse({ error: "请输入想对 TA 说的话" }, 400);
+      }
+    } else if (msgType === "sticker") {
+      const p = d.payload || {};
+      const stickerId = cleanStr(p.stickerId || d.stickerId || "", 32);
+      const emoji = cleanStr(p.emoji || d.emoji || "🔥", 8);
+      const label = cleanStr(p.label || d.label || "冲鸭", 24);
+      const sub = cleanStr(p.sub || "", 40);
+      const tone = cleanStr(p.tone || "amber", 16);
+      if (!stickerId && !label) {
+        return jsonResponse({ error: "请选择一张贴纸" }, 400);
+      }
+      textContent = `[贴纸] ${label}`;
+      payload = { stickerId, emoji, label, sub, tone, reactions: {} };
+    } else if (msgType === "photo") {
+      const p = d.payload || {};
+      const imageData = sanitizeImageDataUrl(p.imageData || d.imageData, GYM_CONSTRAINTS.MAX_CHAT_PHOTO_CHARS);
+      if (!imageData) {
+        return jsonResponse({ error: "请上传有效的 WebP / JPEG / PNG 随手拍（压缩后不超过 350 KB）" }, 400);
+      }
+      const caption = cleanStr(p.caption || d.caption || "", 120);
+      const width = Math.max(0, Math.min(2400, Math.round(Number(p.width) || 0)));
+      const height = Math.max(0, Math.min(2400, Math.round(Number(p.height) || 0)));
+      textContent = caption || "[随手拍]";
+      payload = { imageData, caption, width, height, reactions: {} };
+    } else if (msgType === "workout_card") {
+      const p = d.payload || {};
+      const workoutId = cleanStr(p.workoutId || d.workoutId || "", 60);
+      if (!workoutId) {
+        return jsonResponse({ error: "请选择一条要晒出的训练记录" }, 400);
+      }
+      const wkRow = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(workoutId).first();
+      if (!wkRow) {
+        return jsonResponse({ error: "对应的训练记录不存在" }, 404);
+      }
+      const wk = hydrateWorkout(wkRow);
+      const label = WORKOUT_TYPE_LABELS[wk.type] || "运动";
+      textContent = cleanStr(d.text || d.textContent || "", 140) || `晒一练 · ${wk.title || label} ${wk.durationMin}分钟`;
+      payload = {
+        workoutId: wk.id,
+        ownerRole: wk.ownerRole,
+        type: wk.type,
+        sportLabel: label,
+        title: wk.title || label,
+        durationMin: wk.durationMin,
+        distanceKm: wk.distanceKm,
+        calories: wk.calories,
+        intensity: wk.intensity,
+        workoutDate: wk.workoutDate,
+        location: wk.location,
+        note: wk.note,
+        reactions: {}
+      };
+    } else if (msgType === "invite") {
+      const p = d.payload || {};
+      const sport = normalizeWorkoutType(p.sport || d.sport, "badminton");
+      const sportLabel = WORKOUT_TYPE_LABELS[sport] || "羽毛球";
+      const scheduledTime = cleanStr(p.scheduledTime || d.scheduledTime || "今晚 20:00", 48);
+      const location = cleanStr(p.location || d.location || "", 48);
+      const note = cleanStr(p.note || d.note || "一起去流点漂亮的汗呀", 120);
+      textContent = `向你发起约练：${sportLabel} · ${scheduledTime}`;
+      payload = {
+        sport,
+        sportLabel,
+        scheduledTime,
+        location,
+        note,
+        status: "pending",
+        respondedAt: "",
+        responseNote: "",
+        reactions: {}
+      };
+    } else if (msgType === "coupon") {
+      const p = d.payload || {};
+      const emoji = cleanStr(p.emoji || d.emoji || "🧋", 8);
+      const title = cleanStr(p.title || d.title || "", 40);
+      if (!title) {
+        return jsonResponse({ error: "请填写奖励券名称" }, 400);
+      }
+      const desc = cleanStr(p.desc || d.desc || "运动达成即可随时兑换 ✦", 100);
+      const conditionWorkouts = Math.max(0, Math.min(14, Math.round(Number(p.conditionWorkouts ?? d.conditionWorkouts ?? 0) || 0)));
+      textContent = `送你一张奖励券：${emoji} ${title}`;
+      payload = {
+        emoji,
+        title,
+        desc,
+        conditionWorkouts,
+        status: "active",
+        redeemedAt: "",
+        reactions: {}
+      };
+    } else if (msgType === "poke") {
+      const p = d.payload || {};
+      const statuses = await fetchPartnerStatuses(env.DB);
+      const targetName = partnerRole === "her" ? herName : himName;
+      const suffix = cleanStr(p.suffix || "", 36) || statuses[partnerRole]?.pokeSuffix || "的肩膀，提醒今晚去流汗 💦";
+      textContent = `${actorName} 拍了拍 ${targetName} ${suffix}`;
+      payload = { targetRole: partnerRole, suffix, reactions: {} };
+    } else if (msgType === "voice") {
+      const p = d.payload || {};
+      const audioData = sanitizeAudioDataUrl(p.audioData || d.audioData, GYM_CONSTRAINTS.MAX_CHAT_VOICE_CHARS);
+      if (!audioData) {
+        return jsonResponse({ error: "语音格式不受支持或超过时长限制（最长 15 秒）" }, 400);
+      }
+      const durationSec = Math.max(1, Math.min(GYM_CONSTRAINTS.MAX_CHAT_VOICE_SEC, Math.round(Number(p.durationSec || d.durationSec) || 2)));
+      const rawBars = Array.isArray(p.bars) ? p.bars.slice(0, 24) : [];
+      const bars = rawBars.map((v) => Math.max(0.15, Math.min(1, Math.round((Number(v) || 0.3) * 100) / 100)));
+      textContent = `[语音 ${durationSec}"]`;
+      payload = { audioData, durationSec, bars, reactions: {} };
+    }
+
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_messages
+         (id, from_role, to_role, msg_type, text_content, payload_json, reply_to_id, read_at, recalled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, ?, ?)`
+      )
+      .bind(id, viewerRole, partnerRole, msgType, textContent, JSON.stringify(payload), replyToId, now, now)
+      .run();
+
+    // Trim old messages beyond 500 rows to keep D1 lean
+    await env.DB
+      .prepare(
+        `DELETE FROM gym_messages
+         WHERE id NOT IN (SELECT id FROM gym_messages ORDER BY created_at DESC LIMIT ?)`
+      )
+      .bind(GYM_CONSTRAINTS.MAX_CHAT_MESSAGES_STORED)
+      .run();
+
+    const row = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
+    return jsonResponse({ ok: true, message: hydrateMessage(row), serverTime: now }, 201);
+  }
+
+  if (gymPath === "/messages/read" && method === "POST") {
+    const now = new Date().toISOString();
+    const res = await env.DB
+      .prepare("UPDATE gym_messages SET read_at = ?, updated_at = ? WHERE from_role = ? AND read_at = '' AND recalled = 0")
+      .bind(now, now, partnerRole)
+      .run();
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_partner_status (owner_role, last_read_at, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(owner_role) DO UPDATE SET last_read_at = excluded.last_read_at, updated_at = excluded.updated_at`
+      )
+      .bind(viewerRole, now, now)
+      .run();
+    return jsonResponse({ ok: true, readCount: Number(res?.meta?.changes || 0), readAt: now });
+  }
+
+  const msgInteractMatch = gymPath.match(/^\/messages\/([^/]+)\/interact$/);
+  if (msgInteractMatch && method === "POST") {
+    let id;
+    try {
+      id = decodeURIComponent(msgInteractMatch[1]);
+    } catch {
+      return jsonResponse({ error: "无效的消息 ID" }, 400);
+    }
+    const cur = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
+    if (!cur) return jsonResponse({ error: "消息不存在" }, 404);
+    if (cur.recalled) return jsonResponse({ error: "该消息已撤回" }, 400);
+
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const action = cleanStr(d.action || "", 32);
+    const payload = safeJsonParse(cur.payload_json, {});
+    const now = new Date().toISOString();
+
+    if (action === "react") {
+      const emoji = cleanStr(d.emoji || "", 8);
+      if (!GYM_CONSTRAINTS.REACTION_EMOJIS.includes(emoji)) {
+        return jsonResponse({ error: "不支持的表情回应" }, 400);
+      }
+      if (!payload.reactions || typeof payload.reactions !== "object") payload.reactions = {};
+      const list = Array.isArray(payload.reactions[emoji]) ? [...payload.reactions[emoji]] : [];
+      const idx = list.indexOf(viewerRole);
+      if (idx >= 0) {
+        list.splice(idx, 1);
+      } else {
+        list.push(viewerRole);
+      }
+      if (list.length) payload.reactions[emoji] = list;
+      else delete payload.reactions[emoji];
+
+      await env.DB
+        .prepare("UPDATE gym_messages SET payload_json = ?, updated_at = ? WHERE id = ?")
+        .bind(JSON.stringify(payload), now, id)
+        .run();
+      const updated = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
+      return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: now });
+    }
+
+    if (action === "invite_respond") {
+      if (cur.msg_type !== "invite") return jsonResponse({ error: "不是约练邀请卡" }, 400);
+      if (cur.to_role !== viewerRole) return jsonResponse({ error: "等待另一半来应战哦 ✦" }, 403);
+      const decision = d.decision === "reschedule" ? "reschedule" : "accepted";
+      payload.status = decision;
+      payload.respondedAt = now;
+      payload.responseNote = cleanStr(d.note || "", 80);
+
+      await env.DB
+        .prepare("UPDATE gym_messages SET payload_json = ?, read_at = CASE WHEN read_at = '' THEN ? ELSE read_at END, updated_at = ? WHERE id = ?")
+        .bind(JSON.stringify(payload), now, now, id)
+        .run();
+      const updated = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
+      return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: now });
+    }
+
+    if (action === "coupon_redeem") {
+      if (cur.msg_type !== "coupon") return jsonResponse({ error: "不是奖励券卡片" }, 400);
+      if (cur.to_role !== viewerRole) return jsonResponse({ error: "这张奖励券是送给另一半的哦 ✦" }, 403);
+      if (payload.status === "redeemed") return jsonResponse({ error: "这张奖励券已经核销过啦 ✓" }, 400);
+
+      const cond = Math.max(0, Number(payload.conditionWorkouts) || 0);
+      if (cond > 0) {
+        const today = getBeijingToday();
+        const weekStart = getBeijingWeekStart(today);
+        const cntRow = await env.DB
+          .prepare("SELECT COUNT(*) as cnt FROM gym_workouts WHERE owner_role = ? AND workout_date >= ? AND workout_date <= ?")
+          .bind(viewerRole, weekStart, today)
+          .first();
+        const myWeekWorkouts = Number(cntRow?.cnt || 0);
+        if (myWeekWorkouts < cond) {
+          const left = cond - myWeekWorkouts;
+          return jsonResponse({ error: `本周已完成 ${myWeekWorkouts}/${cond} 练，再打卡 ${left} 练即可核销解锁 💪` }, 400);
+        }
+      }
+
+      payload.status = "redeemed";
+      payload.redeemedAt = now;
+      await env.DB
+        .prepare("UPDATE gym_messages SET payload_json = ?, read_at = CASE WHEN read_at = '' THEN ? ELSE read_at END, updated_at = ? WHERE id = ?")
+        .bind(JSON.stringify(payload), now, now, id)
+        .run();
+      const updated = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
+      return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: now });
+    }
+
+    if (action === "recall") {
+      if (cur.from_role !== viewerRole) return jsonResponse({ error: "只能撤回自己发出的消息" }, 403);
+      const createdMs = Date.parse(cur.created_at || "");
+      if (Number.isFinite(createdMs) && Date.now() - createdMs > GYM_CONSTRAINTS.RECALL_WINDOW_MS) {
+        return jsonResponse({ error: "发送已超过 2 分钟，无法撤回" }, 400);
+      }
+      await env.DB
+        .prepare("UPDATE gym_messages SET recalled = 1, text_content = '', payload_json = '{}', updated_at = ? WHERE id = ?")
+        .bind(now, id)
+        .run();
+      const updated = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
+      return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: now });
+    }
+
+    return jsonResponse({ error: "不支持的互动操作" }, 400);
+  }
+
+  if (gymPath === "/status" && method === "PUT") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const curRow = await env.DB.prepare("SELECT * FROM gym_partner_status WHERE owner_role = ?").bind(viewerRole).first();
+    const cur = hydratePartnerStatus(curRow, viewerRole);
+    const now = new Date().toISOString();
+
+    const statusEmoji = d.statusEmoji !== undefined ? cleanStr(d.statusEmoji, 8) : cur.statusEmoji;
+    const statusText = d.statusText !== undefined ? cleanStr(d.statusText, 24) : cur.statusText;
+    const clearStatus = d.clearStatus === true || (d.statusText !== undefined && !statusText);
+    const statusExpiresAt = clearStatus
+      ? ""
+      : statusText
+        ? new Date(Date.now() + GYM_CONSTRAINTS.STATUS_TTL_MS).toISOString()
+        : cur.statusExpiresAt;
+    const pokeSuffix =
+      d.pokeSuffix !== undefined ? cleanStr(d.pokeSuffix, 36) || cur.pokeSuffix : cur.pokeSuffix;
+
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_partner_status
+         (owner_role, status_emoji, status_text, status_expires_at, poke_suffix, last_read_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(owner_role) DO UPDATE SET
+           status_emoji = excluded.status_emoji,
+           status_text = excluded.status_text,
+           status_expires_at = excluded.status_expires_at,
+           poke_suffix = excluded.poke_suffix,
+           updated_at = excluded.updated_at`
+      )
+      .bind(viewerRole, clearStatus ? "" : statusEmoji, clearStatus ? "" : statusText, statusExpiresAt, pokeSuffix, cur.lastReadAt, now)
+      .run();
+
+    const statuses = await fetchPartnerStatuses(env.DB);
+    return jsonResponse({ ok: true, status: statuses[viewerRole], partnerStatuses: statuses });
   }
 
   /* -------------------- 7. PERSONAL BACKUP EXPORT (PRIVACY-SAFE) -------------------- */

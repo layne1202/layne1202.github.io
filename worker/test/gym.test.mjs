@@ -66,24 +66,39 @@ test("Kinetic Room (/gym/) — 1-RTT Boot, Dual-Role Privacy Isolation, Physique
   assert.equal(herGymData.goals.him.weeklyWorkouts, 4);
   assert.equal(herGymData.goals.her.weeklyWorkouts, 3);
 
-  // 3. Workout Check-In CRUD, Ownership Guard, Partner Cheer & Live Cottage gymSummary sync
+  // 3. Workout Check-In CRUD (8 canonical sports + legacy alias normalization), Ownership Guard, Partner Cheer & Live Cottage Sync
   const wkCreate = await api("/api/journal/withnana/gym/workouts", {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: himCookie },
     body: JSON.stringify({
-      type: "run",
+      type: "incline",
       durationMin: 45,
-      distanceKm: 7.5,
+      distanceKm: 3.5,
       intensity: "moderate",
-      title: "江湾操场夜跑",
-      note: "配速稳步提升"
+      title: "12%爬坡燃脂",
+      note: "坡度稳步拉满"
     })
   });
   assert.equal(wkCreate.status, 201);
   const { workout } = await wkCreate.json();
   assert.equal(workout.ownerRole, "him");
-  assert.equal(workout.distanceKm, 7.5);
+  assert.equal(workout.type, "incline");
+  assert.equal(workout.distanceKm, 3.5);
   assert.ok(workout.calories > 300);
+
+  // Legacy alias normalization check (run -> walk, ball -> badminton, yoga -> posture, strength -> fitness, hike -> incline)
+  const legacyWk = await api("/api/journal/withnana/gym/workouts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himCookie },
+    body: JSON.stringify({ type: "ball", durationMin: 60, title: "旧类型兼容测试" })
+  });
+  assert.equal(legacyWk.status, 201);
+  const legacyBody = await legacyWk.json();
+  assert.equal(legacyBody.workout.type, "badminton");
+  await api(`/api/journal/withnana/gym/workouts/${encodeURIComponent(legacyBody.workout.id)}`, {
+    method: "DELETE",
+    headers: { Cookie: himCookie }
+  });
 
   // Nana cannot edit or delete ZhenGuo's workout
   const herEdit = await api(`/api/journal/withnana/gym/workouts/${encodeURIComponent(workout.id)}`, {
@@ -224,4 +239,179 @@ test("Kinetic Room (/gym/) — 1-RTT Boot, Dual-Role Privacy Isolation, Physique
   assert.equal(herExport.ownerRole, "her");
   assert.equal(herExport.photos.length, 0); // Only viewer's own records!
   assert.equal(herExport.goal.weeklyWorkouts, 5);
+
+  // 6. Couple Companion Chat（「陪练」）: Text, Photo XSS Guard, Voice, Workout Card, Invite, Conditional Coupon, Poke, Status, Read & Recall
+  // Cheer above also mirrored cleanly into chat messages!
+  const himBootChat = await (await api("/api/journal/withnana/gym/bootstrap", { headers: { Cookie: himCookie } })).json();
+  assert.ok(Array.isArray(himBootChat.messages));
+  assert.equal(himBootChat.messages.length, 1);
+  assert.equal(himBootChat.unreadChatCount, 1);
+
+  // Mark read -> unread drops to 0 and partner sees readAt
+  const markReadRes = await api("/api/journal/withnana/gym/messages/read", {
+    method: "POST",
+    headers: { Cookie: himCookie }
+  });
+  assert.equal(markReadRes.status, 200);
+  const afterReadPoll = await (await api("/api/journal/withnana/gym/messages", { headers: { Cookie: himCookie } })).json();
+  assert.equal(afterReadPoll.unreadChatCount, 0);
+  assert.ok(afterReadPoll.messages[0].readAt);
+
+  // Update partner live status & custom poke suffix
+  const setStatusRes = await api("/api/journal/withnana/gym/status", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({ statusEmoji: "🏸", statusText: "球馆等你", pokeSuffix: "的小臂，提醒别偷懒 💪" })
+  });
+  assert.equal(setStatusRes.status, 200);
+  const statusData = await setStatusRes.json();
+  assert.equal(statusData.status.statusText, "球馆等你");
+
+  // ZhenGuo pokes Nana -> uses Nana's custom pokeSuffix
+  const pokeRes = await api("/api/journal/withnana/gym/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himCookie },
+    body: JSON.stringify({ msgType: "poke" })
+  });
+  assert.equal(pokeRes.status, 201);
+  const pokeMsg = (await pokeRes.json()).message;
+  assert.match(pokeMsg.textContent, /提醒别偷懒/);
+
+  // Chat photo rejects SVG XSS, accepts WebP
+  const badChatSvg = await api("/api/journal/withnana/gym/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himCookie },
+    body: JSON.stringify({
+      msgType: "photo",
+      payload: { imageData: "data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+" }
+    })
+  });
+  assert.equal(badChatSvg.status, 400);
+
+  const okChatPhoto = await api("/api/journal/withnana/gym/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himCookie },
+    body: JSON.stringify({ msgType: "photo", payload: { imageData: SAMPLE_TINY_WEBP, caption: "球馆刚到！" } })
+  });
+  assert.equal(okChatPhoto.status, 201);
+
+  // Voice note rejects invalid MIME, accepts audio/webm
+  const badVoice = await api("/api/journal/withnana/gym/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({ msgType: "voice", payload: { audioData: "data:text/html;base64,PGI+eDwvYj4=", durationSec: 3 } })
+  });
+  assert.equal(badVoice.status, 400);
+
+  const okVoice = await api("/api/journal/withnana/gym/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({
+      msgType: "voice",
+      payload: { audioData: "data:audio/webm;codecs=opus;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwH/////////", durationSec: 4, bars: [0.3, 0.8, 0.5] }
+    })
+  });
+  assert.equal(okVoice.status, 201);
+  assert.equal((await okVoice.json()).message.payload.durationSec, 4);
+
+  // Workout Card share + Emoji reaction toggle
+  const shareWkRes = await api("/api/journal/withnana/gym/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himCookie },
+    body: JSON.stringify({ msgType: "workout_card", payload: { workoutId: workout.id } })
+  });
+  assert.equal(shareWkRes.status, 201);
+  const wkCardMsg = (await shareWkRes.json()).message;
+  assert.equal(wkCardMsg.payload.type, "incline");
+
+  const reactRes = await api(`/api/journal/withnana/gym/messages/${encodeURIComponent(wkCardMsg.id)}/interact`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({ action: "react", emoji: "🏆" })
+  });
+  assert.equal(reactRes.status, 200);
+  assert.deepEqual((await reactRes.json()).message.payload.reactions["🏆"], ["her"]);
+
+  // Couple Invite Card: ZhenGuo invites Nana -> ZhenGuo cannot self-accept (403) -> Nana accepts (200)
+  const invRes = await api("/api/journal/withnana/gym/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himCookie },
+    body: JSON.stringify({
+      msgType: "invite",
+      payload: { sport: "badminton", scheduledTime: "今晚 20:00", location: "体育馆", note: "双打走起" }
+    })
+  });
+  assert.equal(invRes.status, 201);
+  const invMsg = (await invRes.json()).message;
+  const selfAccept = await api(`/api/journal/withnana/gym/messages/${encodeURIComponent(invMsg.id)}/interact`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himCookie },
+    body: JSON.stringify({ action: "invite_respond", decision: "accepted" })
+  });
+  assert.equal(selfAccept.status, 403);
+  const herAccept = await api(`/api/journal/withnana/gym/messages/${encodeURIComponent(invMsg.id)}/interact`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({ action: "invite_respond", decision: "accepted", note: "准时赴约！" })
+  });
+  assert.equal(herAccept.status, 200);
+  assert.equal((await herAccept.json()).message.payload.status, "accepted");
+
+  // Couple Motivation Coupon with Weekly Condition: locked until Nana completes 1 workout this week -> unlocks -> redeems!
+  const cpnRes = await api("/api/journal/withnana/gym/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himCookie },
+    body: JSON.stringify({
+      msgType: "coupon",
+      payload: { emoji: "🧋", title: "奶茶免罪券", conditionWorkouts: 1 }
+    })
+  });
+  assert.equal(cpnRes.status, 201);
+  const cpnMsg = (await cpnRes.json()).message;
+
+  const earlyRedeem = await api(`/api/journal/withnana/gym/messages/${encodeURIComponent(cpnMsg.id)}/interact`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({ action: "coupon_redeem" })
+  });
+  assert.equal(earlyRedeem.status, 400);
+
+  // Nana completes 1 posture workout -> now coupon redeems!
+  const herWk = await api("/api/journal/withnana/gym/workouts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({ type: "posture", durationMin: 30, title: "肩颈体态改善" })
+  });
+  assert.equal(herWk.status, 201);
+
+  const okRedeem = await api(`/api/journal/withnana/gym/messages/${encodeURIComponent(cpnMsg.id)}/interact`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({ action: "coupon_redeem" })
+  });
+  assert.equal(okRedeem.status, 200);
+  assert.equal((await okRedeem.json()).message.payload.status, "redeemed");
+
+  // Recall within 2 min: sender succeeds, partner gets 403
+  const txtRes = await api("/api/journal/withnana/gym/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({ msgType: "text", text: "打错字啦" })
+  });
+  const txtMsg = (await txtRes.json()).message;
+  const himRecallHer = await api(`/api/journal/withnana/gym/messages/${encodeURIComponent(txtMsg.id)}/interact`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himCookie },
+    body: JSON.stringify({ action: "recall" })
+  });
+  assert.equal(himRecallHer.status, 403);
+  const herRecall = await api(`/api/journal/withnana/gym/messages/${encodeURIComponent(txtMsg.id)}/interact`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({ action: "recall" })
+  });
+  assert.equal(herRecall.status, 200);
+  const recalledBody = await herRecall.json();
+  assert.equal(recalledBody.message.recalled, true);
+  assert.equal(recalledBody.message.textContent, "");
 });

@@ -2920,3 +2920,154 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
   0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
   100% { opacity: 0; transform: translate3d(var(--drift, 30px), 86vh, 0) rotate(520deg); }
 }
+
+/* ==================== V2 DECLUTTERED HERO, GOALS GEAR & UNREAD BADGES ==================== */
+.kr-hero-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kr-goals-gear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--kr-border);
+  background: var(--kr-surface-elev);
+  color: var(--kr-ink-2);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 150ms var(--kr-ease), border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.kr-goals-gear-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.kr-goals-gear-btn:hover {
+  border-color: var(--kr-amber);
+  color: var(--kr-amber);
+  background: var(--kr-amber-soft);
+  transform: translateY(-1px);
+}
+
+.kr-cheer-link {
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.kr-cheer-preview-txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.kr-nav-unread {
+  font-style: normal;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--kr-coral);
+  color: #FFFDF9;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.kr-dock-ico-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kr-dock-badge {
+  position: absolute;
+  top: -5px;
+  right: -9px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--kr-coral);
+  color: #FFFDF9;
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(206, 92, 74, 0.45);
+}
+
+.kr-incline-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--kr-surface-muted);
+  border: 1px solid var(--kr-border);
+}
+
+.kr-incline-lbl {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--kr-muted);
+}
+
+.kr-wk-share-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  border: 1px dashed var(--kr-border-strong);
+  background: var(--kr-surface-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--kr-ink-2);
+  cursor: pointer;
+}
+
+.kr-wk-share-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--kr-amber);
+}
+
+.kr-goals-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.kr-goals-modal-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 720px) {
+  .kr-goals-modal-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .kr-goals-gear-btn {
+    padding: 5px 9px;
+    font-size: 0.72rem;
+  }
+}
