@@ -3212,13 +3212,12 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
     border-radius: 15px !important;
   }
 
-  /* Right Main Workspace: Spacious 2-Column Couple Workout Stream (Eliminates Empty Right Void!) */
+  /* Right Main Workspace: Spacious 2-Column Couple Workout Stream (Hugs Content Cleanly, Zero Empty Void!) */
   #kr-view-today > .kr-recent-card {
     grid-column: 2;
     margin: 0 !important;
     padding: 1.35rem 1.4rem !important;
     border-radius: 24px !important;
-    min-height: 520px;
   }
   #kr-view-today .kr-recent-card .kr-card-head {
     margin-bottom: 1.05rem !important;

@@ -926,11 +926,15 @@
     // Greeting & couple pill
     const bjHr = new Date(Date.now() + 8 * 3600 * 1000).getUTCHours();
     const greet =
-      bjHr < 11
-        ? `早安，${roleName(me)}`
-        : bjHr < 18
-          ? `午后充能，${roleName(me)}`
-          : `夜训时刻，${roleName(me)}`;
+      bjHr < 5
+        ? `夜深了，${roleName(me)}`
+        : bjHr < 11
+          ? `早安，${roleName(me)}`
+          : bjHr < 14
+            ? `午安，${roleName(me)}`
+            : bjHr < 18
+              ? `午后充能，${roleName(me)}`
+              : `夜训时刻，${roleName(me)}`;
     $("kr-hero-greeting").textContent = greet;
     $("kr-date-kicker").textContent = `WEEK OF ${state.weekStart.slice(5)} · 本周运动`;
     const coDays = Number(state.summary.coWorkoutDaysWeek || 0);
@@ -1009,13 +1013,16 @@
       renderRingCard(me, sumMe, goalMe, true, myLead) + renderRingCard(other, sumOther, goalOther, false, otherLead);
 
     // Single-Line Whisper-Clean Companion Chat Pulse Strip
-    const latestMsg = [...(state.messages || [])].reverse().find((m) => !m.recalled);
+    const nonRecalled = [...(state.messages || [])].reverse().filter((m) => !m.recalled);
+    const partnerLatest = nonRecalled.find((m) => (m.fromRole || m.senderRole) === other);
+    const latestMsg = state.unreadChatCount > 0 && partnerLatest ? partnerLatest : nonRecalled[0];
     const cheerEl = $("kr-latest-cheer-line");
     if (cheerEl) {
       if (latestMsg) {
-        const fromNm = roleName(latestMsg.fromRole);
+        const msgRole = state.unreadChatCount > 0 ? other : (latestMsg.fromRole || latestMsg.senderRole || other);
+        const fromNm = roleName(msgRole);
         const unreadTag = state.unreadChatCount > 0 ? ` · ${state.unreadChatCount}条未读` : "";
-        const preview = latestMsg.textContent || "发来一条互动消息";
+        const preview = latestMsg.textContent || latestMsg.body || "发来一条互动消息";
         cheerEl.innerHTML = `
           <span class="kr-cheer-badge">💬 ${escapeHtml(fromNm)}${escapeHtml(unreadTag)}</span>
           <span class="kr-cheer-preview-txt">${escapeHtml(preview)}</span>
@@ -2806,10 +2813,7 @@
     openModal("kr-postcard-modal");
   }
 
-  async function handleLogout() {
-    try {
-      await apiFetch(`${GYM_CLIENT_CONSTRAINTS.API_BASE}/auth/logout`, { method: "POST" });
-    } catch {}
+  function performLocalLogoutCleanup() {
     stopTimelapse();
     clearKineticSwr();
     fullPhotoCache.clear();
@@ -2825,8 +2829,15 @@
     window.KineticChat?.onLogout?.();
     const c = $("kr-poster-canvas");
     if (c) { c.width = 0; c.height = 0; }
+    showAuthGate({ phoneAuthEnabled: true, passkeyEnabled: true });
+  }
+
+  async function handleLogout() {
+    try {
+      await apiFetch(`${GYM_CLIENT_CONSTRAINTS.API_BASE}/auth/logout`, { method: "POST" });
+    } catch {}
     window.SanctuarySSO?.broadcastLogout?.();
-    showAuthGate({ phoneAuthEnabled: true });
+    performLocalLogoutCleanup();
     showToast("已安全退出栖光运动间");
   }
 
@@ -3528,10 +3539,15 @@
       true
     );
 
-    // Cross-tab SSO sync
+    // Cross-tab SSO sync & hash tab navigation
+    window.addEventListener("hashchange", () => {
+      if (state.authenticated && window.location.hash === "#chat") {
+        switchTab("chat");
+      }
+    });
     window.SanctuarySSO?.subscribe?.({
       onLogout: () => {
-        if (state.authenticated) handleLogout();
+        if (state.authenticated) performLocalLogoutCleanup();
       },
       onLogin: () => {
         if (!state.authenticated) bootKineticRoom();

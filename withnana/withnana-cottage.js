@@ -191,6 +191,9 @@
       this.lastPulseSig = null;
       this.vistaPainter = typeof window.WithNanaVistaPainter === "function" ? new window.WithNanaVistaPainter() : null;
       this.openRadialPetId = "";
+      this.openBowlMenu = "";
+      this.catSofaTurns = 0;
+      this.petBusyUntil = { pet_cat: 0, pet_dog: 0 };
       if (this.container) this.container.innerHTML = "";
     }
 
@@ -1497,8 +1500,8 @@
       CD.CottageAudio.playFoley("star");
 
       // Both pets look up at the shooting star together!
-      this.petPositions.pet_cat.pose = "look_up";
-      this.petPositions.pet_dog.pose = "look_up";
+      if (!this.petJumpRafs.pet_cat) this.petPositions.pet_cat.pose = "look_up";
+      if (!this.petJumpRafs.pet_dog) this.petPositions.pet_dog.pose = "look_up";
       this.syncState(false);
       this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.look_up[0], 3400);
       if (this.lookUpTimer) clearTimeout(this.lookUpTimer);
@@ -1616,8 +1619,8 @@
           if (idx === 1) CD.CottageAudio.playFoley("clink");
         }, b.delay);
       });
-      this.petPositions.pet_cat.pose = "look_up";
-      this.petPositions.pet_dog.pose = "look_up";
+      if (!this.petJumpRafs.pet_cat) this.petPositions.pet_cat.pose = "look_up";
+      if (!this.petJumpRafs.pet_dog) this.petPositions.pet_dog.pose = "look_up";
       this.syncState(false);
       if (this.lookUpTimer) clearTimeout(this.lookUpTimer);
       this.lookUpTimer = setTimeout(() => {
@@ -2485,10 +2488,35 @@
       }
     }
 
-    movePetSmooth(petId, { x, y, zone = "rug", arrivalPose = "cozy", arrivalFacingLeft = null, bubble = "", onArrive = null }) {
+    movePetSmooth(petId, { x, y, zone = "rug", arrivalPose = "cozy", arrivalFacingLeft = null, bubble = "", onArrive = null, _detoured = false }) {
       const pos = this.petPositions[petId];
       if (!pos) return;
       if (this.petActionTimers[petId]) { clearTimeout(this.petActionTimers[petId]); this.petActionTimers[petId] = 0; }
+
+      // Coffee-table collision avoidance: if crossing between left & right flanks behind front rug, route via foreground rug!
+      const crossingTable =
+        !_detoured &&
+        pos.zone === "rug" &&
+        zone === "rug" &&
+        pos.y < 89.2 &&
+        y < 89.2 &&
+        ((pos.x < 36 && x > 64) || (pos.x > 64 && x < 36));
+      if (crossingTable) {
+        const midX = pos.x < x ? 48 : 52;
+        this.movePetSmooth(petId, {
+          x: midX,
+          y: 91.6,
+          zone: "rug",
+          arrivalPose: "walk",
+          _detoured: true,
+          onArrive: () => {
+            if (!this.mounted) return;
+            this.movePetSmooth(petId, { x, y, zone, arrivalPose, arrivalFacingLeft, bubble, onArrive, _detoured: true });
+          }
+        });
+        return;
+      }
+
       const dist = Math.hypot(x - pos.x, (y - pos.y) * 1.4);
       const scale = this.computeDepthScale(y, zone);
 
@@ -2669,6 +2697,12 @@
       const st = this.host.getState();
       if (Date.now() < (this.petBusyUntil.pet_cat || 0)) return;
       if (st.togetherMode?.active) {
+        if (this.petPositions.pet_cat.zone === "sofa") {
+          this.jumpCatOffSofa(() => {
+            this.movePetSmooth("pet_cat", { x: 43.0 + Math.random() * 1.2, y: 93.6, zone: "rug", arrivalPose: "purring", arrivalFacingLeft: false });
+          });
+          return;
+        }
         this.petPositions.pet_cat = { x: 43.0 + Math.random() * 1.2, y: 93.6, facingLeft: false, pose: Math.random() < 0.7 ? "purring" : "cozy", zone: "rug", scale: 1.0, moveMs: 1100 };
         this.syncState(false);
         return;

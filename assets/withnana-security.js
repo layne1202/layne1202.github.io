@@ -102,19 +102,32 @@
   }
 
   async function apiJson(path, init = {}) {
-    const res = await fetch(`${API_BASE}${path}`, {
-      credentials: "include",
-      headers: {
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
-        ...(init.headers || {})
-      },
-      ...init
-    });
-    let data = {};
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
     try {
-      data = await res.json();
-    } catch {}
-    return { ok: res.ok, status: res.status, data };
+      const res = await fetch(`${API_BASE}${path}`, {
+        credentials: "include",
+        headers: {
+          ...(init.body ? { "Content-Type": "application/json" } : {}),
+          ...(init.headers || {})
+        },
+        ...init,
+        signal: ctrl?.signal
+      });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch {}
+      return { ok: res.ok, status: res.status, data };
+    } catch (err) {
+      return {
+        ok: false,
+        status: 0,
+        data: { error: err?.name === "AbortError" ? "请求超时，请检查网络后重试" : "网络连接波动，请稍后重试" }
+      };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   function friendlyWebAuthnError(err) {
@@ -399,25 +412,58 @@
           justify-content: center;
           gap: 9px;
           padding: 13px 18px;
-          border-radius: 16px;
-          border: none;
-          background: linear-gradient(135deg, #D8772A, #B85D4B);
+          border-radius: 15px;
+          border: 1px solid rgba(255, 226, 188, 0.24);
+          background: linear-gradient(135deg, #DC7B30, #B85947);
           color: #FFFDF9;
           font-size: 0.94rem;
           font-weight: 700;
+          letter-spacing: 0.02em;
           cursor: pointer;
-          box-shadow: 0 10px 26px rgba(184, 93, 75, 0.28);
-          transition: transform 150ms ease, opacity 150ms ease;
+          box-shadow: 0 12px 28px -8px rgba(184, 89, 71, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+          transition: transform 150ms ease, opacity 150ms ease, box-shadow 180ms ease;
         }
-        .wn-faceid-hero-btn:active { transform: scale(0.97); }
+        .wn-faceid-hero-btn:hover {
+          box-shadow: 0 14px 32px -6px rgba(184, 89, 71, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        }
+        .wn-faceid-hero-btn:active { transform: scale(0.975); }
         .wn-faceid-hero-btn:disabled { opacity: 0.65; cursor: wait; }
         .wn-faceid-hero-btn svg { width: 20px; height: 20px; flex-shrink: 0; }
+        .wn-phone-or-sep {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          margin: 2px 0 4px;
+          font-size: 0.72rem;
+          letter-spacing: 0.08em;
+          color: rgba(122, 102, 82, 0.78);
+        }
+        .wn-phone-or-sep::before,
+        .wn-phone-or-sep::after {
+          content: "";
+          flex: 1;
+          height: 1px;
+          background: rgba(154, 120, 82, 0.2);
+        }
+        body.is-candlelight .wn-phone-or-sep,
+        html.is-candlelight-init .wn-phone-or-sep,
+        html.is-kinetic-dark .wn-phone-or-sep {
+          color: rgba(226, 212, 194, 0.52);
+        }
+        body.is-candlelight .wn-phone-or-sep::before,
+        body.is-candlelight .wn-phone-or-sep::after,
+        html.is-candlelight-init .wn-phone-or-sep::before,
+        html.is-candlelight-init .wn-phone-or-sep::after,
+        html.is-kinetic-dark .wn-phone-or-sep::before,
+        html.is-kinetic-dark .wn-phone-or-sep::after {
+          background: rgba(255, 240, 218, 0.12);
+        }
         .wn-phone-auth {
           display: flex;
           flex-direction: column;
-          gap: 11px;
+          gap: 10px;
           text-align: left;
-          margin: 4px 0 8px;
+          margin: 2px 0 8px;
         }
         .wn-phone-pill-head {
           display: flex;
@@ -434,7 +480,7 @@
         .wn-phone-back-btn {
           border: none;
           background: none;
-          color: #B0864B;
+          color: #C49558;
           font-size: 0.78rem;
           font-weight: 600;
           cursor: pointer;
@@ -448,11 +494,23 @@
         }
         .wn-phone-prefix {
           position: absolute;
-          left: 13px;
-          font-size: 0.88rem;
-          font-weight: 600;
-          opacity: 0.62;
+          left: 14px;
+          padding-right: 10px;
+          border-right: 1px solid rgba(154, 120, 82, 0.26);
+          font-size: 0.86rem;
+          font-weight: 700;
+          color: #6B5642;
           pointer-events: none;
+          line-height: 1;
+        }
+        body.is-candlelight .wn-phone-prefix,
+        html.is-candlelight-init .wn-phone-prefix {
+          color: rgba(242, 224, 198, 0.82);
+          border-right-color: rgba(236, 204, 158, 0.22);
+        }
+        html.is-kinetic-dark .wn-phone-prefix {
+          color: rgba(226, 232, 240, 0.82);
+          border-right-color: rgba(255, 255, 255, 0.16);
         }
         .wn-phone-input {
           width: 100%;
@@ -461,45 +519,90 @@
           padding: 0 14px;
           border-radius: 14px;
           border: 1px solid rgba(154, 120, 82, 0.3);
-          background: rgba(255, 253, 249, 0.88);
+          background: rgba(255, 253, 249, 0.94);
           color: #1F1711;
           font-size: 16px;
           letter-spacing: 0.04em;
           outline: none;
-          transition: border-color 180ms ease, box-shadow 180ms ease;
+          transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
         }
-        .wn-phone-input.has-prefix { padding-left: 50px; }
+        .wn-phone-input::placeholder {
+          color: rgba(112, 94, 76, 0.62);
+          letter-spacing: 0.02em;
+        }
+        .wn-phone-input.has-prefix { padding-left: 60px; }
         .wn-phone-input:focus {
-          border-color: #B0864B;
-          box-shadow: 0 0 0 3px rgba(176, 134, 75, 0.18);
+          border-color: #C4914F;
+          box-shadow: 0 0 0 3px rgba(196, 145, 79, 0.2);
         }
         body.is-candlelight .wn-phone-input,
         html.is-candlelight-init .wn-phone-input,
         [data-theme="dark"] .wn-phone-input {
-          background: rgba(34, 28, 24, 0.88);
+          background: rgba(34, 28, 24, 0.92);
           color: #FAF2E6;
           border-color: rgba(236, 204, 158, 0.24);
+        }
+        body.is-candlelight .wn-phone-input::placeholder,
+        html.is-candlelight-init .wn-phone-input::placeholder {
+          color: rgba(226, 206, 182, 0.48);
+        }
+        html.is-kinetic-dark .wn-phone-input {
+          background: rgba(24, 28, 36, 0.94);
+          color: #F4F6FA;
+          border-color: rgba(255, 255, 255, 0.16);
+        }
+        html.is-kinetic-dark .wn-phone-input::placeholder {
+          color: rgba(186, 196, 214, 0.52);
+        }
+        html.is-kinetic-dark .wn-phone-input:focus {
+          border-color: rgba(232, 166, 83, 0.72);
+          box-shadow: 0 0 0 3px rgba(232, 166, 83, 0.18);
         }
         .wn-phone-submit {
           width: 100%;
           height: 46px;
-          border: none;
+          border: 1px solid rgba(196, 145, 79, 0.34);
           border-radius: 14px;
-          background: linear-gradient(135deg, #B87D42, #A85443);
-          color: #FFFDF9;
-          font-size: 0.94rem;
+          background: linear-gradient(135deg, #2D241E, #3E3026);
+          color: #FBF4EA;
+          font-size: 0.92rem;
           font-weight: 700;
           letter-spacing: 0.04em;
           cursor: pointer;
-          transition: transform 150ms ease, opacity 150ms ease;
+          box-shadow: 0 8px 20px -10px rgba(24, 16, 10, 0.45);
+          transition: transform 150ms ease, opacity 150ms ease, border-color 180ms ease, background 180ms ease;
+        }
+        .wn-phone-submit:hover {
+          border-color: rgba(232, 166, 83, 0.58);
+          background: linear-gradient(135deg, #3A2E25, #4B392C);
+        }
+        body.is-candlelight .wn-phone-submit,
+        html.is-candlelight-init .wn-phone-submit {
+          background: rgba(255, 240, 218, 0.09);
+          border-color: rgba(236, 194, 138, 0.32);
+          color: #FAF2E6;
+        }
+        body.is-candlelight .wn-phone-submit:hover,
+        html.is-candlelight-init .wn-phone-submit:hover {
+          background: rgba(255, 240, 218, 0.15);
+          border-color: rgba(236, 194, 138, 0.5);
+        }
+        html.is-kinetic-dark .wn-phone-submit {
+          background: rgba(255, 255, 255, 0.08);
+          border-color: rgba(232, 166, 83, 0.34);
+          color: #F4F6FA;
+        }
+        html.is-kinetic-dark .wn-phone-submit:hover {
+          background: rgba(255, 255, 255, 0.13);
+          border-color: rgba(232, 166, 83, 0.56);
         }
         .wn-phone-submit:active { transform: scale(0.975); }
         .wn-phone-submit:disabled { opacity: 0.6; cursor: wait; }
         .wn-phone-tip {
-          margin: 0;
+          margin: 2px 0 0;
           text-align: center;
           font-size: 0.74rem;
-          opacity: 0.72;
+          opacity: 0.68;
         }
         .wn-passkey-nudge {
           display: flex;
@@ -571,7 +674,10 @@
     function render() {
       clearErr();
       if (st.step === "phone") {
+        const prevSib = containerEl.previousElementSibling;
+        const hasVisibleFaceId = Boolean(prevSib && !prevSib.hidden && /passkey-login-wrap/.test(prevSib.id || ""));
         containerEl.innerHTML = `
+          ${hasVisibleFaceId ? `<div class="wn-phone-or-sep" aria-hidden="true">或使用受邀手机号</div>` : ""}
           <form class="wn-phone-auth" id="wn-pa-step1-form" novalidate>
             <div class="wn-phone-input-wrap">
               <span class="wn-phone-prefix">+86</span>

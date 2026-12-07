@@ -5,30 +5,30 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20261207zr";
+const SW_VERSION = "20261207zs";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [
   "/withnana/",
   "/withnana/withnana.css?v=20261207n",
   "/withnana/withnana-cottage.css?v=20261207m",
-  "/withnana/withnana-luxury.css?v=20261207zr",
+  "/withnana/withnana-luxury.css?v=20261207zs",
   "/withnana/withnana-data.js?v=20261207zo",
   "/withnana/withnana-vista.js?v=20261207s",
   "/withnana/withnana-cottage-data.js?v=20261207zr",
-  "/withnana/withnana-cottage.js?v=20261207zr",
+  "/withnana/withnana-cottage.js?v=20261207zs",
   "/withnana/withnana-delight.js?v=20261207y",
-  "/withnana/withnana.js?v=20261207zo",
+  "/withnana/withnana.js?v=20261207zs",
   "/withnana/art/living-day.webp?v=20261207s",
   "/withnana/art/living-night.webp?v=20261207s",
   "/withnana/art/lamp-off-patch.webp?v=20261207zg",
   "/gym/",
-  "/gym/gym.css?v=20261207zl",
+  "/gym/gym.css?v=20261207zs",
   "/gym/gym-chat.css?v=20261207zp",
-  "/gym/gym.js?v=20261207zp",
+  "/gym/gym.js?v=20261207zs",
   "/gym/gym-chat.js?v=20261207zp",
   "/assets/site-sso.js?v=20261207m",
-  "/assets/withnana-security.js?v=20261207m"
+  "/assets/withnana-security.js?v=20261207zs"
 ];
 
 self.addEventListener("install", (event) => {
@@ -83,7 +83,11 @@ self.addEventListener("fetch", (event) => {
     // Stale-While-Revalidate for HTML: ~2ms instant local disk response + silent background refresh!
     // Skip SWR if ?invite= query is present so invite links always hit fresh
     if (url.searchParams.has("invite")) return;
-    const cacheKey = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
+    const cacheKey = url.pathname.endsWith(".html")
+      ? url.pathname.replace(/index\.html$/, "")
+      : url.pathname.endsWith("/")
+        ? url.pathname
+        : `${url.pathname}/`;
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = (await cache.match(cacheKey)) || (await cache.match(req));

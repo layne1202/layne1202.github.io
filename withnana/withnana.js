@@ -251,6 +251,9 @@
     document.querySelectorAll("[data-theme-label]").forEach((el) => {
       el.textContent = dark ? "暖昼棉纸" : "深夜烛光";
     });
+    document.querySelectorAll(".wn-theme-ico").forEach((el) => {
+      el.textContent = dark ? "☀" : "☾";
+    });
     try {
       localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
     } catch {}
@@ -506,6 +509,7 @@
     playKeyholeUnlockChord();
     try { navigator.vibrate?.(18); } catch {}
     resetPinInput(true);
+    window.SanctuarySSO?.broadcastLogin?.();
     await playWelcomeAndBoot({
       role: res.data.role,
       displayName: res.data.displayName,
@@ -595,10 +599,14 @@
             onClearError: () => showAuthBanner(""),
             onSuccess: async (d) => {
               showAuthBanner("");
-              const ok = await bootWorkspace(true);
-              if (ok) {
-                playWelcomeRitual(d.displayName || d.name || "欢迎回家", d.justRegistered ? "注册激活成功 · 30 天免登" : "欢迎回家 · 30 天免登");
-              }
+              playKeyholeUnlockChord();
+              try { navigator.vibrate?.(18); } catch {}
+              window.SanctuarySSO?.broadcastLogin?.();
+              await playWelcomeAndBoot({
+                role: d?.role === "her" ? "her" : "him",
+                displayName: d?.displayName || d?.name || (d?.role === "her" ? "娜娜" : "王振国"),
+                sessionDays: d?.sessionDays || 30
+              });
             }
           });
         } else {
@@ -930,6 +938,7 @@
     document.body.classList.remove("role-him", "role-her");
     showAuthGate({
       phoneAuthEnabled: true,
+      passkeyEnabled: true,
       partnerPassEnabled: Boolean(state.profile?.hasPartnerPassphrase),
       tokenLoginEnabled: false
     });
@@ -3730,6 +3739,7 @@
         }
         playKeyholeUnlockChord();
         try { navigator.vibrate?.(18); } catch {}
+        window.SanctuarySSO?.broadcastLogin?.();
         await playWelcomeAndBoot({
           role: res.data.role,
           displayName: res.data.displayName,
@@ -3780,6 +3790,7 @@
       }
       $("wn-partner-pass").value = "";
       playKeyholeUnlockChord();
+      window.SanctuarySSO?.broadcastLogin?.();
       await playWelcomeAndBoot({ role: "her", displayName: "娜娜", sessionDays: res.data?.sessionDays || 30 });
     });
 
@@ -3801,6 +3812,7 @@
       }
       $("wn-owner-pass").value = "";
       playKeyholeUnlockChord();
+      window.SanctuarySSO?.broadcastLogin?.();
       await playWelcomeAndBoot({ role: "him", displayName: "王振国", sessionDays: 30 });
     });
 
@@ -3810,8 +3822,8 @@
       await apiFetch("/auth/logout", { method: "POST" });
       if (hadJournalSso) {
         await apiFetch(OWNER_LOGOUT_URL, { method: "POST" });
-        try { window.SanctuarySSO?.broadcast?.({ type: "logout", source: "withnana" }); } catch {}
       }
+      try { window.SanctuarySSO?.broadcastLogout?.(); } catch {}
       performLocalLogoutCleanup();
       showToast("已安全退出千里暖居");
     });
