@@ -1712,24 +1712,58 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
   height: 8.15% !important;
 }
 
-/* Pixel-Locked 3 Serene Living Room Hotspots */
+/* Pixel-Locked 7 Tactile Living Room Object Hotspots (Zero Permanent Clutter!) */
 .wn-hs-window {
   left: 37% !important;
   top: 12% !important;
   width: 27% !important;
-  height: 50% !important;
+  height: 49% !important;
+}
+.wn-hs-fireplace {
+  left: 5.5% !important;
+  top: 50% !important;
+  width: 14% !important;
+  height: 38% !important;
+}
+.wn-hs-sofa {
+  left: 33% !important;
+  top: 61% !important;
+  width: 34% !important;
+  height: 11.5% !important;
+}
+.wn-hs-cups {
+  left: 42% !important;
+  top: 72% !important;
+  width: 16% !important;
+  height: 11% !important;
 }
 .wn-hs-lamp {
-  left: 72.5% !important;
-  top: 43.5% !important;
-  width: 8.5% !important;
-  height: 17.5% !important;
+  left: 72.2% !important;
+  top: 43% !important;
+  width: 8.8% !important;
+  height: 18% !important;
 }
 .wn-hs-mailbox {
   left: 81.5% !important;
-  top: 53% !important;
+  top: 52.5% !important;
   width: 8.5% !important;
   height: 11.5% !important;
+}
+.wn-hs-olive {
+  left: 86.5% !important;
+  top: 23% !important;
+  width: 13% !important;
+  height: 60% !important;
+}
+/* Subtle warm halo ONLY on desktop hover so the living room photograph stays 100% pristine */
+.wn-hotspot {
+  border-radius: 14px;
+  transition: background 240ms ease;
+}
+@media (hover: hover) {
+  .wn-hotspot:hover {
+    background: radial-gradient(ellipse at center, rgba(255, 240, 210, 0.14) 0%, transparent 72%);
+  }
 }
 
 /* Real-Textured Photorealistic Pets Grounded on the Sunlit Ivory Wool Rug */

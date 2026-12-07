@@ -686,7 +686,7 @@
     renderAll();
     cottage?.setActive(state.activeTab === "now");
     fetchTwinCityWeather(false);
-    maybeAutoSyncGeolocation();
+    maybeAutoSyncGeolocation(!silentAuthGate);
     scheduleIdleMapPrefetch();
     return true;
   }
@@ -1020,6 +1020,18 @@
   const GEO_SYNC_SESSION_KEY = "withnana-geo-synced-v1";
   let geoSyncInFlight = false;
 
+  function getPositionWithFallback() {
+    const req = (opts) =>
+      new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, opts);
+      });
+    return req({ enableHighAccuracy: true, timeout: 7500, maximumAge: 60 * 1000 }).catch((err) => {
+      // Do not retry if user explicitly denied permission (code 1)
+      if (err && err.code === 1) throw err;
+      return req({ enableHighAccuracy: false, timeout: 9000, maximumAge: 5 * 60 * 1000 });
+    });
+  }
+
   async function syncMyGeolocation(silent = false) {
     if (geoSyncInFlight) return;
     if (!navigator.geolocation) {
@@ -1033,13 +1045,8 @@
       btn.textContent = "📍 定位中…";
     }
     try {
-      const pos = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: false,
-          timeout: 9000,
-          maximumAge: 10 * 60 * 1000
-        });
-      });
+      const prevCity = state.viewer?.role === "her" ? state.profile?.her?.city : state.profile?.him?.city;
+      const pos = await getPositionWithFallback();
       const lat = pos?.coords?.latitude;
       const lon = pos?.coords?.longitude;
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error("coords_invalid");
@@ -1049,6 +1056,10 @@
       });
       if (res.ok && res.data?.profile) {
         state.profile = res.data.profile;
+        // If fresh GPS proves the couple are > 80 km apart, clear any stale manual "Together" toggle
+        if (Number(state.profile.distanceKm) > 80 && window.WithNanaDelight?.isManualTogetherOn?.()) {
+          window.WithNanaDelight.setManualTogether(false);
+        }
         if (res.data.twinWeather?.ok) {
           state.twinWeather = res.data.twinWeather;
           try {
@@ -1060,7 +1071,11 @@
         renderNowView();
         cottage?.syncState?.(false);
         realMap?.renderData?.();
-        if (!silent) showToast(`📍 已同步你的实时位置：${res.data.city} · 双城天气与距离已联动更新`, 2400);
+        if (!silent) {
+          showToast(`📍 已同步你的实时位置：${res.data.city} · 双城天气与距离已联动更新`, 2400);
+        } else if (res.data.city && prevCity && res.data.city !== prevCity) {
+          showToast(`📍 已自动定位到你当前所在城市：${res.data.city}`, 2200);
+        }
       } else if (!silent) {
         showToast(res.data?.error || "定位同步失败");
       }
@@ -1078,16 +1093,20 @@
     }
   }
 
-  function maybeAutoSyncGeolocation() {
+  function maybeAutoSyncGeolocation(forceFresh = false) {
     if (!navigator.geolocation || !state.authenticated) return;
-    try {
-      if (sessionStorage.getItem(GEO_SYNC_SESSION_KEY)) return;
-    } catch {}
-    // Automatically request location once per session (on iOS Safari this smoothly prompts permission)
+    if (!forceFresh) {
+      try {
+        const lastTs = Number(sessionStorage.getItem(GEO_SYNC_SESSION_KEY) || 0);
+        if (lastTs && Date.now() - lastTs < 15 * 60 * 1000) return;
+      } catch {}
+    } else {
+      try { sessionStorage.removeItem(GEO_SYNC_SESSION_KEY); } catch {}
+    }
     setTimeout(() => {
       if (!state.authenticated || document.hidden) return;
       syncMyGeolocation(true);
-    }, 900);
+    }, forceFresh ? 250 : 700);
   }
 
   function renderSignalIsland() {
@@ -1602,12 +1621,16 @@
     const hbEl = $("wn-heartbeat-note");
     if (hbEl) hbEl.textContent = otherHb ? `${otherName} ${relativeTimeZh(otherHb)} 想了你 ✦` : "";
 
-    // Mark clickable self city (1-tap GPS sync) & self status (1-tap edit)
+    // Mark clickable self city (1-tap GPS sync with subtle pin) & self status (1-tap edit)
     const myCityEl = state.viewer.role === "him" ? $("now-him-city") : $("now-her-city");
     const otherCityEl = state.viewer.role === "him" ? $("now-her-city") : $("now-him-city");
     const myStatusEl = state.viewer.role === "him" ? $("now-him-status") : $("now-her-status");
     const otherStatusEl = state.viewer.role === "him" ? $("now-her-status") : $("now-him-status");
-    if (myCityEl) { myCityEl.classList.add("is-tap-target"); myCityEl.title = "点击同步我的实时定位与天气"; }
+    if (myCityEl) {
+      myCityEl.textContent = `${state.viewer.role === "him" ? p.him.city : p.her.city} 📍`;
+      myCityEl.classList.add("is-tap-target");
+      myCityEl.title = "点击重新定位我的实时城市与天气";
+    }
     if (otherCityEl) { otherCityEl.classList.remove("is-tap-target"); otherCityEl.title = ""; }
     if (myStatusEl) { myStatusEl.classList.add("is-tap-target"); myStatusEl.title = "点击更新我的此刻状态"; }
     if (otherStatusEl) { otherStatusEl.classList.remove("is-tap-target"); otherStatusEl.title = ""; }

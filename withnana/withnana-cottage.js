@@ -189,21 +189,33 @@
                   <div class="wn-curtain-veil" id="wn-curtain-veil" aria-hidden="true"></div>
                 </div>
 
-                <!-- Layer 2: Mid-Depth Interactive Objects (Wall Frames + 3 Serene Hotspots) -->
+                <!-- Layer 2: Mid-Depth Interactive Objects (Real Wall Frames + 7 Tactile Living Room Objects) -->
                 <div class="wn-layer-mid">
                   <button type="button" class="wn-wall-frame wn-wf-1" id="wn-wf-1" aria-label="客厅画框 1"></button>
                   <button type="button" class="wn-wall-frame wn-wf-2" id="wn-wf-2" aria-label="客厅画框 2"></button>
                   <button type="button" class="wn-wall-frame wn-wf-3" id="wn-wf-3" aria-label="客厅画框 3"></button>
 
-                  <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="window" aria-label="双城窗景与亚麻窗帘">
-                    <span class="wn-hotspot-tip" id="wn-tip-window">窗景与纱帘</span>
+                  <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="curtain" aria-label="拉合双城拱窗纱帘">
+                    <span class="wn-hotspot-tip" id="wn-tip-window">轻点拉合纱帘</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="晚安留灯">
-                    <span class="wn-hotspot-tip">晚安灯</span>
+                  <button type="button" class="wn-hotspot wn-hs-fireplace" data-cottage-action="fireplace" aria-label="拨旺壁炉柴火与壁炉白噪音">
+                    <span class="wn-hotspot-tip" id="wn-tip-fireplace">添块柴火 · 听壁炉声</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-mailbox" data-cottage-action="mailbox" aria-label="火漆信笺">
+                  <button type="button" class="wn-hotspot wn-hs-sofa" data-cottage-action="sofa" aria-label="云朵沙发与抱枕">
+                    <span class="wn-hotspot-tip">云朵沙发</span>
+                  </button>
+                  <button type="button" class="wn-hotspot wn-hs-cups" data-cottage-action="clink" aria-label="茶几陶瓷杯隔空碰杯">
+                    <span class="wn-hotspot-tip">轻点隔空碰一杯</span>
+                  </button>
+                  <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="点击桌上黄铜台灯留晚安灯">
+                    <span class="wn-hotspot-tip">晚安台灯</span>
+                  </button>
+                  <button type="button" class="wn-hotspot wn-hs-mailbox" data-cottage-action="mailbox" aria-label="点击黄铜信盘查看火漆信笺">
                     <span class="wn-hotspot-badge" id="wn-mail-badge" hidden>0</span>
                     <span class="wn-hotspot-tip" id="wn-tip-mailbox">火漆信笺</span>
+                  </button>
+                  <button type="button" class="wn-hotspot wn-hs-olive" data-cottage-action="olive" aria-label="轻拂室内橄榄树">
+                    <span class="wn-hotspot-tip">常青橄榄树</span>
                   </button>
                 </div>
 
@@ -239,15 +251,6 @@
               <button type="button" class="wn-mob-dot" data-pan-stop="left">壁炉</button>
               <button type="button" class="wn-mob-dot is-active" data-pan-stop="center">客厅</button>
               <button type="button" class="wn-mob-dot" data-pan-stop="right">暖灯</button>
-            </div>
-          </div>
-
-          <!-- Serene 3-Pill Quiet-Luxury Cottage Dock -->
-          <div class="wn-cottage-dock is-serene">
-            <div class="wn-dock-primary">
-              <button type="button" class="wn-dock-btn is-warm" data-cottage-action="star">✦ 思念星</button>
-              <button type="button" class="wn-dock-btn" id="wn-lamp-dock-btn" data-cottage-action="lamp">🌙 晚安灯</button>
-              <button type="button" class="wn-dock-btn" data-cottage-action="window">🪟 窗景</button>
             </div>
           </div>
         </div>
@@ -969,27 +972,17 @@
         });
       });
 
-      // Room hotspots & minimalist bottom dock
+      // Real living room object interactions (direct tactile feedback, zero dock clutter!)
       shell.querySelectorAll("[data-cottage-action]").forEach((btn) => {
         btn.addEventListener("click", () => {
           this.hidePetRadial();
           const act = btn.dataset.cottageAction;
-          if (act === "star") this.sendShootingStarHeartbeat();
-          else if (act === "cups") this.openCupsModal();
-          else if (act === "toss") this.tossPlayBall();
-          else if (act === "pets") this.openPetsModal("profile");
-          else if (act === "more") this.openCottageMoreModal();
-          else if (act === "window") this.openWindowModal();
-          else if (act === "notes") this.openNotesModal();
-          else if (act === "decor") this.openDecorModal("wallpaper");
-          else if (act === "decor-fireplace") this.openDecorModal("fireplace");
-          else if (act === "plant") this.openDecorModal("plant");
-          else if (act === "visit") this.openPetsModal("visit");
+          if (act === "curtain") this.toggleCurtainsDirect();
+          else if (act === "fireplace") this.interactFireplace();
+          else if (act === "sofa") this.interactSofa();
+          else if (act === "clink") this.interactCoffeeCups();
+          else if (act === "olive") this.interactOliveTree();
           else if (act === "lamp") this.openLampModal();
-          else if (act === "mixer") this.openMixerModal();
-          else if (act === "fortune") this.openFortuneModal();
-          else if (act === "diary") this.openDiaryModal();
-          else if (act === "snapshot") this.openSnapshotModal();
           else if (act === "mailbox") this.host.switchTab("letters");
         });
       });
@@ -1322,11 +1315,101 @@
       }).catch(() => {});
     }
 
+    spawnSceneFloat(xPct, yPct, symbols = ["✦"], count = 4) {
+      const scene = this.container?.querySelector("#wn-cottage-scene");
+      if (!scene) return;
+      const w = scene.clientWidth || 1000;
+      const h = scene.clientHeight || 562;
+      const cx = (xPct / 100) * w;
+      const cy = (yPct / 100) * h;
+      for (let i = 0; i < count; i++) {
+        const span = document.createElement("span");
+        span.className = "wn-float-burst";
+        span.textContent = symbols[i % symbols.length];
+        span.style.left = `${cx + (Math.random() - 0.5) * 44}px`;
+        span.style.top = `${cy + (Math.random() - 0.5) * 18}px`;
+        span.style.setProperty("--dx", `${(Math.random() - 0.5) * 48}px`);
+        span.style.animationDelay = `${i * 80}ms`;
+        scene.appendChild(span);
+        setTimeout(() => span.remove(), 1250);
+      }
+    }
+
+    async toggleCurtainsDirect() {
+      const st = this.host.getState();
+      const curOpen = st.cottageV2?.prefs?.curtainsOpen !== false;
+      const nextOpen = !curOpen;
+      CD.CottageAudio.playFoley("curtain");
+      const res = await this.host.apiFetch("/home/prefs", {
+        method: "PUT",
+        body: JSON.stringify({ curtainsOpen: nextOpen, windowMode: "split" })
+      });
+      if (res.ok && res.data?.cottageV2) {
+        st.cottageV2 = res.data.cottageV2;
+        this.syncState(false);
+        const himCity = st.profile?.him?.city || "上海";
+        const herCity = st.profile?.her?.city || "太原";
+        const hw = st.twinWeather?.him;
+        const rw = st.twinWeather?.her;
+        const weatherBrief =
+          hw && rw
+            ? ` · ${himCity}${hw.tempC ?? ""}°C ⇄ ${herCity}${rw.tempC ?? ""}°C`
+            : "";
+        this.host.showToast(nextOpen ? `🪟 已拉开双城亚麻纱帘${weatherBrief}` : "🪟 已轻轻拉上亚麻纱帘", 2200);
+      }
+    }
+
+    interactFireplace() {
+      const playing = CD.CottageAudio.hasActiveSound();
+      if (playing) {
+        CD.CottageAudio.stop?.();
+        this.host.showToast("🔥 已轻声收起壁炉柴火声", 1800);
+      } else {
+        CD.CottageAudio.start?.({ fireplace: 0.65, rain: 0, purr: 0, piano: 0 });
+        this.spawnSceneFloat(13.5, 76, ["✨", "🔥", "✦"], 6);
+        this.host.showToast("🔥 添了一块胡桃木柴，壁炉正噼啪作响（再点静默）", 2400);
+      }
+      this.syncState(false);
+    }
+
+    async interactCoffeeCups() {
+      CD.CottageAudio.playFoley("clink");
+      this.spawnClinkSparks();
+      this.spawnSceneFloat(48, 74, ["☕", "✦", "🫧"], 5);
+      const st = this.host.getState();
+      const myRole = st.viewer?.role || "him";
+      const otherName = myRole === "him" ? st.profile?.her?.name || "娜娜" : st.profile?.him?.name || "振国";
+      this.host.showToast(`🥂 与${otherName}隔空轻轻碰了一杯热饮 ✦`, 2300);
+      try {
+        await this.host.apiFetch("/signals", {
+          method: "POST",
+          body: JSON.stringify({ kind: "note", emoji: "🥂", text: "端起茶几上的热饮，隔空和你碰了一杯" })
+        });
+      } catch {}
+    }
+
+    interactSofa() {
+      const whispers = [
+        "🛋 留好你最爱的羊羔绒角落，下次见面窝着看老电影 ✦",
+        "🛋 靠垫已经拍松啦，随时等你靠过来休息一会儿",
+        "🛋 糯米和豆包刚才也在沙发边晒太阳打盹呢"
+      ];
+      CD.CottageAudio.playFoley("purr_stroke");
+      this.spawnSceneFloat(50, 65, ["✦", "♡"], 3);
+      this.host.showToast(whispers[Math.floor(Math.random() * whispers.length)], 2400);
+    }
+
+    interactOliveTree() {
+      CD.CottageAudio.playFoley("curtain");
+      this.spawnSceneFloat(92, 46, ["🌿", "🍃", "✦"], 5);
+      this.host.showToast("🌿 轻拂常青橄榄枝，愿你们岁岁年年常相伴", 2200);
+    }
+
     spawnClinkSparks() {
       for (let i = 0; i < 16; i++) {
         this.clinkSparks.push({
-          x: 0.815,
-          y: 0.64,
+          x: 0.478,
+          y: 0.748,
           vx: (Math.random() - 0.5) * 0.0045,
           vy: -0.002 - Math.random() * 0.004,
           life: 1
@@ -1527,7 +1610,7 @@
         const togetherActive = Boolean(st.togetherMode?.active);
         const wMode = togetherActive
           ? (st.viewer?.role === "her" ? "her" : "him")
-          : (v2.prefs?.windowMode || "split");
+          : "split";
         const curtainsOpen = v2.prefs?.curtainsOpen !== false;
         const leftW = wMode === "her" ? st.twinWeather?.her : st.twinWeather?.him;
         const rightW = wMode === "him" ? st.twinWeather?.him : st.twinWeather?.her;

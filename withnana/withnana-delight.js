@@ -163,35 +163,55 @@
   }
 
   function detectTogetherMode(state, today) {
-    const reunions = Array.isArray(state?.reunions) ? state.reunions : [];
-    const activeReu = reunions.find(
-      (r) => r && r.startDate && r.startDate <= today && (r.endDate || r.startDate) >= today
-    );
-    if (activeReu) {
-      return {
-        active: true,
-        source: "reunion",
-        city: activeReu.city || activeReu.toCity || state?.profile?.her?.city || "同一座城",
-        reunion: activeReu
-      };
-    }
     const dist = Number(state?.profile?.distanceKm);
-    if (Number.isFinite(dist) && dist <= 50) {
+    const hasRealDist = Number.isFinite(dist) && dist >= 0;
+    const viewerCity =
+      state?.viewer?.role === "her"
+        ? (state?.profile?.her?.city || state?.profile?.him?.city || "同一座城")
+        : (state?.profile?.him?.city || state?.profile?.her?.city || "同一座城");
+
+    // 1. Real GPS proximity (<= 50 km) is the highest-truth signal!
+    if (hasRealDist && dist <= 50) {
       return {
         active: true,
         source: "gps",
-        city: state?.profile?.him?.city || state?.profile?.her?.city || "同一座城",
+        city: viewerCity,
         reunion: null
       };
     }
+
+    // 2. Manual "💕 见面啦" toggle by the user
     if (isManualTogetherOn()) {
       return {
         active: true,
         source: "manual",
-        city: state?.viewer?.role === "him" ? (state?.profile?.him?.city || "彼此身边") : (state?.profile?.her?.city || "彼此身边"),
+        city: viewerCity,
         reunion: null
       };
     }
+
+    // 3. Only treat explicitly active (NEVER completed!) reunions as Together,
+    //    and NEVER override real GPS when GPS proves the couple are > 80 km apart!
+    if (!hasRealDist || dist <= 80) {
+      const reunions = Array.isArray(state?.reunions) ? state.reunions : [];
+      const activeReu = reunions.find(
+        (r) =>
+          r &&
+          r.status === "active" &&
+          r.startDate &&
+          r.startDate <= today &&
+          (r.endDate || r.startDate) >= today
+      );
+      if (activeReu) {
+        return {
+          active: true,
+          source: "reunion",
+          city: activeReu.city || activeReu.toCity || viewerCity,
+          reunion: activeReu
+        };
+      }
+    }
+
     return { active: false, source: "", city: "", reunion: null };
   }
 
