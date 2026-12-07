@@ -1796,28 +1796,48 @@
       }
     }
 
-    // 5. Gentle Ribbons (Milestones / Gym Cheer Linkage / On-This-Day / Unread Back Notes / Unopened Letter)
+    // 5. Top 3 Upcoming Important Dates & Contextual Ribbons
     const ribbons = [];
+    const hmsWrap = $("wn-home-milestones");
+    const hmsList = $("wn-hms-list");
+    const hmsAllBtn = $("wn-hms-open-cal");
+    if (hmsAllBtn && !hmsAllBtn.dataset.bound) {
+      hmsAllBtn.dataset.bound = "1";
+      hmsAllBtn.addEventListener("click", () => openAnniversaryCalendar());
+    }
     if (window.WithNanaDelight) {
-      const upcomingMs = window.WithNanaDelight.computeUpcomingMilestones(p, today, 14);
-      if (upcomingMs.length) {
-        for (const m of upcomingMs) {
-          if (m.isToday) {
-            ribbons.push({ label: `${m.icon} 今天是「${m.title}」✦ 点此撒花庆祝`, action: () => { window.WithNanaDelight.triggerCelebrationPetals(); openAnniversaryCalendar(); } });
-            window.WithNanaDelight.triggerCelebrationPetals(`${today}:${m.target}`);
-          } else {
-            ribbons.push({ label: `${m.icon} 距离「${m.title}」还有 ${m.daysLeft} 天 ▸`, action: () => openAnniversaryCalendar() });
-          }
-        }
-      } else {
-        const allMs = window.WithNanaDelight.buildAllMilestones?.(p, today) || [];
-        const nearest = allMs[0];
-        if (nearest) {
-          const lunarHint = nearest.lunarLabel ? `（${nearest.lunarLabel}）` : "";
-          ribbons.push({
-            label: `${nearest.icon} 下个重要日子：${nearest.title}${lunarHint} · 还有 ${nearest.daysLeft} 天 ▸`,
-            action: () => openAnniversaryCalendar()
+      const allMs = window.WithNanaDelight.buildAllMilestones?.(p, today) || [];
+      const top3 = allMs.slice(0, 3);
+      if (hmsWrap && hmsList) {
+        if (top3.length) {
+          hmsWrap.hidden = false;
+          hmsList.innerHTML = top3.map((m, idx) => {
+            const dateMeta = m.lunarLabel ? `${m.targetDate} · ${m.lunarLabel}` : (m.targetDate || m.subtitle || "");
+            const badge = m.isToday ? "就是今天 ✦" : `还有 ${m.daysLeft} 天`;
+            return `
+              <button type="button" class="wn-hms-item${m.isToday ? " is-today" : ""}${idx === 0 ? " is-next" : ""}" data-hms-open="1">
+                <span class="wn-hms-ico" aria-hidden="true">${escapeHtml(m.icon || "✦")}</span>
+                <span class="wn-hms-copy">
+                  <strong>${escapeHtml(m.title)}</strong>
+                  <small>${escapeHtml(dateMeta)}</small>
+                </span>
+                <span class="wn-hms-days">${escapeHtml(badge)}</span>
+              </button>
+            `;
+          }).join("");
+          hmsList.querySelectorAll("[data-hms-open]").forEach((btn) => {
+            btn.addEventListener("click", () => openAnniversaryCalendar());
           });
+        } else {
+          hmsWrap.hidden = true;
+          hmsList.innerHTML = "";
+        }
+      }
+      // Keep celebratory petal burst only when a milestone is literally TODAY
+      for (const m of top3) {
+        if (m.isToday) {
+          ribbons.push({ label: `${m.icon} 今天是「${m.title}」✦ 点此撒花庆祝`, action: () => { window.WithNanaDelight.triggerCelebrationPetals(); openAnniversaryCalendar(); } });
+          window.WithNanaDelight.triggerCelebrationPetals(`${today}:${m.targetDate || m.id}`);
         }
       }
     }

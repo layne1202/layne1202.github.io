@@ -7386,3 +7386,30 @@ input[type="range"]:focus-visible {
     font-size: 0.72rem;
   }
 }
+
+/* ==================== iOS 26 STANDALONE PWA ANTI-TOP-BLUR HARD BOUNDARY ==================== */
+@media (display-mode: standalone) and (max-width: 980px) {
+  html {
+    overflow: hidden !important;
+    height: 100% !important;
+  }
+  body {
+    position: fixed !important;
+    inset: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mobile-header {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 80 !important;
+    background: #F6F1EA !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 0.55rem) !important;
+  }
+  [data-time-phase="night"] .mobile-header {
+    background: #1B1510 !important;
+  }
+}

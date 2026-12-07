@@ -7,12 +7,12 @@
     <meta name="theme-color" content="#FAF6EE" id="wn-theme-color">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="千里暖居">
     <title>千里暖居 · 栖光 — 振国与娜娜的双城小屋</title>
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="apple-touch-icon" href="icon.svg">
-    <link rel="manifest" href="manifest.webmanifest?v=20261207zi">
+    <link rel="manifest" href="manifest.webmanifest?v=20261207zj">
     <script>
       (function () {
         try {
@@ -48,10 +48,10 @@
     </script>
     <link rel="stylesheet" href="withnana.css?v=20261207n">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261207zi">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261207zj">
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
-    <link rel="prefetch" href="../gym/gym.css?v=20261207zh">
+    <link rel="prefetch" href="../gym/gym.css?v=20261207zj">
     <link rel="prefetch" href="../gym/gym.js?v=20261207zf">
   </head>
   <body>
@@ -457,11 +457,20 @@
             </a>
           </div>
 
-          <!-- Optional Contextual Ribbons (Milestones / Gym Cheer / On-This-Day / Unread Back Notes / Unopened Letter) -->
+          <!-- Optional Contextual Ribbons (Today Celebration / Gym Cheer / Unread Letter) -->
           <div id="wn-now-ribbons" class="wn-now-ribbons" hidden></div>
 
-          <!-- Curated Single Bedside Frame ("今日定格") -->
-          <div class="wn-now-single">
+          <!-- Top 3 Upcoming Important Dates & Anniversaries -->
+          <section id="wn-home-milestones" class="wn-home-milestones" hidden aria-label="最近重要日子">
+            <div class="wn-hms-head">
+              <h2>重要日子</h2>
+              <button type="button" class="wn-hms-all-btn" id="wn-hms-open-cal">日历 →</button>
+            </div>
+            <div class="wn-hms-list" id="wn-hms-list"></div>
+          </section>
+
+          <!-- Curated Single Bedside Frame ("今日定格" — Hidden by user preference) -->
+          <div class="wn-now-single" hidden>
             <article class="wn-panel wn-featured-panel">
               <div class="wn-panel-head">
                 <div>
@@ -1318,6 +1327,6 @@
     <script src="withnana-cottage-data.js?v=20261207ze" defer></script>
     <script src="withnana-cottage.js?v=20261207zg" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
-    <script src="withnana.js?v=20261207zh" defer></script>
+    <script src="withnana.js?v=20261207zj" defer></script>
   </body>
 </html>

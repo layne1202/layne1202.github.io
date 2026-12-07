@@ -4189,4 +4189,198 @@ body.is-candlelight .wn-hgb-cta {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 1.1rem !important;
   }
+
+  /* Bottom-Left Bento (replaces hidden 今日定格): Horizontal 3-Col Upcoming Milestones Card */
+  #wn-view-now > #wn-home-milestones {
+    grid-column: 1;
+    grid-row: 3 / span 2;
+    margin: 0 !important;
+    padding: 1.05rem 1.2rem !important;
+    border-radius: 22px !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  #wn-view-now > #wn-home-milestones .wn-hms-list {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.72rem !important;
+  }
+  #wn-view-now > #wn-home-milestones .wn-hms-item {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 0.52rem !important;
+    padding: 0.88rem 0.92rem !important;
+    border-radius: 16px !important;
+  }
+  #wn-view-now > #wn-home-milestones .wn-hms-days {
+    margin-left: 0 !important;
+    margin-top: auto;
+  }
+}
+
+/* ==================== HOME TOP-3 UPCOMING IMPORTANT DATES CARD ==================== */
+.wn-home-milestones {
+  margin: 0.72rem 0 0;
+  padding: 0.86rem 0.92rem;
+  border-radius: 20px;
+  background: rgba(255, 253, 249, 0.84);
+  border: 0.5px solid rgba(154, 128, 102, 0.22);
+  box-shadow: 0 10px 26px -20px rgba(72, 46, 26, 0.22);
+}
+.wn-home-milestones[hidden] {
+  display: none !important;
+}
+body.is-candlelight .wn-home-milestones {
+  background: rgba(28, 22, 18, 0.82);
+  border-color: rgba(255, 240, 218, 0.10);
+  box-shadow: 0 14px 32px -22px rgba(0, 0, 0, 0.55);
+}
+.wn-hms-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.62rem;
+}
+.wn-hms-head h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--text-strong);
+  letter-spacing: 0.03em;
+}
+.wn-hms-all-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 500;
+  padding: 0.2rem 0.4rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.wn-hms-all-btn:hover {
+  color: var(--accent, #B85D4B);
+  background: rgba(184, 93, 75, 0.08);
+}
+.wn-hms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+.wn-hms-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.64rem;
+  padding: 0.62rem 0.74rem;
+  border-radius: 14px;
+  border: 0.5px solid rgba(154, 128, 102, 0.16);
+  background: rgba(250, 246, 238, 0.72);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, background-color 180ms ease;
+}
+.wn-hms-item.is-next {
+  border-color: rgba(184, 93, 75, 0.28);
+  background: linear-gradient(135deg, rgba(184, 93, 75, 0.08), rgba(196, 138, 66, 0.06));
+}
+.wn-hms-item.is-today {
+  border-color: rgba(184, 93, 75, 0.52);
+  background: linear-gradient(135deg, rgba(184, 93, 75, 0.15), rgba(196, 138, 66, 0.12));
+}
+body.is-candlelight .wn-hms-item {
+  background: rgba(38, 30, 24, 0.72);
+  border-color: rgba(255, 240, 218, 0.08);
+}
+body.is-candlelight .wn-hms-item.is-next {
+  background: linear-gradient(135deg, rgba(206, 114, 92, 0.14), rgba(196, 138, 66, 0.10));
+  border-color: rgba(235, 178, 146, 0.24);
+}
+.wn-hms-item:active {
+  transform: scale(0.985);
+}
+.wn-hms-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 1.02rem;
+  background: rgba(182, 130, 67, 0.12);
+}
+body.is-candlelight .wn-hms-ico {
+  background: rgba(235, 200, 148, 0.10);
+}
+.wn-hms-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wn-hms-copy strong {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wn-hms-copy small {
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wn-hms-days {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0.22rem 0.56rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #8A533E;
+  background: rgba(184, 93, 75, 0.11);
+}
+.wn-hms-item.is-today .wn-hms-days {
+  color: #FFFDF9;
+  background: linear-gradient(135deg, #C86752, #A84D3D);
+}
+body.is-candlelight .wn-hms-days {
+  color: #F0C6A8;
+  background: rgba(232, 154, 126, 0.16);
+}
+
+/* ==================== iOS 26 STANDALONE PWA ANTI-TOP-BLUR HARD BOUNDARY ==================== */
+@media (display-mode: standalone) and (max-width: 900px) {
+  html {
+    overflow: hidden !important;
+    height: 100% !important;
+  }
+  body {
+    position: fixed !important;
+    inset: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .wn-header {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 80 !important;
+    background: #FAF6EE !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 4px) 0 0 !important;
+  }
+  body.is-candlelight .wn-header {
+    background: #14110E !important;
+  }
 }
