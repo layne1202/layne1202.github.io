@@ -1358,3 +1358,202 @@ body.is-clean-frame .wn-main {
 }
 .wn-pwa-step strong { display: block; font-size: 0.88rem; margin-bottom: 0.18rem; }
 .wn-pwa-step small { display: block; font-size: 0.76rem; color: var(--muted); line-height: 1.45; }
+
+/* ==========================================================================
+   Anniversary & Lunar Birthday Calendar Modal (v20261207o)
+   ========================================================================== */
+.wn-ms-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.82rem;
+  min-width: 0;
+}
+.wn-ms-hero {
+  padding: 0.92rem 1rem;
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(212, 166, 114, 0.14), rgba(184, 93, 75, 0.08));
+  border: 0.5px solid rgba(184, 134, 75, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.wn-ms-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+.wn-ms-love-days {
+  font-family: var(--font-serif);
+  font-size: 1.18rem;
+  color: var(--text-strong);
+  margin: 0.15rem 0 0.08rem;
+}
+.wn-ms-love-days strong {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  color: var(--lux-rose);
+  margin: 0 2px;
+}
+.wn-ms-hero-top small {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.wn-ms-next-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.62rem;
+  padding: 0.62rem 0.78rem;
+  border-radius: 14px;
+  background: var(--surface-solid);
+  border: 0.5px solid var(--lux-hairline);
+}
+.wn-ms-next-banner.is-today {
+  border-color: rgba(184, 93, 75, 0.55);
+  background: rgba(184, 93, 75, 0.1);
+}
+.wn-ms-next-icon {
+  font-size: 1.32rem;
+  flex-shrink: 0;
+}
+.wn-ms-next-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.wn-ms-next-copy strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wn-ms-next-copy small {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.wn-ms-next-days {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--lux-rose);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.wn-ms-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.36rem;
+}
+.wn-ms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+  max-height: 44vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.wn-ms-card {
+  display: flex;
+  align-items: center;
+  gap: 0.64rem;
+  padding: 0.66rem 0.78rem;
+  border-radius: 14px;
+  background: var(--lux-card);
+  border: 0.5px solid var(--lux-hairline);
+  min-width: 0;
+}
+.wn-ms-card.is-core {
+  border-color: rgba(184, 134, 75, 0.34);
+  background: linear-gradient(135deg, var(--lux-card), rgba(212, 166, 114, 0.08));
+}
+.wn-ms-card.is-today {
+  border-color: rgba(184, 93, 75, 0.58);
+  box-shadow: 0 6px 20px -10px rgba(184, 93, 75, 0.4);
+}
+.wn-ms-ico {
+  font-size: 1.24rem;
+  width: 30px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.wn-ms-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.wn-ms-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.36rem;
+  min-width: 0;
+}
+.wn-ms-title-row strong {
+  font-size: 0.88rem;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wn-ms-badge.is-lunar {
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(184, 93, 75, 0.12);
+  color: var(--lux-rose);
+  border: 0.5px solid rgba(184, 93, 75, 0.28);
+  flex-shrink: 0;
+}
+.wn-ms-info small {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wn-ms-right {
+  display: flex;
+  align-items: center;
+  gap: 0.32rem;
+  flex-shrink: 0;
+}
+.wn-ms-cnt {
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--lux-gold);
+  background: var(--lux-gold-soft);
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.wn-ms-cnt.is-today {
+  background: linear-gradient(135deg, #C78449, #B45546);
+  color: #FFFDF9;
+}
+.wn-ms-del {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 2px 4px;
+  line-height: 1;
+}
+.wn-ms-del:hover { color: var(--lux-rose); }
+.wn-ms-add-fold {
+  padding: 0.66rem 0.82rem;
+  border-radius: 14px;
+  background: var(--lux-card);
+  border: 0.5px dashed rgba(176, 134, 75, 0.42);
+}
+.wn-ms-add-fold > summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--lux-gold);
+  list-style: none;
+}
+.wn-ms-add-fold > summary::-webkit-details-marker { display: none; }

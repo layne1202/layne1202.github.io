@@ -1547,10 +1547,10 @@
     const togetherDays = p.startDate ? daysBetween(p.startDate, today) : null;
     if (togetherDays !== null && togetherDays >= 0) {
       $("now-together-days").textContent = `${togetherDays + 1} 天`;
-      $("now-together-sub").textContent = `始于 ${p.startDate}`;
+      $("now-together-sub").textContent = `始于 ${p.startDate} · 日历 ▸`;
     } else {
       $("now-together-days").textContent = "设纪念日";
-      $("now-together-sub").textContent = "点击设置";
+      $("now-together-sub").textContent = "点击查看日历";
     }
 
     // 2. Countdown & Arc Plane Progress
@@ -1628,13 +1628,25 @@
     // 5. Gentle Ribbons (Milestones / Gym Cheer Linkage / On-This-Day / Unread Back Notes / Unopened Letter)
     const ribbons = [];
     if (window.WithNanaDelight) {
-      const upcomingMs = window.WithNanaDelight.computeUpcomingMilestones(p, today);
-      for (const m of upcomingMs) {
-        if (m.isToday) {
-          ribbons.push({ label: `${m.icon} 今天是「${m.title}」✦ 点此撒花庆祝`, action: () => window.WithNanaDelight.triggerCelebrationPetals() });
-          window.WithNanaDelight.triggerCelebrationPetals(`${today}:${m.target}`);
-        } else {
-          ribbons.push({ label: `${m.icon} 距离「${m.title}」还有 ${m.daysLeft} 天`, action: () => openSettingsModal() });
+      const upcomingMs = window.WithNanaDelight.computeUpcomingMilestones(p, today, 14);
+      if (upcomingMs.length) {
+        for (const m of upcomingMs) {
+          if (m.isToday) {
+            ribbons.push({ label: `${m.icon} 今天是「${m.title}」✦ 点此撒花庆祝`, action: () => { window.WithNanaDelight.triggerCelebrationPetals(); openAnniversaryCalendar(); } });
+            window.WithNanaDelight.triggerCelebrationPetals(`${today}:${m.target}`);
+          } else {
+            ribbons.push({ label: `${m.icon} 距离「${m.title}」还有 ${m.daysLeft} 天 ▸`, action: () => openAnniversaryCalendar() });
+          }
+        }
+      } else {
+        const allMs = window.WithNanaDelight.buildAllMilestones?.(p, today) || [];
+        const nearest = allMs[0];
+        if (nearest) {
+          const lunarHint = nearest.lunarLabel ? `（${nearest.lunarLabel}）` : "";
+          ribbons.push({
+            label: `${nearest.icon} 下个重要日子：${nearest.title}${lunarHint} · 还有 ${nearest.daysLeft} 天 ▸`,
+            action: () => openAnniversaryCalendar()
+          });
         }
       }
     }
@@ -3265,6 +3277,37 @@
     openModal("wn-simple-modal");
   }
 
+  function openAnniversaryCalendar() {
+    if (!state.profile || !window.WithNanaDelight?.openMilestonesModal) {
+      openSettingsModal();
+      return;
+    }
+    window.WithNanaDelight.openMilestonesModal({
+      profile: state.profile,
+      today: getBeijingToday(),
+      openModal,
+      closeModal,
+      showToast,
+      onOpenSettings: () => {
+        closeModal("wn-simple-modal");
+        openSettingsModal();
+      },
+      onSaveMilestones: async (nextList) => {
+        const res = await apiFetch("/profile", {
+          method: "PUT",
+          body: JSON.stringify({ milestones: nextList })
+        });
+        if (res.ok && res.data?.profile) {
+          state.profile = res.data.profile;
+          renderNowView();
+          return state.profile;
+        }
+        showToast(res.error || "保存失败，请稍后重试");
+        return null;
+      }
+    });
+  }
+
   function openSettingsModal() {
     const p = state.profile;
     if (!p) return;
@@ -3500,7 +3543,8 @@
       btn.addEventListener("click", async () => {
         closeModal("wn-mob-more-sheet");
         const act = btn.dataset.mobAct;
-        if (act === "letters") switchTab("letters");
+        if (act === "milestones") openAnniversaryCalendar();
+        else if (act === "letters") switchTab("letters");
         else if (act === "upload") openQuickPhotoSheet();
         else if (act === "wedding") {
           const ws = await ensureWeddingSuite();
@@ -3625,7 +3669,8 @@
     });
 
     // Now view actions
-    $("now-together-card")?.addEventListener("click", openSettingsModal);
+    $("now-together-card")?.addEventListener("click", openAnniversaryCalendar);
+    $("wn-milestones-btn")?.addEventListener("click", openAnniversaryCalendar);
     $("now-countdown-card")?.addEventListener("click", () => {
       const next = getActiveOrNextReunion();
       if (next.reunion && next.mode !== "none") openReunionDossier(next.reunion.id);
@@ -4431,25 +4476,53 @@
   function renderGymDoorwayCard() {
     const titleEl = $("wn-gym-door-title");
     const metaEl = $("wn-gym-door-meta");
+    const hdrBadge = $("wn-header-gym-badge");
+    const chatShortcut = $("wn-gym-door-chat-link");
+    const chatLbl = $("wn-gym-door-chat-lbl");
+    const chatUnreadEl = $("wn-gym-door-unread");
     if (!titleEl || !metaEl) return;
     const gs = state.gymSummary;
     const p = state.profile;
     const himNm = p?.him?.name || "振国";
     const herNm = p?.her?.name || "娜娜";
+    const myRole = state.viewer?.role === "her" ? "her" : "him";
+    const partnerNm = myRole === "her" ? himNm : herNm;
     if (!gs || !gs.him || !gs.her) {
       titleEl.textContent = "栖光运动间";
-      metaEl.textContent = "打卡与体态时间线";
+      metaEl.textContent = "打卡、蜕变与双人陪练";
+      if (hdrBadge) hdrBadge.hidden = true;
+      if (chatShortcut) chatShortcut.hidden = true;
       return;
     }
     const coupleWk = Number(gs.coupleWeekWorkouts || 0);
     const coupleMin = Number(gs.coupleWeekMinutes || 0);
+    const coDays = Number(gs.coWorkoutDaysWeek || 0);
     titleEl.textContent =
       coupleWk > 0
-        ? `本周 ${coupleWk} 练 · ${coupleMin} 分钟`
+        ? `本周 ${coupleWk} 练 · ${coupleMin} 分钟${coDays > 0 ? ` · 🤝 合练${coDays}天` : ""}`
         : "栖光运动间";
     const himTxt = `${himNm} ${gs.him.weekWorkouts}/${gs.him.weeklyGoal}`;
     const herTxt = `${herNm} ${gs.her.weekWorkouts}/${gs.her.weeklyGoal}`;
-    metaEl.textContent = `${himTxt} · ${herTxt} · 体态时间线`;
+    const pst = gs.partnerStatus;
+    const statusChunk = pst?.isRestToday
+      ? ` · 🫖 ${partnerNm}温柔休整中`
+      : pst?.statusText
+        ? ` · ${partnerNm} ${pst.statusEmoji || "✨"}${pst.statusText}`
+        : " · 陪练与体态时间线";
+    metaEl.textContent = `${himTxt} · ${herTxt}${statusChunk}`;
+
+    const unread = Number(gs.unreadChatCount || 0);
+    const pendingInv = Number(gs.pendingInviteCount || 0);
+    const totalAlert = Math.max(unread, pendingInv);
+    if (hdrBadge) {
+      hdrBadge.hidden = totalAlert <= 0;
+      hdrBadge.textContent = totalAlert > 99 ? "99+" : String(totalAlert);
+    }
+    if (chatShortcut) {
+      chatShortcut.hidden = totalAlert <= 0;
+      if (chatLbl) chatLbl.textContent = pendingInv > 0 ? "💌 约练" : "💬 陪练";
+      if (chatUnreadEl) chatUnreadEl.textContent = totalAlert > 99 ? "99+" : String(totalAlert);
+    }
   }
 
   function playDoorTransitionToGym(href) {

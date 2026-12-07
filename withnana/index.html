@@ -37,9 +37,9 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="withnana.css?v=20261207m">
+    <link rel="stylesheet" href="withnana.css?v=20261207n">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261207m">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261207o">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -265,15 +265,19 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.4 5.2L20 10.5l-4.2 3.8 1 5.7L12 17.2 7.2 20l1-5.7L4 10.5l5.6-2.3L12 3z"/></svg>
               <span>典藏</span>
             </button>
-            <a href="../gym/" class="wn-gym-top-btn" id="wn-header-gym-link" data-door-target="gym" title="推门进入栖光运动间 · 双人健身打卡与体态时间线">
+            <a href="../gym/" class="wn-gym-top-btn" id="wn-header-gym-link" data-door-target="gym" title="推门进入栖光运动间 · 双人健身打卡与陪练">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h2.5l1.4-3.3 2.1 6.6 1.4-3.3h2.1"/></svg>
               <span>运动间</span>
+              <em class="wn-gym-unread-dot" id="wn-header-gym-badge" hidden>0</em>
             </a>
             <button type="button" class="wn-icon-btn wn-desk-action" id="wn-cinema-trigger-btn" title="深夜烛光放映厅" aria-label="打开深夜烛光放映厅">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
             </button>
             <button type="button" class="wn-icon-btn" id="wn-theme-toggle-btn" title="切换暖昼棉纸 / 深夜烛光" aria-label="切换画廊光照">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            </button>
+            <button type="button" class="wn-icon-btn wn-desk-action" id="wn-milestones-btn" title="双城纪念日历与农历生日" aria-label="双城纪念日历">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M12 14.3c-.6-.8-2-.9-2.5.1-.5 1 .4 2 2.5 3.4 2.1-1.4 3-2.4 2.5-3.4-.5-1-1.9-.9-2.5-.1z"/></svg>
             </button>
             <button type="button" class="wn-icon-btn wn-desk-action" id="wn-settings-btn" title="双人设定与密语" aria-label="双人设定">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -451,10 +455,16 @@
                 <small id="wn-gym-door-meta">打卡与体态时间线</small>
               </div>
             </div>
-            <a href="../gym/" class="wn-gym-door-cta" data-door-target="gym">
-              <span>去运动间</span>
-              <span class="wn-gym-door-arrow" aria-hidden="true">→</span>
-            </a>
+            <div class="wn-gym-door-acts">
+              <a href="../gym/#chat" class="wn-gym-chat-shortcut" id="wn-gym-door-chat-link" data-door-target="gym" hidden>
+                <span id="wn-gym-door-chat-lbl">💬 陪练</span>
+                <em class="wn-gym-unread-dot" id="wn-gym-door-unread">0</em>
+              </a>
+              <a href="../gym/" class="wn-gym-door-cta" data-door-target="gym">
+                <span>去运动间</span>
+                <span class="wn-gym-door-arrow" aria-hidden="true">→</span>
+              </a>
+            </div>
           </article>
 
           <!-- Two-Column Showcase: Featured Frame ("想你时翻一帧") + Recent Moments & Upcoming Reunion -->
@@ -1295,6 +1305,7 @@
           <button type="button" class="wn-modal-close" data-close-modal="wn-mob-more-sheet" aria-label="关闭">×</button>
         </div>
         <div class="wn-modal-body wn-sheet-grid">
+          <button type="button" class="wn-sheet-tile" data-mob-act="milestones"><span>📅</span><strong>纪念日历</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="letters"><span>✉</span><strong>火漆信笺</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="wedding"><span>✦</span><strong>婚礼典藏馆</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="postcard"><span>🖼</span><strong>印明信片</strong></button>
@@ -1356,7 +1367,7 @@
     <script src="withnana-vista.js?v=20261207m" defer></script>
     <script src="withnana-cottage-data.js?v=20261207m" defer></script>
     <script src="withnana-cottage.js?v=20261207m" defer></script>
-    <script src="withnana-delight.js?v=20261207m" defer></script>
-    <script src="withnana.js?v=20261207m" defer></script>
+    <script src="withnana-delight.js?v=20261207o" defer></script>
+    <script src="withnana.js?v=20261207o" defer></script>
   </body>
 </html>

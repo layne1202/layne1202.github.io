@@ -2523,14 +2523,35 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     let milestonesJson = cur.milestones_json;
     if (Array.isArray(d.milestones)) {
       const cleaned = d.milestones
-        .slice(0, 24)
-        .map((m) => ({
-          id: cleanStr(m?.id || genId("ms"), 40),
-          title: cleanStr(m?.title || "", 40),
-          date: cleanDate(m?.date || ""),
-          repeatYearly: Boolean(m?.repeatYearly)
-        }))
-        .filter((m) => m.title && m.date);
+        .slice(0, 32)
+        .map((m) => {
+          const calendar = m?.calendar === "lunar" ? "lunar" : "solar";
+          const rawLm = Math.round(Number(m?.lunarMonth));
+          const rawLd = Math.round(Number(m?.lunarDay));
+          const lunarMonth = calendar === "lunar" && rawLm >= 1 && rawLm <= 12 ? rawLm : null;
+          const lunarDay = calendar === "lunar" && rawLd >= 1 && rawLd <= 30 ? rawLd : null;
+          const birthYearRaw = Math.round(Number(m?.birthYear));
+          const birthYear = birthYearRaw >= 1900 && birthYearRaw <= 2100 ? birthYearRaw : null;
+          const date = cleanDate(m?.date || "");
+          const category = ["birthday", "love", "festival", "custom"].includes(m?.category) ? m.category : "custom";
+          const icon = cleanStr(m?.icon || "", 8) || (category === "birthday" ? "🎂" : "✦");
+          const item = {
+            id: cleanStr(m?.id || genId("ms"), 40),
+            title: cleanStr(m?.title || "", 40),
+            calendar,
+            date,
+            repeatYearly: m?.repeatYearly !== undefined ? Boolean(m.repeatYearly) : true,
+            category,
+            icon
+          };
+          if (lunarMonth && lunarDay) {
+            item.lunarMonth = lunarMonth;
+            item.lunarDay = lunarDay;
+          }
+          if (birthYear) item.birthYear = birthYear;
+          return item;
+        })
+        .filter((m) => m.title && (m.calendar === "lunar" ? Boolean(m.lunarMonth && m.lunarDay) : Boolean(m.date)));
       milestonesJson = JSON.stringify(cleaned);
     }
 
