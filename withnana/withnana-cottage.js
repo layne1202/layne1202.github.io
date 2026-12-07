@@ -12,7 +12,19 @@
 
   const CD = window.WithNanaCottageData;
   const DISCOVER_KEY = "withnana-cottage-tip-v2";
-  const LAMP_STORAGE_KEY = "withnana-lamp-on";
+  const LAMP_STORAGE_KEY = "withnana-lamp-state-v2";
+  const LAMP_LEVEL_META = {
+    0: { name: "已关灯", toast: "🌙 台灯已关闭 · 静享炉火与夜色", tip: "🌙 台灯已关闭 · 轻点开启柔光" },
+    1: { name: "柔光", toast: "💡 台灯 1 档 · 柔光微暖", tip: "💡 1 档柔光 · 轻点调至暖亮" },
+    2: { name: "暖亮", toast: "💡 台灯 2 档 · 暖亮舒适", tip: "💡 2 档暖亮 · 轻点调至最亮" },
+    3: { name: "通明", toast: "💡 台灯 3 档 · 满室通明", tip: "💡 3 档通明 · 轻点关闭台灯" }
+  };
+
+  function getEveningCycleKey() {
+    // Shift Beijing time back 6h so 18:00..05:59 stays in the same night cycle and resets cleanly next sunrise
+    const d = new Date(Date.now() + 2 * 3600 * 1000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  }
 
   const esc = (s) =>
     String(s ?? "")
@@ -63,8 +75,9 @@
       this.userPannedMobile = false;
       this.mobileCenteredOnce = false;
       this.wasTogetherActive = false;
-      this.lampSwitchOn = false;
-      try { this.lampSwitchOn = localStorage.getItem(LAMP_STORAGE_KEY) === "1"; } catch {}
+      this.isEveningLampWindow = false;
+      this.currentLampLevel = 0;
+      this.lampManualPref = this.loadLampPref();
 
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
@@ -193,6 +206,7 @@
                 <div class="wn-room-svg-layer" id="wn-room-svg-layer">
                   <img class="wn-room-photo is-day" src="art/living-day.webp?v=20261207s" alt="双城实景客厅" decoding="async" fetchpriority="high" draggable="false">
                   <img class="wn-room-photo is-night" src="art/living-night.webp?v=20261207s" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false">
+                  <img class="wn-room-photo is-lamp-off-patch" src="art/lamp-off-patch.webp?v=20261207zg" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false">
                   <img class="wn-room-photo is-festival" id="wn-room-festival-photo" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false" hidden>
                   <div class="wn-curtain-veil" id="wn-curtain-veil" aria-hidden="true"></div>
                 </div>
@@ -237,6 +251,7 @@
                 <!-- Layer 3: Physical Warm Multi-Source Lighting Cones & Together Radiance -->
                 <div class="wn-lighting-layer">
                   <div class="wn-ambient-vignette"></div>
+                  <div class="wn-lamp-off-veil" aria-hidden="true"></div>
                   <div class="wn-together-glow" aria-hidden="true"></div>
                   <div class="wn-fire-bounce"></div>
                   <div class="wn-lamp-cone"></div>
@@ -792,8 +807,23 @@
       // Fireplace lights when chilly (<=14°C), evening/night, or warmly welcoming a real-world reunion!
       const isCold = (Number.isFinite(herTemp) && herTemp <= 14) || (Number.isFinite(himTemp) && himTemp <= 14);
       const fireOn = isEveningOrNight || isCold || togetherActive;
-      // Direct physical table-lamp switch: ON warms & illuminates the house, OFF keeps pure natural brightness!
-      const lampOn = Boolean(this.lampSwitchOn);
+      // Circadian 4-level table lamp:
+      // - Daytime (sunlight through twin arched windows): automatically OFF (level 0)
+      // - Sunset / Dusk / Night / Candlelight: auto-ON to level 2 (暖亮), tap to cycle 2 → 3 → 0 (OFF) → 1 (柔光) → 2
+      const isEveningLampWindow = isEveningOrNight || document.body.classList.contains("is-candlelight");
+      this.isEveningLampWindow = isEveningLampWindow;
+      let lampLevel = 0;
+      if (isEveningLampWindow) {
+        const cycle = getEveningCycleKey();
+        if (this.lampManualPref && this.lampManualPref.cycle === cycle && Number.isInteger(this.lampManualPref.level)) {
+          lampLevel = Math.max(0, Math.min(3, this.lampManualPref.level));
+        } else {
+          lampLevel = 2; // Sunset auto-on default: warm comfortable brightness
+        }
+      }
+      this.currentLampLevel = lampLevel;
+      const lampOn = lampLevel > 0;
+      const lampOffNight = isEveningLampWindow && lampLevel === 0;
       const warmRim = fireOn || lampOn || togetherActive;
 
       const isDusk = !bothNight && (leftPhase === "dusk" || rightPhase === "dusk");
@@ -803,11 +833,17 @@
       shell.classList.toggle("is-together-bliss", togetherActive);
       shell.classList.toggle("is-fire-lit", fireOn);
       shell.classList.toggle("is-lamp-lit", lampOn);
+      shell.classList.toggle("is-lamp-off-night", lampOffNight);
+      shell.dataset.lampLevel = String(lampLevel);
       shell.classList.remove("is-curtains-closed");
       shell.classList.toggle("is-vinyl-playing", CD.CottageAudio.hasActiveSound());
 
       const tipLamp = shell.querySelector("#wn-tip-lamp");
-      if (tipLamp) tipLamp.textContent = lampOn ? "轻点关闭台灯" : "轻点开灯照亮客厅";
+      if (tipLamp) {
+        tipLamp.textContent = isEveningLampWindow
+          ? (LAMP_LEVEL_META[lampLevel]?.tip || "轻点调节台灯亮度或关灯")
+          : "☀ 窗外自然阳光 · 日落自动开灯";
+      }
 
       // Patch Live Twin-City Window Weather & Temp Badges (2 Compact Lines Strictly Inside Arched Glass!)
       const winBar = shell.querySelector("#wn-win-weather-bar");
@@ -1774,15 +1810,36 @@
       this.openFestivalDecorModal();
     }
 
+    loadLampPref() {
+      try {
+        const raw = localStorage.getItem(LAMP_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.cycle === "string" && Number.isInteger(parsed.level) && parsed.level >= 0 && parsed.level <= 3) {
+          return parsed;
+        }
+      } catch {}
+      return null;
+    }
+
     toggleLamp() {
-      this.lampSwitchOn = !this.lampSwitchOn;
-      try { localStorage.setItem(LAMP_STORAGE_KEY, this.lampSwitchOn ? "1" : "0"); } catch {}
       CD.CottageAudio.playFoley("lamp");
-      if (this.lampSwitchOn) {
-        this.spawnSceneFloat(79.5, 48, ["✦", "✨"], 3);
+      if (!this.isEveningLampWindow) {
+        this.host.showToast("☀ 窗外正有自然阳光，台灯将在日落时自动亮起", 2000);
+        return;
+      }
+      // Touch-lamp 4-step cycle: 2(暖亮, sunset default) → 3(通明) → 0(关灯) → 1(柔光) → 2(暖亮)
+      const nextLevel = (Number(this.currentLampLevel || 0) + 1) % 4;
+      this.lampManualPref = { cycle: getEveningCycleKey(), level: nextLevel };
+      try { localStorage.setItem(LAMP_STORAGE_KEY, JSON.stringify(this.lampManualPref)); } catch {}
+      if (nextLevel > 0) {
+        this.spawnSceneFloat(78.5, 47, nextLevel === 3 ? ["✦", "✨", "✦"] : ["✦"], nextLevel === 3 ? 3 : 2);
+      } else {
+        this.spawnSceneFloat(78.5, 47, ["🌙"], 1);
       }
       this.syncState(false);
-      this.host.showToast(this.lampSwitchOn ? "💡 已开灯 · 暖光照亮客厅" : "💡 已关灯", 1500);
+      const meta = LAMP_LEVEL_META[nextLevel] || LAMP_LEVEL_META[0];
+      this.host.showToast(meta.toast, 1600);
     }
 
     spawnClinkSparks() {

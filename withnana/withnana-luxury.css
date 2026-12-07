@@ -1699,15 +1699,29 @@ body.is-clean-frame .wn-main {
   overflow: hidden;
   transition: filter 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-/* Direct physical table lamp ON: warms & illuminates the indoor living room without washing out the outdoor window sky! */
-.wn-cottage-shell.is-lamp-lit .wn-room-svg-layer {
-  filter: brightness(1.16) contrast(1.02) saturate(1.04);
+/* Circadian 4-level physical table lamp:
+   Daytime: level 0 (natural sunlight, no filter)
+   Evening/Night: level 0 = completely OFF (pixel-locked unlit shade + quiet twilight), 1 = 柔光, 2 = 暖亮 (sunset auto), 3 = 通明 */
+.wn-cottage-shell.is-lamp-off-night .wn-room-svg-layer {
+  filter: brightness(0.84) contrast(1.03) saturate(0.90);
 }
-.wn-cottage-shell.is-together-bliss .wn-room-svg-layer {
+.wn-cottage-shell[data-lamp-level="1"] .wn-room-svg-layer {
+  filter: brightness(0.95) saturate(0.97);
+}
+.wn-cottage-shell[data-lamp-level="2"] .wn-room-svg-layer {
+  filter: brightness(1.06) contrast(1.01) saturate(1.02);
+}
+.wn-cottage-shell[data-lamp-level="3"] .wn-room-svg-layer {
+  filter: brightness(1.20) contrast(1.03) saturate(1.06);
+}
+.wn-cottage-shell.is-together-bliss:not(.is-lamp-off-night) .wn-room-svg-layer {
   filter: brightness(1.05) saturate(1.05);
 }
-.wn-cottage-shell.is-together-bliss.is-lamp-lit .wn-room-svg-layer {
-  filter: brightness(1.18) contrast(1.02) saturate(1.06);
+.wn-cottage-shell.is-together-bliss[data-lamp-level="2"] .wn-room-svg-layer {
+  filter: brightness(1.10) contrast(1.01) saturate(1.05);
+}
+.wn-cottage-shell.is-together-bliss[data-lamp-level="3"] .wn-room-svg-layer {
+  filter: brightness(1.22) contrast(1.03) saturate(1.08);
 }
 .wn-room-photo {
   position: absolute;
@@ -1733,6 +1747,25 @@ body.is-clean-frame .wn-main {
 .wn-cottage-shell.is-goodnight .wn-room-photo.is-night,
 body.is-candlelight .wn-room-photo.is-night {
   opacity: 1;
+}
+/* Pixel-Locked Unlit Night Pleated Lamp Patch (z-index 1: sits directly over living-night, strictly below festival plates!) */
+.wn-room-photo.is-lamp-off-patch {
+  opacity: 0;
+  z-index: 1;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.wn-cottage-shell.is-lamp-off-night .wn-room-photo.is-lamp-off-patch {
+  opacity: 1;
+}
+.wn-cottage-shell[data-lamp-level="1"] .wn-room-photo.is-lamp-off-patch {
+  opacity: 0.48;
+}
+.wn-cottage-shell.is-dusk-glow.is-lamp-off-night .wn-room-photo.is-lamp-off-patch {
+  opacity: 0.56;
+}
+.wn-cottage-shell.is-dusk-glow[data-lamp-level="1"] .wn-room-photo.is-lamp-off-patch {
+  opacity: 0.28;
 }
 /* Pixel-Locked 1440x900 Photorealistic Festival Living Room Plate (Smooth Lazy Cross-Fade) */
 .wn-room-photo.is-festival {
@@ -1795,16 +1828,46 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
 .wn-cottage-shell.is-together-bliss .wn-together-glow {
   opacity: 1;
 }
-/* Physical Table Lamp Volumetric Illumination (OFF = 0 natural brightness, ON = warm full-room glow!) */
+/* Physical Table Lamp Volumetric Illumination (Level 0 OFF / 1 柔光 / 2 暖亮 / 3 通明) + Quiet Night Lamp-Off Veil */
+.wn-lamp-off-veil {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 38% 58% at 84% 52%, rgba(12, 14, 22, 0.42) 0%, rgba(16, 18, 28, 0.20) 56%, transparent 86%),
+    linear-gradient(90deg, rgba(10, 12, 20, 0.04) 0%, rgba(12, 14, 22, 0.16) 55%, rgba(10, 12, 20, 0.30) 100%);
+  mix-blend-mode: multiply;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wn-cottage-shell.is-lamp-off-night .wn-lamp-off-veil {
+  opacity: 1;
+}
+.wn-cottage-shell[data-lamp-level="1"] .wn-lamp-off-veil {
+  opacity: 0.32;
+}
+/* Festival-plate optical extinguish fallback when a festival scene is active & user turns off the lamp */
+.wn-cottage-shell[data-festival]:not([data-festival="none"]).is-lamp-off-night .wn-lamp-off-veil {
+  background:
+    radial-gradient(ellipse 9% 10% at 78.6% 49.5%, rgba(18, 16, 20, 0.72) 0%, rgba(18, 16, 20, 0.46) 62%, transparent 100%),
+    radial-gradient(ellipse 36% 54% at 83% 52%, rgba(12, 14, 22, 0.50) 0%, rgba(14, 16, 26, 0.24) 56%, transparent 86%),
+    linear-gradient(90deg, rgba(10, 12, 20, 0.06) 0%, rgba(12, 14, 22, 0.22) 55%, rgba(10, 12, 20, 0.38) 100%);
+}
 .wn-lamp-cone {
   opacity: 0 !important;
   background:
-    radial-gradient(ellipse 26% 36% at 79.5% 51%, rgba(255, 232, 168, 0.48) 0%, rgba(255, 204, 122, 0.20) 44%, transparent 76%),
-    radial-gradient(ellipse 76% 72% at 72% 52%, rgba(255, 224, 158, 0.20) 0%, rgba(255, 198, 120, 0.08) 52%, transparent 86%) !important;
+    radial-gradient(ellipse 26% 36% at 79.0% 51%, rgba(255, 232, 168, 0.52) 0%, rgba(255, 204, 122, 0.22) 44%, transparent 76%),
+    radial-gradient(ellipse 78% 74% at 72% 52%, rgba(255, 224, 158, 0.24) 0%, rgba(255, 198, 120, 0.10) 52%, transparent 86%) !important;
   mix-blend-mode: screen;
   transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
-.wn-cottage-shell.is-lamp-lit .wn-lamp-cone {
+.wn-cottage-shell[data-lamp-level="1"] .wn-lamp-cone {
+  opacity: 0.28 !important;
+}
+.wn-cottage-shell[data-lamp-level="2"] .wn-lamp-cone {
+  opacity: 0.66 !important;
+}
+.wn-cottage-shell[data-lamp-level="3"] .wn-lamp-cone {
   opacity: 1 !important;
 }
 /* Delicate Floating Heart Above Snuggled Nuomi & Doubao in Together Mode */
@@ -1891,7 +1954,15 @@ body.is-candlelight .wn-wf-3 img {
 }
 .wn-cottage-shell.is-lamp-lit .wn-wf-1 img,
 .wn-cottage-shell.is-lamp-lit .wn-wf-3 img {
-  filter: brightness(0.94) saturate(0.92) sepia(0.10) !important;
+  filter: brightness(0.90) saturate(0.90) sepia(0.12) !important;
+}
+.wn-cottage-shell[data-lamp-level="3"] .wn-wf-1 img,
+.wn-cottage-shell[data-lamp-level="3"] .wn-wf-3 img {
+  filter: brightness(0.98) saturate(0.95) sepia(0.08) !important;
+}
+.wn-cottage-shell.is-lamp-off-night .wn-wf-1 img,
+.wn-cottage-shell.is-lamp-off-night .wn-wf-3 img {
+  filter: brightness(0.46) saturate(0.70) sepia(0.22) !important;
 }
 .wn-wf-1.is-empty {
   background: rgba(232, 222, 206, 0.72) !important;
