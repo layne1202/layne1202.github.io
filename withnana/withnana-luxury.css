@@ -3467,6 +3467,155 @@ body.is-candlelight .wn-pet-svg {
   }
 }
 
+/* Hide manual "见面啦" button (Together mode triggers automatically when GPS < 10 km) */
+#wn-together-toggle-btn {
+  display: none !important;
+}
+
+/* Prominent Live-Linked Kinetic Room (Gym) Entry Bar on Home & Header */
+.wn-home-gym-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.72rem;
+  width: 100%;
+  max-width: 760px;
+  margin: 0.68rem auto 0;
+  padding: 0.72rem 0.92rem;
+  border-radius: 18px;
+  text-decoration: none;
+  color: var(--text-strong);
+  background: linear-gradient(135deg, rgba(46, 134, 108, 0.10), rgba(196, 138, 66, 0.11));
+  border: 0.5px solid rgba(46, 134, 108, 0.30);
+  box-shadow: 0 10px 26px -18px rgba(32, 68, 56, 0.25);
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+.wn-home-gym-bar:hover {
+  transform: translateY(-1px);
+  border-color: rgba(46, 134, 108, 0.52);
+}
+.wn-home-gym-bar:active {
+  transform: scale(0.985);
+}
+body.is-candlelight .wn-home-gym-bar {
+  background: linear-gradient(135deg, rgba(46, 134, 108, 0.18), rgba(196, 138, 66, 0.14));
+  border-color: rgba(94, 198, 164, 0.28);
+}
+.wn-hgb-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #FFFDF9;
+  background: linear-gradient(135deg, #2E866C, #C48A42);
+  box-shadow: 0 6px 14px -6px rgba(46, 134, 108, 0.55);
+}
+.wn-hgb-icon svg {
+  width: 20px;
+  height: 20px;
+}
+.wn-hgb-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wn-hgb-copy strong {
+  font-family: var(--font-serif);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-strong);
+  line-height: 1.25;
+}
+.wn-hgb-copy small {
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wn-hgb-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  flex-shrink: 0;
+  padding: 0.34rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #246E58;
+  background: rgba(46, 134, 108, 0.12);
+  border: 0.5px solid rgba(46, 134, 108, 0.28);
+  white-space: nowrap;
+}
+body.is-candlelight .wn-hgb-cta {
+  color: #7ED4B8;
+  background: rgba(94, 198, 164, 0.14);
+  border-color: rgba(94, 198, 164, 0.32);
+}
+.wn-hgb-badge {
+  font-style: normal;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #D0493B;
+  color: #FFF;
+  font-size: 0.66rem;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+/* Make top header Gym button stand out cleanly on mobile too */
+@media (max-width: 760px) {
+  #wn-header-gym-link {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.24rem !important;
+    padding: 0 0.58rem !important;
+    width: auto !important;
+    height: 36px !important;
+    border-radius: 999px !important;
+    background: linear-gradient(135deg, rgba(46, 134, 108, 0.14), rgba(196, 138, 66, 0.14)) !important;
+    border: 0.5px solid rgba(46, 134, 108, 0.34) !important;
+    color: #246E58 !important;
+    font-size: 0.74rem !important;
+    font-weight: 600 !important;
+  }
+  #wn-header-gym-link span {
+    display: inline !important;
+  }
+  body.is-candlelight #wn-header-gym-link {
+    color: #84D9BD !important;
+    border-color: rgba(132, 217, 189, 0.34) !important;
+  }
+  .wn-gallery-toolbar.is-filter-only {
+    padding: 0.5rem 0.56rem !important;
+  }
+  .wn-home-gym-bar {
+    padding: 0.64rem 0.76rem;
+    border-radius: 16px;
+    margin-top: 0.58rem;
+  }
+  .wn-hgb-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  .wn-hgb-copy strong {
+    font-size: 0.88rem;
+  }
+  .wn-hgb-copy small {
+    font-size: 0.7rem;
+  }
+  .wn-hgb-cta {
+    padding: 0.28rem 0.58rem;
+    font-size: 0.72rem;
+  }
+}
+
 @media (max-width: 380px) {
   .wn-win-weather-bar {
     left: 36.8%;

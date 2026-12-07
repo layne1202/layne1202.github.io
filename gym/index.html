@@ -39,14 +39,25 @@
             var meta = document.getElementById("gym-theme-color");
             if (meta) meta.setAttribute("content", "#0B0D11");
           }
-          if (sessionStorage.getItem("kinetic-door-transition") === "from-cottage") {
-            document.documentElement.classList.add("is-arriving-cottage");
+          // Speculative zero-waterfall /gym/bootstrap prefetch (overlaps network RTT with CSS/JS download!)
+          if (typeof fetch === "function") {
+            window.__KR_EARLY_BOOT = fetch("/api/journal/withnana/gym/bootstrap", { credentials: "include" })
+              .then(function (r) {
+                return r.json().catch(function () { return null; }).then(function (data) {
+                  return { ok: r.ok, status: r.status, data: data };
+                });
+              })
+              .catch(function () { return null; });
           }
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="gym.css?v=20261207n">
-    <link rel="stylesheet" href="gym-chat.css?v=20261207n">
+    <link rel="stylesheet" href="gym.css?v=20261207y">
+    <link rel="stylesheet" href="gym-chat.css?v=20261207y">
+    <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
+    <link rel="prefetch" href="../withnana/">
+    <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261207y">
+    <link rel="prefetch" href="../withnana/withnana.js?v=20261207y">
   </head>
   <body>
     <!-- Ambient Kinetic Studio Backdrop -->
@@ -1124,7 +1135,7 @@
 
     <script src="../assets/site-sso.js?v=20261207k" defer></script>
     <script src="../assets/withnana-security.js?v=20261207k" defer></script>
-    <script src="gym.js?v=20261207n" defer></script>
-    <script src="gym-chat.js?v=20261207n" defer></script>
+    <script src="gym.js?v=20261207y" defer></script>
+    <script src="gym-chat.js?v=20261207y" defer></script>
   </body>
 </html>

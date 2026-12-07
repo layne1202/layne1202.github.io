@@ -57,7 +57,11 @@
     </script>
     <link rel="stylesheet" href="withnana.css?v=20261207n">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261207x">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261207y">
+    <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
+    <link rel="prefetch" href="../gym/">
+    <link rel="prefetch" href="../gym/gym.css?v=20261207y">
+    <link rel="prefetch" href="../gym/gym.js?v=20261207y">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -378,7 +382,7 @@
                 <div class="wn-arc-dist" id="now-distance-label">1,089 km</div>
                 <div class="wn-arc-whisper" id="now-weather-whisper">同看一片天空，隔着千里也很近</div>
                 <div class="wn-geo-row">
-                  <button type="button" class="wn-geo-sync-btn wn-together-btn" id="wn-together-toggle-btn" title="切换同城相聚 0 km 模式">💕 见面啦</button>
+                  <button type="button" class="wn-geo-sync-btn wn-together-btn" id="wn-together-toggle-btn" hidden aria-hidden="true">💕 见面啦</button>
                   <span class="wn-care-pill" id="now-care-tip" hidden></span>
                 </div>
               </div>
@@ -431,6 +435,21 @@
             </div>
           </div>
 
+          <!-- Prominent Live-Linked Kinetic Room (Gym) Instant Doorway Strip -->
+          <a href="../gym/" class="wn-home-gym-bar" id="wn-home-gym-bar" data-door-target="gym">
+            <span class="wn-hgb-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h2.5l1.4-3.3 2.1 6.6 1.4-3.3h2.1"/></svg>
+            </span>
+            <span class="wn-hgb-copy">
+              <strong>栖光运动间</strong>
+              <small id="wn-home-gym-sub">双人运动打卡 · 实时联动</small>
+            </span>
+            <span class="wn-hgb-cta">
+              <em class="wn-hgb-badge" id="wn-home-gym-badge" hidden>0</em>
+              <span>进入 →</span>
+            </span>
+          </a>
+
           <!-- Optional Contextual Ribbons (Milestones / Gym Cheer / On-This-Day / Unread Back Notes / Unopened Letter) -->
           <div id="wn-now-ribbons" class="wn-now-ribbons" hidden></div>
 
@@ -478,13 +497,8 @@
             </div>
           </div>
 
-          <!-- View Switch + Filters -->
-          <div class="wn-gallery-toolbar">
-            <div class="wn-seg-group" role="group" aria-label="浏览形态">
-              <button type="button" class="wn-seg-btn is-active" data-gallery-layout="editorial">画廊</button>
-              <button type="button" class="wn-seg-btn" data-gallery-layout="polaroid">拍立得</button>
-            </div>
-
+          <!-- Filters (Timeline Gallery Only — Clean & Minimal) -->
+          <div class="wn-gallery-toolbar is-filter-only">
             <div class="wn-filter-group">
               <select id="wn-filter-reunion" aria-label="按相聚筛选">
                 <option value="all">全部时光</option>
@@ -1296,7 +1310,7 @@
     <script src="withnana-vista.js?v=20261207s" defer></script>
     <script src="withnana-cottage-data.js?v=20261207w" defer></script>
     <script src="withnana-cottage.js?v=20261207x" defer></script>
-    <script src="withnana-delight.js?v=20261207x" defer></script>
-    <script src="withnana.js?v=20261207x" defer></script>
+    <script src="withnana-delight.js?v=20261207y" defer></script>
+    <script src="withnana.js?v=20261207y" defer></script>
   </body>
 </html>

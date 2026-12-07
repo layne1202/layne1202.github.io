@@ -327,41 +327,45 @@
   /* ==================== SEAMLESS COTTAGE ⇄ KINETIC ROOM DOORWAY ==================== */
   function playArrivalDoorwayIfNeeded() {
     try {
-      if (sessionStorage.getItem("kinetic-door-transition") !== "from-cottage") return;
       sessionStorage.removeItem("kinetic-door-transition");
+      document.documentElement.classList.remove("is-arriving-cottage");
       const curtain = $("kr-door-curtain");
-      if (!curtain) return;
-      $("kr-door-kicker").textContent = "KINETIC ROOM · 栖光运动间";
-      $("kr-door-title").textContent = "换好运动鞋，步入今日训练室";
-      curtain.hidden = false;
-      curtain.classList.remove("is-exiting");
-      setTimeout(() => {
-        curtain.classList.add("is-exiting");
-        setTimeout(() => {
-          curtain.hidden = true;
-          document.documentElement.classList.remove("is-arriving-cottage");
-        }, 420);
-      }, 280);
+      if (curtain) curtain.hidden = true;
     } catch {}
   }
 
+  let cottagePrefetchStarted = false;
+  function warmCottageSwrCache() {
+    if (cottagePrefetchStarted || !state.authenticated) return;
+    cottagePrefetchStarted = true;
+    fetch("/api/journal/withnana/bootstrap", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data || !data.ok || !data.profile) return;
+        const lightPhotos = (data.photos || []).slice(0, 6).map((p) => ({
+          id: p.id, city: p.city, takenDate: p.takenDate, caption: p.caption,
+          isStarred: p.isStarred, filterStyle: p.filterStyle, frameStyle: p.frameStyle,
+          reunionId: p.reunionId, isSealed: p.isSealed,
+          thumbData: typeof p.thumbData === "string" && p.thumbData.length <= 24000 ? p.thumbData : ""
+        }));
+        const raw = JSON.stringify({
+          savedAt: Date.now(),
+          data: {
+            ok: true, viewer: data.viewer, profile: data.profile, home: data.home,
+            cottageV2: data.cottageV2, pets: data.pets, reunions: data.reunions,
+            souvenirs: data.souvenirs, photos: lightPhotos,
+            letters: (data.letters || []).map(({ body: _b, ...rest }) => rest),
+            prompts: [], wishes: [], petLogs: []
+          }
+        });
+        if (raw.length <= 160000) sessionStorage.setItem("withnana-swr-v1", raw);
+      })
+      .catch(() => {});
+  }
+
   function navigateBackToCottage(href) {
-    const targetUrl = href || "../withnana/";
-    try {
-      sessionStorage.setItem("cottage-door-transition", "from-gym");
-    } catch {}
-    const curtain = $("kr-door-curtain");
-    if (curtain) {
-      $("kr-door-kicker").textContent = "ONE WARM LAMP · 千里暖居";
-      $("kr-door-title").textContent = "擦干汗水，推门回到暖居";
-      curtain.hidden = false;
-      curtain.classList.remove("is-exiting");
-      setTimeout(() => {
-        window.location.href = targetUrl;
-      }, 260);
-    } else {
-      window.location.href = targetUrl;
-    }
+    // Instant zero-delay return to Cottage (eliminated 260ms+660ms fake curtain lag!)
+    window.location.href = href || "../withnana/";
   }
 
   /* ==================== AUTH GATE (4-DIGIT KEYHOLE) ==================== */
@@ -643,10 +647,106 @@
   }
 
   /* ==================== 1-RTT BOOTSTRAP ==================== */
-  async function bootKineticRoom() {
+  const KR_SWR_KEY = "kinetic-swr-v1";
+  function saveKineticSwr(d) {
     try {
-      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/bootstrap`);
+      if (!d || !d.viewer) return;
+      const snap = {
+        savedAt: Date.now(),
+        data: {
+          viewer: d.viewer,
+          names: d.names,
+          today: d.today,
+          weekStart: d.weekStart,
+          workouts: (d.workouts || []).slice(0, 40),
+          photos: (d.photos || []).slice(0, 8),
+          metrics: (d.metrics || []).slice(0, 30),
+          goals: d.goals,
+          cheers: (d.cheers || []).slice(0, 20),
+          messages: (d.messages || []).slice(0, 20),
+          coupons: d.coupons || [],
+          activeInvites: d.activeInvites || [],
+          restDays: d.restDays,
+          partnerStatuses: d.partnerStatuses,
+          unreadChatCount: d.unreadChatCount || 0,
+          serverTime: d.serverTime
+        }
+      };
+      const raw = JSON.stringify(snap);
+      if (raw.length <= 150000) sessionStorage.setItem(KR_SWR_KEY, raw);
+    } catch {}
+  }
+  function loadKineticSwr() {
+    try {
+      const raw = sessionStorage.getItem(KR_SWR_KEY);
+      if (!raw) return null;
+      const p = JSON.parse(raw);
+      if (!p?.savedAt || !p?.data?.viewer || Date.now() - p.savedAt > 5 * 60 * 1000) return null;
+      return p.data;
+    } catch { return null; }
+  }
+  function clearKineticSwr() {
+    try { sessionStorage.removeItem(KR_SWR_KEY); } catch {}
+  }
+
+  function applyKineticBootPayload(d, isFinal = true) {
+    state.authenticated = true;
+    state.viewer = d.viewer || state.viewer;
+    state.names = d.names || state.names;
+    state.today = d.today || getBeijingToday();
+    state.weekStart = d.weekStart || computeWeekStart(state.today);
+    state.workouts = (d.workouts || []).map((w) => ({ ...w, type: normalizeSportType(w.type) }));
+    state.photos = d.photos || [];
+    state.metrics = d.metrics || [];
+    state.goals = d.goals || state.goals;
+    state.cheers = d.cheers || [];
+    state.messages = d.messages || [];
+    state.coupons = d.coupons || [];
+    state.activeInvites = d.activeInvites || [];
+    state.restDays = d.restDays || { him: [], her: [] };
+    state.partnerStatuses = d.partnerStatuses || { him: null, her: null };
+    state.unreadChatCount = Number(d.unreadChatCount || 0);
+    state.lastChatSyncAt = d.serverTime || new Date().toISOString();
+    recomputeClientSummary();
+
+    const badge = $("kr-viewer-badge");
+    if (badge) {
+      badge.textContent = state.viewer.name;
+      badge.classList.toggle("is-her", myRole() === "her");
+    }
+    const studyLink = $("kr-owner-study-link");
+    if (studyLink) studyLink.hidden = !(state.viewer.isOwner && state.viewer.hasJournalSso);
+
+    showAppShell();
+    if (isFinal) syncPasskeyNudgeUi();
+    markAllTabsDirty();
+    renderNavBadges();
+    if (isFinal) window.KineticChat?.onBoot?.();
+    const wantChat =
+      window.location.hash === "#chat" || new URLSearchParams(window.location.search).get("tab") === "chat";
+    if (wantChat) switchTab("chat");
+    else renderActiveTab();
+  }
+
+  async function bootKineticRoom() {
+    let swrShown = false;
+    const swr = loadKineticSwr();
+    if (swr) {
+      applyKineticBootPayload(swr, false);
+      swrShown = true;
+    }
+    try {
+      let res = null;
+      if (window.__KR_EARLY_BOOT) {
+        const early = window.__KR_EARLY_BOOT;
+        window.__KR_EARLY_BOOT = null;
+        try { res = await early; } catch { res = null; }
+      }
+      if (!res) {
+        res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/bootstrap`);
+      }
       if (res.status === 401) {
+        clearKineticSwr();
         showAuthGate({
           phoneAuthEnabled: Boolean(res.data?.phoneAuthEnabled),
           passkeyEnabled: Boolean(res.data?.passkeyEnabled),
@@ -656,55 +756,19 @@
         return;
       }
       if (!res.ok || !res.data) {
-        showAuthGate({ phoneAuthEnabled: true });
-        showAuthBanner(res.data?.error || "暂时无法连接到运动间服务，请稍后重试");
+        if (!swrShown) {
+          showAuthGate({ phoneAuthEnabled: true });
+          showAuthBanner(res.data?.error || "暂时无法连接到运动间服务，请稍后重试");
+        }
         return;
       }
-      const d = res.data;
-      state.authenticated = true;
-      state.viewer = d.viewer || state.viewer;
-      state.names = d.names || state.names;
-      state.today = d.today || getBeijingToday();
-      state.weekStart = d.weekStart || computeWeekStart(state.today);
-      state.workouts = (d.workouts || []).map((w) => ({ ...w, type: normalizeSportType(w.type) }));
-      state.photos = d.photos || [];
-      state.metrics = d.metrics || [];
-      state.goals = d.goals || state.goals;
-      state.cheers = d.cheers || [];
-      state.messages = d.messages || [];
-      state.coupons = d.coupons || [];
-      state.activeInvites = d.activeInvites || [];
-      state.restDays = d.restDays || { him: [], her: [] };
-      state.partnerStatuses = d.partnerStatuses || { him: null, her: null };
-      state.unreadChatCount = Number(d.unreadChatCount || 0);
-      state.lastChatSyncAt = d.serverTime || new Date().toISOString();
-      recomputeClientSummary();
-
-      // Update header role badge & owner Study link
-      const badge = $("kr-viewer-badge");
-      if (badge) {
-        badge.textContent = state.viewer.name;
-        badge.classList.toggle("is-her", myRole() === "her");
-      }
-      const studyLink = $("kr-owner-study-link");
-      if (studyLink) studyLink.hidden = !(state.viewer.isOwner && state.viewer.hasJournalSso);
-
-      showAppShell();
-      syncPasskeyNudgeUi();
-      markAllTabsDirty();
-      renderNavBadges();
-      window.KineticChat?.onBoot?.();
-      // Deep-link support (e.g. from Cottage doorway badge -> ../gym/#chat)
-      const wantChat =
-        window.location.hash === "#chat" || new URLSearchParams(window.location.search).get("tab") === "chat";
-      if (wantChat) {
-        switchTab("chat");
-      } else {
-        renderActiveTab();
-      }
+      saveKineticSwr(res.data);
+      applyKineticBootPayload(res.data, true);
     } catch {
-      showAuthGate({ phoneAuthEnabled: true });
-      showAuthBanner("网络连接异常，请检查网络后重试");
+      if (!swrShown) {
+        showAuthGate({ phoneAuthEnabled: true });
+        showAuthBanner("网络连接异常，请检查网络后重试");
+      }
     }
   }
 
@@ -2697,6 +2761,7 @@
       await apiFetch(`${GYM_CLIENT_CONSTRAINTS.API_BASE}/auth/logout`, { method: "POST" });
     } catch {}
     stopTimelapse();
+    clearKineticSwr();
     fullPhotoCache.clear();
     fullPhotoInFlight.clear();
     state.workouts = [];
@@ -2717,8 +2782,11 @@
 
   /* ==================== GLOBAL EVENT BINDING ==================== */
   function bindEvents() {
-    // Seamless doorway return to Cottage
+    // Instant zero-delay return to Cottage with pointerdown SWR warmup
     document.querySelectorAll('[data-door-target="cottage"]').forEach((link) => {
+      link.addEventListener("pointerenter", warmCottageSwrCache, { passive: true });
+      link.addEventListener("pointerdown", warmCottageSwrCache, { passive: true });
+      link.addEventListener("touchstart", warmCottageSwrCache, { passive: true });
       link.addEventListener("click", (ev) => {
         ev.preventDefault();
         navigateBackToCottage(link.getAttribute("href"));

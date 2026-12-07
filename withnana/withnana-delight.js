@@ -170,8 +170,8 @@
         ? (state?.profile?.her?.city || state?.profile?.him?.city || "同一座城")
         : (state?.profile?.him?.city || state?.profile?.her?.city || "同一座城");
 
-    // 1. Real GPS proximity (<= 50 km) is the highest-truth signal!
-    if (hasRealDist && dist <= 50) {
+    // 1. Real GPS proximity (< 10 km) automatically sets Together Mode!
+    if (hasRealDist && dist < 10) {
       return {
         active: true,
         source: "gps",
@@ -180,36 +180,29 @@
       };
     }
 
-    // 2. Manual "💕 见面啦" toggle by the user
-    if (isManualTogetherOn()) {
-      return {
-        active: true,
-        source: "manual",
-        city: viewerCity,
-        reunion: null
-      };
+    // 2. When real GPS proves >= 10 km apart, clear any stale manual flag
+    if (hasRealDist && dist >= 10) {
+      try { localStorage.removeItem(TOGETHER_MANUAL_KEY); } catch {}
+      return { active: false, source: "", city: "", reunion: null };
     }
 
-    // 3. Only treat explicitly active (NEVER completed!) reunions as Together,
-    //    and NEVER override real GPS when GPS proves the couple are > 80 km apart!
-    if (!hasRealDist || dist <= 80) {
-      const reunions = Array.isArray(state?.reunions) ? state.reunions : [];
-      const activeReu = reunions.find(
-        (r) =>
-          r &&
-          r.status === "active" &&
-          r.startDate &&
-          r.startDate <= today &&
-          (r.endDate || r.startDate) >= today
-      );
-      if (activeReu) {
-        return {
-          active: true,
-          source: "reunion",
-          city: activeReu.city || activeReu.toCity || viewerCity,
-          reunion: activeReu
-        };
-      }
+    // 3. Fallback only when GPS is unavailable: explicitly active reunion
+    const reunions = Array.isArray(state?.reunions) ? state.reunions : [];
+    const activeReu = reunions.find(
+      (r) =>
+        r &&
+        r.status === "active" &&
+        r.startDate &&
+        r.startDate <= today &&
+        (r.endDate || r.startDate) >= today
+    );
+    if (activeReu) {
+      return {
+        active: true,
+        source: "reunion",
+        city: activeReu.city || activeReu.toCity || viewerCity,
+        reunion: activeReu
+      };
     }
 
     return { active: false, source: "", city: "", reunion: null };

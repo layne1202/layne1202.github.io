@@ -1728,6 +1728,34 @@
     if (myStatusEl) { myStatusEl.classList.add("is-tap-target"); myStatusEl.title = "点击更新我的此刻状态"; }
     if (otherStatusEl) { otherStatusEl.classList.remove("is-tap-target"); otherStatusEl.title = ""; }
 
+    const otherRoleKey = state.viewer.role === "him" ? "her" : "him";
+    const latestWk = state.gymSummary?.[otherRoleKey]?.latestWorkout;
+
+    // Update live-linked Kinetic Room (Gym) Home Doorway Strip & Header Badge
+    const gymSubEl = $("wn-home-gym-sub");
+    const gymBadgeEl = $("wn-home-gym-badge");
+    const gs = state.gymSummary || null;
+    if (gymSubEl) {
+      const himCnt = Number(gs?.him?.weekCount ?? gs?.him?.weeklyCount ?? 0);
+      const herCnt = Number(gs?.her?.weekCount ?? gs?.her?.weeklyCount ?? 0);
+      const latestPartner = latestWk;
+      const latestMine = gs?.[state.viewer.role]?.latestWorkout;
+      if (latestPartner && latestPartner.workoutDate === today) {
+        gymSubEl.textContent = `${otherName}今天刚练了 ${latestPartner.durationMin || 30} 分钟${latestPartner.label || "训练"} · 去互动`;
+      } else if (latestMine && latestMine.workoutDate === today) {
+        gymSubEl.textContent = `今日已打卡 ${latestMine.durationMin || 30} 分钟 · 本周共 ${himCnt + herCnt} 次`;
+      } else if (himCnt + herCnt > 0) {
+        gymSubEl.textContent = `本周 ${p.him.name} ${himCnt} 次 · ${p.her.name} ${herCnt} 次 · 推门去打卡`;
+      } else {
+        gymSubEl.textContent = "双人运动打卡 · 体态蜕变与陪练联动";
+      }
+    }
+    if (gymBadgeEl) {
+      const unreadGym = Number(gs?.unreadChatCount || 0) + (latestWk && latestWk.workoutDate === today && state.cheeredGymWorkoutId !== latestWk.id ? 1 : 0);
+      gymBadgeEl.hidden = unreadGym <= 0;
+      if (unreadGym > 0) gymBadgeEl.textContent = String(unreadGym);
+    }
+
     // 5. Gentle Ribbons (Milestones / Gym Cheer Linkage / On-This-Day / Unread Back Notes / Unopened Letter)
     const ribbons = [];
     if (window.WithNanaDelight) {
@@ -1753,8 +1781,6 @@
         }
       }
     }
-    const otherRoleKey = state.viewer.role === "him" ? "her" : "him";
-    const latestWk = state.gymSummary?.[otherRoleKey]?.latestWorkout;
     if (latestWk && latestWk.id && state.cheeredGymWorkoutId !== latestWk.id) {
       const wkAgeHours = latestWk.createdAt ? (Date.now() - Date.parse(latestWk.createdAt)) / 3600000 : 99;
       if (latestWk.workoutDate === today || (Number.isFinite(wkAgeHours) && wkAgeHours <= 24)) {
@@ -2289,7 +2315,8 @@
     const reunionMap = new Map(state.reunions.map((r) => [r.id, r]));
     const visibleList = list.slice(0, state.galleryLimit);
     const remainingCount = Math.max(0, list.length - visibleList.length);
-    const isPolaroid = state.galleryLayout === "polaroid";
+    state.galleryLayout = "editorial";
+    const isPolaroid = false;
 
     // Group chronologically by YYYY-MM (newest month on top -> older months below)
     const monthGroups = [];
@@ -4719,42 +4746,49 @@
     }
   }
 
+  /* ==================== INSTANT ZERO-DELAY COTTAGE <-> KINETIC ROOM SWITCH ==================== */
+  let gymPrefetchStarted = false;
+  function warmGymSwrCache() {
+    if (gymPrefetchStarted || !state.authenticated) return;
+    gymPrefetchStarted = true;
+    fetch("/api/journal/withnana/gym/bootstrap", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data || !data.viewer) return;
+        const snap = {
+          savedAt: Date.now(),
+          data: {
+            viewer: data.viewer,
+            names: data.names,
+            today: data.today,
+            weekStart: data.weekStart,
+            workouts: (data.workouts || []).slice(0, 40),
+            photos: (data.photos || []).slice(0, 8),
+            metrics: (data.metrics || []).slice(0, 30),
+            goals: data.goals,
+            cheers: (data.cheers || []).slice(0, 20),
+            messages: (data.messages || []).slice(0, 20),
+            coupons: data.coupons || [],
+            activeInvites: data.activeInvites || [],
+            restDays: data.restDays,
+            partnerStatuses: data.partnerStatuses,
+            unreadChatCount: data.unreadChatCount || 0,
+            serverTime: data.serverTime
+          }
+        };
+        const raw = JSON.stringify(snap);
+        if (raw.length <= 150000) sessionStorage.setItem("kinetic-swr-v1", raw);
+      })
+      .catch(() => {});
+  }
+
   function playDoorTransitionToGym(href) {
-    const targetUrl = href || "../gym/";
-    try {
-      sessionStorage.setItem("kinetic-door-transition", "from-cottage");
-    } catch {}
-    const curtain = $("wn-door-curtain");
-    if (curtain) {
-      $("wn-door-curtain-kicker").textContent = "KINETIC ROOM · 栖光运动间";
-      $("wn-door-curtain-title").textContent = "换好运动鞋，推门步入今日训练室";
-      curtain.hidden = false;
-      curtain.classList.remove("is-exiting");
-      window.setTimeout(() => {
-        window.location.href = targetUrl;
-      }, 280);
-    } else {
-      window.location.href = targetUrl;
-    }
+    // Instant zero-delay navigation (eliminated 280ms+700ms fake curtain lag!)
+    window.location.href = href || "../gym/";
   }
 
   function playReturnFromGymIfNeeded() {
-    try {
-      if (sessionStorage.getItem("cottage-door-transition") !== "from-gym") return;
-      sessionStorage.removeItem("cottage-door-transition");
-      const curtain = $("wn-door-curtain");
-      if (!curtain) return;
-      $("wn-door-curtain-kicker").textContent = "ONE WARM LAMP · 千里暖居";
-      $("wn-door-curtain-title").textContent = "擦干汗水，欢迎回到暖居";
-      curtain.hidden = false;
-      curtain.classList.remove("is-exiting");
-      window.setTimeout(() => {
-        curtain.classList.add("is-exiting");
-        window.setTimeout(() => {
-          curtain.hidden = true;
-        }, 420);
-      }, 240);
-    } catch {}
+    try { sessionStorage.removeItem("cottage-door-transition"); } catch {}
   }
 
   /* ==================== INIT ==================== */
@@ -4767,6 +4801,9 @@
   playReturnFromGymIfNeeded();
   bindEvents();
   document.querySelectorAll('[data-door-target="gym"]').forEach((link) => {
+    link.addEventListener("pointerenter", warmGymSwrCache, { passive: true });
+    link.addEventListener("pointerdown", warmGymSwrCache, { passive: true });
+    link.addEventListener("touchstart", warmGymSwrCache, { passive: true });
     link.addEventListener("click", (ev) => {
       ev.preventDefault();
       playDoorTransitionToGym(link.getAttribute("href"));
