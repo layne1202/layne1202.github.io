@@ -108,7 +108,7 @@
   /* Explicit Performance & VRAM Boundaries */
   const VISTA_BOUNDS = Object.freeze({
     MAX_CACHED_ART_SLOTS: 2, // Up to 2 active phases (supports cross-timezone couples: e.g. US night + China day!)
-    ART_VERSION: "20261207j",
+    ART_VERSION: "20261207s",
     NIGHT_STAR_COUNT: 20
   });
 

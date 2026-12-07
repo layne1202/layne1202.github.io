@@ -50,10 +50,10 @@
       this.pCurX = 0; this.pCurY = 0;
       this.pTgtX = 0; this.pTgtY = 0;
 
-      // Photorealistic living room cozy resting spots on the sunlit hand-knotted ivory wool rug
+      // Photorealistic 16:10 living room cozy resting spots grounded directly on the ivory wool rug
       this.petPositions = {
-        pet_cat: { x: 30.2, y: 92.2, facingLeft: false, pose: "cozy" },
-        pet_dog: { x: 69.8, y: 92.0, facingLeft: false, pose: "cozy" }
+        pet_cat: { x: 27.5, y: 92.2, facingLeft: false, pose: "cozy" },
+        pet_dog: { x: 72.0, y: 92.2, facingLeft: false, pose: "cozy" }
       };
       this.bubbleTimers = {};
       this.userPannedMobile = false;
@@ -182,10 +182,10 @@
                 <!-- Layer 0: 2x HiDPI Studio-Ghibli Painted Twin-City Real Window Vista -->
                 <canvas class="wn-window-vista-canvas" id="wn-window-vista-canvas" aria-hidden="true"></canvas>
 
-                <!-- Layer 1: Photorealistic Architectural Digest Living Room Plates (Day + Pixel-Locked Evening Firelight) -->
+                <!-- Layer 1: Photorealistic 16:10 Architectural Digest Living Room Plates (Day + Pixel-Locked Evening Firelight) -->
                 <div class="wn-room-svg-layer" id="wn-room-svg-layer">
-                  <img class="wn-room-photo is-day" src="art/living-day.webp?v=20261207q" alt="双城实景客厅" decoding="async" fetchpriority="high" draggable="false">
-                  <img class="wn-room-photo is-night" src="art/living-night.webp?v=20261207q" alt="" aria-hidden="true" decoding="async" draggable="false">
+                  <img class="wn-room-photo is-day" src="art/living-day.webp?v=20261207s" alt="双城实景客厅" decoding="async" fetchpriority="high" draggable="false">
+                  <img class="wn-room-photo is-night" src="art/living-night.webp?v=20261207s" alt="" aria-hidden="true" decoding="async" draggable="false">
                   <div class="wn-curtain-veil" id="wn-curtain-veil" aria-hidden="true"></div>
                 </div>
 
@@ -244,13 +244,6 @@
                   <div class="wn-pet-radial" id="wn-pet-radial" hidden></div>
                 </div>
               </div>
-            </div>
-
-            <!-- Mobile Minimalist 3-Stop Panoramic Dots -->
-            <div class="wn-mob-dots" id="wn-mob-dots" role="tablist" aria-label="客厅景别切换">
-              <button type="button" class="wn-mob-dot" data-pan-stop="left">壁炉</button>
-              <button type="button" class="wn-mob-dot is-active" data-pan-stop="center">客厅</button>
-              <button type="button" class="wn-mob-dot" data-pan-stop="right">暖灯</button>
             </div>
           </div>
         </div>
@@ -775,27 +768,28 @@
       const tipPlant = shell.querySelector("#wn-tip-plant");
       if (tipPlant) tipPlant.textContent = `🌱 ${home?.plantStage?.name || "舒展双叶"} · 羁绊成长 ${home?.plantExp || 0}`;
 
-      // Patch 3 Wall Photo Frames
+      // Patch Single Harmonized Real Walnut Wall Frame (#wn-wf-3 above brass lamp; hidden cleanly if 0 photos!)
       const visiblePhotos = (st.photos || []).filter((p) => !p.isSealed);
       const starredFirst = [...visiblePhotos.filter((p) => p.isStarred), ...visiblePhotos.filter((p) => !p.isStarred)];
-      [0, 1, 2].forEach((i) => {
-        const frameEl = shell.querySelector(`#wn-wf-${i + 1}`);
-        if (!frameEl) return;
-        const ph = starredFirst[i] || null;
+      const frameEl = shell.querySelector("#wn-wf-3");
+      if (frameEl) {
+        const ph = starredFirst[0] || null;
         const fSig = ph ? `${ph.id}:${ph.filterStyle}` : "empty";
-        if (frameEl.dataset.sig === fSig) return;
-        frameEl.dataset.sig = fSig;
-        if (!ph) {
-          frameEl.dataset.photoId = "";
-          frameEl.title = "点击冲印合影挂上客厅画框";
-          frameEl.innerHTML = `<div class="wn-wall-frame-mat"><div class="wn-wall-frame-empty">+ 挂上合影</div></div>`;
-        } else {
-          frameEl.dataset.photoId = ph.id;
-          frameEl.title = ph.caption || ph.city || "点击 3D 翻看背面手记";
-          const lutCls = ph.filterStyle && ph.filterStyle !== "original" ? `lut-${esc(ph.filterStyle)}` : "";
-          frameEl.innerHTML = `<div class="wn-wall-frame-mat"><img class="${lutCls}" src="${ph.thumbData}" alt="${esc(ph.caption || "客厅合影")}"></div>`;
+        if (frameEl.dataset.sig !== fSig) {
+          frameEl.dataset.sig = fSig;
+          if (!ph) {
+            frameEl.hidden = true;
+            frameEl.dataset.photoId = "";
+            frameEl.innerHTML = "";
+          } else {
+            frameEl.hidden = false;
+            frameEl.dataset.photoId = ph.id;
+            frameEl.title = ph.caption || ph.city || "点击翻看照片背面手记";
+            const lutCls = ph.filterStyle && ph.filterStyle !== "original" ? `lut-${esc(ph.filterStyle)}` : "";
+            frameEl.innerHTML = `<img class="${lutCls}" src="${ph.thumbData}" alt="${esc(ph.caption || "客厅合影")}">`;
+          }
         }
-      });
+      }
 
       // Patch Corkboard Mini Sticky Notes
       const corkEl = shell.querySelector("#wn-cork-sticky-layer");
@@ -845,8 +839,6 @@
         }
         hudRight.innerHTML = pills.join("");
       }
-      shell.querySelector("#wn-lamp-dock-btn")?.classList.toggle("is-active", Boolean(home?.goodnight?.active && isEveningOrNight));
-
       // Patch Photorealistic Real-Textured Pet Sprites (Awake vs. Curled Asleep!)
       const catSleep = Boolean(effectiveGoodnight || bothNight || this.petPositions.pet_cat.pose === "curled_sleep");
       const dogSleep = Boolean(effectiveGoodnight || bothNight || this.petPositions.pet_dog.pose === "curled_sleep");
@@ -856,7 +848,7 @@
         this.lastPetSig.pet_cat = catSig;
         const slot = shell.querySelector("#wn-pet-actor-cat .wn-pet-art-slot");
         if (slot) {
-          slot.innerHTML = `<img class="wn-pet-photo${catSleep ? " is-asleep" : ""}" src="art/pet-cat-${catSleep ? "sleep" : "awake"}.webp?v=20261207q" alt="${esc(cat.name)}" decoding="async" draggable="false">`;
+          slot.innerHTML = `<img class="wn-pet-photo${catSleep ? " is-asleep" : ""}" src="art/pet-cat-${catSleep ? "sleep" : "awake"}.webp?v=20261207s" alt="${esc(cat.name)}" decoding="async" draggable="false">`;
           slot.querySelector("img")?.addEventListener("load", () => this.applyPetTransforms(true), { once: true });
         }
       }
@@ -865,7 +857,7 @@
         this.lastPetSig.pet_dog = dogSig;
         const slot = shell.querySelector("#wn-pet-actor-dog .wn-pet-art-slot");
         if (slot) {
-          slot.innerHTML = `<img class="wn-pet-photo${dogSleep ? " is-asleep" : ""}" src="art/pet-dog-${dogSleep ? "sleep" : "awake"}.webp?v=20261207q" alt="${esc(dog.name)}" decoding="async" draggable="false">`;
+          slot.innerHTML = `<img class="wn-pet-photo${dogSleep ? " is-asleep" : ""}" src="art/pet-dog-${dogSleep ? "sleep" : "awake"}.webp?v=20261207s" alt="${esc(dog.name)}" decoding="async" draggable="false">`;
           slot.querySelector("img")?.addEventListener("load", () => this.applyPetTransforms(true), { once: true });
         }
       }
@@ -917,15 +909,16 @@
       const scene = this.container?.querySelector("#wn-cottage-scene");
       if (!scene) return;
       const w = scene.clientWidth || 1000;
-      const h = scene.clientHeight || 562;
+      const h = scene.clientHeight || 625;
       ["pet_cat", "pet_dog"].forEach((pid) => {
         const el = scene.querySelector(pid === "pet_cat" ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
         const pos = this.petPositions[pid];
         if (!el || !pos) return;
-        const clampedX = Math.max(22, Math.min(78, pos.x));
-        const clampedY = Math.max(85, Math.min(95, pos.y));
-        const ew = el.offsetWidth || (pid === "pet_cat" ? w * 0.104 : w * 0.13);
-        const eh = el.offsetHeight || (ew * 0.68);
+        const clampedX = Math.max(18, Math.min(82, pos.x));
+        const clampedY = Math.max(86, Math.min(95, pos.y));
+        const img = el.querySelector(".wn-pet-photo");
+        const ew = el.offsetWidth || (pid === "pet_cat" ? w * 0.112 : w * 0.14);
+        const eh = (img && img.offsetHeight > 4 ? img.offsetHeight : el.offsetHeight) || (ew * 0.65);
         const px = (clampedX / 100) * w - ew / 2;
         const py = (clampedY / 100) * h - eh;
         if (instant) el.style.transition = "none";
@@ -1527,21 +1520,21 @@
         if (document.hidden || !this.mounted || !this.container) return;
         const st = this.host.getState();
         if (st.home?.goodnight?.active) {
-          this.petPositions.pet_cat = { x: 30.2, y: 92.2, facingLeft: false, pose: "curled_sleep" };
-          this.petPositions.pet_dog = { x: 69.8, y: 92.0, facingLeft: false, pose: "curled_sleep" };
+          this.petPositions.pet_cat = { x: 27.5, y: 92.2, facingLeft: false, pose: "curled_sleep" };
+          this.petPositions.pet_dog = { x: 72.0, y: 92.2, facingLeft: false, pose: "curled_sleep" };
           this.syncState(false);
           return;
         }
         const roll = Math.random();
         if (roll < 0.35) {
           // Daytime lazy cat nap beside the fireplace while Shiba watches calmly
-          this.petPositions.pet_cat = { x: 30.2, y: 92.2, facingLeft: false, pose: "curled_sleep" };
-          this.petPositions.pet_dog = { x: 69.8, y: 92.0, facingLeft: false, pose: "cozy" };
+          this.petPositions.pet_cat = { x: 27.5, y: 92.2, facingLeft: false, pose: "curled_sleep" };
+          this.petPositions.pet_dog = { x: 72.0, y: 92.2, facingLeft: false, pose: "cozy" };
           this.syncState(false);
         } else if (roll < 0.72) {
           // Both cozy & awake on the sunlit ivory wool rug
-          this.petPositions.pet_cat = { x: 30.2, y: 92.2, facingLeft: false, pose: "cozy" };
-          this.petPositions.pet_dog = { x: 69.8, y: 92.0, facingLeft: false, pose: "cozy" };
+          this.petPositions.pet_cat = { x: 27.5, y: 92.2, facingLeft: false, pose: "cozy" };
+          this.petPositions.pet_dog = { x: 72.0, y: 92.2, facingLeft: false, pose: "cozy" };
           this.syncState(false);
         } else {
           const pid = Math.random() < 0.5 ? "pet_cat" : "pet_dog";
