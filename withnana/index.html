@@ -37,8 +37,8 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="withnana.css?v=20261207b">
-    <link rel="stylesheet" href="withnana-cottage.css?v=20261207b">
+    <link rel="stylesheet" href="withnana.css?v=20261207c">
+    <link rel="stylesheet" href="withnana-cottage.css?v=20261207c">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -78,7 +78,7 @@
         <p class="wn-welcome-sub" id="wn-welcome-sub">壁炉已经生好暖火，糯米和豆包正在屋里等你</p>
         <div class="wn-welcome-chip">
           <span class="wn-welcome-chip-dot" aria-hidden="true"></span>
-          <span id="wn-welcome-session-note">已开启 15 天免密温馨陪伴</span>
+          <span id="wn-welcome-session-note">已开启 30 天滚动免登</span>
         </div>
       </div>
     </div>
@@ -114,9 +114,21 @@
         </div>
         <h1 class="wn-auth-title">千里暖居 · 栖光</h1>
         <p class="wn-auth-latin">A Thousand Miles, One Warm Lamp</p>
-        <p class="wn-auth-sub">输入 4 位信物 · 15 天免密</p>
+        <p class="wn-auth-sub" id="wn-auth-sub">面容 ID 或专属信物 · 30 天免密</p>
+
+        <div id="wn-wechat-tip" class="wn-wechat-tip" hidden>
+          💡 检测到微信内置浏览器：请点右上角「···」→「在默认浏览器打开（Safari）」，即可使用 iPhone 面容 ID 并稳定保持 30 天免登。
+        </div>
 
         <div id="wn-auth-banner" class="wn-auth-banner" role="alert" hidden></div>
+
+        <!-- Primary iPhone Face ID / Passkey Unlock -->
+        <div id="wn-passkey-login-wrap" style="margin-bottom:0.9rem;" hidden>
+          <button type="button" id="wn-passkey-login-btn" class="wn-faceid-hero-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><path d="M9 10v1"/><path d="M15 10v1"/><path d="M12 10v3h-1"/><path d="M9.5 15.5a3.5 3.5 0 0 0 5 0"/></svg>
+            <span>面容 ID 一键解锁</span>
+          </button>
+        </div>
 
         <!-- Primary Romantic 4-Digit Starlight Keyhole -->
         <div id="wn-pin-stage" class="wn-pin-stage">
@@ -144,7 +156,7 @@
 
           <p class="wn-pin-caption" id="wn-pin-caption">
             <span class="wn-pin-caption-dot" aria-hidden="true">✦</span>
-            <span>自动识别身份 · 保持 15 天登录</span>
+            <span>自动识别身份 · 保持 30 天免登</span>
           </p>
         </div>
 
@@ -176,7 +188,7 @@
               <button type="submit" class="wn-btn-primary wn-btn-full" id="wn-partner-submit">
                 推门进入拾光馆 ✦
               </button>
-              <p class="wn-auth-hint" id="wn-partner-hint">专属伴侣通道仅连接本小屋，记住登录 15 天，可添加到手机主屏幕作为专属 App。</p>
+              <p class="wn-auth-hint" id="wn-partner-hint">伴侣通道仅连接暖居与运动间，记住登录 30 天；建议在 Safari 添加到主屏幕并绑定面容 ID。</p>
             </form>
 
             <!-- Tab B: Owner Account Login -->
@@ -275,6 +287,18 @@
       <main class="wn-main">
         <!-- ==================== TAB 1: 小屋 · 双城温馨暖居 ==================== -->
         <section id="wn-view-now" class="wn-view is-active">
+          <!-- One-Tap iPhone Face ID Onboarding Nudge (Auto-hidden once Passkey is bound!) -->
+          <div id="wn-passkey-nudge" class="wn-passkey-nudge" hidden>
+            <div class="wn-passkey-nudge-copy">
+              <strong>🔐 绑定 iPhone 面容 ID，0.3 秒刷脸直达</strong>
+              <small>暖居与运动间通用 · 30 天免登，绑定后可关闭公网 4 位码</small>
+            </div>
+            <div class="wn-passkey-nudge-acts">
+              <button type="button" class="wn-sec-btn is-primary" id="wn-nudge-bind-btn">立即绑定</button>
+              <button type="button" class="wn-sec-btn" id="wn-nudge-dismiss-btn" aria-label="稍后再说">稍后</button>
+            </div>
+          </div>
+
           <!-- Interactive Living Twin-City Cottage & Cat/Dog Warm Nest -->
           <div id="wn-cottage-mount"></div>
 
@@ -1137,6 +1161,9 @@
           <button type="button" class="wn-modal-close" data-close-modal="wn-settings-modal" aria-label="关闭">×</button>
         </div>
         <div class="wn-modal-body wn-form-stack">
+          <!-- Shared Face ID Passkey, 30-Day Device Manager & Anti-Peep Security Center -->
+          <div id="wn-security-center-slot"></div>
+
           <form id="wn-profile-form" class="wn-form-stack">
             <div class="wn-field-row-2">
               <label class="wn-field">
@@ -1245,7 +1272,7 @@
           <button type="button" class="wn-sheet-tile" data-mob-act="postcard"><span>🖼</span><strong>印明信片</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="cinema"><span>▶</span><strong>深夜放映厅</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="custom-prompt"><span>💬</span><strong>自出问答</strong></button>
-          <button type="button" class="wn-sheet-tile" data-mob-act="settings"><span>⚙</span><strong>双人设定</strong></button>
+          <button type="button" class="wn-sheet-tile" data-mob-act="settings"><span>🛡</span><strong>安全与设定</strong></button>
           <a href="../gym/" class="wn-sheet-tile" data-door-target="gym"><span>⚡</span><strong>栖光运动间</strong></a>
           <a href="../journal/" class="wn-sheet-tile" id="wn-mob-study-link" hidden><span>📖</span><strong>午后书房</strong></a>
           <button type="button" class="wn-sheet-tile is-danger" data-mob-act="logout"><span>↪</span><strong>退出登录</strong></button>
@@ -1260,10 +1287,11 @@
     <datalist id="wn-city-datalist"></datalist>
 
     <!-- Leaflet + Map engine (~196 KB) are lazy-loaded on demand when entering 足迹 tab -->
-    <script src="../assets/site-sso.js?v=20261207b" defer></script>
-    <script src="withnana-data.js?v=20261207b" defer></script>
-    <script src="withnana-cottage-data.js?v=20261207b" defer></script>
-    <script src="withnana-cottage.js?v=20261207b" defer></script>
-    <script src="withnana.js?v=20261207b" defer></script>
+    <script src="../assets/site-sso.js?v=20261207c" defer></script>
+    <script src="../assets/withnana-security.js?v=20261207c" defer></script>
+    <script src="withnana-data.js?v=20261207c" defer></script>
+    <script src="withnana-cottage-data.js?v=20261207c" defer></script>
+    <script src="withnana-cottage.js?v=20261207c" defer></script>
+    <script src="withnana.js?v=20261207c" defer></script>
   </body>
 </html>

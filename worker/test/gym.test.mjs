@@ -29,7 +29,7 @@ test("Kinetic Room (/gym/) — 1-RTT Boot, Dual-Role Privacy Isolation, Physique
   assert.equal(unauthRes.status, 401);
   const unauthData = await unauthRes.json();
   assert.equal(unauthData.authenticated, false);
-  assert.equal(unauthData.sessionDays, 15);
+  assert.equal(unauthData.sessionDays, 30);
   assert.equal(unauthData.siteTitle, "栖光运动间 · Kinetic Room");
 
   // 2. Owner signs in -> zero-relogin access to /gym/bootstrap & configures Nana's partner passphrase

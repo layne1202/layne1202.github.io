@@ -507,7 +507,7 @@
     await playWelcomeAndBoot({
       role: res.data.role,
       displayName: res.data.displayName,
-      sessionDays: res.data.sessionDays || 15
+      sessionDays: res.data.sessionDays || 30
     });
   }
 
@@ -571,17 +571,36 @@
   function showAuthGate(opts = {}) {
     const partnerPassEnabled = typeof opts === "boolean" ? opts : Boolean(opts.partnerPassEnabled);
     const tokenLoginEnabled = typeof opts === "boolean" ? true : opts.tokenLoginEnabled !== false;
+    const passkeyEnabled = typeof opts === "object" && opts ? Boolean(opts.passkeyEnabled) : false;
+    const sec = window.WithNanaSecurity;
+    const showFaceId = Boolean(sec?.isPasskeySupported?.() && (passkeyEnabled || sec.hasLocalPasskeyHint?.()));
+    const wechatTip = $("wn-wechat-tip");
+    if (wechatTip) wechatTip.hidden = !sec?.isWeChatBrowser?.();
+
+    const pkWrap = $("wn-passkey-login-wrap");
+    if (pkWrap) pkWrap.hidden = !showFaceId;
+
     pinState.tokenLoginEnabled = tokenLoginEnabled;
     $("wn-app").hidden = true;
     $("wn-auth-gate").hidden = false;
     resetPinInput(true);
     setAuthTab(partnerPassEnabled ? "partner" : "owner");
-    setAltAuthOpen(!tokenLoginEnabled);
+    setAltAuthOpen(!tokenLoginEnabled && !showFaceId);
     const pinStage = $("wn-pin-stage");
     if (pinStage) pinStage.hidden = !tokenLoginEnabled;
+    const sub = $("wn-auth-sub");
+    if (sub) {
+      sub.textContent = showFaceId
+        ? tokenLoginEnabled
+          ? "面容 ID 刷脸直达 · 或轻触 4 位信物（30 天免登）"
+          : "高安全模式 · 请使用面容 ID 或密语进入（30 天免登）"
+        : tokenLoginEnabled
+          ? "输入 4 位信物 · 30 天免密"
+          : "高安全模式 · 请使用长密语或主理人账号登录";
+    }
     const hint = $("wn-partner-hint");
     if (hint && !partnerPassEnabled) {
-      hint.textContent = "提示：主理人登录后，可在右上角「设置」里为娜娜设定长恋爱密语或生成一键邀请链接。";
+      hint.textContent = "提示：主理人登录后，可在「安全与设定」里生成 10 分钟一次性授权链接或设定长密语。";
     }
     dismissBootVeil();
   }
@@ -623,7 +642,8 @@
     if (!res.ok || !res.data?.ok) {
       showAuthGate({
         partnerPassEnabled: Boolean(res.data?.partnerPassEnabled ?? true),
-        tokenLoginEnabled: res.data?.tokenLoginEnabled !== false
+        tokenLoginEnabled: res.data?.tokenLoginEnabled !== false,
+        passkeyEnabled: Boolean(res.data?.passkeyEnabled)
       });
       if (!silentAuthGate && res.status !== 401) {
         showAuthBanner(res.data?.error || "登录状态已过期，请重新验证身份");
@@ -639,6 +659,7 @@
     dismissBootVeil();
 
     syncRoleUi();
+    syncPasskeyNudgeUi();
     renderAll();
     cottage?.setActive(state.activeTab === "now");
     fetchTwinCityWeather(false);
@@ -646,8 +667,20 @@
     return true;
   }
 
+  function syncPasskeyNudgeUi(forceShow = false) {
+    const el = $("wn-passkey-nudge");
+    const sec = window.WithNanaSecurity;
+    if (!el || !sec) return;
+    const dismissed = (() => {
+      try { return sessionStorage.getItem("wn-pk-nudge-dismissed") === "1"; } catch { return false; }
+    })();
+    const myCount = Number(state.viewer?.myPasskeyCount || 0);
+    const canBind = sec.isPasskeySupported() && !sec.isWeChatBrowser();
+    el.hidden = !(canBind && (forceShow || (myCount === 0 && !dismissed)));
+  }
+
   async function checkSessionOnBoot() {
-    // 1. Check one-click Partner Invite Token in URL (?invite=...)
+    // 1. Check one-time 10-min or legacy Invite Token in URL (?invite=...)
     try {
       const url = new URL(window.location.href);
       const inviteToken = url.searchParams.get("invite");
@@ -659,11 +692,14 @@
           body: JSON.stringify({ token: inviteToken })
         });
         if (invRes.ok && invRes.data?.ok) {
-          await playWelcomeAndBoot({ role: "her", displayName: "娜娜", sessionDays: 15 });
+          const invRole = invRes.data.role === "him" ? "him" : "her";
+          const invName = invRes.data.name || (invRole === "him" ? "王振国" : "娜娜");
+          await playWelcomeAndBoot({ role: invRole, displayName: invName, sessionDays: invRes.data.sessionDays || 30 });
+          if (invRes.data.promptBindPasskey) syncPasskeyNudgeUi(true);
           return;
         }
-        showAuthGate({ partnerPassEnabled: true, tokenLoginEnabled: true });
-        showAuthBanner(invRes.data?.error || "邀请链接已失效，请输入 4 位专属时光信物登录");
+        showAuthGate({ partnerPassEnabled: true, tokenLoginEnabled: true, passkeyEnabled: true });
+        showAuthBanner(invRes.data?.error || "授权链接已失效或已使用，请联系对方重新生成");
         return;
       }
     } catch {}
@@ -2645,6 +2681,14 @@
     $("wn-new-partner-pass").value = "";
     $("wn-invite-output").hidden = true;
     openModal("wn-settings-modal");
+    window.WithNanaSecurity?.renderSecurityCenterInto?.($("wn-security-center-slot"), {
+      names: { him: p.him.name || "振国", her: p.her.name || "娜娜" },
+      onToast: (m) => showToast(m, 2600),
+      onPasskeyChanged: (d) => {
+        if (state.viewer) state.viewer.myPasskeyCount = Number(d?.myPasskeyCount || 1);
+        syncPasskeyNudgeUi();
+      }
+    });
   }
 
   /* ==================== EVENT BINDINGS ==================== */
@@ -2729,6 +2773,56 @@
       btn.addEventListener("click", () => setAuthTab(btn.dataset.authMode));
     });
 
+    // Face ID / Passkey Hero Unlock + One-Tap Onboarding Bind
+    $("wn-passkey-login-btn")?.addEventListener("click", async () => {
+      const btn = $("wn-passkey-login-btn");
+      if (!btn || !window.WithNanaSecurity) return;
+      showAuthBanner("");
+      btn.disabled = true;
+      const oldHtml = btn.innerHTML;
+      btn.textContent = "等待面容 ID 验证…";
+      try {
+        const res = await window.WithNanaSecurity.loginWithPasskey();
+        if (!res.ok || !res.data?.ok) {
+          showAuthBanner(res.error || res.data?.error || "面容 ID 解锁未通过，请重试");
+          return;
+        }
+        playKeyholeUnlockChord();
+        try { navigator.vibrate?.(18); } catch {}
+        await playWelcomeAndBoot({
+          role: res.data.role,
+          displayName: res.data.displayName,
+          sessionDays: res.data.sessionDays || 30
+        });
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+      }
+    });
+
+    $("wn-nudge-bind-btn")?.addEventListener("click", async () => {
+      const btn = $("wn-nudge-bind-btn");
+      if (!btn || !window.WithNanaSecurity) return;
+      btn.disabled = true;
+      btn.textContent = "面容验证中…";
+      const r = await window.WithNanaSecurity.registerPasskey();
+      if (r.ok) {
+        if (state.viewer) state.viewer.myPasskeyCount = Number(r.data?.myPasskeyCount || 1);
+        syncPasskeyNudgeUi();
+        showToast("✦ iPhone 面容 ID 绑定成功！暖居与运动间通用，0.3 秒刷脸即进", 3200);
+      } else {
+        btn.disabled = false;
+        btn.textContent = "立即绑定";
+        showToast(r.error || "绑定未完成，请重试");
+      }
+    });
+
+    $("wn-nudge-dismiss-btn")?.addEventListener("click", () => {
+      try { sessionStorage.setItem("wn-pk-nudge-dismissed", "1"); } catch {}
+      const el = $("wn-passkey-nudge");
+      if (el) el.hidden = true;
+    });
+
     // Partner passphrase login
     $("wn-partner-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -2745,7 +2839,7 @@
       }
       $("wn-partner-pass").value = "";
       playKeyholeUnlockChord();
-      await playWelcomeAndBoot({ role: "her", displayName: "娜娜", sessionDays: 15 });
+      await playWelcomeAndBoot({ role: "her", displayName: "娜娜", sessionDays: res.data?.sessionDays || 30 });
     });
 
     // Owner login
@@ -2766,7 +2860,7 @@
       }
       $("wn-owner-pass").value = "";
       playKeyholeUnlockChord();
-      await playWelcomeAndBoot({ role: "him", displayName: "王振国", sessionDays: 15 });
+      await playWelcomeAndBoot({ role: "him", displayName: "王振国", sessionDays: 30 });
     });
 
     // Logout
@@ -3679,6 +3773,11 @@
 
   /* ==================== INIT ==================== */
   initThemeAndScrollbars();
+  window.WithNanaSecurity?.initPrivacyCurtain?.({
+    getAuthenticated: () => state.authenticated,
+    brandTitle: "千里暖居 · 栖光",
+    brandSub: "隐私保护中"
+  });
   playReturnFromGymIfNeeded();
   bindEvents();
   document.querySelectorAll('[data-door-target="gym"]').forEach((link) => {

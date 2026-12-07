@@ -18,14 +18,27 @@
  */
 
 import { handleGymRequest, getGymSummaryForCottage } from "./gym.js";
+import {
+  toB64Url,
+  randomB64Url,
+  verifyRegistrationResponse,
+  verifyAuthenticationResponse
+} from "./webauthn.js";
 
 export const WITHNANA_CONSTRAINTS = Object.freeze({
   PARTNER_COOKIE: "withnana_session",
-  SESSION_DAYS: 15,
-  PARTNER_SESSION_SECONDS: 15 * 24 * 60 * 60,
-  PARTNER_RENEW_THRESHOLD_SECONDS: 7.5 * 24 * 60 * 60,
+  SESSION_DAYS: 30,
+  PARTNER_SESSION_SECONDS: 30 * 24 * 60 * 60,
+  PARTNER_RENEW_THRESHOLD_SECONDS: 15 * 24 * 60 * 60,
   MAX_LOGIN_FAILS: 5,
   LOCKOUT_MS: 15 * 60 * 1000,
+  GLOBAL_MAX_FAILS_L1: 10,
+  GLOBAL_LOCK_L1_MS: 30 * 60 * 1000,
+  GLOBAL_MAX_FAILS_L2: 20,
+  GLOBAL_LOCK_L2_MS: 120 * 60 * 1000,
+  GLOBAL_DECAY_MS: 60 * 60 * 1000,
+  INVITE_TTL_SECONDS: 10 * 60,
+  CHALLENGE_TTL_SECONDS: 5 * 60,
   HEARTBEAT_COOLDOWN_MS: 120 * 1000,
   MAX_IMAGE_CHARS: 780_000,
   MAX_THUMB_CHARS: 220_000,
@@ -456,6 +469,47 @@ async function ensureWithNanaTables(db) {
       fail_count INTEGER NOT NULL DEFAULT 0,
       locked_until INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS wn_sessions (
+      id TEXT PRIMARY KEY,
+      role TEXT NOT NULL DEFAULT 'her',
+      auth_via TEXT NOT NULL DEFAULT 'token',
+      device_label TEXT NOT NULL DEFAULT 'iPhone Safari',
+      ip_city TEXT NOT NULL DEFAULT '',
+      user_agent TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      revoked_at TEXT NOT NULL DEFAULT ''
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_wn_sessions_role ON wn_sessions(role, revoked_at, expires_at)`,
+    `CREATE TABLE IF NOT EXISTS wn_passkeys (
+      id TEXT PRIMARY KEY,
+      role TEXT NOT NULL,
+      device_name TEXT NOT NULL DEFAULT 'iPhone 面容 ID',
+      public_key_jwk TEXT NOT NULL,
+      sign_count INTEGER NOT NULL DEFAULT 0,
+      transports TEXT NOT NULL DEFAULT 'internal',
+      created_at TEXT NOT NULL,
+      last_used_at TEXT NOT NULL DEFAULT ''
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_wn_passkeys_role ON wn_passkeys(role)`,
+    `CREATE TABLE IF NOT EXISTS wn_webauthn_challenges (
+      id TEXT PRIMARY KEY,
+      challenge TEXT NOT NULL,
+      purpose TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT '',
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS wn_device_invites (
+      id TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL UNIQUE,
+      target_role TEXT NOT NULL DEFAULT 'her',
+      label TEXT NOT NULL DEFAULT '',
+      expires_at INTEGER NOT NULL,
+      used_at TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
     )`
   ];
   for (const sql of stmts) {
@@ -1073,6 +1127,60 @@ function timingSafeEqualStr(a, b) {
   return diff === 0 && s1.length > 0;
 }
 
+function detectDeviceLabel(request) {
+  const ua = String(request?.headers?.get("user-agent") || "");
+  if (/MicroMessenger/i.test(ua)) {
+    return /iPhone/i.test(ua) ? "iPhone 微信内置" : "微信内置浏览器";
+  }
+  if (/iPhone/i.test(ua)) {
+    if (/CriOS/i.test(ua)) return "iPhone Chrome";
+    if (/Safari/i.test(ua)) return "iPhone Safari";
+    return "iPhone 主屏幕 App";
+  }
+  if (/iPad/i.test(ua)) return "iPad Safari";
+  if (/Android/i.test(ua)) return "Android 手机";
+  if (/Macintosh|Mac OS X/i.test(ua)) return /Chrome/i.test(ua) ? "Mac Chrome" : "Mac Safari";
+  if (/Windows/i.test(ua)) return /Edg\//i.test(ua) ? "Windows Edge" : "Windows Chrome";
+  return "常用设备";
+}
+
+function detectRequestCity(request) {
+  const city = cleanStr(request?.cf?.city || "", 40);
+  const region = cleanStr(request?.cf?.region || "", 40);
+  if (city && region && city !== region) return `${region} · ${city}`;
+  return city || region || "";
+}
+
+function resolveWebAuthnContext(request, env) {
+  const reqUrl = new URL(request.url);
+  const originHeader = cleanStr(request.headers.get("origin") || "", 200);
+  const expectedOrigins = new Set([reqUrl.origin]);
+  if (env?.ALLOWED_ORIGIN) {
+    try {
+      expectedOrigins.add(new URL(env.ALLOWED_ORIGIN).origin);
+    } catch {}
+  }
+  let rpId = reqUrl.hostname;
+  if (originHeader && expectedOrigins.has(originHeader)) {
+    try {
+      rpId = new URL(originHeader).hostname;
+    } catch {}
+  }
+  return { rpId, expectedOrigins: [...expectedOrigins] };
+}
+
+async function getPasskeyStats(db, role = null) {
+  await ensureSeedCoupleData(db);
+  const allRow = await db.prepare("SELECT COUNT(*) AS cnt FROM wn_passkeys").first();
+  const totalPasskeys = Number(allRow?.cnt || 0);
+  let myPasskeys = 0;
+  if (role === "him" || role === "her") {
+    const myRow = await db.prepare("SELECT COUNT(*) AS cnt FROM wn_passkeys WHERE role = ?").bind(role).first();
+    myPasskeys = Number(myRow?.cnt || 0);
+  }
+  return { totalPasskeys, myPasskeys };
+}
+
 async function checkPartnerAuth(request, env, helpers) {
   const cookies = helpers.parseCookies(request.headers.get("cookie"));
   const token = cookies[PARTNER_COOKIE];
@@ -1090,13 +1198,38 @@ async function checkPartnerAuth(request, env, helpers) {
 
   const profile = await loadProfileRaw(env.DB);
   const currentVer = Number(profile?.partner_token_version) || 1;
-  // Partner revocation increments partner_token_version for her sessions without locking out owner PIN sessions
+  // Partner revocation increments partner_token_version for her sessions without locking out owner sessions
   if (matchedRole === "her" && Number(payload.tv || 0) !== currentVer) return null;
+
+  // Enforce server-side per-device revocation when session ID (`sid`) is embedded
+  const sid = typeof payload.sid === "string" && payload.sid ? payload.sid : "";
+  let authVia = typeof payload.av === "string" && payload.av ? payload.av : "token";
+  if (sid) {
+    const sessRow = await env.DB
+      .prepare("SELECT id, role, auth_via, last_seen_at, expires_at, revoked_at FROM wn_sessions WHERE id = ?")
+      .bind(sid)
+      .first();
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!sessRow || sessRow.revoked_at || sessRow.role !== matchedRole || Number(sessRow.expires_at) <= nowSec) {
+      return null;
+    }
+    if (sessRow.auth_via) authVia = sessRow.auth_via;
+    // Throttled last_seen_at update (at most once per 10 minutes to minimize D1 writes)
+    const lastMs = Date.parse(sessRow.last_seen_at || "") || 0;
+    if (Date.now() - lastMs > 10 * 60 * 1000) {
+      await env.DB
+        .prepare("UPDATE wn_sessions SET last_seen_at = ? WHERE id = ?")
+        .bind(new Date().toISOString(), sid)
+        .run()
+        .catch(() => {});
+    }
+  }
 
   return {
     role: matchedRole,
     isOwner: matchedRole === "him",
-    authVia: "token",
+    authVia,
+    sid,
     hasJournalSso: false,
     payload,
     profile
@@ -1115,6 +1248,7 @@ async function resolveWithNanaAuth(request, env, helpers) {
       role: "him",
       isOwner: true,
       authVia: "sso",
+      sid: "",
       hasJournalSso: true,
       username: ownerSession.sub,
       profile
@@ -1123,24 +1257,18 @@ async function resolveWithNanaAuth(request, env, helpers) {
   return null;
 }
 
-async function createPartnerSessionToken(secret, tokenVersion, helpers, role = "her") {
+async function createPartnerSessionToken(secret, tokenVersion, helpers, role = "her", sid = "", authVia = "token") {
   const normalizedRole = role === "him" ? "him" : "her";
   const now = Math.floor(Date.now() / 1000);
   const payload = {
     sub: `withnana:${normalizedRole}`,
     role: normalizedRole,
     tv: Number(tokenVersion) || 1,
+    sid: sid || undefined,
+    av: authVia || "token",
     iat: now,
     exp: now + PARTNER_SESSION_SECONDS,
-    v: 1
-  };
-  // Reuse Worker's exact token verification format by signing via createSessionToken?
-  // Note: createSessionToken only accepts (username, secret, ttlSeconds) without `tv`,
-  // so sign using WebCrypto HMAC-SHA256 in the exact same base64url(payload).base64url(sig) format!
-  const toB64Url = (bytes) => {
-    let bin = "";
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    v: 2
   };
   const encodedPayload = toB64Url(textEncoder.encode(JSON.stringify(payload)));
   const key = await crypto.subtle.importKey(
@@ -1153,33 +1281,98 @@ async function createPartnerSessionToken(secret, tokenVersion, helpers, role = "
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, textEncoder.encode(encodedPayload)));
   return {
     token: `${encodedPayload}.${toB64Url(sig)}`,
-    expiresAt: payload.exp * 1000
+    expiresAt: payload.exp * 1000,
+    expSec: payload.exp
   };
 }
 
-async function checkPartnerRateLimit(db, ipKey) {
-  const nowMs = Date.now();
-  const row = await db.prepare("SELECT fail_count, locked_until FROM login_attempts WHERE ip_key = ?").bind(ipKey).first();
-  if (row && Number(row.locked_until) > nowMs) {
-    const mins = Math.max(1, Math.ceil((Number(row.locked_until) - nowMs) / 60000));
-    return { locked: true, mins };
-  }
-  return { locked: false, failCount: Number(row?.fail_count || 0) };
-}
-
-async function recordPartnerLoginFailure(db, ipKey, prevCount) {
-  const nextCount = prevCount + 1;
-  const nowMs = Date.now();
-  const lockedUntil = nextCount >= MAX_LOGIN_FAILS ? nowMs + LOCKOUT_MS : 0;
+async function issueTrackedSession(db, secret, tokenVersion, helpers, role, authVia, request, customDeviceLabel = "") {
+  await ensureSeedCoupleData(db);
+  const sid = genId("wns");
+  const nowIso = new Date().toISOString();
+  const issued = await createPartnerSessionToken(secret, tokenVersion, helpers, role, sid, authVia);
+  const deviceLabel = cleanStr(customDeviceLabel || detectDeviceLabel(request), 64);
+  const ipCity = detectRequestCity(request);
+  const ua = cleanStr(request?.headers?.get("user-agent") || "", 200);
   await db
     .prepare(
-      `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(ip_key) DO UPDATE SET fail_count = excluded.fail_count, locked_until = excluded.locked_until, updated_at = excluded.updated_at`
+      `INSERT INTO wn_sessions (id, role, auth_via, device_label, ip_city, user_agent, created_at, last_seen_at, expires_at, revoked_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '')`
     )
-    .bind(ipKey, nextCount, lockedUntil, nowMs)
+    .bind(sid, role === "him" ? "him" : "her", authVia, deviceLabel, ipCity, ua, nowIso, nowIso, issued.expSec)
     .run();
-  return { nextCount, lockedUntil };
+  return { ...issued, sid, deviceLabel };
+}
+
+async function renewTrackedSessionIfNeeded(db, auth, secret, tokenVersion, helpers, isHttps, crossSubdomain) {
+  if (!auth || !auth.payload || auth.authVia === "sso") return "";
+  const remaining = Number(auth.payload.exp || 0) - Math.floor(Date.now() / 1000);
+  if (remaining <= 0 || remaining >= PARTNER_RENEW_THRESHOLD_SECONDS) return "";
+  const sid = auth.sid || "";
+  const refreshed = await createPartnerSessionToken(secret, tokenVersion, helpers, auth.role, sid, auth.authVia || "token");
+  if (sid) {
+    await db
+      .prepare("UPDATE wn_sessions SET expires_at = ?, last_seen_at = ? WHERE id = ? AND revoked_at = ''")
+      .bind(refreshed.expSec, new Date().toISOString(), sid)
+      .run()
+      .catch(() => {});
+  }
+  return buildPartnerCookie(refreshed.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain);
+}
+
+async function checkPartnerRateLimit(db, ipKey) {
+  await ensureSeedCoupleData(db);
+  const nowMs = Date.now();
+  const [ipRow, globalRow] = await Promise.all([
+    db.prepare("SELECT fail_count, locked_until, updated_at FROM login_attempts WHERE ip_key = ?").bind(ipKey).first(),
+    db.prepare("SELECT fail_count, locked_until, updated_at FROM login_attempts WHERE ip_key = 'wn_partner:GLOBAL'").first()
+  ]);
+  if (globalRow && Number(globalRow.locked_until) > nowMs) {
+    const mins = Math.max(1, Math.ceil((Number(globalRow.locked_until) - nowMs) / 60000));
+    return { locked: true, globalLocked: true, mins };
+  }
+  if (ipRow && Number(ipRow.locked_until) > nowMs) {
+    const mins = Math.max(1, Math.ceil((Number(ipRow.locked_until) - nowMs) / 60000));
+    return { locked: true, globalLocked: false, mins };
+  }
+  const decayedGlobal =
+    globalRow && nowMs - Number(globalRow.updated_at || 0) > WITHNANA_CONSTRAINTS.GLOBAL_DECAY_MS
+      ? 0
+      : Number(globalRow?.fail_count || 0);
+  return { locked: false, failCount: Number(ipRow?.fail_count || 0), globalFailCount: decayedGlobal };
+}
+
+async function recordPartnerLoginFailure(db, ipKey, prevCount, prevGlobalCount = 0) {
+  const nextCount = prevCount + 1;
+  const nextGlobal = prevGlobalCount + 1;
+  const nowMs = Date.now();
+  const lockedUntil = nextCount >= MAX_LOGIN_FAILS ? nowMs + LOCKOUT_MS : 0;
+  let globalLockedUntil = 0;
+  if (nextGlobal >= WITHNANA_CONSTRAINTS.GLOBAL_MAX_FAILS_L2) {
+    globalLockedUntil = nowMs + WITHNANA_CONSTRAINTS.GLOBAL_LOCK_L2_MS;
+  } else if (nextGlobal >= WITHNANA_CONSTRAINTS.GLOBAL_MAX_FAILS_L1) {
+    globalLockedUntil = nowMs + WITHNANA_CONSTRAINTS.GLOBAL_LOCK_L1_MS;
+  }
+
+  await Promise.all([
+    db
+      .prepare(
+        `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(ip_key) DO UPDATE SET fail_count = excluded.fail_count, locked_until = excluded.locked_until, updated_at = excluded.updated_at`
+      )
+      .bind(ipKey, nextCount, lockedUntil, nowMs)
+      .run(),
+    db
+      .prepare(
+        `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
+         VALUES ('wn_partner:GLOBAL', ?, ?, ?)
+         ON CONFLICT(ip_key) DO UPDATE SET fail_count = excluded.fail_count, locked_until = excluded.locked_until, updated_at = excluded.updated_at`
+      )
+      .bind(nextGlobal, globalLockedUntil, nowMs)
+      .run()
+  ]);
+  return { nextCount, lockedUntil, nextGlobal, globalLockedUntil };
 }
 
 async function clearPartnerLoginFailures(db, ipKey) {
@@ -1199,17 +1392,22 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   /* ==================== 1. PUBLIC AUTH & SESSION ENDPOINTS ==================== */
   if (subPath === "/health" && method === "GET") {
     const auth = await resolveWithNanaAuth(request, env, helpers);
-    const profile = auth?.profile || (await loadProfileRaw(env.DB));
-    let renewedCookie = "";
-    if (auth && auth.authVia === "token" && auth.payload) {
-      const remaining = Number(auth.payload.exp || 0) - Math.floor(Date.now() / 1000);
-      if (remaining > 0 && remaining < PARTNER_RENEW_THRESHOLD_SECONDS) {
-        const refreshed = await createPartnerSessionToken(env.SESSION_SECRET, profile.partner_token_version, helpers, auth.role);
-        renewedCookie = buildPartnerCookie(refreshed.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain);
-      }
-    }
-    const v2Row = await loadCottageV2Raw(env.DB);
+    const [profile, v2Row, pkStats] = await Promise.all([
+      auth?.profile ? Promise.resolve(auth.profile) : loadProfileRaw(env.DB),
+      loadCottageV2Raw(env.DB),
+      getPasskeyStats(env.DB, auth?.role || null)
+    ]);
+    const renewedCookie = await renewTrackedSessionIfNeeded(
+      env.DB,
+      auth,
+      env.SESSION_SECRET,
+      profile.partner_token_version,
+      helpers,
+      isHttps,
+      crossSubdomain
+    );
     const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const pinPublicDisabled = Boolean(v2Prefs?.pinPublicDisabled);
     const himCodeConfigured = Boolean(cleanStr(env.WITHNANA_HIM_CODE || "", 64) || v2Prefs?.himCodeHash);
     const herCodeConfigured = Boolean(profile?.partner_pass_hash || cleanStr(env.WITHNANA_HER_CODE || "", 64));
     const hydratedTitle = hydrateProfile(profile, false).siteTitle;
@@ -1220,9 +1418,13 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         role: auth ? auth.role : null,
         isOwner: Boolean(auth?.isOwner),
         authVia: auth?.authVia || null,
-        tokenLoginEnabled: himCodeConfigured || herCodeConfigured,
+        passkeyEnabled: pkStats.totalPasskeys > 0,
+        passkeyCount: pkStats.totalPasskeys,
+        myPasskeyCount: pkStats.myPasskeys,
+        pinPublicDisabled,
+        tokenLoginEnabled: !pinPublicDisabled && (himCodeConfigured || herCodeConfigured),
         partnerPassEnabled: herCodeConfigured,
-        sessionDays: 15,
+        sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
         siteTitle: hydratedTitle
       },
       200,
@@ -1230,13 +1432,128 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     );
   }
 
-  // Unified Dual-Role Couple Keyhole Login (4-digit token or passphrase -> 15-day role cookie!)
+  // Passkey (Face ID / Touch ID) Public Login — Step 1: Challenge Options
+  if (subPath === "/auth/passkey/login/options" && method === "POST") {
+    await ensureSeedCoupleData(env.DB);
+    const { rpId } = resolveWebAuthnContext(request, env);
+    const nowSec = Math.floor(Date.now() / 1000);
+    await env.DB.prepare("DELETE FROM wn_webauthn_challenges WHERE expires_at <= ?").bind(nowSec).run();
+    const challengeId = genId("wac");
+    const challenge = randomB64Url(32);
+    const expiresAt = nowSec + WITHNANA_CONSTRAINTS.CHALLENGE_TTL_SECONDS;
+    await env.DB
+      .prepare(
+        `INSERT INTO wn_webauthn_challenges (id, challenge, purpose, role, expires_at, created_at)
+         VALUES (?, ?, 'login', '', ?, ?)`
+      )
+      .bind(challengeId, challenge, expiresAt, new Date().toISOString())
+      .run();
+    return jsonResponse({
+      ok: true,
+      challengeId,
+      challenge,
+      rpId,
+      timeout: 60000,
+      userVerification: "required"
+    });
+  }
+
+  // Passkey (Face ID / Touch ID) Public Login — Step 2: Verify ECDSA P-256 Assertion & Issue 30-Day Session
+  if (subPath === "/auth/passkey/login/verify" && method === "POST") {
+    await ensureSeedCoupleData(env.DB);
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const challengeId = cleanStr(d.challengeId || "", 64);
+    const credentialId = cleanStr(d.credentialId || "", 512);
+    if (!challengeId || !credentialId) {
+      return jsonResponse({ error: "缺少面容验证凭据，请重试" }, 400);
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const chalRow = await env.DB
+      .prepare("SELECT id, challenge, purpose, expires_at FROM wn_webauthn_challenges WHERE id = ?")
+      .bind(challengeId)
+      .first();
+    // Always consume challenge immediately (single-use anti-replay!)
+    await env.DB.prepare("DELETE FROM wn_webauthn_challenges WHERE id = ?").bind(challengeId).run();
+    if (!chalRow || chalRow.purpose !== "login" || Number(chalRow.expires_at) <= nowSec) {
+      return jsonResponse({ error: "面容验证已超时，请再轻触一次" }, 400);
+    }
+
+    const pkRow = await env.DB
+      .prepare("SELECT id, role, device_name, public_key_jwk, sign_count FROM wn_passkeys WHERE id = ?")
+      .bind(credentialId)
+      .first();
+    if (!pkRow) {
+      return jsonResponse({ error: "该设备面容密钥未绑定或已被移除，请用密语或授权链接重新绑定" }, 401);
+    }
+
+    const { rpId, expectedOrigins } = resolveWebAuthnContext(request, env);
+    const verified = await verifyAuthenticationResponse({
+      clientDataJSON: d.clientDataJSON,
+      authenticatorData: d.authenticatorData,
+      signature: d.signature,
+      publicKeyJwk: pkRow.public_key_jwk,
+      storedSignCount: pkRow.sign_count,
+      expectedChallenge: chalRow.challenge,
+      expectedOrigins,
+      expectedRpId: rpId
+    });
+    if (!verified.ok) {
+      return jsonResponse({ error: verified.error || "面容验证失败" }, 401);
+    }
+
+    const nowIso = new Date().toISOString();
+    await env.DB
+      .prepare("UPDATE wn_passkeys SET sign_count = ?, last_used_at = ? WHERE id = ?")
+      .bind(verified.newSignCount, nowIso, pkRow.id)
+      .run();
+
+    const profile = await loadProfileRaw(env.DB);
+    const matchedRole = pkRow.role === "him" ? "him" : "her";
+    const issued = await issueTrackedSession(
+      env.DB,
+      env.SESSION_SECRET,
+      profile.partner_token_version,
+      helpers,
+      matchedRole,
+      "passkey",
+      request,
+      pkRow.device_name
+    );
+    const rawName = matchedRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
+    const displayName = matchedRole === "him" && rawName === "振国" ? "王振国" : rawName;
+    return jsonResponse(
+      {
+        ok: true,
+        role: matchedRole,
+        isOwner: matchedRole === "him",
+        authVia: "passkey",
+        name: rawName,
+        displayName,
+        sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
+        expiresAt: issued.expiresAt
+      },
+      200,
+      { "Set-Cookie": buildPartnerCookie(issued.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain) }
+    );
+  }
+
+  // Unified Dual-Role Couple Keyhole Login (PIN / Passphrase -> 30-day tracked device cookie!)
   if ((subPath === "/auth/token-login" || subPath === "/auth/partner-login") && method === "POST") {
     const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || "unknown";
     const ipKey = `wn_partner:${ip}`;
     const rl = await checkPartnerRateLimit(env.DB, ipKey);
     if (rl.locked) {
-      return jsonResponse({ error: `尝试次数过多，请 ${rl.mins} 分钟后再试。` }, 429);
+      return jsonResponse(
+        {
+          error: rl.globalLocked
+            ? `安全防护已激活，口令登录暂时冷却 ${rl.mins} 分钟（已绑定手机仍可用面容 ID 直接进入）`
+            : `尝试次数过多，请 ${rl.mins} 分钟后再试。`
+        },
+        429
+      );
     }
 
     const parsed = await readJsonBody(request);
@@ -1244,9 +1561,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const rawInput =
       typeof parsed.data?.token === "string"
         ? parsed.data.token.trim()
-        : typeof parsed.data?.passphrase === "string"
-          ? parsed.data.passphrase.trim()
-          : "";
+        : typeof parsed.data?.code === "string"
+          ? parsed.data.code.trim()
+          : typeof parsed.data?.passphrase === "string"
+            ? parsed.data.passphrase.trim()
+            : "";
 
     if (!rawInput) {
       return jsonResponse({ error: "请输入你们约定的专属时光信物" }, 400);
@@ -1254,6 +1573,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
 
     const [profile, v2Row] = await Promise.all([loadProfileRaw(env.DB), loadCottageV2Raw(env.DB)]);
     const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const pinPublicDisabled = Boolean(v2Prefs?.pinPublicDisabled);
+    const isShortPin = /^\d{4}$/.test(rawInput);
+    if (pinPublicDisabled && (subPath === "/auth/token-login" || isShortPin)) {
+      return jsonResponse(
+        { error: "已开启高安全模式并关闭公网 4 位数字码，请使用面容 ID、长密语或主理人账号登录。" },
+        403
+      );
+    }
+
     const envHimCode = cleanStr(env.WITHNANA_HIM_CODE || "", 64);
     const envHerCode = cleanStr(env.WITHNANA_HER_CODE || "", 64);
     const iterations = Number(env.PBKDF2_ITERATIONS || 100000);
@@ -1267,12 +1595,12 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         matchedRole = "her";
       }
     }
-    if (!matchedRole && envHerCode && timingSafeEqualStr(rawInput, envHerCode)) {
+    if (!matchedRole && !pinPublicDisabled && envHerCode && timingSafeEqualStr(rawInput, envHerCode)) {
       matchedRole = "her";
     }
 
-    // 2. Check Wang Zhenguo ("him") — ONLY on /auth/token-login (keep /auth/partner-login strictly her-only!)
-    if (!matchedRole && subPath === "/auth/token-login") {
+    // 2. Check Wang Zhenguo ("him") — ONLY on /auth/token-login when public PIN is enabled
+    if (!matchedRole && subPath === "/auth/token-login" && !pinPublicDisabled) {
       if (v2Prefs?.himCodeHash && v2Prefs?.himCodeSalt) {
         const candidateHim = await derivePasswordHash(rawInput, v2Prefs.himCodeSalt, iterations);
         if (timingSafeEqualStr(candidateHim, v2Prefs.himCodeHash)) {
@@ -1289,16 +1617,31 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       if (!hasAnyConfigured) {
         return jsonResponse({ error: "尚未配置专属时光令牌，请先由主理人登录后设置。" }, 400);
       }
-      const fail = await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount);
+      const fail = await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount, rl.globalFailCount);
       const remain = Math.max(0, MAX_LOGIN_FAILS - fail.nextCount);
       return jsonResponse(
-        { error: remain > 0 ? `时光信物轻轻错了一位，还有 ${remain} 次机会` : "尝试次数过多，请 15 分钟后再试。" },
-        fail.lockedUntil ? 429 : 401
+        {
+          error: fail.globalLockedUntil
+            ? "安全防护已触发全站口令冷却，请稍后再试或使用面容 ID 解锁。"
+            : remain > 0
+              ? `时光信物轻轻错了一位，还有 ${remain} 次机会`
+              : "尝试次数过多，请 15 分钟后再试。"
+        },
+        fail.lockedUntil || fail.globalLockedUntil ? 429 : 401
       );
     }
 
     await clearPartnerLoginFailures(env.DB, ipKey);
-    const issued = await createPartnerSessionToken(env.SESSION_SECRET, profile.partner_token_version, helpers, matchedRole);
+    const via = subPath === "/auth/partner-login" ? "passphrase" : "pin";
+    const issued = await issueTrackedSession(
+      env.DB,
+      env.SESSION_SECRET,
+      profile.partner_token_version,
+      helpers,
+      matchedRole,
+      via,
+      request
+    );
     const rawName = matchedRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
     const displayName = matchedRole === "him" && rawName === "振国" ? "王振国" : rawName;
     return jsonResponse(
@@ -1306,9 +1649,10 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         ok: true,
         role: matchedRole,
         isOwner: matchedRole === "him",
+        authVia: via,
         name: rawName,
         displayName,
-        sessionDays: 15,
+        sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
         expiresAt: issued.expiresAt
       },
       200,
@@ -1327,25 +1671,82 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
     const token = cleanStr(parsed.data?.token || "", 128);
     const profile = await loadProfileRaw(env.DB);
-    if (!token || !profile?.partner_invite_hash) {
-      await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount);
-      return jsonResponse({ error: "这份邀请卡已失效，请让对方重新发一张哦" }, 401);
+    if (!token) {
+      await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount, rl.globalFailCount);
+      return jsonResponse({ error: "这份授权链接已失效，请重新生成" }, 401);
     }
+
     const hashed = await sha256Hex(token);
-    if (hashed !== profile.partner_invite_hash) {
-      await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount);
+    const nowSec = Math.floor(Date.now() / 1000);
+    let targetRole = "";
+    let oneTimeUsed = false;
+
+    // 1. Prefer 10-minute single-use device invite (atomic consume prevents reuse/race!)
+    const invRow = await env.DB
+      .prepare("SELECT id, target_role, expires_at, used_at FROM wn_device_invites WHERE token_hash = ?")
+      .bind(hashed)
+      .first();
+    if (invRow) {
+      if (invRow.used_at || Number(invRow.expires_at) <= nowSec) {
+        await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount, rl.globalFailCount);
+        return jsonResponse({ error: "这条一次性授权链接已使用或已超过 10 分钟有效期，请让对方重新生成" }, 401);
+      }
+      const consume = await env.DB
+        .prepare("UPDATE wn_device_invites SET used_at = ? WHERE id = ? AND used_at = ''")
+        .bind(new Date().toISOString(), invRow.id)
+        .run();
+      if (!consume?.meta?.changes) {
+        return jsonResponse({ error: "这条一次性授权链接已被使用" }, 401);
+      }
+      targetRole = invRow.target_role === "him" ? "him" : "her";
+      oneTimeUsed = true;
+    } else if (profile?.partner_invite_hash && timingSafeEqualStr(hashed, profile.partner_invite_hash)) {
+      // 2. Legacy profile invite fallback
+      targetRole = "her";
+    }
+
+    if (!targetRole) {
+      await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount, rl.globalFailCount);
       return jsonResponse({ error: "这份邀请卡已失效，请让对方重新发一张哦" }, 401);
     }
+
     await clearPartnerLoginFailures(env.DB, ipKey);
-    const issued = await createPartnerSessionToken(env.SESSION_SECRET, profile.partner_token_version, helpers);
+    const issued = await issueTrackedSession(
+      env.DB,
+      env.SESSION_SECRET,
+      profile.partner_token_version,
+      helpers,
+      targetRole,
+      "invite",
+      request
+    );
+    const rawName = targetRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
     return jsonResponse(
-      { ok: true, role: "her", isOwner: false, name: profile.her_name || "娜娜", expiresAt: issued.expiresAt },
+      {
+        ok: true,
+        role: targetRole,
+        isOwner: targetRole === "him",
+        name: rawName,
+        oneTimeConsumed: oneTimeUsed,
+        promptBindPasskey: true,
+        sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
+        expiresAt: issued.expiresAt
+      },
       200,
       { "Set-Cookie": buildPartnerCookie(issued.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain) }
     );
   }
 
   if (subPath === "/auth/logout" && method === "POST") {
+    // Also revoke server-side tracked device session immediately so stolen cookies can't be replayed
+    const curAuth = await checkPartnerAuth(request, env, helpers).catch(() => null);
+    if (curAuth?.sid) {
+      await env.DB
+        .prepare("UPDATE wn_sessions SET revoked_at = ? WHERE id = ?")
+        .bind(new Date().toISOString(), curAuth.sid)
+        .run()
+        .catch(() => {});
+    }
     const headers = new Headers(
       securityHeaders({
         "Content-Type": "application/json; charset=utf-8",
@@ -1361,8 +1762,13 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   if (!auth) {
     // On /bootstrap or /gym/bootstrap 401, include auth-gate discovery flags so the frontend boots in 1 RTT!
     if ((subPath === "/bootstrap" || subPath === "/gym/bootstrap") && method === "GET") {
-      const [profile, v2Row] = await Promise.all([loadProfileRaw(env.DB), loadCottageV2Raw(env.DB)]);
+      const [profile, v2Row, pkStats] = await Promise.all([
+        loadProfileRaw(env.DB),
+        loadCottageV2Raw(env.DB),
+        getPasskeyStats(env.DB)
+      ]);
       const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+      const pinPublicDisabled = Boolean(v2Prefs?.pinPublicDisabled);
       const himCodeConfigured = Boolean(cleanStr(env.WITHNANA_HIM_CODE || "", 64) || v2Prefs?.himCodeHash);
       const herCodeConfigured = Boolean(profile?.partner_pass_hash || cleanStr(env.WITHNANA_HER_CODE || "", 64));
       return jsonResponse(
@@ -1373,7 +1779,10 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
             subPath === "/gym/bootstrap"
               ? "请先验证你们的专属身份后再进入栖光运动间"
               : "请先验证你们的专属身份后再进入千里暖居",
-          tokenLoginEnabled: himCodeConfigured || herCodeConfigured,
+          passkeyEnabled: pkStats.totalPasskeys > 0,
+          passkeyCount: pkStats.totalPasskeys,
+          pinPublicDisabled,
+          tokenLoginEnabled: !pinPublicDisabled && (himCodeConfigured || herCodeConfigured),
           partnerPassEnabled: herCodeConfigured,
           sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
           siteTitle: subPath === "/gym/bootstrap" ? "栖光运动间 · Kinetic Room" : hydrateProfile(profile, false).siteTitle
@@ -1387,32 +1796,271 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   const viewerRole = auth.role; // "him" | "her"
   const isOwner = Boolean(auth.isOwner);
 
-  /* ==================== 2.5. KINETIC ROOM (/gym/) SUB-ROUTER ==================== */
-  if (subPath === "/gym" || subPath.startsWith("/gym/")) {
-    const profileRow = await loadProfileRaw(env.DB);
-    let renewedCookie = "";
-    if (subPath === "/gym/bootstrap" && method === "GET" && auth.authVia === "token" && auth.payload) {
-      const remaining = Number(auth.payload.exp || 0) - Math.floor(Date.now() / 1000);
-      if (remaining > 0 && remaining < PARTNER_RENEW_THRESHOLD_SECONDS) {
-        const refreshed = await createPartnerSessionToken(env.SESSION_SECRET, profileRow.partner_token_version, helpers, auth.role);
-        renewedCookie = buildPartnerCookie(refreshed.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain);
+  /* ==================== 2.2. PASSKEY REGISTRATION & DEVICE SECURITY CENTER ==================== */
+  if (subPath === "/auth/passkey/register/options" && method === "POST") {
+    await ensureSeedCoupleData(env.DB);
+    const { rpId } = resolveWebAuthnContext(request, env);
+    const nowSec = Math.floor(Date.now() / 1000);
+    await env.DB.prepare("DELETE FROM wn_webauthn_challenges WHERE expires_at <= ?").bind(nowSec).run();
+    const challengeId = genId("war");
+    const challenge = randomB64Url(32);
+    const expiresAt = nowSec + WITHNANA_CONSTRAINTS.CHALLENGE_TTL_SECONDS;
+    await env.DB
+      .prepare(
+        `INSERT INTO wn_webauthn_challenges (id, challenge, purpose, role, expires_at, created_at)
+         VALUES (?, ?, 'register', ?, ?, ?)`
+      )
+      .bind(challengeId, challenge, viewerRole, expiresAt, new Date().toISOString())
+      .run();
+
+    const [profile, existingRes] = await Promise.all([
+      loadProfileRaw(env.DB),
+      env.DB.prepare("SELECT id FROM wn_passkeys WHERE role = ?").bind(viewerRole).all()
+    ]);
+    const displayName =
+      viewerRole === "him" ? `${profile.him_name || "振国"} · 千里暖居` : `${profile.her_name || "娜娜"} · 千里暖居`;
+
+    return jsonResponse({
+      ok: true,
+      challengeId,
+      challenge,
+      rp: { name: "千里暖居 · 栖光", id: rpId },
+      user: {
+        id: toB64Url(textEncoder.encode(`withnana_role_${viewerRole}`)),
+        name: viewerRole === "him" ? "zhenguo@withnana" : "nana@withnana",
+        displayName
+      },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+      timeout: 60000,
+      authenticatorSelection: {
+        authenticatorAttachment: "platform",
+        residentKey: "required",
+        requireResidentKey: true,
+        userVerification: "required"
+      },
+      excludeCredentials: (existingRes.results || []).map((r) => ({ id: r.id, type: "public-key" }))
+    });
+  }
+
+  if (subPath === "/auth/passkey/register/verify" && method === "POST") {
+    await ensureSeedCoupleData(env.DB);
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const challengeId = cleanStr(d.challengeId || "", 64);
+    if (!challengeId) return jsonResponse({ error: "缺少验证挑战 ID" }, 400);
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const chalRow = await env.DB
+      .prepare("SELECT id, challenge, purpose, role, expires_at FROM wn_webauthn_challenges WHERE id = ?")
+      .bind(challengeId)
+      .first();
+    await env.DB.prepare("DELETE FROM wn_webauthn_challenges WHERE id = ?").bind(challengeId).run();
+    if (!chalRow || chalRow.purpose !== "register" || chalRow.role !== viewerRole || Number(chalRow.expires_at) <= nowSec) {
+      return jsonResponse({ error: "绑定挑战已超时，请重新点击绑定面容 ID" }, 400);
+    }
+
+    const { rpId, expectedOrigins } = resolveWebAuthnContext(request, env);
+    const verified = await verifyRegistrationResponse({
+      credentialId: d.credentialId,
+      clientDataJSON: d.clientDataJSON,
+      authenticatorData: d.authenticatorData,
+      attestationObject: d.attestationObject,
+      publicKeySpki: d.publicKeySpki,
+      expectedChallenge: chalRow.challenge,
+      expectedOrigins,
+      expectedRpId: rpId
+    });
+    if (!verified.ok) {
+      return jsonResponse({ error: verified.error || "面容密钥注册失败" }, 400);
+    }
+
+    const deviceName = cleanStr(d.deviceName || `${detectDeviceLabel(request)} · 面容 ID`, 64);
+    const transports = Array.isArray(d.transports) ? d.transports.slice(0, 6).join(",") : "internal";
+    const nowIso = new Date().toISOString();
+    await env.DB
+      .prepare(
+        `INSERT INTO wn_passkeys (id, role, device_name, public_key_jwk, sign_count, transports, created_at, last_used_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, '')
+         ON CONFLICT(id) DO UPDATE SET device_name = excluded.device_name, public_key_jwk = excluded.public_key_jwk`
+      )
+      .bind(verified.credentialId, viewerRole, deviceName, JSON.stringify(verified.publicKeyJwk), verified.signCount, transports, nowIso)
+      .run();
+
+    const pkStats = await getPasskeyStats(env.DB, viewerRole);
+    return jsonResponse({
+      ok: true,
+      credentialId: verified.credentialId,
+      deviceName,
+      myPasskeyCount: pkStats.myPasskeys,
+      totalPasskeys: pkStats.totalPasskeys
+    });
+  }
+
+  if (subPath === "/security/overview" && method === "GET") {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const [profile, v2Row, pkRes, sessRes, invCountRow] = await Promise.all([
+      loadProfileRaw(env.DB),
+      loadCottageV2Raw(env.DB),
+      isOwner
+        ? env.DB.prepare("SELECT id, role, device_name, created_at, last_used_at FROM wn_passkeys ORDER BY created_at DESC").all()
+        : env.DB.prepare("SELECT id, role, device_name, created_at, last_used_at FROM wn_passkeys WHERE role = ? ORDER BY created_at DESC").bind(viewerRole).all(),
+      isOwner
+        ? env.DB.prepare("SELECT id, role, auth_via, device_label, ip_city, created_at, last_seen_at, expires_at FROM wn_sessions WHERE revoked_at = '' AND expires_at > ? ORDER BY last_seen_at DESC LIMIT 30").bind(nowSec).all()
+        : env.DB.prepare("SELECT id, role, auth_via, device_label, ip_city, created_at, last_seen_at, expires_at FROM wn_sessions WHERE role = ? AND revoked_at = '' AND expires_at > ? ORDER BY last_seen_at DESC LIMIT 20").bind(viewerRole, nowSec).all(),
+      isOwner
+        ? env.DB.prepare("SELECT COUNT(*) AS cnt FROM wn_device_invites WHERE used_at = '' AND expires_at > ?").bind(nowSec).first()
+        : Promise.resolve({ cnt: 0 })
+    ]);
+    const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+    return jsonResponse({
+      ok: true,
+      role: viewerRole,
+      isOwner,
+      currentSessionId: auth.sid || "",
+      sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
+      pinPublicDisabled: Boolean(v2Prefs?.pinPublicDisabled),
+      hasPartnerPassphrase: Boolean(profile?.partner_pass_hash),
+      activeInviteCount: Number(invCountRow?.cnt || 0),
+      passkeys: (pkRes.results || []).map((r) => ({
+        id: r.id,
+        role: r.role,
+        deviceName: r.device_name,
+        createdAt: r.created_at,
+        lastUsedAt: r.last_used_at || ""
+      })),
+      sessions: (sessRes.results || []).map((r) => ({
+        id: r.id,
+        role: r.role,
+        authVia: r.auth_via,
+        deviceLabel: r.device_label,
+        ipCity: r.ip_city || "",
+        createdAt: r.created_at,
+        lastSeenAt: r.last_seen_at,
+        expiresAt: Number(r.expires_at) * 1000,
+        isCurrent: Boolean(auth.sid && auth.sid === r.id)
+      }))
+    });
+  }
+
+  if (subPath.startsWith("/security/passkeys/") && method === "DELETE") {
+    const pkId = decodeURIComponent(subPath.slice("/security/passkeys/".length));
+    const existing = await env.DB.prepare("SELECT id, role FROM wn_passkeys WHERE id = ?").bind(pkId).first();
+    if (!existing) return jsonResponse({ error: "未找到该通行密钥" }, 404);
+    if (!isOwner && existing.role !== viewerRole) return jsonResponse({ error: "无权移除对方设备的密钥" }, 403);
+    await env.DB.prepare("DELETE FROM wn_passkeys WHERE id = ?").bind(pkId).run();
+    return jsonResponse({ ok: true, deletedId: pkId });
+  }
+
+  if (subPath === "/security/sessions/revoke-others" && method === "POST") {
+    const parsed = await readJsonBody(request).catch(() => ({ data: {} }));
+    const scope = isOwner && parsed.data?.scope === "all" ? "all" : "self";
+    const nowIso = new Date().toISOString();
+    const curSid = auth.sid || "";
+    if (scope === "all") {
+      if (curSid) {
+        await env.DB.prepare("UPDATE wn_sessions SET revoked_at = ? WHERE revoked_at = '' AND id != ?").bind(nowIso, curSid).run();
+      } else {
+        await env.DB.prepare("UPDATE wn_sessions SET revoked_at = ? WHERE revoked_at = ''").bind(nowIso).run();
+      }
+    } else {
+      if (curSid) {
+        await env.DB.prepare("UPDATE wn_sessions SET revoked_at = ? WHERE role = ? AND revoked_at = '' AND id != ?").bind(nowIso, viewerRole, curSid).run();
+      } else {
+        await env.DB.prepare("UPDATE wn_sessions SET revoked_at = ? WHERE role = ? AND revoked_at = ''").bind(nowIso, viewerRole).run();
       }
     }
+    return jsonResponse({ ok: true });
+  }
+
+  if (subPath.startsWith("/security/sessions/") && method === "DELETE") {
+    const sid = decodeURIComponent(subPath.slice("/security/sessions/".length));
+    const existing = await env.DB.prepare("SELECT id, role FROM wn_sessions WHERE id = ?").bind(sid).first();
+    if (!existing) return jsonResponse({ error: "未找到该登录设备" }, 404);
+    if (!isOwner && existing.role !== viewerRole) return jsonResponse({ error: "无权下线对方的设备" }, 403);
+    await env.DB.prepare("UPDATE wn_sessions SET revoked_at = ? WHERE id = ?").bind(new Date().toISOString(), sid).run();
+    return jsonResponse({ ok: true, revokedId: sid });
+  }
+
+  if (subPath === "/security/invites" && method === "POST") {
+    if (!isOwner) return jsonResponse({ error: "仅主理人可生成一次性设备授权链接" }, 403);
+    const parsed = await readJsonBody(request).catch(() => ({ data: {} }));
+    const targetRole = parsed.data?.targetRole === "him" ? "him" : "her";
+    const label = cleanStr(parsed.data?.label || (targetRole === "him" ? "振国新设备" : "娜娜的新 iPhone"), 48);
+    const rawToken = randomB64Url(24);
+    const tokenHash = await sha256Hex(rawToken);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expiresAt = nowSec + WITHNANA_CONSTRAINTS.INVITE_TTL_SECONDS;
+    const invId = genId("winv");
+    await env.DB.prepare("DELETE FROM wn_device_invites WHERE expires_at <= ? OR used_at != ''").bind(nowSec - 3600).run();
+    await env.DB
+      .prepare(
+        `INSERT INTO wn_device_invites (id, token_hash, target_role, label, expires_at, used_at, created_at)
+         VALUES (?, ?, ?, ?, ?, '', ?)`
+      )
+      .bind(invId, tokenHash, targetRole, label, expiresAt, new Date().toISOString())
+      .run();
+    return jsonResponse({
+      ok: true,
+      id: invId,
+      inviteToken: rawToken,
+      targetRole,
+      label,
+      expiresInSeconds: WITHNANA_CONSTRAINTS.INVITE_TTL_SECONDS,
+      expiresAt: expiresAt * 1000
+    });
+  }
+
+  if (subPath === "/security/policy" && method === "PUT") {
+    if (!isOwner) return jsonResponse({ error: "仅主理人可修改安全策略" }, 403);
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const v2Row = await loadCottageV2Raw(env.DB);
+    const curPrefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const nextPinDisabled = typeof d.pinPublicDisabled === "boolean" ? d.pinPublicDisabled : Boolean(curPrefs.pinPublicDisabled);
+    const nextPrefs = { ...curPrefs, pinPublicDisabled: nextPinDisabled };
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), new Date().toISOString())
+      .run();
+    return jsonResponse({ ok: true, pinPublicDisabled: nextPinDisabled });
+  }
+
+  /* ==================== 2.5. KINETIC ROOM (/gym/) SUB-ROUTER ==================== */
+  if (subPath === "/gym" || subPath.startsWith("/gym/")) {
+    const [profileRow, v2Row, pkStats] = await Promise.all([
+      loadProfileRaw(env.DB),
+      loadCottageV2Raw(env.DB),
+      getPasskeyStats(env.DB, viewerRole)
+    ]);
+    const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const renewedCookie =
+      subPath === "/gym/bootstrap" && method === "GET"
+        ? await renewTrackedSessionIfNeeded(env.DB, auth, env.SESSION_SECRET, profileRow.partner_token_version, helpers, isHttps, crossSubdomain)
+        : "";
     return handleGymRequest(request, env, subPath, method, {
       viewerRole,
       isOwner,
       auth,
       profileRow,
       renewedCookie,
+      securityMeta: {
+        sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
+        myPasskeyCount: pkStats.myPasskeys,
+        totalPasskeys: pkStats.totalPasskeys,
+        pinPublicDisabled: Boolean(v2Prefs?.pinPublicDisabled),
+        currentSessionId: auth.sid || ""
+      },
       readJsonBody,
       jsonResponse,
       rewardCottage
     });
   }
 
-  /* ==================== 3. FULL BOOTSTRAP (WITH SLIDING 15-DAY COOKIE RENEWAL) ==================== */
+  /* ==================== 3. FULL BOOTSTRAP (WITH SLIDING 30-DAY COOKIE RENEWAL) ==================== */
   if (subPath === "/bootstrap" && method === "GET") {
-    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes, v2Row, gymSummary] = await Promise.all([
+    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes, v2Row, gymSummary, pkStats] = await Promise.all([
       loadProfileRaw(env.DB),
       env.DB.prepare("SELECT * FROM wn_reunions ORDER BY start_date DESC, episode_num DESC").all(),
       env.DB
@@ -1431,20 +2079,23 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all(),
       env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all(),
       loadCottageV2Raw(env.DB),
-      getGymSummaryForCottage(env.DB).catch(() => null)
+      getGymSummaryForCottage(env.DB).catch(() => null),
+      getPasskeyStats(env.DB, viewerRole)
     ]);
 
-    // Sliding 15-day renewal directly on /bootstrap so 1-RTT boot never skips renewal!
-    let renewedCookie = "";
-    if (auth.authVia === "token" && auth.payload) {
-      const remaining = Number(auth.payload.exp || 0) - Math.floor(Date.now() / 1000);
-      if (remaining > 0 && remaining < PARTNER_RENEW_THRESHOLD_SECONDS) {
-        const refreshed = await createPartnerSessionToken(env.SESSION_SECRET, profileRow.partner_token_version, helpers, auth.role);
-        renewedCookie = buildPartnerCookie(refreshed.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain);
-      }
-    }
+    // Sliding 30-day renewal directly on /bootstrap so 1-RTT boot never skips renewal!
+    const renewedCookie = await renewTrackedSessionIfNeeded(
+      env.DB,
+      auth,
+      env.SESSION_SECRET,
+      profileRow.partner_token_version,
+      helpers,
+      isHttps,
+      crossSubdomain
+    );
 
     const hydratedReunions = (reunionsRes.results || []).map(hydrateReunion);
+    const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
 
     return jsonResponse(
       {
@@ -1455,6 +2106,10 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           authVia: auth.authVia || "token",
           hasJournalSso: Boolean(auth.hasJournalSso),
           sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
+          currentSessionId: auth.sid || "",
+          myPasskeyCount: pkStats.myPasskeys,
+          totalPasskeys: pkStats.totalPasskeys,
+          pinPublicDisabled: Boolean(v2Prefs?.pinPublicDisabled),
           name: viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜",
           displayName:
             viewerRole === "him"

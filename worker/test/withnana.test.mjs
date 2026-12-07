@@ -30,7 +30,7 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
   assert.equal(unauthBoot.status, 401);
   const unauthMeta = await unauthBoot.json();
   assert.equal(unauthMeta.authenticated, false);
-  assert.equal(unauthMeta.sessionDays, 15);
+  assert.equal(unauthMeta.sessionDays, 30);
   assert.equal(unauthMeta.siteTitle, "千里暖居 · 栖光");
 
   // 2. Owner signs into main SSO -> seamlessly gets role = "him", isOwner = true on /withnana/*
@@ -442,7 +442,7 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
     return worker.fetch(new Request(`https://zhenguowang.dpdns.org${path}`, { ...init, headers }), testEnvWithCodes);
   };
 
-  // Him 4-digit token -> enters as "him" (王振国), Max-Age=1296000 (15 days), Path=/api/journal/withnana
+  // Him 4-digit token -> enters as "him" (王振国), Max-Age=2592000 (30 days), Path=/api/journal/withnana
   const himTokenRes = await fetchWithCodes("/api/journal/withnana/auth/token-login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -452,11 +452,11 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
   const himSetCookie = himTokenRes.headers.get("set-cookie") || "";
   assert.ok(himSetCookie.includes("withnana_session="));
   assert.ok(himSetCookie.includes("Path=/api/journal/withnana"));
-  assert.ok(himSetCookie.includes("Max-Age=1296000")); // Exact 15 days!
+  assert.ok(himSetCookie.includes("Max-Age=2592000")); // Exact 30 days!
   const himTokenData = await himTokenRes.json();
   assert.equal(himTokenData.role, "him");
   assert.equal(himTokenData.displayName, "王振国");
-  assert.equal(himTokenData.sessionDays, 15);
+  assert.equal(himTokenData.sessionDays, 30);
   const himTokenCookie = himSetCookie.split(";")[0];
 
   // Even Him's 4-digit /withnana/ cookie CANNOT bypass /journal/ main password barrier!
@@ -471,7 +471,7 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
   });
   assert.equal(herTokenRes.status, 200);
   const herSetCookie = herTokenRes.headers.get("set-cookie") || "";
-  assert.ok(herSetCookie.includes("Max-Age=1296000"));
+  assert.ok(herSetCookie.includes("Max-Age=2592000"));
   const herTokenData = await herTokenRes.json();
   assert.equal(herTokenData.role, "her");
   assert.equal(herTokenData.isOwner, false);

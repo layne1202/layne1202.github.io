@@ -45,7 +45,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="gym.css?v=20261207b">
+    <link rel="stylesheet" href="gym.css?v=20261207c">
   </head>
   <body>
     <!-- Ambient Kinetic Studio Backdrop -->
@@ -97,33 +97,47 @@
           </svg>
         </div>
         <h1 class="kr-auth-title">栖光运动间 · Kinetic Room</h1>
-        <p class="kr-auth-sub">输入 4 位信物 · 与暖居共享 15 天免密</p>
+        <p class="kr-auth-sub" id="kr-auth-sub">面容 ID 或专属信物 · 与暖居共享 30 天免密</p>
+
+        <div id="kr-wechat-tip" class="wn-wechat-tip" hidden>
+          💡 检测到微信内置浏览器：请点右上角「···」→「在默认浏览器打开（Safari）」，即可启用面容 ID 与 30 天免登。
+        </div>
 
         <div id="kr-auth-banner" class="kr-auth-banner" role="alert" hidden></div>
 
-        <div class="kr-pin-slots" id="kr-pin-slots" role="group" aria-label="输入4位专属时光信物">
-          <div class="kr-pin-slot is-current" data-pin-idx="0"><span>✦</span></div>
-          <div class="kr-pin-slot" data-pin-idx="1"><span>✦</span></div>
-          <div class="kr-pin-slot" data-pin-idx="2"><span>✦</span></div>
-          <div class="kr-pin-slot" data-pin-idx="3"><span>✦</span></div>
+        <!-- Primary iPhone Face ID / Passkey Unlock -->
+        <div id="kr-passkey-login-wrap" style="margin-bottom:14px;" hidden>
+          <button type="button" id="kr-passkey-login-btn" class="wn-faceid-hero-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><path d="M9 10v1"/><path d="M15 10v1"/><path d="M12 10v3h-1"/><path d="M9.5 15.5a3.5 3.5 0 0 0 5 0"/></svg>
+            <span>面容 ID 一键解锁</span>
+          </button>
         </div>
 
-        <div class="kr-numpad" id="kr-numpad" role="group" aria-label="数字键盘">
-          <button type="button" class="kr-num-key" data-num="1">1</button>
-          <button type="button" class="kr-num-key" data-num="2">2</button>
-          <button type="button" class="kr-num-key" data-num="3">3</button>
-          <button type="button" class="kr-num-key" data-num="4">4</button>
-          <button type="button" class="kr-num-key" data-num="5">5</button>
-          <button type="button" class="kr-num-key" data-num="6">6</button>
-          <button type="button" class="kr-num-key" data-num="7">7</button>
-          <button type="button" class="kr-num-key" data-num="8">8</button>
-          <button type="button" class="kr-num-key" data-num="9">9</button>
-          <button type="button" class="kr-num-key is-fn" data-num-action="clear">清空</button>
-          <button type="button" class="kr-num-key" data-num="0">0</button>
-          <button type="button" class="kr-num-key is-fn" data-num-action="backspace" aria-label="删除一位">⌫</button>
+        <div id="kr-pin-stage">
+          <div class="kr-pin-slots" id="kr-pin-slots" role="group" aria-label="输入4位专属时光信物">
+            <div class="kr-pin-slot is-current" data-pin-idx="0"><span>✦</span></div>
+            <div class="kr-pin-slot" data-pin-idx="1"><span>✦</span></div>
+            <div class="kr-pin-slot" data-pin-idx="2"><span>✦</span></div>
+            <div class="kr-pin-slot" data-pin-idx="3"><span>✦</span></div>
+          </div>
+
+          <div class="kr-numpad" id="kr-numpad" role="group" aria-label="数字键盘">
+            <button type="button" class="kr-num-key" data-num="1">1</button>
+            <button type="button" class="kr-num-key" data-num="2">2</button>
+            <button type="button" class="kr-num-key" data-num="3">3</button>
+            <button type="button" class="kr-num-key" data-num="4">4</button>
+            <button type="button" class="kr-num-key" data-num="5">5</button>
+            <button type="button" class="kr-num-key" data-num="6">6</button>
+            <button type="button" class="kr-num-key" data-num="7">7</button>
+            <button type="button" class="kr-num-key" data-num="8">8</button>
+            <button type="button" class="kr-num-key" data-num="9">9</button>
+            <button type="button" class="kr-num-key is-fn" data-num-action="clear">清空</button>
+            <button type="button" class="kr-num-key" data-num="0">0</button>
+            <button type="button" class="kr-num-key is-fn" data-num-action="backspace" aria-label="删除一位">⌫</button>
+          </div>
         </div>
 
-        <p class="kr-auth-foot">从暖居侧门进入免密直达</p>
+        <p class="kr-auth-foot" id="kr-auth-foot">从暖居侧门进入免密直达 · <a href="../withnana/" style="color:var(--kr-amber);text-decoration:none;font-weight:700;">用长密语/主理人账号登录</a></p>
       </div>
     </section>
 
@@ -163,6 +177,9 @@
             <button type="button" class="kr-icon-btn" id="kr-privacy-toggle-btn" title="公共场合隐私柔焦遮罩" aria-pressed="false" aria-label="切换隐私柔焦">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
             </button>
+            <button type="button" class="kr-icon-btn" id="kr-security-btn" title="面容 ID 与设备安全管理" aria-label="面容 ID 与设备安全">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </button>
             <button type="button" class="kr-icon-btn" id="kr-theme-cycle-btn" title="切换智能双境 / 晨光白 / 暗夜馆" aria-label="切换光影主题">
               <span class="kr-theme-glyph" data-theme-icon>◐</span>
             </button>
@@ -180,6 +197,18 @@
       <main class="kr-main">
         <!-- ==================== TAB 1: 此刻 · 双人训练室 ==================== -->
         <section id="kr-view-today" class="kr-view is-active">
+          <!-- One-Tap iPhone Face ID Onboarding Nudge (Auto-hidden once Passkey is bound!) -->
+          <div id="kr-passkey-nudge" class="wn-passkey-nudge" hidden>
+            <div class="wn-passkey-nudge-copy">
+              <strong>🔐 绑定 iPhone 面容 ID，0.3 秒刷脸进运动间</strong>
+              <small>暖居与运动间通用 · 30 天滚动免登，保护体态私密照</small>
+            </div>
+            <div class="wn-passkey-nudge-acts">
+              <button type="button" class="wn-sec-btn is-primary" id="kr-nudge-bind-btn">立即绑定</button>
+              <button type="button" class="wn-sec-btn" id="kr-nudge-dismiss-btn">稍后</button>
+            </div>
+          </div>
+
           <!-- Hero Greeting & Dual Weekly Activity Rings Bento -->
           <div class="kr-hero-bento">
             <div class="kr-hero-top">
@@ -820,13 +849,27 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL 7: FACE ID & DEVICE SECURITY CENTER ==================== -->
+    <div id="kr-security-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-security-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="面容 ID 与设备安全管理">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3>面容 ID 与隐私安全</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-security-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="kr-modal-body" id="kr-security-center-slot"></div>
+      </div>
+    </div>
+
     <!-- Hidden temporary canvas for Poster Export (kept 0x0 when idle -> 0 VRAM!) -->
     <canvas id="kr-poster-canvas" width="0" height="0" hidden></canvas>
 
     <!-- Toast Notification -->
     <div id="kr-toast" class="kr-toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="../assets/site-sso.js?v=20261207b" defer></script>
-    <script src="gym.js?v=20261207b" defer></script>
+    <script src="../assets/site-sso.js?v=20261207c" defer></script>
+    <script src="../assets/withnana-security.js?v=20261207c" defer></script>
+    <script src="gym.js?v=20261207c" defer></script>
   </body>
 </html>

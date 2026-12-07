@@ -382,7 +382,7 @@
     try {
       const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.API_BASE}/auth/token-login`, {
         method: "POST",
-        body: JSON.stringify({ code: pinState.digits })
+        body: JSON.stringify({ token: pinState.digits })
       });
       if (!res.ok) {
         renderPinSlots("error");
@@ -425,12 +425,62 @@
     setTimeout(() => { veil.hidden = true; }, 280);
   }
 
-  function showAuthGate() {
+  function showAuthGate(opts = {}) {
     state.authenticated = false;
     $("kr-app").hidden = true;
     $("kr-auth-gate").hidden = false;
+    const sec = window.WithNanaSecurity;
+    const passkeyEnabled = Boolean(opts?.passkeyEnabled);
+    const tokenLoginEnabled = opts?.tokenLoginEnabled !== false;
+    const showFaceId = Boolean(sec?.isPasskeySupported?.() && (passkeyEnabled || sec.hasLocalPasskeyHint?.()));
+    const wechatTip = $("kr-wechat-tip");
+    if (wechatTip) wechatTip.hidden = !sec?.isWeChatBrowser?.();
+    const pkWrap = $("kr-passkey-login-wrap");
+    if (pkWrap) pkWrap.hidden = !showFaceId;
+    const pinStage = $("kr-pin-stage");
+    if (pinStage) pinStage.hidden = !tokenLoginEnabled;
+    const sub = $("kr-auth-sub");
+    if (sub) {
+      sub.textContent = showFaceId
+        ? tokenLoginEnabled
+          ? "面容 ID 刷脸直达 · 或轻触 4 位信物（30 天免登）"
+          : "高安全模式 · 请使用面容 ID 解锁（30 天免登）"
+        : tokenLoginEnabled
+          ? "输入 4 位信物 · 与暖居共享 30 天免密"
+          : "高安全模式 · 请前往暖居使用长密语或主理人账号登录";
+    }
     dismissBootVeil();
     renderPinSlots("idle");
+  }
+
+  function clearAllPeekingPhotos() {
+    document.querySelectorAll(".kr-physique-photo.is-peeking").forEach((img) => {
+      img.classList.remove("is-peeking");
+    });
+  }
+
+  function syncPasskeyNudgeUi() {
+    const el = $("kr-passkey-nudge");
+    const sec = window.WithNanaSecurity;
+    if (!el || !sec) return;
+    const dismissed = (() => {
+      try { return sessionStorage.getItem("kr-pk-nudge-dismissed") === "1"; } catch { return false; }
+    })();
+    const myCount = Number(state.viewer?.myPasskeyCount || 0);
+    const canBind = sec.isPasskeySupported() && !sec.isWeChatBrowser();
+    el.hidden = !(canBind && myCount === 0 && !dismissed);
+  }
+
+  function openSecurityModal() {
+    openModal("kr-security-modal");
+    window.WithNanaSecurity?.renderSecurityCenterInto?.($("kr-security-center-slot"), {
+      names: state.names,
+      onToast: (m) => showToast(m, 2600),
+      onPasskeyChanged: (d) => {
+        if (state.viewer) state.viewer.myPasskeyCount = Number(d?.myPasskeyCount || 1);
+        syncPasskeyNudgeUi();
+      }
+    });
   }
 
   function showAppShell() {
@@ -541,7 +591,11 @@
     try {
       const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/bootstrap`);
       if (res.status === 401) {
-        showAuthGate();
+        showAuthGate({
+          passkeyEnabled: Boolean(res.data?.passkeyEnabled),
+          tokenLoginEnabled: res.data?.tokenLoginEnabled !== false,
+          pinPublicDisabled: Boolean(res.data?.pinPublicDisabled)
+        });
         return;
       }
       if (!res.ok || !res.data) {
@@ -572,6 +626,7 @@
       if (studyLink) studyLink.hidden = !(state.viewer.isOwner && state.viewer.hasJournalSso);
 
       showAppShell();
+      syncPasskeyNudgeUi();
       markAllTabsDirty();
       renderNavBadges();
       renderActiveTab();
@@ -606,6 +661,7 @@
 
   function switchTab(tab) {
     if (!["today", "transform", "logs", "goals"].includes(tab)) return;
+    clearAllPeekingPhotos();
     state.activeTab = tab;
     document.querySelectorAll(".kr-view").forEach((sec) => {
       const active = sec.id === `kr-view-${tab}`;
@@ -2543,6 +2599,68 @@
       showToast("身体指标已记录 ✓", 1800);
     });
 
+    // Modal 6 / 7: Security Center, Face ID Login & Tap-to-Peek Physique Blur
+    $("kr-security-btn")?.addEventListener("click", openSecurityModal);
+    $("kr-passkey-login-btn")?.addEventListener("click", async () => {
+      const btn = $("kr-passkey-login-btn");
+      if (!btn || !window.WithNanaSecurity) return;
+      showAuthBanner("");
+      btn.disabled = true;
+      const oldHtml = btn.innerHTML;
+      btn.textContent = "等待面容 ID 验证…";
+      try {
+        const res = await window.WithNanaSecurity.loginWithPasskey();
+        if (!res.ok || !res.data?.ok) {
+          showAuthBanner(res.error || res.data?.error || "面容 ID 解锁未通过，请重试");
+          return;
+        }
+        window.SanctuarySSO?.broadcastLogin?.();
+        await bootKineticRoom();
+        showToast(`面容解锁成功，欢迎 ${state.viewer.name} ✦`, 1900);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+      }
+    });
+    $("kr-nudge-bind-btn")?.addEventListener("click", async () => {
+      const btn = $("kr-nudge-bind-btn");
+      if (!btn || !window.WithNanaSecurity) return;
+      btn.disabled = true;
+      btn.textContent = "面容验证中…";
+      const r = await window.WithNanaSecurity.registerPasskey();
+      if (r.ok) {
+        if (state.viewer) state.viewer.myPasskeyCount = Number(r.data?.myPasskeyCount || 1);
+        syncPasskeyNudgeUi();
+        showToast("✦ iPhone 面容 ID 绑定成功！暖居与运动间通用", 3000);
+      } else {
+        btn.disabled = false;
+        btn.textContent = "立即绑定";
+        showToast(r.error || "绑定未完成，请重试");
+      }
+    });
+    $("kr-nudge-dismiss-btn")?.addEventListener("click", () => {
+      try { sessionStorage.setItem("kr-pk-nudge-dismissed", "1"); } catch {}
+      const el = $("kr-passkey-nudge");
+      if (el) el.hidden = true;
+    });
+
+    // When Privacy Blur is ON, tapping a blurred physique photo lets you peek cleanly in-place!
+    document.addEventListener(
+      "click",
+      (ev) => {
+        if (!state.privacyBlur) return;
+        const img = ev.target?.closest?.(".kr-physique-photo");
+        if (!img) return;
+        if (!img.classList.contains("is-peeking")) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          img.classList.add("is-peeking");
+          showToast("已临时清晰预览 · 切页面或切后台自动恢复柔焦", 1700);
+        }
+      },
+      true
+    );
+
     // Cross-tab SSO sync
     window.SanctuarySSO?.subscribe?.({
       onLogout: () => {
@@ -2565,6 +2683,12 @@
       applyThemeMode("auto", false);
     }
     playArrivalDoorwayIfNeeded();
+    window.WithNanaSecurity?.initPrivacyCurtain?.({
+      getAuthenticated: () => state.authenticated,
+      brandTitle: "栖光运动间 · Kinetic Room",
+      brandSub: "隐私保护中",
+      onHidden: clearAllPeekingPhotos
+    });
     bindEvents();
     bootKineticRoom();
   }

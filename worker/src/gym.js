@@ -483,6 +483,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     auth,
     profileRow,
     renewedCookie,
+    securityMeta,
     readJsonBody,
     jsonResponse,
     rewardCottage
@@ -574,6 +575,11 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
           isOwner,
           authVia: auth.authVia || "token",
           hasJournalSso: Boolean(auth.hasJournalSso),
+          sessionDays: securityMeta?.sessionDays || 30,
+          currentSessionId: securityMeta?.currentSessionId || "",
+          myPasskeyCount: Number(securityMeta?.myPasskeyCount || 0),
+          totalPasskeys: Number(securityMeta?.totalPasskeys || 0),
+          pinPublicDisabled: Boolean(securityMeta?.pinPublicDisabled),
           name: actorName
         },
         names: { him: himName, her: herName },

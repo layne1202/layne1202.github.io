@@ -2424,14 +2424,14 @@ body.is-privacy-blur .kr-physique-photo.is-peeking {
 }
 
 @media (max-width: 520px) {
-  .kr-header-inner { padding: 0 11px; gap: 6px; }
-  .kr-header-left { gap: 7px; }
+  .kr-header-inner { padding: 0 10px; gap: 5px; }
+  .kr-header-left { gap: 6px; min-width: 0; }
   .kr-brand-sub { display: none; }
-  .kr-brand-title { font-size: 0.96rem; }
-  .kr-back-cottage { padding: 6px 9px; font-size: 0.76rem; }
-  .kr-role-pill { padding: 2px 7px; font-size: 0.68rem; }
-  .kr-header-actions { gap: 5px; }
-  .kr-icon-btn { width: 34px; height: 34px; border-radius: 10px; }
+  .kr-brand-title { font-size: 0.92rem; white-space: nowrap; }
+  .kr-back-cottage { padding: 5px 8px; font-size: 0.74rem; }
+  .kr-role-pill { padding: 2px 6px; font-size: 0.66rem; }
+  .kr-header-actions { gap: 4px; flex-shrink: 0; }
+  .kr-icon-btn { width: 32px; height: 32px; border-radius: 10px; }
   #kr-owner-study-link { display: none; }
 }
 
