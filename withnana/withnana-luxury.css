@@ -1599,3 +1599,230 @@ body.is-clean-frame .wn-main {
 .wn-city-status.is-tap-target:hover {
   opacity: 0.78;
 }
+
+/* ==========================================================================
+   Photorealistic Architectural Digest Living Room & Real-Textured Pets (v20261207q)
+   ========================================================================== */
+.wn-cottage-shell {
+  border-radius: 26px !important;
+  box-shadow: 0 24px 64px -30px rgba(34, 22, 12, 0.34), inset 0 1px 0 rgba(255, 252, 245, 0.65) !important;
+}
+.wn-cottage-scene {
+  aspect-ratio: 16 / 9 !important;
+  background: #D9CCBA;
+}
+/* Live Real-Time Twin-City Window Vista Positioned Behind the Twin French Arches */
+.wn-window-vista-canvas {
+  position: absolute !important;
+  left: 36.6% !important;
+  top: 12.2% !important;
+  width: 27.6% !important;
+  height: 50.2% !important;
+  z-index: 0 !important;
+  pointer-events: none;
+}
+.wn-room-svg-layer {
+  z-index: 2 !important;
+  overflow: hidden;
+}
+.wn-room-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.wn-room-photo.is-day {
+  opacity: 1;
+}
+.wn-room-photo.is-night {
+  opacity: 0;
+  transition: opacity 920ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wn-cottage-shell.is-dusk-glow .wn-room-photo.is-night {
+  opacity: 0.48;
+}
+.wn-cottage-shell.is-night-glow .wn-room-photo.is-night,
+.wn-cottage-shell.is-goodnight .wn-room-photo.is-night,
+body.is-candlelight .wn-room-photo.is-night {
+  opacity: 1;
+}
+
+/* Soft Sheer Ivory Linen Curtain Veil when curtains are drawn closed */
+.wn-curtain-veil {
+  position: absolute;
+  left: 36.8%;
+  top: 12%;
+  width: 27.2%;
+  height: 50.5%;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(244, 236, 223, 0.92), rgba(235, 224, 208, 0.88));
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  transition: opacity 550ms ease;
+}
+.wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
+  opacity: 0.92;
+}
+.wn-cottage-shell.is-night-glow.is-curtains-closed .wn-curtain-veil,
+.wn-cottage-shell.is-goodnight.is-curtains-closed .wn-curtain-veil,
+body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
+  background: linear-gradient(180deg, rgba(84, 70, 58, 0.86), rgba(62, 50, 40, 0.88));
+}
+
+/* Subtle Real Lighting Optics Tuned to the Photorealistic Plate (No Flat Dark Wash!) */
+.wn-cottage-shell .wn-ambient-vignette {
+  opacity: 0 !important;
+}
+.wn-cottage-shell.is-goodnight .wn-ambient-vignette {
+  opacity: 0.28 !important;
+}
+.wn-fire-bounce {
+  background: radial-gradient(ellipse 26% 36% at 13.5% 79%, rgba(255, 166, 72, 0.28) 0%, rgba(240, 120, 46, 0.08) 52%, transparent 80%) !important;
+}
+.wn-lamp-cone {
+  background: radial-gradient(ellipse 20% 28% at 76.4% 52%, rgba(255, 220, 146, 0.32) 0%, rgba(255, 190, 102, 0.1) 50%, transparent 80%) !important;
+}
+
+/* Pixel-Locked Architectural Wall Frames (1 Left Plaster Panel + 1 Exact Right Walnut Frame) */
+.wn-wall-frame {
+  border-radius: 2px !important;
+  border: 2px solid #5D4332 !important;
+  background: #F4EFE6 !important;
+  box-shadow: 0 4px 12px -4px rgba(32, 20, 10, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.45) !important;
+  padding: 2px !important;
+}
+.wn-wf-1 {
+  left: 20.6% !important;
+  top: 28.6% !important;
+  width: 7.0% !important;
+  height: 15.6% !important;
+}
+.wn-wf-2 {
+  display: none !important;
+}
+.wn-wf-3 {
+  left: 77.6% !important;
+  top: 32.8% !important;
+  width: 5.55% !important;
+  height: 8.15% !important;
+}
+
+/* Pixel-Locked 3 Serene Living Room Hotspots */
+.wn-hs-window {
+  left: 37% !important;
+  top: 12% !important;
+  width: 27% !important;
+  height: 50% !important;
+}
+.wn-hs-lamp {
+  left: 72.5% !important;
+  top: 43.5% !important;
+  width: 8.5% !important;
+  height: 17.5% !important;
+}
+.wn-hs-mailbox {
+  left: 81.5% !important;
+  top: 53% !important;
+  width: 8.5% !important;
+  height: 11.5% !important;
+}
+
+/* Real-Textured Photorealistic Pets Grounded on the Sunlit Ivory Wool Rug */
+.wn-pet-actor {
+  padding: 0 !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+#wn-pet-actor-cat {
+  width: 10.6% !important;
+}
+#wn-pet-actor-dog {
+  width: 13.4% !important;
+}
+.wn-pet-actor::before {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -2px;
+  height: 18%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(38, 24, 14, 0.36) 0%, rgba(38, 24, 14, 0.14) 55%, transparent 78%);
+  filter: blur(4px);
+  pointer-events: none;
+  z-index: 0;
+}
+.wn-pet-art-slot {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: auto;
+}
+.wn-pet-photo {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+  transform-origin: 50% 94%;
+  filter: drop-shadow(0 5px 8px rgba(42, 28, 16, 0.28));
+  animation: wnRealPetBreathe 4.8s ease-in-out infinite;
+  transition: filter 850ms ease, transform 240ms var(--lux-spring);
+}
+.wn-pet-photo.is-asleep {
+  animation-duration: 6.2s;
+}
+.wn-cottage-shell.is-dusk-glow .wn-pet-photo {
+  filter: brightness(0.91) sepia(0.08) saturate(1.04) drop-shadow(0 6px 10px rgba(32, 20, 10, 0.38));
+}
+.wn-cottage-shell.is-night-glow .wn-pet-photo,
+.wn-cottage-shell.is-goodnight .wn-pet-photo,
+body.is-candlelight .wn-pet-photo {
+  filter: brightness(0.75) contrast(1.06) sepia(0.20) saturate(1.06) drop-shadow(0 8px 13px rgba(16, 9, 4, 0.56));
+}
+@keyframes wnRealPetBreathe {
+  0%, 100% { transform: scaleY(1) scaleX(1); }
+  50% { transform: scaleY(1.018) scaleX(0.994); }
+}
+.wn-pet-name-tag {
+  bottom: -18px !important;
+  background: rgba(28, 20, 15, 0.62) !important;
+  color: #FFF8EC !important;
+  border: 0.5px solid rgba(255, 244, 224, 0.28) !important;
+  font-size: 0.68rem !important;
+  padding: 1px 7px !important;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.wn-pet-actor:hover .wn-pet-name-tag,
+.wn-pet-actor:focus-visible .wn-pet-name-tag {
+  opacity: 1;
+}
+
+/* Bigger, More Spacious Panoramic Living Room on Mobile (Smooth Touch Pan!) */
+@media (max-width: 720px) {
+  .wn-cottage-viewport {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .wn-cottage-viewport::-webkit-scrollbar { display: none; }
+  .wn-cottage-scene {
+    width: 162% !important;
+    min-width: 580px !important;
+    aspect-ratio: 16 / 9 !important;
+  }
+  #wn-pet-actor-cat {
+    width: 11.4% !important;
+  }
+  #wn-pet-actor-dog {
+    width: 14.2% !important;
+  }
+  .wn-pet-name-tag {
+    opacity: 0.85;
+  }
+}

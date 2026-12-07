@@ -50,10 +50,10 @@
       this.pCurX = 0; this.pCurY = 0;
       this.pTgtX = 0; this.pTgtY = 0;
 
-      // Pet positions strictly clamped inside circular warm rug/nest
+      // Photorealistic living room cozy resting spots on the sunlit hand-knotted ivory wool rug
       this.petPositions = {
-        pet_cat: { x: 46.2, y: 86.0, facingLeft: false, pose: "cozy" },
-        pet_dog: { x: 53.8, y: 86.2, facingLeft: true, pose: "cozy" }
+        pet_cat: { x: 30.2, y: 92.2, facingLeft: false, pose: "cozy" },
+        pet_dog: { x: 69.8, y: 92.0, facingLeft: false, pose: "cozy" }
       };
       this.bubbleTimers = {};
       this.userPannedMobile = false;
@@ -182,8 +182,12 @@
                 <!-- Layer 0: 2x HiDPI Studio-Ghibli Painted Twin-City Real Window Vista -->
                 <canvas class="wn-window-vista-canvas" id="wn-window-vista-canvas" aria-hidden="true"></canvas>
 
-                <!-- Layer 1: Architectural Room, Arched Window Frame, Curtains, Rug & Furniture -->
-                <div class="wn-room-svg-layer" id="wn-room-svg-layer"></div>
+                <!-- Layer 1: Photorealistic Architectural Digest Living Room Plates (Day + Pixel-Locked Evening Firelight) -->
+                <div class="wn-room-svg-layer" id="wn-room-svg-layer">
+                  <img class="wn-room-photo is-day" src="art/living-day.webp?v=20261207q" alt="双城实景客厅" decoding="async" fetchpriority="high" draggable="false">
+                  <img class="wn-room-photo is-night" src="art/living-night.webp?v=20261207q" alt="" aria-hidden="true" decoding="async" draggable="false">
+                  <div class="wn-curtain-veil" id="wn-curtain-veil" aria-hidden="true"></div>
+                </div>
 
                 <!-- Layer 2: Mid-Depth Interactive Objects (Wall Frames + 3 Serene Hotspots) -->
                 <div class="wn-layer-mid">
@@ -233,8 +237,8 @@
             <!-- Mobile Minimalist 3-Stop Panoramic Dots -->
             <div class="wn-mob-dots" id="wn-mob-dots" role="tablist" aria-label="客厅景别切换">
               <button type="button" class="wn-mob-dot" data-pan-stop="left">壁炉</button>
-              <button type="button" class="wn-mob-dot is-active" data-pan-stop="center">暖窝</button>
-              <button type="button" class="wn-mob-dot" data-pan-stop="right">茶几</button>
+              <button type="button" class="wn-mob-dot is-active" data-pan-stop="center">客厅</button>
+              <button type="button" class="wn-mob-dot" data-pan-stop="right">暖灯</button>
             </div>
           </div>
 
@@ -746,28 +750,17 @@
       const lampOn = indoorWarmNight || Boolean(home?.focus?.him?.active) || Boolean(home?.focus?.her?.active);
       const warmRim = fireOn || lampOn;
 
+      const isDusk = !bothNight && (leftPhase === "dusk" || rightPhase === "dusk");
+      const curtainsOpen = v2.prefs?.curtainsOpen !== false;
+      shell.classList.toggle("is-dusk-glow", isDusk);
       shell.classList.toggle("is-night-glow", bothNight);
       shell.classList.toggle("is-goodnight", effectiveGoodnight);
       shell.classList.toggle("is-fire-lit", fireOn);
       shell.classList.toggle("is-lamp-lit", lampOn);
+      shell.classList.toggle("is-curtains-closed", !curtainsOpen);
       shell.classList.toggle("is-vinyl-playing", CD.CottageAudio.hasActiveSound());
 
-      // Patch Architectural SVG ONLY when visual signature changes (including exact souvenir cities)!
-      const souvenirSig = (souvenirs || []).slice(0, 5).map((s) => `${s.city}:${s.icon}`).join(",");
-      const svgSig = JSON.stringify([
-        home?.decor, v2.prefs?.curtainsOpen, v2.prefs?.windowMode,
-        leftPhase, rightPhase, fireOn, lampOn, weather?.him?.tempC, weather?.him?.label, weather?.him?.fx,
-        weather?.her?.tempC, weather?.her?.label, weather?.her?.fx, souvenirSig,
-        v2.cups?.him?.steaming, v2.cups?.her?.steaming, festival.id,
-        profile?.him?.city, profile?.her?.city
-      ]);
-      if (svgSig !== this.lastSvgSig) {
-        this.lastSvgSig = svgSig;
-        const layer = shell.querySelector("#wn-room-svg-layer");
-        if (layer) {
-          layer.innerHTML = this.buildRoomSvg({ home, v2, profile, weather, souvenirs, festival, leftPhase, rightPhase, fireOn, lampOn });
-        }
-      }
+      // Photorealistic living room plates stay mounted permanently (zero DOM/SVG rebuilds, pure GPU opacity cross-fade!)
 
       // Patch Plant SVG & Tip
       const plantSlot = shell.querySelector("#wn-plant-slot");
@@ -851,35 +844,36 @@
       }
       shell.querySelector("#wn-lamp-dock-btn")?.classList.toggle("is-active", Boolean(home?.goodnight?.active && isEveningOrNight));
 
-      // Patch Living Pet SVG Art ONLY when pose/breed/accessory/mail/rim changes!
-      const today = CD.getBeijingNow().toISOString().slice(0, 10);
-      const planned = (st.reunions || []).filter((r) => r.status === "planned" && r.startDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
-      const daysLeft = planned ? Math.round((new Date(planned.startDate + "T00:00:00Z") - new Date(today + "T00:00:00Z")) / 86400000) : null;
-      const reunionSoon = daysLeft !== null && daysLeft <= 3;
+      // Patch Photorealistic Real-Textured Pet Sprites (Awake vs. Curled Asleep!)
+      const catSleep = Boolean(effectiveGoodnight || bothNight || this.petPositions.pet_cat.pose === "curled_sleep");
+      const dogSleep = Boolean(effectiveGoodnight || bothNight || this.petPositions.pet_dog.pose === "curled_sleep");
 
-      const effCatPose = cat.visit?.active ? "visiting" : effectiveGoodnight ? "curled_sleep" : this.petPositions.pet_cat.pose || cat.mood;
-      const effDogPose = dog.visit?.active ? "visiting" : effectiveGoodnight ? "curled_sleep" : this.petPositions.pet_dog.pose || dog.mood;
-
-      const catSig = `${cat.breed}:${cat.accessory}:${effCatPose}:${Boolean(cat.visit?.active)}:${warmRim}`;
+      const catSig = `real-cat:${catSleep ? "sleep" : "awake"}`;
       if (this.lastPetSig.pet_cat !== catSig) {
         this.lastPetSig.pet_cat = catSig;
         const slot = shell.querySelector("#wn-pet-actor-cat .wn-pet-art-slot");
-        if (slot) slot.innerHTML = CD.buildCatSvg(cat, { pose: effCatPose, warmRim, idPrefix: "rm" });
+        if (slot) {
+          slot.innerHTML = `<img class="wn-pet-photo${catSleep ? " is-asleep" : ""}" src="art/pet-cat-${catSleep ? "sleep" : "awake"}.webp?v=20261207q" alt="${esc(cat.name)}" decoding="async" draggable="false">`;
+          slot.querySelector("img")?.addEventListener("load", () => this.applyPetTransforms(true), { once: true });
+        }
       }
-      const dogSig = `${dog.breed}:${dog.accessory}:${effDogPose}:${Boolean(dog.visit?.active)}:${mailCount > 0}:${reunionSoon}:${warmRim}`;
+      const dogSig = `real-dog:${dogSleep ? "sleep" : "awake"}`;
       if (this.lastPetSig.pet_dog !== dogSig) {
         this.lastPetSig.pet_dog = dogSig;
         const slot = shell.querySelector("#wn-pet-actor-dog .wn-pet-art-slot");
-        if (slot) slot.innerHTML = CD.buildDogSvg(dog, { pose: effDogPose, holdingMail: mailCount > 0, reunionSoon, warmRim, idPrefix: "rm" });
+        if (slot) {
+          slot.innerHTML = `<img class="wn-pet-photo${dogSleep ? " is-asleep" : ""}" src="art/pet-dog-${dogSleep ? "sleep" : "awake"}.webp?v=20261207q" alt="${esc(dog.name)}" decoding="async" draggable="false">`;
+          slot.querySelector("img")?.addEventListener("load", () => this.applyPetTransforms(true), { once: true });
+        }
       }
       const zzzCat = shell.querySelector("#wn-pet-zzz-cat");
       const zzzDog = shell.querySelector("#wn-pet-zzz-dog");
-      if (zzzCat) zzzCat.hidden = effCatPose !== "curled_sleep";
-      if (zzzDog) zzzDog.hidden = effDogPose !== "curled_sleep";
+      if (zzzCat) zzzCat.hidden = !catSleep;
+      if (zzzDog) zzzDog.hidden = !dogSleep;
       const tagCat = shell.querySelector("#wn-pet-tag-cat");
       const tagDog = shell.querySelector("#wn-pet-tag-dog");
-      if (tagCat) tagCat.textContent = cat.visit?.active ? `${cat.name} · 串门中` : cat.name;
-      if (tagDog) tagDog.textContent = dog.visit?.active ? `${dog.name} · 串门中` : dog.name;
+      if (tagCat) tagCat.textContent = cat.name;
+      if (tagDog) tagDog.textContent = dog.name;
 
       this.applyPetTransforms(instantPets);
       if (instantPets) requestAnimationFrame(() => this.applyPetTransforms(true));
@@ -920,15 +914,15 @@
       const scene = this.container?.querySelector("#wn-cottage-scene");
       if (!scene) return;
       const w = scene.clientWidth || 1000;
-      const h = scene.clientHeight || 508;
+      const h = scene.clientHeight || 562;
       ["pet_cat", "pet_dog"].forEach((pid) => {
         const el = scene.querySelector(pid === "pet_cat" ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
         const pos = this.petPositions[pid];
         if (!el || !pos) return;
-        const clampedX = Math.max(38, Math.min(62, pos.x));
-        const clampedY = Math.max(82.5, Math.min(89.2, pos.y));
-        const ew = el.offsetWidth || 96;
-        const eh = el.offsetHeight || 92;
+        const clampedX = Math.max(22, Math.min(78, pos.x));
+        const clampedY = Math.max(85, Math.min(95, pos.y));
+        const ew = el.offsetWidth || (pid === "pet_cat" ? w * 0.104 : w * 0.13);
+        const eh = el.offsetHeight || (ew * 0.68);
         const px = (clampedX / 100) * w - ew / 2;
         const py = (clampedY / 100) * h - eh;
         if (instant) el.style.transition = "none";
@@ -937,7 +931,7 @@
           void el.offsetWidth;
           el.style.transition = "";
         }
-        el.classList.toggle("is-facing-left", Boolean(pos.facingLeft));
+        el.classList.remove("is-facing-left");
       });
     }
 
@@ -1438,52 +1432,33 @@
       this.syncState(false);
       this.showPetBubble(petId, line);
 
-      if (res.data.bonusTriggered) {
-        this.host.showToast(`✦ 双人接力达成「双倍暖意时刻」！暖意 +${res.data.warmthEarned}`, 3200);
-      } else {
-        this.host.showToast(`${res.data.pet.name}被你照顾得超开心！暖意 +${res.data.warmthEarned} ✦`, 2100);
+      if (res.data?.pet?.name) {
+        this.host.showToast(`${res.data.pet.name}蹭了蹭你的掌心 ♡`, 1900);
       }
     }
 
-    /* ==================== 6. AUTONOMOUS MULTI-POSE PET AI ==================== */
+    /* ==================== 6. CALM AMBIENT PET RHYTHM (REAL-TEXTURED COMPANIONS) ==================== */
     startAiLoop() {
       if (this.aiTimer) clearInterval(this.aiTimer);
       this.aiTimer = window.setInterval(() => {
-        if (document.hidden || !this.mounted || !this.container || this.openRadialPetId) return;
+        if (document.hidden || !this.mounted || !this.container) return;
         const st = this.host.getState();
         if (st.home?.goodnight?.active) {
-          this.petPositions.pet_cat = { x: 46.4, y: 85.8, facingLeft: false, pose: "curled_sleep" };
-          this.petPositions.pet_dog = { x: 53.6, y: 86.2, facingLeft: true, pose: "curled_sleep" };
+          this.petPositions.pet_cat = { x: 30.2, y: 92.2, facingLeft: false, pose: "curled_sleep" };
+          this.petPositions.pet_dog = { x: 69.8, y: 92.0, facingLeft: false, pose: "curled_sleep" };
           this.syncState(false);
           return;
         }
         const roll = Math.random();
-        if (roll < 0.34) {
-          // Snuggle side-by-side inside nest (cat in loaf sunbathing pose!)
-          this.petPositions.pet_cat = { x: 46.2, y: 86.0, facingLeft: false, pose: "loaf" };
-          this.petPositions.pet_dog = { x: 53.8, y: 86.2, facingLeft: true, pose: "cozy" };
+        if (roll < 0.35) {
+          // Daytime lazy cat nap beside the fireplace while Shiba watches calmly
+          this.petPositions.pet_cat = { x: 30.2, y: 92.2, facingLeft: false, pose: "curled_sleep" };
+          this.petPositions.pet_dog = { x: 69.8, y: 92.0, facingLeft: false, pose: "cozy" };
           this.syncState(false);
-        } else if (roll < 0.62) {
-          const nextCatX = 39.5 + Math.random() * 6.5;
-          const nextDogX = 54.0 + Math.random() * 6.5;
-          this.petPositions.pet_cat = {
-            x: nextCatX, y: 84.5 + Math.random() * 3.8,
-            facingLeft: nextCatX < this.petPositions.pet_cat.x, pose: "walk"
-          };
-          this.petPositions.pet_dog = {
-            x: nextDogX, y: 84.8 + Math.random() * 3.8,
-            facingLeft: nextDogX < this.petPositions.pet_dog.x, pose: "walk"
-          };
-          this.syncState(false);
-          setTimeout(() => {
-            if (this.petPositions.pet_cat.pose === "walk") this.petPositions.pet_cat.pose = "cozy";
-            if (this.petPositions.pet_dog.pose === "walk") this.petPositions.pet_dog.pose = "cozy";
-            this.syncState(false);
-          }, 960);
-        } else if (roll < 0.78) {
-          // Curled daytime nap in the nest
-          this.petPositions.pet_cat = { x: 46.5, y: 86.0, facingLeft: false, pose: "curled_sleep" };
-          this.petPositions.pet_dog = { x: 53.5, y: 86.2, facingLeft: true, pose: "cozy" };
+        } else if (roll < 0.72) {
+          // Both cozy & awake on the sunlit ivory wool rug
+          this.petPositions.pet_cat = { x: 30.2, y: 92.2, facingLeft: false, pose: "cozy" };
+          this.petPositions.pet_dog = { x: 69.8, y: 92.0, facingLeft: false, pose: "cozy" };
           this.syncState(false);
         } else {
           const pid = Math.random() < 0.5 ? "pet_cat" : "pet_dog";
@@ -1491,7 +1466,7 @@
           const pool = CD.PET_WHISPERS[sp].cozy;
           this.showPetBubble(pid, pool[Math.floor(Math.random() * pool.length)], 3200);
         }
-      }, 7400);
+      }, 9500);
     }
 
     /* ==================== 7. CANVAS ATMOSPHERIC FX + SHOOTING STARS ==================== */
