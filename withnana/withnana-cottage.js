@@ -13,6 +13,7 @@
   const CD = window.WithNanaCottageData;
   const DISCOVER_KEY = "withnana-cottage-tip-v2";
   const LAMP_STORAGE_KEY = "withnana-lamp-state-v2";
+  const BOWL_STORAGE_KEY = "withnana-pet-bowls-v1";
   const LAMP_LEVEL_META = {
     0: { name: "已关灯", toast: "🌙 台灯已关闭 · 静享炉火与夜色", tip: "🌙 台灯已关闭 · 轻点开启柔光" },
     1: { name: "柔光", toast: "💡 台灯 1 档 · 柔光微暖", tip: "💡 1 档柔光 · 轻点调至暖亮" },
@@ -68,9 +69,16 @@
 
       // Illustrated storybook pets resting naturally on the plush ivory wool rug (left & right of coffee table)
       this.petPositions = {
-        pet_cat: { x: 28.5, y: 92.8, facingLeft: false, pose: "cozy" },
-        pet_dog: { x: 71.5, y: 92.8, facingLeft: true, pose: "cozy" }
+        pet_cat: { x: 28.5, y: 92.4, facingLeft: false, pose: "cozy", zone: "rug", scale: 0.98, moveMs: 1200 },
+        pet_dog: { x: 71.5, y: 92.4, facingLeft: true, pose: "cozy", zone: "rug", scale: 0.98, moveMs: 1200 }
       };
+      this.petBrainTimers = { pet_cat: 0, pet_dog: 0 };
+      this.petActionTimers = { pet_cat: 0, pet_dog: 0 };
+      this.petBusyUntil = { pet_cat: 0, pet_dog: 0 };
+      this.petJumpRafs = { pet_cat: 0, pet_dog: 0 };
+      this.catSofaTurns = 0;
+      this.bowls = this.loadBowlState();
+      this.openBowlMenu = "";
       this.bubbleTimers = {};
       this.userPannedMobile = false;
       this.mobileCenteredOnce = false;
@@ -100,11 +108,20 @@
       if (this.fxRaf) { cancelAnimationFrame(this.fxRaf); this.fxRaf = 0; }
       if (this.parallaxRaf) { cancelAnimationFrame(this.parallaxRaf); this.parallaxRaf = 0; }
       if (this.aiTimer) { clearInterval(this.aiTimer); this.aiTimer = 0; }
+      Object.keys(this.petBrainTimers).forEach((k) => {
+        if (this.petBrainTimers[k]) { clearTimeout(this.petBrainTimers[k]); this.petBrainTimers[k] = 0; }
+      });
+      Object.keys(this.petActionTimers).forEach((k) => {
+        if (this.petActionTimers[k]) { clearTimeout(this.petActionTimers[k]); this.petActionTimers[k] = 0; }
+      });
+      Object.keys(this.petJumpRafs).forEach((k) => {
+        if (this.petJumpRafs[k]) { cancelAnimationFrame(this.petJumpRafs[k]); this.petJumpRafs[k] = 0; }
+      });
     }
 
     resumeVisualLoops() {
       if (!this.isVisuallyRunning()) return;
-      if (!this.aiTimer) this.startAiLoop();
+      if (!this.petBrainTimers.pet_cat && !this.petBrainTimers.pet_dog) this.startAiLoop();
       if (!this.fxRaf) this.startFxLoop();
     }
 
@@ -273,8 +290,27 @@
                 <!-- Layer 4: Atmospheric Canvas (Dust, Rain, Snow, Embers, Shooting Stars) -->
                 <canvas class="wn-cottage-fx" id="wn-cottage-fx"></canvas>
 
-                <!-- Layer 5: Foreground Living Cat & Dog Actors + Together Heart + Radial Quick Menu -->
+                <!-- Layer 5: Perspective-Grounded Ceramic Pet Bowls + Foreground Living Cat & Dog Actors -->
                 <div class="wn-layer-fg" id="wn-layer-fg">
+                  <div class="wn-pet-bowl-wrap is-cat" id="wn-bowl-wrap-cat">
+                    <button type="button" class="wn-pet-bowl" id="wn-bowl-cat" data-bowl-species="cat" aria-label="糯米的猫粮与清水盆 · 点击添粮换水">
+                      <span class="wn-bowl-art-slot" id="wn-bowl-art-cat"></span>
+                    </button>
+                    <div class="wn-bowl-popover is-left" id="wn-bowl-pop-cat" hidden>
+                      <button type="button" data-bowl-refill="cat:food">🐟 添猫粮</button>
+                      <button type="button" data-bowl-refill="cat:water">💧 换清水</button>
+                    </div>
+                  </div>
+                  <div class="wn-pet-bowl-wrap is-dog" id="wn-bowl-wrap-dog">
+                    <button type="button" class="wn-pet-bowl" id="wn-bowl-dog" data-bowl-species="dog" aria-label="豆包的狗粮与清水盆 · 点击添粮换水">
+                      <span class="wn-bowl-art-slot" id="wn-bowl-art-dog"></span>
+                    </button>
+                    <div class="wn-bowl-popover is-right" id="wn-bowl-pop-dog" hidden>
+                      <button type="button" data-bowl-refill="dog:food">🦴 添狗粮</button>
+                      <button type="button" data-bowl-refill="dog:water">💧 换清水</button>
+                    </div>
+                  </div>
+
                   <span class="wn-together-heart" id="wn-together-heart" hidden aria-hidden="true">♡</span>
                   <button type="button" class="wn-pet-actor" id="wn-pet-actor-cat" data-pet-id="pet_cat" aria-label="滑动抚摸或点击小猫">
                     <div class="wn-pet-art-slot"></div>
@@ -1052,19 +1088,25 @@
 
       // When both partners meet in person, Nuomi & Doubao snuggle side-by-side on the front rug!
       if (togetherActive && !this.wasTogetherActive) {
-        this.petPositions.pet_cat = { x: 43.2, y: 94.0, facingLeft: false, pose: "purring" };
-        this.petPositions.pet_dog = { x: 56.8, y: 94.0, facingLeft: true, pose: "purring" };
+        this.petPositions.pet_cat = { x: 43.2, y: 93.6, facingLeft: false, pose: "purring", zone: "rug", scale: 1.0, moveMs: 1100 };
+        this.petPositions.pet_dog = { x: 56.8, y: 93.6, facingLeft: true, pose: "purring", zone: "rug", scale: 1.0, moveMs: 1100 };
       } else if (!togetherActive && this.wasTogetherActive) {
-        this.petPositions.pet_cat = { x: 28.5, y: 92.8, facingLeft: false, pose: "cozy" };
-        this.petPositions.pet_dog = { x: 71.5, y: 92.8, facingLeft: true, pose: "cozy" };
+        this.petPositions.pet_cat = { x: 28.5, y: 92.4, facingLeft: false, pose: "cozy", zone: "rug", scale: 0.98, moveMs: 1200 };
+        this.petPositions.pet_dog = { x: 71.5, y: 92.4, facingLeft: true, pose: "cozy", zone: "rug", scale: 0.98, moveMs: 1200 };
       }
       this.wasTogetherActive = togetherActive;
       const heartEl = shell.querySelector("#wn-together-heart");
       if (heartEl) heartEl.hidden = !togetherActive;
 
-      // Patch Original Storybook Animated SVG Pets (warm rim-lit, grounded on ivory wool rug)
-      const effCatPose = togetherActive ? "purring" : bothNight ? "curled_sleep" : this.petPositions.pet_cat.pose || cat.mood || "cozy";
-      const effDogPose = togetherActive ? "purring" : bothNight ? "curled_sleep" : this.petPositions.pet_dog.pose || dog.mood || "cozy";
+      // Render ceramic food & water bowls with dynamic fullness
+      this.renderPetBowls(shell);
+
+      // Patch Anatomically Realistic Storybook SVG Pets (never force-locked to sleep at night!)
+      const nowMs = Date.now();
+      const catBusy = nowMs < (this.petBusyUntil.pet_cat || 0);
+      const dogBusy = nowMs < (this.petBusyUntil.pet_dog || 0);
+      const effCatPose = togetherActive && !catBusy ? "purring" : this.petPositions.pet_cat.pose || cat.mood || "cozy";
+      const effDogPose = togetherActive && !dogBusy ? "purring" : this.petPositions.pet_dog.pose || dog.mood || "cozy";
 
       const catSig = `svg-cat:${cat.breed}:${cat.accessory}:${effCatPose}:${warmRim}`;
       if (this.lastPetSig.pet_cat !== catSig) {
@@ -1122,6 +1164,13 @@
       dots.forEach((d) => d.classList.toggle("is-active", d.dataset.panStop === active));
     }
 
+    computeDepthScale(yPct, zone = "rug") {
+      if (zone === "sofa") return 0.78;
+      // Smooth linear perspective depth scale from back rug/floor (y=83 -> 0.87) to foreground rug (y=94.5 -> 1.02)
+      const t = Math.max(0, Math.min(1, (yPct - 83) / 11.5));
+      return Number((0.87 + t * 0.15).toFixed(3));
+    }
+
     applyPetTransforms(instant = false) {
       const scene = this.container?.querySelector("#wn-cottage-scene");
       if (!scene) return;
@@ -1130,22 +1179,33 @@
       }
       const { w, h } = this.cachedSceneSize;
       ["pet_cat", "pet_dog"].forEach((pid) => {
+        if (this.petJumpRafs[pid]) return; // Jump arc RAF drives transform directly
         const el = scene.querySelector(pid === "pet_cat" ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
         const pos = this.petPositions[pid];
         if (!el || !pos) return;
-        const clampedX = Math.max(20, Math.min(80, pos.x));
-        const clampedY = Math.max(89.5, Math.min(94.2, pos.y));
+        const isSofa = pos.zone === "sofa";
+        const clampedX = isSofa ? Math.max(35.5, Math.min(63.5, pos.x)) : Math.max(18.5, Math.min(82.5, pos.x));
+        const clampedY = isSofa ? Math.max(70.5, Math.min(73.2, pos.y)) : Math.max(83.5, Math.min(94.6, pos.y));
+        const scale = Number.isFinite(Number(pos.scale)) ? Number(pos.scale) : this.computeDepthScale(clampedY, pos.zone);
         const ew = el.offsetWidth || (pid === "pet_cat" ? w * 0.106 : w * 0.114);
         const eh = el.offsetHeight || (ew * 108 / 112);
         const px = (clampedX / 100) * w - ew / 2;
         const py = (clampedY / 100) * h - eh;
-        if (instant) el.style.transition = "none";
-        el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
+        const moveMs = Math.max(450, Math.min(2600, Number(pos.moveMs) || 1200));
+        if (instant) {
+          el.style.transition = "none";
+        } else {
+          el.style.transition = `transform ${moveMs}ms cubic-bezier(0.36, 0.08, 0.24, 1)`;
+        }
+        el.style.zIndex = isSofa ? "14" : "15";
+        el.style.transformOrigin = "50% 100%";
+        el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
         if (instant) {
           void el.offsetWidth;
           el.style.transition = "";
         }
         el.classList.toggle("is-facing-left", Boolean(pos.facingLeft));
+        el.classList.toggle("is-on-sofa", isSofa);
       });
     }
 
@@ -1219,10 +1279,32 @@
         });
       });
 
-      // Close radial menu when clicking empty background
+      // Ceramic Cat & Dog Bowl Interactions (Tap bowl -> 2-button Refill Food / Refill Water popover)
+      shell.querySelectorAll("[data-bowl-species]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          this.hidePetRadial();
+          this.spawnTapRipple(ev);
+          const sp = btn.dataset.bowlSpecies;
+          this.toggleBowlMenu(sp);
+        });
+      });
+      shell.querySelectorAll("[data-bowl-refill]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const [sp, kind] = String(btn.dataset.bowlRefill || "").split(":");
+          this.hideBowlMenus();
+          if (sp && kind) this.refillPetBowl(sp, kind);
+        });
+      });
+
+      // Close radial menu & bowl popovers when clicking empty background
       scene.addEventListener("click", (ev) => {
         if (!ev.target.closest(".wn-pet-actor") && !ev.target.closest(".wn-pet-radial")) {
           this.hidePetRadial();
+        }
+        if (!ev.target.closest(".wn-pet-bowl-wrap")) {
+          this.hideBowlMenus();
         }
       });
 
@@ -1941,7 +2023,11 @@
             r: 1.8 + Math.random() * 1.4
           });
         }
-        this.showPetBubble("pet_cat", "烤烤壁炉好暖和呀~ 🔥", 2800);
+        if (Date.now() >= (this.petBusyUntil.pet_cat || 0)) {
+          this.movePetSmooth("pet_cat", { x: 22.8, y: 90.2, zone: "rug", arrivalPose: "cozy", arrivalFacingLeft: true, bubble: "烤烤壁炉好暖和呀~ 🔥" });
+        } else {
+          this.showPetBubble("pet_cat", "烤烤壁炉好暖和呀~ 🔥", 2800);
+        }
         this.host.showToast("🔥 添了一块胡桃木柴，炉火窜起正噼啪作响（再点静默）", 2500);
       }
       this.syncState(false);
@@ -1955,6 +2041,20 @@
       const myRole = st.viewer?.role || "him";
       const otherName = myRole === "him" ? st.profile?.her?.name || "娜娜" : st.profile?.him?.name || "振国";
       this.host.showToast(`🥂 与${otherName}隔空轻轻碰了一杯热饮 ✦`, 2300);
+      // Subtle reactive perk-up from one idle pet at the clink sound
+      const catIdle = Date.now() >= (this.petBusyUntil.pet_cat || 0);
+      const dogIdle = Date.now() >= (this.petBusyUntil.pet_dog || 0);
+      if (catIdle || dogIdle) {
+        const pick = catIdle && dogIdle ? (Math.random() < 0.5 ? "pet_cat" : "pet_dog") : catIdle ? "pet_cat" : "pet_dog";
+        this.petPositions[pick].pose = "look_up";
+        this.syncState(false);
+        window.setTimeout(() => {
+          if (this.mounted && this.petPositions[pick]?.pose === "look_up") {
+            this.petPositions[pick].pose = "cozy";
+            this.syncState(false);
+          }
+        }, 2000);
+      }
       try {
         await this.host.apiFetch("/signals", {
           method: "POST",
@@ -1973,16 +2073,20 @@
       this.spawnSceneFloat(50, 65, ["✦", "♡", "☁"], 4);
       // Only one pet responds per tap (alternating cleanly, never both at once!)
       this._sofaPetToggle = !this._sofaPetToggle;
-      if (this._sofaPetToggle) {
-        this.petPositions.pet_cat.facingLeft = false;
-        this.petPositions.pet_cat.pose = "purring";
-        this.syncState(false);
-        this.showPetBubble("pet_cat", "沙发位置留给你们啦 ♡", 2600);
-      } else {
-        this.petPositions.pet_dog.facingLeft = true;
-        this.petPositions.pet_dog.pose = "excited";
-        this.syncState(false);
-        this.showPetBubble("pet_dog", "汪！靠垫拍松啦，等你回来窝着", 2600);
+      if (this._sofaPetToggle && Date.now() >= (this.petBusyUntil.pet_cat || 0)) {
+        if (this.petPositions.pet_cat.zone === "sofa") {
+          this.petPositions.pet_cat.pose = Math.random() < 0.5 ? "stretch" : "purring";
+          this.syncState(false);
+          this.showPetBubble("pet_cat", "拍松的靠垫更软乎啦 ♡", 2600);
+        } else {
+          this.jumpCatToSofa("沙发拍松啦，我先来帮你暖暖位子 ♡");
+        }
+      } else if (Date.now() >= (this.petBusyUntil.pet_dog || 0)) {
+        this.movePetSmooth("pet_dog", {
+          x: 68.5, y: 90.2, zone: "rug",
+          arrivalPose: "play_bow", arrivalFacingLeft: true,
+          bubble: "汪！我在沙发边陪你们看电影 ✦"
+        });
       }
       this.host.showToast(whispers[Math.floor(Math.random() * whispers.length)], 2400);
     }
@@ -2096,6 +2200,12 @@
       try { localStorage.setItem(LAMP_STORAGE_KEY, JSON.stringify(this.lampManualPref)); } catch {}
       if (nextLevel > 0) {
         this.spawnSceneFloat(78.5, 47, nextLevel === 3 ? ["✦", "✨", "✦"] : ["✦"], nextLevel === 3 ? 3 : 2);
+        // Brightening the lamp softly wakes a napping pet into a stretch
+        ["pet_cat", "pet_dog"].forEach((pid) => {
+          if (this.petPositions[pid]?.pose === "curled_sleep") {
+            this.petPositions[pid].pose = pid === "pet_cat" ? "stretch" : "cozy";
+          }
+        });
       } else {
         this.spawnSceneFloat(78.5, 47, ["🌙"], 1);
       }
@@ -2236,53 +2346,469 @@
       }
     }
 
-    /* ==================== 6. CALM AMBIENT PET RHYTHM (REAL-TEXTURED COMPANIONS) ==================== */
-    startAiLoop() {
-      if (this.aiTimer) clearInterval(this.aiTimer);
-      this.aiTimer = window.setInterval(() => {
-        if (document.hidden || !this.mounted || !this.container) return;
-        const st = this.host.getState();
-        if (st.togetherMode?.active) {
-          // Stay snuggled side-by-side in front of the warm hearth when both partners are together!
-          const gentlePose = Math.random() < 0.72 ? "purring" : "cozy";
-          this.petPositions.pet_cat = { x: 43.0 + Math.random() * 1.2, y: 94.0, facingLeft: false, pose: gentlePose };
-          this.petPositions.pet_dog = { x: 55.8 + Math.random() * 1.2, y: 94.0, facingLeft: true, pose: gentlePose };
+    /* ==================== 6. CERAMIC BOWLS, SOFA JUMP PHYSICS & INDEPENDENT PET BRAINS ==================== */
+    loadBowlState() {
+      const def = { cat: { food: 1, water: 2 }, dog: { food: 1, water: 2 } };
+      try {
+        const raw = localStorage.getItem(BOWL_STORAGE_KEY);
+        if (!raw) return def;
+        const p = JSON.parse(raw);
+        return {
+          cat: { food: Math.max(0, Math.min(2, Number(p?.cat?.food ?? 1))), water: Math.max(0, Math.min(2, Number(p?.cat?.water ?? 2))) },
+          dog: { food: Math.max(0, Math.min(2, Number(p?.dog?.food ?? 1))), water: Math.max(0, Math.min(2, Number(p?.dog?.water ?? 2))) }
+        };
+      } catch {
+        return def;
+      }
+    }
+
+    saveBowlState() {
+      try { localStorage.setItem(BOWL_STORAGE_KEY, JSON.stringify(this.bowls)); } catch {}
+    }
+
+    renderPetBowls(shellEl = null) {
+      const shell = shellEl || this.container?.querySelector("#wn-cottage-shell");
+      if (!shell || typeof CD.buildPetBowlSvg !== "function") return;
+      ["cat", "dog"].forEach((sp) => {
+        const slot = shell.querySelector(sp === "cat" ? "#wn-bowl-art-cat" : "#wn-bowl-art-dog");
+        if (!slot) return;
+        const st = this.bowls[sp] || { food: 1, water: 2 };
+        const sig = `${sp}:${st.food}:${st.water}`;
+        if (slot.dataset.sig === sig) return;
+        slot.dataset.sig = sig;
+        slot.innerHTML = CD.buildPetBowlSvg(sp, st.food, st.water);
+      });
+    }
+
+    toggleBowlMenu(species) {
+      const next = this.openBowlMenu === species ? "" : species;
+      this.openBowlMenu = next;
+      const catPop = this.container?.querySelector("#wn-bowl-pop-cat");
+      const dogPop = this.container?.querySelector("#wn-bowl-pop-dog");
+      if (catPop) catPop.hidden = next !== "cat";
+      if (dogPop) dogPop.hidden = next !== "dog";
+    }
+
+    hideBowlMenus() {
+      this.openBowlMenu = "";
+      const catPop = this.container?.querySelector("#wn-bowl-pop-cat");
+      const dogPop = this.container?.querySelector("#wn-bowl-pop-dog");
+      if (catPop) catPop.hidden = true;
+      if (dogPop) dogPop.hidden = true;
+    }
+
+    refillPetBowl(species, kind) {
+      const isCat = species === "cat";
+      const petId = isCat ? "pet_cat" : "pet_dog";
+      const isFood = kind === "food";
+      this.bowls[species][kind] = 2;
+      this.saveBowlState();
+      this.renderPetBowls();
+
+      CD.CottageAudio.playFoley(isFood ? "kibble" : "water");
+      if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+      this.spawnSceneFloat(isCat ? 20.5 : 80.5, 81.5, isFood ? (isCat ? ["🐟", "✨"] : ["🦴", "✨"]) : ["💧", "✨", "🫧"], 5);
+
+      const petName = (this.host.getState()?.pets || []).find((p) => p.id === petId)?.name || (isCat ? "糯米" : "豆包");
+      this.host.showToast(
+        isFood
+          ? `${isCat ? "🐟" : "🦴"} 已给${petName}倒满香喷喷的新鲜口粮，它正小跑过来干饭啦 ✦`
+          : `💧 已给${petName}换好干净凉白开，它正跑过来喝水啦 ✦`,
+        2400
+      );
+
+      // Sync real D1 satiety & warmth gently in background when feeding
+      if (isFood) {
+        this.host.apiFetch(`/pets/${encodeURIComponent(petId)}/interact`, {
+          method: "POST",
+          body: JSON.stringify({ action: "feed" })
+        }).then((res) => {
+          if (res.ok && res.data?.pet) {
+            const st = this.host.getState();
+            const idx = (st.pets || []).findIndex((p) => p.id === petId);
+            if (idx !== -1) st.pets[idx] = res.data.pet;
+            if (res.data.home) st.home = res.data.home;
+          }
+        }).catch(() => {});
+      }
+
+      this.sendPetToBowl(petId, kind);
+    }
+
+    sendPetToBowl(petId, kind = "food") {
+      const isCat = petId === "pet_cat";
+      const sp = isCat ? "cat" : "dog";
+      const isFood = kind === "food";
+      // Align snout precisely to left sub-bowl (food) vs right sub-bowl (water)
+      const bowlX = isCat ? (isFood ? 24.4 : 25.8) : (isFood ? 75.2 : 77.2);
+      const bowlY = 85.6;
+      const faceBowlLeft = isCat; // Cat bowl is on the left (20.5%), dog bowl is on the right (80.5%)
+      const pose = kind === "food" ? "eat" : "drink";
+      const pool = CD.PET_WHISPERS[sp]?.[pose] || ["好香呀 ✦"];
+      const line = pool[Math.floor(Math.random() * pool.length)];
+      this.petBusyUntil[petId] = Date.now() + 7800;
+
+      const walkAndEat = () => {
+        if (!this.mounted) return;
+        this.movePetSmooth(petId, {
+          x: bowlX, y: bowlY, zone: "rug",
+          arrivalPose: pose,
+          arrivalFacingLeft: faceBowlLeft,
+          onArrive: () => {
+            if (!this.mounted) return;
+            this.showPetBubble(petId, line, 3600);
+            this.spawnBurst(petId, kind === "food" ? (isCat ? "🐟" : "🦴") : "💧", 3);
+            if (this.petActionTimers[petId]) clearTimeout(this.petActionTimers[petId]);
+            this.petActionTimers[petId] = setTimeout(() => {
+              this.petActionTimers[petId] = 0;
+              if (!this.mounted) return;
+              // Visibly consume 1 notch of kibble/water after meal!
+              if (this.bowls[sp][kind] > 0) {
+                this.bowls[sp][kind] = Math.max(0, this.bowls[sp][kind] - 1);
+                this.saveBowlState();
+                this.renderPetBowls();
+              }
+              this.petPositions[petId].pose = "purring";
+              this.petBusyUntil[petId] = Date.now() + 1800;
+              this.syncState(false);
+              this.spawnBurst(petId, "♡", 2);
+            }, 4600);
+          }
+        });
+      };
+
+      // If Nuomi is currently up on the sofa, she physically hops down FIRST before trotting to her bowl!
+      if (isCat && this.petPositions.pet_cat.zone === "sofa") {
+        this.jumpCatOffSofa(walkAndEat, "left");
+      } else {
+        walkAndEat();
+      }
+    }
+
+    movePetSmooth(petId, { x, y, zone = "rug", arrivalPose = "cozy", arrivalFacingLeft = null, bubble = "", onArrive = null }) {
+      const pos = this.petPositions[petId];
+      if (!pos) return;
+      if (this.petActionTimers[petId]) { clearTimeout(this.petActionTimers[petId]); this.petActionTimers[petId] = 0; }
+      const dist = Math.hypot(x - pos.x, (y - pos.y) * 1.4);
+      const scale = this.computeDepthScale(y, zone);
+
+      if (dist < 1.8 && pos.zone === zone) {
+        pos.x = x; pos.y = y; pos.zone = zone; pos.scale = scale;
+        pos.pose = arrivalPose;
+        if (arrivalFacingLeft !== null) pos.facingLeft = arrivalFacingLeft;
+        this.syncState(false);
+        if (bubble) this.showPetBubble(petId, bubble, 3000);
+        if (onArrive) onArrive();
+        return;
+      }
+
+      const moveMs = Math.round(Math.max(850, Math.min(2400, dist * 54)));
+      pos.facingLeft = x < pos.x;
+      pos.x = x;
+      pos.y = y;
+      pos.zone = zone;
+      pos.scale = scale;
+      pos.moveMs = moveMs;
+      pos.pose = "walk";
+      this.syncState(false);
+
+      this.petActionTimers[petId] = setTimeout(() => {
+        this.petActionTimers[petId] = 0;
+        if (!this.mounted) return;
+        pos.pose = arrivalPose;
+        if (arrivalFacingLeft !== null) pos.facingLeft = arrivalFacingLeft;
+        this.syncState(false);
+        if (bubble) this.showPetBubble(petId, bubble, 3000);
+        if (onArrive) onArrive();
+      }, moveMs + 40);
+    }
+
+    runParabolicJump(petId, targetX, targetY, targetZone, onLand = null) {
+      const scene = this.container?.querySelector("#wn-cottage-scene");
+      const el = scene?.querySelector(petId === "pet_cat" ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
+      const pos = this.petPositions[petId];
+      if (!scene || !el || !pos) {
+        if (onLand) onLand();
+        return;
+      }
+      if (this.petJumpRafs[petId]) { cancelAnimationFrame(this.petJumpRafs[petId]); this.petJumpRafs[petId] = 0; }
+      const { w, h } = this.cachedSceneSize || { w: scene.clientWidth || 1000, h: scene.clientHeight || 625 };
+      const ew = el.offsetWidth || w * 0.106;
+      const eh = el.offsetHeight || (ew * 108 / 112);
+
+      const startX = pos.x;
+      const startY = pos.y;
+      const startScale = Number.isFinite(Number(pos.scale)) ? Number(pos.scale) : this.computeDepthScale(startY, pos.zone);
+      const endScale = this.computeDepthScale(targetY, targetZone);
+      const facingLeft = targetX < startX;
+
+      pos.facingLeft = facingLeft;
+      pos.pose = "jump";
+      this.syncState(false);
+
+      el.style.transition = "none";
+      el.style.zIndex = "15";
+      el.style.transformOrigin = "50% 100%";
+      el.classList.toggle("is-facing-left", facingLeft);
+
+      const duration = 620;
+      const arcHeightPx = Math.max(20, h * 0.068);
+      const t0 = performance.now();
+
+      const step = (now) => {
+        if (!this.mounted) { this.petJumpRafs[petId] = 0; return; }
+        const rawT = Math.min(1, (now - t0) / duration);
+        // Smooth ease-in-out horizontal, natural gravity parabola vertical
+        const ease = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+        const cx = startX + (targetX - startX) * ease;
+        const cy = startY + (targetY - startY) * ease;
+        const cs = startScale + (endScale - startScale) * ease;
+        const lift = Math.sin(rawT * Math.PI) * arcHeightPx;
+        const px = (cx / 100) * w - ew / 2;
+        const py = (cy / 100) * h - eh - lift;
+        el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) scale(${cs.toFixed(3)})`;
+
+        if (rawT < 1) {
+          this.petJumpRafs[petId] = requestAnimationFrame(step);
+        } else {
+          this.petJumpRafs[petId] = 0;
+          pos.x = targetX;
+          pos.y = targetY;
+          pos.zone = targetZone;
+          pos.scale = endScale;
+          pos.pose = "cozy";
+          el.style.zIndex = targetZone === "sofa" ? "14" : "15";
           this.syncState(false);
+          if (onLand) onLand();
+        }
+      };
+      this.petJumpRafs[petId] = requestAnimationFrame(step);
+    }
+
+    jumpCatToSofa(customBubble = "") {
+      const pos = this.petPositions.pet_cat;
+      if (!pos || pos.zone === "sofa") return;
+      // Pick the clearer open sofa flank (left flank x=29 -> sofa x=38, or right flank x=69 -> sofa x=60) — NEVER jump through coffee table!
+      const useLeft = pos.x <= 50;
+      const launchX = useLeft ? 29.2 : 69.5;
+      const launchY = 85.4;
+      const landX = useLeft ? 38.5 + Math.random() * 4.5 : 57.5 + Math.random() * 4.0;
+      const landY = 71.2;
+      this.petBusyUntil.pet_cat = Date.now() + 3600;
+      this.catSofaTurns = 0;
+
+      this.movePetSmooth("pet_cat", {
+        x: launchX, y: launchY, zone: "rug",
+        arrivalPose: "look_up", arrivalFacingLeft: !useLeft,
+        onArrive: () => {
+          if (!this.mounted) return;
+          this.petActionTimers.pet_cat = setTimeout(() => {
+            this.petActionTimers.pet_cat = 0;
+            this.runParabolicJump("pet_cat", landX, landY, "sofa", () => {
+              const pool = CD.PET_WHISPERS.cat.sofa;
+              const line = customBubble || pool[Math.floor(Math.random() * pool.length)];
+              if (customBubble || Math.random() < 0.65) this.showPetBubble("pet_cat", line, 3000);
+            });
+          }, 260);
+        }
+      });
+    }
+
+    jumpCatOffSofa(onLand = null, preferSide = "") {
+      const pos = this.petPositions.pet_cat;
+      if (!pos || pos.zone !== "sofa") {
+        if (onLand) onLand();
+        return;
+      }
+      const useLeft = preferSide === "left" ? true : preferSide === "right" ? false : pos.x <= 50;
+      const edgeX = useLeft ? 36.8 : 62.2;
+      const landX = useLeft ? 28.8 : 70.0;
+      const landY = 86.2;
+      this.petBusyUntil.pet_cat = Math.max(this.petBusyUntil.pet_cat || 0, Date.now() + 2600);
+
+      this.movePetSmooth("pet_cat", {
+        x: edgeX, y: 72.0, zone: "sofa",
+        arrivalPose: "cozy", arrivalFacingLeft: useLeft,
+        onArrive: () => {
+          if (!this.mounted) return;
+          this.runParabolicJump("pet_cat", landX, landY, "rug", () => {
+            this.catSofaTurns = 0;
+            if (onLand) onLand();
+          });
+        }
+      });
+    }
+
+    pickClearFloorSpot(petId) {
+      const otherId = petId === "pet_cat" ? "pet_dog" : "pet_cat";
+      const other = this.petPositions[otherId];
+      // Strictly collision-free open rug coordinates (front rug y: 89.6..94.2, flanks x<31 or x>69 y: 85..92)
+      for (let tries = 0; tries < 8; tries++) {
+        let tx, ty;
+        const band = Math.random();
+        if (band < 0.62) {
+          tx = 22 + Math.random() * 56;
+          ty = 90.0 + Math.random() * 3.8;
+        } else if (band < 0.81) {
+          tx = 21 + Math.random() * 9.5;
+          ty = 85.8 + Math.random() * 6.5;
+        } else {
+          tx = 69 + Math.random() * 9.5;
+          ty = 85.8 + Math.random() * 6.5;
+        }
+        if (other && other.zone === "rug" && Math.hypot(tx - other.x, (ty - other.y) * 1.5) < 12.5) {
+          continue;
+        }
+        return { x: tx, y: ty };
+      }
+      return petId === "pet_cat" ? { x: 28.5, y: 92.4 } : { x: 71.5, y: 92.4 };
+    }
+
+    runCatDecision() {
+      if (!this.isVisuallyRunning() || !this.container) return;
+      const st = this.host.getState();
+      if (Date.now() < (this.petBusyUntil.pet_cat || 0)) return;
+      if (st.togetherMode?.active) {
+        this.petPositions.pet_cat = { x: 43.0 + Math.random() * 1.2, y: 93.6, facingLeft: false, pose: Math.random() < 0.7 ? "purring" : "cozy", zone: "rug", scale: 1.0, moveMs: 1100 };
+        this.syncState(false);
+        return;
+      }
+
+      const pos = this.petPositions.pet_cat;
+      const bjHr = CD.getBeijingHour ? CD.getBeijingHour() : 20;
+      const isLateNight = bjHr >= 0 && bjHr < 5.5;
+      const fireLit = Boolean(this.container?.querySelector("#wn-cottage-shell")?.classList.contains("is-fire-lit"));
+      const roll = Math.random();
+
+      if (pos.zone === "sofa") {
+        this.catSofaTurns += 1;
+        if (this.catSofaTurns >= 4 || roll < 0.16) {
+          this.jumpCatOffSofa();
           return;
         }
-        const roll = Math.random();
-        if (roll < 0.30) {
-          this.petPositions.pet_cat = { x: 28.5, y: 92.8, facingLeft: false, pose: "loaf" };
-          this.petPositions.pet_dog = { x: 71.5, y: 92.8, facingLeft: true, pose: "cozy" };
+        if (roll < 0.52) {
+          // Graceful stroll along the bouclé sofa seat!
+          const nx = pos.x < 49 ? 52 + Math.random() * 10 : 37 + Math.random() * 10;
+          const arrive = Math.random() < 0.5 ? "cozy" : "loaf";
+          this.movePetSmooth("pet_cat", { x: nx, y: 71.2, zone: "sofa", arrivalPose: arrive });
+        } else if (roll < 0.72) {
+          pos.pose = "groom";
           this.syncState(false);
-        } else if (roll < 0.56) {
-          const nextCatX = 25.0 + Math.random() * 9.0;
-          const nextDogX = 66.0 + Math.random() * 9.0;
-          this.petPositions.pet_cat = {
-            x: nextCatX, y: 91.5 + Math.random() * 2.2,
-            facingLeft: nextCatX < this.petPositions.pet_cat.x, pose: "walk"
-          };
-          this.petPositions.pet_dog = {
-            x: nextDogX, y: 91.5 + Math.random() * 2.2,
-            facingLeft: nextDogX < this.petPositions.pet_dog.x, pose: "walk"
-          };
+          if (Math.random() < 0.45) this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.groom[Math.floor(Math.random() * CD.PET_WHISPERS.cat.groom.length)], 2800);
+        } else if (roll < 0.86) {
+          pos.pose = "stretch";
           this.syncState(false);
-          setTimeout(() => {
-            if (this.petPositions.pet_cat.pose === "walk") this.petPositions.pet_cat.pose = "cozy";
-            if (this.petPositions.pet_dog.pose === "walk") this.petPositions.pet_dog.pose = "cozy";
-            this.syncState(false);
-          }, 960);
-        } else if (roll < 0.76) {
-          this.petPositions.pet_cat = { x: 28.5, y: 92.8, facingLeft: false, pose: "curled_sleep" };
-          this.petPositions.pet_dog = { x: 71.5, y: 92.8, facingLeft: true, pose: "cozy" };
-          this.syncState(false);
+          if (Math.random() < 0.45) this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.stretch[0], 2600);
         } else {
-          const pid = Math.random() < 0.5 ? "pet_cat" : "pet_dog";
-          const sp = pid === "pet_cat" ? "cat" : "dog";
-          const pool = CD.PET_WHISPERS[sp].cozy;
-          this.showPetBubble(pid, pool[Math.floor(Math.random() * pool.length)], 3200);
+          pos.pose = "loaf";
+          this.syncState(false);
         }
-      }, 9500);
+        return;
+      }
+
+      // Cat on rug/floor
+      if (roll < 0.24) {
+        this.jumpCatToSofa();
+      } else if (roll < 0.45) {
+        const spot = this.pickClearFloorSpot("pet_cat");
+        this.movePetSmooth("pet_cat", { x: spot.x, y: spot.y, zone: "rug", arrivalPose: Math.random() < 0.5 ? "cozy" : "loaf" });
+      } else if (roll < 0.59) {
+        pos.pose = "groom";
+        this.syncState(false);
+        if (Math.random() < 0.4) this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.groom[0], 2800);
+      } else if (roll < 0.71) {
+        pos.pose = "stretch";
+        this.syncState(false);
+        if (Math.random() < 0.4) this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.stretch[Math.floor(Math.random() * CD.PET_WHISPERS.cat.stretch.length)], 2800);
+      } else if (roll < 0.82 && fireLit) {
+        this.movePetSmooth("pet_cat", {
+          x: 22.5 + Math.random() * 2.5, y: 89.5 + Math.random() * 2, zone: "rug",
+          arrivalPose: "loaf", arrivalFacingLeft: true,
+          bubble: Math.random() < 0.5 ? CD.PET_WHISPERS.cat.hearth[0] : ""
+        });
+      } else if (roll < 0.92 && (this.bowls.cat.food > 0 || this.bowls.cat.water > 0)) {
+        const kind = this.bowls.cat.food > 0 && (Math.random() < 0.6 || this.bowls.cat.water === 0) ? "food" : "water";
+        this.sendPetToBowl("pet_cat", kind);
+      } else if (isLateNight || roll > 0.95) {
+        pos.pose = "curled_sleep";
+        this.syncState(false);
+      } else {
+        pos.pose = "cozy";
+        this.syncState(false);
+      }
+    }
+
+    runDogDecision() {
+      if (!this.isVisuallyRunning() || !this.container) return;
+      const st = this.host.getState();
+      if (Date.now() < (this.petBusyUntil.pet_dog || 0)) return;
+      if (st.togetherMode?.active) {
+        this.petPositions.pet_dog = { x: 55.8 + Math.random() * 1.2, y: 93.6, facingLeft: true, pose: Math.random() < 0.7 ? "purring" : "cozy", zone: "rug", scale: 1.0, moveMs: 1100 };
+        this.syncState(false);
+        return;
+      }
+
+      const pos = this.petPositions.pet_dog;
+      const bjHr = CD.getBeijingHour ? CD.getBeijingHour() : 20;
+      const isLateNight = bjHr >= 0 && bjHr < 5.5;
+      const fireLit = Boolean(this.container?.querySelector("#wn-cottage-shell")?.classList.contains("is-fire-lit"));
+      const roll = Math.random();
+
+      if (roll < 0.27) {
+        const spot = this.pickClearFloorSpot("pet_dog");
+        this.movePetSmooth("pet_dog", { x: spot.x, y: spot.y, zone: "rug", arrivalPose: Math.random() < 0.55 ? "cozy" : "sniff" });
+      } else if (roll < 0.42) {
+        pos.pose = "play_bow";
+        this.syncState(false);
+        if (Math.random() < 0.45) this.showPetBubble("pet_dog", CD.PET_WHISPERS.dog.play_bow[Math.floor(Math.random() * CD.PET_WHISPERS.dog.play_bow.length)], 2800);
+      } else if (roll < 0.56) {
+        const spot = this.pickClearFloorSpot("pet_dog");
+        this.movePetSmooth("pet_dog", {
+          x: spot.x, y: spot.y, zone: "rug", arrivalPose: "sniff",
+          bubble: Math.random() < 0.4 ? CD.PET_WHISPERS.dog.sniff[0] : ""
+        });
+      } else if (roll < 0.70 && (this.bowls.dog.food > 0 || this.bowls.dog.water > 0)) {
+        const kind = this.bowls.dog.food > 0 && (Math.random() < 0.6 || this.bowls.dog.water === 0) ? "food" : "water";
+        this.sendPetToBowl("pet_dog", kind);
+      } else if (roll < 0.80 && fireLit && this.petPositions.pet_cat.x > 30) {
+        this.movePetSmooth("pet_dog", {
+          x: 25.5 + Math.random() * 3.0, y: 92.2, zone: "rug",
+          arrivalPose: "loaf", arrivalFacingLeft: true,
+          bubble: Math.random() < 0.45 ? CD.PET_WHISPERS.dog.hearth[0] : ""
+        });
+      } else if (roll < 0.90) {
+        pos.pose = "loaf";
+        this.syncState(false);
+      } else if (isLateNight || roll > 0.95) {
+        pos.pose = "curled_sleep";
+        this.syncState(false);
+      } else {
+        pos.pose = "cozy";
+        this.syncState(false);
+        if (Math.random() < 0.35) {
+          const pool = CD.PET_WHISPERS.dog.cozy;
+          this.showPetBubble("pet_dog", pool[Math.floor(Math.random() * pool.length)], 2800);
+        }
+      }
+    }
+
+    schedulePetBrain(petId, delayMs = 0) {
+      if (this.petBrainTimers[petId]) { clearTimeout(this.petBrainTimers[petId]); this.petBrainTimers[petId] = 0; }
+      if (!this.isVisuallyRunning()) return;
+      const wait = delayMs > 0 ? delayMs : petId === "pet_cat" ? (5800 + Math.random() * 3600) : (6400 + Math.random() * 3800);
+      this.petBrainTimers[petId] = setTimeout(() => {
+        this.petBrainTimers[petId] = 0;
+        if (!this.isVisuallyRunning()) return;
+        if (petId === "pet_cat") this.runCatDecision();
+        else this.runDogDecision();
+        this.schedulePetBrain(petId);
+      }, wait);
+    }
+
+    startAiLoop() {
+      // Independent staggered brains so Nuomi & Doubao feel genuinely alive right within ~3s of opening!
+      this.schedulePetBrain("pet_cat", 3200);
+      this.schedulePetBrain("pet_dog", 5400);
     }
 
     /* ==================== 7. CANVAS ATMOSPHERIC FX + SHOOTING STARS ==================== */

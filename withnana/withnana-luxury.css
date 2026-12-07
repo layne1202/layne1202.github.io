@@ -2786,6 +2786,132 @@ body.is-candlelight .wn-photo-card.is-instax {
   100% { transform: scale(5.4); opacity: 0; }
 }
 
+/* Perspective-Grounded Ceramic Cat & Dog Double Bowls (Left Fireside & Right Console Floor) */
+.wn-pet-bowl-wrap {
+  position: absolute;
+  z-index: 13;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+}
+.wn-pet-bowl-wrap.is-cat {
+  left: 20.5%;
+  top: 86.2%;
+  width: 6.8%;
+}
+.wn-pet-bowl-wrap.is-dog {
+  left: 80.5%;
+  top: 86.2%;
+  width: 7.4%;
+}
+.wn-pet-bowl {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 200ms ease, filter 700ms ease;
+}
+.wn-pet-bowl::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.wn-pet-bowl:hover {
+  transform: scale(1.07);
+}
+.wn-pet-bowl:active {
+  transform: scale(0.95);
+}
+.wn-bowl-art-slot,
+.wn-bowl-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.wn-cottage-shell.is-dusk-glow .wn-bowl-svg {
+  filter: brightness(0.90) sepia(0.08);
+}
+.wn-cottage-shell.is-night-glow .wn-bowl-svg,
+body.is-candlelight .wn-bowl-svg {
+  filter: brightness(0.76) sepia(0.16);
+}
+.wn-bowl-popover {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  display: flex;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 999px;
+  background: rgba(28, 21, 16, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 0.5px solid rgba(255, 240, 214, 0.28);
+  box-shadow: 0 10px 24px -8px rgba(14, 8, 4, 0.52);
+  z-index: 25;
+  white-space: nowrap;
+}
+.wn-bowl-popover[hidden] {
+  display: none !important;
+}
+.wn-bowl-popover.is-left {
+  left: -8px;
+}
+.wn-bowl-popover.is-right {
+  right: -8px;
+}
+.wn-bowl-popover button {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 0.5px solid rgba(255, 238, 208, 0.24);
+  background: rgba(255, 246, 232, 0.14);
+  color: #FFF9EF;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, transform 120ms ease;
+}
+.wn-bowl-popover button:hover,
+.wn-bowl-popover button:active {
+  background: rgba(214, 152, 82, 0.42);
+  transform: scale(0.97);
+}
+@media (max-width: 760px) {
+  .wn-bowl-popover {
+    padding: 3px 4px;
+    gap: 3px;
+    bottom: calc(100% + 4px);
+  }
+  .wn-bowl-popover button {
+    padding: 3px 7px;
+    font-size: 0.62rem;
+  }
+}
+
+/* New Animated Pet Micro-Poses (Eat/Drink Munch, Grooming Head-Bob, Play-Bow Fast Wag) */
+.wn-eat-head {
+  animation: wnPetEatBob 0.52s ease-in-out infinite alternate;
+}
+@keyframes wnPetEatBob {
+  0% { transform: rotate(-4deg) translateY(0px); }
+  100% { transform: rotate(9deg) translateY(2.2px); }
+}
+.wn-groom-head {
+  animation: wnPetGroomBob 0.72s ease-in-out infinite alternate;
+}
+@keyframes wnPetGroomBob {
+  0% { transform: rotate(-3deg) translateY(0px); }
+  100% { transform: rotate(7deg) translateY(2px); }
+}
+.wn-pet-svg.is-playbow .wn-pet-tail-dog {
+  animation-duration: 0.24s !important;
+}
+.wn-pet-svg.is-eat .wn-pet-tail-dog {
+  animation-duration: 0.36s !important;
+}
+
 /* Restored Storybook Animated SVG Pets Grounded Directly on the Plush Ivory Wool Rug */
 .wn-pet-actor {
   padding: 0 !important;

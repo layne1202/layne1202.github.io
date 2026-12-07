@@ -228,22 +228,34 @@
 
   const PET_WHISPERS = {
     cat: {
-      cozy: ["蜷在暖窝里听柴火轻响，呼噜呼噜～", "窗外的光正好落在胡须上 ✦", "今天也要记得多喝温水呀", "替你们守着客厅画框里的合影呢"],
+      cozy: ["在客厅晒着暖光，呼噜呼噜～", "窗外的光正好落在胡须上 ✦", "替你们守着客厅画框里的合影呢", "今天风很温柔，适合窝在一起"],
       purring: ["呼噜呼噜…你的手心好暖呀 ♡", "被你这样慢慢顺毛好舒服 ✦", "踩奶中，今天幸福指数满分！"],
-      loaf: ["揣好小手晒太阳，变成一条暖乎乎的面包 ✦", "安安静静陪着你～"],
-      playful: ["差点就扑到羽毛逗猫棒啦！", "咻——地毯短跑冠军是我！"],
-      sleepy: ["盘成小毛球盖被子睡啦… zZz", "等你忙完随时回来摸我哦"],
+      loaf: ["揣好小手变身暖乎乎的橘猫面包 ✦", "安安静静陪着你～"],
+      sofa: ["沙发靠垫软绵绵的，视野最好啦 ✦", "巡视完云朵沙发，宣布这里是我的领地～", "窝在羊羔绒毯子上好舒服呀 ♡"],
+      groom: ["认真舔舔小爪子，保持优雅 ✦", "洗洗小脸，等你们下班回家～"],
+      stretch: ["呼——伸个大大的猫式懒腰 ✦", "前爪伸长长，浑身都松快啦～"],
+      eat: ["咔嚓咔嚓，三文鱼猫粮好香呀 🐟", "小口细嚼慢咽，谢谢投喂 ♡"],
+      drink: ["咕嘟咕嘟，清水冰冰凉凉的 ✦", "多喝水才能毛发亮晶晶～"],
+      hearth: ["靠在壁炉边烤烤小肚皮，暖洋洋的 🔥", "听着柴火噼啪声好安心呀～"],
+      playful: ["咻——地毯短跑冠军是我！", "刚刚发现墙角有一缕光斑！"],
+      sleepy: ["盘成小毛球打个小盹… zZz", "小眯一会儿，有动静我马上醒哦"],
       look_up: ["哇！窗外有一颗从另一座城飞来的流星 ✦", "快许个早日重逢的愿望吧！"],
-      excited: ["冻干小鱼干太香啦！喵呜 ✦", "吃饱喝足，去蹭蹭豆包～"],
+      excited: ["冻干小鱼干太香啦！喵呜 ✦", "吃饱喝足，去沙发上巡视一圈～"],
       visiting: ["背好小书包，正替你奔赴另一座城 ✦"]
     },
     dog: {
-      cozy: ["摇着尾巴等你推门回家 ✦", "刚刚嗅了嗅糯米，被它轻轻拍了爪爪", "无论隔了多少公里，我都在暖窝等你", "今天也要开开心心的呀！"],
+      cozy: ["摇着尾巴等你推门回家 ✦", "刚刚偷偷看了一眼糯米，它在沙发上好威风", "无论隔了多少公里，我都在客厅等你", "今天也要开开心心的呀！"],
       purring: ["汪呜～挠下巴最舒服啦 ♡", "尾巴已经摇成小螺旋桨！", "好温暖呀，想一直挨着你们"],
-      playful: ["网球叼回来啦！再抛一次！", "蹦蹦跳跳，暖意满满 ✦"],
-      sleepy: ["靠在糯米身边团成球一起打呼噜… zZz", "替你们乖乖守着温馨小屋呢"],
+      loaf: ["下巴搭在爪爪上乖乖守着家 ✦", "地毯毛茸茸的，趴着好踏实～"],
+      play_bow: ["汪！前爪趴低邀请你陪我玩 ✦", "摇摇尾巴——要不要扔个球呀！"],
+      sniff: ["嗅嗅嗅…地毯上有太阳的味道 ✦", "在认真巡逻客厅的每一寸地板！"],
+      eat: ["嗷呜嗷呜！香脆狗粮太好吃啦 🦴", "埋头干饭中，幸福指数爆表 ♡"],
+      drink: ["吧嗒吧嗒喝口凉白开，好解渴 💧", "喝饱水继续守护小屋 ✦"],
+      hearth: ["在壁炉暖光边烘烘毛茸茸的耳朵 🔥", "烤火最舒服啦，汪呜～"],
+      playful: ["蹦蹦跳跳，暖意满满 ✦", "活力满格，原地转圈圈！"],
+      sleepy: ["趴在羊毛地毯上打个小盹… zZz", "替你们乖乖守着温馨小屋呢"],
       look_up: ["汪！天上有星星划过去啦 ✦", "是不是另一半在想你呀？"],
-      excited: ["肉骨头真香！谢谢投喂 ✦", "汪！收到思念星啦！"],
+      excited: ["肉骨头真香！谢谢投喂 ✦", "汪！开心得尾巴停不下来！"],
       visiting: ["叼着伴手礼坐高铁去串门啦 ✦"]
     }
   };
@@ -662,7 +674,7 @@
     return "";
   }
 
-  /* ==================== MUSEUM-GRADE STORYBOOK ILLUSTRATED CAT SVG ==================== */
+  /* ==================== ANATOMICALLY DISTINCT STORYBOOK CAT SVG (9 POSES) ==================== */
   function buildCatSvg(pet, opts = {}) {
     const b = CAT_BREEDS[pet?.breed] || CAT_BREEDS.orange;
     const rawPose = opts.pose || pet?.mood || "cozy";
@@ -672,50 +684,48 @@
     const pfx = opts.idPrefix || "rm";
     const gid = `${pfx}_cg_${b.id}_${pose}`;
     const hgid = `${pfx}_ch_${b.id}_${pose}`;
-    const rimCol = warmRim ? "rgba(255, 214, 146, 0.58)" : "rgba(255, 250, 240, 0.35)";
+    const rimCol = warmRim ? "rgba(255, 214, 146, 0.56)" : "rgba(255, 250, 240, 0.34)";
     const eyeDy = pose === "look_up" ? -2.2 : 0;
+    const isTabby = b.id === "orange" || b.id === "silver";
+    const iris = b.id === "ragdoll" ? "#569CD6" : b.id === "silver" ? "#54A07B" : b.id === "tuxedo" ? "#E2A642" : "#C48436";
 
-    const renderGlossyCatEyes = (cx1, cx2, cy, happy = false, half = false) => {
+    const renderAlmondCatEyes = (cx1, cx2, cy, happy = false, half = false) => {
       if (happy) {
         return `
-          <path d="M ${cx1 - 5} ${cy + 1} Q ${cx1} ${cy - 4.5} ${cx1 + 5} ${cy + 1}" fill="none" stroke="#2D1F16" stroke-width="2.1" stroke-linecap="round"/>
-          <path d="M ${cx2 - 5} ${cy + 1} Q ${cx2} ${cy - 4.5} ${cx2 + 5} ${cy + 1}" fill="none" stroke="#2D1F16" stroke-width="2.1" stroke-linecap="round"/>`;
+          <path d="M ${cx1 - 4.4} ${cy + 1} Q ${cx1} ${cy - 4.2} ${cx1 + 4.4} ${cy + 1}" fill="none" stroke="#2A1D15" stroke-width="2" stroke-linecap="round"/>
+          <path d="M ${cx2 - 4.4} ${cy + 1} Q ${cx2} ${cy - 4.2} ${cx2 + 4.4} ${cy + 1}" fill="none" stroke="#2A1D15" stroke-width="2" stroke-linecap="round"/>`;
       }
       if (half) {
         return `
-          <path d="M ${cx1 - 5.2} ${cy} Q ${cx1} ${cy + 2.8} ${cx1 + 5.2} ${cy}" fill="none" stroke="#2D1F16" stroke-width="1.9" stroke-linecap="round"/>
-          <path d="M ${cx2 - 5.2} ${cy} Q ${cx2} ${cy + 2.8} ${cx2 + 5.2} ${cy}" fill="none" stroke="#2D1F16" stroke-width="1.9" stroke-linecap="round"/>`;
+          <path d="M ${cx1 - 4.6} ${cy} Q ${cx1} ${cy + 2.6} ${cx1 + 4.6} ${cy}" fill="none" stroke="#2A1D15" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M ${cx2 - 4.6} ${cy} Q ${cx2} ${cy + 2.6} ${cx2 + 4.6} ${cy}" fill="none" stroke="#2A1D15" stroke-width="1.8" stroke-linecap="round"/>`;
       }
-      const iris = b.id === "ragdoll" ? "#5A9CD6" : b.id === "silver" ? "#589E7A" : b.id === "tuxedo" ? "#E2A642" : "#B5783A";
-      const makeEye = (cx) => `
+      const makeEye = (cx, dir) => `
         <g>
-          <ellipse cx="${cx}" cy="${cy + eyeDy}" rx="4.7" ry="4.5" fill="${iris}" stroke="#2A1D15" stroke-width="0.9"/>
-          <ellipse cx="${cx}" cy="${cy + eyeDy + 0.2}" rx="2.4" ry="3.6" fill="#1E140E"/>
-          <path d="M ${cx - 5.2} ${cy + eyeDy - 1.5} Q ${cx} ${cy + eyeDy - 5.4} ${cx + 5.2} ${cy + eyeDy - 1.5}" fill="none" stroke="#261A12" stroke-width="1.45" stroke-linecap="round"/>
-          <circle cx="${cx - 1.6}" cy="${cy + eyeDy - 1.6}" r="1.45" fill="#FFFFFF"/>
-          <circle cx="${cx + 1.5}" cy="${cy + eyeDy + 1.3}" r="0.65" fill="rgba(255,255,255,0.85)"/>
+          <path d="M ${cx - 4.8} ${cy + eyeDy + 0.5} Q ${cx} ${cy + eyeDy - 4.6} ${cx + 4.8} ${cy + eyeDy - 0.6 * dir} Q ${cx} ${cy + eyeDy + 4.4} ${cx - 4.8} ${cy + eyeDy + 0.5} Z" fill="${iris}" stroke="#261A12" stroke-width="0.9"/>
+          <ellipse cx="${cx}" cy="${cy + eyeDy}" rx="1.65" ry="3.35" fill="#18100B"/>
+          <circle cx="${cx - 1.3}" cy="${cy + eyeDy - 1.3}" r="1.25" fill="#FFFFFF"/>
         </g>`;
-      return `<g class="wn-pet-eyes">${makeEye(cx1)}${makeEye(cx2)}</g>`;
+      return `<g class="wn-pet-eyes">${makeEye(cx1, 1)}${makeEye(cx2, -1)}</g>`;
     };
 
-    const renderWhiskers = (y = 54) => `
-      <g stroke="${b.id === "tuxedo" ? "rgba(255,250,242,0.58)" : "rgba(74,48,30,0.42)"}" stroke-width="0.95" fill="none" stroke-linecap="round">
-        <path d="M 41 ${y - 2} Q 29 ${y - 4.5} 18 ${y - 2.5}"/>
-        <path d="M 41 ${y + 0.5} Q 28 ${y + 0.8} 17 ${y + 2.2}"/>
-        <path d="M 42 ${y + 3} Q 30 ${y + 5.5} 20 ${y + 7.2}"/>
-        <path d="M 71 ${y - 2} Q 83 ${y - 4.5} 94 ${y - 2.5}"/>
-        <path d="M 71 ${y + 0.5} Q 84 ${y + 0.8} 95 ${y + 2.2}"/>
-        <path d="M 70 ${y + 3} Q 82 ${y + 5.5} 92 ${y + 7.2}"/>
+    const renderWhiskers = (cx = 56, y = 51, span = 1) => `
+      <g stroke="${b.id === "tuxedo" ? "rgba(255,250,242,0.62)" : "rgba(68,42,24,0.46)"}" stroke-width="0.95" fill="none" stroke-linecap="round">
+        <path d="M ${cx - 11 * span} ${y - 2} Q ${cx - 24 * span} ${y - 5} ${cx - 34 * span} ${y - 3}"/>
+        <path d="M ${cx - 11 * span} ${y + 0.5} Q ${cx - 25 * span} ${y + 0.8} ${cx - 35 * span} ${y + 2.4}"/>
+        <path d="M ${cx - 10 * span} ${y + 3} Q ${cx - 23 * span} ${y + 5.5} ${cx - 32 * span} ${y + 7.2}"/>
+        <path d="M ${cx + 11 * span} ${y - 2} Q ${cx + 24 * span} ${y - 5} ${cx + 34 * span} ${y - 3}"/>
+        <path d="M ${cx + 11 * span} ${y + 0.5} Q ${cx + 25 * span} ${y + 0.8} ${cx + 35 * span} ${y + 2.4}"/>
+        <path d="M ${cx + 10 * span} ${y + 3} Q ${cx + 23 * span} ${y + 5.5} ${cx + 32 * span} ${y + 7.2}"/>
       </g>`;
 
-    const foreheadMark =
-      b.id === "orange" || b.id === "silver"
-        ? `<path d="M 48 31 Q 50 37 51 39 M 56 29.5 L 56 39 M 64 31 Q 62 37 61 39" fill="none" stroke="${b.stripe}" stroke-width="1.9" stroke-linecap="round" opacity="0.65"/>`
-        : b.id === "ragdoll"
-          ? `<path d="M 35 42 C 42 35 50 38 56 45 C 62 38 70 35 77 42 C 78 52 70 60 56 59 C 42 60 34 52 35 42 Z" fill="${b.bodyDark}" opacity="0.34"/>`
-          : b.id === "calico"
-            ? `<path d="M 33 38 Q 45 27 56 36 Q 48 47 34 45 Z" fill="#DD8643" opacity="0.88"/><path d="M 60 32 Q 73 30 79 44 Q 69 47 61 40 Z" fill="#3B332E" opacity="0.82"/>`
-            : "";
+    const foreheadMark = isTabby
+      ? `<path d="M 49 30 Q 51 35 52 37.5 M 56 28.5 L 56 37.5 M 63 30 Q 61 35 60 37.5" fill="none" stroke="${b.stripe}" stroke-width="1.8" stroke-linecap="round" opacity="0.68"/>`
+      : b.id === "ragdoll"
+        ? `<path d="M 38 40 C 44 34 50 37 56 43 C 62 37 68 34 74 40 C 75 49 68 56 56 55 C 44 56 37 49 38 40 Z" fill="${b.bodyDark}" opacity="0.34"/>`
+        : b.id === "calico"
+          ? `<path d="M 36 37 Q 46 27 56 35 Q 49 45 37 43 Z" fill="#DD8643" opacity="0.88"/><path d="M 60 32 Q 71 30 76 42 Q 67 45 61 39 Z" fill="#3B332E" opacity="0.82"/>`
+          : "";
 
     const defs = `
       <defs>
@@ -724,124 +734,231 @@
           <stop offset="62%" stop-color="${b.body}"/>
           <stop offset="100%" stop-color="${b.bodyDark}"/>
         </radialGradient>
-        <radialGradient id="${hgid}" cx="44%" cy="34%" r="62%">
+        <radialGradient id="${hgid}" cx="44%" cy="32%" r="64%">
           <stop offset="0%" stop-color="${b.bodyHi}"/>
           <stop offset="72%" stop-color="${b.body}"/>
           <stop offset="100%" stop-color="${b.bodyDark}"/>
         </radialGradient>
       </defs>`;
 
-    // POSE 1: Curled Cinnamon-Roll Sleeping Ball (NO backwards zZz inside mirrored SVG!)
+    // POSE 1: Curled Graceful Cat Sleeping Ball (Tall Pointed Ears + Striped Plumed Tail!)
     if (pose === "curled_sleep") {
       return `
         <svg class="wn-pet-svg is-cat is-sleepy" viewBox="0 0 112 108" aria-hidden="true">
           ${defs}
-          <ellipse cx="56" cy="96" rx="37" ry="8" fill="rgba(42, 24, 10, 0.20)"/>
+          <ellipse cx="56" cy="96" rx="35" ry="7.2" fill="rgba(38, 22, 10, 0.22)"/>
           <g class="wn-pet-body">
-            <path d="M 24 81 C 22 60 44 52 64 56 C 85 59 93 74 88 86 C 83 96 34 97 24 81 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
-            ${b.id === "orange" || b.id === "silver" ? `<path d="M 54 57 Q 58 66 56 75 M 66 58 Q 70 67 68 77 M 77 63 Q 80 71 78 80" fill="none" stroke="${b.stripe}" stroke-width="2.1" stroke-linecap="round" opacity="0.48"/>` : ""}
-            ${b.id === "calico" ? `<ellipse cx="70" cy="68" rx="12" ry="8" fill="#DD8643" opacity="0.82"/><ellipse cx="79" cy="79" rx="8" ry="6" fill="#3B332E" opacity="0.75"/>` : ""}
-            <path d="M 32 62 Q 58 51 83 65" fill="none" stroke="${rimCol}" stroke-width="2" stroke-linecap="round"/>
-            <path d="M 27 68 L 24 53 L 39 59 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
-            <path d="M 28.5 64.5 L 27 56.5 L 36 60.5 Z" fill="${b.earInner}" opacity="0.82"/>
-            <path d="M 52 60 L 58 49 L 44 55 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
-            <path d="M 51 58.5 L 55 52.5 L 46.5 56 Z" fill="${b.earInner}" opacity="0.82"/>
-            <ellipse cx="43" cy="74" rx="19" ry="14.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
-            <ellipse cx="43" cy="78.5" rx="10" ry="6" fill="${b.belly}" opacity="0.72"/>
-            <path d="M 33 74.5 Q 37.5 78.2 41 74.5 M 46.5 74.5 Q 50.5 78.2 54.5 74.5" fill="none" stroke="#2D1F16" stroke-width="1.75" stroke-linecap="round"/>
-            <ellipse cx="32.5" cy="77.5" rx="3.4" ry="1.8" fill="#F09C92" opacity="0.52"/>
-            <ellipse cx="54.5" cy="77.5" rx="3.4" ry="1.8" fill="#F09C92" opacity="0.52"/>
-            <path d="M 42 78.2 L 45.2 78.2 L 43.6 80.2 Z" fill="#E38983"/>
-            <path d="M 86 83 C 96 89 80 98 58 94 C 45 92 38 89 35 86" fill="none" stroke="${b.body}" stroke-width="9.5" stroke-linecap="round"/>
-            <path d="M 86 83 C 96 89 80 98 58 94 C 45 92 38 89 35 86" fill="none" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linecap="round" opacity="0.45"/>
-            <circle cx="34.5" cy="85.8" r="4.8" fill="${b.belly}" opacity="0.88"/>
+            <path d="M 24 83 C 23 63 45 55 66 59 C 85 63 92 75 87 86 C 81 95 33 96 24 83 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            ${isTabby ? `<path d="M 55 60 Q 59 68 57 76 M 66 61 Q 70 69 68 78 M 76 66 Q 79 73 77 81" fill="none" stroke="${b.stripe}" stroke-width="2" stroke-linecap="round" opacity="0.52"/>` : ""}
+            <path d="M 33 64 Q 58 55 82 67" fill="none" stroke="${rimCol}" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M 27 68 L 22 48 L 39 58 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+            <path d="M 28.5 64.5 L 25.5 52.5 L 36 59.5 Z" fill="${b.earInner}" opacity="0.88"/>
+            <path d="M 51 60 L 59 45 L 43 54 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+            <path d="M 50.5 58 L 55.8 49.2 L 45.8 55 Z" fill="${b.earInner}" opacity="0.88"/>
+            <path d="M 27 74 C 27 62 36 59 44 60 C 53 60 60 65 59 75 C 58 83 50 87 42 86 C 33 85 27 81 27 74 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
+            <ellipse cx="42.5" cy="79" rx="8.5" ry="5" fill="${b.belly}" opacity="0.78"/>
+            <path d="M 33 74 Q 36.8 77.5 40 74 M 46 74 Q 49.5 77.5 53 74" fill="none" stroke="#2A1D15" stroke-width="1.65" stroke-linecap="round"/>
+            <path d="M 41 78 L 44.2 78 L 42.6 80 Z" fill="#E38983"/>
+            <path d="M 29 78 L 17 77 M 29 80.5 L 18 82.5 M 55 78 L 66 77" stroke="rgba(68,42,24,0.4)" stroke-width="0.85" stroke-linecap="round"/>
+            <path d="M 86 83 C 96 89 80 97 57 93 C 45 91 39 88 36 85" fill="none" stroke="${b.body}" stroke-width="7.8" stroke-linecap="round"/>
+            <path d="M 86 83 C 96 89 80 97 57 93" fill="none" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linecap="round" opacity="0.45"/>
+            <circle cx="35.5" cy="85" r="3.8" fill="${b.belly}" opacity="0.9"/>
           </g>
         </svg>`;
     }
 
-    // POSE 2: True Side-Profile Graceful Feline Walking Gait!
+    // POSE 2: Lithe Side-Profile Feline Walking Gait (High Question-Mark Tail + Slender Limbs!)
     if (pose === "walk") {
       return `
         <svg class="wn-pet-svg is-cat is-walk" viewBox="0 0 112 108" aria-hidden="true">
           ${defs}
-          <ellipse cx="56" cy="97" rx="32" ry="6.5" fill="rgba(42, 24, 10, 0.17)"/>
-          <g class="wn-pet-tail" style="transform-origin: 30px 67px;">
-            <path d="M 30 67 C 16 58 14 34 25 27 C 31 23 36 28 33 34" fill="none" stroke="${b.body}" stroke-width="7.8" stroke-linecap="round"/>
-            <path d="M 30 67 C 16 58 14 34 25 27 C 31 23 36 28 33 34" fill="none" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linecap="round" opacity="0.45"/>
+          <ellipse cx="55" cy="97" rx="30" ry="5.8" fill="rgba(38, 22, 10, 0.18)"/>
+          <g class="wn-pet-tail" style="transform-origin: 28px 63px;">
+            <path d="M 28 63 C 16 54 14 26 24 19 C 31 14 37 21 33 27" fill="none" stroke="${b.body}" stroke-width="6.4" stroke-linecap="round"/>
+            <path d="M 28 63 C 16 54 14 26 24 19 C 31 14 37 21 33 27" fill="none" stroke="${b.bodyDark}" stroke-width="1" stroke-linecap="round" opacity="0.42"/>
+            <circle cx="33" cy="27" r="2.8" fill="${b.belly}" opacity="0.88"/>
           </g>
-          <g class="wn-leg-b" style="transform-origin: 36px 76px;">
-            <path d="M 36 74 Q 32 85 28 94" fill="none" stroke="${b.bodyDark}" stroke-width="7.2" stroke-linecap="round"/>
-            <ellipse cx="27" cy="94.5" rx="4.6" ry="2.8" fill="${b.belly}"/>
+          <g class="wn-leg-b" style="transform-origin: 35px 72px;">
+            <path d="M 35 71 Q 31 83 27 94" fill="none" stroke="${b.bodyDark}" stroke-width="5.6" stroke-linecap="round"/>
+            <ellipse cx="26.5" cy="94.5" rx="4.2" ry="2.4" fill="${b.belly}"/>
           </g>
-          <g class="wn-leg-b" style="transform-origin: 68px 75px;">
-            <path d="M 68 74 Q 64 85 62 94" fill="none" stroke="${b.bodyDark}" stroke-width="6.8" stroke-linecap="round"/>
-            <ellipse cx="61" cy="94.5" rx="4.4" ry="2.6" fill="${b.belly}"/>
+          <g class="wn-leg-b" style="transform-origin: 67px 71px;">
+            <path d="M 67 70 Q 64 82 62 94" fill="none" stroke="${b.bodyDark}" stroke-width="5.4" stroke-linecap="round"/>
+            <ellipse cx="61.5" cy="94.5" rx="4" ry="2.3" fill="${b.belly}"/>
           </g>
           <g class="wn-pet-body">
-            <path d="M 28 69 C 31 54 58 53 74 60 C 81 64 82 77 73 80 C 57 84 32 84 28 69 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
-            <path d="M 38 77 Q 55 82 72 77" fill="none" stroke="${b.belly}" stroke-width="5.5" stroke-linecap="round" opacity="0.82"/>
-            ${b.id === "orange" || b.id === "silver" ? `<path d="M 42 58 Q 43 65 42 70 M 51 57 Q 52 64 51 70 M 60 58 Q 61 65 60 70" fill="none" stroke="${b.stripe}" stroke-width="2" stroke-linecap="round" opacity="0.5"/>` : ""}
-            <g class="wn-leg-a" style="transform-origin: 41px 76px;">
-              <path d="M 41 75 Q 45 85 48 94" fill="none" stroke="${b.body}" stroke-width="7.4" stroke-linecap="round"/>
-              <ellipse cx="49" cy="94.5" rx="4.8" ry="2.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <path d="M 27 65 C 31 53 56 52 74 58 C 80 61 80 73 72 76 C 55 79 32 78 27 65 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
+            <path d="M 38 74 Q 55 77 71 73" fill="none" stroke="${b.belly}" stroke-width="4.5" stroke-linecap="round" opacity="0.85"/>
+            ${isTabby ? `<path d="M 41 56 Q 42 63 41 68 M 50 55 Q 51 62 50 68 M 59 56 Q 60 63 59 68" fill="none" stroke="${b.stripe}" stroke-width="1.9" stroke-linecap="round" opacity="0.54"/>` : ""}
+            <g class="wn-leg-a" style="transform-origin: 40px 72px;">
+              <path d="M 40 71 Q 44 83 47 94" fill="none" stroke="${b.body}" stroke-width="5.8" stroke-linecap="round"/>
+              <ellipse cx="48" cy="94.5" rx="4.4" ry="2.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.85"/>
             </g>
-            <g class="wn-leg-a" style="transform-origin: 73px 74px;">
-              <path d="M 73 74 Q 78 84 82 94" fill="none" stroke="${b.body}" stroke-width="7.2" stroke-linecap="round"/>
-              <ellipse cx="83" cy="94.5" rx="4.8" ry="2.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <g class="wn-leg-a" style="transform-origin: 72px 70px;">
+              <path d="M 72 69 Q 76 81 80 94" fill="none" stroke="${b.body}" stroke-width="5.6" stroke-linecap="round"/>
+              <ellipse cx="81" cy="94.5" rx="4.4" ry="2.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.85"/>
             </g>
             <g class="wn-pet-head">
-              <path d="M 67 42 L 66 26 L 78 36 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
-              <path d="M 68.5 39.5 L 68 30 L 75 36.5 Z" fill="${b.earInner}" opacity="0.86"/>
-              <path d="M 81 38 L 89 26 L 91 42 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
-              <path d="M 83 38 L 88 30 L 89.2 40 Z" fill="${b.earInner}" opacity="0.86"/>
-              <ellipse cx="80" cy="49" rx="16" ry="13.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
-              <ellipse cx="83" cy="54" rx="9" ry="6" fill="${b.belly}" opacity="0.82"/>
-              ${renderGlossyCatEyes(75.5, 87.5, 48.5, false, false)}
-              <path d="M 82 52.5 L 85.4 52.5 L 83.7 54.6 Z" fill="#E38983"/>
-              <path d="M 79.5 55.6 Q 81.8 57.6 83.7 55.4 Q 85.6 57.6 87.6 55.6" fill="none" stroke="#3B2B22" stroke-width="1.3" stroke-linecap="round"/>
-              <path d="M 90 52 L 103 50 M 90 54.5 L 103 55.5 M 70 53 L 58 51.5" stroke="rgba(74,48,30,0.4)" stroke-width="0.9" stroke-linecap="round"/>
+              <path d="M 69 40 L 66 20 L 79 33 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
+              <path d="M 70.5 37.5 L 68.5 24.8 L 76.5 33.8 Z" fill="${b.earInner}" opacity="0.88"/>
+              <path d="M 81 35 L 91 21 L 92 40 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
+              <path d="M 83 35.5 L 89.2 25.5 L 90 38 Z" fill="${b.earInner}" opacity="0.88"/>
+              <path d="M 67 45 C 67 34 75 31 83 32 C 92 33 97 39 96 48 C 95 56 88 59 81 58 C 72 57 67 52 67 45 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
+              <ellipse cx="86" cy="51.5" rx="7.5" ry="5" fill="${b.belly}" opacity="0.84"/>
+              ${renderAlmondCatEyes(78, 89, 45.2, false, false)}
+              <path d="M 84.5 49.5 L 87.8 49.5 L 86.2 51.6 Z" fill="#E38983"/>
+              <path d="M 82 52.8 Q 84.2 54.6 86.2 52.6 Q 88 54.6 89.8 52.8" fill="none" stroke="#3B2B22" stroke-width="1.25" stroke-linecap="round"/>
+              <path d="M 92 49 L 106 47 M 92 51.5 L 106 53 M 72 50 L 59 48.5" stroke="rgba(68,42,24,0.44)" stroke-width="0.9" stroke-linecap="round"/>
             </g>
             ${buildAccessorySvg(pet?.accessory, "cat", isVisiting, pose)}
           </g>
         </svg>`;
     }
 
-    // POSE 3: Sunbathing Tucked Bread-Loaf!
+    // POSE 3: Graceful Mid-Air Feline Leap (Jumping onto / off the Bouclé Sofa!)
+    if (pose === "jump") {
+      return `
+        <svg class="wn-pet-svg is-cat is-jump" viewBox="0 0 112 108" aria-hidden="true">
+          ${defs}
+          <ellipse cx="56" cy="100" rx="22" ry="4.2" fill="rgba(38, 22, 10, 0.10)"/>
+          <path d="M 28 62 C 15 66 7 58 6 47" fill="none" stroke="${b.body}" stroke-width="6.2" stroke-linecap="round"/>
+          <path d="M 33 65 Q 20 77 12 84" fill="none" stroke="${b.bodyDark}" stroke-width="5.6" stroke-linecap="round"/>
+          <path d="M 38 66 Q 27 80 21 89" fill="none" stroke="${b.body}" stroke-width="5.8" stroke-linecap="round"/>
+          <ellipse cx="20" cy="89.5" rx="4.2" ry="2.4" fill="${b.belly}"/>
+          <path d="M 27 60 C 37 44 63 38 78 44 C 84 47 82 58 72 62 C 56 68 34 70 27 60 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
+          <path d="M 73 53 Q 88 46 98 39" fill="none" stroke="${b.body}" stroke-width="5.6" stroke-linecap="round"/>
+          <ellipse cx="99" cy="38.5" rx="4.2" ry="2.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.8"/>
+          <path d="M 71 57 Q 86 53 95 48" fill="none" stroke="${b.bodyDark}" stroke-width="5.2" stroke-linecap="round"/>
+          <path d="M 72 34 L 69 16 L 81 27 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
+          <path d="M 83 30 L 92 17 L 93 34 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
+          <ellipse cx="83" cy="39" rx="13.5" ry="11.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
+          ${renderAlmondCatEyes(78.5, 89, 38, false, false)}
+          <path d="M 84.5 41.8 L 87.5 41.8 L 86 43.8 Z" fill="#E38983"/>
+          <path d="M 92 41 L 105 39 M 92 43.5 L 105 44.5" stroke="rgba(68,42,24,0.44)" stroke-width="0.85" stroke-linecap="round"/>
+        </svg>`;
+    }
+
+    // POSE 4: Classic Cat Yoga Stretch (Front Paws Extended Low, Hind Quarters & Tail High!)
+    if (pose === "stretch") {
+      return `
+        <svg class="wn-pet-svg is-cat is-stretch" viewBox="0 0 112 108" aria-hidden="true">
+          ${defs}
+          <ellipse cx="56" cy="96" rx="36" ry="6.2" fill="rgba(38, 22, 10, 0.18)"/>
+          <g class="wn-pet-tail" style="transform-origin: 26px 52px;">
+            <path d="M 26 52 C 20 34 25 18 35 16 C 41 15 43 22 39 26" fill="none" stroke="${b.body}" stroke-width="6.4" stroke-linecap="round"/>
+          </g>
+          <g class="wn-pet-body">
+            <path d="M 28 58 Q 26 76 26 93" fill="none" stroke="${b.bodyDark}" stroke-width="6" stroke-linecap="round"/>
+            <path d="M 35 59 Q 36 77 37 93" fill="none" stroke="${b.body}" stroke-width="6.2" stroke-linecap="round"/>
+            <ellipse cx="38" cy="94" rx="4.5" ry="2.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.85"/>
+            <path d="M 24 59 C 26 44 43 44 54 60 C 64 74 74 79 82 81 C 84 87 74 91 60 87 C 44 82 24 72 24 59 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            ${isTabby ? `<path d="M 35 51 Q 38 58 36 64 M 44 55 Q 47 62 45 68" fill="none" stroke="${b.stripe}" stroke-width="1.9" stroke-linecap="round" opacity="0.52"/>` : ""}
+            <path d="M 73 84 Q 87 89 98 92" fill="none" stroke="${b.body}" stroke-width="6" stroke-linecap="round"/>
+            <ellipse cx="99.5" cy="92.5" rx="4.8" ry="2.6" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.85"/>
+            <path d="M 74 66 L 72 52 L 82 61 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
+            <path d="M 85 64 L 93 53 L 94 68 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
+            <ellipse cx="83" cy="74" rx="13.5" ry="11.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
+            <ellipse cx="85" cy="79" rx="7.5" ry="4.8" fill="${b.belly}" opacity="0.84"/>
+            ${renderAlmondCatEyes(78.5, 89, 73.5, true, false)}
+            <path d="M 84.5 77.2 L 87.6 77.2 L 86 79.2 Z" fill="#E38983"/>
+          </g>
+        </svg>`;
+    }
+
+    // POSE 5: Grooming (Sitting Gracefully & Licking Raised Front Paw!)
+    if (pose === "groom") {
+      return `
+        <svg class="wn-pet-svg is-cat is-groom" viewBox="0 0 112 108" aria-hidden="true">
+          ${defs}
+          <ellipse cx="56" cy="96" rx="28" ry="6.5" fill="rgba(38, 22, 10, 0.19)"/>
+          <g class="wn-pet-tail" style="transform-origin: 73px 84px;">
+            <path d="M 73 85 C 92 84 98 69 91 56" fill="none" stroke="${b.body}" stroke-width="7" stroke-linecap="round"/>
+          </g>
+          <g class="wn-pet-body">
+            <path d="M 34 86 C 32 66 42 56 56 56 C 70 56 79 66 77 86 C 75 94 36 94 34 86 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            <path d="M 45 67 Q 56 64 67 67 C 68 78 63 90 56 90 C 49 90 44 78 45 67 Z" fill="${b.belly}" opacity="0.92"/>
+            <ellipse cx="63" cy="91.5" rx="6" ry="3.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
+            <g class="wn-groom-head" style="transform-origin: 56px 56px;">
+              <path d="M 38 40 L 34 20 L 50 31 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+              <path d="M 40 37.5 L 37.5 24.5 L 47.5 32.5 Z" fill="${b.earInner}" opacity="0.88"/>
+              <path d="M 74 40 L 78 20 L 62 31 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+              <path d="M 72 37.5 L 74.5 24.5 L 64.5 32.5 Z" fill="${b.earInner}" opacity="0.88"/>
+              <path d="M 36 48 C 36 33 46 29 56 29 C 66 29 76 33 76 48 C 76 59 66 65 56 65 C 46 65 36 59 36 48 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
+              ${foreheadMark}
+              <ellipse cx="56" cy="56" rx="11" ry="6.6" fill="${b.belly}" opacity="0.86"/>
+              ${renderAlmondCatEyes(47.5, 64.5, 48, false, true)}
+              <path d="M 54 52.5 L 58 52.5 L 56 54.8 Z" fill="#E38983"/>
+              <ellipse cx="52" cy="59.5" rx="3" ry="2.2" fill="#F0948D"/>
+              ${renderWhiskers(56, 54, 0.9)}
+            </g>
+            <path d="M 45 77 Q 42 66 47 59" fill="none" stroke="${b.body}" stroke-width="6.5" stroke-linecap="round"/>
+            <ellipse cx="48" cy="58.5" rx="4.6" ry="3.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.95"/>
+          </g>
+        </svg>`;
+    }
+
+    // POSE 6: Eating / Drinking at Cat Bowl (Leaning Forward + Animated Munch/Lap!)
+    if (pose === "eat" || pose === "drink") {
+      return `
+        <svg class="wn-pet-svg is-cat is-eat" viewBox="0 0 112 108" aria-hidden="true">
+          ${defs}
+          <ellipse cx="54" cy="96" rx="30" ry="6.2" fill="rgba(38, 22, 10, 0.19)"/>
+          <g class="wn-pet-tail" style="transform-origin: 27px 70px;">
+            <path d="M 27 70 C 13 62 12 40 21 33 C 27 29 31 35 28 40" fill="none" stroke="${b.body}" stroke-width="6.6" stroke-linecap="round"/>
+          </g>
+          <g class="wn-pet-body">
+            <path d="M 25 76 C 26 57 49 52 67 60 C 76 64 78 79 71 86 C 58 92 27 91 25 76 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            ${isTabby ? `<path d="M 40 58 Q 42 66 40 73 M 51 57 Q 53 65 51 72" fill="none" stroke="${b.stripe}" stroke-width="1.9" stroke-linecap="round" opacity="0.52"/>` : ""}
+            <ellipse cx="40" cy="93.5" rx="6" ry="3.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <ellipse cx="67" cy="93.5" rx="5.5" ry="3.2" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <g class="wn-eat-head" style="transform-origin: 73px 72px;">
+              <path d="M 73 67 L 74 52 L 84 63 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
+              <path d="M 84 65 L 93 54 L 93 69 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
+              <ellipse cx="84" cy="76" rx="13.5" ry="11.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
+              <ellipse cx="89" cy="81" rx="7" ry="4.5" fill="${b.belly}" opacity="0.86"/>
+              ${renderAlmondCatEyes(80, 90, 75, true, false)}
+              <path d="M 88 79.5 L 91.2 79.5 L 89.6 81.5 Z" fill="#E38983"/>
+              ${pose === "drink" ? `<ellipse cx="90.5" cy="84.5" rx="2.4" ry="3" fill="#F0948D"/>` : ""}
+              <path d="M 94 79 L 105 78 M 94 81.5 L 105 82.5" stroke="rgba(68,42,24,0.42)" stroke-width="0.85" stroke-linecap="round"/>
+            </g>
+          </g>
+        </svg>`;
+    }
+
+    // POSE 7: Tucked Bread-Loaf (Distinct Pointed Cat Silhouette!)
     if (pose === "loaf") {
       return `
         <svg class="wn-pet-svg is-cat is-loaf" viewBox="0 0 112 108" aria-hidden="true">
           ${defs}
-          <ellipse cx="56" cy="95" rx="35" ry="7.5" fill="rgba(42, 24, 10, 0.19)"/>
+          <ellipse cx="56" cy="95" rx="33" ry="6.8" fill="rgba(38, 22, 10, 0.19)"/>
           <g class="wn-pet-body">
-            <path d="M 24 85 C 21 63 36 53 56 53 C 76 53 91 63 88 85 C 86 94 26 94 24 85 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
-            <path d="M 32 61 Q 56 51 80 61" fill="none" stroke="${rimCol}" stroke-width="2" stroke-linecap="round"/>
-            <ellipse cx="56" cy="83" rx="20" ry="9.5" fill="${b.belly}" opacity="0.88"/>
-            <ellipse cx="46" cy="89.5" rx="7.5" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
-            <ellipse cx="66" cy="89.5" rx="7.5" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
-            <path d="M 86 84 C 95 86 94 94 79 93" fill="none" stroke="${b.body}" stroke-width="7.5" stroke-linecap="round"/>
-            <g class="wn-ear-l" style="transform-origin: 39px 39px;">
-              <path d="M 35 42 L 32 23 L 49 33 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
-              <path d="M 37.5 39.5 L 35.8 27.5 L 46.5 34.5 Z" fill="${b.earInner}" opacity="0.88"/>
+            <path d="M 26 86 C 24 64 38 56 56 56 C 74 56 88 64 86 86 C 84 94 28 94 26 86 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            <path d="M 34 62 Q 56 53 78 62" fill="none" stroke="${rimCol}" stroke-width="1.8" stroke-linecap="round"/>
+            <ellipse cx="56" cy="84" rx="17" ry="8.5" fill="${b.belly}" opacity="0.88"/>
+            <ellipse cx="47" cy="90" rx="6.2" ry="3.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.95"/>
+            <ellipse cx="65" cy="90" rx="6.2" ry="3.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.95"/>
+            <path d="M 84 85 C 94 87 93 94 78 93" fill="none" stroke="${b.body}" stroke-width="6.8" stroke-linecap="round"/>
+            <g class="wn-ear-l" style="transform-origin: 41px 39px;">
+              <path d="M 37 42 L 33 21 L 50 32 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+              <path d="M 39.2 39 L 36.8 25.8 L 47.2 33.5 Z" fill="${b.earInner}" opacity="0.9"/>
             </g>
-            <g class="wn-ear-r" style="transform-origin: 73px 39px;">
-              <path d="M 77 42 L 80 23 L 63 33 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
-              <path d="M 74.5 39.5 L 76.2 27.5 L 65.5 34.5 Z" fill="${b.earInner}" opacity="0.88"/>
+            <g class="wn-ear-r" style="transform-origin: 71px 39px;">
+              <path d="M 75 42 L 79 21 L 62 32 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+              <path d="M 72.8 39 L 75.2 25.8 L 64.8 33.5 Z" fill="${b.earInner}" opacity="0.9"/>
             </g>
-            <path d="M 32 49 C 32 34 44 29 56 29 C 68 29 80 34 80 49 C 81 61 70 67 56 67 C 42 67 31 61 32 49 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            <path d="M 35 48 C 35 33 45 29 56 29 C 67 29 77 33 77 48 C 77 59 67 65 56 65 C 45 65 35 59 35 48 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
             ${foreheadMark}
-            <ellipse cx="56" cy="57.5" rx="12.5" ry="7.2" fill="${b.belly}" opacity="0.82"/>
-            ${renderGlossyCatEyes(46.5, 65.5, 49.5, false, true)}
-            <ellipse cx="38" cy="54.5" rx="3.8" ry="2" fill="#F09C92" opacity="0.48"/>
-            <ellipse cx="74" cy="54.5" rx="3.8" ry="2" fill="#F09C92" opacity="0.48"/>
-            <path d="M 53.8 53.5 L 58.2 53.5 L 56 56 Z" fill="#E38983"/>
-            <path d="M 51 57.5 Q 53.5 60 56 57.3 Q 58.5 60 61 57.5" fill="none" stroke="#3B2B22" stroke-width="1.4" stroke-linecap="round"/>
-            ${renderWhiskers(55.5)}
+            <ellipse cx="56" cy="56" rx="11" ry="6.5" fill="${b.belly}" opacity="0.84"/>
+            ${renderAlmondCatEyes(47.2, 64.8, 48.5, false, true)}
+            <path d="M 54 52.5 L 58 52.5 L 56 54.8 Z" fill="#E38983"/>
+            <path d="M 51.5 56.5 Q 53.8 58.8 56 56.3 Q 58.2 58.8 60.5 56.5" fill="none" stroke="#3B2B22" stroke-width="1.35" stroke-linecap="round"/>
+            ${renderWhiskers(56, 54.5, 0.96)}
             ${buildAccessorySvg(pet?.accessory, "cat", isVisiting, pose)}
           </g>
         </svg>`;
     }
 
-    // POSE 4 & 5: Seated Cozy / Happy / Purring / Look-up / Visiting
+    // POSE 8: Elegant Seated Cat (Slim Upright Posture, Tall Pointed Ears, Wrapping Plumed Tail!)
     const isHappy = pose === "happy" || pose === "excited" || pose === "purring" || pose === "playful";
     const suitcaseSvg = isVisiting
       ? `<g transform="translate(87, 79)"><rect x="-11" y="-8" width="22" height="17" rx="4" fill="#A66542" stroke="#6B3C22" stroke-width="1.2"/><path d="M -5 -8 L -5 -12 L 5 -12 L 5 -8" fill="none" stroke="#6B3C22" stroke-width="1.5"/><line x1="-10" y1="-1" x2="10" y2="-1" stroke="#E8C284" stroke-width="1.4"/></g>`
@@ -850,60 +967,60 @@
     return `
       <svg class="wn-pet-svg is-cat is-${pose}" viewBox="0 0 112 108" aria-hidden="true">
         ${defs}
-        <ellipse cx="56" cy="96" rx="30" ry="7" fill="rgba(42, 24, 10, 0.19)"/>
-        <g class="wn-pet-tail" style="transform-origin: 76px 83px;">
-          <path d="M 75 84 C 94 82 101 66 94 52 C 91 45 84 46 85 52 C 86 58 84 72 74 77" fill="none" stroke="${b.body}" stroke-width="8.5" stroke-linecap="round"/>
-          <path d="M 75 84 C 94 82 101 66 94 52" fill="none" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linecap="round" opacity="0.45"/>
-          ${b.id === "orange" || b.id === "silver" ? `<path d="M 87 74 L 93 70 M 92 64 L 97 62" stroke="${b.stripe}" stroke-width="2.2" stroke-linecap="round" opacity="0.6"/>` : ""}
-          <circle cx="93.5" cy="51.5" r="4.2" fill="${b.belly}" opacity="0.88"/>
+        <ellipse cx="56" cy="96" rx="27" ry="6.2" fill="rgba(38, 22, 10, 0.19)"/>
+        <g class="wn-pet-tail" style="transform-origin: 73px 85px;">
+          <path d="M 73 86 C 93 84 100 66 93 48 C 90 40 83 41 84 48 C 85 56 83 72 72 78" fill="none" stroke="${b.body}" stroke-width="7.2" stroke-linecap="round"/>
+          <path d="M 73 86 C 93 84 100 66 93 48" fill="none" stroke="${b.bodyDark}" stroke-width="1" stroke-linecap="round" opacity="0.44"/>
+          ${isTabby ? `<path d="M 87 74 L 93 70 M 92 62 L 97 60" stroke="${b.stripe}" stroke-width="2" stroke-linecap="round" opacity="0.62"/>` : ""}
+          <circle cx="92.5" cy="47.5" r="3.4" fill="${b.belly}" opacity="0.9"/>
         </g>
         <g class="wn-pet-body">
-          <path d="M 31 85 C 29 66 40 57 56 57 C 72 57 83 66 81 85 C 79 94 33 94 31 85 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
-          <path d="M 35 64 Q 56 55 77 64" fill="none" stroke="${rimCol}" stroke-width="1.8" stroke-linecap="round"/>
-          <path d="M 43 68 Q 56 64 69 68 C 71 78 65 91 56 91 C 47 91 41 78 43 68 Z" fill="${b.belly}" opacity="0.92"/>
+          <path d="M 35 86 C 33 65 42 56 56 56 C 70 56 79 65 77 86 C 75 94 37 94 35 86 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+          <path d="M 39 63 Q 56 54 73 63" fill="none" stroke="${rimCol}" stroke-width="1.7" stroke-linecap="round"/>
+          <path d="M 46 66 Q 56 63 66 66 C 67 78 62 91 56 91 C 50 91 45 78 46 66 Z" fill="${b.belly}" opacity="0.92"/>
           ${
             isHappy
-              ? `<path d="M 44 74 Q 36 67 34 61" fill="none" stroke="${b.body}" stroke-width="8.2" stroke-linecap="round"/>
-                 <ellipse cx="33.5" cy="60" rx="5.2" ry="4.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
-                 <circle cx="33.5" cy="60.5" r="1.7" fill="#F0A59B" opacity="0.78"/>
-                 <ellipse cx="64" cy="91.5" rx="6.8" ry="4.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>`
-              : `<ellipse cx="47.5" cy="91.5" rx="6.8" ry="4.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
-                 <ellipse cx="64.5" cy="91.5" rx="6.8" ry="4.4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
-                 <line x1="45.5" y1="92.5" x2="45.5" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.85" opacity="0.45"/>
-                 <line x1="49.5" y1="92.5" x2="49.5" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.85" opacity="0.45"/>
-                 <line x1="62.5" y1="92.5" x2="62.5" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.85" opacity="0.45"/>
-                 <line x1="66.5" y1="92.5" x2="66.5" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.85" opacity="0.45"/>`
+              ? `<path d="M 46 74 Q 38 66 36 60" fill="none" stroke="${b.body}" stroke-width="6.8" stroke-linecap="round"/>
+                 <ellipse cx="35.5" cy="59.2" rx="4.6" ry="3.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.95"/>
+                 <circle cx="35.5" cy="59.8" r="1.5" fill="#F0A59B" opacity="0.82"/>
+                 <ellipse cx="62.5" cy="91.8" rx="5.8" ry="3.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>`
+              : `<ellipse cx="49.5" cy="91.8" rx="5.8" ry="3.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
+                 <ellipse cx="62.5" cy="91.8" rx="5.8" ry="3.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
+                 <line x1="47.8" y1="92.6" x2="47.8" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.8" opacity="0.45"/>
+                 <line x1="51.2" y1="92.6" x2="51.2" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.8" opacity="0.45"/>
+                 <line x1="60.8" y1="92.6" x2="60.8" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.8" opacity="0.45"/>
+                 <line x1="64.2" y1="92.6" x2="64.2" y2="94.5" stroke="${b.bodyDark}" stroke-width="0.8" opacity="0.45"/>`
           }
-          <g class="wn-ear-l" style="transform-origin: 39px 37px;">
-            <path d="M 34 40 L 31 20 L 49 31 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
-            <path d="M 36.8 37.5 L 35.2 24.8 L 46.2 32.5 Z" fill="${b.earInner}" opacity="0.9"/>
+          <g class="wn-ear-l" style="transform-origin: 41px 37px;">
+            <path d="M 36 40 L 32 18 L 50 30 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+            <path d="M 38.4 37.5 L 36 22.8 L 47.4 31.8 Z" fill="${b.earInner}" opacity="0.92"/>
           </g>
-          <g class="wn-ear-r" style="transform-origin: 73px 37px;">
-            <path d="M 78 40 L 81 20 L 63 31 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
-            <path d="M 75.2 37.5 L 76.8 24.8 L 65.8 32.5 Z" fill="${b.earInner}" opacity="0.9"/>
+          <g class="wn-ear-r" style="transform-origin: 71px 37px;">
+            <path d="M 76 40 L 80 18 L 62 30 Z" fill="${b.id === "ragdoll" ? b.bodyDark : b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
+            <path d="M 73.6 37.5 L 76 22.8 L 64.6 31.8 Z" fill="${b.earInner}" opacity="0.92"/>
           </g>
-          <path d="M 31 48 C 31 32 43 27 56 27 C 69 27 81 32 81 48 C 82 60 70 67 56 67 C 42 67 30 60 31 48 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+          <path d="M 35 47 C 35 32 45 27 56 27 C 67 27 77 32 77 47 C 77 58 67 65 56 65 C 45 65 35 58 35 47 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
           ${foreheadMark}
-          <ellipse cx="56" cy="57" rx="13" ry="7.6" fill="${b.belly}" opacity="0.86"/>
-          ${renderGlossyCatEyes(46.2, 65.8, 48.2, isHappy, false)}
-          <ellipse cx="37.5" cy="53.8" rx="4" ry="2.1" fill="#F09C92" opacity="${isHappy ? 0.65 : 0.44}"/>
-          <ellipse cx="74.5" cy="53.8" rx="4" ry="2.1" fill="#F09C92" opacity="${isHappy ? 0.65 : 0.44}"/>
-          <path d="M 53.7 52.8 L 58.3 52.8 L 56 55.3 Z" fill="#E38983"/>
-          <path d="M 50.8 57.2 Q 53.5 60.2 56 57.1 Q 58.5 60.2 61.2 57.2" fill="none" stroke="#3B2B22" stroke-width="1.45" stroke-linecap="round"/>
-          ${renderWhiskers(55)}
+          <ellipse cx="56" cy="56" rx="11.5" ry="6.8" fill="${b.belly}" opacity="0.86"/>
+          ${renderAlmondCatEyes(47.2, 64.8, 47.2, isHappy, false)}
+          <ellipse cx="39" cy="52.6" rx="3.4" ry="1.8" fill="#F09C92" opacity="${isHappy ? 0.62 : 0.4}"/>
+          <ellipse cx="73" cy="52.6" rx="3.4" ry="1.8" fill="#F09C92" opacity="${isHappy ? 0.62 : 0.4}"/>
+          <path d="M 54 51.8 L 58 51.8 L 56 54.2 Z" fill="#E38983"/>
+          <path d="M 51.5 56 Q 53.8 58.6 56 55.8 Q 58.2 58.6 60.5 56" fill="none" stroke="#3B2B22" stroke-width="1.4" stroke-linecap="round"/>
+          ${renderWhiskers(56, 54, 0.98)}
           ${buildAccessorySvg(pet?.accessory, "cat", isVisiting, pose)}
         </g>
         ${suitcaseSvg}
       </svg>`;
   }
 
-  /* ==================== MUSEUM-GRADE STORYBOOK ILLUSTRATED DOG SVG ==================== */
+  /* ==================== ANATOMICALLY DISTINCT STORYBOOK DOG SVG (9 POSES) ==================== */
   function buildDogSvg(pet, opts = {}) {
     const b = DOG_BREEDS[pet?.breed] || DOG_BREEDS.shiba;
     const rawPose = opts.pose || pet?.mood || "cozy";
     const pose = rawPose === "sleepy" ? "curled_sleep" : rawPose;
     const isVisiting = Boolean(pet?.visit?.active) || pose === "visiting";
-    const holdingMail = Boolean(opts.holdingMail) && pose !== "curled_sleep";
+    const holdingMail = Boolean(opts.holdingMail) && pose !== "curled_sleep" && pose !== "eat" && pose !== "drink";
     const reunionSoon = Boolean(opts.reunionSoon) || isVisiting;
     const warmRim = Boolean(opts.warmRim);
     const pfx = opts.idPrefix || "rm";
@@ -915,21 +1032,20 @@
     const renderGlossyDogEyes = (cx1, cx2, cy, happy = false, sleepy = false) => {
       if (happy) {
         return `
-          <path d="M ${cx1 - 4.8} ${cy + 1} Q ${cx1} ${cy - 4.2} ${cx1 + 4.8} ${cy + 1}" fill="none" stroke="#281C14" stroke-width="2.1" stroke-linecap="round"/>
-          <path d="M ${cx2 - 4.8} ${cy + 1} Q ${cx2} ${cy - 4.2} ${cx2 + 4.8} ${cy + 1}" fill="none" stroke="#281C14" stroke-width="2.1" stroke-linecap="round"/>`;
+          <path d="M ${cx1 - 4.6} ${cy + 1} Q ${cx1} ${cy - 4} ${cx1 + 4.6} ${cy + 1}" fill="none" stroke="#281C14" stroke-width="2.1" stroke-linecap="round"/>
+          <path d="M ${cx2 - 4.6} ${cy + 1} Q ${cx2} ${cy - 4} ${cx2 + 4.6} ${cy + 1}" fill="none" stroke="#281C14" stroke-width="2.1" stroke-linecap="round"/>`;
       }
       if (sleepy) {
         return `
-          <path d="M ${cx1 - 4.6} ${cy} Q ${cx1} ${cy + 2.8} ${cx1 + 4.6} ${cy}" fill="none" stroke="#281C14" stroke-width="1.85" stroke-linecap="round"/>
-          <path d="M ${cx2 - 4.6} ${cy} Q ${cx2} ${cy + 2.8} ${cx2 + 4.6} ${cy}" fill="none" stroke="#281C14" stroke-width="1.85" stroke-linecap="round"/>`;
+          <path d="M ${cx1 - 4.5} ${cy} Q ${cx1} ${cy + 2.6} ${cx1 + 4.5} ${cy}" fill="none" stroke="#281C14" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M ${cx2 - 4.5} ${cy} Q ${cx2} ${cy + 2.6} ${cx2 + 4.5} ${cy}" fill="none" stroke="#281C14" stroke-width="1.8" stroke-linecap="round"/>`;
       }
       const makeEye = (cx) => `
         <g>
-          <circle cx="${cx}" cy="${cy + eyeDy}" r="4.4" fill="#2A1D14"/>
-          <circle cx="${cx}" cy="${cy + eyeDy + 0.3}" r="3.1" fill="#462F20" opacity="0.65"/>
-          <circle cx="${cx}" cy="${cy + eyeDy}" r="2.2" fill="#18100A"/>
-          <circle cx="${cx - 1.4}" cy="${cy + eyeDy - 1.5}" r="1.45" fill="#FFFFFF"/>
-          <circle cx="${cx + 1.3}" cy="${cy + eyeDy + 1.3}" r="0.6" fill="rgba(255,255,255,0.82)"/>
+          <circle cx="${cx}" cy="${cy + eyeDy}" r="4.2" fill="#2A1D14"/>
+          <circle cx="${cx}" cy="${cy + eyeDy + 0.3}" r="2.9" fill="#462F20" opacity="0.65"/>
+          <circle cx="${cx}" cy="${cy + eyeDy}" r="2.1" fill="#18100A"/>
+          <circle cx="${cx - 1.3}" cy="${cy + eyeDy - 1.4}" r="1.4" fill="#FFFFFF"/>
         </g>`;
       return `<g class="wn-pet-eyes">${makeEye(cx1)}${makeEye(cx2)}</g>`;
     };
@@ -961,14 +1077,15 @@
           <path d="M 34 39 L 25 22 Q 36 22 46 32 Z" fill="${b.bodyDark}" stroke="#191615" stroke-width="1.15" stroke-linejoin="round"/>
           <path d="M 78 39 L 87 22 Q 76 22 66 32 Z" fill="${b.bodyDark}" stroke="#191615" stroke-width="1.15" stroke-linejoin="round"/>`;
       }
+      // Classic thick Shiba triangular forward-tilted ears
       return `
         <g class="wn-ear-l" style="transform-origin: 39px 36px;">
-          <path d="M 34 40 L 31 20 Q 41 22 49 32 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
-          <path d="M 36.2 37.5 L 34.5 24.5 L 45.5 32.8 Z" fill="${b.earInner}" opacity="0.9"/>
+          <path d="M 33 41 L 29 21 Q 40 21 48 31 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
+          <path d="M 35.5 38 L 33 25.5 L 44.5 32.2 Z" fill="${b.belly}" opacity="0.92"/>
         </g>
         <g class="wn-ear-r" style="transform-origin: 73px 36px;">
-          <path d="M 78 40 L 81 20 Q 71 22 63 32 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
-          <path d="M 75.8 37.5 L 77.5 24.5 L 66.5 32.8 Z" fill="${b.earInner}" opacity="0.9"/>
+          <path d="M 79 41 L 83 21 Q 72 21 64 31 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.2" stroke-linejoin="round"/>
+          <path d="M 76.5 38 L 79 25.5 L 67.5 32.2 Z" fill="${b.belly}" opacity="0.92"/>
         </g>`;
     };
 
@@ -984,39 +1101,65 @@
             <ellipse cx="56" cy="50" rx="23" ry="18.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.1"/>
           </g>`;
       }
-      return `<path d="M 31 48 C 31 32 42 26 56 26 C 70 26 81 32 81 48 C 82 61 70 68 56 68 C 42 68 30 61 31 48 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>`;
+      // Wider plush Shiba cheeks tapering to sturdy muzzle
+      return `<path d="M 30 49 C 29 33 41 26 56 26 C 71 26 83 33 82 49 C 83 61 71 67 56 67 C 41 67 29 61 30 49 Z" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>`;
     };
 
     const renderFacialMarkings = () => {
       if (b.id === "shiba") {
         return `
-          <path d="M 32 51 Q 44 47 56 54 Q 68 47 80 51 C 80 62 69 68 56 68 C 43 68 32 62 32 51 Z" fill="${b.belly}" opacity="0.95"/>
-          <ellipse cx="47" cy="40.5" rx="3.2" ry="2.1" fill="${b.belly}"/>
-          <ellipse cx="65" cy="40.5" rx="3.2" ry="2.1" fill="${b.belly}"/>`;
+          <path d="M 31 51 Q 44 46 56 52 Q 68 46 81 51 C 81 62 70 67 56 67 C 42 67 31 62 31 51 Z" fill="${b.belly}" opacity="0.96"/>
+          <ellipse cx="56" cy="55.5" rx="11.5" ry="7.8" fill="#FFFDF7" opacity="0.9"/>
+          <ellipse cx="46.5" cy="40" rx="3.4" ry="2.2" fill="${b.belly}"/>
+          <ellipse cx="65.5" cy="40" rx="3.4" ry="2.2" fill="${b.belly}"/>`;
       }
       if (b.id === "corgi" || b.id === "border") {
         return `
           <path d="M 52 27 Q 56 26 60 27 L 58.5 52 L 53.5 52 Z" fill="${b.belly}" opacity="0.96"/>
           <path d="M 36 53 Q 56 48 76 53 C 76 64 67 68 56 68 C 45 68 36 64 36 53 Z" fill="${b.belly}" opacity="0.95"/>`;
       }
-      return `<ellipse cx="56" cy="56.5" rx="14.5" ry="9" fill="${b.belly}" opacity="0.88"/>`;
+      return `<ellipse cx="56" cy="56.5" rx="14.5" ry="9" fill="${b.belly}" opacity="0.9"/>`;
     };
 
-    const renderDogTail = (originX = 78, originY = 78) => {
+    const renderDogTail = (originX = 78, originY = 78, flip = false) => {
+      const dir = flip ? -1 : 1;
       if (b.id === "corgi") {
-        return `<ellipse cx="${originX + 4}" cy="${originY + 2}" rx="6.5" ry="5.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>`;
+        return `<ellipse cx="${originX + 4 * dir}" cy="${originY + 2}" rx="6.5" ry="5.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>`;
       }
       if (b.id === "shiba") {
         return `
           <g class="wn-pet-tail-dog" style="transform-origin: ${originX}px ${originY}px;">
-            <path d="M ${originX} ${originY + 3} C ${originX + 18} ${originY} ${originX + 20} ${originY - 22} ${originX + 6} ${originY - 19} C ${originX + 1} ${originY - 17} ${originX + 3} ${originY - 10} ${originX + 9} ${originY - 12}" fill="none" stroke="${b.body}" stroke-width="9" stroke-linecap="round"/>
-            <path d="M ${originX + 2} ${originY - 1} C ${originX + 14} ${originY - 3} ${originX + 16} ${originY - 17} ${originX + 7} ${originY - 16}" fill="none" stroke="${b.belly}" stroke-width="3.6" stroke-linecap="round" opacity="0.85"/>
+            <path d="M ${originX} ${originY + 2} C ${originX + 17 * dir} ${originY - 2} ${originX + 18 * dir} ${originY - 23} ${originX + 5 * dir} ${originY - 19} C ${originX + 1 * dir} ${originY - 16} ${originX + 3 * dir} ${originY - 10} ${originX + 8 * dir} ${originY - 12}" fill="none" stroke="${b.body}" stroke-width="9.2" stroke-linecap="round"/>
+            <path d="M ${originX + 2 * dir} ${originY - 1} C ${originX + 13 * dir} ${originY - 4} ${originX + 14 * dir} ${originY - 17} ${originX + 6 * dir} ${originY - 16}" fill="none" stroke="${b.belly}" stroke-width="4" stroke-linecap="round" opacity="0.88"/>
           </g>`;
       }
       return `
         <g class="wn-pet-tail-dog" style="transform-origin: ${originX}px ${originY}px;">
-          <path d="M ${originX} ${originY + 4} C ${originX + 17} ${originY + 1} ${originX + 21} ${originY - 15} ${originX + 13} ${originY - 22}" fill="none" stroke="${b.body}" stroke-width="8.5" stroke-linecap="round"/>
-          <path d="M ${originX} ${originY + 4} C ${originX + 17} ${originY + 1} ${originX + 21} ${originY - 15} ${originX + 13} ${originY - 22}" fill="none" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linecap="round" opacity="0.45"/>
+          <path d="M ${originX} ${originY + 4} C ${originX + 17 * dir} ${originY + 1} ${originX + 21 * dir} ${originY - 15} ${originX + 13 * dir} ${originY - 22}" fill="none" stroke="${b.body}" stroke-width="8.5" stroke-linecap="round"/>
+          <path d="M ${originX} ${originY + 4} C ${originX + 17 * dir} ${originY + 1} ${originX + 21 * dir} ${originY - 15} ${originX + 13 * dir} ${originY - 22}" fill="none" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linecap="round" opacity="0.45"/>
+        </g>`;
+    };
+
+    const renderProfileDogHead = (cx = 81, cy = 48, happy = false, sniff = false) => {
+      const earSvg = b.id === "golden"
+        ? `<path d="M ${cx - 8} ${cy - 8} C ${cx - 17} ${cy - 2} ${cx - 16} ${cy + 12} ${cx - 8} ${cy + 11} Z" fill="${b.bodyDark}" stroke="#8D6124" stroke-width="1"/>`
+        : `<path d="M ${cx - 12} ${cy - 7} L ${cx - 15} ${cy - 23} L ${cx - 2} ${cy - 12} Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>
+           <path d="M ${cx + 2} ${cy - 10} L ${cx + 9} ${cy - 22} L ${cx + 10} ${cy - 7} Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.1" stroke-linejoin="round"/>`;
+      return `
+        <g>
+          ${earSvg}
+          <ellipse cx="${cx}" cy="${cy}" rx="15" ry="13.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+          <!-- Distinct protruding canine snout/muzzle! -->
+          <path d="M ${cx + 7} ${cy - 3} Q ${cx + 22} ${cy - 1} ${cx + 22} ${cy + 5.5} Q ${cx + 21} ${cy + 11.5} ${cx + 7} ${cy + 10.5} Z" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.1"/>
+          <ellipse cx="${cx + 4}" cy="${cy + 6}" rx="9.5" ry="6.2" fill="${b.belly}" opacity="0.94"/>
+          ${b.id === "shiba" ? `<ellipse cx="${cx + 2}" cy="${cy - 6.5}" rx="2.6" ry="1.6" fill="${b.belly}"/>` : ""}
+          ${happy
+            ? `<path d="M ${cx + 1} ${cy - 1} Q ${cx + 5} ${cy - 5} ${cx + 9} ${cy - 1}" fill="none" stroke="#281C14" stroke-width="2" stroke-linecap="round"/>`
+            : `<circle cx="${cx + 4.5}" cy="${cy - 1.5}" r="3.4" fill="#241810"/><circle cx="${cx + 3.4}" cy="${cy - 2.6}" r="1.2" fill="#FFF"/>`}
+          <ellipse cx="${cx + 20.5}" cy="${cy + 3}" rx="3.8" ry="2.8" fill="#231914"/>
+          <circle cx="${cx + 19.5}" cy="${cy + 2.1}" r="1" fill="rgba(255,255,255,0.65)"/>
+          <path d="M ${cx + 11} ${cy + 7.5} Q ${cx + 16} ${cy + 10.2} ${cx + 19.5} ${cy + 7.8}" fill="none" stroke="#3B2B22" stroke-width="1.3" stroke-linecap="round"/>
+          ${!sniff ? `<path d="M ${cx + 13.5} ${cy + 9} Q ${cx + 15.8} ${cy + 15} ${cx + 17.8} ${cy + 9} Z" fill="#EC8C87" stroke="#C5615C" stroke-width="0.7"/>` : ""}
         </g>`;
     };
 
@@ -1034,94 +1177,150 @@
         </radialGradient>
       </defs>`;
 
-    // POSE 1: Curled Sleeping Donut Pup (NO backwards zZz inside mirrored SVG!)
+    // POSE 1: Curled Sleeping Dog (Distinct Snout, Black Nose & Fluffy Cream Ruff!)
     if (pose === "curled_sleep") {
       return `
         <svg class="wn-pet-svg is-dog is-sleepy" viewBox="0 0 112 108" aria-hidden="true">
           ${defs}
-          <ellipse cx="56" cy="96" rx="37" ry="8" fill="rgba(42, 24, 10, 0.20)"/>
+          <ellipse cx="56" cy="96" rx="37" ry="7.8" fill="rgba(38, 22, 10, 0.21)"/>
           <g class="wn-pet-body">
-            <path d="M 24 81 C 22 60 44 52 64 56 C 85 59 93 74 88 86 C 83 96 34 97 24 81 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
-            <path d="M 32 62 Q 58 51 83 65" fill="none" stroke="${rimCol}" stroke-width="2" stroke-linecap="round"/>
-            <ellipse cx="44" cy="75" rx="19" ry="14.5" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
-            <path d="M 28 66 L 26 53 L 39 59 Z" fill="${b.bodyDark}" stroke="${b.bodyDark}" stroke-width="1"/>
-            <path d="M 55 61 L 60 51 L 47 56 Z" fill="${b.bodyDark}" stroke="${b.bodyDark}" stroke-width="1"/>
-            <ellipse cx="43" cy="80" rx="11" ry="6" fill="${b.belly}" opacity="0.9"/>
-            <path d="M 34 75 Q 38 78.5 41.5 75 M 47 75 Q 51 78.5 54.5 75" fill="none" stroke="#281C14" stroke-width="1.75" stroke-linecap="round"/>
-            <ellipse cx="43.5" cy="79.5" rx="3.4" ry="2.4" fill="#2A1F18"/>
-            <circle cx="42.4" cy="78.8" r="0.9" fill="rgba(255,255,255,0.65)"/>
-            <path d="M 84 82 C 94 87 82 96 63 93" fill="none" stroke="${b.body}" stroke-width="8.5" stroke-linecap="round"/>
+            <path d="M 24 83 C 23 61 45 54 67 58 C 86 62 93 74 88 86 C 83 95 34 96 24 83 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
+            <path d="M 33 63 Q 58 53 83 66" fill="none" stroke="${rimCol}" stroke-width="1.9" stroke-linecap="round"/>
+            <path d="M 82 78 C 94 74 95 60 83 61 C 76 62 76 70 82 71" fill="none" stroke="${b.body}" stroke-width="8.5" stroke-linecap="round"/>
+            <ellipse cx="44" cy="76" rx="18" ry="14" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.15"/>
+            <path d="M 29 67 L 26 54 L 39 60 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.1"/>
+            <path d="M 55 62 L 60 52 L 48 57 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.1"/>
+            <path d="M 26 78 Q 37 74 52 78 Q 52 88 38 89 Q 25 88 26 78 Z" fill="${b.belly}" opacity="0.95"/>
+            <path d="M 35 74.5 Q 39 78 42.5 74.5 M 48 74.5 Q 52 78 55.5 74.5" fill="none" stroke="#281C14" stroke-width="1.75" stroke-linecap="round"/>
+            <ellipse cx="38" cy="82" rx="4.2" ry="3" fill="#231914"/>
+            <circle cx="36.8" cy="81" r="1" fill="rgba(255,255,255,0.65)"/>
+            <ellipse cx="26" cy="87" rx="7.5" ry="4" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.95"/>
           </g>
         </svg>`;
     }
 
-    // POSE 2: True Side-Profile Trotting Puppy Gait!
+    // POSE 2: Energetic Side-Profile Trotting Shiba / Puppy (Protruding Snout + Curled Tail!)
     if (pose === "walk") {
       return `
         <svg class="wn-pet-svg is-dog is-walk" viewBox="0 0 112 108" aria-hidden="true">
           ${defs}
-          <ellipse cx="56" cy="97" rx="33" ry="6.5" fill="rgba(42, 24, 10, 0.17)"/>
-          ${renderDogTail(28, 66)}
-          <g class="wn-leg-b" style="transform-origin: 35px 76px;">
-            <path d="M 35 75 Q 31 85 27 94" fill="none" stroke="${b.bodyDark}" stroke-width="7.4" stroke-linecap="round"/>
-            <ellipse cx="26" cy="94.5" rx="4.8" ry="2.8" fill="${b.belly}"/>
+          <ellipse cx="56" cy="97" rx="34" ry="6.5" fill="rgba(38, 22, 10, 0.18)"/>
+          ${renderDogTail(27, 63, true)}
+          <g class="wn-leg-b" style="transform-origin: 34px 75px;">
+            <path d="M 34 74 Q 30 85 26 94" fill="none" stroke="${b.bodyDark}" stroke-width="7.4" stroke-linecap="round"/>
+            <ellipse cx="25.5" cy="94.5" rx="4.8" ry="2.8" fill="${b.belly}"/>
           </g>
-          <g class="wn-leg-b" style="transform-origin: 66px 75px;">
-            <path d="M 66 75 Q 62 85 60 94" fill="none" stroke="${b.bodyDark}" stroke-width="7" stroke-linecap="round"/>
-            <ellipse cx="59" cy="94.5" rx="4.6" ry="2.6" fill="${b.belly}"/>
+          <g class="wn-leg-b" style="transform-origin: 65px 74px;">
+            <path d="M 65 74 Q 61 84 59 94" fill="none" stroke="${b.bodyDark}" stroke-width="7" stroke-linecap="round"/>
+            <ellipse cx="58.5" cy="94.5" rx="4.6" ry="2.6" fill="${b.belly}"/>
           </g>
           <g class="wn-pet-body">
-            <path d="M 27 69 C 29 53 58 53 74 60 C 81 64 81 78 72 81 C 55 84 31 84 27 69 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
-            <path d="M 38 78 Q 55 83 71 78" fill="none" stroke="${b.belly}" stroke-width="6" stroke-linecap="round" opacity="0.88"/>
-            <g class="wn-leg-a" style="transform-origin: 40px 76px;">
-              <path d="M 40 76 Q 44 85 48 94" fill="none" stroke="${b.body}" stroke-width="7.6" stroke-linecap="round"/>
-              <ellipse cx="49" cy="94.5" rx="5" ry="2.9" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <path d="M 26 68 C 28 52 57 52 73 59 C 80 63 80 77 71 81 C 54 84 30 83 26 68 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            <path d="M 38 78 Q 56 83 72 76" fill="none" stroke="${b.belly}" stroke-width="6.5" stroke-linecap="round" opacity="0.92"/>
+            <g class="wn-leg-a" style="transform-origin: 39px 75px;">
+              <path d="M 39 75 Q 43 85 47 94" fill="none" stroke="${b.body}" stroke-width="7.6" stroke-linecap="round"/>
+              <ellipse cx="48" cy="94.5" rx="5.2" ry="2.9" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
             </g>
-            <g class="wn-leg-a" style="transform-origin: 71px 74px;">
-              <path d="M 71 75 Q 76 84 80 94" fill="none" stroke="${b.body}" stroke-width="7.4" stroke-linecap="round"/>
-              <ellipse cx="81" cy="94.5" rx="5" ry="2.9" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <g class="wn-leg-a" style="transform-origin: 70px 73px;">
+              <path d="M 70 74 Q 75 84 79 94" fill="none" stroke="${b.body}" stroke-width="7.4" stroke-linecap="round"/>
+              <ellipse cx="80" cy="94.5" rx="5.2" ry="2.9" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
             </g>
             <g class="wn-pet-head">
-              <path d="M 66 40 L 64 23 L 77 34 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
-              <path d="M 81 36 L 89 24 L 91 41 Z" fill="${b.body}" stroke="${b.bodyDark}" stroke-width="1.15" stroke-linejoin="round"/>
-              <ellipse cx="80" cy="49" rx="16.5" ry="14" fill="url(#${hgid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
-              <ellipse cx="85" cy="54" rx="10" ry="6.5" fill="${b.belly}" opacity="0.92"/>
-              ${renderGlossyDogEyes(75.5, 87.5, 47.5, false, false)}
-              <ellipse cx="85.5" cy="52" rx="3.4" ry="2.5" fill="#2A1F18"/>
-              <circle cx="84.5" cy="51.2" r="0.9" fill="rgba(255,255,255,0.65)"/>
-              <path d="M 82 55.5 Q 85.5 58.2 89 55.5" fill="none" stroke="#3B2B22" stroke-width="1.35" stroke-linecap="round"/>
-              <path d="M 83.8 57 Q 85.5 62.5 87.2 57 Z" fill="#EC8C87" stroke="#C5615C" stroke-width="0.7"/>
+              ${renderProfileDogHead(77, 48, false, false)}
             </g>
             ${buildAccessorySvg(pet?.accessory, "dog", isVisiting, pose)}
           </g>
         </svg>`;
     }
 
-    // POSE 3: Chin-Resting Relaxed Sploot / Loaf!
+    // POSE 3: Classic Dog Play-Bow (Front Elbows Down, Rump High, Tail Wagging Wildly!)
+    if (pose === "play_bow") {
+      return `
+        <svg class="wn-pet-svg is-dog is-playbow" viewBox="0 0 112 108" aria-hidden="true">
+          ${defs}
+          <ellipse cx="56" cy="96" rx="36" ry="6.5" fill="rgba(38, 22, 10, 0.19)"/>
+          ${renderDogTail(25, 50, true)}
+          <g class="wn-pet-body">
+            <path d="M 28 58 Q 25 76 25 93" fill="none" stroke="${b.bodyDark}" stroke-width="7.2" stroke-linecap="round"/>
+            <path d="M 35 60 Q 35 77 37 93" fill="none" stroke="${b.body}" stroke-width="7.4" stroke-linecap="round"/>
+            <ellipse cx="38" cy="94" rx="5.2" ry="2.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <path d="M 23 58 C 25 43 44 43 56 59 C 67 74 75 79 81 82 C 83 88 73 91 59 87 C 43 82 23 72 23 58 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            <path d="M 68 85 Q 83 90 95 92" fill="none" stroke="${b.body}" stroke-width="7" stroke-linecap="round"/>
+            <ellipse cx="96.5" cy="92.5" rx="5.2" ry="2.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <g class="wn-pet-head">
+              ${renderProfileDogHead(79, 69, true, false)}
+            </g>
+          </g>
+        </svg>`;
+    }
+
+    // POSE 4: Curious Sniffing on the Wool Rug!
+    if (pose === "sniff") {
+      return `
+        <svg class="wn-pet-svg is-dog is-sniff" viewBox="0 0 112 108" aria-hidden="true">
+          ${defs}
+          <ellipse cx="56" cy="96" rx="35" ry="6.5" fill="rgba(38, 22, 10, 0.18)"/>
+          ${renderDogTail(25, 62, true)}
+          <g class="wn-pet-body">
+            <path d="M 33 74 Q 30 85 28 94" fill="none" stroke="${b.bodyDark}" stroke-width="7" stroke-linecap="round"/>
+            <path d="M 40 75 Q 42 85 43 94" fill="none" stroke="${b.body}" stroke-width="7.4" stroke-linecap="round"/>
+            <ellipse cx="44" cy="94.5" rx="5" ry="2.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <path d="M 65 75 Q 67 85 69 94" fill="none" stroke="${b.body}" stroke-width="7.2" stroke-linecap="round"/>
+            <ellipse cx="70" cy="94.5" rx="5" ry="2.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <path d="M 24 67 C 27 52 54 53 71 62 C 78 66 78 78 69 81 C 52 84 28 82 24 67 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            <g class="wn-eat-head" style="transform-origin: 73px 70px;">
+              ${renderProfileDogHead(82, 74, false, true)}
+            </g>
+          </g>
+        </svg>`;
+    }
+
+    // POSE 5: Eating / Drinking at Dog Bowl!
+    if (pose === "eat" || pose === "drink") {
+      return `
+        <svg class="wn-pet-svg is-dog is-eat" viewBox="0 0 112 108" aria-hidden="true">
+          ${defs}
+          <ellipse cx="54" cy="96" rx="34" ry="6.5" fill="rgba(38, 22, 10, 0.19)"/>
+          ${renderDogTail(24, 65, true)}
+          <g class="wn-pet-body">
+            <path d="M 32 75 Q 29 85 28 94" fill="none" stroke="${b.bodyDark}" stroke-width="7" stroke-linecap="round"/>
+            <path d="M 39 76 Q 41 85 42 94" fill="none" stroke="${b.body}" stroke-width="7.4" stroke-linecap="round"/>
+            <ellipse cx="43" cy="94.5" rx="5" ry="2.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <path d="M 64 76 Q 66 85 67 94" fill="none" stroke="${b.body}" stroke-width="7.2" stroke-linecap="round"/>
+            <ellipse cx="68" cy="94.5" rx="5" ry="2.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="0.9"/>
+            <path d="M 23 68 C 26 53 53 54 70 63 C 77 67 77 79 68 82 C 51 85 27 83 23 68 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.2"/>
+            <g class="wn-eat-head" style="transform-origin: 72px 72px;">
+              ${renderProfileDogHead(82, 75, true, pose === "eat")}
+            </g>
+          </g>
+        </svg>`;
+    }
+
+    // POSE 6: Chin-Resting Relaxed Dog Lying Down (Outstretched Sturdy Front Paws!)
     if (pose === "loaf") {
       return `
         <svg class="wn-pet-svg is-dog is-loaf" viewBox="0 0 112 108" aria-hidden="true">
           ${defs}
-          <ellipse cx="56" cy="95" rx="36" ry="7.5" fill="rgba(42, 24, 10, 0.19)"/>
+          <ellipse cx="56" cy="95" rx="37" ry="7.4" fill="rgba(38, 22, 10, 0.19)"/>
           ${renderDogTail(83, 81)}
           <g class="wn-pet-body">
             <path d="M 24 85 C 22 65 37 56 56 56 C 75 56 90 65 88 85 C 86 93 26 93 24 85 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
-            <ellipse cx="56" cy="83" rx="20" ry="9" fill="${b.belly}" opacity="0.9"/>
+            <ellipse cx="56" cy="83" rx="20" ry="9" fill="${b.belly}" opacity="0.92"/>
+            <ellipse cx="41" cy="89" rx="11" ry="4.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
+            <ellipse cx="71" cy="89" rx="11" ry="4.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
             ${renderDogEars()}
             ${renderHeadShape()}
             ${renderFacialMarkings()}
             ${renderGlossyDogEyes(46.2, 65.8, 48.2, false, true)}
-            <ellipse cx="56" cy="53.5" rx="4" ry="2.9" fill="#2A1F18"/>
-            <circle cx="54.8" cy="52.6" r="1" fill="rgba(255,255,255,0.65)"/>
-            <path d="M 50.5 57.5 Q 53.5 60 56 57.5 Q 58.5 60 61.5 57.5" fill="none" stroke="#3B2B22" stroke-width="1.4" stroke-linecap="round"/>
-            <ellipse cx="44" cy="88.5" rx="9" ry="4.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
-            <ellipse cx="68" cy="88.5" rx="9" ry="4.8" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
+            <ellipse cx="56" cy="54" rx="4.4" ry="3.1" fill="#231914"/>
+            <circle cx="54.8" cy="53" r="1.05" fill="rgba(255,255,255,0.68)"/>
+            <path d="M 50.2 58 Q 53.5 60.5 56 58 Q 58.5 60.5 61.8 58" fill="none" stroke="#3B2B22" stroke-width="1.4" stroke-linecap="round"/>
             ${buildAccessorySvg(pet?.accessory, "dog", isVisiting, pose)}
           </g>
         </svg>`;
     }
 
-    // POSE 4 & 5: Seated Loyal Cozy / Happy / Excited / Look-up / Visiting
+    // POSE 7: Loyal Seated Shiba / Dog (Fluffy Cream Chest Ruff, Clear Muzzle, Curled Tail!)
     const isHappy = pose === "happy" || pose === "excited" || pose === "purring" || pose === "playful";
     const tongue = (isHappy || pose === "visiting") && !holdingMail
       ? `<path d="M 52.8 57.5 Q 56 66 59.2 57.5 Z" fill="#EF8C87" stroke="#C5625D" stroke-width="0.85"/><line x1="56" y1="58" x2="56" y2="62.2" stroke="#C5625D" stroke-width="0.7" opacity="0.6"/>`
@@ -1136,34 +1335,89 @@
     return `
       <svg class="wn-pet-svg is-dog is-${pose}" viewBox="0 0 112 108" aria-hidden="true">
         ${defs}
-        <ellipse cx="56" cy="96" rx="31" ry="7" fill="rgba(42, 24, 10, 0.19)"/>
+        <ellipse cx="56" cy="96" rx="32" ry="7" fill="rgba(38, 22, 10, 0.2)"/>
         ${renderDogTail(77, 78)}
         <g class="wn-pet-body">
-          <path d="M 30 85 C 28 65 39 56 56 56 C 73 56 84 65 82 85 C 80 94 32 94 30 85 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
-          <path d="M 35 63 Q 56 54 77 63" fill="none" stroke="${rimCol}" stroke-width="1.8" stroke-linecap="round"/>
-          <path d="M 41 66 Q 56 62 71 66 C 73 79 66 91 56 91 C 46 91 39 79 41 66 Z" fill="${b.belly}" opacity="0.95"/>
+          <path d="M 29 85 C 27 64 38 55 56 55 C 74 55 85 64 83 85 C 81 94 31 94 29 85 Z" fill="url(#${gid})" stroke="${b.bodyDark}" stroke-width="1.25"/>
+          <path d="M 35 62 Q 56 53 77 62" fill="none" stroke="${rimCol}" stroke-width="1.8" stroke-linecap="round"/>
+          <!-- Broad fluffy cream Shiba chest ruff -->
+          <path d="M 38 66 Q 56 61 74 66 C 75 79 67 91 56 91 C 45 91 37 79 38 66 Z" fill="${b.belly}" opacity="0.96"/>
           ${
             isHappy
               ? `<path d="M 43 74 Q 35 66 33 60" fill="none" stroke="${b.body}" stroke-width="8.5" stroke-linecap="round"/>
                  <ellipse cx="32.5" cy="59.5" rx="5.5" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1"/>
-                 <ellipse cx="64.5" cy="91.5" rx="7.2" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>`
-              : `<ellipse cx="46.5" cy="91.5" rx="7.2" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
-                 <ellipse cx="65.5" cy="91.5" rx="7.2" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>`
+                 <ellipse cx="64.5" cy="91.5" rx="7.4" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>`
+              : `<ellipse cx="46" cy="91.5" rx="7.4" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>
+                 <ellipse cx="66" cy="91.5" rx="7.4" ry="4.5" fill="${b.belly}" stroke="${b.bodyDark}" stroke-width="1.05"/>`
           }
           ${renderDogEars()}
           ${renderHeadShape()}
           ${renderFacialMarkings()}
-          ${renderGlossyDogEyes(46.2, 65.8, 47.6, isHappy, false)}
-          <ellipse cx="37.5" cy="54.2" rx="4.2" ry="2.2" fill="#F09C92" opacity="${isHappy ? 0.65 : 0.42}"/>
-          <ellipse cx="74.5" cy="54.2" rx="4.2" ry="2.2" fill="#F09C92" opacity="${isHappy ? 0.65 : 0.42}"/>
-          <ellipse cx="56" cy="53" rx="4.2" ry="3.1" fill="#2A1F18"/>
-          <circle cx="54.8" cy="52" r="1.05" fill="rgba(255,255,255,0.7)"/>
-          <path d="M 50.2 56.8 Q 53.4 60 56 56.8 Q 58.6 60 61.8 56.8" fill="none" stroke="#3B2B22" stroke-width="1.5" stroke-linecap="round"/>
+          ${renderGlossyDogEyes(46.2, 65.8, 47.2, isHappy, false)}
+          <ellipse cx="37.2" cy="54" rx="4" ry="2.1" fill="#F09C92" opacity="${isHappy ? 0.65 : 0.42}"/>
+          <ellipse cx="74.8" cy="54" rx="4" ry="2.1" fill="#F09C92" opacity="${isHappy ? 0.65 : 0.42}"/>
+          <ellipse cx="56" cy="53.2" rx="4.5" ry="3.2" fill="#231914"/>
+          <circle cx="54.8" cy="52.2" r="1.1" fill="rgba(255,255,255,0.7)"/>
+          <path d="M 50 57.2 Q 53.3 60.2 56 57.2 Q 58.7 60.2 62 57.2" fill="none" stroke="#3B2B22" stroke-width="1.5" stroke-linecap="round"/>
           ${tongue}
           ${mailSvg}
           ${buildAccessorySvg(pet?.accessory, "dog", isVisiting, pose)}
         </g>
         ${suitcaseSvg}
+      </svg>`;
+  }
+
+  /* ==================== PERSPECTIVE-GROUNDED CERAMIC CAT & DOG DOUBLE BOWLS ==================== */
+  function buildPetBowlSvg(species = "cat", foodLevel = 2, waterLevel = 2) {
+    const isCat = species === "cat";
+    const f = Math.max(0, Math.min(2, Number(foodLevel) || 0));
+    const w = Math.max(0, Math.min(2, Number(waterLevel) || 0));
+    const trayFill = isCat ? "#8D623C" : "#9C6E45";
+    const trayStroke = isCat ? "#5E3E22" : "#6B4728";
+    const bowlBody = isCat ? "#EAE0D1" : "#F3ECE0";
+    const bowlRim = isCat ? "#CFC0AA" : "#D6C8B3";
+    const bowlShade = isCat ? "#BFA98E" : "#C5B297";
+
+    const kibbleArt = f === 2
+      ? `<path d="M 11 21 Q 22 10 33 21 Q 22 25 11 21 Z" fill="#9E5E2E"/>
+         <circle cx="17" cy="18.5" r="2.2" fill="#B8733D"/><circle cx="22" cy="15.8" r="2.3" fill="#C47E44"/>
+         <circle cx="26.5" cy="18.2" r="2.1" fill="#A86532"/><circle cx="21" cy="20.2" r="2" fill="#8B4D20"/>
+         ${!isCat ? `<path d="M 19 15 L 25 15" stroke="#EAD4A6" stroke-width="2.4" stroke-linecap="round"/>` : ""}`
+      : f === 1
+        ? `<ellipse cx="22" cy="21" rx="9" ry="3.2" fill="#9E5E2E"/>
+           <circle cx="19" cy="20.2" r="1.8" fill="#B8733D"/><circle cx="24.5" cy="20.4" r="1.8" fill="#C47E44"/>`
+        : `<ellipse cx="22" cy="21.5" rx="9.5" ry="3.2" fill="#D5C7B3" opacity="0.65"/>`;
+
+    const waterArt = w === 2
+      ? `<ellipse cx="62" cy="20.5" rx="11.2" ry="4.4" fill="#8AC5DF"/>
+         <ellipse cx="62" cy="20.2" rx="8.6" ry="2.8" fill="#B6E1F4" opacity="0.82"/>
+         <path d="M 56.5 19.6 Q 60 18.4 63.5 19.4" fill="none" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round" opacity="0.88"/>`
+      : w === 1
+        ? `<ellipse cx="62" cy="21.6" rx="9.2" ry="3.4" fill="#8AC5DF" opacity="0.82"/>
+           <path d="M 58 21 Q 61 20.2 64 21" fill="none" stroke="#FFFFFF" stroke-width="1" stroke-linecap="round" opacity="0.72"/>`
+        : `<ellipse cx="62" cy="21.8" rx="9.5" ry="3.2" fill="#D5C7B3" opacity="0.65"/>`;
+
+    const emblem = isCat
+      ? `<path d="M 19.5 31.5 L 18.5 29 L 21 30.2 L 23 30.2 L 25.5 29 L 24.5 31.5 Q 22 33 19.5 31.5 Z" fill="#8C6D4F" opacity="0.58"/>`
+      : `<circle cx="20" cy="30.5" r="1.4" fill="#8C6D4F" opacity="0.58"/><circle cx="24" cy="30.5" r="1.4" fill="#8C6D4F" opacity="0.58"/><line x1="20" y1="30.5" x2="24" y2="30.5" stroke="#8C6D4F" stroke-width="1.5" opacity="0.58"/>`;
+
+    return `
+      <svg class="wn-bowl-svg" viewBox="0 0 84 44" aria-hidden="true">
+        <ellipse cx="42" cy="39" rx="38" ry="4.5" fill="rgba(26, 15, 6, 0.24)"/>
+        <rect x="4" y="29" width="76" height="9" rx="4.5" fill="${trayFill}" stroke="${trayStroke}" stroke-width="1.2"/>
+        <line x1="8" y1="31.5" x2="76" y2="31.5" stroke="rgba(255,244,224,0.28)" stroke-width="1"/>
+        <!-- Left Food Bowl -->
+        <path d="M 9 20 L 11.5 33.5 C 12 36.2 32 36.2 32.5 33.5 L 35 20 Z" fill="${bowlBody}" stroke="${bowlShade}" stroke-width="1.15"/>
+        <ellipse cx="22" cy="20.2" rx="13" ry="5.2" fill="${bowlRim}" stroke="${bowlShade}" stroke-width="1.1"/>
+        <ellipse cx="22" cy="20.6" rx="11" ry="4.1" fill="#DDD0BE"/>
+        ${kibbleArt}
+        ${emblem}
+        <!-- Right Water Bowl -->
+        <path d="M 49 20 L 51.5 33.5 C 52 36.2 72 36.2 72.5 33.5 L 75 20 Z" fill="${bowlBody}" stroke="${bowlShade}" stroke-width="1.15"/>
+        <ellipse cx="62" cy="20.2" rx="13" ry="5.2" fill="${bowlRim}" stroke="${bowlShade}" stroke-width="1.1"/>
+        <ellipse cx="62" cy="20.6" rx="11" ry="4.1" fill="#DDD0BE"/>
+        ${waterArt}
+        <path d="M 60 31.2 Q 62 28.4 64 31.2 Q 62 33 60 31.2 Z" fill="#5D9CB8" opacity="0.6"/>
       </svg>`;
   }
 
@@ -1583,6 +1837,37 @@
           });
           return;
         }
+        if (kind === "kibble") {
+          [680, 920, 760, 1080, 840].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.value = freq;
+            const t = now + i * 0.045;
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(0.032, t + 0.006);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(t); osc.stop(t + 0.06);
+          });
+          return;
+        }
+        if (kind === "water") {
+          [480, 640, 820].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = "sine";
+            const t = now + i * 0.085;
+            osc.frequency.setValueAtTime(freq * 0.78, t);
+            osc.frequency.exponentialRampToValueAtTime(freq * 1.25, t + 0.09);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(0.03, t + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(t); osc.stop(t + 0.15);
+          });
+          return;
+        }
         if (kind === "star") {
           [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
             const osc = ctx.createOscillator();
@@ -1807,6 +2092,7 @@
     buildFestivalDecorSvg,
     buildCatSvg,
     buildDogSvg,
+    buildPetBowlSvg,
     buildNestSvg,
     buildPlantSvg,
     buildSouvenirSvg,
