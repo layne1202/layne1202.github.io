@@ -800,6 +800,10 @@ function hydrateCottageV2(row) {
     prefs: {
       curtainsOpen: prefsRaw?.curtainsOpen !== false,
       windowMode: ["split", "him", "her"].includes(prefsRaw?.windowMode) ? prefsRaw.windowMode : "split",
+      wallFrames: {
+        frame1: cleanStr(prefsRaw?.wallFrames?.frame1 || "", 48),
+        frame2: cleanStr(prefsRaw?.wallFrames?.frame2 || "", 48)
+      },
       mixer: {
         fireplace: clampVol(mixRaw.fireplace, 0.45),
         rain: clampVol(mixRaw.rain, 0),
@@ -4207,10 +4211,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const existingRaw = parseJsonSafe(v2Row?.prefs_json, {});
     const cur = hydrateCottageV2(v2Row).prefs;
     // Preserve internal fields (himCodeHash, himCodeSalt, footprints, dailyCheckin) intact!
+    const nextWallFrames = {
+      frame1: d.wallFrames?.frame1 !== undefined ? cleanStr(d.wallFrames.frame1, 48) : (cur.wallFrames?.frame1 || ""),
+      frame2: d.wallFrames?.frame2 !== undefined ? cleanStr(d.wallFrames.frame2, 48) : (cur.wallFrames?.frame2 || "")
+    };
     const nextPrefs = {
       ...existingRaw,
       curtainsOpen: d.curtainsOpen !== undefined ? Boolean(d.curtainsOpen) : cur.curtainsOpen,
       windowMode: ["split", "him", "her"].includes(d.windowMode) ? d.windowMode : cur.windowMode,
+      wallFrames: nextWallFrames,
       mixer: {
         fireplace: Number.isFinite(Number(d.mixer?.fireplace)) ? Math.max(0, Math.min(1, Number(d.mixer.fireplace))) : cur.mixer.fireplace,
         rain: Number.isFinite(Number(d.mixer?.rain)) ? Math.max(0, Math.min(1, Number(d.mixer.rain))) : cur.mixer.rain,

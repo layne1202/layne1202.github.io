@@ -191,13 +191,17 @@
 
                 <!-- Layer 2: Mid-Depth Interactive Objects (Real Wall Frames + 7 Tactile Living Room Objects) -->
                 <div class="wn-layer-mid">
-                  <button type="button" class="wn-wall-frame wn-wf-1" id="wn-wf-1" aria-label="客厅画框 1"></button>
+                  <button type="button" class="wn-wall-frame wn-wf-1" id="wn-wf-1" data-frame-slot="frame1" aria-label="客厅左画框 · 点击选照片"></button>
                   <button type="button" class="wn-wall-frame wn-wf-2" id="wn-wf-2" aria-label="客厅画框 2"></button>
-                  <button type="button" class="wn-wall-frame wn-wf-3" id="wn-wf-3" aria-label="客厅画框 3"></button>
+                  <button type="button" class="wn-wall-frame wn-wf-3" id="wn-wf-3" data-frame-slot="frame2" aria-label="客厅右画框 · 点击选照片"></button>
 
-                  <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="curtain" aria-label="拉合双城拱窗纱帘">
-                    <span class="wn-hotspot-tip" id="wn-tip-window">轻点拉合纱帘</span>
+                  <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="window-weather" aria-label="刷新双城实时天气">
+                    <span class="wn-hotspot-tip" id="wn-tip-window">点击刷新双城天气</span>
                   </button>
+                  <div class="wn-win-weather-bar" id="wn-win-weather-bar" aria-hidden="true">
+                    <span class="wn-win-badge is-left" id="wn-win-badge-him">上海 · 晴</span>
+                    <span class="wn-win-badge is-right" id="wn-win-badge-her">太原 · 晴</span>
+                  </div>
                   <button type="button" class="wn-hotspot wn-hs-fireplace" data-cottage-action="fireplace" aria-label="拨旺壁炉柴火与壁炉白噪音">
                     <span class="wn-hotspot-tip" id="wn-tip-fireplace">添块柴火 · 听壁炉声</span>
                   </button>
@@ -747,14 +751,39 @@
       const warmRim = fireOn || lampOn;
 
       const isDusk = !bothNight && (leftPhase === "dusk" || rightPhase === "dusk");
-      const curtainsOpen = v2.prefs?.curtainsOpen !== false;
       shell.classList.toggle("is-dusk-glow", isDusk);
       shell.classList.toggle("is-night-glow", bothNight);
       shell.classList.toggle("is-goodnight", effectiveGoodnight);
       shell.classList.toggle("is-fire-lit", fireOn);
       shell.classList.toggle("is-lamp-lit", lampOn);
-      shell.classList.toggle("is-curtains-closed", !curtainsOpen);
+      shell.classList.remove("is-curtains-closed");
       shell.classList.toggle("is-vinyl-playing", CD.CottageAudio.hasActiveSound());
+
+      // Patch Live Twin-City Window Weather & Temp Badges (Left Arch = Him, Right Arch = Her; Unified when Together!)
+      const winBar = shell.querySelector("#wn-win-weather-bar");
+      const badgeHim = shell.querySelector("#wn-win-badge-him");
+      const badgeHer = shell.querySelector("#wn-win-badge-her");
+      if (winBar && badgeHim && badgeHer) {
+        const himCity = profile?.him?.city || "上海";
+        const herCity = profile?.her?.city || "太原";
+        const fmtCityW = (city, w) => {
+          const temp = typeof w?.tempC === "number" ? `${Math.round(w.tempC)}°C` : "";
+          const lbl = w?.label ? String(w.label).slice(0, 4) : "";
+          return [city, temp, lbl].filter(Boolean).join(" ");
+        };
+        const togetherActive = Boolean(st.togetherMode?.active);
+        winBar.classList.toggle("is-together", togetherActive);
+        if (togetherActive) {
+          const activeCity = st.togetherMode?.city || (st.viewer?.role === "her" ? herCity : himCity);
+          const activeW = st.viewer?.role === "her" ? weather?.her : weather?.him;
+          badgeHim.textContent = `${fmtCityW(activeCity, activeW)} ✦`;
+          badgeHer.hidden = true;
+        } else {
+          badgeHim.textContent = fmtCityW(himCity, weather?.him);
+          badgeHer.textContent = fmtCityW(herCity, weather?.her);
+          badgeHer.hidden = false;
+        }
+      }
 
       // Photorealistic living room plates stay mounted permanently (zero DOM/SVG rebuilds, pure GPU opacity cross-fade!)
 
@@ -768,28 +797,41 @@
       const tipPlant = shell.querySelector("#wn-tip-plant");
       if (tipPlant) tipPlant.textContent = `🌱 ${home?.plantStage?.name || "舒展双叶"} · 羁绊成长 ${home?.plantExp || 0}`;
 
-      // Patch Single Harmonized Real Walnut Wall Frame (#wn-wf-3 above brass lamp; hidden cleanly if 0 photos!)
+      // Patch Twin Custom-Selectable Borderless Walnut Wall Frames (#wn-wf-1 left + #wn-wf-3 right)
       const visiblePhotos = (st.photos || []).filter((p) => !p.isSealed);
       const starredFirst = [...visiblePhotos.filter((p) => p.isStarred), ...visiblePhotos.filter((p) => !p.isStarred)];
-      const frameEl = shell.querySelector("#wn-wf-3");
-      if (frameEl) {
-        const ph = starredFirst[0] || null;
+      const customFrames = v2.prefs?.wallFrames || {};
+      const byId = new Map(visiblePhotos.map((p) => [p.id, p]));
+      const resolveFramePhoto = (slotKey, fallbackIdx) => {
+        const chosenId = customFrames[slotKey] || "";
+        if (chosenId === "__none__") return null;
+        if (chosenId && byId.has(chosenId)) return byId.get(chosenId);
+        return starredFirst[fallbackIdx] || null;
+      };
+      [
+        { sel: "#wn-wf-1", slot: "frame1", fbIdx: 1, label: "左画框" },
+        { sel: "#wn-wf-3", slot: "frame2", fbIdx: 0, label: "右画框" }
+      ].forEach(({ sel, slot, fbIdx, label }) => {
+        const frameEl = shell.querySelector(sel);
+        if (!frameEl) return;
+        const ph = resolveFramePhoto(slot, fbIdx);
         const fSig = ph ? `${ph.id}:${ph.filterStyle}` : "empty";
-        if (frameEl.dataset.sig !== fSig) {
-          frameEl.dataset.sig = fSig;
-          if (!ph) {
-            frameEl.hidden = true;
-            frameEl.dataset.photoId = "";
-            frameEl.innerHTML = "";
-          } else {
-            frameEl.hidden = false;
-            frameEl.dataset.photoId = ph.id;
-            frameEl.title = ph.caption || ph.city || "点击翻看照片背面手记";
-            const lutCls = ph.filterStyle && ph.filterStyle !== "original" ? `lut-${esc(ph.filterStyle)}` : "";
-            frameEl.innerHTML = `<img class="${lutCls}" src="${ph.thumbData}" alt="${esc(ph.caption || "客厅合影")}">`;
-          }
+        if (frameEl.dataset.sig === fSig) return;
+        frameEl.dataset.sig = fSig;
+        frameEl.hidden = false;
+        if (!ph) {
+          frameEl.classList.add("is-empty");
+          frameEl.dataset.photoId = "";
+          frameEl.title = `点击为${label}挑选照片`;
+          frameEl.innerHTML = `<span class="wn-wf-empty-ico" aria-hidden="true">+</span>`;
+        } else {
+          frameEl.classList.remove("is-empty");
+          frameEl.dataset.photoId = ph.id;
+          frameEl.title = `${ph.caption || ph.city || label} · 点击查看或更换照片`;
+          const lutCls = ph.filterStyle && ph.filterStyle !== "original" ? `lut-${esc(ph.filterStyle)}` : "";
+          frameEl.innerHTML = `<img class="${lutCls}" src="${ph.thumbData}" alt="${esc(ph.caption || label)}">`;
         }
-      }
+      });
 
       // Patch Corkboard Mini Sticky Notes
       const corkEl = shell.querySelector("#wn-cork-sticky-layer");
@@ -949,12 +991,13 @@
         else if (act === "cups") this.openCupsModal();
       });
 
-      // Wall frames
-      [1, 2, 3].forEach((i) => {
-        shell.querySelector(`#wn-wf-${i}`)?.addEventListener("click", (ev) => {
-          const pid = ev.currentTarget.dataset.photoId;
-          if (pid) this.host.openLightboxById(pid);
-          else this.host.openUploadModal();
+      // Twin custom-selectable walnut wall frames (#wn-wf-1 = frame1, #wn-wf-3 = frame2)
+      [
+        { id: "#wn-wf-1", slot: "frame1" },
+        { id: "#wn-wf-3", slot: "frame2" }
+      ].forEach(({ id, slot }) => {
+        shell.querySelector(id)?.addEventListener("click", () => {
+          this.openWallFramePicker(slot);
         });
       });
 
@@ -963,7 +1006,7 @@
         btn.addEventListener("click", () => {
           this.hidePetRadial();
           const act = btn.dataset.cottageAction;
-          if (act === "curtain") this.toggleCurtainsDirect();
+          if (act === "window-weather") this.refreshWindowWeather();
           else if (act === "fireplace") this.interactFireplace();
           else if (act === "sofa") this.interactSofa();
           else if (act === "clink") this.interactCoffeeCups();
@@ -1321,28 +1364,97 @@
       }
     }
 
-    async toggleCurtainsDirect() {
+    async refreshWindowWeather() {
       const st = this.host.getState();
-      const curOpen = st.cottageV2?.prefs?.curtainsOpen !== false;
-      const nextOpen = !curOpen;
-      CD.CottageAudio.playFoley("curtain");
-      const res = await this.host.apiFetch("/home/prefs", {
-        method: "PUT",
-        body: JSON.stringify({ curtainsOpen: nextOpen, windowMode: "split" })
-      });
-      if (res.ok && res.data?.cottageV2) {
-        st.cottageV2 = res.data.cottageV2;
-        this.syncState(false);
-        const himCity = st.profile?.him?.city || "上海";
-        const herCity = st.profile?.her?.city || "太原";
-        const hw = st.twinWeather?.him;
-        const rw = st.twinWeather?.her;
-        const weatherBrief =
-          hw && rw
-            ? ` · ${himCity}${hw.tempC ?? ""}°C ⇄ ${herCity}${rw.tempC ?? ""}°C`
-            : "";
-        this.host.showToast(nextOpen ? `🪟 已拉开双城亚麻纱帘${weatherBrief}` : "🪟 已轻轻拉上亚麻纱帘", 2200);
+      if (typeof this.host.refreshTwinWeather === "function") {
+        await this.host.refreshTwinWeather();
       }
+      const himCity = st.profile?.him?.city || "上海";
+      const herCity = st.profile?.her?.city || "太原";
+      const hw = st.twinWeather?.him;
+      const rw = st.twinWeather?.her;
+      const himStr = `${himCity} ${typeof hw?.tempC === "number" ? `${Math.round(hw.tempC)}°C ` : ""}${hw?.label || "晴"}`;
+      const herStr = `${herCity} ${typeof rw?.tempC === "number" ? `${Math.round(rw.tempC)}°C ` : ""}${rw?.label || "晴"}`;
+      this.host.showToast(`🪟 ${himStr} ⇄ ${herStr} · 双城实况已更新`, 2400);
+    }
+
+    openWallFramePicker(slotKey = "frame2") {
+      const st = this.host.getState();
+      const photos = (st.photos || []).filter((p) => !p.isSealed);
+      const wf = st.cottageV2?.prefs?.wallFrames || {};
+      const selEl = this.container?.querySelector(slotKey === "frame1" ? "#wn-wf-1" : "#wn-wf-3");
+      const currentPid = selEl?.dataset.photoId || "";
+      const slotLabel = slotKey === "frame1" ? "左侧胡桃木画框" : "右侧胡桃木画框";
+
+      const titleEl = document.getElementById("wn-simple-title");
+      const bodyEl = document.getElementById("wn-simple-body");
+      if (!titleEl || !bodyEl) return;
+      titleEl.textContent = `客厅${slotLabel} · 自定义挂画`;
+
+      const saveChoice = async (photoId) => {
+        const nextFrames = {
+          frame1: wf.frame1 || "",
+          frame2: wf.frame2 || "",
+          [slotKey]: photoId
+        };
+        const res = await this.host.apiFetch("/home/prefs", {
+          method: "PUT",
+          body: JSON.stringify({ wallFrames: nextFrames })
+        });
+        if (res.ok && res.data?.cottageV2) {
+          st.cottageV2 = res.data.cottageV2;
+          this.syncState(false);
+          this.host.closeModal("wn-simple-modal");
+          this.host.showToast(photoId === "__none__" ? `已清空${slotLabel}` : `✦ 已换上新的客厅挂画`, 2000);
+        } else {
+          this.host.showToast("保存失败，请稍后重试");
+        }
+      };
+
+      bodyEl.innerHTML = `
+        <div class="wn-wf-picker">
+          <div class="wn-wf-picker-top">
+            ${currentPid ? `<button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-wfp-view">🔍 查看大图与背面纸条</button>` : ""}
+            <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-wfp-upload">+ 上传新照片</button>
+          </div>
+          ${
+            photos.length
+              ? `<div class="wn-wf-picker-grid">
+                  ${photos
+                    .map(
+                      (ph) => `
+                    <button type="button" class="wn-wf-pick-tile${ph.id === currentPid ? " is-picked" : ""}" data-pick-pid="${esc(ph.id)}">
+                      <img src="${ph.thumbData}" alt="${esc(ph.caption || ph.city || "照片")}" loading="lazy">
+                      <span>${ph.id === currentPid ? "✓ 当前" : esc(ph.city || ph.takenDate || "选这张")}</span>
+                    </button>
+                  `
+                    )
+                    .join("")}
+                </div>`
+              : `<div class="wn-empty"><p>影壁还没有照片，点上方「+ 上传新照片」即可挂上墙 ✦</p></div>`
+          }
+          ${
+            currentPid
+              ? `<button type="button" class="wn-ghost-btn wn-btn-full" id="wn-wfp-clear" style="margin-top:4px;">恢复原画（暂不放照片）</button>`
+              : ""
+          }
+        </div>
+      `;
+
+      bodyEl.querySelector("#wn-wfp-view")?.addEventListener("click", () => {
+        this.host.closeModal("wn-simple-modal");
+        this.host.openLightboxById(currentPid);
+      });
+      bodyEl.querySelector("#wn-wfp-upload")?.addEventListener("click", () => {
+        this.host.closeModal("wn-simple-modal");
+        if (typeof this.host.openQuickPhotoSheet === "function") this.host.openQuickPhotoSheet();
+        else this.host.openUploadModal();
+      });
+      bodyEl.querySelector("#wn-wfp-clear")?.addEventListener("click", () => saveChoice("__none__"));
+      bodyEl.querySelectorAll("[data-pick-pid]").forEach((btn) => {
+        btn.addEventListener("click", () => saveChoice(btn.dataset.pickPid));
+      });
+      this.host.openModal("wn-simple-modal");
     }
 
     interactFireplace() {
@@ -1612,7 +1724,7 @@
         const wMode = togetherActive
           ? (st.viewer?.role === "her" ? "her" : "him")
           : "split";
-        const curtainsOpen = v2.prefs?.curtainsOpen !== false;
+        const curtainsOpen = true;
         const leftW = wMode === "her" ? st.twinWeather?.her : st.twinWeather?.him;
         const rightW = wMode === "him" ? st.twinWeather?.him : st.twinWeather?.her;
         const leftC = this.classifyWeather(leftW);

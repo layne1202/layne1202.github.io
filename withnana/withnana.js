@@ -935,8 +935,10 @@
         const cached = JSON.parse(sessionStorage.getItem(WEATHER_CACHE_KEY) || "null");
         if (cached && cached.cityKey === cityKey && Date.now() - cached.savedAt < CONSTRAINTS.WEATHER_CACHE_TTL_MS && cached.data?.ok) {
           state.twinWeather = cached.data;
-          if (state.activeTab === "now") renderNowView();
-          else dirtyTabs.add("now");
+          if (state.activeTab === "now") {
+            renderNowView();
+            cottage?.syncState?.(false);
+          } else dirtyTabs.add("now");
           return;
         }
       } catch {}
@@ -947,8 +949,10 @@
       try {
         sessionStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ cityKey, savedAt: Date.now(), data: res.data }));
       } catch {}
-      if (state.activeTab === "now") renderNowView();
-      else dirtyTabs.add("now");
+      if (state.activeTab === "now") {
+        renderNowView();
+        cottage?.syncState?.(false);
+      } else dirtyTabs.add("now");
       if (state.activeTab === "footprints" && realMap?.map) {
         realMap.renderData();
       }
@@ -1562,11 +1566,11 @@
       }
     }
 
-    // 1. Together Days
+    // 1. Together Days (concise date sub-label so 3-col mobile KPI never truncates!)
     const togetherDays = p.startDate ? daysBetween(p.startDate, today) : null;
     if (togetherDays !== null && togetherDays >= 0) {
       $("now-together-days").textContent = `${togetherDays + 1} 天`;
-      $("now-together-sub").textContent = `始于 ${p.startDate} · 日历 ▸`;
+      $("now-together-sub").textContent = `${p.startDate.replace(/-/g, ".")} · 日历 ▸`;
     } else {
       $("now-together-days").textContent = "设纪念日";
       $("now-together-sub").textContent = "点击查看日历";
@@ -1584,7 +1588,8 @@
       arcT = nextInfo.reunion.traveler === "her" ? 0.08 : 0.92;
     } else if (nextInfo.mode === "planned" && nextInfo.reunion) {
       const left = Math.max(0, daysBetween(today, nextInfo.reunion.startDate) || 0);
-      $("now-countdown-kicker").textContent = `第 ${nextInfo.reunion.episodeNum} 次奔赴`;
+      const epNum = Number(nextInfo.reunion.episodeNum) || (state.reunions.filter((r) => r.status !== "planned").length + 1);
+      $("now-countdown-kicker").textContent = `第 ${epNum} 次奔赴`;
       $("now-countdown-val").textContent = left === 0 ? "就是今天 ✦" : `${left} 天`;
       $("now-countdown-sub").textContent = `${nextInfo.reunion.startDate} · ${nextInfo.reunion.toCity}`;
       const progress = Math.max(0.12, Math.min(0.88, 1 - Math.min(45, left) / 45));
@@ -4442,6 +4447,8 @@
         openReunionDossier,
         openReunionModal,
         openUploadModal,
+        openQuickPhotoSheet,
+        refreshTwinWeather: () => fetchTwinCityWeather(true),
         switchTab,
         refreshAll: bootWorkspace,
         refreshLivePulse

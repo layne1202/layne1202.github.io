@@ -1697,27 +1697,48 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
   background: radial-gradient(ellipse 22% 30% at 79.5% 52%, rgba(255, 220, 146, 0.28) 0%, rgba(255, 190, 102, 0.08) 50%, transparent 80%) !important;
 }
 
-/* Single Color-Harmonized Wall Photo Flush Edge-to-Edge Inside Real Walnut Wood Frame (Zero White Border!) */
-.wn-wf-1,
+/* Twin Color-Harmonized Borderless Walnut Wall Frames (#wn-wf-1 left + #wn-wf-3 right diptych, Zero White Border!) */
 .wn-wf-2 {
   display: none !important;
 }
+.wn-wf-1,
 .wn-wf-3 {
-  left: 80.70% !important;
+  display: block !important;
   top: 32.64% !important;
   width: 6.18% !important;
   height: 8.04% !important;
   transform: none !important;
-  border: 0 !important;
-  border-radius: 0 !important;
+  border-radius: 1px !important;
   padding: 0 !important;
   background: transparent !important;
+  overflow: visible !important;
+  z-index: 10 !important;
+}
+.wn-wf-1 {
+  left: 72.76% !important;
+  top: 32.16% !important;
+  width: 6.84% !important;
+  height: 8.96% !important;
+  border: 2px solid #4A3321 !important;
+  box-shadow: 0 3px 10px -2px rgba(24, 14, 6, 0.36), inset 0 1px 4px rgba(24, 14, 6, 0.45) !important;
+}
+.wn-wf-3 {
+  left: 80.70% !important;
+  border: 0 !important;
   box-shadow: inset 0 1px 4px rgba(24, 14, 6, 0.45) !important;
-  overflow: hidden !important;
 }
+/* Invisible expanded touch target so tapping either frame on mobile is effortless */
+.wn-wf-1::after,
+.wn-wf-3::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.wn-wf-1:hover,
 .wn-wf-3:hover {
-  transform: scale(1.03) !important;
+  transform: scale(1.04) !important;
 }
+.wn-wf-1 img,
 .wn-wf-3 img {
   width: 100%;
   height: 100%;
@@ -1726,13 +1747,151 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
   filter: saturate(0.82) contrast(0.95) sepia(0.10);
   transition: filter 900ms ease;
 }
+.wn-cottage-shell.is-dusk-glow .wn-wf-1 img,
 .wn-cottage-shell.is-dusk-glow .wn-wf-3 img {
   filter: brightness(0.84) saturate(0.80) sepia(0.16);
 }
+.wn-cottage-shell.is-night-glow .wn-wf-1 img,
+.wn-cottage-shell.is-goodnight .wn-wf-1 img,
+body.is-candlelight .wn-wf-1 img,
 .wn-cottage-shell.is-night-glow .wn-wf-3 img,
 .wn-cottage-shell.is-goodnight .wn-wf-3 img,
 body.is-candlelight .wn-wf-3 img {
   filter: brightness(0.60) saturate(0.76) sepia(0.24);
+}
+.wn-wf-1.is-empty {
+  background: rgba(232, 222, 206, 0.72) !important;
+}
+.wn-wf-3.is-empty {
+  background: transparent !important;
+}
+.wn-wf-empty-ico {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(11px, 1.3vw, 17px);
+  font-weight: 500;
+  color: rgba(74, 51, 33, 0.55);
+  background: rgba(245, 238, 226, 0.28);
+  transition: background 200ms ease, color 200ms ease;
+}
+.wn-wf-1:hover .wn-wf-empty-ico,
+.wn-wf-3:hover .wn-wf-empty-ico {
+  background: rgba(245, 238, 226, 0.56);
+  color: #4A3321;
+}
+
+/* Live Twin-City Window Weather & Temp Badges (Pinned Gracefully Inside Twin French Arch Panes) */
+.wn-win-weather-bar {
+  position: absolute;
+  left: 36.2%;
+  top: 46.4%;
+  width: 28.6%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+  gap: 3%;
+  pointer-events: none;
+  z-index: 12;
+}
+.wn-win-weather-bar.is-together {
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+.wn-win-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  padding: 2.5px 7px;
+  border-radius: 999px;
+  background: rgba(24, 17, 12, 0.58);
+  backdrop-filter: blur(8px) saturate(1.3);
+  -webkit-backdrop-filter: blur(8px) saturate(1.3);
+  border: 0.5px solid rgba(255, 242, 218, 0.30);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.42);
+  color: #FFF9F0;
+  font-size: clamp(9.5px, 1.05vw, 12px);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+}
+.wn-win-weather-bar.is-together .wn-win-badge {
+  padding: 3px 12px;
+  background: rgba(132, 54, 42, 0.68);
+  border-color: rgba(255, 224, 186, 0.46);
+}
+
+/* Custom Wall Frame Photo Picker Modal */
+.wn-wf-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.78rem;
+}
+.wn-wf-picker-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.wn-wf-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  max-height: 48vh;
+  overflow-y: auto;
+  padding: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+.wn-wf-pick-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1.5px solid var(--lux-hairline);
+  background: var(--lux-card);
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.wn-wf-pick-tile:active {
+  transform: scale(0.96);
+}
+.wn-wf-pick-tile.is-picked {
+  border-color: var(--lux-rose);
+  box-shadow: 0 0 0 2px rgba(184, 93, 75, 0.24);
+}
+.wn-wf-pick-tile img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  display: block;
+}
+.wn-wf-pick-tile span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0.28rem 0.36rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #FFFDF9;
+  background: linear-gradient(180deg, transparent, rgba(20, 14, 10, 0.78));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.wn-wf-pick-tile.is-picked span {
+  background: linear-gradient(180deg, rgba(160, 62, 48, 0.12), rgba(160, 62, 48, 0.88));
 }
 
 /* Pixel-Locked 7 Tactile Living Room Object Hotspots (16:10 Exact Coords · Zero Yellow Dots!) */
@@ -1849,10 +2008,94 @@ body.is-candlelight .wn-pet-svg {
   }
 }
 
-/* Mobile 100% Full-Width 16:10 Living Room (Zero Horizontal Scroll, Zero Clipped Lamp/Fireplace, 100% Locked Coords!) */
-@media (max-width: 720px) {
+/* Mobile 100% Full-Width 16:10 Living Room + Comprehensive 100-Point Mobile UX & Layout System (v20261207u) */
+@media (max-width: 760px) {
+  /* ---- Group 1: Global Safe-Area, Zero Horizontal Overflow & Header Ergonomics ---- */
+  html,
+  body {
+    overflow-x: clip !important;
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #wn-app {
+    overflow-x: clip;
+  }
+  .wn-header {
+    padding: calc(env(safe-area-inset-top, 0px) + 0.42rem) 12px 0.46rem !important;
+    gap: 0.4rem !important;
+    min-height: 54px;
+  }
+  .wn-brand {
+    gap: 0.42rem !important;
+    min-width: 0;
+  }
+  .wn-brand-title {
+    font-size: 1.02rem !important;
+    white-space: nowrap;
+  }
+  .wn-brand-sub {
+    display: none !important;
+  }
+  .wn-head-actions {
+    gap: 0.34rem !important;
+    flex-shrink: 0;
+  }
+  .wn-head-actions .wn-ico-btn,
+  .wn-head-actions .wn-pill-btn {
+    min-width: 38px !important;
+    min-height: 38px !important;
+    height: 38px !important;
+    padding: 0 0.55rem !important;
+    border-radius: 13px !important;
+  }
+  .wn-head-actions .wn-ico-btn {
+    width: 38px !important;
+    padding: 0 !important;
+  }
+  .wn-main {
+    padding: 0.68rem 12px calc(102px + env(safe-area-inset-bottom, 0px)) !important;
+    gap: 0.82rem !important;
+  }
+  /* Prevent iOS Safari auto-zoom on every mobile input/select/textarea */
+  input[type="text"],
+  input[type="password"],
+  input[type="search"],
+  input[type="date"],
+  input[type="number"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  .wn-toast {
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+    max-width: calc(100vw - 28px) !important;
+    padding: 0.56rem 0.92rem !important;
+    font-size: 0.8rem !important;
+    line-height: 1.4 !important;
+    text-align: center;
+  }
+  .wn-signal-island {
+    width: calc(100vw - 24px) !important;
+    max-width: 420px !important;
+    top: calc(env(safe-area-inset-top, 0px) + 10px) !important;
+    padding: 0.56rem 0.78rem !important;
+    gap: 0.55rem !important;
+  }
+  .wn-passkey-nudge {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 0.55rem !important;
+    padding: 0.72rem 0.88rem !important;
+    border-radius: 16px !important;
+  }
+
+  /* ---- Group 2: Living Room Cottage Stage, Window Weather Badges & Twin Custom Frames ---- */
   .wn-cottage-shell {
-    border-radius: 20px !important;
+    border-radius: 18px !important;
+    box-shadow: 0 16px 42px -22px rgba(34, 22, 12, 0.34), inset 0 1px 0 rgba(255, 252, 245, 0.58) !important;
   }
   .wn-cottage-scene {
     width: 100% !important;
@@ -1862,10 +2105,662 @@ body.is-candlelight .wn-pet-svg {
     max-height: none !important;
     aspect-ratio: 16 / 10 !important;
   }
-  .wn-mob-dots {
-    display: none !important;
+  .wn-cottage-hud {
+    padding: 0.38rem 0.48rem !important;
   }
+  .wn-hud-pill {
+    font-size: 0.66rem !important;
+    padding: 0.2rem 0.52rem !important;
+  }
+  .wn-win-weather-bar {
+    left: 34.0%;
+    top: 45.4%;
+    width: 33.0%;
+    gap: 2.0%;
+  }
+  .wn-win-badge {
+    font-size: 8.5px;
+    padding: 2px 5.5px;
+    letter-spacing: 0;
+  }
+  .wn-win-weather-bar.is-together .wn-win-badge {
+    font-size: 9.5px;
+    padding: 2px 9px;
+  }
+  .wn-wf-1 {
+    border-width: 1.5px !important;
+  }
+  .wn-wf-1::after,
+  .wn-wf-3::after {
+    inset: -10px;
+  }
+  .wn-mob-dots,
   .wn-pet-name-tag {
     display: none !important;
+  }
+  .wn-pet-bubble {
+    font-size: 0.68rem !important;
+    padding: 0.24rem 0.54rem !important;
+    max-width: 150px !important;
+  }
+  .wn-wf-picker-top {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+    gap: 0.45rem;
+  }
+  .wn-wf-picker-top > button {
+    width: 100%;
+    justify-content: center;
+    min-height: 38px;
+  }
+  .wn-wf-picker-grid {
+    gap: 0.42rem;
+    max-height: 50dvh;
+  }
+
+  /* ---- Group 3: Horizon Card, Compact Distance Strip, 3-Col KPIs & 3x2 Signal Grid ---- */
+  .wn-horizon-card {
+    padding: 0.92rem 0.85rem 0.88rem !important;
+    border-radius: 20px !important;
+  }
+  .wn-horizon-top {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    gap: 0.42rem 0.65rem !important;
+    padding-bottom: 0.52rem !important;
+  }
+  .wn-city-person {
+    gap: 0.24rem !important;
+  }
+  .wn-city-tag {
+    font-size: 0.96rem !important;
+    line-height: 1.25;
+  }
+  .wn-city-weather {
+    font-size: 0.78rem !important;
+  }
+  .wn-city-status {
+    font-size: 0.72rem !important;
+    line-height: 1.36 !important;
+  }
+  .wn-arc-col {
+    grid-column: 1 / -1 !important;
+    order: 3 !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.28rem 0.56rem !important;
+    padding-top: 0.48rem !important;
+    margin-top: 0.08rem !important;
+    border-top: 0.5px solid var(--lux-hairline) !important;
+  }
+  .wn-arc-svg {
+    display: none !important;
+  }
+  .wn-arc-dist {
+    font-size: 1.06rem !important;
+    line-height: 1.2 !important;
+    margin: 0 !important;
+  }
+  .wn-together-btn {
+    min-height: 28px !important;
+    padding: 0.18rem 0.62rem !important;
+    font-size: 0.72rem !important;
+    margin: 0 !important;
+  }
+  .wn-arc-whisper {
+    width: 100%;
+    font-size: 0.72rem !important;
+    line-height: 1.38 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .wn-care-pill {
+    width: 100%;
+    font-size: 0.72rem !important;
+    padding: 0.24rem 0.62rem !important;
+    margin-top: 0.1rem !important;
+  }
+  .wn-horizon-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.4rem !important;
+    margin-top: 0.55rem !important;
+  }
+  .wn-metric-pill {
+    padding: 0.54rem 0.34rem !important;
+    border-radius: 14px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.14rem !important;
+    min-height: 68px;
+  }
+  .wn-metric-kicker {
+    font-size: 0.63rem !important;
+    letter-spacing: 0.02em !important;
+  }
+  .wn-metric-val {
+    font-size: 0.94rem !important;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2 !important;
+  }
+  .wn-metric-pill small {
+    font-size: 0.62rem !important;
+    max-width: 100%;
+  }
+  .wn-checkin-bar.is-serene {
+    margin-top: 0.68rem !important;
+    padding-top: 0.68rem !important;
+  }
+  /* Transform jagged 4+2 chip wrap into a crisp 3x2 symmetrical signal grid */
+  .wn-poke-strip {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.42rem !important;
+    width: 100% !important;
+  }
+  .wn-poke-chip {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 36px !important;
+    padding: 0.3rem 0.22rem !important;
+    justify-content: center !important;
+    border-radius: 12px !important;
+    font-size: 0.75rem !important;
+    white-space: nowrap !important;
+  }
+
+  /* ---- Group 4: Floating 5-Slot Liquid Glass Capsule Bottom Navigation ---- */
+  .wn-mobile-bar {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    align-items: center !important;
+    height: auto !important;
+    min-height: 58px !important;
+    left: 12px !important;
+    right: 12px !important;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 0.34rem 0.34rem !important;
+    border-radius: 26px !important;
+    gap: 2px !important;
+  }
+  .wn-mob-btn {
+    min-height: 46px !important;
+    padding: 0.22rem 0.1rem !important;
+    border-radius: 18px !important;
+    gap: 2px !important;
+  }
+  .wn-mob-btn svg {
+    width: 19px !important;
+    height: 19px !important;
+  }
+  .wn-mob-btn span {
+    font-size: 0.64rem !important;
+    line-height: 1.15 !important;
+  }
+  .wn-mob-btn.is-active {
+    background: rgba(176, 134, 75, 0.13) !important;
+  }
+  .wn-mob-plus-btn {
+    min-height: 46px;
+  }
+  .wn-mob-plus-orb {
+    width: 44px !important;
+    height: 36px !important;
+    border-radius: 15px !important;
+  }
+
+  /* ---- Group 5: Section Headers, Reunions & Boarding Pass Cards ---- */
+  .wn-section-hero {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.55rem !important;
+    margin-bottom: 0.72rem !important;
+  }
+  .wn-section-hero h2 {
+    font-size: 1.24rem !important;
+    line-height: 1.25 !important;
+  }
+  .wn-section-hero .wn-kicker {
+    font-size: 0.66rem !important;
+  }
+  .wn-hero-actions .wn-btn-primary,
+  .wn-hero-actions .wn-ghost-btn {
+    min-height: 36px !important;
+    padding: 0.42rem 0.78rem !important;
+    font-size: 0.8rem !important;
+  }
+  .wn-reunion-stats {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.42rem !important;
+  }
+  .wn-reunion-stat {
+    padding: 0.62rem 0.42rem !important;
+    border-radius: 14px !important;
+    text-align: center;
+    min-width: 0;
+  }
+  .wn-reunion-stat strong {
+    font-size: 1.1rem !important;
+    font-variant-numeric: tabular-nums;
+  }
+  .wn-reunion-stat span {
+    font-size: 0.66rem !important;
+  }
+  .wn-ticket-card {
+    grid-template-columns: 1fr !important;
+    border-radius: 18px !important;
+    overflow: hidden;
+  }
+  .wn-ticket-stub {
+    border-left: none !important;
+    border-top: 1px dashed var(--lux-hairline) !important;
+    padding: 0.68rem 0.95rem !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.55rem !important;
+  }
+  .wn-ticket-actions {
+    flex-wrap: wrap !important;
+    gap: 0.36rem !important;
+  }
+  .wn-ticket-actions button {
+    min-height: 34px !important;
+    padding: 0.3rem 0.62rem !important;
+    font-size: 0.75rem !important;
+  }
+  .wn-ticket-postmark {
+    opacity: 0.24 !important;
+    pointer-events: none;
+  }
+
+  /* ---- Group 6: Gallery Toolbar, 2-Col Masonry, 3D Lightbox & Upload Darkroom ---- */
+  .wn-gallery-toolbar {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.5rem !important;
+    padding: 0.62rem 0.68rem !important;
+    border-radius: 16px !important;
+    overflow: visible !important;
+  }
+  .wn-view-toggle {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .wn-view-toggle button {
+    min-height: 36px;
+    justify-content: center;
+    font-size: 0.8rem !important;
+  }
+  .wn-filter-group {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.42rem !important;
+    width: 100% !important;
+  }
+  .wn-filter-group select {
+    width: 100% !important;
+    height: 38px !important;
+    padding: 0 0.62rem !important;
+    border-radius: 11px !important;
+    font-size: 16px !important;
+  }
+  .wn-filter-group .wn-filter-chip {
+    min-height: 36px !important;
+    justify-content: center !important;
+    font-size: 0.78rem !important;
+  }
+  .wn-gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.6rem !important;
+  }
+  .wn-photo-card {
+    border-radius: 14px !important;
+  }
+  .wn-photo-meta {
+    padding: 0.48rem 0.52rem 0.58rem !important;
+  }
+  .wn-photo-caption {
+    font-size: 0.78rem !important;
+    line-height: 1.36 !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .wn-photo-sub {
+    font-size: 0.66rem !important;
+  }
+  /* 3D Flip Lightbox Mobile Ergonomics */
+  .wn-lightbox-dialog {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 94dvh !important;
+    padding: 0.68rem 0.72rem calc(0.82rem + env(safe-area-inset-bottom, 0px)) !important;
+    border-radius: 22px 22px 0 0 !important;
+  }
+  .wn-lightbox-bar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.44rem !important;
+  }
+  .wn-lb-stamp {
+    font-size: 0.74rem !important;
+    padding-right: 36px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wn-lb-actions {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 0.34rem !important;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .wn-lb-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .wn-lb-actions > button {
+    flex: 0 0 auto;
+    min-height: 34px !important;
+    padding: 0.28rem 0.62rem !important;
+    font-size: 0.76rem !important;
+    white-space: nowrap;
+  }
+  .wn-lb-actions .wn-modal-close {
+    position: absolute;
+    top: 0.56rem;
+    right: 0.62rem;
+    width: 34px !important;
+    height: 34px !important;
+    padding: 0 !important;
+  }
+  .wn-flip-card {
+    min-height: min(360px, 52dvh) !important;
+  }
+  .wn-lb-img-wrap img {
+    max-height: 45dvh !important;
+  }
+  .wn-lb-nav {
+    width: 34px !important;
+    height: 34px !important;
+    font-size: 1.25rem !important;
+  }
+  .wn-dual-notes-grid {
+    grid-template-columns: 1fr !important;
+    gap: 0.62rem !important;
+  }
+  .wn-back-stickers {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.36rem !important;
+  }
+  .wn-back-stickers .wn-qp-chip {
+    width: 100%;
+    text-align: center;
+    padding: 0.34rem 0.4rem !important;
+    font-size: 0.73rem !important;
+  }
+  /* Upload Darkroom Modal */
+  .wn-upload-layout {
+    grid-template-columns: 1fr !important;
+    gap: 0.8rem !important;
+  }
+  .wn-upload-preview-wrap img,
+  .wn-upload-preview-wrap canvas {
+    max-height: 205px !important;
+  }
+  .wn-filter-swatches {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+  }
+
+  /* ---- Group 7: Footprints Map Atlas & City Albums ---- */
+  .wn-atlas-stage {
+    height: 48dvh !important;
+    min-height: 310px !important;
+    max-height: 410px !important;
+    border-radius: 18px !important;
+  }
+  .wn-atlas-pill.is-tl {
+    max-width: calc(100% - 118px) !important;
+    padding: 0.36rem 0.62rem !important;
+  }
+  .wn-atlas-pill.is-tl strong {
+    font-size: 0.8rem !important;
+  }
+  .wn-atlas-pill.is-tl small {
+    font-size: 0.66rem !important;
+  }
+  .wn-atlas-tr {
+    gap: 0.3rem !important;
+  }
+  .wn-atlas-tr button {
+    min-height: 34px !important;
+    padding: 0.28rem 0.56rem !important;
+    font-size: 0.74rem !important;
+  }
+  .wn-atlas-bl {
+    max-width: calc(100% - 16px) !important;
+    overflow-x: auto !important;
+    flex-wrap: nowrap !important;
+    scrollbar-width: none;
+  }
+  .wn-atlas-bl::-webkit-scrollbar {
+    display: none;
+  }
+  .wn-city-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.58rem !important;
+  }
+  .wn-city-card {
+    border-radius: 16px !important;
+  }
+  .wn-city-card-cover {
+    aspect-ratio: 4 / 3 !important;
+    height: auto !important;
+  }
+  .wn-city-card-body {
+    padding: 0.58rem 0.64rem !important;
+  }
+  .wn-ca-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.36rem !important;
+  }
+
+  /* ---- Group 8: Letters & Slow-Answer Prompts ---- */
+  .wn-letters-hero-left {
+    gap: 0.45rem !important;
+    flex-wrap: wrap;
+  }
+  .wn-letters-back-btn {
+    min-height: 34px !important;
+    padding: 0.32rem 0.66rem !important;
+  }
+  .wn-letters-grid,
+  .wn-prompts-grid {
+    grid-template-columns: 1fr !important;
+    gap: 0.72rem !important;
+  }
+  .wn-letter-card {
+    padding: 0.95rem 0.95rem !important;
+    border-radius: 18px !important;
+  }
+  .wn-letter-body {
+    font-size: 0.92rem !important;
+    line-height: 1.84 !important;
+  }
+
+  /* ---- Group 9: Native iOS Bottom Sheets, 2-Col More Drawer & Anniversary Calendar ---- */
+  .wn-modal {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+  .wn-modal-dialog {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 89dvh !important;
+    border-radius: 24px 24px 0 0 !important;
+    margin: 0 !important;
+    padding-bottom: calc(0.95rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .wn-modal-dialog::before {
+    content: "";
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(138, 120, 102, 0.28);
+    margin: 0.46rem auto 0.1rem;
+    flex-shrink: 0;
+  }
+  .wn-modal-head {
+    padding: 0.62rem 1rem 0.68rem !important;
+  }
+  .wn-modal-head h3 {
+    font-size: 1.04rem !important;
+  }
+  .wn-modal-close {
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 1.25rem !important;
+  }
+  .wn-modal-body {
+    padding: 0.72rem 1rem 0.85rem !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .wn-field-row-2,
+  .wn-field-row-3 {
+    grid-template-columns: 1fr !important;
+    gap: 0.62rem !important;
+  }
+  /* More Sheet: Crisp 2-Column Tiles + Full-Width Logout Row (Zero Orphan Tile!) */
+  #wn-mob-more-sheet .wn-sheet-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.56rem !important;
+  }
+  #wn-mob-more-sheet .wn-sheet-tile {
+    min-height: 68px !important;
+    padding: 0.72rem 0.6rem !important;
+    border-radius: 16px !important;
+    gap: 0.34rem !important;
+  }
+  #wn-mob-more-sheet .wn-sheet-tile strong {
+    font-size: 0.84rem !important;
+  }
+  #wn-mob-more-sheet .wn-sheet-tile.is-danger {
+    grid-column: 1 / -1 !important;
+    flex-direction: row !important;
+    justify-content: center !important;
+    min-height: 46px !important;
+    padding: 0.58rem 0.9rem !important;
+  }
+  /* Anniversary Calendar: Zero Nested Double-Scroll, Readable Dates */
+  .wn-ms-hero {
+    padding: 0.82rem 0.86rem !important;
+    border-radius: 16px !important;
+  }
+  .wn-ms-love-days {
+    font-size: 1.06rem !important;
+  }
+  .wn-ms-love-days strong {
+    font-size: 1.38rem !important;
+  }
+  .wn-ms-filters {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .wn-ms-filters::-webkit-scrollbar {
+    display: none;
+  }
+  .wn-ms-filters > button {
+    flex: 0 0 auto;
+    min-height: 32px;
+  }
+  .wn-ms-list {
+    max-height: none !important;
+    overflow: visible !important;
+    padding-right: 0 !important;
+  }
+  .wn-ms-card {
+    padding: 0.62rem 0.72rem !important;
+  }
+  .wn-ms-info small {
+    white-space: normal !important;
+    line-height: 1.38 !important;
+  }
+  /* Voice Whisper & Date Pocket */
+  .wn-vr-circle {
+    width: 116px !important;
+    height: 116px !important;
+    font-size: 0.88rem !important;
+  }
+  .wn-dp-add-row input {
+    height: 42px !important;
+    font-size: 16px !important;
+  }
+  .wn-dp-list {
+    max-height: 32dvh !important;
+  }
+
+  /* ---- Group 10: Auth Gate & Candlelight Dark Mode Refinement ---- */
+  .wn-auth-gate {
+    padding: calc(env(safe-area-inset-top, 0px) + 0.9rem) 14px calc(env(safe-area-inset-bottom, 0px) + 1.4rem) !important;
+  }
+  .wn-auth-topbar {
+    gap: 0.5rem !important;
+  }
+  .wn-auth-kicker {
+    font-size: 0.64rem !important;
+    letter-spacing: 0.12em !important;
+  }
+  .wn-auth-card {
+    padding: 1.45rem 1.15rem !important;
+    border-radius: 24px !important;
+  }
+  .wn-auth-title {
+    font-size: 1.62rem !important;
+  }
+  body.is-candlelight .wn-modal-dialog::before {
+    background: rgba(240, 214, 176, 0.24);
+  }
+  body.is-candlelight .wn-mob-btn.is-active {
+    background: rgba(236, 204, 158, 0.14) !important;
+  }
+  body.is-candlelight .wn-poke-chip,
+  body.is-candlelight .wn-metric-pill,
+  body.is-candlelight #wn-mob-more-sheet .wn-sheet-tile {
+    border-color: rgba(236, 204, 158, 0.16) !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .wn-win-weather-bar {
+    left: 33.6%;
+    width: 33.8%;
+  }
+  .wn-win-badge {
+    font-size: 7.8px;
+    padding: 1px 3.5px;
+  }
+  .wn-poke-chip {
+    font-size: 0.71rem !important;
+  }
+  .wn-metric-val {
+    font-size: 0.88rem !important;
   }
 }
