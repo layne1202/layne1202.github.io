@@ -50,10 +50,10 @@
       this.pCurX = 0; this.pCurY = 0;
       this.pTgtX = 0; this.pTgtY = 0;
 
-      // Photorealistic 16:10 living room cozy resting spots grounded directly on the ivory wool rug
+      // Illustrated storybook pets resting naturally on the plush ivory wool rug (left & right of coffee table)
       this.petPositions = {
-        pet_cat: { x: 27.5, y: 92.2, facingLeft: false, pose: "cozy" },
-        pet_dog: { x: 72.0, y: 92.2, facingLeft: false, pose: "cozy" }
+        pet_cat: { x: 28.5, y: 92.8, facingLeft: false, pose: "cozy" },
+        pet_dog: { x: 71.5, y: 92.8, facingLeft: true, pose: "cozy" }
       };
       this.bubbleTimers = {};
       this.userPannedMobile = false;
@@ -839,32 +839,26 @@
         }
         hudRight.innerHTML = pills.join("");
       }
-      // Patch Photorealistic Real-Textured Pet Sprites (Awake vs. Curled Asleep!)
-      const catSleep = Boolean(effectiveGoodnight || bothNight || this.petPositions.pet_cat.pose === "curled_sleep");
-      const dogSleep = Boolean(effectiveGoodnight || bothNight || this.petPositions.pet_dog.pose === "curled_sleep");
+      // Patch Original Storybook Animated SVG Pets (warm rim-lit, grounded on ivory wool rug)
+      const effCatPose = effectiveGoodnight || bothNight ? "curled_sleep" : this.petPositions.pet_cat.pose || cat.mood || "cozy";
+      const effDogPose = effectiveGoodnight || bothNight ? "curled_sleep" : this.petPositions.pet_dog.pose || dog.mood || "cozy";
 
-      const catSig = `real-cat:${catSleep ? "sleep" : "awake"}`;
+      const catSig = `svg-cat:${cat.breed}:${cat.accessory}:${effCatPose}:${warmRim}`;
       if (this.lastPetSig.pet_cat !== catSig) {
         this.lastPetSig.pet_cat = catSig;
         const slot = shell.querySelector("#wn-pet-actor-cat .wn-pet-art-slot");
-        if (slot) {
-          slot.innerHTML = `<img class="wn-pet-photo${catSleep ? " is-asleep" : ""}" src="art/pet-cat-${catSleep ? "sleep" : "awake"}.webp?v=20261207s" alt="${esc(cat.name)}" decoding="async" draggable="false">`;
-          slot.querySelector("img")?.addEventListener("load", () => this.applyPetTransforms(true), { once: true });
-        }
+        if (slot) slot.innerHTML = CD.buildCatSvg(cat, { pose: effCatPose, warmRim, idPrefix: "rm" });
       }
-      const dogSig = `real-dog:${dogSleep ? "sleep" : "awake"}`;
+      const dogSig = `svg-dog:${dog.breed}:${dog.accessory}:${effDogPose}:${mailCount > 0}:${warmRim}`;
       if (this.lastPetSig.pet_dog !== dogSig) {
         this.lastPetSig.pet_dog = dogSig;
         const slot = shell.querySelector("#wn-pet-actor-dog .wn-pet-art-slot");
-        if (slot) {
-          slot.innerHTML = `<img class="wn-pet-photo${dogSleep ? " is-asleep" : ""}" src="art/pet-dog-${dogSleep ? "sleep" : "awake"}.webp?v=20261207s" alt="${esc(dog.name)}" decoding="async" draggable="false">`;
-          slot.querySelector("img")?.addEventListener("load", () => this.applyPetTransforms(true), { once: true });
-        }
+        if (slot) slot.innerHTML = CD.buildDogSvg(dog, { pose: effDogPose, holdingMail: mailCount > 0, warmRim, idPrefix: "rm" });
       }
       const zzzCat = shell.querySelector("#wn-pet-zzz-cat");
       const zzzDog = shell.querySelector("#wn-pet-zzz-dog");
-      if (zzzCat) zzzCat.hidden = !catSleep;
-      if (zzzDog) zzzDog.hidden = !dogSleep;
+      if (zzzCat) zzzCat.hidden = effCatPose !== "curled_sleep";
+      if (zzzDog) zzzDog.hidden = effDogPose !== "curled_sleep";
       const tagCat = shell.querySelector("#wn-pet-tag-cat");
       const tagDog = shell.querySelector("#wn-pet-tag-dog");
       if (tagCat) tagCat.textContent = cat.name;
@@ -914,11 +908,10 @@
         const el = scene.querySelector(pid === "pet_cat" ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
         const pos = this.petPositions[pid];
         if (!el || !pos) return;
-        const clampedX = Math.max(18, Math.min(82, pos.x));
-        const clampedY = Math.max(86, Math.min(95, pos.y));
-        const img = el.querySelector(".wn-pet-photo");
-        const ew = el.offsetWidth || (pid === "pet_cat" ? w * 0.112 : w * 0.14);
-        const eh = (img && img.offsetHeight > 4 ? img.offsetHeight : el.offsetHeight) || (ew * 0.65);
+        const clampedX = Math.max(20, Math.min(80, pos.x));
+        const clampedY = Math.max(89.5, Math.min(94.2, pos.y));
+        const ew = el.offsetWidth || (pid === "pet_cat" ? w * 0.106 : w * 0.114);
+        const eh = el.offsetHeight || (ew * 108 / 112);
         const px = (clampedX / 100) * w - ew / 2;
         const py = (clampedY / 100) * h - eh;
         if (instant) el.style.transition = "none";
@@ -927,7 +920,7 @@
           void el.offsetWidth;
           el.style.transition = "";
         }
-        el.classList.remove("is-facing-left");
+        el.classList.toggle("is-facing-left", Boolean(pos.facingLeft));
       });
     }
 
@@ -1520,21 +1513,36 @@
         if (document.hidden || !this.mounted || !this.container) return;
         const st = this.host.getState();
         if (st.home?.goodnight?.active) {
-          this.petPositions.pet_cat = { x: 27.5, y: 92.2, facingLeft: false, pose: "curled_sleep" };
-          this.petPositions.pet_dog = { x: 72.0, y: 92.2, facingLeft: false, pose: "curled_sleep" };
+          this.petPositions.pet_cat = { x: 28.5, y: 92.8, facingLeft: false, pose: "curled_sleep" };
+          this.petPositions.pet_dog = { x: 71.5, y: 92.8, facingLeft: true, pose: "curled_sleep" };
           this.syncState(false);
           return;
         }
         const roll = Math.random();
-        if (roll < 0.35) {
-          // Daytime lazy cat nap beside the fireplace while Shiba watches calmly
-          this.petPositions.pet_cat = { x: 27.5, y: 92.2, facingLeft: false, pose: "curled_sleep" };
-          this.petPositions.pet_dog = { x: 72.0, y: 92.2, facingLeft: false, pose: "cozy" };
+        if (roll < 0.30) {
+          this.petPositions.pet_cat = { x: 28.5, y: 92.8, facingLeft: false, pose: "loaf" };
+          this.petPositions.pet_dog = { x: 71.5, y: 92.8, facingLeft: true, pose: "cozy" };
           this.syncState(false);
-        } else if (roll < 0.72) {
-          // Both cozy & awake on the sunlit ivory wool rug
-          this.petPositions.pet_cat = { x: 27.5, y: 92.2, facingLeft: false, pose: "cozy" };
-          this.petPositions.pet_dog = { x: 72.0, y: 92.2, facingLeft: false, pose: "cozy" };
+        } else if (roll < 0.56) {
+          const nextCatX = 25.0 + Math.random() * 9.0;
+          const nextDogX = 66.0 + Math.random() * 9.0;
+          this.petPositions.pet_cat = {
+            x: nextCatX, y: 91.5 + Math.random() * 2.2,
+            facingLeft: nextCatX < this.petPositions.pet_cat.x, pose: "walk"
+          };
+          this.petPositions.pet_dog = {
+            x: nextDogX, y: 91.5 + Math.random() * 2.2,
+            facingLeft: nextDogX < this.petPositions.pet_dog.x, pose: "walk"
+          };
+          this.syncState(false);
+          setTimeout(() => {
+            if (this.petPositions.pet_cat.pose === "walk") this.petPositions.pet_cat.pose = "cozy";
+            if (this.petPositions.pet_dog.pose === "walk") this.petPositions.pet_dog.pose = "cozy";
+            this.syncState(false);
+          }, 960);
+        } else if (roll < 0.76) {
+          this.petPositions.pet_cat = { x: 28.5, y: 92.8, facingLeft: false, pose: "curled_sleep" };
+          this.petPositions.pet_dog = { x: 71.5, y: 92.8, facingLeft: true, pose: "cozy" };
           this.syncState(false);
         } else {
           const pid = Math.random() < 0.5 ? "pet_cat" : "pet_dog";

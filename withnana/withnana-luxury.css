@@ -1697,22 +1697,22 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
   background: radial-gradient(ellipse 22% 30% at 79.5% 52%, rgba(255, 220, 146, 0.28) 0%, rgba(255, 190, 102, 0.08) 50%, transparent 80%) !important;
 }
 
-/* Single Color-Harmonized Wall Photo Seated Strictly Inside the Real Right Walnut Frame! */
+/* Single Color-Harmonized Wall Photo Flush Edge-to-Edge Inside Real Walnut Wood Frame (Zero White Border!) */
 .wn-wf-1,
 .wn-wf-2 {
   display: none !important;
 }
 .wn-wf-3 {
-  left: 81.1% !important;
-  top: 33.4% !important;
-  width: 5.35% !important;
-  height: 7.05% !important;
+  left: 80.70% !important;
+  top: 32.64% !important;
+  width: 6.18% !important;
+  height: 8.04% !important;
   transform: none !important;
   border: 0 !important;
-  border-radius: 1px !important;
+  border-radius: 0 !important;
   padding: 0 !important;
   background: transparent !important;
-  box-shadow: inset 0 1px 4px rgba(26, 16, 8, 0.44) !important;
+  box-shadow: inset 0 1px 4px rgba(24, 14, 6, 0.45) !important;
   overflow: hidden !important;
 }
 .wn-wf-3:hover {
@@ -1791,68 +1791,45 @@ body.is-candlelight .wn-wf-3 img {
   }
 }
 
-/* Real-Textured Photorealistic Pets Strictly Grounded on the Plush Ivory Wool Rug (Zero Floating!) */
+/* Restored Storybook Animated SVG Pets Grounded Directly on the Plush Ivory Wool Rug */
 .wn-pet-actor {
   padding: 0 !important;
   height: auto !important;
-  aspect-ratio: auto !important;
+  aspect-ratio: 112 / 108 !important;
   min-width: 0 !important;
   max-width: none !important;
-  display: flex !important;
-  align-items: flex-end !important;
-  justify-content: center !important;
+  display: block !important;
   overflow: visible !important;
 }
 #wn-pet-actor-cat {
-  width: 11.2% !important;
+  width: 10.6% !important;
 }
 #wn-pet-actor-dog {
-  width: 14.0% !important;
+  width: 11.4% !important;
 }
 .wn-pet-actor::before {
-  content: "";
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  bottom: 0;
-  height: 22%;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(38, 24, 14, 0.34) 0%, rgba(38, 24, 14, 0.12) 55%, transparent 78%);
-  filter: blur(4px);
-  pointer-events: none;
-  z-index: 0;
+  display: none !important;
 }
 .wn-pet-art-slot {
   position: relative;
   z-index: 1;
   width: 100%;
-  height: auto;
+  height: 100%;
   display: block;
 }
-.wn-pet-photo {
+.wn-pet-svg {
   width: 100%;
-  height: auto;
+  height: 100%;
   display: block;
-  object-fit: contain;
-  transform-origin: 50% 96%;
-  filter: drop-shadow(0 3px 6px rgba(42, 28, 16, 0.24));
-  animation: wnRealPetBreathe 4.8s ease-in-out infinite;
-  transition: filter 850ms ease, transform 240ms var(--lux-spring);
+  transition: filter 850ms ease;
 }
-.wn-pet-photo.is-asleep {
-  animation-duration: 6.2s;
+.wn-cottage-shell.is-dusk-glow .wn-pet-svg {
+  filter: brightness(0.93) sepia(0.06);
 }
-.wn-cottage-shell.is-dusk-glow .wn-pet-photo {
-  filter: brightness(0.90) sepia(0.08) saturate(1.03) drop-shadow(0 4px 8px rgba(32, 20, 10, 0.34));
-}
-.wn-cottage-shell.is-night-glow .wn-pet-photo,
-.wn-cottage-shell.is-goodnight .wn-pet-photo,
-body.is-candlelight .wn-pet-photo {
-  filter: brightness(0.72) contrast(1.06) sepia(0.22) saturate(1.05) drop-shadow(0 6px 10px rgba(16, 9, 4, 0.52));
-}
-@keyframes wnRealPetBreathe {
-  0%, 100% { transform: scaleY(1) scaleX(1); }
-  50% { transform: scaleY(1.016) scaleX(0.995); }
+.wn-cottage-shell.is-night-glow .wn-pet-svg,
+.wn-cottage-shell.is-goodnight .wn-pet-svg,
+body.is-candlelight .wn-pet-svg {
+  filter: brightness(0.82) sepia(0.14);
 }
 .wn-pet-name-tag {
   bottom: -18px !important;
