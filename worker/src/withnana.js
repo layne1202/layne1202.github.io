@@ -4560,7 +4560,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
 
   /* ==================== COTTAGE VINYL TURNTABLE CLOUD MP3 MUSIC API ==================== */
   if (subPath === "/music" && method === "GET") {
-    const [musicRes, v2Row] = await Promise.all([listWithNanaDriveMusic(env), loadCottageV2Raw(env.DB)]);
+    const force = new URL(request.url).searchParams.get("refresh") === "1";
+    const [musicRes, v2Row] = await Promise.all([listWithNanaDriveMusic(env, { force }), loadCottageV2Raw(env.DB)]);
     const v2 = hydrateCottageV2(v2Row, { includeAudio: false });
     return jsonResponse({
       ...musicRes,

@@ -2657,6 +2657,42 @@ export async function catchUpCoupleDriveInBackground(env, batchLimit = 10) {
    ============================================================================ */
 const MAX_DRIVE_AUDIO_BYTES = 25 * 1024 * 1024;
 const ALLOWED_AUDIO_EXT = /\.(mp3|m4a|aac|ogg|wav|flac)$/i;
+let musicListCache = { ts: 0, data: null };
+
+async function assertTrackInWithNanaMusic(env, access, safeId) {
+  await ensureGoogleTables(env.DB);
+  const mapped = await env.DB
+    .prepare("SELECT drive_file_id FROM google_drive_map WHERE drive_file_id = ? AND folder_name = 'WithNanaMusic'")
+    .bind(safeId)
+    .first()
+    .catch(() => null);
+  if (mapped?.drive_file_id) return true;
+
+  // Allow files placed directly into WarmStudySanctuary/WithNana/Music/ while strictly rejecting Study/other Drive files!
+  const { folders } = await ensureCoupleDriveFolders(env, access);
+  const fetcher = getGoogleFetcher(env);
+  const metaRes = await fetcher(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?fields=id,name,parents,trashed,modifiedTime`,
+    { headers: { Authorization: `Bearer ${access.accessToken}` } }
+  );
+  if (!metaRes.ok) return false;
+  const meta = await metaRes.json().catch(() => null);
+  if (!meta || meta.trashed || !Array.isArray(meta.parents) || !meta.parents.includes(folders.WithNanaMusic)) {
+    return false;
+  }
+  const nowIso = new Date().toISOString();
+  await env.DB
+    .prepare(
+      `INSERT INTO google_drive_map
+       (entity_key, drive_file_id, folder_name, file_name, local_updated_at, drive_modified_time, synced_at)
+       VALUES (?, ?, 'WithNanaMusic', ?, ?, ?, ?)
+       ON CONFLICT(entity_key) DO NOTHING`
+    )
+    .bind(`wn_music:${safeId}`, safeId, meta.name || `${safeId}.mp3`, nowIso, meta.modifiedTime || nowIso, nowIso)
+    .run()
+    .catch(() => {});
+  return true;
+}
 
 function parseAudioTrackMeta(fileName = "") {
   const base = String(fileName || "").replace(ALLOWED_AUDIO_EXT, "").trim() || "未命名唱片";
@@ -2677,7 +2713,11 @@ function guessAudioMime(fileName = "", fallback = "audio/mpeg") {
   return fallback && fallback.startsWith("audio/") ? fallback : "audio/mpeg";
 }
 
-export async function listWithNanaDriveMusic(env) {
+export async function listWithNanaDriveMusic(env, opts = {}) {
+  const force = Boolean(opts?.force);
+  if (!force && musicListCache.data && Date.now() - musicListCache.ts < 15_000) {
+    return musicListCache.data;
+  }
   await ensureGoogleTables(env.DB);
   let access = null;
   try {
@@ -2734,7 +2774,9 @@ export async function listWithNanaDriveMusic(env) {
       streamUrl: `/api/journal/withnana/music/${encodeURIComponent(r.drive_file_id)}/stream`
     });
   }
-  return { ok: true, connected: true, folderId, tracks: [...byId.values()] };
+  const result = { ok: true, connected: true, folderId, tracks: [...byId.values()] };
+  musicListCache = { ts: Date.now(), data: result };
+  return result;
 }
 
 export async function uploadWithNanaDriveMusic(request, env) {
@@ -2789,6 +2831,7 @@ export async function uploadWithNanaDriveMusic(request, env) {
     .run();
 
   const meta = parseAudioTrackMeta(fileName);
+  musicListCache = { ts: 0, data: null };
   return jsonResponse({
     ok: true,
     track: {
@@ -2815,6 +2858,9 @@ export async function deleteWithNanaDriveMusic(env, trackId) {
   }
   if (!access) return jsonResponse({ error: "尚未绑定 Google 云盘" }, 400);
 
+  const allowed = await assertTrackInWithNanaMusic(env, access, safeId);
+  if (!allowed) return jsonResponse({ error: "该文件不属于小屋唱片曲库，已拒绝访问" }, 403);
+
   const fetcher = getGoogleFetcher(env);
   await fetcher(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}`, {
     method: "PATCH",
@@ -2826,6 +2872,7 @@ export async function deleteWithNanaDriveMusic(env, trackId) {
     .bind(`wn_music:${safeId}`, safeId)
     .run()
     .catch(() => {});
+  musicListCache = { ts: 0, data: null };
   return jsonResponse({ ok: true, deleted: safeId });
 }
 
@@ -2839,6 +2886,9 @@ export async function streamWithNanaDriveMusic(request, env, trackId) {
     return jsonResponse({ error: "Google 云盘授权已失效" }, 401);
   }
   if (!access) return jsonResponse({ error: "尚未绑定 Google 云盘" }, 400);
+
+  const allowed = await assertTrackInWithNanaMusic(env, access, safeId);
+  if (!allowed) return jsonResponse({ error: "该音频不属于小屋唱片曲库，已拒绝访问" }, 403);
 
   const fetcher = getGoogleFetcher(env);
   const reqHeaders = { Authorization: `Bearer ${access.accessToken}` };

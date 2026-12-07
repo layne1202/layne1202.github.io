@@ -1686,17 +1686,35 @@
     musicLoopMode: "list",
     musicListeners: new Set(),
     musicEndedHandler: null,
+    musicNavHandler: null,
+
+    updateMediaSession() {
+      try {
+        if (!("mediaSession" in navigator) || !this.musicTrack) return;
+        if (typeof window.MediaMetadata === "function") {
+          navigator.mediaSession.metadata = new window.MediaMetadata({
+            title: this.musicTrack.title || "客厅黑胶",
+            artist: this.musicTrack.artist || "千里暖居 · 栖光",
+            album: "千里暖居 · 黑胶唱片机"
+          });
+        }
+        navigator.mediaSession.playbackState = this.musicPlaying ? "playing" : "paused";
+        navigator.mediaSession.setActionHandler("play", () => { if (this.musicTrack) this.playCloudTrack(this.musicTrack); });
+        navigator.mediaSession.setActionHandler("pause", () => this.pauseCloudTrack());
+        navigator.mediaSession.setActionHandler("previoustrack", () => { if (typeof this.musicNavHandler === "function") this.musicNavHandler(-1); });
+        navigator.mediaSession.setActionHandler("nexttrack", () => { if (typeof this.musicNavHandler === "function") this.musicNavHandler(1); });
+      } catch {}
+    },
 
     ensureMusicEl() {
       if (this.musicEl) return this.musicEl;
       const audio = new Audio();
       audio.preload = "metadata";
       audio.volume = this.musicVolume;
-      const emit = () => this.notifyMusicListeners();
-      audio.addEventListener("play", () => { this.musicPlaying = true; emit(); });
-      audio.addEventListener("pause", () => { this.musicPlaying = false; emit(); });
-      audio.addEventListener("timeupdate", emit);
-      audio.addEventListener("loadedmetadata", emit);
+      audio.addEventListener("play", () => { this.musicPlaying = true; this.updateMediaSession(); this.notifyMusicListeners("state"); });
+      audio.addEventListener("pause", () => { this.musicPlaying = false; this.updateMediaSession(); this.notifyMusicListeners("state"); });
+      audio.addEventListener("timeupdate", () => this.notifyMusicListeners("time"));
+      audio.addEventListener("loadedmetadata", () => this.notifyMusicListeners("time"));
       audio.addEventListener("ended", () => {
         this.musicPlaying = false;
         if (this.musicLoopMode === "single" && this.musicTrack) {
@@ -1704,7 +1722,7 @@
           audio.play().catch(() => {});
           return;
         }
-        emit();
+        this.notifyMusicListeners("state");
         if (typeof this.musicEndedHandler === "function") this.musicEndedHandler();
       });
       this.musicEl = audio;
@@ -1717,9 +1735,9 @@
       return () => this.musicListeners.delete(fn);
     },
 
-    notifyMusicListeners() {
+    notifyMusicListeners(reason = "state") {
       const snap = this.getMusicState();
-      this.musicListeners.forEach((fn) => { try { fn(snap); } catch {} });
+      this.musicListeners.forEach((fn) => { try { fn(snap, reason); } catch {} });
     },
 
     getMusicState() {

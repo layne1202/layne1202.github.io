@@ -100,11 +100,13 @@
       this.bowls = this.loadBowlState();
       this.openBowlMenu = false;
       this.activeEaterPetId = "";
+      this.activeEaterUntil = 0;
       this.lastEaterPetId = "";
       this.bowlQueue = null;
       this.cloudTracks = [];
       this.musicLoaded = false;
       this.musicUnsub = null;
+      this.turntableUnsub = null;
       this.bubbleTimers = {};
       this.userPannedMobile = false;
       this.mobileCenteredOnce = false;
@@ -182,6 +184,10 @@
       this.setupViewportObserver();
       this.resumeVisualLoops();
       this.startPulseLoop();
+      if (this.turntableUnsub) { try { this.turntableUnsub(); } catch {} }
+      this.turntableUnsub = CD.CottageAudio.onMusicChange((_snap, reason) => {
+        if (reason === "state") this.syncTurntableVisual();
+      });
     }
 
     setupViewportObserver() {
@@ -208,8 +214,15 @@
       if (this.lookUpTimer) { clearTimeout(this.lookUpTimer); this.lookUpTimer = 0; }
       if (this.resizeRaf) { cancelAnimationFrame(this.resizeRaf); this.resizeRaf = 0; }
       if (this.ioObserver) { try { this.ioObserver.disconnect(); } catch {} this.ioObserver = null; }
+      if (this.musicUnsub) { try { this.musicUnsub(); } catch {} this.musicUnsub = null; }
+      if (this.turntableUnsub) { try { this.turntableUnsub(); } catch {} this.turntableUnsub = null; }
       Object.values(this.bubbleTimers).forEach((id) => clearTimeout(id));
       this.bubbleTimers = {};
+      ["pet_cat", "pet_dog"].forEach((pid) => {
+        if (this.petActionTimers[pid]) { clearTimeout(this.petActionTimers[pid]); this.petActionTimers[pid] = 0; }
+        if (this.petBrainTimers[pid]) { clearTimeout(this.petBrainTimers[pid]); this.petBrainTimers[pid] = 0; }
+        if (this.petJumpRafs[pid]) { cancelAnimationFrame(this.petJumpRafs[pid]); this.petJumpRafs[pid] = 0; }
+      });
       this.cachedSceneRect = null;
       try { CD.CottageAudio.stopAll(); } catch {}
       this.lastSvgSig = "";
@@ -217,10 +230,34 @@
       this.lastPulseSig = null;
       this.vistaPainter = typeof window.WithNanaVistaPainter === "function" ? new window.WithNanaVistaPainter() : null;
       this.openRadialPetId = "";
-      this.openBowlMenu = "";
+      this.openBowlMenu = false;
+      this.activeEaterPetId = "";
+      this.activeEaterUntil = 0;
+      this.bowlQueue = null;
       this.catSofaTurns = 0;
       this.petBusyUntil = { pet_cat: 0, pet_dog: 0 };
       if (this.container) this.container.innerHTML = "";
+    }
+
+    syncTurntableVisual(shellEl = null) {
+      const shell = shellEl || this.container?.querySelector("#wn-cottage-shell");
+      if (!shell) return;
+      const vtBtn = shell.querySelector("#wn-table-turntable");
+      const vtTip = shell.querySelector("#wn-tip-turntable");
+      const curMusic = CD.CottageAudio.getMusicState?.();
+      const vinylPlaying = CD.CottageAudio.hasActiveSound();
+      shell.classList.toggle("is-vinyl-playing", vinylPlaying);
+      if (vtBtn) {
+        vtBtn.classList.toggle("is-playing", vinylPlaying);
+        vtBtn.title = curMusic?.playing && curMusic?.track
+          ? `正在播放：${curMusic.track.title}`
+          : vinylPlaying
+            ? "黑胶暖音播放中 · 点击切歌或设置"
+            : "客厅黑胶唱片机 · 点击播放或设置音乐";
+      }
+      if (vtTip) {
+        vtTip.textContent = curMusic?.playing && curMusic?.track ? `♫ ${curMusic.track.title}` : "💿 黑胶唱片 · 设置音乐";
+      }
     }
 
     render() {
@@ -1170,20 +1207,7 @@
         vtSlot.dataset.ready = "1";
         vtSlot.innerHTML = CD.buildVinylTurntableSvg();
       }
-      const vtBtn = shell.querySelector("#wn-table-turntable");
-      const vtTip = shell.querySelector("#wn-tip-turntable");
-      const curMusic = CD.CottageAudio.getMusicState?.();
-      const vinylPlaying = CD.CottageAudio.hasActiveSound();
-      if (vtBtn) {
-        vtBtn.classList.toggle("is-playing", vinylPlaying);
-        const nowLabel = curMusic?.playing && curMusic?.track
-          ? `正在播放：${curMusic.track.title}`
-          : vinylPlaying
-            ? "黑胶暖音播放中 · 点击切歌或设置"
-            : "客厅黑胶唱片机 · 点击播放或设置音乐";
-        vtBtn.title = nowLabel;
-        if (vtTip) vtTip.textContent = curMusic?.playing && curMusic?.track ? `♫ ${curMusic.track.title}` : "💿 黑胶唱片 · 设置音乐";
-      }
+      this.syncTurntableVisual(shell);
 
       // Patch Anatomically Realistic Storybook SVG Pets (never force-locked to sleep at night!)
       const nowMs = Date.now();
@@ -2526,7 +2550,8 @@
       });
 
       const prevPos = { ...this.petPositions[petId] };
-      this.petPositions[petId] = { x: targetX, y: targetY, facingLeft: targetX < prevPos.x, pose: "walk" };
+      this.releaseBowlLock(petId);
+      this.petPositions[petId] = { x: targetX, y: targetY, facingLeft: targetX < prevPos.x, pose: "walk", zone: "rug" };
       this.syncState(false);
       setTimeout(() => {
         toy.style.opacity = "0";
@@ -2570,6 +2595,7 @@
       const pool = CD.PET_WHISPERS[sp]?.[action === "pet" ? "purring" : action === "play" ? "playful" : "excited"] || ["开心 ✦"];
       const line = pool[Math.floor(Math.random() * pool.length)];
       const nextPose = action === "pet" ? "purring" : action === "play" ? "playful" : "excited";
+      this.releaseBowlLock(petId);
       this.petPositions[petId].pose = nextPose;
       this.setPetPoseHold(petId, nextPose);
       this.syncState(false);
@@ -2612,27 +2638,45 @@
           holdUntil: now + computePoseHoldMs(defaultPose, bjHr)
         }
       };
+      let restoredAny = false;
       try {
         const raw = localStorage.getItem(PET_LIFE_STORAGE_KEY);
-        if (!raw) return def;
-        const saved = JSON.parse(raw);
-        ["pet_cat", "pet_dog"].forEach((pid) => {
-          const s = saved?.[pid];
-          if (!s || !Number.isFinite(Number(s.x)) || !Number.isFinite(Number(s.y))) return;
-          if (!Number.isFinite(Number(s.holdUntil)) || Number(s.holdUntil) <= now) return;
-          if (["walk", "eat", "drink"].includes(s.pose)) return;
-          def[pid] = {
-            ...def[pid],
-            x: Number(s.x),
-            y: Number(s.y),
-            zone: pid === "pet_cat" && s.zone === "sofa" ? "sofa" : "rug",
-            facingLeft: Boolean(s.facingLeft),
-            pose: String(s.pose || defaultPose),
-            holdUntil: Number(s.holdUntil)
-          };
-        });
+        if (raw) {
+          const saved = JSON.parse(raw);
+          ["pet_cat", "pet_dog"].forEach((pid) => {
+            const s = saved?.[pid];
+            if (!s || !Number.isFinite(Number(s.x)) || !Number.isFinite(Number(s.y))) return;
+            if (!Number.isFinite(Number(s.holdUntil)) || Number(s.holdUntil) <= now) return;
+            if (["walk", "eat", "drink"].includes(s.pose)) return;
+            def[pid] = {
+              ...def[pid],
+              x: Number(s.x),
+              y: Number(s.y),
+              zone: pid === "pet_cat" && s.zone === "sofa" ? "sofa" : "rug",
+              facingLeft: Boolean(s.facingLeft),
+              pose: String(s.pose || defaultPose),
+              holdUntil: Number(s.holdUntil)
+            };
+            restoredAny = true;
+          });
+        }
       } catch {}
+      if (!restoredAny) {
+        try {
+          localStorage.setItem(PET_LIFE_STORAGE_KEY, JSON.stringify({
+            pet_cat: { x: def.pet_cat.x, y: def.pet_cat.y, zone: def.pet_cat.zone, facingLeft: def.pet_cat.facingLeft, pose: def.pet_cat.pose, holdUntil: def.pet_cat.holdUntil },
+            pet_dog: { x: def.pet_dog.x, y: def.pet_dog.y, zone: def.pet_dog.zone, facingLeft: def.pet_dog.facingLeft, pose: def.pet_dog.pose, holdUntil: def.pet_dog.holdUntil }
+          }));
+        } catch {}
+      }
       return def;
+    }
+
+    releaseBowlLock(petId) {
+      if (this.activeEaterPetId === petId) {
+        this.activeEaterPetId = "";
+        this.activeEaterUntil = 0;
+      }
     }
 
     savePetLifeState() {
@@ -2759,6 +2803,11 @@
     }
 
     sendPetToBowl(petId, kind = "food") {
+      // Auto-expire stale bowl lock watchdog (>26s) so interruptions can NEVER cause a deadlock!
+      if (this.activeEaterPetId && this.activeEaterUntil && Date.now() > this.activeEaterUntil) {
+        this.activeEaterPetId = "";
+        this.activeEaterUntil = 0;
+      }
       // STRICT MUTUAL EXCLUSION: never allow both cat & dog to occupy the shared left-wall bowls simultaneously!
       if (this.activeEaterPetId && this.activeEaterPetId !== petId) {
         if (!this.bowlQueue) this.bowlQueue = { petId, kind };
@@ -2770,6 +2819,7 @@
       const sp = isCat ? "cat" : "dog";
       const isFood = kind === "food";
       this.activeEaterPetId = petId;
+      this.activeEaterUntil = Date.now() + 26000;
       this.lastEaterPetId = petId;
 
       // Left-of-window shared bowl sits at left: 23.6%, top: 77.6% -> snout aligns directly in front of food/water bowl
@@ -3897,10 +3947,12 @@
       };
 
       CD.CottageAudio.musicEndedHandler = () => { playByOffset(1); };
+      CD.CottageAudio.musicNavHandler = (delta) => { playByOffset(delta); };
 
       const loopLabels = { list: "🔁 列表循环", single: "🔂 单曲循环", shuffle: "🔀 随机播放" };
       let loadingCloud = !this.musicLoaded;
       let uploadingMsg = "";
+      let isSeeking = false;
 
       const renderStudio = () => {
         const ms = CD.CottageAudio.getMusicState();
@@ -4035,16 +4087,30 @@
           this.host.apiFetch("/home/prefs", { method: "PUT", body: JSON.stringify({ music: { loopMode: next } }) }).catch(() => {});
           renderStudio();
         });
-        body.querySelector("#wn-vs-seek")?.addEventListener("input", (ev) => {
-          const dur = CD.CottageAudio.getMusicState().duration;
-          if (dur > 0) CD.CottageAudio.seekCloudTrack((Number(ev.target.value) / 1000) * dur);
-        });
-        body.querySelector("#wn-vs-vol")?.addEventListener("input", (ev) => {
-          const v = Number(ev.target.value) / 100;
-          CD.CottageAudio.setMusicVolume(v);
-          const lbl = body.querySelector("#wn-vs-vol-val");
-          if (lbl) lbl.textContent = `${ev.target.value}%`;
-        });
+        const seekInput = body.querySelector("#wn-vs-seek");
+        if (seekInput) {
+          seekInput.addEventListener("pointerdown", () => { isSeeking = true; });
+          const endSeek = () => { isSeeking = false; };
+          seekInput.addEventListener("pointerup", endSeek);
+          seekInput.addEventListener("pointercancel", endSeek);
+          seekInput.addEventListener("input", (ev) => {
+            const dur = CD.CottageAudio.getMusicState().duration;
+            if (dur > 0) CD.CottageAudio.seekCloudTrack((Number(ev.target.value) / 1000) * dur);
+          });
+        }
+        const volInput = body.querySelector("#wn-vs-vol");
+        if (volInput) {
+          volInput.addEventListener("input", (ev) => {
+            const v = Number(ev.target.value) / 100;
+            CD.CottageAudio.setMusicVolume(v);
+            const lbl = body.querySelector("#wn-vs-vol-val");
+            if (lbl) lbl.textContent = `${ev.target.value}%`;
+          });
+          volInput.addEventListener("change", (ev) => {
+            const v = Number(ev.target.value) / 100;
+            this.host.apiFetch("/home/prefs", { method: "PUT", body: JSON.stringify({ music: { volume: v } }) }).catch(() => {});
+          });
+        }
         body.querySelector("#wn-vs-refresh")?.addEventListener("click", () => fetchCloudTracks(true));
 
         body.querySelector("#wn-vs-file")?.addEventListener("change", async (ev) => {
@@ -4094,12 +4160,14 @@
           btn.addEventListener("click", async () => {
             const tid = btn.dataset.delTrack;
             if (!tid) return;
+            const tr = this.cloudTracks.find((x) => x.id === tid);
+            if (!window.confirm(`确定从 Google 云盘唱片架移除「${tr?.title || "这首唱片"}」吗？`)) return;
             const res = await this.host.apiFetch(`/music/${encodeURIComponent(tid)}`, { method: "DELETE" });
             if (res.ok) {
               if (CD.CottageAudio.musicTrack?.id === tid) CD.CottageAudio.stopCloudTrack();
               this.cloudTracks = this.cloudTracks.filter((x) => x.id !== tid);
               this.host.showToast("已从云盘唱片架移除", 1800);
-              this.syncState(false);
+              this.syncTurntableVisual();
               renderStudio();
             }
           });
@@ -4164,7 +4232,7 @@
         if (this.musicLoaded && !force) return;
         loadingCloud = true;
         renderStudio();
-        const res = await this.host.apiFetch("/music");
+        const res = await this.host.apiFetch(force ? "/music?refresh=1" : "/music");
         loadingCloud = false;
         this.musicLoaded = true;
         if (res.ok && Array.isArray(res.data?.tracks)) {
@@ -4174,14 +4242,27 @@
       };
 
       if (this.musicUnsub) { try { this.musicUnsub(); } catch {} this.musicUnsub = null; }
-      this.musicUnsub = CD.CottageAudio.onMusicChange((snap) => {
+      this.musicUnsub = CD.CottageAudio.onMusicChange((snap, reason) => {
+        // Auto-detach listener once modal closes or switches away so zero background DOM work runs!
+        if (!body.querySelector(".wn-vinyl-studio")) {
+          if (this.musicUnsub) { try { this.musicUnsub(); } catch {} this.musicUnsub = null; }
+          return;
+        }
         const curEl = body.querySelector("#wn-vs-cur");
         const durEl = body.querySelector("#wn-vs-dur");
         const seekEl = body.querySelector("#wn-vs-seek");
         if (curEl) curEl.textContent = fmtSec(snap.currentTime);
         if (durEl) durEl.textContent = fmtSec(snap.duration);
-        if (seekEl && snap.duration > 0) seekEl.value = String(Math.round((snap.currentTime / snap.duration) * 1000));
-        this.syncState(false);
+        if (seekEl && !isSeeking && snap.duration > 0) {
+          seekEl.value = String(Math.round((snap.currentTime / snap.duration) * 1000));
+        }
+        if (reason === "state") {
+          const playBtn = body.querySelector("#wn-vs-play");
+          const discWrap = body.querySelector(".wn-vs-disc-wrap");
+          const anyPlaying = CD.CottageAudio.hasActiveSound();
+          if (playBtn) playBtn.textContent = snap.playing || (!snap.track && anyPlaying) ? "⏸ 暂停" : "▶ 播放";
+          if (discWrap) discWrap.classList.toggle("is-spinning", anyPlaying);
+        }
       });
 
       renderStudio();

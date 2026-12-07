@@ -292,6 +292,12 @@ test("Unified Google Drive Vault (Cottage + Gym, Owner + Partner) & Binary Immut
   const streamedBytes = new Uint8Array(await streamRes.arrayBuffer());
   assert.equal(streamedBytes.byteLength, fakeMp3.byteLength);
 
+  // Strict isolation check: partner MUST NOT be able to stream or delete non-music Drive files via /music/:id!
+  const forbiddenStream = await api("/api/journal/withnana/music/study_secret_file_id/stream", { headers: { Cookie: herCookie } });
+  assert.equal(forbiddenStream.status, 403, "Non-music Drive file ID must be rejected with 403");
+  const forbiddenDel = await api("/api/journal/withnana/music/study_secret_file_id", { method: "DELETE", headers: { Cookie: herCookie } });
+  assert.equal(forbiddenDel.status, 403, "Non-music Drive file ID delete must be rejected with 403");
+
   const delMusicRes = await api(`/api/journal/withnana/music/${encodeURIComponent(upMusic.track.id)}`, {
     method: "DELETE",
     headers: { Cookie: ownerCookie }
