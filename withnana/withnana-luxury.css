@@ -218,24 +218,30 @@ body.is-candlelight .wn-ticket-card {
 }
 .wn-ticket-postmark span { font-size: 0.48rem; opacity: 0.8; }
 
-/* 7. Physical Craft — Leica Acid-Free Mat Gallery & Editorial Masonry */
+/* 7. Physical Craft — Leica Acid-Free Mat Gallery (True Balanced CSS Grid — Zero Broken Safari Columns!) */
 .wn-gallery-grid.is-editorial {
-  display: block;
-  column-count: 3;
-  column-gap: 1.15rem;
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  column-count: unset !important;
+  column-gap: unset !important;
+  gap: 1.15rem !important;
+  align-items: stretch !important;
 }
 .wn-gallery-grid.is-editorial .wn-empty {
-  column-span: all;
-  break-inside: avoid;
+  grid-column: 1 / -1;
 }
 .wn-gallery-grid.is-editorial .wn-photo-card {
-  break-inside: avoid;
-  margin-bottom: 1.15rem;
-  padding: 11px 11px 14px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin-bottom: 0 !important;
+  padding: 10px 10px 12px;
   border-radius: 16px !important;
   background: #FFFDF9 !important;
   border: 0.5px solid rgba(154, 120, 82, 0.2) !important;
   box-shadow: 0 14px 32px -18px rgba(42, 26, 14, 0.18), 0 2px 6px rgba(42, 26, 14, 0.04) !important;
+  content-visibility: visible !important;
+  contain: layout style !important;
   transition: transform 0.32s var(--lux-spring), box-shadow 0.32s ease;
 }
 body.is-candlelight .wn-gallery-grid.is-editorial .wn-photo-card {
@@ -246,16 +252,62 @@ body.is-candlelight .wn-gallery-grid.is-editorial .wn-photo-card {
   transform: translateY(-4px);
   box-shadow: 0 24px 44px -18px rgba(42, 26, 14, 0.26) !important;
 }
+.wn-gallery-grid.is-editorial .wn-photo-media,
 .wn-gallery-grid.is-editorial .wn-photo-img-wrap {
-  border-radius: 8px;
+  aspect-ratio: 4 / 5;
+  width: 100%;
+  border-radius: 10px;
   overflow: hidden;
 }
+.wn-gallery-grid.is-editorial .wn-photo-media img,
+.wn-gallery-grid.is-editorial .wn-photo-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.wn-gallery-grid.is-editorial .wn-photo-info {
+  padding: 0.62rem 0.25rem 0.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+.wn-photo-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  white-space: nowrap;
+  min-width: 0;
+}
+.wn-photo-top-row > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wn-photo-top-row > span:last-child {
+  flex-shrink: 0;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 @media (max-width: 960px) {
-  .wn-gallery-grid.is-editorial { column-count: 2; column-gap: 0.82rem; }
+  .wn-gallery-grid.is-editorial {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.78rem !important;
+  }
 }
 @media (max-width: 520px) {
-  .wn-gallery-grid.is-editorial { column-count: 2; column-gap: 0.62rem; }
-  .wn-gallery-grid.is-editorial .wn-photo-card { padding: 7px 7px 10px; margin-bottom: 0.65rem; }
+  .wn-gallery-grid.is-editorial {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.62rem !important;
+  }
+  .wn-gallery-grid.is-editorial .wn-photo-card {
+    padding: 7px 7px 9px;
+    margin-bottom: 0 !important;
+  }
 }
 
 /* 8. Physical Craft — Folded Vellum Envelope & Embossed 3D Z & N Wax Seal */
@@ -1581,9 +1633,21 @@ body.is-clean-frame .wn-main {
   border-top: 0.5px solid var(--lux-hairline);
 }
 .wn-checkin-bar.is-serene .wn-poke-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  width: 100%;
+  gap: 0.44rem;
+}
+.wn-checkin-bar.is-serene .wn-poke-chip {
+  width: 100%;
+  min-width: 0;
+  justify-content: center;
+  white-space: nowrap;
+  padding: 0.38rem 0.35rem;
+}
+.wn-now-ribbons {
   justify-content: center;
   width: 100%;
-  gap: 0.42rem;
 }
 .wn-now-single {
   width: 100%;
@@ -2285,20 +2349,24 @@ body.is-candlelight .wn-pet-svg {
     border-radius: 26px !important;
     gap: 2px !important;
   }
+  .wn-mob-tab,
   .wn-mob-btn {
     min-height: 46px !important;
     padding: 0.22rem 0.1rem !important;
     border-radius: 18px !important;
     gap: 2px !important;
   }
+  .wn-mob-tab svg,
   .wn-mob-btn svg {
     width: 19px !important;
     height: 19px !important;
   }
+  .wn-mob-tab span,
   .wn-mob-btn span {
     font-size: 0.64rem !important;
     line-height: 1.15 !important;
   }
+  .wn-mob-tab.is-active,
   .wn-mob-btn.is-active {
     background: rgba(176, 134, 75, 0.13) !important;
   }
@@ -2332,23 +2400,28 @@ body.is-candlelight .wn-pet-svg {
     padding: 0.42rem 0.78rem !important;
     font-size: 0.8rem !important;
   }
-  .wn-reunion-stats {
+  .wn-reunion-stats,
+  .wn-reunion-kpis,
+  #wn-reunion-kpis {
     display: grid !important;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 0.42rem !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.48rem !important;
   }
-  .wn-reunion-stat {
-    padding: 0.62rem 0.42rem !important;
+  .wn-reunion-stat,
+  .wn-kpi-box {
+    padding: 0.62rem 0.5rem !important;
     border-radius: 14px !important;
     text-align: center;
     min-width: 0;
   }
-  .wn-reunion-stat strong {
-    font-size: 1.1rem !important;
+  .wn-reunion-stat strong,
+  .wn-kpi-box strong {
+    font-size: 1.06rem !important;
     font-variant-numeric: tabular-nums;
   }
-  .wn-reunion-stat span {
-    font-size: 0.66rem !important;
+  .wn-reunion-stat span,
+  .wn-kpi-box span {
+    font-size: 0.68rem !important;
   }
   .wn-ticket-card {
     grid-template-columns: 1fr !important;
@@ -2378,30 +2451,35 @@ body.is-candlelight .wn-pet-svg {
     pointer-events: none;
   }
 
-  /* ---- Group 6: Gallery Toolbar, 2-Col Masonry, 3D Lightbox & Upload Darkroom ---- */
+  /* ---- Group 6: Gallery Toolbar, True 2-Col Symmetrical Grid, 3D Lightbox & Upload Darkroom ---- */
   .wn-gallery-toolbar {
     display: flex !important;
     flex-direction: column !important;
     align-items: stretch !important;
     gap: 0.5rem !important;
-    padding: 0.62rem 0.68rem !important;
+    padding: 0.58rem 0.64rem !important;
     border-radius: 16px !important;
     overflow: visible !important;
   }
+  .wn-seg-group,
   .wn-view-toggle {
-    width: 100%;
+    width: 100% !important;
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 4px !important;
   }
+  .wn-seg-btn,
   .wn-view-toggle button {
-    min-height: 36px;
+    min-height: 36px !important;
+    width: 100%;
     justify-content: center;
-    font-size: 0.8rem !important;
+    text-align: center;
+    font-size: 0.82rem !important;
   }
   .wn-filter-group {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 0.42rem !important;
+    gap: 0.44rem !important;
     width: 100% !important;
   }
   .wn-filter-group select {
@@ -2411,31 +2489,66 @@ body.is-candlelight .wn-pet-svg {
     border-radius: 11px !important;
     font-size: 16px !important;
   }
+  .wn-filter-group .wn-chip-filter,
   .wn-filter-group .wn-filter-chip {
+    width: 100% !important;
     min-height: 36px !important;
+    display: inline-flex !important;
+    align-items: center !important;
     justify-content: center !important;
-    font-size: 0.78rem !important;
+    text-align: center;
+    font-size: 0.8rem !important;
+    padding: 0.34rem 0.45rem !important;
   }
-  .wn-gallery-grid {
+  .wn-gallery-grid,
+  .wn-gallery-grid.is-editorial,
+  .wn-gallery-grid.is-polaroid {
+    display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 0.6rem !important;
+    column-count: unset !important;
+    gap: 0.62rem !important;
+    align-items: stretch !important;
+  }
+  .wn-gallery-grid.is-polaroid {
+    gap: 1.25rem 0.62rem !important;
+    padding-top: 0.85rem !important;
   }
   .wn-photo-card {
     border-radius: 14px !important;
+    margin-bottom: 0 !important;
+    content-visibility: visible !important;
   }
+  .wn-photo-info,
   .wn-photo-meta {
-    padding: 0.48rem 0.52rem 0.58rem !important;
+    padding: 0.46rem 0.22rem 0.12rem !important;
+    gap: 0.18rem !important;
   }
+  .wn-photo-top-row {
+    font-size: 0.62rem !important;
+    gap: 0.24rem !important;
+  }
+  .wn-photo-cap,
   .wn-photo-caption {
-    font-size: 0.78rem !important;
-    line-height: 1.36 !important;
+    font-size: 0.8rem !important;
+    line-height: 1.38 !important;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
   .wn-photo-sub {
-    font-size: 0.66rem !important;
+    font-size: 0.64rem !important;
+  }
+  .wn-now-ribbons {
+    margin-top: 0.65rem !important;
+    justify-content: center !important;
+  }
+  .wn-ribbon-chip {
+    width: 100% !important;
+    justify-content: center !important;
+    text-align: center;
+    font-size: 0.78rem !important;
+    padding: 0.46rem 0.75rem !important;
   }
   /* 3D Flip Lightbox Mobile Ergonomics */
   .wn-lightbox-dialog {
