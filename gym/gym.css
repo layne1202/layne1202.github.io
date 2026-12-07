@@ -1454,6 +1454,40 @@ body.is-privacy-blur .kr-physique-photo.is-peeking {
   border-color: var(--kr-mint);
 }
 
+.kr-tl-photo-wrap {
+  position: relative;
+  display: block;
+}
+.kr-tl-vis-pill {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  z-index: 3;
+  padding: 0.24rem 0.56rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(18, 22, 28, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.18s ease, border-color 0.18s ease;
+}
+.kr-tl-vis-pill:active {
+  transform: scale(0.93);
+}
+.kr-tl-vis-pill.is-shared {
+  background: rgba(20, 152, 114, 0.86);
+  border-color: rgba(167, 243, 208, 0.48);
+}
+.kr-lock-all-btn {
+  border-color: rgba(235, 114, 96, 0.38);
+  color: #c84b31;
+}
+
 .kr-tl-photo-btn {
   padding: 0;
   border: none;

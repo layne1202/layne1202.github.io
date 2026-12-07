@@ -121,7 +121,7 @@
     // Photo upload working state
     pendingPhoto: null, // { imageData, thumbData, width, height }
     phPose: "front",
-    phVis: "shared",
+    phVis: "private",
 
     // Compare studio state
     cmpMode: "slider", // slider | side
@@ -989,6 +989,20 @@
     const banner = $("kr-compare-banner");
     const tl = $("kr-photo-timeline");
 
+    // Dynamic partner shared count & 1-tap "Lock All Private" control
+    const mySharedCount = state.photos.filter((p) => p.ownerRole === myRole() && p.visibility === "shared").length;
+    const partnerSharedCount = state.photos.filter((p) => p.ownerRole === partnerRole() && p.visibility === "shared").length;
+    const lockAllBtn = $("kr-lock-all-photos-btn");
+    const lockAllLbl = $("kr-lock-all-label");
+    if (lockAllBtn) {
+      lockAllBtn.hidden = !(isViewingMine && mySharedCount > 0);
+      if (lockAllLbl) lockAllLbl.textContent = `全部私密 (${mySharedCount})`;
+    }
+    const partnerTabBtn = document.querySelector('#kr-photo-owner-seg button[data-photo-owner="partner"]');
+    if (partnerTabBtn) {
+      partnerTabBtn.textContent = partnerSharedCount > 0 ? `TA 开放 (${partnerSharedCount})` : "TA 的";
+    }
+
     // Quick First vs Latest Compare Banner
     if (list.length >= 2) {
       const newest = list[0];
@@ -1024,11 +1038,16 @@
     if (!list.length) {
       tl.innerHTML = `
         <div class="kr-empty">
-          <strong>${isViewingMine ? "时间线虚位以待" : `${escapeHtml(roleName(partnerRole()))} 暂未开放该姿态的公开体态照`}</strong>
-          <p>${isViewingMine ? "上传第一张体态照，之后每隔两周记录一次，时间会给你最诚实的回报。" : "当对方将体态照设为「对 TA 开放展示」时，这里会自动呈现并可点赞鼓励。"}</p>
-          ${isViewingMine ? `<button type="button" class="kr-btn-primary" id="kr-tl-empty-upload">+ 上传第 1 张体态照</button>` : ""}
+          <strong>${isViewingMine ? "时间线虚位以待" : `🔒 ${escapeHtml(roleName(partnerRole()))} 暂未开放体态照`}</strong>
+          <p>${isViewingMine ? "体态照默认仅自己可见，随时可单张设为对 TA 开放。" : "双方体态照默认严格私密；当对方主动开放某张蜕变照时，会呈现在这里供你夸夸鼓励。"}</p>
+          ${
+            isViewingMine
+              ? `<button type="button" class="kr-btn-primary" id="kr-tl-empty-upload">+ 拍第 1 张私密体态照</button>`
+              : `<button type="button" class="kr-btn-ghost" id="kr-tl-cheer-partner">👏 去给 ${escapeHtml(roleName(partnerRole()))} 的运动加油</button>`
+          }
         </div>`;
       $("kr-tl-empty-upload")?.addEventListener("click", () => openPhotoUploadModal());
+      $("kr-tl-cheer-partner")?.addEventListener("click", () => switchTab("today"));
       return;
     }
 
@@ -1042,13 +1061,19 @@
           p.visibility === "private"
             ? `<span class="kr-tag is-coral">🔒 仅自己</span>`
             : `<span class="kr-tag is-mint">✦ 对TA开放</span>`;
+        const quickVisPill = isViewingMine
+          ? `<button type="button" class="kr-tl-vis-pill${p.visibility === "shared" ? " is-shared" : ""}" data-toggle-vis="${escapeHtml(p.id)}" title="${p.visibility === "private" ? "点击对 TA 开放此照" : "点击设为仅自己可见"}">${p.visibility === "private" ? "🔒 私密" : "✦ 已开放"}</button>`
+          : "";
         return `
           <article class="kr-tl-item${isFirst ? " is-first" : ""}" data-photo-id="${escapeHtml(p.id)}">
             <span class="kr-tl-node" aria-hidden="true"></span>
-            <button type="button" class="kr-tl-photo-btn" data-open-photo="${escapeHtml(p.id)}" title="点击查看高清原图">
-              <img src="${p.thumbData}" alt="${escapeHtml(p.takenDate)} 体态照" class="kr-physique-photo" loading="lazy" decoding="async">
-              <span class="kr-tl-pose-chip">${escapeHtml(POSE_LABELS[p.pose] || p.pose)}</span>
-            </button>
+            <div class="kr-tl-photo-wrap">
+              <button type="button" class="kr-tl-photo-btn" data-open-photo="${escapeHtml(p.id)}" title="点击查看高清原图">
+                <img src="${p.thumbData}" alt="${escapeHtml(p.takenDate)} 体态照" class="kr-physique-photo" loading="lazy" decoding="async">
+                <span class="kr-tl-pose-chip">${escapeHtml(POSE_LABELS[p.pose] || p.pose)}</span>
+              </button>
+              ${quickVisPill}
+            </div>
             <div class="kr-tl-info">
               <div>
                 <div class="kr-tl-head">
@@ -1658,7 +1683,7 @@
   function openPhotoUploadModal() {
     state.pendingPhoto = null;
     state.phPose = state.poseFilter !== "all" ? state.poseFilter : "front";
-    state.phVis = "shared";
+    state.phVis = "private";
     $("kr-photo-file-input").value = "";
     $("kr-upload-empty").hidden = false;
     $("kr-upload-preview-wrap").hidden = true;
@@ -1719,7 +1744,7 @@
       markAllTabsDirty();
       renderNavBadges();
       renderActiveTab();
-      showToast("体态留影已收录至时间线（EXIF 隐私已抹除）✦", 2400);
+      showToast(saved.visibility === "shared" ? "已收录并对 TA 开放 ✦" : "已收录（仅自己可见 🔒）", 2200);
     } finally {
       btn.disabled = false;
       btn.textContent = "收录进体态时间线 ✦";
@@ -2187,6 +2212,30 @@
     $("kr-theme-cycle-btn")?.addEventListener("click", cycleThemeMode);
     $("kr-privacy-toggle-btn")?.addEventListener("click", () => applyPrivacyBlur(!state.privacyBlur, true));
     $("kr-transform-privacy-btn")?.addEventListener("click", () => applyPrivacyBlur(!state.privacyBlur, true));
+    $("kr-lock-all-photos-btn")?.addEventListener("click", async () => {
+      const myShared = state.photos.filter((p) => p.ownerRole === myRole() && p.visibility === "shared");
+      if (!myShared.length) return;
+      const btn = $("kr-lock-all-photos-btn");
+      btn.disabled = true;
+      try {
+        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/visibility-all`, {
+          method: "PUT",
+          body: JSON.stringify({ visibility: "private" })
+        });
+        if (!res.ok) {
+          showToast(res.data?.error || "操作失败，请重试");
+          return;
+        }
+        state.photos.forEach((p) => {
+          if (p.ownerRole === myRole()) p.visibility = "private";
+        });
+        markAllTabsDirty();
+        renderActiveTab();
+        showToast(`已将你的 ${res.data?.updatedCount || myShared.length} 张体态照全部设为仅自己可见 🔒`, 2400);
+      } finally {
+        btn.disabled = false;
+      }
+    });
     $("kr-logout-btn")?.addEventListener("click", handleLogout);
 
     // 4-Digit Starlight Keyhole

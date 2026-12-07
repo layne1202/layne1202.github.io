@@ -148,7 +148,7 @@ export async function ensureGymTables(db) {
         owner_role TEXT NOT NULL DEFAULT 'him',
         taken_date TEXT NOT NULL,
         pose TEXT NOT NULL DEFAULT 'front',
-        visibility TEXT NOT NULL DEFAULT 'shared',
+        visibility TEXT NOT NULL DEFAULT 'private',
         image_data TEXT NOT NULL,
         thumb_data TEXT NOT NULL DEFAULT '',
         width INTEGER NOT NULL DEFAULT 0,
@@ -258,7 +258,7 @@ function hydratePhoto(row, includeFullImage = false) {
     ownerRole: row.owner_role === "her" ? "her" : "him",
     takenDate: row.taken_date,
     pose: GYM_CONSTRAINTS.POSE_TYPES.includes(row.pose) ? row.pose : "front",
-    visibility: row.visibility === "private" ? "private" : "shared",
+    visibility: row.visibility === "shared" ? "shared" : "private",
     thumbData: row.thumb_data || "",
     width: Number(row.width) || 0,
     height: Number(row.height) || 0,
@@ -738,7 +738,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const thumbData = sanitizeImageDataUrl(d.thumbData, GYM_CONSTRAINTS.MAX_THUMB_CHARS) || imageData.slice(0, GYM_CONSTRAINTS.MAX_THUMB_CHARS);
     const takenDate = cleanDate(d.takenDate) || getBeijingToday();
     const pose = GYM_CONSTRAINTS.POSE_TYPES.includes(d.pose) ? d.pose : "front";
-    const visibility = d.visibility === "private" ? "private" : "shared";
+    const visibility = d.visibility === "shared" ? "shared" : "private";
     const width = Math.max(0, Math.min(4000, Math.round(Number(d.width) || 0)));
     const height = Math.max(0, Math.min(4000, Math.round(Number(d.height) || 0)));
     const weightKg = parseOptionalNumber(d.weightKg, 25, 250, 1);
@@ -806,6 +806,19 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     return jsonResponse({ ok: true, photo: hydratePhoto(row, false), metric: syncedMetric }, 201);
   }
 
+  if (gymPath === "/photos/visibility-all" && method === "PUT") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const nextVis = parsed.data?.visibility === "shared" ? "shared" : "private";
+    const now = new Date().toISOString();
+    const res = await env.DB
+      .prepare("UPDATE gym_photos SET visibility = ?, updated_at = ? WHERE owner_role = ? AND visibility != ?")
+      .bind(nextVis, now, viewerRole, nextVis)
+      .run();
+    const updatedCount = Number(res?.meta?.changes || 0);
+    return jsonResponse({ ok: true, visibility: nextVis, updatedCount });
+  }
+
   const photoMatch = gymPath.match(/^\/photos\/([^/]+)$/);
   if (photoMatch && (method === "GET" || method === "PUT" || method === "DELETE")) {
     let id;
@@ -842,7 +855,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const d = parsed.data || {};
     const takenDate = d.takenDate !== undefined ? cleanDate(d.takenDate) || cur.taken_date : cur.taken_date;
     const pose = d.pose !== undefined && GYM_CONSTRAINTS.POSE_TYPES.includes(d.pose) ? d.pose : cur.pose;
-    const visibility = d.visibility !== undefined ? (d.visibility === "private" ? "private" : "shared") : cur.visibility;
+    const visibility = d.visibility !== undefined ? (d.visibility === "shared" ? "shared" : "private") : cur.visibility;
     const weightKg = d.weightKg !== undefined ? parseOptionalNumber(d.weightKg, 25, 250, 1) : cur.weight_kg;
     const bodyFatPct = d.bodyFatPct !== undefined ? parseOptionalNumber(d.bodyFatPct, 3, 60, 1) : cur.body_fat_pct;
     const waistCm = d.waistCm !== undefined ? parseOptionalNumber(d.waistCm, 40, 180, 1) : cur.waist_cm;
