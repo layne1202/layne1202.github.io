@@ -232,12 +232,6 @@
                   <button type="button" class="wn-hotspot wn-hs-tapestry" data-cottage-action="notes" aria-label="左侧护墙板 · 双人客厅便利贴墙">
                     <span class="wn-hotspot-tip">📌 客厅便利贴墙</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-curtain-left" data-cottage-action="mixer" aria-label="左侧亚麻纱帘 · 4 轨白噪音混音台">
-                    <span class="wn-hotspot-tip">♫ 白噪音与晚风混音</span>
-                  </button>
-                  <button type="button" class="wn-hotspot wn-hs-curtain-right" data-cottage-action="breeze" aria-label="右侧亚麻纱帘 · 轻拂纱帘切换双城窗景">
-                    <span class="wn-hotspot-tip">🍃 拂帘换窗景</span>
-                  </button>
 
                   <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="window-weather" aria-label="刷新双城实时天气与流星">
                     <span class="wn-hotspot-tip" id="wn-tip-window">🪟 刷新双城天光</span>
@@ -255,18 +249,12 @@
                   <button type="button" class="wn-hotspot wn-hs-cups" data-cottage-action="clink" aria-label="茶几陶瓷杯隔空碰杯">
                     <span class="wn-hotspot-tip">🥂 隔空碰一杯热饮</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-rug" data-cottage-action="playball" aria-label="羊毛地毯 · 抛毛线球与网球陪宠玩耍">
-                    <span class="wn-hotspot-tip">🧶 抛球陪糯米豆包玩</span>
-                  </button>
                   <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="点击调节客厅台灯亮度或关灯">
                     <span class="wn-hotspot-tip" id="wn-tip-lamp">💡 轻点调光或关灯</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-mailbox" data-cottage-action="mailbox" aria-label="点击黄铜信盘查看火漆信笺">
                     <span class="wn-hotspot-badge" id="wn-mail-badge" hidden>0</span>
                     <span class="wn-hotspot-tip" id="wn-tip-mailbox">✉ 火漆信笺</span>
-                  </button>
-                  <button type="button" class="wn-hotspot wn-hs-console" data-cottage-action="console" aria-label="胡桃木边柜 · 猫狗暖窝换装与跨城寄礼">
-                    <span class="wn-hotspot-tip">🐾 宠窝换装与寄礼</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-olive" data-cottage-action="olive" aria-label="切换客厅节日实景装扮">
                     <span class="wn-hotspot-tip">🌿 14 套节日实景装扮</span>
@@ -1215,10 +1203,6 @@
           else if (act === "fortune") this.interactLeftArt();
           else if (act === "vase") this.interactVase();
           else if (act === "notes") this.interactTapestry();
-          else if (act === "mixer") this.interactCurtainLeft();
-          else if (act === "breeze") this.interactCurtainRight();
-          else if (act === "console") this.interactConsole();
-          else if (act === "playball") this.tossPlayBall();
         });
       });
 
@@ -1291,10 +1275,10 @@
           dragging = false;
           try { el.releasePointerCapture(ev.pointerId); } catch {}
           if (strokeDist < 14) {
+            this.hidePetRadial();
             this.spawnBurst(pid, "♡", 3);
             CD.CottageAudio.playFoley("purr_stroke");
             this.interactWithPet(pid, "pet", true);
-            this.showPetRadial(pid);
           }
         };
         el.addEventListener("pointerup", finishPointer);
@@ -1419,12 +1403,13 @@
     /* ==================== 5. SHOOTING STAR HEARTBEAT & LIVE 30S PULSE ==================== */
     triggerShootingStar(fromRole = "him") {
       const leftToRight = fromRole === "him";
+      // Vista-canvas normalized coordinates (Layer 0 behind opaque living-room wall & central window pillar!)
       this.shootingStars.push({
         t: 0,
-        sx: leftToRight ? 0.36 : 0.64,
-        sy: 0.14 + Math.random() * 0.08,
-        ex: leftToRight ? 0.64 : 0.36,
-        ey: 0.25 + Math.random() * 0.09,
+        sx: leftToRight ? 0.04 : 0.96,
+        sy: 0.14 + Math.random() * 0.14,
+        ex: leftToRight ? 0.96 : 0.04,
+        ey: 0.28 + Math.random() * 0.14,
         life: 1
       });
       CD.CottageAudio.playFoley("star");
@@ -1982,17 +1967,23 @@
       const whispers = [
         "🛋 留好你最爱的羊羔绒角落，下次见面窝着看老电影 ✦",
         "🛋 靠垫已经拍松啦，随时等你靠过来休息一会儿",
-        "🛋 糯米和豆包听见动静，立刻摇着尾巴望过来啦"
+        "🛋 软乎乎的羊羔绒沙发已整理好，随时欢迎回来躺平"
       ];
       CD.CottageAudio.playFoley("purr_stroke");
-      this.spawnSceneFloat(50, 65, ["✦", "♡", "☁"], 5);
-      this.petPositions.pet_cat.facingLeft = false;
-      this.petPositions.pet_cat.pose = "purring";
-      this.petPositions.pet_dog.facingLeft = true;
-      this.petPositions.pet_dog.pose = "excited";
-      this.syncState(false);
-      this.showPetBubble("pet_cat", "沙发位置留给你们啦 ♡", 2600);
-      setTimeout(() => this.showPetBubble("pet_dog", "汪！我也可以上来挤挤吗", 2600), 220);
+      this.spawnSceneFloat(50, 65, ["✦", "♡", "☁"], 4);
+      // Only one pet responds per tap (alternating cleanly, never both at once!)
+      this._sofaPetToggle = !this._sofaPetToggle;
+      if (this._sofaPetToggle) {
+        this.petPositions.pet_cat.facingLeft = false;
+        this.petPositions.pet_cat.pose = "purring";
+        this.syncState(false);
+        this.showPetBubble("pet_cat", "沙发位置留给你们啦 ♡", 2600);
+      } else {
+        this.petPositions.pet_dog.facingLeft = true;
+        this.petPositions.pet_dog.pose = "excited";
+        this.syncState(false);
+        this.showPetBubble("pet_dog", "汪！靠垫拍松啦，等你回来窝着", 2600);
+      }
       this.host.showToast(whispers[Math.floor(Math.random() * whispers.length)], 2400);
     }
 
@@ -2466,10 +2457,11 @@
             const lp = this.resolveCitySkyPhase(leftW);
             const rp = this.resolveCitySkyPhase(rightW);
             const isNightVista = lp === "night" || rp === "night";
-            const vistaCadence = isNightVista ? 90 : 2800;
+            const hasStars = this.shootingStars.length > 0;
+            const vistaCadence = hasStars ? 0 : isNightVista ? 90 : 2800;
             const artLoadedSig = `${Boolean(this.vistaPainter.art?.day)}|${Boolean(this.vistaPainter.art?.dusk)}|${Boolean(this.vistaPainter.art?.night)}`;
             const curVistaSig = `${vcv.width}x${vcv.height}|${wMode}|${curtainsOpen}|${lp}|${rp}|${leftW?.fx}|${rightW?.fx}|${artLoadedSig}`;
-            if (curVistaSig !== lastVistaSig || ts - lastVistaTs >= vistaCadence) {
+            if (hasStars || curVistaSig !== lastVistaSig || ts - lastVistaTs >= vistaCadence) {
               lastVistaSig = curVistaSig;
               lastVistaTs = ts;
               const vctx = vcv.getContext("2d");
@@ -2484,6 +2476,39 @@
                 const half = Math.floor(vw / 2);
                 this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: half, h: vh, cityKind: "shanghai", weather: st.twinWeather?.him, ts, curtainsOpen });
                 this.vistaPainter.drawPane(vctx, { x: half, y: 0, w: vw - half, h: vh, cityKind: "taiyuan", weather: st.twinWeather?.her, ts, curtainsOpen });
+              }
+              // Draw shooting stars strictly on Layer 0 (behind opaque wall, window mullions & center wall pillar!)
+              if (hasStars) {
+                vctx.save();
+                for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+                  const s = this.shootingStars[i];
+                  s.t += 0.020 * dtScale;
+                  const curX = s.sx + (s.ex - s.sx) * s.t;
+                  const curY = s.sy + (s.ey - s.sy) * s.t - Math.sin(s.t * Math.PI) * 0.09;
+                  const tailT = Math.max(0, s.t - 0.22);
+                  const tailX = s.sx + (s.ex - s.sx) * tailT;
+                  const tailY = s.sy + (s.ey - s.sy) * tailT - Math.sin(tailT * Math.PI) * 0.09;
+                  const alpha = Math.max(0, Math.sin(Math.min(1, s.t) * Math.PI));
+                  const grad = vctx.createLinearGradient(tailX * vw, tailY * vh, curX * vw, curY * vh);
+                  grad.addColorStop(0, "rgba(255, 226, 146, 0)");
+                  grad.addColorStop(1, `rgba(255, 246, 206, ${alpha.toFixed(2)})`);
+                  vctx.strokeStyle = grad;
+                  vctx.lineWidth = Math.max(2.2, vw * 0.0055);
+                  vctx.lineCap = "round";
+                  vctx.beginPath();
+                  vctx.moveTo(tailX * vw, tailY * vh);
+                  vctx.lineTo(curX * vw, curY * vh);
+                  vctx.stroke();
+                  vctx.fillStyle = `rgba(255, 252, 232, ${alpha.toFixed(2)})`;
+                  vctx.beginPath();
+                  vctx.arc(curX * vw, curY * vh, Math.max(2.4, vw * 0.0062), 0, Math.PI * 2);
+                  vctx.fill();
+                  if (s.t >= 1) {
+                    this.shootingStars.splice(i, 1);
+                    if (!this.shootingStars.length) lastVistaSig = "";
+                  }
+                }
+                vctx.restore();
               }
             }
           }
@@ -2590,27 +2615,6 @@
                 ctx.beginPath(); ctx.moveTo(p.x * w, p.y * h); ctx.lineTo((p.x - 0.0045) * w, (p.y + 0.024) * h); ctx.stroke();
               }
             }
-          }
-
-          for (let i = this.shootingStars.length - 1; i >= 0; i--) {
-            const s = this.shootingStars[i];
-            s.t += 0.022 * dtScale;
-            const curX = s.sx + (s.ex - s.sx) * s.t;
-            const curY = s.sy + (s.ey - s.sy) * s.t - Math.sin(s.t * Math.PI) * 0.055;
-            const tailT = Math.max(0, s.t - 0.18);
-            const tailX = s.sx + (s.ex - s.sx) * tailT;
-            const tailY = s.sy + (s.ey - s.sy) * tailT - Math.sin(tailT * Math.PI) * 0.055;
-            const alpha = Math.max(0, Math.sin(Math.min(1, s.t) * Math.PI));
-            const grad = ctx.createLinearGradient(tailX * w, tailY * h, curX * w, curY * h);
-            grad.addColorStop(0, "rgba(255, 226, 146, 0)");
-            grad.addColorStop(1, `rgba(255, 242, 192, ${alpha.toFixed(2)})`);
-            ctx.strokeStyle = grad;
-            ctx.lineWidth = 3.2;
-            ctx.lineCap = "round";
-            ctx.beginPath(); ctx.moveTo(tailX * w, tailY * h); ctx.lineTo(curX * w, curY * h); ctx.stroke();
-            ctx.fillStyle = `rgba(255, 250, 224, ${alpha.toFixed(2)})`;
-            ctx.beginPath(); ctx.arc(curX * w, curY * h, 3.8, 0, Math.PI * 2); ctx.fill();
-            if (s.t >= 1) this.shootingStars.splice(i, 1);
           }
 
           for (let i = this.clinkSparks.length - 1; i >= 0; i--) {
