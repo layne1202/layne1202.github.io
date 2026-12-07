@@ -31,15 +31,33 @@
         try {
           var saved = localStorage.getItem("withnana-theme");
           var bjHr = new Date(Date.now() + 8 * 3600 * 1000).getUTCHours();
-          if (saved === "dark" || (!saved && (bjHr >= 21 || bjHr < 6))) {
+          var isNight = saved === "dark" || (!saved && (bjHr >= 21 || bjHr < 6));
+          if (isNight) {
             document.documentElement.classList.add("is-candlelight-init");
+          }
+          // Preload ONLY the active living-room plate immediately (parallel with CSS/JS)
+          var pl = document.createElement("link");
+          pl.rel = "preload";
+          pl.as = "image";
+          pl.fetchPriority = "high";
+          pl.href = isNight ? "art/living-night.webp?v=20261207s" : "art/living-day.webp?v=20261207s";
+          document.head.appendChild(pl);
+          // Speculative zero-waterfall /bootstrap prefetch (overlaps network RTT with CSS/JS download!)
+          if (location.search.indexOf("invite=") === -1 && typeof fetch === "function") {
+            window.__WN_EARLY_BOOT = fetch("/api/journal/withnana/bootstrap", { credentials: "include" })
+              .then(function (r) {
+                return r.json().catch(function () { return null; }).then(function (data) {
+                  return { ok: r.ok, status: r.status, data: data };
+                });
+              })
+              .catch(function () { return null; });
           }
         } catch (e) {}
       })();
     </script>
     <link rel="stylesheet" href="withnana.css?v=20261207n">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261207w">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261207x">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -1274,11 +1292,11 @@
     <!-- Leaflet + Map engine + Wedding Suite are lazy-loaded strictly on demand for instant startup -->
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261207m" defer></script>
-    <script src="withnana-data.js?v=20261207m" defer></script>
+    <script src="withnana-data.js?v=20261207x" defer></script>
     <script src="withnana-vista.js?v=20261207s" defer></script>
     <script src="withnana-cottage-data.js?v=20261207w" defer></script>
-    <script src="withnana-cottage.js?v=20261207w" defer></script>
-    <script src="withnana-delight.js?v=20261207r" defer></script>
-    <script src="withnana.js?v=20261207w" defer></script>
+    <script src="withnana-cottage.js?v=20261207x" defer></script>
+    <script src="withnana-delight.js?v=20261207x" defer></script>
+    <script src="withnana.js?v=20261207x" defer></script>
   </body>
 </html>

@@ -574,9 +574,9 @@
               <div>
                 <span class="wn-kicker">${todayLunarStr ? `今日 ${today} · ${todayLunarStr}` : `今日 ${today}`}</span>
                 <div class="wn-ms-love-days">${togetherDays !== null ? `已相爱 <strong>${togetherDays.toLocaleString()}</strong> 天` : "尚未设置相爱纪念日"}</div>
-                <small>${currentProfile.startDate ? `始于 ${currentProfile.startDate} · 与你同行岁岁年年` : "点击右侧设置在一起的日子"}</small>
+                <small>${currentProfile.startDate ? `始于 ${currentProfile.startDate}` : "点击设置起始日"}</small>
               </div>
-              <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-ms-edit-start">修改起始日</button>
+              <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-ms-edit-start">改日期</button>
             </div>
             ${nextOne ? `
               <div class="wn-ms-next-banner ${nextOne.isToday ? "is-today" : ""}">

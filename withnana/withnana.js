@@ -22,7 +22,9 @@
   const OWNER_LOGOUT_URL = "/api/journal/auth/logout";
   const THEME_KEY = "withnana-theme";
   const WEATHER_CACHE_KEY = "withnana-weather-v1";
+  const SWR_CACHE_KEY = "withnana-swr-v1";
   const SEEN_NOTES_PREFIX = "withnana-seen-notes-v2:";
+  let weatherInFlight = null;
   const ALL_TABS = ["now", "reunions", "gallery", "letters", "footprints"];
 
   const $ = (id) => document.getElementById(id);
@@ -659,9 +661,90 @@
     }
   }
 
+  function saveSwrBootSnapshot(data) {
+    try {
+      if (!data || !data.ok || !data.profile) return;
+      const lightPhotos = (data.photos || []).slice(0, 6).map((p) => ({
+        id: p.id, city: p.city, takenDate: p.takenDate, caption: p.caption,
+        isStarred: p.isStarred, filterStyle: p.filterStyle, frameStyle: p.frameStyle,
+        reunionId: p.reunionId, isSealed: p.isSealed,
+        thumbData: typeof p.thumbData === "string" && p.thumbData.length <= 24000 ? p.thumbData : ""
+      }));
+      const snap = {
+        savedAt: Date.now(),
+        data: {
+          ok: true,
+          viewer: data.viewer,
+          profile: data.profile,
+          home: data.home,
+          cottageV2: data.cottageV2,
+          pets: data.pets,
+          reunions: data.reunions,
+          souvenirs: data.souvenirs,
+          photos: lightPhotos,
+          letters: (data.letters || []).map(({ body: _b, ...rest }) => rest),
+          prompts: [],
+          wishes: [],
+          petLogs: []
+        }
+      };
+      const serialized = JSON.stringify(snap);
+      if (serialized.length <= (CONSTRAINTS.SWR_MAX_BYTES || 160_000)) {
+        sessionStorage.setItem(SWR_CACHE_KEY, serialized);
+      }
+    } catch {}
+  }
+
+  function loadSwrBootSnapshot() {
+    try {
+      const raw = sessionStorage.getItem(SWR_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed?.savedAt || !parsed?.data?.ok) return null;
+      if (Date.now() - parsed.savedAt > (CONSTRAINTS.SWR_CACHE_TTL_MS || 300_000)) return null;
+      return parsed.data;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearSwrBootSnapshot() {
+    try { sessionStorage.removeItem(SWR_CACHE_KEY); } catch {}
+  }
+
   async function bootWorkspace(silentAuthGate = false) {
-    const res = await apiFetch("/bootstrap");
+    // 1. Instant SWR Hydration (<20ms FCP on return/reload, zero boot veil wait!)
+    let swrHydrated = false;
+    if (silentAuthGate) {
+      const swr = loadSwrBootSnapshot();
+      if (swr) {
+        hydrateBootData(swr, true);
+        $("wn-auth-gate").hidden = true;
+        $("wn-app").hidden = false;
+        dismissBootVeil();
+        syncRoleUi();
+        renderAll();
+        cottage?.setActive(state.activeTab === "now");
+        swrHydrated = true;
+      }
+    }
+
+    // 2. Consume speculative early /bootstrap fetch started in <head> (zero JS->API waterfall!)
+    let res = null;
+    if (window.__WN_EARLY_BOOT) {
+      const early = window.__WN_EARLY_BOOT;
+      window.__WN_EARLY_BOOT = null;
+      try { res = await early; } catch { res = null; }
+    }
+    if (!res) {
+      res = await apiFetch("/bootstrap");
+    }
+
     if (!res.ok || !res.data?.ok) {
+      clearSwrBootSnapshot();
+      if (swrHydrated) {
+        $("wn-app").hidden = true;
+      }
       showAuthGate({
         phoneAuthEnabled: Boolean(res.data?.phoneAuthEnabled),
         partnerPassEnabled: Boolean(res.data?.partnerPassEnabled ?? true),
@@ -675,6 +758,8 @@
       }
       return false;
     }
+
+    saveSwrBootSnapshot(res.data);
     hydrateBootData(res.data, true);
 
     $("wn-auth-gate").hidden = true;
@@ -780,6 +865,7 @@
     state.galleryLimit = CONSTRAINTS.GALLERY_PAGE_SIZE;
     ALL_TABS.forEach((t) => dirtyTabs.add(t));
     setFmnDirty(false);
+    clearSwrBootSnapshot();
     try { sessionStorage.removeItem(WEATHER_CACHE_KEY); } catch {}
 
     if (typeof cottage !== "undefined" && cottage) cottage.destroy();
@@ -943,7 +1029,9 @@
         }
       } catch {}
     }
-    const res = await apiFetch("/twin-weather");
+    if (weatherInFlight) return weatherInFlight;
+    weatherInFlight = apiFetch("/twin-weather").finally(() => { weatherInFlight = null; });
+    const res = await weatherInFlight;
     if (res.ok && res.data?.ok) {
       state.twinWeather = res.data;
       try {
@@ -2275,6 +2363,7 @@
         `;
       }
 
+      const capText = (ph.caption || ph.title || "").trim();
       return `
         <article class="wn-photo-card${frameCls}" data-photo-card="${escapeHtml(ph.id)}">
           <div class="wn-photo-badges">
@@ -2283,14 +2372,14 @@
             ${hasNotes && !unread ? '<span class="wn-pbadge">↺ 背面有字</span>' : ""}
           </div>
           <div class="wn-photo-media">
-            <img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(ph.caption || "回忆照片")}" loading="lazy" decoding="async">
+            <img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(capText || "回忆照片")}" loading="lazy" decoding="async">
           </div>
           <div class="wn-photo-info">
             <div class="wn-photo-top-row">
               <span>${noTag} · ${escapeHtml(ph.takenDate || "")}</span>
               <span>${escapeHtml(reu ? `第${reu.episodeNum}次相聚` : ph.city || "")}</span>
             </div>
-            <p class="wn-photo-cap">${escapeHtml(ph.caption || ph.title || "点开可 3D 翻转写背面手记")}</p>
+            ${capText ? `<p class="wn-photo-cap">${escapeHtml(capText)}</p>` : ""}
           </div>
         </article>
       `;
@@ -2298,10 +2387,7 @@
 
     const polaroidBarHtml = isPolaroid
       ? `<div class="wn-polaroid-banner">
-           <div class="wn-pb-copy">
-             <strong>✦ 拍立得时光手账墙</strong>
-             <small>最新在最上 · 点右下「↺ 写背面」直接翻面写悄悄话</small>
-           </div>
+           <span class="wn-pb-title">✦ 拍立得时光手账</span>
            <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-polaroid-print-btn">🎞 印明信片</button>
          </div>`
       : "";

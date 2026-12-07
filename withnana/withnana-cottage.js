@@ -36,6 +36,9 @@
       this.lookUpTimer = 0;
       this.ioObserver = null;
       this.cachedSceneRect = null;
+      this.cachedSceneSize = null;
+      this.isScrolling = false;
+      this.scrollTimer = 0;
       this.particles = [];
       this.shootingStars = [];
       this.clinkSparks = [];
@@ -974,8 +977,10 @@
     applyPetTransforms(instant = false) {
       const scene = this.container?.querySelector("#wn-cottage-scene");
       if (!scene) return;
-      const w = scene.clientWidth || 1000;
-      const h = scene.clientHeight || 625;
+      if (!this.cachedSceneSize || instant) {
+        this.cachedSceneSize = { w: scene.clientWidth || 1000, h: scene.clientHeight || 625 };
+      }
+      const { w, h } = this.cachedSceneSize;
       ["pet_cat", "pet_dog"].forEach((pid) => {
         const el = scene.querySelector(pid === "pet_cat" ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
         const pos = this.petPositions[pid];
@@ -1167,10 +1172,22 @@
         });
       }
 
+      if (!this._scrollBound) {
+        this._scrollBound = true;
+        window.addEventListener("scroll", () => {
+          this.isScrolling = true;
+          if (this.scrollTimer) clearTimeout(this.scrollTimer);
+          this.scrollTimer = setTimeout(() => {
+            this.isScrolling = false;
+            this.scrollTimer = 0;
+          }, window.WithNanaData?.CONSTRAINTS?.SCROLL_PAUSE_MS || 140);
+        }, { passive: true });
+      }
       if (!this._resizeBound) {
         this._resizeBound = true;
         window.addEventListener("resize", () => {
           this.cachedSceneRect = null;
+          this.cachedSceneSize = null;
           if (!this.mounted || !this.tabActive || this.resizeRaf) return;
           this.resizeRaf = requestAnimationFrame(() => {
             this.resizeRaf = 0;
@@ -1479,7 +1496,6 @@
                     <div class="wn-wfp-stage-col">
                       <div class="wn-wfp-frame-preview" id="wn-wfp-preview" title="拖动照片调整构图位置">
                         <img id="wn-wfp-preview-img" src="${activePh.thumbData}" alt="裁剪预览" draggable="false" style="object-position:${draft.x}% ${draft.y}%;transform:scale(${draft.zoom});transform-origin:${draft.x}% ${draft.y}%;">
-                        <span class="wn-wfp-drag-hint">拖动微调位置</span>
                       </div>
                     </div>
                     <div class="wn-wfp-controls">
@@ -1505,7 +1521,6 @@
                 : ""
             }
             <div class="wn-wf-picker-top">
-              <span style="font-size:0.78rem;color:var(--muted);">点选照片自动智能构图，可拖动微调</span>
               <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-wfp-upload">+ 上传新照片</button>
             </div>
             ${
@@ -1877,18 +1892,24 @@
       const cv = this.container?.querySelector("#wn-cottage-fx");
       const scene = this.container?.querySelector("#wn-cottage-scene");
       if (!cv || !scene) return;
-      // Cap backing-store texture to <=1280px wide & 1.5x DPR (~3.5x lower GPU VRAM, identical soft-particle clarity!)
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const targetW = Math.min(1280, Math.max(300, Math.round(scene.clientWidth * dpr)));
-      const targetH = Math.min(650, Math.max(180, Math.round(scene.clientHeight * dpr)));
+      const bounds = window.WithNanaData?.CONSTRAINTS || {};
+      const isMob = window.innerWidth <= 760;
+      const dpr = isMob ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+      const maxW = isMob ? (bounds.MOBILE_FX_MAX_W || 420) : 1080;
+      const maxH = isMob ? (bounds.MOBILE_FX_MAX_H || 262) : 600;
+      const targetW = Math.min(maxW, Math.max(280, Math.round(scene.clientWidth * dpr)));
+      const targetH = Math.min(maxH, Math.max(175, Math.round(scene.clientHeight * dpr)));
       if (cv.width !== targetW || cv.height !== targetH) {
         cv.width = targetW;
         cv.height = targetH;
       }
       const vcv = this.container?.querySelector("#wn-window-vista-canvas");
       if (vcv) {
-        const vw = Math.max(360, Math.round(vcv.clientWidth * Math.min(window.devicePixelRatio || 1, 2)));
-        const vh = Math.max(220, Math.round(vcv.clientHeight * Math.min(window.devicePixelRatio || 1, 2)));
+        const vDpr = Math.min(window.devicePixelRatio || 1, isMob ? 1.5 : 1.75);
+        const vMaxW = isMob ? (bounds.MOBILE_VISTA_MAX_W || 480) : 680;
+        const vMaxH = isMob ? (bounds.MOBILE_VISTA_MAX_H || 300) : 420;
+        const vw = Math.min(vMaxW, Math.max(260, Math.round(vcv.clientWidth * vDpr)));
+        const vh = Math.min(vMaxH, Math.max(160, Math.round(vcv.clientHeight * vDpr)));
         if (vcv.width !== vw || vcv.height !== vh) {
           vcv.width = vw;
           vcv.height = vh;
@@ -1944,8 +1965,13 @@
         const highMotion = Boolean(this.shootingStars.length || this.clinkSparks.length || leftRain || rightRain || leftSnow || rightSnow);
         const fireLit = Boolean(this.container?.querySelector("#wn-cottage-shell")?.classList.contains("is-fire-lit"));
 
-        // Adaptive 3-tier frame pacing: 60fps for weather/stars/sparks, 30fps for embers, 15fps for calm daytime dust (~75% GPU savings!)
-        const minInterval = highMotion ? 0 : fireLit ? 33 : 66;
+        // Yield GPU & main thread completely during active touch scroll for locked 60/120fps scrolling
+        if (this.isScrolling) {
+          this.fxRaf = requestAnimationFrame(tick);
+          return;
+        }
+        // Adaptive 3-tier frame pacing: 60fps for weather/stars/sparks, 24fps for embers, 10fps for calm dust (~85% GPU savings!)
+        const minInterval = highMotion ? 0 : fireLit ? 42 : 100;
         if (minInterval > 0 && ts - lastDrawTs < minInterval) {
           this.fxRaf = requestAnimationFrame(tick);
           return;
