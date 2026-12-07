@@ -568,8 +568,11 @@
     showAuthBanner("");
   }
 
+  let phoneAuthWidget = null;
+
   function showAuthGate(opts = {}) {
     const partnerPassEnabled = typeof opts === "boolean" ? opts : Boolean(opts.partnerPassEnabled);
+    const phoneAuthEnabled = typeof opts === "object" && opts ? Boolean(opts.phoneAuthEnabled) : false;
     const tokenLoginEnabled = typeof opts === "boolean" ? true : opts.tokenLoginEnabled !== false;
     const passkeyEnabled = typeof opts === "object" && opts ? Boolean(opts.passkeyEnabled) : false;
     const sec = window.WithNanaSecurity;
@@ -580,17 +583,42 @@
     const pkWrap = $("wn-passkey-login-wrap");
     if (pkWrap) pkWrap.hidden = !showFaceId;
 
-    pinState.tokenLoginEnabled = tokenLoginEnabled;
+    const phoneSlot = $("wn-phone-auth-slot");
+    if (phoneSlot) {
+      phoneSlot.hidden = !phoneAuthEnabled;
+      if (phoneAuthEnabled && sec?.mountPhoneAuthWidget) {
+        if (!phoneAuthWidget) {
+          phoneAuthWidget = sec.mountPhoneAuthWidget(phoneSlot, {
+            onError: (msg) => showAuthBanner(msg),
+            onClearError: () => showAuthBanner(""),
+            onSuccess: async (d) => {
+              showAuthBanner("");
+              const ok = await bootWorkspace(true);
+              if (ok) {
+                playWelcomeRitual(d.displayName || d.name || "欢迎回家", d.justRegistered ? "注册激活成功 · 30 天免登" : "欢迎回家 · 30 天免登");
+              }
+            }
+          });
+        } else {
+          phoneAuthWidget.reset();
+        }
+      }
+    }
+
+    const showLegacyPin = !phoneAuthEnabled && tokenLoginEnabled;
+    pinState.tokenLoginEnabled = showLegacyPin;
     $("wn-app").hidden = true;
     $("wn-auth-gate").hidden = false;
     resetPinInput(true);
     setAuthTab(partnerPassEnabled ? "partner" : "owner");
-    setAltAuthOpen(!tokenLoginEnabled && !showFaceId);
+    setAltAuthOpen(!phoneAuthEnabled && !showLegacyPin && !showFaceId);
     const pinStage = $("wn-pin-stage");
-    if (pinStage) pinStage.hidden = !tokenLoginEnabled;
+    if (pinStage) pinStage.hidden = !showLegacyPin;
     const sub = $("wn-auth-sub");
     if (sub) {
-      sub.textContent = showFaceId ? "面容 ID · 30 天免登" : "30 天免登";
+      sub.textContent = phoneAuthEnabled
+        ? (showFaceId ? "受邀手机号 · 面容 ID · 30 天免登" : "受邀手机号注册 / 登录 · 30 天免登")
+        : (showFaceId ? "面容 ID · 30 天免登" : "30 天免登");
     }
     const hint = $("wn-partner-hint");
     if (hint && !partnerPassEnabled) {
@@ -635,6 +663,7 @@
     const res = await apiFetch("/bootstrap");
     if (!res.ok || !res.data?.ok) {
       showAuthGate({
+        phoneAuthEnabled: Boolean(res.data?.phoneAuthEnabled),
         partnerPassEnabled: Boolean(res.data?.partnerPassEnabled ?? true),
         tokenLoginEnabled: res.data?.tokenLoginEnabled !== false,
         passkeyEnabled: Boolean(res.data?.passkeyEnabled)
@@ -762,8 +791,9 @@
     document.body.style.overflow = "";
     document.body.classList.remove("role-him", "role-her");
     showAuthGate({
+      phoneAuthEnabled: true,
       partnerPassEnabled: Boolean(state.profile?.hasPartnerPassphrase),
-      tokenLoginEnabled: true
+      tokenLoginEnabled: false
     });
   }
 

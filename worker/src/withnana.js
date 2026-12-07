@@ -1150,6 +1150,28 @@ function timingSafeEqualStr(a, b) {
   return diff === 0 && s1.length > 0;
 }
 
+function randomHex(byteLen = 16) {
+  const bytes = new Uint8Array(byteLen);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function normalizeCnPhone(raw) {
+  let digits = String(raw || "").replace(/[^\d]/g, "");
+  if (digits.length === 13 && digits.startsWith("861")) digits = digits.slice(2);
+  return /^1[3-9]\d{9}$/.test(digits) ? digits : "";
+}
+
+function matchWhitelistedPhoneRole(rawPhone, env) {
+  const phone = normalizeCnPhone(rawPhone);
+  if (!phone) return null;
+  const himPhone = normalizeCnPhone(env?.WITHNANA_HIM_PHONE || "");
+  const herPhone = normalizeCnPhone(env?.WITHNANA_HER_PHONE || "");
+  if (himPhone && timingSafeEqualStr(phone, himPhone)) return "him";
+  if (herPhone && timingSafeEqualStr(phone, herPhone)) return "her";
+  return null;
+}
+
 function detectDeviceLabel(request) {
   const ua = String(request?.headers?.get("user-agent") || "");
   if (/MicroMessenger/i.test(ua)) {
@@ -1433,6 +1455,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const pinPublicDisabled = Boolean(v2Prefs?.pinPublicDisabled);
     const himCodeConfigured = Boolean(cleanStr(env.WITHNANA_HIM_CODE || "", 64) || v2Prefs?.himCodeHash);
     const herCodeConfigured = Boolean(profile?.partner_pass_hash || cleanStr(env.WITHNANA_HER_CODE || "", 64));
+    const phoneAuthEnabled = Boolean(normalizeCnPhone(env.WITHNANA_HIM_PHONE) || normalizeCnPhone(env.WITHNANA_HER_PHONE));
     const hydratedTitle = hydrateProfile(profile, false).siteTitle;
     return jsonResponse(
       {
@@ -1444,6 +1467,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         passkeyEnabled: pkStats.totalPasskeys > 0,
         passkeyCount: pkStats.totalPasskeys,
         myPasskeyCount: pkStats.myPasskeys,
+        phoneAuthEnabled,
         pinPublicDisabled,
         tokenLoginEnabled: !pinPublicDisabled && (himCodeConfigured || herCodeConfigured),
         partnerPassEnabled: herCodeConfigured,
@@ -1553,6 +1577,187 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         role: matchedRole,
         isOwner: matchedRole === "him",
         authVia: "passkey",
+        name: rawName,
+        displayName,
+        sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
+        expiresAt: issued.expiresAt
+      },
+      200,
+      { "Set-Cookie": buildPartnerCookie(issued.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain) }
+    );
+  }
+
+  // ==================== WHITELISTED COUPLE PHONE REGISTER & LOGIN (PLAN A) ====================
+  if (subPath === "/auth/phone-check" && method === "POST") {
+    const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || "unknown";
+    const ipKey = `wn_phone:${ip}`;
+    const rl = await checkPartnerRateLimit(env.DB, ipKey);
+    if (rl.locked) {
+      return jsonResponse(
+        {
+          error: rl.globalLocked
+            ? `安全防护已激活，请 ${rl.mins} 分钟后再试（已绑定手机仍可用面容 ID 直接进入）`
+            : `尝试次数过多，请 ${rl.mins} 分钟后再试。`
+        },
+        429
+      );
+    }
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const phone = normalizeCnPhone(parsed.data?.phone || "");
+    if (!phone) {
+      return jsonResponse({ error: "请输入正确的 11 位中国大陆手机号" }, 400);
+    }
+    const matchedRole = matchWhitelistedPhoneRole(phone, env);
+    if (!matchedRole) {
+      await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount, rl.globalFailCount);
+      return jsonResponse({ error: "仅限受邀双人手机号访问此私密空间" }, 403);
+    }
+    const [profile, v2Row] = await Promise.all([loadProfileRaw(env.DB), loadCottageV2Raw(env.DB)]);
+    const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const phoneAuth = v2Prefs?.phoneAuth && typeof v2Prefs.phoneAuth === "object" ? v2Prefs.phoneAuth : {};
+    const hasPassword = Boolean(phoneAuth?.[matchedRole]?.hash && phoneAuth?.[matchedRole]?.salt);
+    const displayName = matchedRole === "him" ? profile?.him_name || "振国" : profile?.her_name || "娜娜";
+    return jsonResponse({
+      ok: true,
+      mode: hasPassword ? "login" : "register",
+      role: matchedRole,
+      displayName
+    });
+  }
+
+  if (subPath === "/auth/phone-register" && method === "POST") {
+    const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || "unknown";
+    const ipKey = `wn_phone:${ip}`;
+    const rl = await checkPartnerRateLimit(env.DB, ipKey);
+    if (rl.locked) {
+      return jsonResponse({ error: `尝试次数过多，请 ${rl.mins} 分钟后再试。` }, 429);
+    }
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const phone = normalizeCnPhone(parsed.data?.phone || "");
+    const password = typeof parsed.data?.password === "string" ? parsed.data.password.trim() : "";
+    if (!phone) return jsonResponse({ error: "请输入正确的 11 位手机号" }, 400);
+    if (password.length < 6 || password.length > 64) {
+      return jsonResponse({ error: "请设置 6–64 位专属密码（建议字母或数字组合）" }, 400);
+    }
+    const matchedRole = matchWhitelistedPhoneRole(phone, env);
+    if (!matchedRole) {
+      await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount, rl.globalFailCount);
+      return jsonResponse({ error: "仅限受邀双人手机号注册激活" }, 403);
+    }
+    const [profile, v2Row] = await Promise.all([loadProfileRaw(env.DB), loadCottageV2Raw(env.DB)]);
+    const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const phoneAuth = v2Prefs?.phoneAuth && typeof v2Prefs.phoneAuth === "object" ? { ...v2Prefs.phoneAuth } : {};
+    if (phoneAuth?.[matchedRole]?.hash && phoneAuth?.[matchedRole]?.salt) {
+      return jsonResponse({ error: "该手机号已完成注册，请直接输入密码登录" }, 409);
+    }
+    const iterations = Number(env.PBKDF2_ITERATIONS || 100000);
+    const salt = randomHex(16);
+    const hash = await derivePasswordHash(password, salt, iterations);
+    const now = new Date().toISOString();
+    phoneAuth[matchedRole] = { hash, salt, setAt: now };
+    const nextPrefs = { ...v2Prefs, phoneAuth };
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), now)
+      .run();
+
+    await clearPartnerLoginFailures(env.DB, ipKey);
+    const issued = await issueTrackedSession(
+      env.DB,
+      env.SESSION_SECRET,
+      profile.partner_token_version,
+      helpers,
+      matchedRole,
+      "phone",
+      request
+    );
+    const rawName = matchedRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
+    const displayName = matchedRole === "him" ? (/^王/.test(rawName) ? rawName : `王${rawName}`) : rawName;
+    return jsonResponse(
+      {
+        ok: true,
+        role: matchedRole,
+        isOwner: matchedRole === "him",
+        authVia: "phone",
+        name: rawName,
+        displayName,
+        sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
+        expiresAt: issued.expiresAt,
+        justRegistered: true
+      },
+      200,
+      { "Set-Cookie": buildPartnerCookie(issued.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain) }
+    );
+  }
+
+  if (subPath === "/auth/phone-login" && method === "POST") {
+    const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || "unknown";
+    const ipKey = `wn_phone:${ip}`;
+    const rl = await checkPartnerRateLimit(env.DB, ipKey);
+    if (rl.locked) {
+      return jsonResponse(
+        {
+          error: rl.globalLocked
+            ? `安全防护已激活，请 ${rl.mins} 分钟后再试（已绑定手机仍可用面容 ID 直接进入）`
+            : `尝试次数过多，请 ${rl.mins} 分钟后再试。`
+        },
+        429
+      );
+    }
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const phone = normalizeCnPhone(parsed.data?.phone || "");
+    const password = typeof parsed.data?.password === "string" ? parsed.data.password.trim() : "";
+    if (!phone || !password) {
+      return jsonResponse({ error: "请输入手机号和密码" }, 400);
+    }
+    const matchedRole = matchWhitelistedPhoneRole(phone, env);
+    if (!matchedRole) {
+      await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount, rl.globalFailCount);
+      return jsonResponse({ error: "手机号或密码不正确" }, 401);
+    }
+    const [profile, v2Row] = await Promise.all([loadProfileRaw(env.DB), loadCottageV2Raw(env.DB)]);
+    const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const rec = v2Prefs?.phoneAuth?.[matchedRole];
+    if (!rec?.hash || !rec?.salt) {
+      return jsonResponse({ error: "该手机号尚未完成首次注册，请先设置专属密码", needsRegister: true }, 409);
+    }
+    const iterations = Number(env.PBKDF2_ITERATIONS || 100000);
+    const candidate = await derivePasswordHash(password, rec.salt, iterations);
+    if (!timingSafeEqualStr(candidate, rec.hash)) {
+      const fail = await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount, rl.globalFailCount);
+      const remain = Math.max(0, MAX_LOGIN_FAILS - fail.nextCount);
+      return jsonResponse(
+        {
+          error: fail.globalLockedUntil
+            ? "安全防护已触发全站冷却，请稍后再试或使用面容 ID 解锁。"
+            : remain > 0
+              ? `手机号或密码不正确，还有 ${remain} 次机会`
+              : "尝试次数过多，请 15 分钟后再试。"
+        },
+        fail.lockedUntil || fail.globalLockedUntil ? 429 : 401
+      );
+    }
+    await clearPartnerLoginFailures(env.DB, ipKey);
+    const issued = await issueTrackedSession(
+      env.DB,
+      env.SESSION_SECRET,
+      profile.partner_token_version,
+      helpers,
+      matchedRole,
+      "phone",
+      request
+    );
+    const rawName = matchedRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
+    const displayName = matchedRole === "him" ? (/^王/.test(rawName) ? rawName : `王${rawName}`) : rawName;
+    return jsonResponse(
+      {
+        ok: true,
+        role: matchedRole,
+        isOwner: matchedRole === "him",
+        authVia: "phone",
         name: rawName,
         displayName,
         sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
@@ -1794,6 +1999,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       const pinPublicDisabled = Boolean(v2Prefs?.pinPublicDisabled);
       const himCodeConfigured = Boolean(cleanStr(env.WITHNANA_HIM_CODE || "", 64) || v2Prefs?.himCodeHash);
       const herCodeConfigured = Boolean(profile?.partner_pass_hash || cleanStr(env.WITHNANA_HER_CODE || "", 64));
+      const phoneAuthEnabled = Boolean(normalizeCnPhone(env.WITHNANA_HIM_PHONE) || normalizeCnPhone(env.WITHNANA_HER_PHONE));
       return jsonResponse(
         {
           ok: false,
@@ -1804,6 +2010,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
               : "请先验证你们的专属身份后再进入千里暖居",
           passkeyEnabled: pkStats.totalPasskeys > 0,
           passkeyCount: pkStats.totalPasskeys,
+          phoneAuthEnabled,
           pinPublicDisabled,
           tokenLoginEnabled: !pinPublicDisabled && (himCodeConfigured || herCodeConfigured),
           partnerPassEnabled: herCodeConfigured,
@@ -1944,6 +2151,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
       pinPublicDisabled: Boolean(v2Prefs?.pinPublicDisabled),
       hasPartnerPassphrase: Boolean(profile?.partner_pass_hash),
+      phoneAuth: {
+        enabled: Boolean(normalizeCnPhone(env.WITHNANA_HIM_PHONE) || normalizeCnPhone(env.WITHNANA_HER_PHONE)),
+        himRegistered: Boolean(v2Prefs?.phoneAuth?.him?.hash),
+        herRegistered: Boolean(v2Prefs?.phoneAuth?.her?.hash)
+      },
       activeInviteCount: Number(invCountRow?.cnt || 0),
       passkeys: (pkRes.results || []).map((r) => ({
         id: r.id,
@@ -2048,6 +2260,53 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .bind(JSON.stringify(nextPrefs), new Date().toISOString())
       .run();
     return jsonResponse({ ok: true, pinPublicDisabled: nextPinDisabled });
+  }
+
+  // Authenticated Phone Password Management (Change self password OR Owner reset partner's activation)
+  if (subPath === "/security/phone-password" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const action = cleanStr(d.action || "change", 24);
+    const v2Row = await loadCottageV2Raw(env.DB);
+    const curPrefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const phoneAuth = curPrefs?.phoneAuth && typeof curPrefs.phoneAuth === "object" ? { ...curPrefs.phoneAuth } : {};
+    const now = new Date().toISOString();
+
+    if (action === "reset-partner") {
+      if (!isOwner) return jsonResponse({ error: "仅主理人可重置伴侣手机号密码" }, 403);
+      delete phoneAuth.her;
+      const nextPrefs = { ...curPrefs, phoneAuth };
+      await env.DB
+        .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+        .bind(JSON.stringify(nextPrefs), now)
+        .run();
+      return jsonResponse({ ok: true, herRegistered: false });
+    }
+
+    const nextPassword = typeof d.password === "string" ? d.password.trim() : "";
+    if (nextPassword.length < 6 || nextPassword.length > 64) {
+      return jsonResponse({ error: "新密码需为 6–64 位字符" }, 400);
+    }
+    const existing = phoneAuth[viewerRole];
+    if (existing?.hash && existing?.salt) {
+      const currentPassword = typeof d.currentPassword === "string" ? d.currentPassword.trim() : "";
+      const iterations = Number(env.PBKDF2_ITERATIONS || 100000);
+      const check = await derivePasswordHash(currentPassword, existing.salt, iterations);
+      if (!timingSafeEqualStr(check, existing.hash)) {
+        return jsonResponse({ error: "当前密码不正确" }, 401);
+      }
+    }
+    const iterations = Number(env.PBKDF2_ITERATIONS || 100000);
+    const salt = randomHex(16);
+    const hash = await derivePasswordHash(nextPassword, salt, iterations);
+    phoneAuth[viewerRole] = { hash, salt, setAt: now };
+    const nextPrefs = { ...curPrefs, phoneAuth };
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), now)
+      .run();
+    return jsonResponse({ ok: true, registered: true });
   }
 
   /* ==================== 2.5. KINETIC ROOM (/gym/) SUB-ROUTER ==================== */

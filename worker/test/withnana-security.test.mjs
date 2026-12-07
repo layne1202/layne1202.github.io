@@ -355,3 +355,132 @@ test("WithNana & Kinetic Room Plan B Security — Passkey ES256, 30d Device Revo
   assert.equal(unauthDiscovery.pinPublicDisabled, true);
   assert.equal(unauthDiscovery.passkeyEnabled, true);
 });
+
+test("Whitelisted Phone Register, Login, Duplicate Protection, Dual-Space Cookie & Owner Partner Reset (Plan A)", async () => {
+  const db = createMockD1();
+  const origin = "https://zhenguowang.dpdns.org";
+  const env = {
+    DB: db,
+    RUNTIME_MODE: "test",
+    ALLOWED_ORIGIN: origin,
+    JOURNAL_USERNAME: "owner",
+    JOURNAL_PASSWORD_SALT: "00112233445566778899aabbccddeeff",
+    JOURNAL_PASSWORD_HASH: "",
+    SESSION_SECRET: "test-session-secret-plan-a-phone-32b!",
+    PBKDF2_ITERATIONS: "10000",
+    WITHNANA_HIM_PHONE: "13800001111",
+    WITHNANA_HER_PHONE: "13900002222"
+  };
+
+  async function api(path, init = {}) {
+    const req = new Request(`${origin}${path}`, {
+      ...init,
+      headers: {
+        Origin: origin,
+        "CF-Connecting-IP": "198.51.100.42",
+        ...(init.headers || {})
+      }
+    });
+    return worker.fetch(req, env);
+  }
+
+  // 1. Unauthenticated discovery reports phoneAuthEnabled=true on BOTH /withnana and /gym
+  const bootUnauth = await (await api("/api/journal/withnana/bootstrap")).json();
+  assert.equal(bootUnauth.phoneAuthEnabled, true);
+  const gymUnauth = await (await api("/api/journal/withnana/gym/bootstrap")).json();
+  assert.equal(gymUnauth.phoneAuthEnabled, true);
+
+  // 2. Non-whitelisted stranger phone is strictly rejected (403)
+  const strangerCheck = await api("/api/journal/withnana/auth/phone-check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: "13799998888" })
+  });
+  assert.equal(strangerCheck.status, 403);
+  const strangerReg = await api("/api/journal/withnana/auth/phone-register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: "13799998888", password: "Password123!" })
+  });
+  assert.equal(strangerReg.status, 403);
+
+  // 3. Whitelisted Him & Her checks return mode='register' before activation
+  const himCheck1 = await (await api("/api/journal/withnana/auth/phone-check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: "+86 138-0000-1111" })
+  })).json();
+  assert.equal(himCheck1.ok, true);
+  assert.equal(himCheck1.mode, "register");
+  assert.equal(himCheck1.role, "him");
+
+  // 4. First-time registration sets PBKDF2 password & issues 30-day cookie
+  const himRegRes = await api("/api/journal/withnana/auth/phone-register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: "13800001111", password: "HimSecret2026" })
+  });
+  assert.equal(himRegRes.status, 200);
+  const himCookie = (himRegRes.headers.get("set-cookie") || "").split(";")[0];
+  assert.ok(himCookie.startsWith("withnana_session="));
+
+  // Duplicate registration on already-activated phone MUST be blocked (409)
+  const dupReg = await api("/api/journal/withnana/auth/phone-register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: "13800001111", password: "OverwriteAttempt99" })
+  });
+  assert.equal(dupReg.status, 409);
+
+  // Register Nana ("her")
+  const herRegRes = await api("/api/journal/withnana/auth/phone-register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: "13900002222", password: "NanaSecret2026" })
+  });
+  assert.equal(herRegRes.status, 200);
+  const herCookie = (herRegRes.headers.get("set-cookie") || "").split(";")[0];
+
+  // Both cookies work seamlessly on BOTH /withnana and /gym with strict role isolation
+  const gymHer = await (await api("/api/journal/withnana/gym/bootstrap", { headers: { Cookie: herCookie } })).json();
+  assert.equal(gymHer.ok, true);
+  assert.equal(gymHer.viewer.role, "her");
+  assert.equal(gymHer.viewer.isOwner, false);
+
+  // 5. Wrong password returns 401; correct password logs in cleanly
+  const badLogin = await api("/api/journal/withnana/auth/phone-login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: "13900002222", password: "WrongPassword" })
+  });
+  assert.equal(badLogin.status, 401);
+
+  const okLogin = await api("/api/journal/withnana/auth/phone-login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: "13900002222", password: "NanaSecret2026" })
+  });
+  assert.equal(okLogin.status, 200);
+
+  // 6. Nana CANNOT reset partner password (403); Owner CAN reset Nana's password activation -> mode returns 'register'!
+  const herReset = await api("/api/journal/withnana/security/phone-password", {
+    method: "POST",
+    headers: { Cookie: herCookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "reset-partner" })
+  });
+  assert.equal(herReset.status, 403);
+
+  const ownerReset = await api("/api/journal/withnana/security/phone-password", {
+    method: "POST",
+    headers: { Cookie: himCookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "reset-partner" })
+  });
+  assert.equal(ownerReset.status, 200);
+
+  const herCheckAfterReset = await (await api("/api/journal/withnana/auth/phone-check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: "13900002222" })
+  })).json();
+  assert.equal(herCheckAfterReset.mode, "register");
+});

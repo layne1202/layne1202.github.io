@@ -441,23 +441,46 @@
     setTimeout(() => { veil.hidden = true; }, 280);
   }
 
+  let krPhoneWidget = null;
+
   function showAuthGate(opts = {}) {
     state.authenticated = false;
     $("kr-app").hidden = true;
     $("kr-auth-gate").hidden = false;
     const sec = window.WithNanaSecurity;
     const passkeyEnabled = Boolean(opts?.passkeyEnabled);
+    const phoneAuthEnabled = Boolean(opts?.phoneAuthEnabled);
     const tokenLoginEnabled = opts?.tokenLoginEnabled !== false;
     const showFaceId = Boolean(sec?.isPasskeySupported?.() && (passkeyEnabled || sec.hasLocalPasskeyHint?.()));
     const wechatTip = $("kr-wechat-tip");
     if (wechatTip) wechatTip.hidden = !sec?.isWeChatBrowser?.();
     const pkWrap = $("kr-passkey-login-wrap");
     if (pkWrap) pkWrap.hidden = !showFaceId;
+    const phoneSlot = $("kr-phone-auth-slot");
+    if (phoneSlot) {
+      phoneSlot.hidden = !phoneAuthEnabled;
+      if (phoneAuthEnabled && sec?.mountPhoneAuthWidget) {
+        if (!krPhoneWidget) {
+          krPhoneWidget = sec.mountPhoneAuthWidget(phoneSlot, {
+            onError: (msg) => showAuthBanner(msg),
+            onClearError: () => showAuthBanner(""),
+            onSuccess: async () => {
+              showAuthBanner("");
+              await bootGym();
+            }
+          });
+        } else {
+          krPhoneWidget.reset();
+        }
+      }
+    }
     const pinStage = $("kr-pin-stage");
-    if (pinStage) pinStage.hidden = !tokenLoginEnabled;
+    if (pinStage) pinStage.hidden = phoneAuthEnabled || !tokenLoginEnabled;
     const sub = $("kr-auth-sub");
     if (sub) {
-      sub.textContent = showFaceId ? "面容 ID · 30 天免登" : "30 天免登";
+      sub.textContent = phoneAuthEnabled
+        ? (showFaceId ? "受邀手机号 · 面容 ID · 30 天免登" : "受邀手机号注册 / 登录 · 30 天免登")
+        : (showFaceId ? "面容 ID · 30 天免登" : "30 天免登");
     }
     dismissBootVeil();
     renderPinSlots("idle");
@@ -606,6 +629,7 @@
       const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/bootstrap`);
       if (res.status === 401) {
         showAuthGate({
+          phoneAuthEnabled: Boolean(res.data?.phoneAuthEnabled),
           passkeyEnabled: Boolean(res.data?.passkeyEnabled),
           tokenLoginEnabled: res.data?.tokenLoginEnabled !== false,
           pinPublicDisabled: Boolean(res.data?.pinPublicDisabled)
@@ -613,7 +637,7 @@
         return;
       }
       if (!res.ok || !res.data) {
-        showAuthGate();
+        showAuthGate({ phoneAuthEnabled: true });
         showAuthBanner(res.data?.error || "暂时无法连接到运动间服务，请稍后重试");
         return;
       }
@@ -650,7 +674,7 @@
       window.KineticChat?.onBoot?.();
       renderActiveTab();
     } catch {
-      showAuthGate();
+      showAuthGate({ phoneAuthEnabled: true });
       showAuthBanner("网络连接异常，请检查网络后重试");
     }
   }
@@ -2258,7 +2282,7 @@
     const c = $("kr-poster-canvas");
     if (c) { c.width = 0; c.height = 0; }
     window.SanctuarySSO?.broadcastLogout?.();
-    showAuthGate();
+    showAuthGate({ phoneAuthEnabled: true });
     showToast("已安全退出栖光运动间");
   }
 

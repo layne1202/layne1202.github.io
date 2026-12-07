@@ -412,6 +412,95 @@
         .wn-faceid-hero-btn:active { transform: scale(0.97); }
         .wn-faceid-hero-btn:disabled { opacity: 0.65; cursor: wait; }
         .wn-faceid-hero-btn svg { width: 20px; height: 20px; flex-shrink: 0; }
+        .wn-phone-auth {
+          display: flex;
+          flex-direction: column;
+          gap: 11px;
+          text-align: left;
+          margin: 4px 0 8px;
+        }
+        .wn-phone-pill-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 9px 12px;
+          border-radius: 13px;
+          background: rgba(176, 134, 75, 0.11);
+          border: 1px solid rgba(176, 134, 75, 0.24);
+          font-size: 0.82rem;
+        }
+        .wn-phone-pill-head strong { font-weight: 700; }
+        .wn-phone-back-btn {
+          border: none;
+          background: none;
+          color: #B0864B;
+          font-size: 0.78rem;
+          font-weight: 600;
+          cursor: pointer;
+          padding: 2px 4px;
+          white-space: nowrap;
+        }
+        .wn-phone-input-wrap {
+          position: relative;
+          display: flex;
+          align-items: center;
+        }
+        .wn-phone-prefix {
+          position: absolute;
+          left: 13px;
+          font-size: 0.88rem;
+          font-weight: 600;
+          opacity: 0.62;
+          pointer-events: none;
+        }
+        .wn-phone-input {
+          width: 100%;
+          box-sizing: border-box;
+          height: 46px;
+          padding: 0 14px;
+          border-radius: 14px;
+          border: 1px solid rgba(154, 120, 82, 0.3);
+          background: rgba(255, 253, 249, 0.88);
+          color: #1F1711;
+          font-size: 16px;
+          letter-spacing: 0.04em;
+          outline: none;
+          transition: border-color 180ms ease, box-shadow 180ms ease;
+        }
+        .wn-phone-input.has-prefix { padding-left: 50px; }
+        .wn-phone-input:focus {
+          border-color: #B0864B;
+          box-shadow: 0 0 0 3px rgba(176, 134, 75, 0.18);
+        }
+        body.is-candlelight .wn-phone-input,
+        html.is-candlelight-init .wn-phone-input,
+        [data-theme="dark"] .wn-phone-input {
+          background: rgba(34, 28, 24, 0.88);
+          color: #FAF2E6;
+          border-color: rgba(236, 204, 158, 0.24);
+        }
+        .wn-phone-submit {
+          width: 100%;
+          height: 46px;
+          border: none;
+          border-radius: 14px;
+          background: linear-gradient(135deg, #B87D42, #A85443);
+          color: #FFFDF9;
+          font-size: 0.94rem;
+          font-weight: 700;
+          letter-spacing: 0.04em;
+          cursor: pointer;
+          transition: transform 150ms ease, opacity 150ms ease;
+        }
+        .wn-phone-submit:active { transform: scale(0.975); }
+        .wn-phone-submit:disabled { opacity: 0.6; cursor: wait; }
+        .wn-phone-tip {
+          margin: 0;
+          text-align: center;
+          font-size: 0.74rem;
+          opacity: 0.72;
+        }
         .wn-passkey-nudge {
           display: flex;
           align-items: center;
@@ -459,10 +548,215 @@
 
   function authViaLabel(via) {
     if (via === "passkey") return "面容 ID";
+    if (via === "phone") return "手机号密码";
     if (via === "invite") return "一次性授权";
     if (via === "passphrase") return "长密语";
     if (via === "sso") return "书房联动";
     return "数字快码";
+  }
+
+  /* ==================== SHARED WHITELISTED PHONE REGISTER & LOGIN WIDGET ==================== */
+  function maskPhone(p) {
+    const d = String(p || "").replace(/[^\d]/g, "");
+    return d.length === 11 ? `${d.slice(0, 3)}****${d.slice(7)}` : d;
+  }
+
+  function mountPhoneAuthWidget(containerEl, { onSuccess, onError, onClearError } = {}) {
+    if (!containerEl) return null;
+    const st = { step: "phone", phone: "", mode: "login", displayName: "" };
+
+    const reportErr = (msg) => (typeof onError === "function" ? onError(msg) : null);
+    const clearErr = () => (typeof onClearError === "function" ? onClearError() : null);
+
+    function render() {
+      clearErr();
+      if (st.step === "phone") {
+        containerEl.innerHTML = `
+          <form class="wn-phone-auth" id="wn-pa-step1-form" novalidate>
+            <div class="wn-phone-input-wrap">
+              <span class="wn-phone-prefix">+86</span>
+              <input
+                class="wn-phone-input has-prefix"
+                id="wn-pa-phone"
+                type="tel"
+                inputmode="numeric"
+                autocomplete="username"
+                maxlength="13"
+                placeholder="输入受邀手机号"
+                value="${esc(st.phone)}"
+                required
+              >
+            </div>
+            <button type="submit" class="wn-phone-submit" id="wn-pa-next-btn">手机号登录 / 首次激活</button>
+            <p class="wn-phone-tip">仅限受邀双人手机号 · 登录后 30 天免登</p>
+          </form>
+        `;
+        const form = containerEl.querySelector("#wn-pa-step1-form");
+        const inp = containerEl.querySelector("#wn-pa-phone");
+        const btn = containerEl.querySelector("#wn-pa-next-btn");
+        form.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          clearErr();
+          const digits = String(inp.value || "").replace(/[^\d]/g, "");
+          if (!/^1[3-9]\d{9}$/.test(digits)) {
+            reportErr("请输入正确的 11 位手机号");
+            inp.focus();
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = "验证受邀身份…";
+          const res = await apiJson("/auth/phone-check", {
+            method: "POST",
+            body: JSON.stringify({ phone: digits })
+          });
+          btn.disabled = false;
+          btn.textContent = "手机号登录 / 首次激活";
+          if (!res.ok || !res.data?.ok) {
+            reportErr(res.data?.error || "仅限受邀双人手机号访问");
+            return;
+          }
+          st.phone = digits;
+          st.mode = res.data.mode === "register" ? "register" : "login";
+          st.displayName = res.data.displayName || (res.data.role === "him" ? "振国" : "娜娜");
+          st.step = st.mode;
+          render();
+        });
+      } else if (st.step === "register") {
+        containerEl.innerHTML = `
+          <form class="wn-phone-auth" id="wn-pa-reg-form">
+            <div class="wn-phone-pill-head">
+              <strong>✦ 欢迎${esc(st.displayName)}初次回家 · ${esc(maskPhone(st.phone))}</strong>
+              <button type="button" class="wn-phone-back-btn" id="wn-pa-back">更换号码</button>
+            </div>
+            <input type="text" autocomplete="username" value="${esc(st.phone)}" hidden readonly>
+            <input
+              class="wn-phone-input"
+              id="wn-pa-reg-pw"
+              type="password"
+              autocomplete="new-password"
+              minlength="6"
+              maxlength="64"
+              placeholder="设置你的专属登录密码（至少 6 位）"
+              required
+            >
+            <input
+              class="wn-phone-input"
+              id="wn-pa-reg-pw2"
+              type="password"
+              autocomplete="new-password"
+              minlength="6"
+              maxlength="64"
+              placeholder="再次确认专属密码"
+              required
+            >
+            <button type="submit" class="wn-phone-submit" id="wn-pa-reg-btn">完成注册并进入（30 天免登）</button>
+            <p class="wn-phone-tip">注册后支持绑定 iPhone 面容 ID 刷脸秒进</p>
+          </form>
+        `;
+        const form = containerEl.querySelector("#wn-pa-reg-form");
+        const pw1 = containerEl.querySelector("#wn-pa-reg-pw");
+        const pw2 = containerEl.querySelector("#wn-pa-reg-pw2");
+        const btn = containerEl.querySelector("#wn-pa-reg-btn");
+        containerEl.querySelector("#wn-pa-back").addEventListener("click", () => {
+          st.step = "phone";
+          render();
+        });
+        setTimeout(() => pw1?.focus(), 60);
+        form.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          clearErr();
+          const p1 = pw1.value.trim();
+          const p2 = pw2.value.trim();
+          if (p1.length < 6) {
+            reportErr("专属密码至少需要 6 位字符");
+            pw1.focus();
+            return;
+          }
+          if (p1 !== p2) {
+            reportErr("两次输入的密码不一致，请重新确认");
+            pw2.focus();
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = "正在激活专属身份…";
+          const res = await apiJson("/auth/phone-register", {
+            method: "POST",
+            body: JSON.stringify({ phone: st.phone, password: p1 })
+          });
+          btn.disabled = false;
+          btn.textContent = "完成注册并进入（30 天免登）";
+          if (!res.ok || !res.data?.ok) {
+            reportErr(res.data?.error || "注册失败，请稍后重试");
+            return;
+          }
+          if (typeof onSuccess === "function") onSuccess(res.data);
+        });
+      } else {
+        containerEl.innerHTML = `
+          <form class="wn-phone-auth" id="wn-pa-login-form">
+            <div class="wn-phone-pill-head">
+              <strong>✦ 欢迎回来，${esc(st.displayName)} · ${esc(maskPhone(st.phone))}</strong>
+              <button type="button" class="wn-phone-back-btn" id="wn-pa-back">更换号码</button>
+            </div>
+            <input type="text" autocomplete="username" value="${esc(st.phone)}" hidden readonly>
+            <input
+              class="wn-phone-input"
+              id="wn-pa-login-pw"
+              type="password"
+              autocomplete="current-password"
+              maxlength="64"
+              placeholder="输入你的专属密码"
+              required
+            >
+            <button type="submit" class="wn-phone-submit" id="wn-pa-login-btn">登录（30 天免登）</button>
+          </form>
+        `;
+        const form = containerEl.querySelector("#wn-pa-login-form");
+        const pw = containerEl.querySelector("#wn-pa-login-pw");
+        const btn = containerEl.querySelector("#wn-pa-login-btn");
+        containerEl.querySelector("#wn-pa-back").addEventListener("click", () => {
+          st.step = "phone";
+          render();
+        });
+        setTimeout(() => pw?.focus(), 60);
+        form.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          clearErr();
+          const pass = pw.value.trim();
+          if (!pass) {
+            reportErr("请输入你的专属密码");
+            pw.focus();
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = "正在验证身份…";
+          const res = await apiJson("/auth/phone-login", {
+            method: "POST",
+            body: JSON.stringify({ phone: st.phone, password: pass })
+          });
+          btn.disabled = false;
+          btn.textContent = "登录（30 天免登）";
+          if (!res.ok || !res.data?.ok) {
+            if (res.data?.needsRegister) {
+              st.step = "register";
+              render();
+              return;
+            }
+            reportErr(res.data?.error || "手机号或密码不正确");
+            return;
+          }
+          if (typeof onSuccess === "function") onSuccess(res.data);
+        });
+      }
+    }
+
+    render();
+    return {
+      reset() {
+        st.step = "phone";
+        render();
+      }
+    };
   }
 
   /* ==================== SHARED SECURITY & DEVICE CENTER RENDERER ==================== */
@@ -517,8 +811,19 @@
           .join("")
       : `<small style="opacity:0.7;">书房联动（30天）</small>`;
 
+    const pa = d.phoneAuth || {};
     const ownerSection = d.isOwner
       ? `
+        <div class="wn-sec-box">
+          <div class="wn-sec-switch-row">
+            <div>
+              <strong>📞 手机号账号状态</strong>
+              <small>${esc(names.him || "振国")}：${pa.himRegistered ? "已注册 ✓" : "待首次激活"} · ${esc(names.her || "娜娜")}：${pa.herRegistered ? "已注册 ✓" : "待首次激活"}</small>
+            </div>
+            ${pa.herRegistered ? `<button type="button" class="wn-sec-btn is-danger" id="wn-sec-reset-partner-pw">重置${esc(names.her || "娜娜")}密码</button>` : ""}
+          </div>
+        </div>
+
         <div class="wn-sec-box">
           <div class="wn-sec-box-head">
             <strong>🔗 一次性设备链接</strong>
@@ -689,6 +994,20 @@
       }
     });
 
+    containerEl.querySelector("#wn-sec-reset-partner-pw")?.addEventListener("click", async () => {
+      if (!window.confirm(`确定重置${names.her || "娜娜"}的手机号密码吗？重置后她下次输入手机号即可重新设置新密码。`)) return;
+      const r = await apiJson("/security/phone-password", {
+        method: "POST",
+        body: JSON.stringify({ action: "reset-partner" })
+      });
+      if (r.ok) {
+        toast(`✦ 已重置${names.her || "娜娜"}的手机号密码，下次输入手机号即可重设`);
+        await renderSecurityCenterInto(containerEl, { onToast, onPolicyChanged, onPasskeyChanged, names });
+      } else {
+        toast(r.data?.error || "重置失败");
+      }
+    });
+
     containerEl.querySelector("#wn-sec-toggle-pin")?.addEventListener("click", async () => {
       const nextDisabled = !d.pinPublicDisabled;
       if (nextDisabled && !(d.passkeys || []).length && !d.hasPartnerPassphrase) {
@@ -771,6 +1090,7 @@
     setPrivacyCurtainEnabled,
     registerPasskey,
     loginWithPasskey,
+    mountPhoneAuthWidget,
     initPrivacyCurtain,
     initNativeTouchGuard,
     renderSecurityCenterInto

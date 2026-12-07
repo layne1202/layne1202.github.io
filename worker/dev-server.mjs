@@ -817,6 +817,8 @@ export async function startLocalServer(options = {}) {
     GOOGLE_CLIENT_SECRET: options.googleClientSecret || process.env.GOOGLE_CLIENT_SECRET || fileVars.GOOGLE_CLIENT_SECRET || "",
     WITHNANA_HIM_CODE: options.withnanaHimCode || process.env.WITHNANA_HIM_CODE || fileVars.WITHNANA_HIM_CODE || "",
     WITHNANA_HER_CODE: options.withnanaHerCode || process.env.WITHNANA_HER_CODE || fileVars.WITHNANA_HER_CODE || "",
+    WITHNANA_HIM_PHONE: options.withnanaHimPhone || process.env.WITHNANA_HIM_PHONE || fileVars.WITHNANA_HIM_PHONE || "",
+    WITHNANA_HER_PHONE: options.withnanaHerPhone || process.env.WITHNANA_HER_PHONE || fileVars.WITHNANA_HER_PHONE || "",
     ...(typeof options.googleFetch === "function" ? { __GOOGLE_FETCH: options.googleFetch } : {})
   };
 
