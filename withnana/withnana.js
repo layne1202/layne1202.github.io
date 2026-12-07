@@ -856,7 +856,7 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261207i");
+          await loadScriptOnce("withnana-map.js?v=20261207w");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
@@ -2090,13 +2090,23 @@
 
   /* ==================== TAB 3: GALLERY, POLAROID WALL & COLOR SPECTRUM ==================== */
   function getFilteredPhotos() {
-    return state.photos.filter((ph) => {
+    const filtered = state.photos.filter((ph) => {
       if (state.filterReunion !== "all" && ph.reunionId !== state.filterReunion) return false;
       if (state.filterCity !== "all" && ph.city !== state.filterCity) return false;
       if (state.filterStarred && !ph.isStarred) return false;
       if (state.filterUnread && !hasUnreadPartnerNote(ph)) return false;
       if (state.filterColor && ph.dominantColor !== state.filterColor) return false;
       return true;
+    });
+    // Strict newest-first timeline ordering: latest at top, scrolling down goes back in time
+    return filtered.sort((a, b) => {
+      const da = String(a.takenDate || "").slice(0, 10);
+      const db = String(b.takenDate || "").slice(0, 10);
+      if (db !== da) return db.localeCompare(da);
+      const ca = String(a.createdAt || "");
+      const cb = String(b.createdAt || "");
+      if (cb !== ca) return cb.localeCompare(ca);
+      return String(b.id || "").localeCompare(String(a.id || ""));
     });
   }
 
@@ -2181,91 +2191,198 @@
     }
 
     const masterTotal = state.photos.length;
-    const masterIdxMap = new Map(state.photos.map((p, i) => [p.id, masterTotal - i]));
+    const sortedMaster = [...state.photos].sort((a, b) => {
+      const da = String(a.takenDate || "").slice(0, 10);
+      const db = String(b.takenDate || "").slice(0, 10);
+      if (db !== da) return db.localeCompare(da);
+      return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+    });
+    const masterIdxMap = new Map(sortedMaster.map((p, i) => [p.id, masterTotal - i]));
     const reunionMap = new Map(state.reunions.map((r) => [r.id, r]));
     const visibleList = list.slice(0, state.galleryLimit);
     const remainingCount = Math.max(0, list.length - visibleList.length);
+    const isPolaroid = state.galleryLayout === "polaroid";
 
+    // Group chronologically by YYYY-MM (newest month on top -> older months below)
+    const monthGroups = [];
+    const monthIndex = new Map();
+    visibleList.forEach((ph) => {
+      const rawDate = String(ph.takenDate || "").slice(0, 7);
+      const key = /^\d{4}-\d{2}$/.test(rawDate) ? rawDate : "undated";
+      if (!monthIndex.has(key)) {
+        const label = key === "undated" ? "更早珍藏" : `${key.slice(0, 4)}年${Number(key.slice(5, 7))}月`;
+        const grp = { key, label, items: [], cities: new Set() };
+        monthIndex.set(key, grp);
+        monthGroups.push(grp);
+      }
+      const g = monthIndex.get(key);
+      g.items.push(ph);
+      if (ph.city) g.cities.add(ph.city);
+    });
+
+    const renderPhotoCard = (ph, idxInGroup) => {
+      const frameCls = !isPolaroid ? ` frame-${escapeHtml(ph.frameStyle || "editorial")}` : "";
+      const unread = hasUnreadPartnerNote(ph);
+      const reu = ph.reunionId ? reunionMap.get(ph.reunionId) : null;
+      const serialNum = masterIdxMap.get(ph.id) || 1;
+      const noTag = `No.${String(serialNum).padStart(3, "0")}`;
+      const hasNotes = Boolean(ph.backNoteHim || ph.backNoteHer);
+      const gentleTilt = isPolaroid ? (idxInGroup % 2 === 0 ? -1.3 : 1.2) : 0;
+
+      if (ph.isSealed) {
+        const canDel = ph.uploadedBy === state.viewer.role || state.viewer.isOwner;
+        return `
+          <article class="wn-photo-card is-sealed" style="--tilt:${gentleTilt}deg" data-photo-card="${escapeHtml(ph.id)}">
+            ${canDel ? `<div class="wn-photo-badges"><button type="button" class="wn-pbadge wn-pbadge-del" data-del-sealed="${escapeHtml(ph.id)}" title="撤回此封存相纸">撤回 ×</button></div>` : ""}
+            <div class="wn-photo-sealed-box">
+              <div>
+                <div class="wn-wax-dot">封</div>
+                <strong style="display:block;font-family:var(--font-serif);font-size:0.94rem;">未来胶囊相纸</strong>
+                <small style="color:var(--muted);">将于 ${escapeHtml(ph.sealUnlockDate)} 自动显影</small>
+              </div>
+            </div>
+            <div class="wn-photo-info">
+              <div class="wn-photo-top-row"><span>${noTag}</span><span>${escapeHtml(ph.city || "未来")}</span></div>
+              <p class="wn-photo-cap">${escapeHtml(ph.title || "一帧写给未来的合影")}</p>
+            </div>
+          </article>
+        `;
+      }
+
+      if (isPolaroid) {
+        const dateDot = String(ph.takenDate || "").replace(/-/g, ".");
+        const locTxt = reu ? `第${reu.episodeNum}次相聚` : ph.city || "双城";
+        const notePreview = (ph.backNoteHer || ph.backNoteHim || "").trim();
+        return `
+          <article class="wn-photo-card is-instax" style="--tilt:${gentleTilt}deg" data-photo-card="${escapeHtml(ph.id)}">
+            <span class="wn-washi-tape" aria-hidden="true"></span>
+            <div class="wn-photo-badges">
+              ${unread ? '<span class="wn-pbadge is-unread">✦ 新纸条</span>' : ""}
+              ${ph.isStarred ? '<span class="wn-pbadge">★</span>' : ""}
+            </div>
+            <div class="wn-photo-media">
+              <img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(ph.caption || "拍立得照片")}" loading="lazy" decoding="async">
+            </div>
+            <div class="wn-instax-chin">
+              <p class="wn-instax-hand">${escapeHtml(ph.caption || ph.title || "定格这一刻的温柔")}</p>
+              ${notePreview ? `<p class="wn-instax-whisper">“${escapeHtml(notePreview.slice(0, 26))}${notePreview.length > 26 ? "…" : ""}”</p>` : ""}
+              <div class="wn-instax-foot">
+                <span class="wn-instax-stamp">${escapeHtml(dateDot || noTag)} · ${escapeHtml(locTxt)}</span>
+                <button type="button" class="wn-instax-flip" data-flip-back="${escapeHtml(ph.id)}" title="直接翻看或写背面小纸条">${hasNotes ? "↺ 纸条" : "↺ 写背面"}</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
+      return `
+        <article class="wn-photo-card${frameCls}" data-photo-card="${escapeHtml(ph.id)}">
+          <div class="wn-photo-badges">
+            ${unread ? '<span class="wn-pbadge is-unread">✦ 新背面留言</span>' : ""}
+            ${ph.isStarred ? '<span class="wn-pbadge">★</span>' : ""}
+            ${hasNotes && !unread ? '<span class="wn-pbadge">↺ 背面有字</span>' : ""}
+          </div>
+          <div class="wn-photo-media">
+            <img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(ph.caption || "回忆照片")}" loading="lazy" decoding="async">
+          </div>
+          <div class="wn-photo-info">
+            <div class="wn-photo-top-row">
+              <span>${noTag} · ${escapeHtml(ph.takenDate || "")}</span>
+              <span>${escapeHtml(reu ? `第${reu.episodeNum}次相聚` : ph.city || "")}</span>
+            </div>
+            <p class="wn-photo-cap">${escapeHtml(ph.caption || ph.title || "点开可 3D 翻转写背面手记")}</p>
+          </div>
+        </article>
+      `;
+    };
+
+    const polaroidBarHtml = isPolaroid
+      ? `<div class="wn-polaroid-banner">
+           <div class="wn-pb-copy">
+             <strong>✦ 拍立得时光手账墙</strong>
+             <small>最新在最上 · 点右下「↺ 写背面」直接翻面写悄悄话</small>
+           </div>
+           <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-polaroid-print-btn">🎞 印明信片</button>
+         </div>`
+      : "";
+
+    const timelineHtml = monthGroups
+      .map((grp, gIdx) => {
+        const cityHint = [...grp.cities].slice(0, 3).join(" · ");
+        return `
+          <section class="wn-tl-section${gIdx === 0 ? " is-latest" : ""}">
+            <div class="wn-tl-head">
+              <span class="wn-tl-dot" aria-hidden="true"></span>
+              <h3 class="wn-tl-title">${escapeHtml(grp.label)}</h3>
+              <span class="wn-tl-meta">${grp.items.length} 帧${cityHint ? ` · ${escapeHtml(cityHint)}` : ""}</span>
+              ${gIdx === 0 ? '<span class="wn-tl-latest-pill">最新</span>' : ""}
+            </div>
+            <div class="wn-tl-cards${isPolaroid ? " is-polaroid" : " is-editorial"}">
+              ${grp.items.map((ph, idx) => renderPhotoCard(ph, idx)).join("")}
+            </div>
+          </section>
+        `;
+      })
+      .join("");
+
+    grid.className = `wn-gallery-grid wn-gallery-timeline is-${state.galleryLayout}`;
+    grid._wnCurrentList = list;
     grid.innerHTML =
-      visibleList
-        .map((ph) => {
-          const frameCls = state.galleryLayout === "editorial" ? ` frame-${escapeHtml(ph.frameStyle || "editorial")}` : "";
-          const unread = hasUnreadPartnerNote(ph);
-          const reu = ph.reunionId ? reunionMap.get(ph.reunionId) : null;
-          const serialNum = masterIdxMap.get(ph.id) || 1;
-          const noTag = `No.${String(serialNum).padStart(3, "0")}`;
-          const hasNotes = Boolean(ph.backNoteHim || ph.backNoteHer);
-
-          if (ph.isSealed) {
-            const canDel = ph.uploadedBy === state.viewer.role || state.viewer.isOwner;
-            return `
-              <article class="wn-photo-card is-sealed" style="--tilt:${ph.tiltDeg || 0}deg" data-photo-card="${escapeHtml(ph.id)}">
-                ${canDel ? `<div class="wn-photo-badges"><button type="button" class="wn-pbadge wn-pbadge-del" data-del-sealed="${escapeHtml(ph.id)}" title="撤回此封存相纸">撤回 ×</button></div>` : ""}
-                <div class="wn-photo-sealed-box">
-                  <div>
-                    <div class="wn-wax-dot">封</div>
-                    <strong style="display:block;font-family:var(--font-serif);font-size:0.94rem;">未来胶囊相纸</strong>
-                    <small style="color:var(--muted);">将于 ${escapeHtml(ph.sealUnlockDate)} 自动显影</small>
-                  </div>
-                </div>
-                <div class="wn-photo-info">
-                  <div class="wn-photo-top-row"><span>${noTag}</span><span>${escapeHtml(ph.city || "未来")}</span></div>
-                  <p class="wn-photo-cap">${escapeHtml(ph.title || "一帧写给未来的合影")}</p>
-                </div>
-              </article>
-            `;
-          }
-
-          return `
-            <article class="wn-photo-card${frameCls}" style="--tilt:${ph.tiltDeg || 0}deg" data-photo-card="${escapeHtml(ph.id)}">
-              <div class="wn-photo-badges">
-                ${unread ? '<span class="wn-pbadge is-unread">✦ 新背面留言</span>' : ""}
-                ${ph.isStarred ? '<span class="wn-pbadge">★</span>' : ""}
-                ${hasNotes && !unread ? '<span class="wn-pbadge">↺ 背面有字</span>' : ""}
-              </div>
-              <div class="wn-photo-media">
-                <img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(ph.caption || "回忆照片")}" loading="lazy" decoding="async">
-              </div>
-              <div class="wn-photo-info">
-                <div class="wn-photo-top-row">
-                  <span>${noTag} · ${escapeHtml(ph.takenDate || "")}</span>
-                  <span>${escapeHtml(reu ? `第${reu.episodeNum}次相聚` : ph.city || "")}</span>
-                </div>
-                <p class="wn-photo-cap">${escapeHtml(ph.caption || ph.title || "点开可 3D 翻转写背面手记")}</p>
-              </div>
-            </article>
-          `;
-        })
-        .join("") +
+      polaroidBarHtml +
+      timelineHtml +
       (remainingCount > 0
-        ? `<div style="grid-column:1/-1;text-align:center;padding:0.9rem 0;">
-             <button type="button" class="wn-ghost-btn" id="wn-gallery-load-more">展开更多回忆（剩余 ${remainingCount} 帧）✦</button>
+        ? `<div class="wn-tl-more-wrap">
+             <button type="button" class="wn-ghost-btn" id="wn-gallery-load-more">继续翻阅过往回忆（剩余 ${remainingCount} 帧）↓</button>
            </div>`
         : "");
 
-    $("wn-gallery-load-more")?.addEventListener("click", () => {
-      state.galleryLimit += CONSTRAINTS.GALLERY_PAGE_SIZE;
-      renderGalleryView();
-    });
-
-    grid.querySelectorAll("[data-del-sealed]").forEach((btn) => {
-      btn.addEventListener("click", async (ev) => {
-        ev.stopPropagation();
-        const pid = btn.dataset.delSealed;
-        if (!pid || !window.confirm("确定撤回并删除这张未到期的未来胶囊相纸吗？")) return;
-        const res = await apiFetch(`/photos/${encodeURIComponent(pid)}`, { method: "DELETE" });
-        if (res.ok) {
-          state.photos = state.photos.filter((x) => x.id !== pid);
-          state.fullPhotoCache.delete(pid);
-          renderAll();
-          showToast("已撤回该封存相纸");
+    if (!grid._wnDelegated) {
+      grid._wnDelegated = true;
+      grid.addEventListener("click", async (ev) => {
+        const moreBtn = ev.target.closest("#wn-gallery-load-more");
+        if (moreBtn) {
+          state.galleryLimit += CONSTRAINTS.GALLERY_PAGE_SIZE;
+          renderGalleryView();
+          return;
+        }
+        const printBtn = ev.target.closest("#wn-polaroid-print-btn");
+        if (printBtn) {
+          $("wn-postcard-btn")?.click();
+          return;
+        }
+        const delBtn = ev.target.closest("[data-del-sealed]");
+        if (delBtn) {
+          ev.stopPropagation();
+          const pid = delBtn.dataset.delSealed;
+          if (!pid || !window.confirm("确定撤回并删除这张未到期的未来胶囊相纸吗？")) return;
+          const res = await apiFetch(`/photos/${encodeURIComponent(pid)}`, { method: "DELETE" });
+          if (res.ok) {
+            state.photos = state.photos.filter((x) => x.id !== pid);
+            state.fullPhotoCache.delete(pid);
+            renderAll();
+            showToast("已撤回该封存相纸");
+          }
+          return;
+        }
+        const flipBtn = ev.target.closest("[data-flip-back]");
+        if (flipBtn) {
+          ev.stopPropagation();
+          const pid = flipBtn.dataset.flipBack;
+          if (pid) {
+            await openLightboxById(pid, grid._wnCurrentList || getFilteredPhotos());
+            setTimeout(() => {
+              const card = $("wn-lb-flip-card");
+              if (card && !card.classList.contains("is-flipped")) $("wn-lb-flip-btn")?.click();
+            }, 140);
+          }
+          return;
+        }
+        const card = ev.target.closest("[data-photo-card]");
+        if (card) {
+          openLightboxById(card.dataset.photoCard, grid._wnCurrentList || getFilteredPhotos());
         }
       });
-    });
-
-    grid.querySelectorAll("[data-photo-card]").forEach((card) => {
-      card.addEventListener("click", () => openLightboxById(card.dataset.photoCard, list));
-    });
+    }
   }
 
   /* ==================== PHOTO UPLOAD & SHAKE-TO-DEVELOP DARKROOM ==================== */
@@ -3522,6 +3639,7 @@
         closeModal("wn-mob-more-sheet");
         const act = btn.dataset.mobAct;
         if (act === "milestones") openAnniversaryCalendar();
+        else if (act === "festival") cottage?.openFestivalDecorModal?.();
         else if (act === "letters") switchTab("letters");
         else if (act === "upload") openQuickPhotoSheet();
         else if (act === "wedding") {

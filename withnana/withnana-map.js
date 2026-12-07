@@ -19,7 +19,7 @@
       this.host = host;
       this.map = null;
       this.container = null;
-      this.layerMode = "editorial"; // editorial | satellite | global
+      this.layerMode = "editorial"; // editorial | satellite
       this.tileGroup = null;
       this.provinceLayer = null;
       this.provinceLayerCoordKey = "";
@@ -159,7 +159,7 @@
     }
 
     applyTileLayer(mode) {
-      this.layerMode = ["editorial", "satellite", "global"].includes(mode) ? mode : "editorial";
+      this.layerMode = ["editorial", "satellite"].includes(mode) ? mode : "editorial";
       if (!this.map || !this.tileGroup) return;
       this.tileGroup.clearLayers();
       const mapEl = this.map.getContainer();
@@ -177,12 +177,6 @@
           minZoom: 3,
           opacity: 0.88
         }).addTo(this.tileGroup);
-      } else if (this.layerMode === "global") {
-        window.L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-          subdomains: "abcd",
-          maxZoom: 19,
-          minZoom: 2
-        }).addTo(this.tileGroup);
       } else {
         // AutoNavi Standard Chinese Vector Roadmap styled via bespoke warm paper / candlelight CSS filter
         window.L.tileLayer("https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}", {
@@ -192,30 +186,27 @@
         }).addTo(this.tileGroup);
       }
 
-      const lblMap = { editorial: "暖纸", satellite: "卫星", global: "全球" };
+      const lblMap = { editorial: "暖纸", satellite: "卫星" };
       const lbl = document.getElementById("wn-map-layer-lbl");
       if (lbl) lbl.textContent = lblMap[this.layerMode] || "暖纸";
       this.renderData();
     }
 
     cycleTileLayer() {
-      const order = ["editorial", "satellite", "global"];
+      const order = ["editorial", "satellite"];
       const next = order[(order.indexOf(this.layerMode) + 1) % order.length];
       this.applyTileLayer(next);
     }
 
     cycleCameraView() {
-      this.viewCycleIdx = (this.viewCycleIdx + 1) % 3;
+      this.viewCycleIdx = (this.viewCycleIdx + 1) % 2;
       const btn = document.getElementById("wn-map-view-cycle-btn");
       if (this.viewCycleIdx === 0) {
         this.fitTwinCities();
         if (btn) btn.textContent = "双城";
-      } else if (this.viewCycleIdx === 1) {
+      } else {
         this.fitChina();
         if (btn) btn.textContent = "全国";
-      } else {
-        this.fitWorld();
-        if (btn) btn.textContent = "全球";
       }
     }
 
@@ -838,13 +829,6 @@
       if (!this.map) return;
       this.stopTour();
       this.map.flyTo(this.toMapLatLng(35.2, 105.0), 4, { duration: 0.9 });
-    }
-
-    fitWorld() {
-      if (!this.map) return;
-      this.stopTour();
-      if (this.layerMode !== "global") this.applyTileLayer("global");
-      this.map.flyTo([28, 88], 2, { duration: 1.0 });
     }
 
     toggleTour() {

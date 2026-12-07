@@ -694,6 +694,23 @@ async function loadCottageV2Raw(db) {
   return await db.prepare("SELECT * FROM wn_cottage_v2 WHERE id = 'cottage_v2_main'").first();
 }
 
+function normalizeWallFrameEntry(val) {
+  if (!val) return { id: "", x: 50, y: 26, zoom: 1 };
+  if (typeof val === "string") {
+    return { id: cleanStr(val, 48), x: 50, y: 26, zoom: 1 };
+  }
+  if (typeof val === "object") {
+    const id = cleanStr(val.id || "", 48);
+    const x = Number.isFinite(Number(val.x)) ? Math.max(0, Math.min(100, Math.round(Number(val.x)))) : 50;
+    const y = Number.isFinite(Number(val.y)) ? Math.max(0, Math.min(100, Math.round(Number(val.y)))) : 26;
+    const zoom = Number.isFinite(Number(val.zoom)) ? Math.max(1, Math.min(2.4, Math.round(Number(val.zoom) * 100) / 100)) : 1;
+    return { id, x, y, zoom };
+  }
+  return { id: "", x: 50, y: 26, zoom: 1 };
+}
+
+const VALID_FESTIVAL_THEMES = ["auto", "none", "spring", "valentine", "qixi", "midautumn", "christmas", "newyear", "birthday", "reunion"];
+
 function hydrateCottageV2(row) {
   const cupsRaw = parseJsonSafe(row?.cups_json, {});
   const nowMs = Date.now();
@@ -800,9 +817,10 @@ function hydrateCottageV2(row) {
     prefs: {
       curtainsOpen: prefsRaw?.curtainsOpen !== false,
       windowMode: ["split", "him", "her"].includes(prefsRaw?.windowMode) ? prefsRaw.windowMode : "split",
+      festivalTheme: VALID_FESTIVAL_THEMES.includes(prefsRaw?.festivalTheme) ? prefsRaw.festivalTheme : "auto",
       wallFrames: {
-        frame1: cleanStr(prefsRaw?.wallFrames?.frame1 || "", 48),
-        frame2: cleanStr(prefsRaw?.wallFrames?.frame2 || "", 48)
+        frame1: normalizeWallFrameEntry(prefsRaw?.wallFrames?.frame1),
+        frame2: normalizeWallFrameEntry(prefsRaw?.wallFrames?.frame2)
       },
       mixer: {
         fireplace: clampVol(mixRaw.fireplace, 0.45),
@@ -4212,13 +4230,14 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const cur = hydrateCottageV2(v2Row).prefs;
     // Preserve internal fields (himCodeHash, himCodeSalt, footprints, dailyCheckin) intact!
     const nextWallFrames = {
-      frame1: d.wallFrames?.frame1 !== undefined ? cleanStr(d.wallFrames.frame1, 48) : (cur.wallFrames?.frame1 || ""),
-      frame2: d.wallFrames?.frame2 !== undefined ? cleanStr(d.wallFrames.frame2, 48) : (cur.wallFrames?.frame2 || "")
+      frame1: d.wallFrames?.frame1 !== undefined ? normalizeWallFrameEntry(d.wallFrames.frame1) : normalizeWallFrameEntry(cur.wallFrames?.frame1),
+      frame2: d.wallFrames?.frame2 !== undefined ? normalizeWallFrameEntry(d.wallFrames.frame2) : normalizeWallFrameEntry(cur.wallFrames?.frame2)
     };
     const nextPrefs = {
       ...existingRaw,
       curtainsOpen: d.curtainsOpen !== undefined ? Boolean(d.curtainsOpen) : cur.curtainsOpen,
       windowMode: ["split", "him", "her"].includes(d.windowMode) ? d.windowMode : cur.windowMode,
+      festivalTheme: VALID_FESTIVAL_THEMES.includes(d.festivalTheme) ? d.festivalTheme : (cur.festivalTheme || "auto"),
       wallFrames: nextWallFrames,
       mixer: {
         fireplace: Number.isFinite(Number(d.mixer?.fireplace)) ? Math.max(0, Math.min(1, Number(d.mixer.fireplace))) : cur.mixer.fireplace,

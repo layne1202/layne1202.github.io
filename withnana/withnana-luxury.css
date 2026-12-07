@@ -1846,17 +1846,17 @@ body.is-candlelight .wn-wf-3 img {
   color: #4A3321;
 }
 
-/* Live Twin-City Window Weather & Temp Badges (Pinned Gracefully Inside Twin French Arch Panes) */
+/* Live Twin-City Window Weather & Temp Badges (2 Compact Lines Strictly Inside Twin French Arch Glass!) */
 .wn-win-weather-bar {
   position: absolute;
-  left: 36.2%;
-  top: 46.4%;
-  width: 28.6%;
+  left: 37.1%;
+  top: 43.2%;
+  width: 26.8%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   justify-items: center;
-  gap: 3%;
+  gap: 3.4%;
   pointer-events: none;
   z-index: 12;
 }
@@ -1865,31 +1865,489 @@ body.is-candlelight .wn-wf-3 img {
   justify-items: center;
 }
 .wn-win-badge {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  width: 100%;
   max-width: 100%;
-  padding: 2.5px 7px;
-  border-radius: 999px;
-  background: rgba(24, 17, 12, 0.58);
-  backdrop-filter: blur(8px) saturate(1.3);
-  -webkit-backdrop-filter: blur(8px) saturate(1.3);
-  border: 0.5px solid rgba(255, 242, 218, 0.30);
+  box-sizing: border-box;
+  padding: 3px 5px;
+  border-radius: 10px;
+  background: rgba(22, 16, 12, 0.56);
+  backdrop-filter: blur(8px) saturate(1.25);
+  -webkit-backdrop-filter: blur(8px) saturate(1.25);
+  border: 0.5px solid rgba(255, 242, 218, 0.28);
   box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.42);
   color: #FFF9F0;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+.wn-wb-city {
+  display: block;
+  max-width: 100%;
   font-size: clamp(9.5px, 1.05vw, 12px);
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  line-height: 1.25;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+}
+.wn-wb-meta {
+  display: block;
+  max-width: 100%;
+  font-size: clamp(8px, 0.88vw, 10.5px);
+  font-weight: 400;
+  line-height: 1.2;
+  color: rgba(255, 244, 224, 0.88);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .wn-win-weather-bar.is-together .wn-win-badge {
-  padding: 3px 12px;
+  width: auto;
+  min-width: 46%;
+  padding: 4px 12px;
   background: rgba(132, 54, 42, 0.68);
   border-color: rgba(255, 224, 186, 0.46);
+}
+
+/* Wall Frame Inner Clip Container (Keeps Zoom/Crop Strictly Inside Walnut Wood Frame!) */
+.wn-wf-clip {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Bespoke 8-Festival Architectural Living Room Decoration Layer (1440x900 Pixel-Locked) */
+.wn-festival-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+.wn-festival-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.wn-fest-sway {
+  animation: wnFestSway 4.8s ease-in-out infinite alternate;
+}
+.wn-fest-twinkle {
+  animation: wnFestTwinkle 2.8s ease-in-out infinite alternate;
+}
+.wn-fest-float {
+  animation: wnFestFloat 6.2s ease-in-out infinite alternate;
+}
+@keyframes wnFestSway {
+  0% { transform: rotate(-2.2deg); }
+  100% { transform: rotate(2.2deg); }
+}
+@keyframes wnFestTwinkle {
+  0% { opacity: 0.62; }
+  100% { opacity: 1; }
+}
+@keyframes wnFestFloat {
+  0% { transform: translateY(4px); }
+  100% { transform: translateY(-7px); }
+}
+
+/* Festival Theme Picker Modal */
+.wn-fest-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+}
+.wn-fest-picker-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.48;
+}
+.wn-fest-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.48rem;
+}
+.wn-fest-card {
+  padding: 0.68rem 0.72rem;
+  border-radius: 14px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card);
+  color: var(--text-strong);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+}
+.wn-fest-card:active { transform: scale(0.97); }
+.wn-fest-card strong {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.38;
+}
+.wn-fest-card.is-active {
+  border-color: var(--lux-rose);
+  background: rgba(184, 93, 75, 0.11);
+  color: var(--lux-rose);
+}
+
+/* Interactive Wall Frame Auto-Crop & Framing Studio */
+.wn-wfp-crop-card {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 0.82rem;
+  align-items: center;
+  padding: 0.72rem;
+  border-radius: 16px;
+  background: var(--lux-card);
+  border: 0.5px solid var(--lux-hairline);
+}
+.wn-wfp-frame-preview {
+  position: relative;
+  width: 108px;
+  aspect-ratio: 4 / 5;
+  border: 3.5px solid #4A3321;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #2B1F16;
+  box-shadow: 0 8px 18px -8px rgba(24, 14, 6, 0.45);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.wn-wfp-frame-preview:active { cursor: grabbing; }
+.wn-wfp-frame-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.wn-wfp-drag-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2px 4px;
+  font-size: 0.6rem;
+  color: #FFF9EE;
+  text-align: center;
+  background: rgba(20, 14, 10, 0.62);
+  pointer-events: none;
+}
+.wn-wfp-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+  min-width: 0;
+}
+.wn-wfp-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.wn-wfp-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.wn-wfp-slider span {
+  display: flex;
+  justify-content: space-between;
+}
+.wn-wfp-slider strong {
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+.wn-wfp-slider input[type="range"] {
+  width: 100%;
+  accent-color: #B45546;
+  margin: 0;
+}
+.wn-wfp-save-row {
+  display: flex;
+  gap: 0.42rem;
+  margin-top: 0.12rem;
+}
+.wn-wfp-save-row > button:first-child {
+  flex: 1 1 auto;
+}
+
+/* ==========================================================================
+   Editorial Monthly Timeline Gallery + Handcrafted Instax Scrapbook Polaroid
+   ========================================================================== */
+.wn-gallery-grid.wn-gallery-timeline {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 1.35rem !important;
+  column-count: unset !important;
+}
+.wn-tl-section {
+  position: relative;
+  margin-left: 6px;
+  padding-left: 1.05rem;
+  border-left: 1.5px solid rgba(182, 130, 67, 0.28);
+}
+.wn-tl-section.is-latest {
+  border-left-color: rgba(184, 93, 75, 0.45);
+}
+.wn-tl-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.72rem;
+}
+.wn-tl-dot {
+  position: absolute;
+  left: calc(-1.05rem - 5.75px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--lux-gold);
+  box-shadow: 0 0 0 3.5px var(--bg);
+}
+.wn-tl-section.is-latest .wn-tl-dot {
+  background: var(--lux-rose);
+  box-shadow: 0 0 0 3.5px var(--bg), 0 0 0 6px rgba(184, 93, 75, 0.18);
+}
+.wn-tl-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--text-strong);
+  letter-spacing: 0.02em;
+}
+.wn-tl-meta {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.wn-tl-latest-pill {
+  font-size: 0.64rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(184, 93, 75, 0.13);
+  color: var(--lux-rose);
+  border: 0.5px solid rgba(184, 93, 75, 0.3);
+}
+.wn-tl-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.05rem;
+  align-items: stretch;
+}
+.wn-tl-cards.is-editorial .wn-photo-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin-bottom: 0 !important;
+  padding: 10px 10px 12px;
+  border-radius: 16px !important;
+  background: #FFFDF9 !important;
+  border: 0.5px solid rgba(154, 120, 82, 0.2) !important;
+  box-shadow: 0 14px 32px -18px rgba(42, 26, 14, 0.18), 0 2px 6px rgba(42, 26, 14, 0.04) !important;
+  content-visibility: visible !important;
+  contain: layout style !important;
+}
+body.is-candlelight .wn-tl-cards.is-editorial .wn-photo-card {
+  background: rgba(30, 24, 20, 0.92) !important;
+  border-color: rgba(236, 204, 158, 0.14) !important;
+}
+.wn-tl-cards.is-editorial .wn-photo-media {
+  aspect-ratio: 4 / 5;
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.wn-tl-cards.is-editorial .wn-photo-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.wn-tl-more-wrap {
+  text-align: center;
+  padding: 0.45rem 0 0.9rem;
+}
+
+/* Redesigned Handcrafted Instax Scrapbook Polaroid Mode */
+.wn-polaroid-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(212, 166, 114, 0.14), rgba(184, 93, 75, 0.08));
+  border: 0.5px solid rgba(176, 134, 75, 0.32);
+}
+.wn-polaroid-banner > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.wn-pb-copy strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 0.9rem;
+  color: var(--text-strong);
+}
+.wn-pb-copy small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.wn-gallery-grid.is-polaroid .wn-tl-cards.is-polaroid {
+  padding: 1.05rem 0.85rem 1.2rem;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 20% 15%, rgba(255, 250, 240, 0.55), transparent 55%),
+    linear-gradient(180deg, rgba(235, 223, 204, 0.42), rgba(226, 212, 190, 0.28));
+  border: 0.5px solid rgba(164, 132, 92, 0.22);
+  gap: 1.35rem 1.05rem;
+}
+body.is-candlelight .wn-gallery-grid.is-polaroid .wn-tl-cards.is-polaroid {
+  background: linear-gradient(180deg, rgba(44, 34, 26, 0.56), rgba(30, 23, 18, 0.48));
+  border-color: rgba(236, 204, 158, 0.14);
+}
+.wn-gallery-grid.is-polaroid .wn-photo-card.is-instax::before,
+.wn-gallery-grid.is-polaroid .wn-photo-card.is-instax::after {
+  display: none !important;
+}
+.wn-photo-card.is-instax {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 10px 12px !important;
+  border-radius: 4px !important;
+  background: #FFFEFA !important;
+  color: #2B2119 !important;
+  border: 0.5px solid rgba(120, 96, 72, 0.18) !important;
+  box-shadow: 0 14px 28px -14px rgba(34, 20, 10, 0.28), 0 2px 6px rgba(34, 20, 10, 0.08) !important;
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 0.28s var(--lux-spring), box-shadow 0.28s ease;
+  overflow: visible !important;
+  content-visibility: visible !important;
+}
+body.is-candlelight .wn-photo-card.is-instax {
+  background: #F7F1E5 !important;
+  color: #2B2119 !important;
+}
+.wn-photo-card.is-instax:hover,
+.wn-photo-card.is-instax:active {
+  transform: rotate(0deg) translateY(-3px) scale(1.015) !important;
+  box-shadow: 0 20px 36px -14px rgba(34, 20, 10, 0.36) !important;
+  z-index: 4;
+}
+/* Translucent Japanese Washi Masking Tape at top center */
+.wn-washi-tape {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 48px;
+  height: 15px;
+  transform: translateX(-50%) rotate(-2deg);
+  background: rgba(214, 178, 126, 0.56);
+  border-left: 1px dashed rgba(255, 255, 255, 0.45);
+  border-right: 1px dashed rgba(255, 255, 255, 0.45);
+  box-shadow: 0 1px 3px rgba(42, 24, 10, 0.14);
+  pointer-events: none;
+  z-index: 3;
+}
+.wn-photo-card.is-instax:nth-child(3n+2) .wn-washi-tape {
+  background: rgba(154, 176, 152, 0.56);
+  transform: translateX(-50%) rotate(2.4deg);
+}
+.wn-photo-card.is-instax:nth-child(3n+3) .wn-washi-tape {
+  background: rgba(206, 134, 120, 0.52);
+  transform: translateX(-50%) rotate(-1.6deg);
+}
+.wn-photo-card.is-instax .wn-photo-media {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+.wn-photo-card.is-instax .wn-photo-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.wn-instax-chin {
+  padding: 0.58rem 0.15rem 0.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  flex: 1 1 auto;
+}
+.wn-instax-hand {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: #241B14;
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wn-instax-whisper {
+  margin: 0;
+  font-size: 0.7rem;
+  color: #7D6A58;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wn-instax-foot {
+  margin-top: auto;
+  padding-top: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+}
+.wn-instax-stamp {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: #8A7866;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.wn-instax-flip {
+  flex-shrink: 0;
+  border: 0.5px solid rgba(176, 134, 75, 0.38);
+  background: rgba(176, 134, 75, 0.1);
+  color: #8F642B;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 0.64rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (max-width: 960px) {
+  .wn-tl-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.72rem;
+  }
 }
 
 /* Custom Wall Frame Photo Picker Modal */
@@ -2117,8 +2575,8 @@ body.is-candlelight .wn-pet-svg {
     padding: 0 !important;
   }
   .wn-main {
-    padding: 0.68rem 12px calc(102px + env(safe-area-inset-bottom, 0px)) !important;
-    gap: 0.82rem !important;
+    padding: 0.64rem 12px calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+    gap: 0.78rem !important;
   }
   /* Prevent iOS Safari auto-zoom on every mobile input/select/textarea */
   input[type="text"],
@@ -2134,7 +2592,7 @@ body.is-candlelight .wn-pet-svg {
     left: 50% !important;
     right: auto !important;
     transform: translateX(-50%) !important;
-    bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
     max-width: calc(100vw - 28px) !important;
     padding: 0.56rem 0.92rem !important;
     font-size: 0.8rem !important;
@@ -2177,19 +2635,36 @@ body.is-candlelight .wn-pet-svg {
     padding: 0.2rem 0.52rem !important;
   }
   .wn-win-weather-bar {
-    left: 34.0%;
-    top: 45.4%;
-    width: 33.0%;
-    gap: 2.0%;
+    left: 36.9%;
+    top: 42.6%;
+    width: 27.2%;
+    gap: 2.6%;
   }
   .wn-win-badge {
+    padding: 2px 3px;
+    border-radius: 7px;
+  }
+  .wn-wb-city {
     font-size: 8.5px;
-    padding: 2px 5.5px;
-    letter-spacing: 0;
+    line-height: 1.15;
+  }
+  .wn-wb-meta {
+    font-size: 7.2px;
+    line-height: 1.15;
   }
   .wn-win-weather-bar.is-together .wn-win-badge {
-    font-size: 9.5px;
-    padding: 2px 9px;
+    padding: 2.5px 9px;
+  }
+  .wn-wfp-crop-card {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 0.65rem;
+    padding: 0.62rem;
+  }
+  .wn-wfp-frame-preview {
+    width: 94px;
+  }
+  .wn-fest-grid {
+    grid-template-columns: 1fr;
   }
   .wn-wf-1 {
     border-width: 1.5px !important;
@@ -2335,25 +2810,40 @@ body.is-candlelight .wn-pet-svg {
     white-space: nowrap !important;
   }
 
-  /* ---- Group 4: Floating 5-Slot Liquid Glass Capsule Bottom Navigation ---- */
+  /* ---- Group 4: Solid Opaque Native App Docked Bottom Tab Bar (Pinned Flush to Bottom!) ---- */
   .wn-mobile-bar {
+    position: fixed !important;
     display: grid !important;
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
     align-items: center !important;
     height: auto !important;
-    min-height: 58px !important;
-    left: 12px !important;
-    right: 12px !important;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
-    padding: 0.34rem 0.34rem !important;
-    border-radius: 26px !important;
+    min-height: 56px !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+    border-radius: 0 !important;
+    border: none !important;
+    border-top: 0.5px solid rgba(154, 120, 82, 0.24) !important;
+    background: #FAF6EE !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: 0 -4px 18px -10px rgba(34, 22, 12, 0.14) !important;
     gap: 2px !important;
+    z-index: 95 !important;
+  }
+  body.is-candlelight .wn-mobile-bar {
+    background: #16120F !important;
+    border-top-color: rgba(236, 204, 158, 0.16) !important;
+    box-shadow: 0 -4px 20px -8px rgba(0, 0, 0, 0.55) !important;
   }
   .wn-mob-tab,
   .wn-mob-btn {
-    min-height: 46px !important;
-    padding: 0.22rem 0.1rem !important;
-    border-radius: 18px !important;
+    min-height: 44px !important;
+    padding: 0.2rem 0.1rem !important;
+    border-radius: 12px !important;
     gap: 2px !important;
   }
   .wn-mob-tab svg,
@@ -2368,15 +2858,15 @@ body.is-candlelight .wn-pet-svg {
   }
   .wn-mob-tab.is-active,
   .wn-mob-btn.is-active {
-    background: rgba(176, 134, 75, 0.13) !important;
+    background: rgba(176, 134, 75, 0.12) !important;
   }
   .wn-mob-plus-btn {
-    min-height: 46px;
+    min-height: 44px;
   }
   .wn-mob-plus-orb {
     width: 44px !important;
-    height: 36px !important;
-    border-radius: 15px !important;
+    height: 34px !important;
+    border-radius: 13px !important;
   }
 
   /* ---- Group 5: Section Headers, Reunions & Boarding Pass Cards ---- */
@@ -2500,18 +2990,65 @@ body.is-candlelight .wn-pet-svg {
     font-size: 0.8rem !important;
     padding: 0.34rem 0.45rem !important;
   }
-  .wn-gallery-grid,
-  .wn-gallery-grid.is-editorial,
-  .wn-gallery-grid.is-polaroid {
+  .wn-gallery-grid.wn-gallery-timeline {
+    gap: 1.05rem !important;
+  }
+  .wn-tl-section {
+    padding-left: 0.78rem !important;
+  }
+  .wn-tl-dot {
+    left: calc(-0.78rem - 5.25px) !important;
+    width: 9px !important;
+    height: 9px !important;
+  }
+  .wn-tl-title {
+    font-size: 0.94rem !important;
+  }
+  .wn-tl-cards,
+  .wn-tl-cards.is-editorial,
+  .wn-tl-cards.is-polaroid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.56rem !important;
+  }
+  .wn-gallery-grid.is-polaroid .wn-tl-cards.is-polaroid {
+    padding: 0.85rem 0.56rem 0.95rem !important;
+    gap: 1.05rem 0.58rem !important;
+    border-radius: 16px !important;
+  }
+  .wn-photo-card.is-instax {
+    padding: 7px 7px 9px !important;
+  }
+  .wn-washi-tape {
+    width: 38px;
+    height: 12px;
+    top: -7px;
+  }
+  .wn-instax-hand {
+    font-size: 0.78rem !important;
+  }
+  .wn-instax-stamp {
+    font-size: 0.58rem !important;
+  }
+  .wn-instax-flip {
+    font-size: 0.6rem !important;
+    padding: 1.5px 5.5px !important;
+  }
+  .wn-polaroid-banner {
+    padding: 0.58rem 0.72rem !important;
+  }
+  .wn-pb-copy strong {
+    font-size: 0.82rem !important;
+  }
+  .wn-pb-copy small {
+    font-size: 0.68rem !important;
+  }
+  .wn-gallery-grid:not(.wn-gallery-timeline) {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     column-count: unset !important;
-    gap: 0.62rem !important;
+    gap: 0.6rem !important;
     align-items: stretch !important;
-  }
-  .wn-gallery-grid.is-polaroid {
-    gap: 1.25rem 0.62rem !important;
-    padding-top: 0.85rem !important;
   }
   .wn-photo-card {
     border-radius: 14px !important;
@@ -2863,12 +3400,14 @@ body.is-candlelight .wn-pet-svg {
 
 @media (max-width: 380px) {
   .wn-win-weather-bar {
-    left: 33.6%;
-    width: 33.8%;
+    left: 36.8%;
+    width: 27.4%;
   }
-  .wn-win-badge {
-    font-size: 7.8px;
-    padding: 1px 3.5px;
+  .wn-wb-city {
+    font-size: 8px;
+  }
+  .wn-wb-meta {
+    font-size: 6.8px;
   }
   .wn-poke-chip {
     font-size: 0.71rem !important;

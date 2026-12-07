@@ -185,9 +185,12 @@
                 <!-- Layer 1: Photorealistic 16:10 Architectural Digest Living Room Plates (Day + Pixel-Locked Evening Firelight) -->
                 <div class="wn-room-svg-layer" id="wn-room-svg-layer">
                   <img class="wn-room-photo is-day" src="art/living-day.webp?v=20261207s" alt="双城实景客厅" decoding="async" fetchpriority="high" draggable="false">
-                  <img class="wn-room-photo is-night" src="art/living-night.webp?v=20261207s" alt="" aria-hidden="true" decoding="async" draggable="false">
+                  <img class="wn-room-photo is-night" src="art/living-night.webp?v=20261207s" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false">
                   <div class="wn-curtain-veil" id="wn-curtain-veil" aria-hidden="true"></div>
                 </div>
+
+                <!-- Layer 1.5: Bespoke Festival Architectural Living Room Decorations (1440x900 Pixel-Locked) -->
+                <div class="wn-festival-layer" id="wn-festival-layer" aria-hidden="true"></div>
 
                 <!-- Layer 2: Mid-Depth Interactive Objects (Real Wall Frames + 7 Tactile Living Room Objects) -->
                 <div class="wn-layer-mid">
@@ -732,7 +735,16 @@
       const dog = pets.find((p) => p.species === "dog") || { id: "pet_dog", species: "dog", name: "豆包", breed: "shiba", accessory: "none", mood: "cozy", level: 1 };
       const weather = st.twinWeather || null;
       const souvenirs = st.souvenirs || [];
-      const festival = CD.detectCottageFestival(profile, st.reunions);
+      const festivalTheme = v2.prefs?.festivalTheme || "auto";
+      const festival = CD.detectCottageFestival(profile, st.reunions, festivalTheme);
+
+      // Patch Bespoke 1440x900 Festival Architectural Decorations Layer
+      const festLayer = shell.querySelector("#wn-festival-layer");
+      if (festLayer && festLayer.dataset.festId !== (festival.id || "none")) {
+        festLayer.dataset.festId = festival.id || "none";
+        festLayer.innerHTML = CD.buildFestivalDecorSvg ? CD.buildFestivalDecorSvg(festival.id) : "";
+      }
+      shell.dataset.festival = festival.id || "none";
 
       // Real outdoor astronomical sky phase per city (NEVER forced to night by indoor goodnight lamp!)
       const leftPhase = this.resolveCitySkyPhase(weather?.him);
@@ -759,28 +771,32 @@
       shell.classList.remove("is-curtains-closed");
       shell.classList.toggle("is-vinyl-playing", CD.CottageAudio.hasActiveSound());
 
-      // Patch Live Twin-City Window Weather & Temp Badges (Left Arch = Him, Right Arch = Her; Unified when Together!)
+      // Patch Live Twin-City Window Weather & Temp Badges (2 Compact Lines Strictly Inside Arched Glass!)
       const winBar = shell.querySelector("#wn-win-weather-bar");
       const badgeHim = shell.querySelector("#wn-win-badge-him");
       const badgeHer = shell.querySelector("#wn-win-badge-her");
       if (winBar && badgeHim && badgeHer) {
         const himCity = profile?.him?.city || "上海";
         const herCity = profile?.her?.city || "太原";
-        const fmtCityW = (city, w) => {
+        const buildBadgeHtml = (city, w, suffix = "") => {
           const temp = typeof w?.tempC === "number" ? `${Math.round(w.tempC)}°C` : "";
-          const lbl = w?.label ? String(w.label).slice(0, 4) : "";
-          return [city, temp, lbl].filter(Boolean).join(" ");
+          const lbl = w?.label ? String(w.label).slice(0, 3) : "";
+          const meta = [temp, lbl].filter(Boolean).join(" ");
+          return `<span class="wn-wb-city">${esc(city)}${suffix}</span>${meta ? `<span class="wn-wb-meta">${esc(meta)}</span>` : ""}`;
         };
         const togetherActive = Boolean(st.togetherMode?.active);
         winBar.classList.toggle("is-together", togetherActive);
         if (togetherActive) {
           const activeCity = st.togetherMode?.city || (st.viewer?.role === "her" ? herCity : himCity);
           const activeW = st.viewer?.role === "her" ? weather?.her : weather?.him;
-          badgeHim.textContent = `${fmtCityW(activeCity, activeW)} ✦`;
+          const html = buildBadgeHtml(activeCity, activeW, " ✦");
+          if (badgeHim.dataset.html !== html) { badgeHim.dataset.html = html; badgeHim.innerHTML = html; }
           badgeHer.hidden = true;
         } else {
-          badgeHim.textContent = fmtCityW(himCity, weather?.him);
-          badgeHer.textContent = fmtCityW(herCity, weather?.her);
+          const hHtml = buildBadgeHtml(himCity, weather?.him);
+          const rHtml = buildBadgeHtml(herCity, weather?.her);
+          if (badgeHim.dataset.html !== hHtml) { badgeHim.dataset.html = hHtml; badgeHim.innerHTML = hHtml; }
+          if (badgeHer.dataset.html !== rHtml) { badgeHer.dataset.html = rHtml; badgeHer.innerHTML = rHtml; }
           badgeHer.hidden = false;
         }
       }
@@ -797,16 +813,26 @@
       const tipPlant = shell.querySelector("#wn-tip-plant");
       if (tipPlant) tipPlant.textContent = `🌱 ${home?.plantStage?.name || "舒展双叶"} · 羁绊成长 ${home?.plantExp || 0}`;
 
-      // Patch Twin Custom-Selectable Borderless Walnut Wall Frames (#wn-wf-1 left + #wn-wf-3 right)
+      // Patch Twin Custom-Selectable Borderless Walnut Wall Frames (#wn-wf-1 left + #wn-wf-3 right) with Auto-Crop Framing
       const visiblePhotos = (st.photos || []).filter((p) => !p.isSealed);
       const starredFirst = [...visiblePhotos.filter((p) => p.isStarred), ...visiblePhotos.filter((p) => !p.isStarred)];
       const customFrames = v2.prefs?.wallFrames || {};
       const byId = new Map(visiblePhotos.map((p) => [p.id, p]));
-      const resolveFramePhoto = (slotKey, fallbackIdx) => {
-        const chosenId = customFrames[slotKey] || "";
-        if (chosenId === "__none__") return null;
-        if (chosenId && byId.has(chosenId)) return byId.get(chosenId);
-        return starredFirst[fallbackIdx] || null;
+      const parseFramePref = (raw) => {
+        if (!raw) return { id: "", x: 50, y: 26, zoom: 1 };
+        if (typeof raw === "string") return { id: raw, x: 50, y: 26, zoom: 1 };
+        return {
+          id: String(raw.id || ""),
+          x: Number.isFinite(Number(raw.x)) ? Math.max(0, Math.min(100, Number(raw.x))) : 50,
+          y: Number.isFinite(Number(raw.y)) ? Math.max(0, Math.min(100, Number(raw.y))) : 26,
+          zoom: Number.isFinite(Number(raw.zoom)) ? Math.max(1, Math.min(2.4, Number(raw.zoom))) : 1
+        };
+      };
+      const resolveFrameSlot = (slotKey, fallbackIdx) => {
+        const pref = parseFramePref(customFrames[slotKey]);
+        if (pref.id === "__none__") return { ph: null, x: 50, y: 26, zoom: 1 };
+        if (pref.id && byId.has(pref.id)) return { ph: byId.get(pref.id), x: pref.x, y: pref.y, zoom: pref.zoom };
+        return { ph: starredFirst[fallbackIdx] || null, x: 50, y: 26, zoom: 1 };
       };
       [
         { sel: "#wn-wf-1", slot: "frame1", fbIdx: 1, label: "左画框" },
@@ -814,22 +840,26 @@
       ].forEach(({ sel, slot, fbIdx, label }) => {
         const frameEl = shell.querySelector(sel);
         if (!frameEl) return;
-        const ph = resolveFramePhoto(slot, fbIdx);
-        const fSig = ph ? `${ph.id}:${ph.filterStyle}` : "empty";
+        const { ph, x, y, zoom } = resolveFrameSlot(slot, fbIdx);
+        const fSig = ph ? `${ph.id}:${ph.filterStyle}:${x}:${y}:${zoom}` : "empty";
         if (frameEl.dataset.sig === fSig) return;
         frameEl.dataset.sig = fSig;
         frameEl.hidden = false;
         if (!ph) {
           frameEl.classList.add("is-empty");
           frameEl.dataset.photoId = "";
-          frameEl.title = `点击为${label}挑选照片`;
+          frameEl.title = `点击为${label}挑选照片与裁剪构图`;
           frameEl.innerHTML = `<span class="wn-wf-empty-ico" aria-hidden="true">+</span>`;
         } else {
           frameEl.classList.remove("is-empty");
           frameEl.dataset.photoId = ph.id;
-          frameEl.title = `${ph.caption || ph.city || label} · 点击查看或更换照片`;
+          frameEl.dataset.cropX = String(x);
+          frameEl.dataset.cropY = String(y);
+          frameEl.dataset.cropZoom = String(zoom);
+          frameEl.title = `${ph.caption || ph.city || label} · 点击更换照片或微调裁剪`;
           const lutCls = ph.filterStyle && ph.filterStyle !== "original" ? `lut-${esc(ph.filterStyle)}` : "";
-          frameEl.innerHTML = `<img class="${lutCls}" src="${ph.thumbData}" alt="${esc(ph.caption || label)}">`;
+          const imgStyle = `object-position:${x}% ${y}%;transform:scale(${zoom});transform-origin:${x}% ${y}%;`;
+          frameEl.innerHTML = `<span class="wn-wf-clip"><img class="${lutCls}" src="${ph.thumbData}" alt="${esc(ph.caption || label)}" style="${imgStyle}" loading="lazy" decoding="async"></span>`;
         }
       });
 
@@ -865,7 +895,7 @@
           : "☕ 倒一杯热饮 · 跨越千里云干杯";
       }
 
-      // Patch Top HUD Pills (Quiet Luxury: zero RPG points/stats, only emotional evening lamp & festival)
+      // Patch Top HUD Pills (Quiet Luxury: Festival Decor Switcher + Emotional Evening Lamp)
       const hudLeft = shell.querySelector("#wn-hud-left");
       if (hudLeft) hudLeft.innerHTML = "";
       const hudRight = shell.querySelector("#wn-hud-right");
@@ -873,7 +903,7 @@
         const pills = [];
         const gn = home?.goodnight;
         if (festival.label) {
-          pills.push(`<span class="wn-hud-pill is-warmth" style="cursor:default;">${esc(festival.label)}</span>`);
+          pills.push(`<button type="button" class="wn-hud-pill is-warmth" data-hud-act="festival" title="点击切换或预览节日装扮">${esc(festival.label)}</button>`);
         }
         if (gn?.active && isEveningOrNight) {
           const gnBy = gn.by === "him" ? profile?.him?.name || "振国" : profile?.her?.name || "娜娜";
@@ -988,6 +1018,7 @@
         else if (act === "visit") this.openPetsModal("visit");
         else if (act === "receive-visit") this.receivePetVisit(btn.dataset.petId);
         else if (act === "lamp") this.openLampModal();
+        else if (act === "festival") this.openFestivalDecorModal();
         else if (act === "cups") this.openCupsModal();
       });
 
@@ -1382,20 +1413,47 @@
       const st = this.host.getState();
       const photos = (st.photos || []).filter((p) => !p.isSealed);
       const wf = st.cottageV2?.prefs?.wallFrames || {};
+      const parsePref = (raw) => {
+        if (!raw) return { id: "", x: 50, y: 26, zoom: 1 };
+        if (typeof raw === "string") return { id: raw, x: 50, y: 26, zoom: 1 };
+        return {
+          id: String(raw.id || ""),
+          x: Number.isFinite(Number(raw.x)) ? Math.max(0, Math.min(100, Math.round(Number(raw.x)))) : 50,
+          y: Number.isFinite(Number(raw.y)) ? Math.max(0, Math.min(100, Math.round(Number(raw.y)))) : 26,
+          zoom: Number.isFinite(Number(raw.zoom)) ? Math.max(1, Math.min(2.4, Number(raw.zoom))) : 1
+        };
+      };
       const selEl = this.container?.querySelector(slotKey === "frame1" ? "#wn-wf-1" : "#wn-wf-3");
-      const currentPid = selEl?.dataset.photoId || "";
+      const initPref = parsePref(wf[slotKey]);
+      let draft = {
+        id: selEl?.dataset.photoId || initPref.id || (photos[0]?.id || ""),
+        x: Number.isFinite(Number(selEl?.dataset.cropX)) ? Number(selEl.dataset.cropX) : initPref.x,
+        y: Number.isFinite(Number(selEl?.dataset.cropY)) ? Number(selEl.dataset.cropY) : initPref.y,
+        zoom: Number.isFinite(Number(selEl?.dataset.cropZoom)) ? Number(selEl.dataset.cropZoom) : initPref.zoom
+      };
       const slotLabel = slotKey === "frame1" ? "左侧胡桃木画框" : "右侧胡桃木画框";
 
       const titleEl = document.getElementById("wn-simple-title");
       const bodyEl = document.getElementById("wn-simple-body");
       if (!titleEl || !bodyEl) return;
-      titleEl.textContent = `客厅${slotLabel} · 自定义挂画`;
+      titleEl.textContent = `客厅${slotLabel} · 选图与自动裁剪`;
 
-      const saveChoice = async (photoId) => {
+      const computeSmartAutoCrop = (ph) => {
+        const w = Number(ph?.width) || 0;
+        const h = Number(ph?.height) || 0;
+        if (w > 0 && h > 0 && w / h > 1.25) {
+          // Landscape photo -> slightly tighter zoom & upper-middle framing for subjects
+          return { x: 50, y: 34, zoom: 1.08 };
+        }
+        // Portrait / square photo -> upper-third portrait-safe framing so faces never clip
+        return { x: 50, y: 22, zoom: 1.04 };
+      };
+
+      const saveChoice = async (entry) => {
         const nextFrames = {
-          frame1: wf.frame1 || "",
-          frame2: wf.frame2 || "",
-          [slotKey]: photoId
+          frame1: parsePref(wf.frame1),
+          frame2: parsePref(wf.frame2),
+          [slotKey]: entry
         };
         const res = await this.host.apiFetch("/home/prefs", {
           method: "PUT",
@@ -1405,54 +1463,203 @@
           st.cottageV2 = res.data.cottageV2;
           this.syncState(false);
           this.host.closeModal("wn-simple-modal");
-          this.host.showToast(photoId === "__none__" ? `已清空${slotLabel}` : `✦ 已换上新的客厅挂画`, 2000);
+          this.host.showToast(entry.id === "__none__" ? `已清空${slotLabel}` : `✦ 已保存客厅挂画与裁剪构图`, 2200);
         } else {
           this.host.showToast("保存失败，请稍后重试");
         }
       };
 
-      bodyEl.innerHTML = `
-        <div class="wn-wf-picker">
-          <div class="wn-wf-picker-top">
-            ${currentPid ? `<button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-wfp-view">🔍 查看大图与背面纸条</button>` : ""}
-            <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-wfp-upload">+ 上传新照片</button>
+      const renderPickerBody = () => {
+        const activePh = photos.find((p) => p.id === draft.id) || null;
+        bodyEl.innerHTML = `
+          <div class="wn-wf-picker">
+            ${
+              activePh
+                ? `<div class="wn-wfp-crop-card">
+                    <div class="wn-wfp-stage-col">
+                      <div class="wn-wfp-frame-preview" id="wn-wfp-preview" title="拖动照片调整构图位置">
+                        <img id="wn-wfp-preview-img" src="${activePh.thumbData}" alt="裁剪预览" draggable="false" style="object-position:${draft.x}% ${draft.y}%;transform:scale(${draft.zoom});transform-origin:${draft.x}% ${draft.y}%;">
+                        <span class="wn-wfp-drag-hint">拖动微调位置</span>
+                      </div>
+                    </div>
+                    <div class="wn-wfp-controls">
+                      <div class="wn-wfp-preset-row">
+                        <button type="button" class="wn-qp-chip" data-crop-preset="auto">✨ 智能人像</button>
+                        <button type="button" class="wn-qp-chip" data-crop-preset="center">◎ 正中</button>
+                        <button type="button" class="wn-qp-chip" data-crop-preset="closeup">🔍 特写</button>
+                      </div>
+                      <label class="wn-wfp-slider">
+                        <span>缩放 <strong id="wn-wfp-zoom-val">${draft.zoom.toFixed(2)}×</strong></span>
+                        <input id="wn-wfp-zoom" type="range" min="1" max="2.2" step="0.02" value="${draft.zoom}">
+                      </label>
+                      <label class="wn-wfp-slider">
+                        <span>上下构图 <strong id="wn-wfp-y-val">${draft.y}%</strong></span>
+                        <input id="wn-wfp-y" type="range" min="0" max="100" step="1" value="${draft.y}">
+                      </label>
+                      <div class="wn-wfp-save-row">
+                        <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-wfp-save">保存挂画 ✦</button>
+                        <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-wfp-view">看原图</button>
+                      </div>
+                    </div>
+                  </div>`
+                : ""
+            }
+            <div class="wn-wf-picker-top">
+              <span style="font-size:0.78rem;color:var(--muted);">点选照片自动智能构图，可拖动微调</span>
+              <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-wfp-upload">+ 上传新照片</button>
+            </div>
+            ${
+              photos.length
+                ? `<div class="wn-wf-picker-grid">
+                    ${photos
+                      .map(
+                        (ph) => `
+                      <button type="button" class="wn-wf-pick-tile${ph.id === draft.id ? " is-picked" : ""}" data-pick-pid="${esc(ph.id)}">
+                        <img src="${ph.thumbData}" alt="${esc(ph.caption || ph.city || "照片")}" loading="lazy" decoding="async">
+                        <span>${ph.id === draft.id ? "✓ 已选" : esc(ph.city || ph.takenDate || "选这张")}</span>
+                      </button>
+                    `
+                      )
+                      .join("")}
+                  </div>`
+                : `<div class="wn-empty"><p>影壁还没有照片，点上方「+ 上传新照片」即可挂上墙 ✦</p></div>`
+            }
+            ${
+              draft.id
+                ? `<button type="button" class="wn-ghost-btn wn-btn-full" id="wn-wfp-clear" style="margin-top:2px;">恢复原画（暂不放照片）</button>`
+                : ""
+            }
           </div>
-          ${
-            photos.length
-              ? `<div class="wn-wf-picker-grid">
-                  ${photos
-                    .map(
-                      (ph) => `
-                    <button type="button" class="wn-wf-pick-tile${ph.id === currentPid ? " is-picked" : ""}" data-pick-pid="${esc(ph.id)}">
-                      <img src="${ph.thumbData}" alt="${esc(ph.caption || ph.city || "照片")}" loading="lazy">
-                      <span>${ph.id === currentPid ? "✓ 当前" : esc(ph.city || ph.takenDate || "选这张")}</span>
-                    </button>
-                  `
-                    )
-                    .join("")}
-                </div>`
-              : `<div class="wn-empty"><p>影壁还没有照片，点上方「+ 上传新照片」即可挂上墙 ✦</p></div>`
+        `;
+
+        const updatePreviewStyle = () => {
+          const img = bodyEl.querySelector("#wn-wfp-preview-img");
+          if (img) {
+            img.style.objectPosition = `${draft.x}% ${draft.y}%`;
+            img.style.transform = `scale(${draft.zoom})`;
+            img.style.transformOrigin = `${draft.x}% ${draft.y}%`;
           }
-          ${
-            currentPid
-              ? `<button type="button" class="wn-ghost-btn wn-btn-full" id="wn-wfp-clear" style="margin-top:4px;">恢复原画（暂不放照片）</button>`
-              : ""
-          }
+          const zv = bodyEl.querySelector("#wn-wfp-zoom-val");
+          if (zv) zv.textContent = `${draft.zoom.toFixed(2)}×`;
+          const yv = bodyEl.querySelector("#wn-wfp-y-val");
+          if (yv) yv.textContent = `${Math.round(draft.y)}%`;
+          const zIn = bodyEl.querySelector("#wn-wfp-zoom");
+          if (zIn) zIn.value = String(draft.zoom);
+          const yIn = bodyEl.querySelector("#wn-wfp-y");
+          if (yIn) yIn.value = String(Math.round(draft.y));
+        };
+
+        // Direct finger/mouse drag-to-pan on preview frame
+        const pv = bodyEl.querySelector("#wn-wfp-preview");
+        if (pv) {
+          let drag = false, sx = 0, sy = 0, ox = draft.x, oy = draft.y;
+          pv.addEventListener("pointerdown", (ev) => {
+            drag = true; sx = ev.clientX; sy = ev.clientY; ox = draft.x; oy = draft.y;
+            try { pv.setPointerCapture(ev.pointerId); } catch {}
+          });
+          pv.addEventListener("pointermove", (ev) => {
+            if (!drag) return;
+            const dx = (ev.clientX - sx) * 0.7;
+            const dy = (ev.clientY - sy) * 0.7;
+            draft.x = Math.max(0, Math.min(100, Math.round(ox - dx)));
+            draft.y = Math.max(0, Math.min(100, Math.round(oy - dy)));
+            updatePreviewStyle();
+          });
+          const endDrag = (ev) => { drag = false; try { pv.releasePointerCapture(ev.pointerId); } catch {} };
+          pv.addEventListener("pointerup", endDrag);
+          pv.addEventListener("pointercancel", endDrag);
+        }
+
+        bodyEl.querySelector("#wn-wfp-zoom")?.addEventListener("input", (ev) => {
+          draft.zoom = Math.max(1, Math.min(2.2, Number(ev.target.value) || 1));
+          updatePreviewStyle();
+        });
+        bodyEl.querySelector("#wn-wfp-y")?.addEventListener("input", (ev) => {
+          draft.y = Math.max(0, Math.min(100, Math.round(Number(ev.target.value) || 0)));
+          updatePreviewStyle();
+        });
+        bodyEl.querySelectorAll("[data-crop-preset]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const k = btn.dataset.cropPreset;
+            if (k === "auto") {
+              const auto = computeSmartAutoCrop(activePh);
+              draft.x = auto.x; draft.y = auto.y; draft.zoom = auto.zoom;
+            } else if (k === "center") {
+              draft.x = 50; draft.y = 50; draft.zoom = 1;
+            } else if (k === "closeup") {
+              draft.x = 50; draft.y = 22; draft.zoom = 1.42;
+            }
+            updatePreviewStyle();
+          });
+        });
+
+        bodyEl.querySelector("#wn-wfp-save")?.addEventListener("click", () => saveChoice({ ...draft }));
+        bodyEl.querySelector("#wn-wfp-view")?.addEventListener("click", () => {
+          this.host.closeModal("wn-simple-modal");
+          if (draft.id) this.host.openLightboxById(draft.id);
+        });
+        bodyEl.querySelector("#wn-wfp-upload")?.addEventListener("click", () => {
+          this.host.closeModal("wn-simple-modal");
+          if (typeof this.host.openQuickPhotoSheet === "function") this.host.openQuickPhotoSheet();
+          else this.host.openUploadModal();
+        });
+        bodyEl.querySelector("#wn-wfp-clear")?.addEventListener("click", () => saveChoice({ id: "__none__", x: 50, y: 26, zoom: 1 }));
+        bodyEl.querySelectorAll("[data-pick-pid]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const ph = photos.find((p) => p.id === btn.dataset.pickPid);
+            if (!ph) return;
+            const auto = computeSmartAutoCrop(ph);
+            draft = { id: ph.id, x: auto.x, y: auto.y, zoom: auto.zoom };
+            renderPickerBody();
+          });
+        });
+      };
+
+      renderPickerBody();
+      this.host.openModal("wn-simple-modal");
+    }
+
+    openFestivalDecorModal() {
+      const st = this.host.getState();
+      const curTheme = st.cottageV2?.prefs?.festivalTheme || "auto";
+      const themes = CD.FESTIVAL_THEMES || [];
+      const titleEl = document.getElementById("wn-simple-title");
+      const bodyEl = document.getElementById("wn-simple-body");
+      if (!titleEl || !bodyEl) return;
+      titleEl.textContent = "客厅节日装扮 · 8 套专属主题";
+      bodyEl.innerHTML = `
+        <div class="wn-fest-picker">
+          <p class="wn-fest-picker-desc">默认按农历与公历纪念日自动换装；也可以随时点击预览每一套节日客厅装扮 ✦</p>
+          <div class="wn-fest-grid">
+            ${themes
+              .map(
+                (t) => `
+              <button type="button" class="wn-fest-card${t.id === curTheme ? " is-active" : ""}" data-fest-pick="${esc(t.id)}">
+                <strong>${esc(t.label)}</strong>
+              </button>
+            `
+              )
+              .join("")}
+          </div>
         </div>
       `;
-
-      bodyEl.querySelector("#wn-wfp-view")?.addEventListener("click", () => {
-        this.host.closeModal("wn-simple-modal");
-        this.host.openLightboxById(currentPid);
-      });
-      bodyEl.querySelector("#wn-wfp-upload")?.addEventListener("click", () => {
-        this.host.closeModal("wn-simple-modal");
-        if (typeof this.host.openQuickPhotoSheet === "function") this.host.openQuickPhotoSheet();
-        else this.host.openUploadModal();
-      });
-      bodyEl.querySelector("#wn-wfp-clear")?.addEventListener("click", () => saveChoice("__none__"));
-      bodyEl.querySelectorAll("[data-pick-pid]").forEach((btn) => {
-        btn.addEventListener("click", () => saveChoice(btn.dataset.pickPid));
+      bodyEl.querySelectorAll("[data-fest-pick]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const picked = btn.dataset.festPick;
+          const res = await this.host.apiFetch("/home/prefs", {
+            method: "PUT",
+            body: JSON.stringify({ festivalTheme: picked })
+          });
+          if (res.ok && res.data?.cottageV2) {
+            st.cottageV2 = res.data.cottageV2;
+            this.syncState(false);
+            this.host.closeModal("wn-simple-modal");
+            const meta = themes.find((x) => x.id === picked);
+            this.host.showToast(picked === "auto" ? "✦ 已切回自动按真实节日换装" : `✦ 小屋已换上「${meta?.short || picked}」主题装扮`, 2300);
+          } else {
+            this.host.showToast("切换失败，请稍后重试");
+          }
+        });
       });
       this.host.openModal("wn-simple-modal");
     }
@@ -1499,8 +1706,8 @@
 
     interactOliveTree() {
       CD.CottageAudio.playFoley("curtain");
-      this.spawnSceneFloat(92, 46, ["🌿", "🍃", "✦"], 5);
-      this.host.showToast("🌿 轻拂常青橄榄枝，愿你们岁岁年年常相伴", 2200);
+      this.spawnSceneFloat(92, 46, ["🌿", "✨", "✦"], 5);
+      this.openFestivalDecorModal();
     }
 
     spawnClinkSparks() {
