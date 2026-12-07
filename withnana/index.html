@@ -48,7 +48,7 @@
     </script>
     <link rel="stylesheet" href="withnana.css?v=20261207n">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261207zs">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261207zu">
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
     <link rel="prefetch" href="../gym/gym.css?v=20261207zs">
@@ -1234,6 +1234,7 @@
           </div>
           <div class="wn-ca-head-right">
             <input id="wn-ca-batch-input" type="file" accept="image/*" multiple hidden>
+            <button type="button" class="wn-ghost-btn wn-btn-sm wn-ca-select-btn" id="wn-ca-select-btn" hidden>管理</button>
             <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-ca-batch-btn">+ 传照片</button>
             <button type="button" class="wn-modal-close" data-close-modal="wn-city-album-modal" aria-label="关闭">×</button>
           </div>
@@ -1242,6 +1243,13 @@
         <div class="wn-modal-body wn-ca-body">
           <div id="wn-ca-grid" class="wn-ca-grid"></div>
           <div id="wn-ca-footer" class="wn-ca-footer"></div>
+        </div>
+        <div id="wn-ca-batch-bar" class="wn-ca-batch-bar" hidden>
+          <div class="wn-ca-batch-left">
+            <button type="button" class="wn-ghost-btn wn-btn-xs" id="wn-ca-select-all-btn">全选</button>
+            <span class="wn-ca-batch-count" id="wn-ca-batch-count">已选 0 张</span>
+          </div>
+          <button type="button" class="wn-ca-batch-del-btn" id="wn-ca-batch-del-btn" disabled>删除所选</button>
         </div>
       </div>
     </div>
@@ -1322,11 +1330,11 @@
     <!-- Leaflet + Map engine + Wedding Suite are lazy-loaded strictly on demand for instant startup -->
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261207zs" defer></script>
-    <script src="withnana-data.js?v=20261207zo" defer></script>
+    <script src="withnana-data.js?v=20261207zu" defer></script>
     <script src="withnana-vista.js?v=20261207s" defer></script>
     <script src="withnana-cottage-data.js?v=20261207zr" defer></script>
     <script src="withnana-cottage.js?v=20261207zt" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
-    <script src="withnana.js?v=20261207zt" defer></script>
+    <script src="withnana.js?v=20261207zu" defer></script>
   </body>
 </html>

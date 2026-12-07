@@ -229,6 +229,10 @@
     const el = $(id);
     if (!el) return;
     el.hidden = true;
+    if (id === "wn-city-album-modal" && realMap) {
+      realMap.selectMode = false;
+      realMap.selectedPhotoIds?.clear?.();
+    }
     const anyOpen = [...document.querySelectorAll(".wn-modal")].some((m) => !m.hidden);
     if (!anyOpen && $("wn-cinema-overlay")?.hidden) {
       document.body.style.overflow = "";
@@ -1003,7 +1007,7 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261207w");
+          await loadScriptOnce("withnana-map.js?v=20261207zu");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
@@ -1018,7 +1022,8 @@
             jumpGalleryToCity,
             openAddFootprintModal,
             saveFootprintCity,
-            batchUploadCityPhotos
+            batchUploadCityPhotos,
+            batchDeletePhotos
           });
         }
         return realMap;
@@ -1378,9 +1383,107 @@
     setTimeout(() => $("wn-cs-text")?.focus(), 80);
   }
 
+  function sortStatePhotosNewestFirst() {
+    if (typeof DATA.sortPhotosNewestFirst === "function") {
+      DATA.sortPhotosNewestFirst(state.photos);
+    } else {
+      state.photos.sort(
+        (a, b) =>
+          String(b?.takenDate || "").localeCompare(String(a?.takenDate || "")) ||
+          String(b?.createdAt || "").localeCompare(String(a?.createdAt || ""))
+      );
+    }
+  }
+
+  async function prepareChronologicalUploadQueue(fileList) {
+    const rawFiles = Array.from(fileList || []).filter((f) => f && f.type && f.type.startsWith("image/"));
+    if (!rawFiles.length) return [];
+    const items = await Promise.all(
+      rawFiles.map(async (file, origIdx) => {
+        let info = { takenDate: "", takenTs: 0, source: "" };
+        try {
+          if (typeof DATA.extractExifDateTime === "function") {
+            info = await DATA.extractExifDateTime(file);
+          }
+        } catch {}
+        return { file, origIdx, takenDate: info.takenDate || "", takenTs: info.takenTs || 0, source: info.source || "" };
+      })
+    );
+    // Upload oldest -> newest so server created_at timestamps preserve exact second-level order for same-day shots!
+    items.sort((a, b) => {
+      if (a.takenDate !== b.takenDate) {
+        if (!a.takenDate) return 1;
+        if (!b.takenDate) return -1;
+        return a.takenDate.localeCompare(b.takenDate);
+      }
+      if (a.takenTs !== b.takenTs) return a.takenTs - b.takenTs;
+      return a.origIdx - b.origIdx;
+    });
+    return items;
+  }
+
+  async function batchDeletePhotos(photoIds, onProgress = null) {
+    const uniqueIds = [...new Set((photoIds || []).filter(Boolean))];
+    if (!uniqueIds.length) return { deletedCount: 0, failedCount: 0 };
+    let completed = 0;
+    let deletedCount = 0;
+    let failedCount = 0;
+    const deletedSet = new Set();
+
+    // Concurrency-4 parallel deletion for snappy mobile/desktop feedback
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < uniqueIds.length) {
+        const pid = uniqueIds[cursor++];
+        try {
+          const res = await apiFetch(`/photos/${encodeURIComponent(pid)}`, { method: "DELETE" });
+          if (res.ok) {
+            deletedSet.add(pid);
+            deletedCount++;
+          } else {
+            failedCount++;
+          }
+        } catch {
+          failedCount++;
+        } finally {
+          completed++;
+          if (typeof onProgress === "function") onProgress(completed, uniqueIds.length);
+        }
+      }
+    };
+    const workers = Array.from({ length: Math.min(4, uniqueIds.length) }, () => worker());
+    await Promise.all(workers);
+
+    if (deletedSet.size > 0) {
+      state.photos = state.photos.filter((x) => !deletedSet.has(x.id));
+      deletedSet.forEach((id) => state.fullPhotoCache.delete(id));
+      state.reunions.forEach((r) => { if (deletedSet.has(r.coverPhotoId)) r.coverPhotoId = null; });
+      state.wishes.forEach((w) => { if (deletedSet.has(w.photoId)) w.photoId = null; });
+      sortStatePhotosNewestFirst();
+      saveSwrBootSnapshot({ ok: true, ...state });
+      updateNavBadges();
+      dirtyTabs.add("now");
+      dirtyTabs.add("gallery");
+      dirtyTabs.add("reunions");
+      dirtyTabs.add("footprints");
+      renderNowView();
+      renderGalleryView();
+      realMap?.renderData?.();
+      cottage?.syncState?.(false);
+    }
+    if (deletedCount > 0 && failedCount === 0) {
+      showToast(`已批量删除 ${deletedCount} 张照片（并同步移出云盘）✦`, 2600);
+    } else if (deletedCount > 0) {
+      showToast(`已删除 ${deletedCount} 张，${failedCount} 张未能删除`, 3000);
+    } else {
+      showToast("删除未完成，请稍后重试");
+    }
+    return { deletedCount, failedCount };
+  }
+
   async function batchUploadGalleryPhotos(fileList) {
-    const files = [...(fileList || [])].filter((f) => f && f.type && f.type.startsWith("image/"));
-    if (!files.length) return;
+    const queue = await prepareChronologicalUploadQueue(fileList);
+    if (!queue.length) return;
     const statusEl = $("wn-gallery-batch-status");
     const myCity = state.filterCity && state.filterCity !== "all"
       ? state.filterCity
@@ -1389,12 +1492,14 @@
     let okCount = 0;
     if (statusEl) {
       statusEl.hidden = false;
-      statusEl.textContent = `正在处理上传 0 / ${files.length} 张…`;
+      statusEl.textContent = `正在读取拍摄时间并上传 0 / ${queue.length} 张…`;
     }
-    for (let i = 0; i < files.length; i++) {
-      if (statusEl) statusEl.textContent = `正在压缩并上传 ${i + 1} / ${files.length} 张…`;
+    for (let i = 0; i < queue.length; i++) {
+      const item = queue[i];
+      if (statusEl) statusEl.textContent = `正在压缩并上传 ${i + 1} / ${queue.length} 张…`;
       try {
-        const processed = await DATA.processUploadedPhoto(files[i]);
+        const processed = await DATA.processUploadedPhoto(item.file);
+        const takenDate = item.takenDate || processed.takenDate || getBeijingToday();
         const res = await apiFetch("/photos", {
           method: "POST",
           body: JSON.stringify({
@@ -1405,7 +1510,7 @@
             dominantColor: processed.dominantColor,
             caption: "",
             city: myCity,
-            takenDate: getBeijingToday(),
+            takenDate,
             reunionId: reuId,
             frameStyle: "polaroid",
             filterPreset: "original",
@@ -1415,7 +1520,7 @@
           })
         });
         if (res.ok && res.data?.photo) {
-          state.photos.unshift(res.data.photo);
+          state.photos.push(DATA.stripHeavyPhoto(res.data.photo));
           if (res.data.home) state.home = res.data.home;
           okCount++;
         }
@@ -1424,10 +1529,12 @@
       }
     }
     if (statusEl) {
-      statusEl.textContent = okCount ? `✦ 已批量上传 ${okCount} 张至「${myCity}」影壁与城市相册` : "上传未完成，请重试";
+      statusEl.textContent = okCount ? `✦ 已批量上传 ${okCount} 张至「${myCity}」并按拍摄时间倒序排列` : "上传未完成，请重试";
       setTimeout(() => { if (statusEl) statusEl.hidden = true; }, 3200);
     }
     if (okCount) {
+      sortStatePhotosNewestFirst();
+      saveSwrBootSnapshot({ ok: true, ...state });
       updateNavBadges();
       dirtyTabs.add("now");
       dirtyTabs.add("reunions");
@@ -1435,7 +1542,7 @@
       renderGalleryView();
       realMap?.renderData?.();
       cottage?.syncState?.(false);
-      showToast(`📷 已批量上传 ${okCount} 张照片 ✦`, 2200);
+      showToast(`📷 已批量上传 ${okCount} 张并按时间倒序排列 ✦`, 2400);
     }
   }
 
@@ -1534,8 +1641,8 @@
   }
 
   async function runQuickPhotoBatchUpload(fileList) {
-    const files = [...(fileList || [])].filter((f) => f && f.type && f.type.startsWith("image/"));
-    if (!files.length) return;
+    const queue = await prepareChronologicalUploadQueue(fileList);
+    if (!queue.length) return;
     const userCity = ($("wn-qp-city")?.value || "").trim();
     const userReunionId = $("wn-qp-reunion")?.value || "";
     const caption = ($("wn-qp-caption")?.value || "").trim();
@@ -1545,16 +1652,17 @@
     if (batchBtn) batchBtn.disabled = true;
     if (statusEl) {
       statusEl.hidden = false;
-      statusEl.textContent = `正在识别拍摄信息并上传 0 / ${files.length} 张…`;
+      statusEl.textContent = `正在识别拍摄信息并上传 0 / ${queue.length} 张…`;
     }
     let okCount = 0;
     let exifMatchedCount = 0;
     const litCities = new Set();
-    for (let i = 0; i < files.length; i++) {
-      if (statusEl) statusEl.textContent = `正在压缩并上传 ${i + 1} / ${files.length} 张…`;
+    for (let i = 0; i < queue.length; i++) {
+      const item = queue[i];
+      if (statusEl) statusEl.textContent = `正在压缩并上传 ${i + 1} / ${queue.length} 张…`;
       try {
-        const exif = window.WithNanaDelight ? await window.WithNanaDelight.parsePhotoExif(files[i]) : { takenDate: "", lat: null, lon: null };
-        const takenDate = exif.takenDate || getBeijingToday();
+        const exif = window.WithNanaDelight ? await window.WithNanaDelight.parsePhotoExif(item.file) : { takenDate: "", lat: null, lon: null };
+        const takenDate = exif.takenDate || item.takenDate || getBeijingToday();
         let photoCity = userCity || fallbackCity;
         if (exif.lat !== null && exif.lon !== null && typeof DATA.findNearestAtlasCity === "function") {
           const near = DATA.findNearestAtlasCity(exif.lat, exif.lon);
@@ -1562,7 +1670,7 @@
             photoCity = near.name;
             exifMatchedCount++;
           }
-        } else if (exif.takenDate) {
+        } else if (exif.takenDate || item.takenDate) {
           exifMatchedCount++;
         }
         let photoReunionId = userReunionId;
@@ -1572,7 +1680,7 @@
           );
           if (matchedReu) photoReunionId = matchedReu.id;
         }
-        const processed = await DATA.processUploadedPhoto(files[i]);
+        const processed = await DATA.processUploadedPhoto(item.file);
         const res = await apiFetch("/photos", {
           method: "POST",
           body: JSON.stringify({
@@ -1595,7 +1703,7 @@
           })
         });
         if (res.ok && res.data?.photo) {
-          state.photos.unshift(res.data.photo);
+          state.photos.push(DATA.stripHeavyPhoto(res.data.photo));
           if (res.data.home) state.home = res.data.home;
           if (photoCity) litCities.add(photoCity);
           okCount++;
@@ -1606,6 +1714,8 @@
     }
     if (batchBtn) batchBtn.disabled = false;
     if (okCount > 0) {
+      sortStatePhotosNewestFirst();
+      saveSwrBootSnapshot({ ok: true, ...state });
       for (const cName of litCities) await ensureCityFootprintLit(cName);
       updateNavBadges();
       dirtyTabs.add("now");
@@ -1617,7 +1727,7 @@
       realMap?.renderData?.();
       closeModal("wn-quick-photo-sheet");
       const cityLabel = [...litCities].slice(0, 2).join("·") || fallbackCity;
-      const exifHint = exifMatchedCount > 0 ? "（已自动识别拍摄时间/地点）" : "";
+      const exifHint = exifMatchedCount > 0 ? "（已按拍摄时间从晚到早自动排序）" : "";
       showToast(`📷 已上传 ${okCount} 张至「${cityLabel}」并同步四栏 ${exifHint}✦`, 3000);
     } else if (statusEl) {
       statusEl.textContent = "上传未完成，请稍后重试";
@@ -2795,15 +2905,23 @@
       renderGalleryView();
     }
 
-    // Lazy load high-res imageData
-    if (!cachedFull && !ph.imageData) {
-      const fullRes = await apiFetch(`/photos/${encodeURIComponent(ph.id)}`);
+    // Lazy load high-res imageData + silently preload adjacent prev/next photos for 0ms instant swiping!
+    const preloadOne = async (targetPh, isCurrent) => {
+      if (!targetPh || targetPh.imageData || state.fullPhotoCache.has(targetPh.id)) return;
+      const fullRes = await apiFetch(`/photos/${encodeURIComponent(targetPh.id)}`);
       if (fullRes.ok && fullRes.data?.photo?.imageData) {
-        state.fullPhotoCache.set(ph.id, fullRes.data.photo.imageData);
-        if (state.lightboxList[state.lightboxIndex]?.id === ph.id) {
+        state.fullPhotoCache.set(targetPh.id, fullRes.data.photo.imageData);
+        if (isCurrent && state.lightboxList[state.lightboxIndex]?.id === targetPh.id) {
           imgEl.src = fullRes.data.photo.imageData;
         }
       }
+    };
+    await preloadOne(ph, true);
+    if (state.lightboxList.length > 1) {
+      const nextPh = state.lightboxList[(state.lightboxIndex + 1) % state.lightboxList.length];
+      const prevPh = state.lightboxList[(state.lightboxIndex - 1 + state.lightboxList.length) % state.lightboxList.length];
+      preloadOne(nextPh, false).catch(() => {});
+      if (prevPh && prevPh.id !== nextPh?.id) preloadOne(prevPh, false).catch(() => {});
     }
   }
 
@@ -3051,21 +3169,25 @@
   }
 
   async function batchUploadCityPhotos(cityName, fileList) {
-    const files = Array.from(fileList || []).filter((f) => f && f.type && f.type.startsWith("image/"));
-    if (!files.length) return;
+    const queue = await prepareChronologicalUploadQueue(fileList);
+    if (!queue.length) return;
     const statusEl = $("wn-ca-upload-status");
     const btn = $("wn-ca-batch-btn");
     const geo = DATA.lookupCityCoords(cityName);
     if (btn) btn.disabled = true;
     let uploaded = 0;
+    let exifDatesFound = 0;
     try {
-      for (let i = 0; i < files.length; i += 1) {
+      for (let i = 0; i < queue.length; i += 1) {
+        const item = queue[i];
         if (statusEl) {
           statusEl.hidden = false;
-          statusEl.textContent = `正在上传 ${i + 1} / ${files.length}…`;
+          statusEl.textContent = `正在按拍摄时间处理并上传 ${i + 1} / ${queue.length}…`;
         }
         try {
-          const processed = await DATA.processUploadedPhoto(files[i]);
+          const processed = await DATA.processUploadedPhoto(item.file);
+          const resolvedDate = item.takenDate || processed.takenDate || getBeijingToday();
+          if (item.takenDate || processed.takenDate) exifDatesFound += 1;
           const res = await apiFetch("/photos", {
             method: "POST",
             body: JSON.stringify({
@@ -3076,7 +3198,7 @@
               width: processed.width,
               height: processed.height,
               dominantColor: processed.dominantColor,
-              takenDate: processed.takenDate || getBeijingToday(),
+              takenDate: resolvedDate,
               city: cityName,
               cityLat: geo?.lat ?? null,
               cityLon: geo?.lon ?? null,
@@ -3092,18 +3214,23 @@
           });
           if (res.ok && res.data?.photo) {
             const created = DATA.stripHeavyPhoto(res.data.photo);
-            state.photos.unshift(created);
+            state.photos.push(created);
+            if (res.data.home) state.home = res.data.home;
             uploaded += 1;
           }
         } catch {}
       }
       if (uploaded > 0) {
+        sortStatePhotosNewestFirst();
+        saveSwrBootSnapshot({ ok: true, ...state });
         updateNavBadges();
         dirtyTabs.add("gallery");
         dirtyTabs.add("now");
         realMap?.renderData();
+        cottage?.syncState?.(false);
         spawnEmojiShower("📷", 10);
-        showToast(`已收入「${cityName}」相册 ${uploaded} 张 ✦`, 2000);
+        const sortNote = exifDatesFound > 0 ? " · 已按拍摄时间从晚到早排好" : "";
+        showToast(`已收入「${cityName}」相册 ${uploaded} 张${sortNote} ✦`, 2600);
       } else {
         showToast("上传未完成，请重试");
       }
@@ -4240,7 +4367,9 @@
         return;
       }
       const created = DATA.stripHeavyPhoto(res.data.photo);
-      state.photos.unshift(created);
+      state.photos.push(created);
+      sortStatePhotosNewestFirst();
+      saveSwrBootSnapshot({ ok: true, ...state });
       if (!created.isSealed && state.uploadDraft?.imageData) {
         state.fullPhotoCache.set(created.id, state.uploadDraft.imageData);
       }
@@ -4332,10 +4461,13 @@
         const light = DATA.stripHeavyPhoto(res.data.photo);
         const idx = state.photos.findIndex((x) => x.id === ph.id);
         if (idx !== -1) state.photos[idx] = { ...state.photos[idx], ...light };
-        state.lightboxList[state.lightboxIndex] = state.photos[idx] || light;
+        sortStatePhotosNewestFirst();
+        saveSwrBootSnapshot({ ok: true, ...state });
+        state.lightboxList[state.lightboxIndex] = state.photos.find((x) => x.id === ph.id) || light;
         renderLightboxCurrent();
         invalidateTabs("now", "gallery", "footprints");
-        showToast("✦ 照片信息与色调已更新");
+        realMap?.renderData?.();
+        showToast("✦ 照片信息与拍摄排序已更新");
       } else {
         showToast(res.data?.error || "保存失败");
       }
@@ -4385,16 +4517,27 @@
 
     $("wn-lb-del-btn")?.addEventListener("click", async () => {
       const ph = state.lightboxList[state.lightboxIndex];
-      if (!ph || !window.confirm("确定要把这张照片从影壁移除吗？")) return;
+      if (!ph || !window.confirm("确定要把这张照片从影壁移除吗？删除后也会同步移出云盘备份。")) return;
       const res = await apiFetch(`/photos/${encodeURIComponent(ph.id)}`, { method: "DELETE" });
       if (res.ok) {
         state.photos = state.photos.filter((x) => x.id !== ph.id);
         state.fullPhotoCache.delete(ph.id);
         state.reunions.forEach((r) => { if (r.coverPhotoId === ph.id) r.coverPhotoId = null; });
         state.wishes.forEach((w) => { if (w.photoId === ph.id) w.photoId = null; });
-        closeModal("wn-lightbox-modal");
-        renderAll();
-        showToast("已移除该照片");
+        state.lightboxList = state.lightboxList.filter((x) => x.id !== ph.id);
+        saveSwrBootSnapshot({ ok: true, ...state });
+        if (state.lightboxList.length > 0) {
+          state.lightboxIndex = Math.min(state.lightboxIndex, state.lightboxList.length - 1);
+          renderLightboxCurrent();
+        } else {
+          closeModal("wn-lightbox-modal");
+        }
+        updateNavBadges();
+        renderNowView();
+        renderGalleryView();
+        realMap?.renderData?.();
+        cottage?.syncState?.(false);
+        showToast("已移除该照片 ✦");
       }
     });
 

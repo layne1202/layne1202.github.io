@@ -4673,3 +4673,201 @@ body.is-candlelight .wn-hms-days {
     background: #14110E !important;
   }
 }
+
+/* ==================== MODAL STACKING ORDER, CITY ALBUM BATCH DELETE & MUSEUM LIGHTBOX POLISH (20261207zu) ==================== */
+/* Explicit stacking hierarchy: Lightbox (170) ALWAYS rises cleanly above City Album Sheet (140), and secondary editors/postcards (190) sit above Lightbox! */
+#wn-city-album-modal {
+  z-index: 140 !important;
+}
+#wn-lightbox-modal {
+  z-index: 170 !important;
+}
+#wn-upload-modal,
+#wn-postcard-modal,
+#wn-simple-modal,
+#wn-quick-photo-sheet {
+  z-index: 190 !important;
+}
+
+/* City Album Header & Batch Select / Delete Experience */
+.wn-ca-head {
+  gap: 8px !important;
+}
+.wn-ca-title-wrap {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 1px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+.wn-ca-title-wrap h3 {
+  margin: 0 !important;
+  font-size: 1.08rem !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 100%;
+}
+.wn-ca-meta {
+  font-size: 0.72rem !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 100%;
+}
+.wn-ca-head-right {
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+}
+.wn-ca-head-right .wn-btn-primary.wn-btn-sm {
+  padding: 6px 11px !important;
+  font-size: 0.78rem !important;
+  white-space: nowrap !important;
+}
+.wn-ca-select-btn {
+  border-radius: 999px !important;
+  padding: 6px 11px !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+}
+.wn-ca-select-btn.is-active {
+  background: rgba(184, 93, 75, 0.14) !important;
+  border-color: rgba(184, 93, 75, 0.42) !important;
+  color: #B85D4B !important;
+}
+.wn-ca-photo {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease, outline-color 150ms ease;
+}
+.wn-ca-photo:active {
+  transform: scale(0.96);
+}
+.wn-ca-check-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  background: rgba(20, 17, 14, 0.36);
+  color: #FFFDF9;
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.75);
+  transition: opacity 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background 150ms ease;
+}
+.wn-ca-photo.is-selecting .wn-ca-check-badge {
+  opacity: 1;
+  transform: scale(1);
+}
+.wn-ca-photo.is-selected {
+  transform: scale(0.94);
+  box-shadow: 0 0 0 2.5px #C86752;
+}
+.wn-ca-photo.is-selected::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(200, 103, 82, 0.16);
+  pointer-events: none;
+}
+.wn-ca-photo.is-selected .wn-ca-check-badge {
+  background: linear-gradient(135deg, #D8772A, #B85D4B);
+  border-color: #FFFDF9;
+}
+
+.wn-ca-batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 16px calc(11px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgba(154, 128, 102, 0.18);
+  background: rgba(252, 248, 241, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  flex-shrink: 0;
+}
+.wn-ca-batch-bar[hidden] {
+  display: none !important;
+}
+body.is-candlelight .wn-ca-batch-bar {
+  background: rgba(26, 22, 19, 0.96);
+  border-top-color: rgba(255, 240, 218, 0.12);
+}
+.wn-ca-batch-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wn-ca-batch-count {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.wn-ca-batch-del-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: linear-gradient(135deg, #D25648, #B23E34);
+  color: #FFFDF9;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -8px rgba(178, 62, 52, 0.55);
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+.wn-ca-batch-del-btn:active {
+  transform: scale(0.96);
+}
+.wn-ca-batch-del-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Warm Museum Lightbox Photo Presentation (Replaces harsh flat #000 sidebars!) */
+#wn-lightbox-modal .wn-lb-img-wrap {
+  background: radial-gradient(circle at 50% 45%, #27211C 0%, #161310 100%) !important;
+  padding: 8px;
+  border-radius: 14px;
+}
+#wn-lightbox-modal .wn-lb-img-wrap img {
+  border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+}
+#wn-lightbox-modal .wn-lb-nav {
+  background: rgba(26, 22, 18, 0.56) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 245, 230, 0.22) !important;
+  color: #FFFDF9 !important;
+}
+@media (max-width: 760px) {
+  #wn-lightbox-modal .wn-lightbox-actions {
+    gap: 5px !important;
+    flex-wrap: nowrap !important;
+  }
+  #wn-lightbox-modal .wn-lightbox-actions .wn-ghost-btn {
+    padding: 5px 8px !important;
+    font-size: 0.72rem !important;
+    white-space: nowrap !important;
+  }
+  #wn-lightbox-modal .wn-lb-img-wrap {
+    max-height: 56dvh !important;
+    padding: 6px;
+  }
+  #wn-lightbox-modal .wn-lb-img-wrap img {
+    max-height: 54dvh !important;
+  }
+}

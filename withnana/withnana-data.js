@@ -267,78 +267,120 @@
     { category: "playful", question: "我们俩谁更适合当旅行攻略总指挥，谁负责拍照和开心？" }
   ];
 
-  /* ==================== 3. JPEG EXIF DATE PARSER & ADAPTIVE IMAGE PROCESSOR ==================== */
-  async function extractExifDate(file) {
+  /* ==================== 3. JPEG EXIF DATE+TIME PARSER & ADAPTIVE IMAGE PROCESSOR ==================== */
+  function parseExifDateTimeString(raw) {
+    const m = String(raw || "").match(/^(\d{4}):(\d{2}):(\d{2})(?:\s+(\d{2}):(\d{2}):(\d{2}))?/);
+    if (!m) return null;
+    const yr = Number(m[1]), mo = Number(m[2]), dy = Number(m[3]);
+    if (yr < 1995 || yr > 2099 || mo < 1 || mo > 12 || dy < 1 || dy > 31) return null;
+    const date = `${m[1]}-${m[2]}-${m[3]}`;
+    const hh = m[4] ? Number(m[4]) : 12;
+    const mm = m[5] ? Number(m[5]) : 0;
+    const ss = m[6] ? Number(m[6]) : 0;
+    const ts = Date.UTC(yr, mo - 1, dy, hh - 8, mm, ss);
+    return { date, ts: Number.isFinite(ts) ? ts : 0 };
+  }
+
+  async function extractExifDateTime(file) {
+    let fallbackDate = "";
+    let fallbackTs = 0;
+    if (file && file.lastModified && Number.isFinite(file.lastModified)) {
+      const d = new Date(file.lastModified + 8 * 3600 * 1000);
+      if (d.getUTCFullYear() >= 2005 && d.getUTCFullYear() <= 2099) {
+        fallbackDate = d.toISOString().slice(0, 10);
+        fallbackTs = Number(file.lastModified);
+      }
+    }
     try {
-      if (!file || (!/jpe?g/i.test(file.type || "") && !/\.jpe?g$/i.test(file.name || ""))) return "";
-      const slice = file.slice(0, 131072);
+      if (!file || (!/jpe?g/i.test(file.type || "") && !/\.jpe?g$/i.test(file.name || ""))) {
+        return { takenDate: fallbackDate, takenTs: fallbackTs, source: fallbackDate ? "file" : "" };
+      }
+      const slice = file.slice(0, 262144);
       const buf = await slice.arrayBuffer();
       const view = new DataView(buf);
-      if (view.byteLength < 12 || view.getUint16(0, false) !== 0xffd8) return "";
+      if (view.byteLength < 12 || view.getUint16(0, false) !== 0xffd8) {
+        return { takenDate: fallbackDate, takenTs: fallbackTs, source: fallbackDate ? "file" : "" };
+      }
       let offset = 2;
       while (offset + 4 < view.byteLength) {
         const marker = view.getUint16(offset, false);
         offset += 2;
-        if (marker === 0xffe1) {
-          if (offset + 10 >= view.byteLength) return "";
+        if (marker === 0xffda || marker === 0xffd9) break;
+        if ((marker & 0xff00) !== 0xff00) break;
+        const segLen = view.getUint16(offset, false);
+        if (segLen < 2) break;
+        if (marker === 0xffe1 && offset + 10 < view.byteLength) {
           const exifStr = String.fromCharCode(
             view.getUint8(offset + 2),
             view.getUint8(offset + 3),
             view.getUint8(offset + 4),
             view.getUint8(offset + 5)
           );
-          if (exifStr !== "Exif") return "";
-          const tiffStart = offset + 8;
-          const little = view.getUint16(tiffStart, false) === 0x4949;
-          const firstIfd = view.getUint32(tiffStart + 4, little);
-          const readAscii = (ptr, len) => {
-            if (ptr < 0 || ptr + len > view.byteLength) return "";
-            let out = "";
-            for (let i = 0; i < len - 1; i++) out += String.fromCharCode(view.getUint8(ptr + i));
-            return out;
-          };
-          const scanIfd = (ifdOffset) => {
-            if (!ifdOffset || tiffStart + ifdOffset + 2 > view.byteLength) return { date: "", exifPtr: 0 };
-            const count = view.getUint16(tiffStart + ifdOffset, little);
-            let date = "";
-            let exifPtr = 0;
-            for (let i = 0; i < count; i++) {
-              const entry = tiffStart + ifdOffset + 2 + i * 12;
-              if (entry + 12 > view.byteLength) break;
-              const tag = view.getUint16(entry, little);
-              const valCount = view.getUint32(entry + 4, little);
-              const valOffset = view.getUint32(entry + 8, little);
-              if (tag === 0x8769) exifPtr = valOffset;
-              if (tag === 0x9003 || tag === 0x9004 || tag === 0x0132) {
-                const raw = readAscii(tiffStart + valOffset, Math.min(valCount, 24));
-                const m = raw.match(/^(\d{4}):(\d{2}):(\d{2})/);
-                if (m) {
-                  const candidate = `${m[1]}-${m[2]}-${m[3]}`;
-                  if (tag === 0x9003) return { date: candidate, exifPtr };
-                  if (!date) date = candidate;
+          if (exifStr === "Exif") {
+            const tiffStart = offset + 8;
+            const little = view.getUint16(tiffStart, false) === 0x4949;
+            const firstIfd = view.getUint32(tiffStart + 4, little);
+            const readAscii = (ptr, len) => {
+              if (ptr < 0 || ptr + len > view.byteLength) return "";
+              let out = "";
+              for (let i = 0; i < len - 1; i++) out += String.fromCharCode(view.getUint8(ptr + i));
+              return out;
+            };
+            const scanIfd = (ifdOffset) => {
+              if (!ifdOffset || tiffStart + ifdOffset + 2 > view.byteLength) return { hit: null, exifPtr: 0 };
+              const count = view.getUint16(tiffStart + ifdOffset, little);
+              let best = null;
+              let exifPtr = 0;
+              for (let i = 0; i < count; i++) {
+                const entry = tiffStart + ifdOffset + 2 + i * 12;
+                if (entry + 12 > view.byteLength) break;
+                const tag = view.getUint16(entry, little);
+                const valCount = view.getUint32(entry + 4, little);
+                const valOffset = view.getUint32(entry + 8, little);
+                if (tag === 0x8769) exifPtr = valOffset;
+                if (tag === 0x9003 || tag === 0x9004 || tag === 0x0132) {
+                  const raw = readAscii(tiffStart + valOffset, Math.min(valCount, 24));
+                  const parsed = parseExifDateTimeString(raw);
+                  if (parsed) {
+                    if (tag === 0x9003) return { hit: parsed, exifPtr };
+                    if (!best) best = parsed;
+                  }
                 }
               }
+              return { hit: best, exifPtr };
+            };
+            const root = scanIfd(firstIfd);
+            if (root.exifPtr) {
+              const sub = scanIfd(root.exifPtr);
+              if (sub.hit) return { takenDate: sub.hit.date, takenTs: sub.hit.ts, source: "exif" };
             }
-            return { date, exifPtr };
-          };
-          const root = scanIfd(firstIfd);
-          if (root.exifPtr) {
-            const sub = scanIfd(root.exifPtr);
-            if (sub.date) return sub.date;
+            if (root.hit) return { takenDate: root.hit.date, takenTs: root.hit.ts, source: "exif" };
           }
-          return root.date || "";
-        } else if ((marker & 0xff00) !== 0xff00) {
-          break;
-        } else {
-          const segLen = view.getUint16(offset, false);
-          if (segLen < 2) break;
-          offset += segLen;
         }
+        offset += segLen;
       }
-      return "";
+      return { takenDate: fallbackDate, takenTs: fallbackTs, source: fallbackDate ? "file" : "" };
     } catch {
-      return "";
+      return { takenDate: fallbackDate, takenTs: fallbackTs, source: fallbackDate ? "file" : "" };
     }
+  }
+
+  async function extractExifDate(file) {
+    const info = await extractExifDateTime(file);
+    return info.takenDate || "";
+  }
+
+  function sortPhotosNewestFirst(list) {
+    if (!Array.isArray(list)) return [];
+    return list.sort((a, b) => {
+      const da = String(a?.takenDate || "").slice(0, 10);
+      const db = String(b?.takenDate || "").slice(0, 10);
+      if (da !== db) return db.localeCompare(da);
+      const ca = String(a?.createdAt || "");
+      const cb = String(b?.createdAt || "");
+      if (ca !== cb) return cb.localeCompare(ca);
+      return String(b?.id || "").localeCompare(String(a?.id || ""));
+    });
   }
 
   function extractDominantColor(ctx, w, h) {
@@ -394,7 +436,7 @@
     if (!file || !file.type?.startsWith("image/")) {
       throw new Error("请选择图片文件");
     }
-    const exifDatePromise = extractExifDate(file);
+    const exifPromise = extractExifDateTime(file);
     const imgData = await new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
@@ -438,14 +480,8 @@
       img.src = url;
     });
 
-    let takenDate = await exifDatePromise;
-    if (!takenDate && file.lastModified && Number.isFinite(file.lastModified)) {
-      const d = new Date(file.lastModified + 8 * 3600 * 1000);
-      if (d.getUTCFullYear() >= 2015 && d.getUTCFullYear() <= 2099) {
-        takenDate = d.toISOString().slice(0, 10);
-      }
-    }
-    return { ...imgData, takenDate };
+    const exifInfo = await exifPromise;
+    return { ...imgData, takenDate: exifInfo.takenDate || "", takenTs: exifInfo.takenTs || 0, dateSource: exifInfo.source || "" };
   }
 
   /* ==================== 4. SAFARI-SAFE CANVAS POSTCARD & 4-STRIP FILM PRINTER ==================== */
@@ -836,6 +872,9 @@
     wgs84ToGcj02,
     gcj02ToWgs84,
     drawRoundedRect,
+    extractExifDate,
+    extractExifDateTime,
+    sortPhotosNewestFirst,
     processUploadedPhoto,
     renderPostcardCanvas,
     CinemaAudio

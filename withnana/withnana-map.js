@@ -336,6 +336,17 @@
         if (rec.status !== "home") rec.status = "visited";
       }
 
+      // Always sort every city album strictly newest -> oldest by capture date (从晚到早)
+      for (const rec of map.values()) {
+        if (rec.photos.length > 1) {
+          if (typeof DATA.sortPhotosNewestFirst === "function") {
+            DATA.sortPhotosNewestFirst(rec.photos);
+          } else {
+            rec.photos.sort((a, b) => String(b.takenDate || "").localeCompare(String(a.takenDate || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+          }
+        }
+      }
+
       this.cityRecords = map;
       return map;
     }
@@ -695,6 +706,10 @@
     selectCity(cityKey, fly = true, openSheet = true) {
       const rec = this.cityRecords.get(cityKey);
       if (!rec) return;
+      if (this.selectedCityKey !== cityKey) {
+        this.selectMode = false;
+        this.selectedPhotoIds = new Set();
+      }
       this.selectedCityKey = cityKey;
       if (fly && this.map) {
         const target = this.toMapLatLng(rec.lat, rec.lon);
@@ -709,6 +724,8 @@
 
     closeCityDossier() {
       this.selectedCityKey = "";
+      this.selectMode = false;
+      this.selectedPhotoIds = new Set();
       this.host.closeModal?.("wn-city-album-modal");
     }
 
@@ -720,12 +737,100 @@
       const footEl = document.getElementById("wn-ca-footer");
       const batchBtn = document.getElementById("wn-ca-batch-btn");
       const batchInp = document.getElementById("wn-ca-batch-input");
+      const selectBtn = document.getElementById("wn-ca-select-btn");
+      const batchBar = document.getElementById("wn-ca-batch-bar");
+      const selectAllBtn = document.getElementById("wn-ca-select-all-btn");
+      const countEl = document.getElementById("wn-ca-batch-count");
+      const delBtn = document.getElementById("wn-ca-batch-del-btn");
       if (!gridEl || !footEl) return;
+
+      if (!this.selectedPhotoIds) this.selectedPhotoIds = new Set();
+      // Prune stale IDs if photos were deleted
+      const validIds = new Set(rec.photos.map((p) => p.id));
+      for (const sid of [...this.selectedPhotoIds]) {
+        if (!validIds.has(sid)) this.selectedPhotoIds.delete(sid);
+      }
+      if (!rec.photos.length) {
+        this.selectMode = false;
+        this.selectedPhotoIds.clear();
+      }
 
       if (titleEl) titleEl.textContent = rec.name;
       if (metaEl) {
         const prov = rec.province && rec.province !== rec.name ? `${rec.province} · ` : "";
-        metaEl.textContent = `${prov}${rec.photos.length} 张照片`;
+        metaEl.textContent = `${prov}${rec.photos.length} 张`;
+      }
+
+      const syncBatchBarUi = () => {
+        const selCount = this.selectedPhotoIds.size;
+        const allSelected = rec.photos.length > 0 && selCount === rec.photos.length;
+        if (selectBtn) {
+          selectBtn.hidden = rec.photos.length === 0;
+          selectBtn.textContent = this.selectMode ? "完成" : "管理";
+          selectBtn.classList.toggle("is-active", Boolean(this.selectMode));
+        }
+        if (batchBtn) batchBtn.hidden = Boolean(this.selectMode);
+        if (batchBar) batchBar.hidden = !this.selectMode;
+        if (selectAllBtn) selectAllBtn.textContent = allSelected ? "取消全选" : "全选";
+        if (countEl) countEl.textContent = `已选 ${selCount} 张`;
+        if (delBtn) {
+          delBtn.disabled = selCount === 0 || Boolean(this.batchDeleting);
+          delBtn.textContent = this.batchDeleting ? "正在删除…" : selCount > 0 ? `删除所选 (${selCount})` : "删除所选";
+        }
+      };
+
+      if (selectBtn) {
+        selectBtn.onclick = () => {
+          this.selectMode = !this.selectMode;
+          if (!this.selectMode) this.selectedPhotoIds.clear();
+          this.renderCityAlbumSheet(rec);
+        };
+      }
+
+      if (selectAllBtn) {
+        selectAllBtn.onclick = () => {
+          if (this.selectedPhotoIds.size === rec.photos.length) {
+            this.selectedPhotoIds.clear();
+          } else {
+            rec.photos.forEach((p) => this.selectedPhotoIds.add(p.id));
+          }
+          gridEl.querySelectorAll("[data-ca-photo]").forEach((btn) => {
+            const on = this.selectedPhotoIds.has(btn.dataset.caPhoto);
+            btn.classList.toggle("is-selected", on);
+            btn.setAttribute("aria-pressed", String(on));
+          });
+          syncBatchBarUi();
+        };
+      }
+
+      if (delBtn) {
+        delBtn.onclick = async () => {
+          const ids = [...this.selectedPhotoIds];
+          if (!ids.length || this.batchDeleting) return;
+          if (!window.confirm(`确定批量删除选中的 ${ids.length} 张照片吗？删除后也会同步移出云盘备份。`)) return;
+          this.batchDeleting = true;
+          syncBatchBarUi();
+          const statusEl = document.getElementById("wn-ca-upload-status");
+          try {
+            await this.host.batchDeletePhotos?.(ids, (done, total) => {
+              if (statusEl) {
+                statusEl.hidden = false;
+                statusEl.textContent = `正在批量删除 ${done} / ${total} 张…`;
+              }
+            });
+            this.selectedPhotoIds.clear();
+            this.selectMode = false;
+          } finally {
+            this.batchDeleting = false;
+            if (statusEl) {
+              statusEl.hidden = true;
+              statusEl.textContent = "";
+            }
+            const refreshed = this.cityRecords.get(rec.key);
+            if (refreshed) this.renderCityAlbumSheet(refreshed);
+            else this.renderCityAlbumSheet({ ...rec, photos: [] });
+          }
+        };
       }
 
       if (batchBtn && batchInp) {
@@ -739,19 +844,37 @@
       }
 
       if (rec.photos.length) {
+        const years = new Set(rec.photos.map((p) => String(p.takenDate || "").slice(0, 4)).filter(Boolean));
+        const multiYear = years.size > 1;
         gridEl.innerHTML = rec.photos
-          .map(
-            (ph) => `
-            <button type="button" class="wn-ca-photo" data-ca-photo="${esc(ph.id)}">
+          .map((ph) => {
+            const selected = this.selectMode && this.selectedPhotoIds.has(ph.id);
+            const rawDate = String(ph.takenDate || "");
+            const dateLabel = multiYear && rawDate.length >= 10 ? rawDate.slice(2).replace(/-/g, ".") : rawDate.slice(5);
+            return `
+            <button type="button" class="wn-ca-photo${this.selectMode ? " is-selecting" : ""}${selected ? " is-selected" : ""}" data-ca-photo="${esc(ph.id)}" aria-pressed="${selected ? "true" : "false"}">
               <img src="${ph.thumbData}" alt="${esc(ph.caption || rec.name)}" loading="lazy" decoding="async">
-              <span>${esc((ph.takenDate || "").slice(5))}</span>
-            </button>`
-          )
+              <em class="wn-ca-check-badge" aria-hidden="true">${selected ? "✓" : ""}</em>
+              <span>${esc(dateLabel)}</span>
+            </button>`;
+          })
           .join("");
         const cityPhotoList = rec.photos;
         gridEl.querySelectorAll("[data-ca-photo]").forEach((b) => {
           b.addEventListener("click", () => {
-            this.host.openLightboxById?.(b.dataset.caPhoto, cityPhotoList);
+            const pid = b.dataset.caPhoto;
+            if (this.selectMode) {
+              if (this.selectedPhotoIds.has(pid)) this.selectedPhotoIds.delete(pid);
+              else this.selectedPhotoIds.add(pid);
+              const on = this.selectedPhotoIds.has(pid);
+              b.classList.toggle("is-selected", on);
+              b.setAttribute("aria-pressed", String(on));
+              const badge = b.querySelector(".wn-ca-check-badge");
+              if (badge) badge.textContent = on ? "✓" : "";
+              syncBatchBarUi();
+              return;
+            }
+            this.host.openLightboxById?.(pid, cityPhotoList);
           });
         });
       } else {
@@ -763,6 +886,8 @@
         `;
         gridEl.querySelector("#wn-ca-empty-upload")?.addEventListener("click", () => batchInp?.click());
       }
+
+      syncBatchBarUi();
 
       footEl.innerHTML = `
         <div class="wn-md-note-box">
