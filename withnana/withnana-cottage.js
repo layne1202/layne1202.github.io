@@ -251,18 +251,18 @@
             </div>
           </div>
 
-          <!-- Streamlined 4-Button Single-Row Glass Action Dock (Rare tools tucked into 更多玩法) -->
+          <!-- Streamlined 4-Button Single-Row Glass Action Dock -->
           <div class="wn-cottage-dock">
             <div class="wn-dock-primary">
               <button type="button" class="wn-dock-btn is-warm" data-cottage-action="star">✦ 思念星</button>
               <button type="button" class="wn-dock-btn" data-cottage-action="cups">☕ 云干杯</button>
-              <button type="button" class="wn-dock-btn" data-cottage-action="pets">🐾 宠窝</button>
+              <button type="button" class="wn-dock-btn" data-cottage-action="toss">🎾 逗双宠</button>
               <button type="button" class="wn-dock-btn wn-dock-more-btn" id="wn-cottage-more-btn" data-cottage-action="more">··· 更多</button>
             </div>
             <div class="wn-dock-utils wn-dock-desk-only">
-              <button type="button" class="wn-dock-ico" id="wn-decor-desk-btn" data-cottage-action="decor" title="软装工坊" aria-label="软装工坊">🏡</button>
-              <button type="button" class="wn-dock-ico" id="wn-lamp-desk-btn" data-cottage-action="lamp" title="晚安灯 / 云自习" aria-label="晚安灯">🕯</button>
-              <button type="button" class="wn-dock-ico" id="wn-mixer-btn" data-cottage-action="mixer" title="白噪音混音台" aria-label="白噪音混音台">♫</button>
+              <button type="button" class="wn-dock-ico" id="wn-decor-desk-btn" data-cottage-action="decor" title="软装" aria-label="软装">🏡</button>
+              <button type="button" class="wn-dock-ico" id="wn-lamp-desk-btn" data-cottage-action="lamp" title="晚安灯" aria-label="晚安灯">🕯</button>
+              <button type="button" class="wn-dock-ico" id="wn-mixer-btn" data-cottage-action="mixer" title="白噪音" aria-label="白噪音">♫</button>
             </div>
           </div>
         </div>
@@ -936,6 +936,7 @@
           const act = btn.dataset.cottageAction;
           if (act === "star") this.sendShootingStarHeartbeat();
           else if (act === "cups") this.openCupsModal();
+          else if (act === "toss") this.tossPlayBall();
           else if (act === "pets") this.openPetsModal("profile");
           else if (act === "more") this.openCottageMoreModal();
           else if (act === "window") this.openWindowModal();
@@ -1210,6 +1211,69 @@
           await this.host.refreshLivePulse(d);
         }
       }
+    }
+
+    triggerSkyFireworks() {
+      const palette = ["255,214,118", "242,136,120", "255,244,210", "134,226,192", "255,176,112"];
+      const bursts = [
+        { cx: 0.43, cy: 0.24, delay: 0 },
+        { cx: 0.57, cy: 0.22, delay: 220 },
+        { cx: 0.50, cy: 0.19, delay: 440 }
+      ];
+      CD.CottageAudio.playFoley("chime");
+      if (navigator.vibrate) try { navigator.vibrate([12, 26, 16]); } catch {}
+      bursts.forEach((b, idx) => {
+        setTimeout(() => {
+          if (!this.mounted) return;
+          const col = palette[idx % palette.length];
+          for (let i = 0; i < 24; i++) {
+            const ang = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.18;
+            const spd = 0.0018 + Math.random() * 0.0036;
+            this.clinkSparks.push({
+              x: b.cx,
+              y: b.cy,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 0.0006,
+              life: 1.05,
+              color: col,
+              r: 2.2 + Math.random() * 1.6
+            });
+          }
+          if (idx === 1) CD.CottageAudio.playFoley("clink");
+        }, b.delay);
+      });
+      this.petPositions.pet_cat.pose = "look_up";
+      this.petPositions.pet_dog.pose = "look_up";
+      this.syncState(false);
+      if (this.lookUpTimer) clearTimeout(this.lookUpTimer);
+      this.lookUpTimer = setTimeout(() => {
+        this.lookUpTimer = 0;
+        if (!this.mounted) return;
+        if (this.petPositions.pet_cat.pose === "look_up") this.petPositions.pet_cat.pose = "cozy";
+        if (this.petPositions.pet_dog.pose === "look_up") this.petPositions.pet_dog.pose = "cozy";
+        this.syncState(false);
+      }, 2600);
+    }
+
+    tossPlayBall() {
+      if (navigator.vibrate) try { navigator.vibrate([14, 24, 14]); } catch {}
+      CD.CottageAudio.playFoley("chime");
+      this.playToyAnimation("pet_cat");
+      setTimeout(() => this.playToyAnimation("pet_dog"), 140);
+      this.spawnBurst("pet_cat", "🧶", 4);
+      this.spawnBurst("pet_dog", "🎾", 4);
+      // Also credit pet play gently in background
+      const pickId = Math.random() < 0.5 ? "pet_cat" : "pet_dog";
+      this.host.apiFetch(`/pets/${encodeURIComponent(pickId)}/interact`, {
+        method: "POST",
+        body: JSON.stringify({ action: "play" })
+      }).then((res) => {
+        if (res.ok && res.data?.home) {
+          const st = this.host.getState();
+          st.home = res.data.home;
+          this.syncState(false);
+        }
+      }).catch(() => {});
     }
 
     spawnClinkSparks() {
@@ -1506,9 +1570,9 @@
 
           for (let i = this.clinkSparks.length - 1; i >= 0; i--) {
             const sp = this.clinkSparks[i];
-            sp.x += sp.vx * dtScale; sp.y += sp.vy * dtScale; sp.vy += 0.00014 * dtScale; sp.life -= 0.028 * dtScale;
-            ctx.fillStyle = `rgba(255, 214, 118, ${Math.max(0, sp.life).toFixed(2)})`;
-            ctx.beginPath(); ctx.arc(sp.x * w, sp.y * h, 2.8, 0, Math.PI * 2); ctx.fill();
+            sp.x += sp.vx * dtScale; sp.y += sp.vy * dtScale; sp.vy += 0.00012 * dtScale; sp.life -= 0.024 * dtScale;
+            ctx.fillStyle = `rgba(${sp.color || "255, 214, 118"}, ${Math.max(0, sp.life).toFixed(2)})`;
+            ctx.beginPath(); ctx.arc(sp.x * w, sp.y * h, sp.r || 2.8, 0, Math.PI * 2); ctx.fill();
             if (sp.life <= 0) this.clinkSparks.splice(i, 1);
           }
         }
@@ -1538,10 +1602,9 @@
             </div>
             <div class="wn-visit-banner">
               <div>
-                <strong style="font-family:var(--font-serif);">🪟 亚麻纱帘当前：${prefs.curtainsOpen ? "轻盈拉开中" : "温柔合拢遮光中"}</strong>
-                <small style="display:block;color:var(--muted);margin-top:2px;">拉上纱帘可营造安静的私密午睡氛围</small>
+                <strong style="font-family:var(--font-serif);">🪟 纱帘：${prefs.curtainsOpen ? "已拉开" : "已拉合"}</strong>
               </div>
-              <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-curtain-toggle-btn">${prefs.curtainsOpen ? "拉合纱帘" : "拉开纱帘"}</button>
+              <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-curtain-toggle-btn">${prefs.curtainsOpen ? "拉合" : "拉开"}</button>
             </div>
           </div>
         `;
@@ -1577,20 +1640,21 @@
       const body = document.getElementById("wn-simple-body");
       body.innerHTML = `
         <div class="wn-sheet-grid">
+          <button type="button" class="wn-sheet-tile" data-cm="pets"><span>🐾</span><strong>宠窝换装</strong></button>
           <button type="button" class="wn-sheet-tile" data-cm="decor"><span>🏡</span><strong>软装工坊</strong></button>
           <button type="button" class="wn-sheet-tile" data-cm="visit"><span>🚄</span><strong>跨城串门</strong></button>
-          <button type="button" class="wn-sheet-tile" data-cm="lamp"><span>🕯</span><strong>晚安 / 自习</strong></button>
-          <button type="button" class="wn-sheet-tile${soundOn ? " is-active" : ""}" data-cm="mixer"><span>♫</span><strong>${soundOn ? "白噪音·播" : "白噪音混音"}</strong></button>
-          <button type="button" class="wn-sheet-tile" data-cm="snapshot"><span>📷</span><strong>小屋拍立得</strong></button>
-          <button type="button" class="wn-sheet-tile" data-cm="diary"><span>📜</span><strong>宠物日记</strong></button>
-          <button type="button" class="wn-sheet-tile" data-cm="fortune"><span>🎋</span><strong>今日幸运签</strong></button>
-          <button type="button" class="wn-sheet-tile" data-cm="notes"><span>📌</span><strong>软木便利贴</strong></button>
+          <button type="button" class="wn-sheet-tile" data-cm="lamp"><span>🕯</span><strong>晚安灯</strong></button>
+          <button type="button" class="wn-sheet-tile${soundOn ? " is-active" : ""}" data-cm="mixer"><span>♫</span><strong>${soundOn ? "白噪音·播" : "白噪音"}</strong></button>
+          <button type="button" class="wn-sheet-tile" data-cm="snapshot"><span>📷</span><strong>拍立得</strong></button>
+          <button type="button" class="wn-sheet-tile" data-cm="fortune"><span>🎋</span><strong>幸运签</strong></button>
+          <button type="button" class="wn-sheet-tile" data-cm="notes"><span>📌</span><strong>便利贴</strong></button>
         </div>
       `;
       body.querySelectorAll("[data-cm]").forEach((b) => {
         b.addEventListener("click", () => {
           const act = b.dataset.cm;
-          if (act === "decor") this.openDecorModal("wallpaper");
+          if (act === "pets") this.openPetsModal("profile");
+          else if (act === "decor") this.openDecorModal("wallpaper");
           else if (act === "visit") this.openPetsModal("visit");
           else if (act === "lamp") this.openLampModal();
           else if (act === "mixer") this.openMixerModal();
@@ -1611,26 +1675,24 @@
         const herName = st.profile?.her?.name || "娜娜";
         const myCup = st.viewer.role === "him" ? cups.him : cups.her;
 
-        const distLabel = (st.profile?.distanceKm || 1089).toLocaleString();
-        document.getElementById("wn-simple-title").textContent = `茶几双杯 · 跨越 ${distLabel} km 云干杯`;
+        document.getElementById("wn-simple-title").textContent = "☕ 云干杯";
         const body = document.getElementById("wn-simple-body");
         body.innerHTML = `
           <div class="wn-form-stack">
             <div class="wn-dual-notes-grid">
-              <div class="wn-pet-panel-card" style="padding:0.8rem;">
-                <strong style="font-family:var(--font-serif);font-size:0.86rem;">☕ ${esc(himName)}的青灰陶杯</strong>
-                <div style="font-size:0.9rem;color:var(--text-strong);">${cups.him?.steaming ? `${esc(cups.him.emoji)} 热气腾腾的「${esc(cups.him.drink)}」` : "杯子空着，等他来倒一杯…"}</div>
+              <div class="wn-pet-panel-card" style="padding:0.72rem;">
+                <strong style="font-family:var(--font-serif);font-size:0.84rem;">☕ ${esc(himName)}</strong>
+                <div style="font-size:0.86rem;color:var(--text-strong);">${cups.him?.steaming ? `${esc(cups.him.emoji)} ${esc(cups.him.drink)}` : "空杯"}</div>
               </div>
-              <div class="wn-pet-panel-card" style="padding:0.8rem;">
-                <strong style="font-family:var(--font-serif);font-size:0.86rem;">🌷 ${esc(herName)}的暖陶红杯</strong>
-                <div style="font-size:0.9rem;color:var(--text-strong);">${cups.her?.steaming ? `${esc(cups.her.emoji)} 热气腾腾的「${esc(cups.her.drink)}」` : "杯子空着，等她来倒一杯…"}</div>
+              <div class="wn-pet-panel-card" style="padding:0.72rem;">
+                <strong style="font-family:var(--font-serif);font-size:0.84rem;">🌷 ${esc(herName)}</strong>
+                <div style="font-size:0.86rem;color:var(--text-strong);">${cups.her?.steaming ? `${esc(cups.her.emoji)} ${esc(cups.her.drink)}` : "空杯"}</div>
               </div>
             </div>
             <div class="wn-ctrl-row">
-              <span>选一杯你此刻在喝的饮品（6 小时内两人都倒杯即触发「云干杯 ✦」）</span>
               <div class="wn-drink-grid">
                 ${CD.DRINK_PRESETS.map(
-                  (d) => `<button type="button" class="wn-drink-chip${myCup?.steaming && myCup?.drink === d.drink ? " is-picked" : ""}" data-drink="${esc(d.drink)}" data-emoji="${esc(d.emoji)}"><span style="font-size:1.2rem;">${d.emoji}</span><span>${esc(d.drink)}</span></button>`
+                  (d) => `<button type="button" class="wn-drink-chip${myCup?.steaming && myCup?.drink === d.drink ? " is-picked" : ""}" data-drink="${esc(d.drink)}" data-emoji="${esc(d.emoji)}"><span style="font-size:1.25rem;">${d.emoji}</span><span>${esc(d.drink)}</span></button>`
                 ).join("")}
               </div>
             </div>

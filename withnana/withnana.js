@@ -590,17 +590,11 @@
     if (pinStage) pinStage.hidden = !tokenLoginEnabled;
     const sub = $("wn-auth-sub");
     if (sub) {
-      sub.textContent = showFaceId
-        ? tokenLoginEnabled
-          ? "面容 ID 刷脸直达 · 或轻触 4 位信物（30 天免登）"
-          : "高安全模式 · 请使用面容 ID 或密语进入（30 天免登）"
-        : tokenLoginEnabled
-          ? "输入 4 位信物 · 30 天免密"
-          : "高安全模式 · 请使用长密语或主理人账号登录";
+      sub.textContent = showFaceId ? "面容 ID · 30 天免登" : "30 天免登";
     }
     const hint = $("wn-partner-hint");
     if (hint && !partnerPassEnabled) {
-      hint.textContent = "提示：主理人登录后，可在「安全与设定」里生成 10 分钟一次性授权链接或设定长密语。";
+      hint.textContent = "在「安全与设定」可配置密语或授权链接";
     }
     dismissBootVeil();
   }
@@ -2560,60 +2554,194 @@
     });
   }
 
+  /* ==================== PLAYFUL EMOJI SHOWER + DATE/FOOD GACHA MACHINE ==================== */
+  function spawnEmojiShower(emoji = "✨", count = 14) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i += 1) {
+      const span = document.createElement("span");
+      span.className = "wn-emoji-rain";
+      span.textContent = emoji;
+      span.style.left = `${8 + Math.random() * 84}vw`;
+      span.style.fontSize = `${1.25 + Math.random() * 0.95}rem`;
+      span.style.animationDelay = `${Math.round(Math.random() * 340)}ms`;
+      span.style.animationDuration = `${1100 + Math.round(Math.random() * 550)}ms`;
+      frag.appendChild(span);
+      window.setTimeout(() => span.remove(), 1900);
+    }
+    document.body.appendChild(frag);
+  }
+
+  const GACHA_POOLS = {
+    food: [
+      "🍜 刀削面", "🍲 潮汕牛肉火锅", "🍣 日料寿司", "🧋 芋泥波波奶茶",
+      "🍗 韩式炸鸡", "🥟 手工小笼包", "🥘 寿喜烧", "🍢 深夜烧烤",
+      "🍝 奶油意面", "🍧 芒果绵绵冰", "🌮 墨西哥塔可", "🍛 咖喱蛋包饭",
+      "🥩 炭烤牛排", "🥗 轻食能量碗", "🍡 糖葫芦配板栗", "🦀 蟹黄拌面"
+    ],
+    play: [
+      "🎬 同步看一部老电影", "🎧 语音一起散步 20 分钟", "🎨 互相画一幅简笔画头像",
+      "📸 各自拍此刻的天空", "🎵 互相推 3 首私藏歌", "🏃 同步去运动间打卡",
+      "☕ 云干杯喝同款饮品", "🎮 连麦下一盘五子棋", "📷 翻一张旧合影写背面",
+      "💌 写一封 3 句话小情书", "🌅 明天互相早安打卡", "🎁 互相挑件 30 元小惊喜"
+    ],
+    travel: [
+      "🏯 太原晋祠古风散步", "🌃 上海外滩吹晚风", "🌊 青岛海边看日落",
+      "🍵 杭州西湖慢骑行", "🐼 成都吃火锅看熊猫", "🏝 厦门鼓浪屿听海",
+      "🍁 南京梧桐大道漫步", "🌸 苏州平江路喝茶", "🏔 大理洱海自驾",
+      "❄️ 哈尔滨看雪吃马迭尔", "🏮 重庆洪崖洞夜景", "🌅 舟山海岛看日出"
+    ]
+  };
+
+  function openGachaModal() {
+    let activeCat = "food";
+    let spinning = false;
+    let lastPicked = "";
+
+    $("wn-simple-title").textContent = "🎲 灵感扭蛋机";
+    $("wn-simple-body").innerHTML = `
+      <div class="wn-gacha-wrap">
+        <div class="wn-mini-tabs wn-gacha-tabs" id="wn-gacha-tabs">
+          <button type="button" class="wn-mini-tab is-active" data-gcat="food">🍜 吃什么</button>
+          <button type="button" class="wn-mini-tab" data-gcat="play">🎬 一起玩</button>
+          <button type="button" class="wn-mini-tab" data-gcat="travel">🗺 去哪玩</button>
+        </div>
+        <div class="wn-gacha-stage" id="wn-gacha-stage">
+          <div class="wn-gacha-orb">🎲</div>
+          <strong class="wn-gacha-result" id="wn-gacha-result">点一下，摇出灵感</strong>
+        </div>
+        <div class="wn-gacha-actions">
+          <button type="button" class="wn-btn-primary wn-flex-1" id="wn-gacha-spin-btn">🎲 摇一颗</button>
+          <button type="button" class="wn-ghost-btn" id="wn-gacha-wish-btn" hidden>+ 存心愿</button>
+        </div>
+      </div>
+    `;
+
+    const resultEl = $("wn-gacha-result");
+    const stageEl = $("wn-gacha-stage");
+    const spinBtn = $("wn-gacha-spin-btn");
+    const wishBtn = $("wn-gacha-wish-btn");
+
+    document.querySelectorAll("#wn-gacha-tabs button").forEach((b) => {
+      b.addEventListener("click", () => {
+        if (spinning) return;
+        activeCat = b.dataset.gcat;
+        document.querySelectorAll("#wn-gacha-tabs button").forEach((x) => x.classList.toggle("is-active", x === b));
+        resultEl.textContent = "点一下，摇出灵感";
+        wishBtn.hidden = true;
+      });
+    });
+
+    spinBtn?.addEventListener("click", () => {
+      if (spinning) return;
+      spinning = true;
+      wishBtn.hidden = true;
+      stageEl.classList.add("is-spinning");
+      spinBtn.disabled = true;
+      const pool = GACHA_POOLS[activeCat] || GACHA_POOLS.food;
+      let step = 0;
+      const totalSteps = 16;
+      const runStep = () => {
+        const item = pool[Math.floor(Math.random() * pool.length)];
+        resultEl.textContent = item;
+        step += 1;
+        if (step < totalSteps) {
+          const delay = 45 + step * step * 1.4;
+          window.setTimeout(runStep, delay);
+        } else {
+          lastPicked = item;
+          spinning = false;
+          spinBtn.disabled = false;
+          stageEl.classList.remove("is-spinning");
+          stageEl.classList.remove("is-pop");
+          void stageEl.offsetWidth;
+          stageEl.classList.add("is-pop");
+          playKeyholeUnlockChord();
+          if (navigator.vibrate) try { navigator.vibrate([14, 24, 18]); } catch {}
+          spawnEmojiShower(item.split(" ")[0] || "✨", 12);
+          wishBtn.hidden = false;
+        }
+      };
+      runStep();
+    });
+
+    wishBtn?.addEventListener("click", async () => {
+      if (!lastPicked) return;
+      wishBtn.disabled = true;
+      const catMap = { food: "food", play: "remote", travel: "travel" };
+      const res = await apiFetch("/wishes", {
+        method: "POST",
+        body: JSON.stringify({ title: lastPicked, category: catMap[activeCat] || "reunion" })
+      });
+      wishBtn.disabled = false;
+      if (res.ok && res.data?.wish) {
+        state.wishes.unshift(res.data.wish);
+        dirtyTabs.add("footprints");
+        wishBtn.hidden = true;
+        showToast("已加入心愿清单 ✦", 1800);
+      }
+    });
+
+    openModal("wn-simple-modal");
+  }
+
   /* ==================== SIMPLE QUICK MODAL (STATUS / NEW WISH) ==================== */
   function openStatusModal() {
     const isHer = state.viewer.role === "her";
     const cur = isHer ? state.profile?.her : state.profile?.him;
     const presets = isHer
       ? [
-          ["🌷", "在太原好好生活，也在想你", "🌷 好好生活"],
-          ["🍵", "刚忙完歇口气，泡杯热茶", "🍵 歇口气"],
-          ["🍜", "正在吃顿好吃的，想分享给你", "🍜 干饭中"],
-          ["🌧", "听着风声有点想见你", "🌧 很想你"],
-          ["🌙", "准备早点休息啦，晚安", "🌙 准备休息"]
+          ["🌷", "好好生活中", "🌷 好好生活"],
+          ["🍵", "泡杯热茶歇口气", "🍵 歇口气"],
+          ["🍜", "正在干饭中", "🍜 干饭中"],
+          ["🌧", "突然很想你", "🌧 很想你"],
+          ["🌙", "准备睡觉啦", "🌙 晚安"]
         ]
       : [
-          ["☕", "在上海科研搬砖中，也在想你", "☕ 科研搬砖"],
-          ["🚇", "刚下班回程路上，想听你说话", "🚇 刚下班"],
-          ["🍜", "正在吃顿好吃的", "🍜 干饭中"],
-          ["🌧", "上海起风了，有点想太原的你", "🌧 很想你"],
-          ["🌙", "准备早点休息啦，梦里见", "🌙 准备休息"]
+          ["☕", "搬砖也在想你", "☕ 搬砖中"],
+          ["🚇", "刚下班回家", "🚇 刚下班"],
+          ["🍜", "正在干饭中", "🍜 干饭中"],
+          ["🌧", "突然很想你", "🌧 很想你"],
+          ["🌙", "准备睡觉啦", "🌙 晚安"]
         ];
-    $("wn-simple-title").textContent = isHer ? "更新娜娜的此刻状态" : "更新振国的此刻状态";
+    $("wn-simple-title").textContent = "更新状态";
     $("wn-simple-body").innerHTML = `
       <form id="wn-quick-status-form" class="wn-form-stack">
         <div class="wn-pill-choices" id="wn-status-presets">
           ${presets.map(([ico, txt, lbl]) => `<button type="button" data-st="${ico}|${txt}">${lbl}</button>`).join("")}
         </div>
-        <div class="wn-field-row-2" style="grid-template-columns:84px 1fr;">
-          <label class="wn-field"><span>小图标</span><input id="wn-qs-emoji" type="text" maxlength="6" value="${escapeHtml(cur?.emoji || "✦")}"></label>
-          <label class="wn-field"><span>此刻一句话</span><input id="wn-qs-text" type="text" maxlength="80" value="${escapeHtml(cur?.status || "")}" placeholder="写一句此刻的心情…" required></label>
+        <div class="wn-field-row-2" style="grid-template-columns:76px 1fr;">
+          <label class="wn-field"><span>图标</span><input id="wn-qs-emoji" type="text" maxlength="6" value="${escapeHtml(cur?.emoji || "✦")}"></label>
+          <label class="wn-field"><span>自定义</span><input id="wn-qs-text" type="text" maxlength="80" value="${escapeHtml(cur?.status || "")}" placeholder="写一句…" required></label>
         </div>
         <div class="wn-modal-foot">
           <button type="button" class="wn-ghost-btn" data-close-modal="wn-simple-modal">取消</button>
-          <button type="submit" class="wn-btn-primary">同步到双城卡片 ✦</button>
+          <button type="submit" class="wn-btn-primary">同步 ✦</button>
         </div>
       </form>
     `;
-    document.querySelectorAll("#wn-status-presets button").forEach((b) => {
-      b.addEventListener("click", () => {
-        const [em, tx] = b.dataset.st.split("|");
-        $("wn-qs-emoji").value = em;
-        $("wn-qs-text").value = tx;
-      });
-    });
-    $("wn-quick-status-form").addEventListener("submit", async (ev) => {
-      ev.preventDefault();
+    const syncStatus = async (emoji, text) => {
       const res = await apiFetch("/status", {
         method: "PUT",
-        body: JSON.stringify({ emoji: $("wn-qs-emoji").value.trim(), status: $("wn-qs-text").value.trim() })
+        body: JSON.stringify({ emoji, status: text })
       });
       if (res.ok && res.data?.profile) {
         state.profile = res.data.profile;
         renderNowView();
         closeModal("wn-simple-modal");
-        showToast("已同步你的此刻状态 ✦");
+        spawnEmojiShower(emoji || "✦", 10);
+        showToast(`${emoji} ${text}`, 1800);
       }
+    };
+    // 1-Tap Instant Sync on Preset Chips (Zero Extra Confirm Tap!)
+    document.querySelectorAll("#wn-status-presets button").forEach((b) => {
+      b.addEventListener("click", () => {
+        const [em, tx] = b.dataset.st.split("|");
+        syncStatus(em, tx);
+      });
+    });
+    $("wn-quick-status-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      await syncStatus($("wn-qs-emoji").value.trim(), $("wn-qs-text").value.trim());
     });
     openModal("wn-simple-modal");
   }
@@ -3006,6 +3134,69 @@
     $("wn-edit-status-btn")?.addEventListener("click", openStatusModal);
     $("wn-quick-moment-btn")?.addEventListener("click", () => openUploadModal({ isMoment: true }));
     $("wn-add-moment-link")?.addEventListener("click", () => openUploadModal({ isMoment: true }));
+
+    // Interactive Cross-City Poke Strip (Instant Emoji Rain + Live Status Sync!)
+    document.querySelectorAll("#wn-poke-strip [data-poke]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const [emoji, text] = (btn.dataset.poke || "🫶|抱抱你").split("|");
+        spawnEmojiShower(emoji, 14);
+        playKeyholeChime(2);
+        if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
+        const res = await apiFetch("/status", {
+          method: "PUT",
+          body: JSON.stringify({ emoji, status: text })
+        });
+        if (res.ok && res.data?.profile) {
+          state.profile = res.data.profile;
+          renderNowView();
+        }
+        showToast(`${emoji} 已发给对方`, 1600);
+      });
+    });
+
+    // Sky Fireworks Button + Date/Food Gacha Machine
+    $("wn-firework-btn")?.addEventListener("click", async () => {
+      cottage?.triggerSkyFireworks?.();
+      spawnEmojiShower("🎇", 12);
+      const res = await apiFetch("/heartbeat", { method: "POST" });
+      if (res.ok && res.data?.profile) {
+        state.profile = res.data.profile;
+        if (res.data.home) state.home = res.data.home;
+        renderNowView();
+      }
+      showToast("🎇 跨城烟花已绽放 ✦", 1800);
+    });
+    $("wn-gacha-open-btn")?.addEventListener("click", openGachaModal);
+
+    // 1-Tap Upload Sticker Chips, Reunion Route Presets & Letter Starters
+    document.querySelectorAll("#wn-up-quick-chips [data-up-chip]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [cap, tag] = (btn.dataset.upChip || "").split("|");
+        if ($("wn-up-caption")) {
+          $("wn-up-caption").value = cap;
+          $("wn-preview-caption-live").textContent = cap;
+        }
+        if ($("wn-up-tags") && tag) $("wn-up-tags").value = tag;
+      });
+    });
+    document.querySelectorAll("#wn-reu-presets [data-reu-pre]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [from, to, km, trav, trans, title] = (btn.dataset.reuPre || "").split("|");
+        if ($("wn-reu-from")) $("wn-reu-from").value = from;
+        if ($("wn-reu-to")) $("wn-reu-to").value = to;
+        if ($("wn-reu-km")) $("wn-reu-km").value = km;
+        if ($("wn-reu-traveler")) $("wn-reu-traveler").value = trav;
+        if ($("wn-reu-transport")) $("wn-reu-transport").value = trans;
+        if ($("wn-reu-title") && !$("wn-reu-title").value.trim()) $("wn-reu-title").value = title;
+      });
+    });
+    document.querySelectorAll("#wn-ltr-starters [data-ltr-st]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [title, body] = (btn.dataset.ltrSt || "").split("|");
+        if ($("wn-ltr-title")) $("wn-ltr-title").value = title;
+        if ($("wn-ltr-body")) $("wn-ltr-body").value = body;
+      });
+    });
     $("wn-shuffle-memory-btn")?.addEventListener("click", () => {
       const pool = state.photos.filter((ph) => !ph.isSealed);
       if (pool.length < 2) {

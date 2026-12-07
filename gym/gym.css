@@ -2719,3 +2719,170 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
 .kr-cmp-slider-stage {
   touch-action: none;
 }
+
+/* ==================== ZERO-PROSE MINIMALISM & PLAYFUL KINETIC TOYS ==================== */
+.kr-kicker,
+.kr-section-hero p,
+.kr-upload-empty small {
+  display: none;
+}
+
+/* Quick Tools Pill Row */
+.kr-quick-tools-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.kr-mini-pill-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--kr-border-strong);
+  background: var(--kr-surface-muted);
+  color: var(--kr-ink);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+.kr-mini-pill-btn:active { transform: scale(0.93); border-color: var(--kr-amber); }
+
+/* Live Couple Weekly PK Tug-of-War Energy Bar */
+.kr-pk-wrap {
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: var(--kr-surface-elev);
+  border: 1px solid var(--kr-border);
+}
+.kr-pk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.kr-pk-side { font-weight: 700; }
+.kr-pk-side.is-me b { color: var(--kr-amber); }
+.kr-pk-side.is-other b { color: var(--kr-mint); }
+.kr-pk-vs {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--kr-muted);
+  letter-spacing: 0.04em;
+}
+.kr-pk-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--kr-mint);
+  overflow: hidden;
+  position: relative;
+}
+.kr-pk-fill-me {
+  height: 100%;
+  border-radius: 999px 0 0 999px;
+  background: linear-gradient(90deg, var(--kr-amber), var(--kr-coral));
+  border-right: 2px solid var(--kr-surface-solid);
+  transition: width 420ms var(--kr-ease);
+}
+
+/* 5-Slot Playful Emoji Bomb Bar */
+.kr-emoji-bomb-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.kr-emoji-bomb-row::-webkit-scrollbar { display: none; }
+@media (max-width: 720px) {
+  .kr-cheer-actions.kr-emoji-bomb-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr) 40px;
+    gap: 5px;
+  }
+}
+
+/* Workout Mystery Gacha & Live HIIT Timer Modals */
+.kr-gacha-body, .kr-timer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.kr-gacha-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 160px;
+  padding: 20px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, var(--kr-amber-soft), var(--kr-mint-soft));
+  border: 1.5px dashed color-mix(in srgb, var(--kr-amber) 45%, var(--kr-border));
+  text-align: center;
+}
+.kr-gacha-ico { font-size: 2.8rem; line-height: 1; }
+.kr-gacha-stage.is-spinning .kr-gacha-ico { animation: krSpinShake 130ms linear infinite; }
+@keyframes krSpinShake {
+  0%, 100% { transform: rotate(-16deg) scale(1.06); }
+  50% { transform: rotate(16deg) scale(0.94); }
+}
+.kr-gacha-name { font-family: var(--kr-font-serif); font-size: 1.38rem; }
+.kr-gacha-meta { font-size: 0.82rem; font-weight: 700; color: var(--kr-amber); }
+
+.kr-timer-dial {
+  width: 210px;
+  height: 210px;
+  margin: 4px auto;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--kr-surface-muted);
+  border: 6px solid var(--kr-border-strong);
+  transition: border-color 280ms ease, box-shadow 280ms ease;
+}
+.kr-timer-dial.is-work {
+  border-color: var(--kr-amber);
+  box-shadow: 0 0 0 10px var(--kr-amber-soft);
+}
+.kr-timer-dial.is-rest {
+  border-color: var(--kr-mint);
+  box-shadow: 0 0 0 10px var(--kr-mint-soft);
+}
+.kr-timer-phase { font-size: 0.76rem; font-weight: 800; color: var(--kr-muted); }
+.kr-timer-clock { font-size: 2.55rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.kr-timer-round { font-size: 0.72rem; color: var(--kr-muted); }
+
+/* Floating Emoji Rain & Victory Confetti */
+.kr-emoji-rain {
+  position: fixed;
+  bottom: 14vh;
+  z-index: 9999;
+  pointer-events: none;
+  animation: krEmojiFloat 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes krEmojiFloat {
+  0% { opacity: 0; transform: translate3d(0, 24px, 0) scale(0.6); }
+  20% { opacity: 1; transform: translate3d(0, -16px, 0) scale(1.16); }
+  100% { opacity: 0; transform: translate3d(0, -52vh, 0) scale(0.92) rotate(12deg); }
+}
+.kr-confetti-piece {
+  position: fixed;
+  top: -12px;
+  width: 9px;
+  height: 14px;
+  border-radius: 3px;
+  z-index: 9999;
+  pointer-events: none;
+  animation: krConfettiDrop 1.45s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
+}
+@keyframes krConfettiDrop {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
+  100% { opacity: 0; transform: translate3d(var(--drift, 30px), 86vh, 0) rotate(520deg); }
+}

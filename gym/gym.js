@@ -441,13 +441,7 @@
     if (pinStage) pinStage.hidden = !tokenLoginEnabled;
     const sub = $("kr-auth-sub");
     if (sub) {
-      sub.textContent = showFaceId
-        ? tokenLoginEnabled
-          ? "面容 ID 刷脸直达 · 或轻触 4 位信物（30 天免登）"
-          : "高安全模式 · 请使用面容 ID 解锁（30 天免登）"
-        : tokenLoginEnabled
-          ? "输入 4 位信物 · 与暖居共享 30 天免密"
-          : "高安全模式 · 请前往暖居使用长密语或主理人账号登录";
+      sub.textContent = showFaceId ? "面容 ID · 30 天免登" : "30 天免登";
     }
     dismissBootVeil();
     renderPinSlots("idle");
@@ -773,6 +767,27 @@
     $("kr-dual-rings-grid").innerHTML =
       renderRingCard(me, sumMe, goalMe, true) + renderRingCard(other, sumOther, goalOther, false);
 
+    // Live Couple Weekly PK Tug-of-War Bar
+    const pkBar = $("kr-pk-bar");
+    if (pkBar) {
+      const mMin = Number(sumMe.weekMinutes || 0);
+      const oMin = Number(sumOther.weekMinutes || 0);
+      const totalMin = mMin + oMin;
+      const myShare = totalMin > 0 ? Math.max(14, Math.min(86, Math.round((mMin / totalMin) * 100))) : 50;
+      const myLead = mMin > oMin;
+      const otherLead = oMin > mMin;
+      pkBar.innerHTML = `
+        <div class="kr-pk-head">
+          <span class="kr-pk-side is-me">${myLead ? "👑 " : ""}${escapeHtml(roleName(me))} <b>${mMin}m</b></span>
+          <span class="kr-pk-vs">⚔ 本周 PK</span>
+          <span class="kr-pk-side is-other">${otherLead ? "👑 " : ""}${escapeHtml(roleName(other))} <b>${oMin}m</b></span>
+        </div>
+        <div class="kr-pk-track">
+          <div class="kr-pk-fill-me" style="width:${myShare}%"></div>
+        </div>
+      `;
+    }
+
     // Latest Cheer Line
     const latestCheer = state.cheers[0];
     const cheerEl = $("kr-latest-cheer-line");
@@ -785,7 +800,7 @@
           <span>${escapeHtml(latestCheer.message)}</span>
         `;
       } else {
-        cheerEl.innerHTML = `<span class="kr-cheer-badge">✦ 互督</span><span>给 ${escapeHtml(roleName(other))} 发一颗打气吧</span>`;
+        cheerEl.innerHTML = `<span class="kr-cheer-badge">✦ 互督</span><span>点表情给 ${escapeHtml(roleName(other))} 加油</span>`;
       }
     }
 
@@ -814,8 +829,8 @@
     if (!recent.length) {
       feedEl.innerHTML = `
         <div class="kr-empty">
-          <strong>还没有训练记录</strong>
-          <p>点击上方任意运动项目，3 秒完成你们的第一场打卡 ✦</p>
+          <strong>暂无打卡</strong>
+          <p>点上方运动图标开始</p>
         </div>`;
     } else {
       feedEl.innerHTML = recent.map((w) => renderWorkoutRowHtml(w)).join("");
@@ -832,9 +847,8 @@
     if (!myPhotos.length) {
       slot.innerHTML = `
         <div class="kr-empty">
-          <strong>上传你的第 1 张体态基准照</strong>
-          <p>每隔 1~2 周拍一张，后续可拖动卷帘与延时回放见证身材蜕变。</p>
-          <button type="button" class="kr-btn-primary" id="kr-snap-first-btn">+ 拍摄 / 上传 Day 1 体态照</button>
+          <strong>留一张 Day 1 体态照</strong>
+          <button type="button" class="kr-btn-primary" id="kr-snap-first-btn">+ 拍第一张</button>
         </div>`;
       $("kr-snap-first-btn")?.addEventListener("click", () => openPhotoUploadModal());
       return;
@@ -846,10 +860,10 @@
     const spanDays = Math.max(0, daysBetween(earliest.takenDate, latest.takenDate));
     const nudge =
       sinceDays === 0
-        ? "今天刚刚留影，继续保持自律节奏！"
+        ? `已存 ${myPhotos.length} 张 · 今日已留影`
         : sinceDays >= 10
-          ? `距上次体态留影已过 ${sinceDays} 天，很适合再拍一张对照新变化。`
-          : `已累计留存 ${myPhotos.length} 帧体态档案（跨度 ${spanDays} 天）。`;
+          ? `距上次 ${sinceDays} 天 · 适合新拍`
+          : `已存 ${myPhotos.length} 张 · 跨度 ${spanDays} 天`;
 
     slot.innerHTML = `
       <div class="kr-snapshot-box">
@@ -1555,7 +1569,8 @@
       markAllTabsDirty();
       renderNavBadges();
       renderActiveTab();
-      showToast(editId ? "训练记录已更新 ✓" : `打卡成功！暖居暖度 +10 ✦`, 2200);
+      if (!editId) window._spawnKineticConfetti?.();
+      showToast(editId ? "已更新 ✓" : "打卡成功 · 暖意 +10 ✦", 2000);
     } finally {
       btn.disabled = false;
     }
@@ -2601,6 +2616,244 @@
 
     // Modal 6 / 7: Security Center, Face ID Login & Tap-to-Peek Physique Blur
     $("kr-security-btn")?.addEventListener("click", openSecurityModal);
+
+    // Playful Kinetic Toys: Confetti, Emoji Bomb, Workout Gacha & Live HIIT Timer
+    function playKineticBeep(freq = 660, ms = 90) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = new AC();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + ms / 1000);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + ms / 1000);
+        setTimeout(() => ctx.close?.(), ms + 80);
+      } catch {}
+    }
+
+    function spawnEmojiBomb(emoji = "🔥", count = 14) {
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < count; i += 1) {
+        const el = document.createElement("span");
+        el.className = "kr-emoji-rain";
+        el.textContent = emoji;
+        el.style.left = `${8 + Math.random() * 84}vw`;
+        el.style.fontSize = `${1.25 + Math.random() * 0.9}rem`;
+        el.style.animationDelay = `${Math.round(Math.random() * 280)}ms`;
+        frag.appendChild(el);
+        setTimeout(() => el.remove(), 1700);
+      }
+      document.body.appendChild(frag);
+    }
+
+    function spawnKineticConfetti() {
+      const colors = ["#F5A54A", "#22C79A", "#F27968", "#58A6FF", "#FFF6E5"];
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < 26; i += 1) {
+        const p = document.createElement("span");
+        p.className = "kr-confetti-piece";
+        p.style.left = `${10 + Math.random() * 80}vw`;
+        p.style.background = colors[i % colors.length];
+        p.style.setProperty("--drift", `${Math.round((Math.random() - 0.5) * 140)}px`);
+        p.style.animationDelay = `${Math.round(Math.random() * 260)}ms`;
+        frag.appendChild(p);
+        setTimeout(() => p.remove(), 1800);
+      }
+      document.body.appendChild(frag);
+      playKineticBeep(587, 110);
+      setTimeout(() => playKineticBeep(880, 180), 110);
+      if (navigator.vibrate) try { navigator.vibrate([16, 26, 20]); } catch {}
+    }
+    window._spawnKineticConfetti = spawnKineticConfetti;
+
+    // Extra 1-Tap Emoji Bomb Cheers
+    document.querySelectorAll("[data-bomb-cheer]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const [emoji, msg] = (btn.dataset.bombCheer || "💪|冲鸭").split("|");
+        spawnEmojiBomb(emoji, 14);
+        playKineticBeep(740, 90);
+        if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
+        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/cheers`, {
+          method: "POST",
+          body: JSON.stringify({ kind: "cheer", emoji, message: msg })
+        });
+        if (res.ok && res.data?.cheer) {
+          state.cheers.unshift(res.data.cheer);
+          markTabsDirty("today");
+          showToast(`${emoji} 已发给 ${roleName(partnerRole())}`, 1600);
+        }
+      });
+    });
+    document.querySelectorAll("[data-quick-cheer][data-bomb]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        spawnEmojiBomb(btn.dataset.bomb || "🔥", 12);
+        if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
+      });
+    });
+
+    // Workout Mystery Gacha
+    const WORKOUT_GACHA_POOL = [
+      { type: "run", icon: "🏃", name: "畅快慢跑", dur: 30, intensity: "moderate", meta: "30 分钟 · 燃脂" },
+      { type: "swim", icon: "🏊", name: "泳池畅游", dur: 40, intensity: "moderate", meta: "40 分钟 · 燃脂" },
+      { type: "hiit", icon: "🔥", name: "核心 HIIT", dur: 20, intensity: "hard", meta: "20 分钟 · 极限" },
+      { type: "strength", icon: "🏋️", name: "力量塑形", dur: 45, intensity: "moderate", meta: "45 分钟 · 燃脂" },
+      { type: "yoga", icon: "🧘", name: "全身拉伸", dur: 25, intensity: "easy", meta: "25 分钟 · 轻松" },
+      { type: "cycle", icon: "🚴", name: "动感骑行", dur: 45, intensity: "moderate", meta: "45 分钟 · 燃脂" },
+      { type: "ball", icon: "🏸", name: "球场流汗", dur: 60, intensity: "hard", meta: "60 分钟 · 极限" },
+      { type: "hike", icon: "🥾", name: "快走燃脂", dur: 35, intensity: "easy", meta: "35 分钟 · 轻松" }
+    ];
+    let gachaPick = null;
+    let gachaSpinning = false;
+    const spinWorkoutGacha = () => {
+      if (gachaSpinning) return;
+      gachaSpinning = true;
+      const stage = $("kr-gacha-stage");
+      const goBtn = $("kr-gacha-go-btn");
+      const spinBtn = $("kr-gacha-spin-btn");
+      if (goBtn) goBtn.hidden = true;
+      if (spinBtn) spinBtn.disabled = true;
+      stage?.classList.add("is-spinning");
+      let step = 0;
+      const run = () => {
+        const pick = WORKOUT_GACHA_POOL[Math.floor(Math.random() * WORKOUT_GACHA_POOL.length)];
+        $("kr-gacha-ico").textContent = pick.icon;
+        $("kr-gacha-name").textContent = pick.name;
+        $("kr-gacha-meta").textContent = pick.meta;
+        step += 1;
+        if (step < 14) {
+          setTimeout(run, 45 + step * step * 1.5);
+        } else {
+          gachaPick = pick;
+          gachaSpinning = false;
+          stage?.classList.remove("is-spinning");
+          if (spinBtn) spinBtn.disabled = false;
+          if (goBtn) goBtn.hidden = false;
+          playKineticBeep(820, 120);
+          spawnEmojiBomb(pick.icon, 10);
+        }
+      };
+      run();
+    };
+    $("kr-open-gacha-btn")?.addEventListener("click", () => {
+      openModal("kr-gacha-modal");
+      spinWorkoutGacha();
+    });
+    $("kr-gacha-spin-btn")?.addEventListener("click", spinWorkoutGacha);
+    $("kr-gacha-go-btn")?.addEventListener("click", () => {
+      if (!gachaPick) return;
+      closeModal("kr-gacha-modal");
+      openWorkoutModal(null, gachaPick.type);
+      $("kr-wk-duration").value = String(gachaPick.dur);
+      $("kr-wk-dur-display").textContent = `${gachaPick.dur} 分钟`;
+      state.wkIntensity = gachaPick.intensity;
+      updateWorkoutModalUi();
+    });
+
+    // Live Stopwatch & HIIT 30/15 Timer (Strict zero-idle cleanup when closed!)
+    const timerState = { mode: "stopwatch", running: false, elapsedSec: 0, hiitPhase: "work", hiitLeft: 30, hiitRound: 1, handle: 0 };
+    const fmtClock = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+    const renderTimerUi = () => {
+      const dial = $("kr-timer-dial");
+      const phaseEl = $("kr-timer-phase");
+      const clockEl = $("kr-timer-clock");
+      const roundEl = $("kr-timer-round");
+      const toggleBtn = $("kr-timer-toggle-btn");
+      if (!dial || !clockEl) return;
+      dial.classList.toggle("is-work", timerState.running && (timerState.mode === "stopwatch" || timerState.hiitPhase === "work"));
+      dial.classList.toggle("is-rest", timerState.running && timerState.mode === "hiit" && timerState.hiitPhase === "rest");
+      if (timerState.mode === "stopwatch") {
+        phaseEl.textContent = timerState.running ? "流汗进行中" : "自由计时";
+        clockEl.textContent = fmtClock(timerState.elapsedSec);
+        roundEl.textContent = `已累计 ${Math.max(1, Math.round(timerState.elapsedSec / 60))} 分钟`;
+      } else {
+        phaseEl.textContent = timerState.hiitPhase === "work" ? "🔥 燃脂冲刺" : "🌿 调整呼吸";
+        clockEl.textContent = fmtClock(timerState.hiitLeft);
+        roundEl.textContent = `第 ${timerState.hiitRound} 轮 · 30s / 15s`;
+      }
+      if (toggleBtn) toggleBtn.textContent = timerState.running ? "❚❚ 暂停" : "▶ 开始";
+    };
+    const stopTimerInterval = () => {
+      if (timerState.handle) {
+        clearInterval(timerState.handle);
+        timerState.handle = 0;
+      }
+      timerState.running = false;
+      renderTimerUi();
+    };
+    const startTimerInterval = () => {
+      if (timerState.running) return;
+      timerState.running = true;
+      playKineticBeep(720, 100);
+      timerState.handle = setInterval(() => {
+        timerState.elapsedSec += 1;
+        if (timerState.mode === "hiit") {
+          timerState.hiitLeft -= 1;
+          if (timerState.hiitLeft <= 3 && timerState.hiitLeft > 0) playKineticBeep(520, 60);
+          if (timerState.hiitLeft <= 0) {
+            if (timerState.hiitPhase === "work") {
+              timerState.hiitPhase = "rest";
+              timerState.hiitLeft = 15;
+              playKineticBeep(440, 160);
+            } else {
+              timerState.hiitPhase = "work";
+              timerState.hiitLeft = 30;
+              timerState.hiitRound += 1;
+              playKineticBeep(880, 160);
+            }
+            if (navigator.vibrate) try { navigator.vibrate([18, 24, 18]); } catch {}
+          }
+        }
+        renderTimerUi();
+      }, 1000);
+      renderTimerUi();
+    };
+    $("kr-open-timer-btn")?.addEventListener("click", () => {
+      renderTimerUi();
+      openModal("kr-timer-modal");
+    });
+    $("kr-timer-mode-seg")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-tm-mode]");
+      if (!b) return;
+      stopTimerInterval();
+      timerState.mode = b.dataset.tmMode === "hiit" ? "hiit" : "stopwatch";
+      timerState.elapsedSec = 0;
+      timerState.hiitPhase = "work";
+      timerState.hiitLeft = 30;
+      timerState.hiitRound = 1;
+      $("kr-timer-mode-seg").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      renderTimerUi();
+    });
+    $("kr-timer-toggle-btn")?.addEventListener("click", () => {
+      if (timerState.running) stopTimerInterval();
+      else startTimerInterval();
+    });
+    $("kr-timer-reset-btn")?.addEventListener("click", () => {
+      stopTimerInterval();
+      timerState.elapsedSec = 0;
+      timerState.hiitPhase = "work";
+      timerState.hiitLeft = 30;
+      timerState.hiitRound = 1;
+      renderTimerUi();
+    });
+    $("kr-timer-finish-btn")?.addEventListener("click", () => {
+      const mins = Math.max(5, Math.min(180, Math.round((timerState.elapsedSec || 300) / 60 / 5) * 5 || 15));
+      const modeType = timerState.mode === "hiit" ? "hiit" : "strength";
+      stopTimerInterval();
+      closeModal("kr-timer-modal");
+      openWorkoutModal(null, modeType);
+      $("kr-wk-duration").value = String(mins);
+      $("kr-wk-dur-display").textContent = `${mins} 分钟`;
+      updateWorkoutModalUi();
+    });
+    document.querySelectorAll('[data-close-modal="kr-timer-modal"]').forEach((el) => {
+      el.addEventListener("click", stopTimerInterval);
+    });
     $("kr-passkey-login-btn")?.addEventListener("click", async () => {
       const btn = $("kr-passkey-login-btn");
       if (!btn || !window.WithNanaSecurity) return;

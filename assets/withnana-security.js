@@ -496,7 +496,7 @@
           </div>`
           )
           .join("")
-      : `<small style="opacity:0.72;">暂未绑定面容 ID，绑定后 0.3 秒刷脸直达、无需输密码。</small>`;
+      : `<small style="opacity:0.7;">未绑定</small>`;
 
     const sessRows = (d.sessions || []).length
       ? d.sessions
@@ -507,26 +507,26 @@
               <strong>
                 <span>📱 ${esc(s.deviceLabel)}</span>
                 <span class="wn-sec-tag">${esc(roleTag(s.role))}</span>
-                ${s.isCurrent ? `<span class="wn-sec-tag is-green">当前本机</span>` : ""}
+                ${s.isCurrent ? `<span class="wn-sec-tag is-green">本机</span>` : ""}
               </strong>
-              <small>${esc(authViaLabel(s.authVia))}${s.ipCity ? ` · ${esc(s.ipCity)}` : ""} · 活跃于 ${relTimeZh(s.lastSeenAt)}</small>
+              <small>${esc(authViaLabel(s.authVia))}${s.ipCity ? ` · ${esc(s.ipCity)}` : ""} · ${relTimeZh(s.lastSeenAt)}</small>
             </div>
             ${s.isCurrent ? "" : `<button type="button" class="wn-sec-btn is-danger" data-sec-revoke-sess="${esc(s.id)}">下线</button>`}
           </div>`
           )
           .join("")
-      : `<small style="opacity:0.72;">当前通过主理人书房联动会话访问（30 天免登）。</small>`;
+      : `<small style="opacity:0.7;">书房联动（30天）</small>`;
 
     const ownerSection = d.isOwner
       ? `
         <div class="wn-sec-box">
           <div class="wn-sec-box-head">
-            <strong>🔗 10 分钟一次性新设备授权链接</strong>
-            <small>用完即毁 · 点开直接绑定面容 ID</small>
+            <strong>🔗 一次性设备链接</strong>
+            <small>10 分钟 · 单次</small>
           </div>
           <div class="wn-sec-btn-row">
-            <button type="button" class="wn-sec-btn is-primary" data-sec-gen-inv="her">给${esc(names.her || "娜娜")}的新 iPhone 生成</button>
-            <button type="button" class="wn-sec-btn" data-sec-gen-inv="him">给我的新设备生成</button>
+            <button type="button" class="wn-sec-btn is-primary" data-sec-gen-inv="her">给${esc(names.her || "娜娜")}</button>
+            <button type="button" class="wn-sec-btn" data-sec-gen-inv="him">给自己</button>
           </div>
           <div class="wn-sec-invite-box" id="wn-sec-inv-out" hidden>
             <input type="text" id="wn-sec-inv-url" readonly>
@@ -537,11 +537,11 @@
         <div class="wn-sec-box">
           <div class="wn-sec-switch-row">
             <div>
-              <strong>🛡 关闭公网 4 位数字码（推荐）</strong>
-              <small>${d.pinPublicDisabled ? "已开启高安全模式：仅允许面容 ID、长密语、主理人账号与一次性链接" : "当前允许 4 位快码（已开启全站 10 次防爆破冷却）；双方绑定面容 ID 后建议关闭"}</small>
+              <strong>🛡 关闭 4 位数字码</strong>
+              <small>${d.pinPublicDisabled ? "已关闭 · 仅面容/密语" : "已开防爆破"}</small>
             </div>
             <button type="button" class="wn-sec-btn ${d.pinPublicDisabled ? "is-primary" : ""}" id="wn-sec-toggle-pin">
-              ${d.pinPublicDisabled ? "已关闭 4 位码 ✓" : "一键关闭 4 位码"}
+              ${d.pinPublicDisabled ? "已关闭 ✓" : "关闭"}
             </button>
           </div>
         </div>
@@ -550,25 +550,25 @@
 
     containerEl.innerHTML = `
       <div class="wn-sec-center">
-        ${wechat ? `<div class="wn-wechat-tip">💡 当前在微信内置浏览器打开：点右上角「···」选「在默认浏览器打开（Safari）」，即可绑定 iPhone 面容 ID 并稳定保持 30 天免登。</div>` : ""}
+        ${wechat ? `<div class="wn-wechat-tip">💡 点右上角「···」在 Safari 打开即可绑定面容 ID</div>` : ""}
 
         <div class="wn-sec-box">
           <div class="wn-sec-box-head">
-            <strong>✦ iPhone 面容 ID / 通行密钥</strong>
-            <small>0.3 秒刷脸解锁 · 抗爆破</small>
+            <strong>✦ 面容 ID</strong>
+            <small>刷脸秒进</small>
           </div>
           <div class="wn-sec-list">${pkRows}</div>
           <div class="wn-sec-btn-row">
             <button type="button" class="wn-sec-btn is-primary" id="wn-sec-bind-pk" ${supported ? "" : "disabled"}>
-              ${supported ? "+ 绑定当前手机面容 ID" : "当前环境暂不支持面容 ID"}
+              ${supported ? "+ 绑定本机" : "暂不支持"}
             </button>
           </div>
         </div>
 
         <div class="wn-sec-box">
           <div class="wn-sec-box-head">
-            <strong>📱 已登录设备（${d.sessionDays || 30} 天滚动免登）</strong>
-            <button type="button" class="wn-sec-btn is-danger" id="wn-sec-revoke-others">踢出其他设备</button>
+            <strong>📱 已登录设备（${d.sessionDays || 30}天）</strong>
+            <button type="button" class="wn-sec-btn is-danger" id="wn-sec-revoke-others">全下线</button>
           </div>
           <div class="wn-sec-list">${sessRows}</div>
         </div>
@@ -576,8 +576,7 @@
         <div class="wn-sec-box">
           <div class="wn-sec-switch-row">
             <div>
-              <strong>🙈 切后台自动隐私封面</strong>
-              <small>切到桌面或多任务卡片时自动盖上毛玻璃，防止旁人瞥见照片</small>
+              <strong>🙈 切后台隐私封面</strong>
             </div>
             <button type="button" class="wn-sec-btn ${curtainOn ? "is-primary" : ""}" id="wn-sec-toggle-curtain">
               ${curtainOn ? "已开启" : "已关闭"}

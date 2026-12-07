@@ -45,7 +45,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="gym.css?v=20261207d">
+    <link rel="stylesheet" href="gym.css?v=20261207e">
   </head>
   <body>
     <!-- Ambient Kinetic Studio Backdrop -->
@@ -96,11 +96,11 @@
             <path d="M23 32H27.5L30 25.5L34.5 38.5L37 32H41.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </div>
-        <h1 class="kr-auth-title">栖光运动间 · Kinetic Room</h1>
-        <p class="kr-auth-sub" id="kr-auth-sub">面容 ID 或专属信物 · 与暖居共享 30 天免密</p>
+        <h1 class="kr-auth-title">栖光运动间</h1>
+        <p class="kr-auth-sub" id="kr-auth-sub">30 天免密</p>
 
         <div id="kr-wechat-tip" class="wn-wechat-tip" hidden>
-          💡 检测到微信内置浏览器：请点右上角「···」→「在默认浏览器打开（Safari）」，即可启用面容 ID 与 30 天免登。
+          💡 点右上角「···」在 Safari 打开，可用面容 ID 与 30 天免登
         </div>
 
         <div id="kr-auth-banner" class="kr-auth-banner" role="alert" hidden></div>
@@ -200,12 +200,11 @@
           <!-- One-Tap iPhone Face ID Onboarding Nudge (Auto-hidden once Passkey is bound!) -->
           <div id="kr-passkey-nudge" class="wn-passkey-nudge" hidden>
             <div class="wn-passkey-nudge-copy">
-              <strong>🔐 绑定 iPhone 面容 ID，0.3 秒刷脸进运动间</strong>
-              <small>暖居与运动间通用 · 30 天滚动免登，保护体态私密照</small>
+              <strong>🔐 开启面容 ID 秒进</strong>
             </div>
             <div class="wn-passkey-nudge-acts">
-              <button type="button" class="wn-sec-btn is-primary" id="kr-nudge-bind-btn">立即绑定</button>
-              <button type="button" class="wn-sec-btn" id="kr-nudge-dismiss-btn">稍后</button>
+              <button type="button" class="wn-sec-btn is-primary" id="kr-nudge-bind-btn">绑定</button>
+              <button type="button" class="wn-sec-btn" id="kr-nudge-dismiss-btn" aria-label="关闭">×</button>
             </div>
           </div>
 
@@ -225,28 +224,37 @@
             <!-- Side-by-Side Dual Concentric Rings (Me vs Partner) -->
             <div class="kr-dual-rings-grid" id="kr-dual-rings-grid"></div>
 
-            <!-- Interactive Cheer & Accountability Strip -->
+            <!-- Live Couple Weekly PK Tug-of-War Energy Bar -->
+            <div class="kr-pk-wrap" id="kr-pk-bar"></div>
+
+            <!-- Playful 1-Tap Emoji Bomb & Cheer Bar -->
             <div class="kr-cheer-bar">
               <div class="kr-cheer-copy" id="kr-latest-cheer-line">
                 <span class="kr-cheer-badge">✦ 互督</span>
-                <span>给对方发打气或提醒</span>
+                <span>点下方表情给 TA 加油</span>
               </div>
-              <div class="kr-cheer-actions">
-                <button type="button" class="kr-chip-btn" data-quick-cheer="cheer">🔥 打气</button>
-                <button type="button" class="kr-chip-btn" data-quick-cheer="nudge">⚡ 督促</button>
-                <button type="button" class="kr-chip-btn" id="kr-custom-cheer-btn">💬 捎话</button>
+              <div class="kr-cheer-actions kr-emoji-bomb-row">
+                <button type="button" class="kr-chip-btn" data-quick-cheer="cheer" data-bomb="🔥">🔥 打气</button>
+                <button type="button" class="kr-chip-btn" data-quick-cheer="nudge" data-bomb="⚡">⚡ 督促</button>
+                <button type="button" class="kr-chip-btn" data-bomb-cheer="💪|状态拉满，冲！">💪 冲鸭</button>
+                <button type="button" class="kr-chip-btn" data-bomb-cheer="👏|今天练得太棒了">👏 夸夸</button>
+                <button type="button" class="kr-chip-btn" id="kr-custom-cheer-btn">💬</button>
               </div>
             </div>
           </div>
 
-          <!-- 3-Second Lightweight Check-In Dock -->
+          <!-- 3-Second Lightweight Check-In Dock + Playful Workout Gacha & Live HIIT Timer -->
           <article class="kr-card kr-quick-checkin-card">
             <div class="kr-card-head">
               <div>
                 <span class="kr-kicker">3-SECOND CHECK-IN</span>
-                <h2>3 秒快捷打卡</h2>
+                <h2>快捷打卡</h2>
               </div>
-              <button type="button" class="kr-text-btn" id="kr-open-metric-quick-btn">+ 体重/腰围</button>
+              <div class="kr-quick-tools-row">
+                <button type="button" class="kr-mini-pill-btn" id="kr-open-gacha-btn">🎲 抽一练</button>
+                <button type="button" class="kr-mini-pill-btn" id="kr-open-timer-btn">⏱ 计时</button>
+                <button type="button" class="kr-mini-pill-btn" id="kr-open-metric-quick-btn">⚖ 体征</button>
+              </div>
             </div>
             <div class="kr-sport-grid" id="kr-sport-quick-grid"></div>
           </article>
@@ -610,14 +618,13 @@
             <input id="kr-photo-file-input" type="file" accept="image/*" hidden>
             <div class="kr-upload-empty" id="kr-upload-empty">
               <span class="kr-upload-ico">📷</span>
-              <strong>点击拍照或从相册挑选体态照</strong>
-              <small>浏览器本地自动压缩 WebP 并彻底清除 EXIF 定位与设备隐私</small>
+              <strong>选择或拍摄体态照</strong>
             </div>
             <div class="kr-upload-preview-wrap" id="kr-upload-preview-wrap" hidden>
               <img id="kr-upload-preview-img" alt="体态预览">
               <img id="kr-upload-ghost-img" class="kr-ghost-overlay" alt="" hidden>
               <div class="kr-align-grid" id="kr-align-grid" hidden aria-hidden="true"></div>
-              <button type="button" class="kr-reselect-btn" id="kr-reselect-photo-btn">重选照片</button>
+              <button type="button" class="kr-reselect-btn" id="kr-reselect-photo-btn">换一张</button>
             </div>
           </div>
 
@@ -625,64 +632,61 @@
           <div class="kr-ghost-bar" id="kr-ghost-bar" hidden>
             <label class="kr-ghost-check">
               <input type="checkbox" id="kr-ghost-toggle">
-              <span>叠影参考线（对齐上一张同姿态照）</span>
+              <span>叠影对齐</span>
             </label>
             <input type="range" id="kr-ghost-opacity" min="10" max="65" value="32" class="kr-range-sm" aria-label="叠影透明度">
           </div>
 
-          <div class="kr-field-grid-2">
-            <label class="kr-field">
-              <span>拍摄日期</span>
-              <input id="kr-ph-date" type="date" required>
-            </label>
-            <div class="kr-field">
-              <span>体态姿态</span>
-              <div class="kr-seg kr-seg-full" id="kr-ph-pose-seg">
-                <button type="button" class="is-active" data-ph-pose="front">正面</button>
-                <button type="button" data-ph-pose="side">侧面</button>
-                <button type="button" data-ph-pose="back">背面</button>
-                <button type="button" data-ph-pose="gym">随拍</button>
-              </div>
+          <div class="kr-field">
+            <span>姿态</span>
+            <div class="kr-seg kr-seg-full" id="kr-ph-pose-seg">
+              <button type="button" class="is-active" data-ph-pose="front">正面</button>
+              <button type="button" data-ph-pose="side">侧面</button>
+              <button type="button" data-ph-pose="back">背面</button>
+              <button type="button" data-ph-pose="gym">随拍</button>
             </div>
           </div>
 
           <!-- Strict Role Visibility Switch -->
-          <div class="kr-field">
-            <span>可见范围（支持随时切换）</span>
-            <div class="kr-vis-row" id="kr-ph-vis-picker">
-              <button type="button" class="is-active" data-ph-vis="shared">
-                <strong>✦ 对 TA 开放展示</strong>
-                <small>另一半可见并可点赞鼓励</small>
-              </button>
-              <button type="button" data-ph-vis="private">
-                <strong>🔒 仅自己可见</strong>
-                <small>服务端严格隔离，对方不可见</small>
-              </button>
+          <div class="kr-vis-row" id="kr-ph-vis-picker">
+            <button type="button" class="is-active" data-ph-vis="shared">
+              <strong>✦ 对 TA 可见</strong>
+            </button>
+            <button type="button" data-ph-vis="private">
+              <strong>🔒 仅自己可见</strong>
+            </button>
+          </div>
+
+          <details class="kr-opt-details" id="kr-ph-opt-details">
+            <summary>日期、体重与备注（选填）▾</summary>
+            <div class="kr-opt-inner">
+              <label class="kr-field">
+                <span>日期</span>
+                <input id="kr-ph-date" type="date" required>
+              </label>
+              <div class="kr-field-grid-3">
+                <label class="kr-field">
+                  <span>体重 kg</span>
+                  <input id="kr-ph-weight" type="number" min="25" max="250" step="0.1" placeholder="70.5">
+                </label>
+                <label class="kr-field">
+                  <span>体脂 %</span>
+                  <input id="kr-ph-fat" type="number" min="3" max="60" step="0.1" placeholder="16.5">
+                </label>
+                <label class="kr-field">
+                  <span>腰围 cm</span>
+                  <input id="kr-ph-waist" type="number" min="40" max="180" step="0.5" placeholder="78.0">
+                </label>
+              </div>
+              <label class="kr-field">
+                <span>备注</span>
+                <input id="kr-ph-note" type="text" maxlength="260" placeholder="写一句…">
+              </label>
             </div>
-          </div>
-
-          <div class="kr-field-grid-3">
-            <label class="kr-field">
-              <span>体重 (kg)</span>
-              <input id="kr-ph-weight" type="number" min="25" max="250" step="0.1" placeholder="选填">
-            </label>
-            <label class="kr-field">
-              <span>体脂 (%)</span>
-              <input id="kr-ph-fat" type="number" min="3" max="60" step="0.1" placeholder="选填">
-            </label>
-            <label class="kr-field">
-              <span>腰围 (cm)</span>
-              <input id="kr-ph-waist" type="number" min="40" max="180" step="0.5" placeholder="选填">
-            </label>
-          </div>
-
-          <label class="kr-field">
-            <span>阶段手记 (选填)</span>
-            <input id="kr-ph-note" type="text" maxlength="260" placeholder="例如：连续跑步第 4 周，下颌线与肩背更利落了">
-          </label>
+          </details>
 
           <div class="kr-modal-foot">
-            <button type="submit" class="kr-btn-primary kr-btn-full" id="kr-ph-submit-btn">收录进时间线 ✦</button>
+            <button type="submit" class="kr-btn-primary kr-btn-full" id="kr-ph-submit-btn">收录 ✦</button>
           </div>
         </form>
       </div>
@@ -862,14 +866,65 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL 8: WORKOUT MYSTERY GACHA ==================== -->
+    <div id="kr-gacha-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-gacha-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-sm" role="dialog" aria-modal="true" aria-label="今日练啥盲盒">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3>🎲 今日练啥</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-gacha-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="kr-modal-body kr-gacha-body">
+          <div class="kr-gacha-stage" id="kr-gacha-stage">
+            <div class="kr-gacha-ico" id="kr-gacha-ico">🎲</div>
+            <strong class="kr-gacha-name" id="kr-gacha-name">点一下抽今日运动</strong>
+            <span class="kr-gacha-meta" id="kr-gacha-meta"></span>
+          </div>
+          <div class="kr-modal-foot">
+            <button type="button" class="kr-btn-ghost kr-flex-1" id="kr-gacha-spin-btn">🎲 摇一摇</button>
+            <button type="button" class="kr-btn-primary kr-flex-1" id="kr-gacha-go-btn" hidden>就练这个 ✦</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 9: LIVE WORKOUT STOPWATCH & HIIT TIMER ==================== -->
+    <div id="kr-timer-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-timer-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-sm" role="dialog" aria-modal="true" aria-label="运动秒表与HIIT计时器">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3>⏱ 运动计时</h3>
+          <div class="kr-seg" id="kr-timer-mode-seg" role="tablist">
+            <button type="button" class="is-active" data-tm-mode="stopwatch">自由计时</button>
+            <button type="button" data-tm-mode="hiit">HIIT 30/15</button>
+          </div>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-timer-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="kr-modal-body kr-timer-body">
+          <div class="kr-timer-dial" id="kr-timer-dial">
+            <span class="kr-timer-phase" id="kr-timer-phase">准备开始</span>
+            <strong class="kr-timer-clock" id="kr-timer-clock">00:00</strong>
+            <small class="kr-timer-round" id="kr-timer-round">自由流汗模式</small>
+          </div>
+          <div class="kr-modal-foot">
+            <button type="button" class="kr-btn-ghost" id="kr-timer-reset-btn">重置</button>
+            <button type="button" class="kr-btn-primary kr-flex-1" id="kr-timer-toggle-btn">▶ 开始</button>
+            <button type="button" class="kr-btn-ghost" id="kr-timer-finish-btn">结束打卡</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Hidden temporary canvas for Poster Export (kept 0x0 when idle -> 0 VRAM!) -->
     <canvas id="kr-poster-canvas" width="0" height="0" hidden></canvas>
 
     <!-- Toast Notification -->
     <div id="kr-toast" class="kr-toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="../assets/site-sso.js?v=20261207d" defer></script>
-    <script src="../assets/withnana-security.js?v=20261207d" defer></script>
-    <script src="gym.js?v=20261207d" defer></script>
+    <script src="../assets/site-sso.js?v=20261207e" defer></script>
+    <script src="../assets/withnana-security.js?v=20261207e" defer></script>
+    <script src="gym.js?v=20261207e" defer></script>
   </body>
 </html>
