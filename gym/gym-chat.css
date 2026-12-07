@@ -136,6 +136,18 @@ body.is-chat-tab .kr-main {
   white-space: nowrap;
 }
 
+.kr-chat-status-pill.is-rest {
+  background: var(--kr-coral-soft);
+  border-color: color-mix(in srgb, var(--kr-coral) 38%, transparent);
+  color: var(--kr-coral);
+}
+
+.kr-chat-pill-btn.is-has-coupons {
+  background: var(--kr-amber-soft);
+  border-color: color-mix(in srgb, var(--kr-amber) 45%, var(--kr-border));
+  color: var(--kr-amber);
+}
+
 .kr-chat-sub-hint {
   display: block;
   font-size: 0.7rem;
@@ -146,8 +158,26 @@ body.is-chat-tab .kr-main {
 .kr-chat-header-acts {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
+}
+
+@media (max-width: 520px) {
+  .kr-chat-header {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .kr-chat-header-acts {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 6px;
+    border-top: 1px dashed var(--kr-border);
+  }
+  .kr-chat-pill-btn {
+    padding: 5px 10px;
+    font-size: 0.72rem;
+  }
 }
 
 .kr-chat-pill-btn {
@@ -1077,8 +1107,14 @@ body.is-chat-tab .kr-main {
 
 .kr-plus-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+}
+
+@media (min-width: 720px) {
+  .kr-plus-grid {
+    grid-template-columns: repeat(6, 1fr);
+  }
 }
 
 .kr-plus-tile {
@@ -1204,6 +1240,16 @@ body.is-chat-tab .kr-main {
   background: var(--kr-amber-soft);
   border-color: var(--kr-amber);
   color: var(--kr-amber);
+}
+
+.kr-status-preset-btn.is-rest-preset {
+  border-color: color-mix(in srgb, var(--kr-coral) 40%, var(--kr-border));
+}
+
+.kr-status-preset-btn.is-rest-preset.is-active {
+  background: var(--kr-coral-soft);
+  border-color: var(--kr-coral);
+  color: var(--kr-coral);
 }
 
 .kr-chat-wk-pick-list {

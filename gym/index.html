@@ -45,8 +45,8 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="gym.css?v=20261207i">
-    <link rel="stylesheet" href="gym-chat.css?v=20261207i">
+    <link rel="stylesheet" href="gym.css?v=20261207m">
+    <link rel="stylesheet" href="gym-chat.css?v=20261207m">
   </head>
   <body>
     <!-- Ambient Kinetic Studio Backdrop -->
@@ -227,12 +227,22 @@
                   <span class="kr-pulse-dot"></span>
                   <span>本周双人共 0 练 · 0 分钟</span>
                 </div>
+                <button type="button" class="kr-goals-gear-btn" id="kr-open-postcard-btn" title="生成本周双人运动明信片" aria-label="每周运动周报">
+                  <span>📮</span>
+                  <span>周报</span>
+                </button>
                 <button type="button" class="kr-goals-gear-btn" id="kr-open-goals-btn" title="设定本周目标与导出备份" aria-label="目标设定">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                   <span>目标</span>
                 </button>
               </div>
             </div>
+
+            <!-- Gentle Rest Day Partner Care Strip (auto-shown only when partner activates 温柔休整日) -->
+            <div class="kr-rest-care-banner" id="kr-rest-care-banner" hidden></div>
+
+            <!-- Active Couple Invite Countdown & 1-Tap Check-In Strip (auto-shown only when invite is live) -->
+            <div class="kr-active-invite-strip" id="kr-active-invite-strip" hidden></div>
 
             <!-- Side-by-Side Dual Concentric Rings (Me vs Partner) -->
             <div class="kr-dual-rings-grid" id="kr-dual-rings-grid"></div>
@@ -248,7 +258,7 @@
               </button>
               <div class="kr-cheer-actions kr-emoji-bomb-row">
                 <button type="button" class="kr-chip-btn" data-quick-cheer="cheer" data-bomb="🔥">🔥 打气</button>
-                <button type="button" class="kr-chip-btn" data-quick-cheer="nudge" data-bomb="⚡">⚡ 督促</button>
+                <button type="button" class="kr-chip-btn" id="kr-nudge-cheer-btn" data-quick-cheer="nudge" data-bomb="⚡">⚡ 督促</button>
                 <button type="button" class="kr-chip-btn" data-bomb-cheer="💪|状态拉满，冲！">💪 冲鸭</button>
                 <button type="button" class="kr-chip-btn" data-bomb-cheer="👏|今天练得太棒了">👏 夸夸</button>
                 <button type="button" class="kr-chip-btn" id="kr-custom-cheer-btn" title="进入陪练聊天室">💬</button>
@@ -416,7 +426,10 @@
                 </div>
               </div>
               <div class="kr-chat-header-acts">
-                <button type="button" class="kr-chat-pill-btn" id="kr-chat-my-status-btn" title="更新我的此刻状态">
+                <button type="button" class="kr-chat-pill-btn" id="kr-chat-wallet-btn" title="查看 TA 送我的运动奖励券卡包">
+                  <span id="kr-chat-wallet-label">🎟️ 卡包</span>
+                </button>
+                <button type="button" class="kr-chat-pill-btn" id="kr-chat-my-status-btn" title="更新我的此刻状态与休整保护">
                   <span id="kr-chat-my-status-label">✨ 状态</span>
                 </button>
                 <button type="button" class="kr-chat-pill-btn is-poke" id="kr-chat-quick-poke-btn" title="拍一拍 TA">👋 拍一拍</button>
@@ -493,6 +506,10 @@
                     <span class="kr-plus-ico is-amber">👋</span>
                     <span>拍一拍</span>
                   </button>
+                  <button type="button" class="kr-plus-tile" data-chat-tool="postcard">
+                    <span class="kr-plus-ico is-coral">📮</span>
+                    <span>双人周报</span>
+                  </button>
                 </div>
                 <input type="file" id="kr-chat-photo-input" accept="image/*" hidden>
               </div>
@@ -553,6 +570,11 @@
         </div>
         <form id="kr-workout-form" class="kr-modal-body kr-form">
           <input type="hidden" id="kr-wk-edit-id">
+          <input type="hidden" id="kr-wk-invite-id">
+
+          <!-- 1-Tap Personalized Smart Repeat Presets ("⚡ 复刻上次") -->
+          <div class="kr-smart-presets" id="kr-wk-smart-presets" hidden></div>
+
           <div class="kr-sport-picker" id="kr-wk-type-picker"></div>
 
           <!-- Quick Incline Presets (shown only when 爬坡 is selected) -->
@@ -1134,6 +1156,49 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL 11: WEEKLY COUPLE POSTCARD GENERATOR ==================== -->
+    <div id="kr-postcard-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-postcard-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="每周双人运动明信片">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3>📮 本周双人运动明信片</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-postcard-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="kr-modal-body kr-postcard-body">
+          <div class="kr-postcard-stage">
+            <img id="kr-postcard-preview-img" alt="本周双人运动明信片预览">
+          </div>
+          <div class="kr-modal-foot">
+            <button type="button" class="kr-btn-ghost kr-flex-1" id="kr-postcard-download-btn">💾 保存高清海报</button>
+            <button type="button" class="kr-btn-primary kr-flex-1" id="kr-postcard-share-btn">💬 发到「陪练」留念</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 12: COUPON WALLET ("🎟️ 奖励券卡包") ==================== -->
+    <div id="kr-chat-wallet-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-chat-wallet-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="运动奖励券卡包">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3>🎟️ 运动奖励券卡包</h3>
+          <div class="kr-modal-head-right">
+            <button type="button" class="kr-mini-pill-btn" id="kr-wallet-new-btn">+ 送一张</button>
+            <button type="button" class="kr-modal-close" data-close-modal="kr-chat-wallet-modal" aria-label="关闭">×</button>
+          </div>
+        </div>
+        <div class="kr-modal-body kr-wallet-body">
+          <div class="kr-seg kr-wallet-seg" id="kr-wallet-tab-seg" role="tablist">
+            <button type="button" class="is-active" data-wallet-tab="received">TA 送我的</button>
+            <button type="button" data-wallet-tab="sent">我送出的</button>
+          </div>
+          <div class="kr-wallet-list" id="kr-wallet-list"></div>
+        </div>
+      </div>
+    </div>
+
     <div id="kr-chat-lightbox" class="kr-modal" hidden>
       <div class="kr-modal-backdrop" data-close-modal="kr-chat-lightbox"></div>
       <div class="kr-modal-sheet kr-sheet-lg kr-chat-lb-sheet" role="dialog" aria-modal="true" aria-label="随手拍原图预览">
@@ -1155,7 +1220,7 @@
 
     <script src="../assets/site-sso.js?v=20261207k" defer></script>
     <script src="../assets/withnana-security.js?v=20261207k" defer></script>
-    <script src="gym.js?v=20261207k" defer></script>
-    <script src="gym-chat.js?v=20261207k" defer></script>
+    <script src="gym.js?v=20261207m" defer></script>
+    <script src="gym-chat.js?v=20261207m" defer></script>
   </body>
 </html>

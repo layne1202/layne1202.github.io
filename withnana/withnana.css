@@ -3412,6 +3412,45 @@ body.is-candlelight .wn-pin-coord-hint {
   border-color: var(--gold);
   background: linear-gradient(135deg, rgba(182, 130, 67, 0.22), rgba(45, 168, 128, 0.16));
 }
+.wn-gym-unread-dot {
+  font-style: normal;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #CE5C4A;
+  color: #FFFDF9;
+  font-size: 0.65rem;
+  font-weight: 800;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.wn-gym-door-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.wn-gym-chat-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0.5rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(206, 92, 74, 0.36);
+  background: rgba(206, 92, 74, 0.12);
+  color: #CE5C4A;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 160ms ease, background 160ms ease;
+}
+.wn-gym-chat-shortcut:hover {
+  transform: translateY(-1px);
+  background: rgba(206, 92, 74, 0.2);
+}
 
 .wn-gym-door-card {
   display: flex;

@@ -111,9 +111,13 @@
     goals: { him: null, her: null },
     cheers: [],
     messages: [],
+    coupons: [],
+    activeInvites: [],
+    restDays: { him: [], her: [] },
     partnerStatuses: { him: null, her: null },
     unreadChatCount: 0,
     lastChatSyncAt: "",
+    postcardDataUrl: "",
     summary: null,
 
     activeTab: "today",
@@ -570,19 +574,30 @@
         }
       }
 
+      const restSet = new Set(state.restDays?.[role] || []);
       const yesterday = shiftDate(today, -1);
       let streak = 0;
-      let cursor = activeDates.has(today) ? today : activeDates.has(yesterday) ? yesterday : "";
-      while (cursor && activeDates.has(cursor)) {
-        streak += 1;
+      let cursor =
+        activeDates.has(today) || restSet.has(today)
+          ? today
+          : activeDates.has(yesterday) || restSet.has(yesterday)
+            ? yesterday
+            : "";
+      let guard = 0;
+      while (cursor && (activeDates.has(cursor) || restSet.has(cursor)) && guard < 400) {
+        if (activeDates.has(cursor)) streak += 1;
         cursor = shiftDate(cursor, -1);
+        guard += 1;
       }
 
-      const sorted = [...activeDates].sort();
+      const combined = [...new Set([...activeDates, ...restSet])].sort();
       let bestStreak = 0;
       let run = 0;
-      for (let i = 0; i < sorted.length; i++) {
-        run = i === 0 || shiftDate(sorted[i - 1], 1) === sorted[i] ? run + 1 : 1;
+      for (let i = 0; i < combined.length; i++) {
+        const d = combined[i];
+        const contiguous = i > 0 && shiftDate(combined[i - 1], 1) === d;
+        if (!contiguous) run = 0;
+        if (activeDates.has(d)) run += 1;
         if (run > bestStreak) bestStreak = run;
       }
 
@@ -607,12 +622,22 @@
         longestSwimM,
         longestSessionMin,
         challengeSessions,
+        isRestToday: restSet.has(today),
         lastWorkoutDate: list[0]?.workoutDate || "",
         lastWorkoutType: list[0]?.type || ""
       };
     };
 
-    state.summary = { today, weekStart, him: build("him"), her: build("her") };
+    const himDates = new Set(
+      state.workouts.filter((w) => w.ownerRole === "him" && w.workoutDate >= weekStart && w.workoutDate <= today).map((w) => w.workoutDate)
+    );
+    const herDates = new Set(
+      state.workouts.filter((w) => w.ownerRole === "her" && w.workoutDate >= weekStart && w.workoutDate <= today).map((w) => w.workoutDate)
+    );
+    let coWorkoutDaysWeek = 0;
+    for (const d of himDates) if (herDates.has(d)) coWorkoutDaysWeek += 1;
+
+    state.summary = { today, weekStart, coWorkoutDaysWeek, him: build("him"), her: build("her") };
   }
 
   function computeWeekStart(dateStr) {
@@ -653,6 +678,9 @@
       state.goals = d.goals || state.goals;
       state.cheers = d.cheers || [];
       state.messages = d.messages || [];
+      state.coupons = d.coupons || [];
+      state.activeInvites = d.activeInvites || [];
+      state.restDays = d.restDays || { him: [], her: [] };
       state.partnerStatuses = d.partnerStatuses || { him: null, her: null };
       state.unreadChatCount = Number(d.unreadChatCount || 0);
       state.lastChatSyncAt = d.serverTime || new Date().toISOString();
@@ -672,7 +700,14 @@
       markAllTabsDirty();
       renderNavBadges();
       window.KineticChat?.onBoot?.();
-      renderActiveTab();
+      // Deep-link support (e.g. from Cottage doorway badge -> ../gym/#chat)
+      const wantChat =
+        window.location.hash === "#chat" || new URLSearchParams(window.location.search).get("tab") === "chat";
+      if (wantChat) {
+        switchTab("chat");
+      } else {
+        renderActiveTab();
+      }
     } catch {
       showAuthGate({ phoneAuthEnabled: true });
       showAuthBanner("网络连接异常，请检查网络后重试");
@@ -783,10 +818,42 @@
           : `夜训时刻，${roleName(me)}`;
     $("kr-hero-greeting").textContent = greet;
     $("kr-date-kicker").textContent = `WEEK OF ${state.weekStart.slice(5)} · 本周运动`;
+    const coDays = Number(state.summary.coWorkoutDaysWeek || 0);
     $("kr-couple-week-pill").innerHTML = `
       <span class="kr-pulse-dot"></span>
-      <span>本周双人 ${sumMe.weekWorkouts + sumOther.weekWorkouts} 练 · ${sumMe.weekMinutes + sumOther.weekMinutes}m</span>
+      <span>本周双人 ${sumMe.weekWorkouts + sumOther.weekWorkouts} 练 · ${sumMe.weekMinutes + sumOther.weekMinutes}m${coDays > 0 ? ` · 🤝 合练${coDays}天` : ""}</span>
     `;
+
+    // Gentle Rest Day Partner Care Strip + Adaptive Nudge -> Ginger Tea Morph
+    const otherRestToday = Boolean(state.partnerStatuses?.[other]?.isRestToday || sumOther.isRestToday);
+    const restBanner = $("kr-rest-care-banner");
+    if (restBanner) {
+      if (otherRestToday) {
+        restBanner.hidden = false;
+        restBanner.innerHTML = `
+          <span class="kr-rest-care-ico">🫖</span>
+          <span><strong>${escapeHtml(roleName(other))}</strong> 今天开启了温柔休整日（连胜保护盾已生效），多抱抱少催促 🫶</span>
+        `;
+      } else {
+        restBanner.hidden = true;
+        restBanner.innerHTML = "";
+      }
+    }
+    const nudgeBtn = $("kr-nudge-cheer-btn");
+    if (nudgeBtn) {
+      if (otherRestToday) {
+        nudgeBtn.textContent = "🫖 递姜茶";
+        nudgeBtn.dataset.bomb = "🫖";
+        nudgeBtn.dataset.restCare = "1";
+      } else {
+        nudgeBtn.textContent = "⚡ 督促";
+        nudgeBtn.dataset.bomb = "⚡";
+        delete nudgeBtn.dataset.restCare;
+      }
+    }
+
+    // Active Couple Invite Countdown & 1-Tap Check-In Strip
+    renderActiveInviteStrip();
 
     // Dual Concentric Rings Grid (Me first, then Partner)
     const renderRingCard = (role, s, g, isSelf) => {
@@ -794,6 +861,7 @@
       const pMin = s.weekMinutes / Math.max(1, g.weeklyMinutes);
       const pKm = s.weekCardioKm / Math.max(1, g.weeklyCardioKm);
       const overallPct = Math.round(((Math.min(1, pWk) + Math.min(1, pMin) + Math.min(1, pKm)) / 3) * 100);
+      const isRest = Boolean(state.partnerStatuses?.[role]?.isRestToday || s.isRestToday);
       return `
         <div class="kr-ring-card${isSelf ? " is-self" : ""}">
           <div class="kr-rings-svg-wrap">
@@ -806,7 +874,7 @@
           <div class="kr-ring-meta">
             <div class="kr-ring-meta-head">
               <span class="kr-ring-person">${escapeHtml(roleName(role))}${isSelf ? " · 我" : ""}</span>
-              <span class="kr-streak-tag">🔥 ${s.streak}天</span>
+              <span class="kr-streak-tag">${isRest ? "🛡️ 休整" : `🔥 ${s.streak}天`}</span>
             </div>
             <div class="kr-ring-stats">
               <div class="kr-ring-row">
@@ -893,12 +961,66 @@
     renderHeatmap();
   }
 
+  function hasJoinedPartnerWorkout(w) {
+    if (!w || w.ownerRole === myRole()) return false;
+    return state.workouts.some(
+      (x) =>
+        x.ownerRole === myRole() &&
+        (x.joinedFromId === w.id ||
+          (x.workoutDate === w.workoutDate && normalizeSportType(x.type) === normalizeSportType(w.type) && x.durationMin === w.durationMin))
+    );
+  }
+
+  function renderActiveInviteStrip() {
+    const strip = $("kr-active-invite-strip");
+    if (!strip) return;
+    const me = myRole();
+    const list = (state.activeInvites || []).filter((m) => !m.recalled && m.msgType === "invite");
+    const accepted = list.find((m) => m.payload?.status === "accepted");
+    const pendingForMe = list.find((m) => m.payload?.status === "pending" && m.toRole === me);
+    const active = accepted || pendingForMe;
+    if (!active) {
+      strip.hidden = true;
+      strip.innerHTML = "";
+      return;
+    }
+    const p = active.payload || {};
+    const sp = SPORT_MAP[normalizeSportType(p.sport)] || SPORTS[0];
+    const loc = p.location ? ` · ${p.location}` : "";
+    strip.hidden = false;
+    if (p.status === "accepted") {
+      strip.innerHTML = `
+        <div class="kr-ais-copy">
+          <span class="kr-ais-badge is-accepted">🤝 待赴约</span>
+          <strong>${sp.icon} ${escapeHtml(p.sportLabel || sp.name)} · ${escapeHtml(p.scheduledTime || "今晚")}${escapeHtml(loc)}</strong>
+        </div>
+        <div class="kr-ais-acts">
+          <button type="button" class="kr-mini-pill-btn is-accent" data-strip-checkin="${escapeHtml(active.id)}">⚡ 去打卡</button>
+          <button type="button" class="kr-mini-pill-btn" data-strip-cal="${escapeHtml(active.id)}">📅 加日历</button>
+        </div>
+      `;
+    } else {
+      strip.innerHTML = `
+        <div class="kr-ais-copy">
+          <span class="kr-ais-badge is-pending">💌 收到约练</span>
+          <strong>${escapeHtml(roleName(active.fromRole))}约你 ${sp.icon} ${escapeHtml(p.sportLabel || sp.name)} · ${escapeHtml(p.scheduledTime || "今晚")}${escapeHtml(loc)}</strong>
+        </div>
+        <div class="kr-ais-acts">
+          <button type="button" class="kr-mini-pill-btn is-accent" data-strip-accept="${escapeHtml(active.id)}">✅ 应战</button>
+          <button type="button" class="kr-mini-pill-btn" data-kr-jump="chat">去陪练 →</button>
+        </div>
+      `;
+    }
+  }
+
   function renderWorkoutRowHtml(w) {
     const sp = SPORT_MAP[normalizeSportType(w.type)] || SPORTS[0];
     const isMine = w.ownerRole === myRole();
     const whoLabel = roleName(w.ownerRole);
     const distStr = formatDistDisplay(w.type, w.distanceKm);
     const paceStr = formatPace(w.type, w.durationMin, w.distanceKm);
+    const isRecentPartner = !isMine && Math.abs(daysBetween(w.workoutDate, state.today || getBeijingToday())) <= 2;
+    const alreadyJoined = isRecentPartner && hasJoinedPartnerWorkout(w);
 
     return `
       <article class="kr-log-item" data-wk-id="${escapeHtml(w.id)}">
@@ -908,6 +1030,7 @@
             <div class="kr-log-title">
               <span>${escapeHtml(w.title || sp.name)}</span>
               <span class="kr-tag ${w.ownerRole === "her" ? "is-coral" : "is-amber"}">${escapeHtml(whoLabel)}</span>
+              ${w.joinedFromId ? `<span class="kr-tag is-mint">🤝 合练</span>` : ""}
             </div>
             <span class="kr-log-date">${escapeHtml(w.workoutDate)}</span>
           </div>
@@ -926,7 +1049,14 @@
                 ? `<button type="button" class="kr-mini-btn" data-edit-wk="${escapeHtml(w.id)}">编辑</button>
                    <button type="button" class="kr-mini-btn" data-share-wk="${escapeHtml(w.id)}">💬 晒到陪练</button>
                    ${w.cheeredByPartner ? `<span class="kr-mini-btn is-cheered">👏 ${escapeHtml(roleName(partnerRole()))}：${escapeHtml(w.cheerNote || "加油！")}</span>` : ""}`
-                : `<button type="button" class="kr-mini-btn${w.cheeredByPartner ? " is-cheered" : ""}" data-cheer-wk="${escapeHtml(w.id)}">
+                : `${
+                     isRecentPartner
+                       ? alreadyJoined
+                         ? `<span class="kr-mini-btn is-joined">🤝 已合练 ✓</span>`
+                         : `<button type="button" class="kr-mini-btn is-join-cta" data-join-wk="${escapeHtml(w.id)}">🤝 我也一起练了</button>`
+                       : ""
+                   }
+                   <button type="button" class="kr-mini-btn${w.cheeredByPartner ? " is-cheered" : ""}" data-cheer-wk="${escapeHtml(w.id)}">
                      ${w.cheeredByPartner ? `👏 已给TA鼓掌` : `👏 给${escapeHtml(whoLabel)}加油`}
                    </button>
                    <button type="button" class="kr-mini-btn" data-share-wk="${escapeHtml(w.id)}">💬 夸夸转发</button>`
@@ -1516,7 +1646,47 @@
     }
   }
 
-  function openWorkoutModal(editWorkout = null, preselectedType = null) {
+  function buildSmartRepeatPresets() {
+    const mine = state.workouts.filter((w) => w.ownerRole === myRole());
+    if (!mine.length) return [];
+    const presets = [];
+    const seenKeys = new Set();
+    for (const w of mine) {
+      const t = normalizeSportType(w.type);
+      const key = `${t}|${w.durationMin}|${w.location || ""}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      presets.push(w);
+      if (presets.length >= 3) break;
+    }
+    return presets;
+  }
+
+  function applyWorkoutPresetToForm(w) {
+    if (!w) return;
+    const t = normalizeSportType(w.type);
+    state.wkType = t;
+    state.wkIntensity = w.intensity || "moderate";
+    const dur = Math.max(5, Math.min(180, Number(w.durationMin) || 45));
+    $("kr-wk-duration").value = String(dur);
+    $("kr-wk-dur-display").textContent = `${dur} 分钟`;
+    $("kr-wk-distance").value =
+      w.distanceKm !== null && w.distanceKm !== undefined
+        ? t === "swim"
+          ? String(Math.round(w.distanceKm * 1000))
+          : String(w.distanceKm)
+        : "";
+    $("kr-wk-title").value = w.title || "";
+    $("kr-wk-location").value = w.location || "";
+    const optDetails = $("kr-wk-opt-details");
+    if (optDetails && (w.title || w.location)) optDetails.open = true;
+    document.querySelectorAll("#kr-wk-dur-presets button").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.dur === String(dur));
+    });
+    updateWorkoutModalUi();
+  }
+
+  function openWorkoutModal(editWorkout = null, preselectedType = null, opts = {}) {
     const picker = $("kr-wk-type-picker");
     if (picker && !picker.children.length) {
       picker.innerHTML = SPORTS.map(
@@ -1527,11 +1697,28 @@
         if (!b) return;
         state.wkType = b.dataset.sportType;
         $("kr-wk-distance").value = "";
+        // Auto-recall user's last duration & intensity for this sport on new workouts!
+        if (!$("kr-wk-edit-id").value) {
+          const prev = state.workouts.find((w) => w.ownerRole === myRole() && normalizeSportType(w.type) === state.wkType);
+          if (prev) {
+            const dur = Math.max(5, Math.min(180, Number(prev.durationMin) || 45));
+            $("kr-wk-duration").value = String(dur);
+            $("kr-wk-dur-display").textContent = `${dur} 分钟`;
+            state.wkIntensity = prev.intensity || "moderate";
+            document.querySelectorAll("#kr-wk-dur-presets button").forEach((x) => {
+              x.classList.toggle("is-active", x.dataset.dur === String(dur));
+            });
+          }
+        }
         updateWorkoutModalUi();
       });
     }
 
+    const smartBox = $("kr-wk-smart-presets");
+    if ($("kr-wk-invite-id")) $("kr-wk-invite-id").value = opts.inviteId || "";
+
     if (editWorkout) {
+      if (smartBox) smartBox.hidden = true;
       $("kr-wk-modal-title").textContent = "编辑训练打卡";
       $("kr-wk-edit-id").value = editWorkout.id;
       state.wkType = normalizeSportType(editWorkout.type);
@@ -1554,23 +1741,44 @@
       const optDetails = $("kr-wk-opt-details");
       if (optDetails) optDetails.open = Boolean(editWorkout.title || editWorkout.location || editWorkout.note);
     } else {
-      $("kr-wk-modal-title").textContent = "快速运动打卡";
+      $("kr-wk-modal-title").textContent = opts.inviteId ? "🤝 赴约运动打卡" : "快速运动打卡";
       $("kr-wk-edit-id").value = "";
       state.wkType = preselectedType ? normalizeSportType(preselectedType) : SPORTS[0].id;
-      state.wkIntensity = "moderate";
-      $("kr-wk-duration").value = "45";
-      $("kr-wk-dur-display").textContent = "45 分钟";
+      const prevSame = state.workouts.find((w) => w.ownerRole === myRole() && normalizeSportType(w.type) === state.wkType);
+      const initDur = prevSame ? Math.max(5, Math.min(180, Number(prevSame.durationMin) || 45)) : 45;
+      state.wkIntensity = prevSame?.intensity || "moderate";
+      $("kr-wk-duration").value = String(initDur);
+      $("kr-wk-dur-display").textContent = `${initDur} 分钟`;
       $("kr-wk-distance").value = "";
       $("kr-wk-date").value = state.today || getBeijingToday();
-      $("kr-wk-title").value = "";
-      $("kr-wk-location").value = "";
+      $("kr-wk-title").value = opts.title || "";
+      $("kr-wk-location").value = opts.location || "";
       $("kr-wk-note").value = "";
       $("kr-wk-delete-btn").hidden = true;
-      $("kr-wk-submit-btn").textContent = "完成打卡 ✦";
+      $("kr-wk-submit-btn").textContent = opts.inviteId ? "完成赴约打卡 🏆" : "完成打卡 ✦";
       if ($("kr-wk-share-wrap")) $("kr-wk-share-wrap").hidden = false;
-      if ($("kr-wk-share-chat")) $("kr-wk-share-chat").checked = false;
+      if ($("kr-wk-share-chat")) $("kr-wk-share-chat").checked = Boolean(opts.inviteId);
       const optDetails = $("kr-wk-opt-details");
-      if (optDetails) optDetails.open = false;
+      if (optDetails) optDetails.open = Boolean(opts.title || opts.location);
+
+      // Render 1-Tap Smart Repeat Presets ("⚡ 复刻上次")
+      if (smartBox) {
+        const presets = buildSmartRepeatPresets();
+        if (presets.length) {
+          smartBox.hidden = false;
+          smartBox.innerHTML = presets
+            .map((w, idx) => {
+              const sp = SPORT_MAP[normalizeSportType(w.type)] || SPORTS[0];
+              const loc = w.location ? `·${w.location}` : "";
+              const prefix = idx === 0 ? "⚡ 上次：" : "⚡ ";
+              return `<button type="button" class="kr-smart-chip" data-smart-idx="${idx}">${prefix}${sp.icon} ${escapeHtml(sp.name)}·${w.durationMin}m${escapeHtml(loc)}</button>`;
+            })
+            .join("");
+          smartBox._presets = presets;
+        } else {
+          smartBox.hidden = true;
+        }
+      }
     }
     document.querySelectorAll("#kr-wk-dur-presets button").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.dur === $("kr-wk-duration").value);
@@ -1582,6 +1790,7 @@
   async function handleWorkoutSubmit(ev) {
     ev.preventDefault();
     const editId = $("kr-wk-edit-id").value;
+    const inviteMessageId = $("kr-wk-invite-id")?.value || "";
     const dur = Number($("kr-wk-duration").value) || 30;
     const rawDist = $("kr-wk-distance").value.trim();
     const distKm = rawDist !== "" ? (state.wkType === "swim" ? Number(rawDist) / 1000 : Number(rawDist)) : null;
@@ -1594,7 +1803,8 @@
       workoutDate: $("kr-wk-date").value || state.today,
       title: $("kr-wk-title").value.trim(),
       location: $("kr-wk-location").value.trim(),
-      note: $("kr-wk-note").value.trim()
+      note: $("kr-wk-note").value.trim(),
+      ...(inviteMessageId && !editId ? { inviteMessageId } : {})
     };
 
     const btn = $("kr-wk-submit-btn");
@@ -1613,6 +1823,14 @@
       if (idx >= 0) state.workouts[idx] = saved;
       else state.workouts.unshift(saved);
       state.workouts.sort((a, b) => b.workoutDate.localeCompare(a.workoutDate) || b.createdAt.localeCompare(a.createdAt));
+
+      if (res.data.completedInvite) {
+        const ci = res.data.completedInvite;
+        const mIdx = state.messages.findIndex((m) => m.id === ci.id);
+        if (mIdx >= 0) state.messages[mIdx] = ci;
+        state.activeInvites = (state.activeInvites || []).filter((m) => m.id !== ci.id);
+      }
+
       recomputeClientSummary();
       const shouldShareToChat = !editId && Boolean($("kr-wk-share-chat")?.checked);
       closeModal("kr-workout-modal");
@@ -1622,9 +1840,16 @@
       if (!editId) window._spawnKineticConfetti?.();
       if (shouldShareToChat && window.KineticChat?.shareWorkoutCard) {
         window.KineticChat.shareWorkoutCard(saved.id, { silentSwitch: true });
-        showToast("打卡成功 · 已同步晒到陪练 ✦", 2200);
+      }
+      if (editId) {
+        showToast("已更新 ✓", 1800);
       } else {
-        showToast(editId ? "已更新 ✓" : "打卡成功 · 暖意 +10 ✦", 2000);
+        const extra = [];
+        if (res.data.completedInvite) extra.push("约练已赴约 🏆");
+        if (res.data.coWorkoutTriggered) extra.push("双人共振暖意 +25");
+        else extra.push("暖意 +10");
+        if (res.data.studyHabitSynced) extra.push("书房习惯已勾选");
+        showToast(`打卡成功 · ${extra.join(" · ")} ✦`, 2600);
       }
     } finally {
       btn.disabled = false;
@@ -2265,6 +2490,304 @@
     }
   }
 
+  async function joinPartnerWorkout(workoutId) {
+    if (!workoutId) return null;
+    const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(workoutId)}/join`, {
+      method: "POST",
+      body: JSON.stringify({})
+    });
+    if (!res.ok || !res.data?.workout) {
+      showToast(res.data?.error || "合练打卡失败，请重试");
+      return null;
+    }
+    const saved = { ...res.data.workout, type: normalizeSportType(res.data.workout.type) };
+    if (!state.workouts.some((x) => x.id === saved.id)) {
+      state.workouts.unshift(saved);
+      state.workouts.sort((a, b) => b.workoutDate.localeCompare(a.workoutDate) || b.createdAt.localeCompare(a.createdAt));
+    }
+    if (res.data.message && !state.messages.some((m) => m.id === res.data.message.id)) {
+      state.messages.push(res.data.message);
+      window.KineticChat?.onExternalMessage?.(res.data.message);
+    }
+    recomputeClientSummary();
+    markAllTabsDirty();
+    renderNavBadges();
+    renderActiveTab();
+    if (!res.data.alreadyJoined) {
+      window._spawnKineticConfetti?.();
+      const habitTag = res.data.studyHabitSynced ? " · 书房习惯已勾选" : "";
+      showToast(`🤝 双人合练达成！暖居双倍暖意 +25${habitTag} ✦`, 2600);
+    } else {
+      showToast("你已经合练打卡过这条啦 ✓", 1600);
+    }
+    return saved;
+  }
+
+  function downloadInviteIcs(inviteMsg) {
+    if (!inviteMsg) return;
+    const p = inviteMsg.payload || {};
+    const sp = SPORT_MAP[normalizeSportType(p.sport)] || SPORTS[0];
+    const todayStr = state.today || getBeijingToday();
+    const raw = String(p.scheduledTime || "");
+    const tMatch = raw.match(/(\d{1,2})\s*[:：]\s*(\d{2})/);
+    const hh = tMatch ? String(Math.min(23, Number(tMatch[1]))).padStart(2, "0") : /早|晨/.test(raw) ? "07" : "20";
+    const mm = tMatch ? String(Math.min(59, Number(tMatch[2]))).padStart(2, "0") : /早|晨/.test(raw) ? "30" : "00";
+    let dStr = todayStr;
+    if (/明天|明早|明晚/.test(raw)) dStr = shiftDate(todayStr, 1);
+    else if (/后天/.test(raw)) dStr = shiftDate(todayStr, 2);
+    const ymd = dStr.replace(/-/g, "");
+    const endHh = String((Number(hh) + 1) % 24).padStart(2, "0");
+    const summary = `🤝 和${roleName(partnerRole())}约练 · ${p.sportLabel || sp.name}`;
+    const desc = [p.note || "", "来自栖光运动间 · Kinetic Room"].filter(Boolean).join("\\n");
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//KineticRoom//CoupleInvite//CN",
+      "BEGIN:VEVENT",
+      `UID:${inviteMsg.id}@kineticroom`,
+      `DTSTART;TZID=Asia/Shanghai:${ymd}T${hh}${mm}00`,
+      `DTEND;TZID=Asia/Shanghai:${ymd}T${endHh}${mm}00`,
+      `SUMMARY:${summary}`,
+      p.location ? `LOCATION:${p.location}` : "",
+      `DESCRIPTION:${desc}`,
+      "BEGIN:VALARM",
+      "TRIGGER:-PT30M",
+      "ACTION:DISPLAY",
+      `DESCRIPTION:30分钟后一起去${p.sportLabel || sp.name}啦`,
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ]
+      .filter(Boolean)
+      .join("\r\n");
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `kinetic-invite-${ymd}.ics`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("已生成日历提醒文件 (.ics)，轻点即可导入手机日历 📅", 2400);
+  }
+
+  async function syncInviteToCalendar(inviteMsg) {
+    if (!inviteMsg) return;
+    if (state.viewer?.isOwner && myRole() === "him") {
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/invites/${encodeURIComponent(inviteMsg.id)}/calendar`, {
+        method: "POST",
+        body: JSON.stringify({})
+      });
+      if (res.ok) {
+        showToast("已一键同步到你的 Google 日历 📅✦", 2400);
+        return;
+      }
+    }
+    downloadInviteIcs(inviteMsg);
+  }
+
+  /* ==================== MODAL 11: WEEKLY COUPLE POSTCARD GENERATOR ==================== */
+  function buildWeeklyPostcardImage() {
+    const c = $("kr-poster-canvas");
+    if (!c) return { pngUrl: "", webpUrl: "" };
+    const W = 1080;
+    const H = 1360;
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext("2d");
+
+    const himSum = state.summary.him;
+    const herSum = state.summary.her;
+    const himGoal = state.goals.him;
+    const herGoal = state.goals.her;
+    const himName = roleName("him");
+    const herName = roleName("her");
+    const totalWk = himSum.weekWorkouts + herSum.weekWorkouts;
+    const totalMin = himSum.weekMinutes + herSum.weekMinutes;
+    const totalKcal = himSum.weekCalories + herSum.weekCalories;
+    const coDays = Number(state.summary.coWorkoutDaysWeek || 0);
+    const weekMsgs = (state.messages || []).filter((m) => !m.recalled && m.createdAt >= `${state.weekStart}T00:00:00`);
+    const redeemedCnt = (state.coupons || []).filter((m) => m.payload?.status === "redeemed").length;
+
+    // Warm obsidian-gold editorial backdrop
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, "#12151D");
+    grad.addColorStop(0.55, "#191B24");
+    grad.addColorStop(1, "#0E1016");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Ambient warm radial blooms
+    const bloom1 = ctx.createRadialGradient(880, 180, 30, 880, 180, 420);
+    bloom1.addColorStop(0, "rgba(245, 165, 74, 0.22)");
+    bloom1.addColorStop(1, "rgba(245, 165, 74, 0)");
+    ctx.fillStyle = bloom1;
+    ctx.fillRect(0, 0, W, H);
+    const bloom2 = ctx.createRadialGradient(180, 1140, 30, 180, 1140, 420);
+    bloom2.addColorStop(0, "rgba(45, 212, 160, 0.18)");
+    bloom2.addColorStop(1, "rgba(45, 212, 160, 0)");
+    ctx.fillStyle = bloom2;
+    ctx.fillRect(0, 0, W, H);
+
+    // Outer architectural frame
+    ctx.strokeStyle = "rgba(255, 248, 236, 0.12)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(38, 38, W - 76, H - 76, 36);
+    ctx.stroke();
+
+    // Header
+    ctx.fillStyle = "#F5A54A";
+    ctx.font = '700 22px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(`KINETIC ROOM · WEEK OF ${state.weekStart}`, 82, 112);
+
+    ctx.fillStyle = "#F7F3EC";
+    ctx.font = '700 54px "Noto Serif SC", Georgia, serif';
+    ctx.fillText("每周双人运动明信片", 82, 182);
+
+    ctx.fillStyle = "#A5AAB5";
+    ctx.font = '500 24px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(`${himName} × ${herName} · 把自律过成并肩的日常`, 82, 228);
+
+    // Draw dual person ring cards
+    const drawPersonCard = (x, y, w, h, name, sum, goal, accent, isLead) => {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
+      ctx.strokeStyle = isLead ? "rgba(245, 165, 74, 0.48)" : "rgba(255, 255, 255, 0.1)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 28);
+      ctx.fill();
+      ctx.stroke();
+
+      const pWk = Math.min(1, sum.weekWorkouts / Math.max(1, goal.weeklyWorkouts));
+      const pMin = Math.min(1, sum.weekMinutes / Math.max(1, goal.weeklyMinutes));
+      const pKm = Math.min(1, sum.weekCardioKm / Math.max(1, goal.weeklyCardioKm));
+      const pct = Math.round(((pWk + pMin + pKm) / 3) * 100);
+
+      const cx = x + 112;
+      const cy = y + 140;
+      const drawRing = (r, p, col) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255,255,255,0.09)";
+        ctx.lineWidth = 11;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.03, p));
+        ctx.strokeStyle = col;
+        ctx.lineCap = "round";
+        ctx.lineWidth = 11;
+        ctx.stroke();
+      };
+      drawRing(68, pWk, "#F5A54A");
+      drawRing(51, pMin, "#2DD4A0");
+      drawRing(34, pKm, "#5AA2F8");
+
+      ctx.fillStyle = "#F7F3EC";
+      ctx.font = '800 28px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(`${pct}%`, cx, cy + 10);
+      ctx.textAlign = "left";
+
+      ctx.fillStyle = accent;
+      ctx.font = '700 30px "Noto Serif SC", serif';
+      ctx.fillText(`${isLead ? "👑 " : ""}${name}`, x + 206, y + 92);
+
+      ctx.fillStyle = "#E6E1D8";
+      ctx.font = '600 23px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(`打卡  ${sum.weekWorkouts} / ${goal.weeklyWorkouts} 练`, x + 206, y + 144);
+      ctx.fillText(`时长  ${sum.weekMinutes} / ${goal.weeklyMinutes}m`, x + 206, y + 184);
+      ctx.fillText(`连续  🔥 ${sum.streak} 天`, x + 206, y + 224);
+    };
+
+    const himLead = himSum.weekMinutes > herSum.weekMinutes;
+    const herLead = herSum.weekMinutes > himSum.weekMinutes;
+    drawPersonCard(82, 276, 444, 282, himName, himSum, himGoal, "#F5A54A", himLead);
+    drawPersonCard(554, 276, 444, 282, herName, herSum, herGoal, "#F16D58", herLead);
+
+    // 4-Cell Couple KPI Bento
+    const kpis = [
+      { lbl: "本周双人总练次", val: `${totalWk} 次`, sub: `合练共振 ${coDays} 天`, col: "#F5A54A" },
+      { lbl: "累计流汗时长", val: `${totalMin} m`, sub: `约 ${(totalMin / 60).toFixed(1)} 小时`, col: "#2DD4A0" },
+      { lbl: "共同燃烧热量", val: `${totalKcal}`, sub: "kcal 元气消耗", col: "#F16D58" },
+      { lbl: "陪练互动瞬间", val: `${weekMsgs.length} 条`, sub: `累计核销 ${redeemedCnt} 张券`, col: "#5AA2F8" }
+    ];
+    kpis.forEach((k, i) => {
+      const colIdx = i % 2;
+      const rowIdx = Math.floor(i / 2);
+      const kx = 82 + colIdx * 472;
+      const ky = 594 + rowIdx * 194;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(kx, ky, 444, 168, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#9AA0AB";
+      ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(k.lbl, kx + 30, ky + 48);
+
+      ctx.fillStyle = k.col;
+      ctx.font = '800 48px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(k.val, kx + 30, ky + 108);
+
+      ctx.fillStyle = "#C8C2B8";
+      ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(k.sub, kx + 30, ky + 144);
+    });
+
+    // Warm poetic closing banner
+    ctx.fillStyle = "rgba(245, 165, 74, 0.11)";
+    ctx.strokeStyle = "rgba(245, 165, 74, 0.34)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(82, 1002, W - 164, 198, 28);
+    ctx.fill();
+    ctx.stroke();
+
+    const quote =
+      coDays >= 2
+        ? `这周有 ${coDays} 天并肩出汗，最好的浪漫是和你一起变得更轻盈闪光。`
+        : totalWk >= 4
+          ? `本周一共完成 ${totalWk} 次打卡，每一次流汗都在悄悄雕刻更好的我们。`
+          : `慢慢来也没关系，只要彼此牵着手在动，每一步都算数 ✦`;
+    ctx.fillStyle = "#F5A54A";
+    ctx.font = '700 22px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText("WEEKLY NOTE · 本周寄语", 118, 1054);
+
+    ctx.fillStyle = "#F7F3EC";
+    ctx.font = '600 28px "Noto Serif SC", serif';
+    const line1 = quote.slice(0, 24);
+    const line2 = quote.slice(24);
+    ctx.fillText(line1, 118, 1108);
+    if (line2) ctx.fillText(line2, 118, 1152);
+
+    // Footer stamp
+    ctx.fillStyle = "#7D838F";
+    ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(`GENERATED ${state.today}  ·  栖光运动间 KINETIC ROOM`, 82, 1272);
+
+    const pngUrl = c.toDataURL("image/png");
+    let webpUrl = c.toDataURL("image/webp", 0.78);
+    if (!webpUrl.startsWith("data:image/webp") || webpUrl.length > 330_000) {
+      webpUrl = c.toDataURL("image/jpeg", 0.72);
+    }
+    // Immediate VRAM release
+    c.width = 0;
+    c.height = 0;
+    return { pngUrl, webpUrl };
+  }
+
+  function openPostcardModal() {
+    const imgs = buildWeeklyPostcardImage();
+    state.postcardDataUrl = imgs.pngUrl;
+    state.postcardWebpUrl = imgs.webpUrl;
+    const prev = $("kr-postcard-preview-img");
+    if (prev && imgs.pngUrl) prev.src = imgs.pngUrl;
+    openModal("kr-postcard-modal");
+  }
+
   async function handleLogout() {
     try {
       await apiFetch(`${GYM_CLIENT_CONSTRAINTS.API_BASE}/auth/logout`, { method: "POST" });
@@ -2277,6 +2800,8 @@
     state.metrics = [];
     state.cheers = [];
     state.messages = [];
+    state.coupons = [];
+    state.activeInvites = [];
     state.unreadChatCount = 0;
     window.KineticChat?.onLogout?.();
     const c = $("kr-poster-canvas");
@@ -2365,15 +2890,99 @@
       btn.addEventListener("click", () => switchTab(btn.dataset.krJump));
     });
 
-    // Primary Check-In, Goals Gear & Metric triggers
+    // Primary Check-In, Goals Gear, Weekly Postcard & Metric triggers
     $("kr-header-checkin-btn")?.addEventListener("click", () => openWorkoutModal());
     $("kr-mobile-fab-btn")?.addEventListener("click", () => openWorkoutModal());
     $("kr-open-goals-btn")?.addEventListener("click", openGoalsModal);
+    $("kr-open-postcard-btn")?.addEventListener("click", openPostcardModal);
     $("kr-logs-metric-btn")?.addEventListener("click", openMetricModal);
 
-    // Quick Cheers & Jump to 「陪练」 Chat
+    // Postcard Download & 1-Tap Share to 「陪练」
+    $("kr-postcard-download-btn")?.addEventListener("click", () => {
+      if (!state.postcardDataUrl) return;
+      const a = document.createElement("a");
+      a.href = state.postcardDataUrl;
+      a.download = `kinetic-weekly-postcard-${state.weekStart}.png`;
+      a.click();
+      showToast("高清双人周报明信片已保存 ✓", 2000);
+    });
+    $("kr-postcard-share-btn")?.addEventListener("click", async () => {
+      if (!state.postcardWebpUrl) return;
+      const btn = $("kr-postcard-share-btn");
+      btn.disabled = true;
+      try {
+        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages`, {
+          method: "POST",
+          body: JSON.stringify({
+            msgType: "photo",
+            payload: { imageData: state.postcardWebpUrl, width: 1080, height: 1360, caption: `📮 本周双人运动明信片 (${state.weekStart})` }
+          })
+        });
+        if (res.ok && res.data?.message) {
+          state.messages.push(res.data.message);
+          window.KineticChat?.onExternalMessage?.(res.data.message);
+          closeModal("kr-postcard-modal");
+          switchTab("chat");
+          window._spawnKineticConfetti?.();
+          showToast("双人周报已发到「陪练」留念 📮✦", 2000);
+        } else {
+          showToast(res.data?.error || "发送失败，请重试");
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Active Couple Invite Strip Actions (Today Hero)
+    $("kr-active-invite-strip")?.addEventListener("click", async (ev) => {
+      const ckBtn = ev.target.closest("[data-strip-checkin]");
+      if (ckBtn) {
+        const inv = (state.activeInvites || []).find((m) => m.id === ckBtn.dataset.stripCheckin);
+        if (inv) {
+          const p = inv.payload || {};
+          openWorkoutModal(null, p.sport, { inviteId: inv.id, title: p.sportLabel || "", location: p.location || "" });
+        }
+        return;
+      }
+      const calBtn = ev.target.closest("[data-strip-cal]");
+      if (calBtn) {
+        const inv = (state.activeInvites || []).find((m) => m.id === calBtn.dataset.stripCal);
+        if (inv) syncInviteToCalendar(inv);
+        return;
+      }
+      const accBtn = ev.target.closest("[data-strip-accept]");
+      if (accBtn) {
+        const id = accBtn.dataset.stripAccept;
+        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages/${encodeURIComponent(id)}/interact`, {
+          method: "POST",
+          body: JSON.stringify({ action: "invite_respond", decision: "accepted", note: "一言为定，准时赴约！" })
+        });
+        if (res.ok && res.data?.message) {
+          const m = res.data.message;
+          const mIdx = state.messages.findIndex((x) => x.id === m.id);
+          if (mIdx >= 0) state.messages[mIdx] = m;
+          const aIdx = state.activeInvites.findIndex((x) => x.id === m.id);
+          if (aIdx >= 0) state.activeInvites[aIdx] = m;
+          renderActiveInviteStrip();
+          markTabsDirty("chat");
+          window._spawnKineticConfetti?.();
+          showToast("已应战赴约！期待一起流汗 ✦", 2000);
+        }
+        return;
+      }
+      const jumpBtn = ev.target.closest("[data-kr-jump]");
+      if (jumpBtn) switchTab(jumpBtn.dataset.krJump);
+    });
+
+    // Quick Cheers & Adaptive Rest-Day Care Nudge
     document.querySelectorAll("[data-quick-cheer]").forEach((btn) => {
-      btn.addEventListener("click", () => sendQuickCheer(btn.dataset.quickCheer));
+      btn.addEventListener("click", () => {
+        if (btn.dataset.restCare === "1") {
+          sendQuickCheer("cheer", "给你端来一杯热乎乎的红糖姜茶，今天好好休整充电呀 🫖🫶");
+        } else {
+          sendQuickCheer(btn.dataset.quickCheer);
+        }
+      });
     });
     $("kr-custom-cheer-btn")?.addEventListener("click", () => {
       switchTab("chat");
@@ -2454,12 +3063,20 @@
       }
     });
 
-    // Delegated Workout Edit, Cheer & Share to 「陪练」 (both Today feed and Logs list)
+    // Delegated Workout Edit, 1-Tap Co-Workout Join, Cheer & Share to 「陪练」
     const handleFeedClick = (ev) => {
       const editBtn = ev.target.closest("[data-edit-wk]");
       if (editBtn) {
         const wk = state.workouts.find((w) => w.id === editBtn.dataset.editWk);
         if (wk) openWorkoutModal(wk);
+        return;
+      }
+      const joinBtn = ev.target.closest("[data-join-wk]");
+      if (joinBtn) {
+        joinBtn.disabled = true;
+        joinPartnerWorkout(joinBtn.dataset.joinWk).finally(() => {
+          joinBtn.disabled = false;
+        });
         return;
       }
       const shareBtn = ev.target.closest("[data-share-wk]");
@@ -2558,7 +3175,17 @@
       el.addEventListener("click", () => closeModal(el.dataset.closeModal));
     });
 
-    // Modal 1: Workout Form + Incline Quick Presets
+    // Modal 1: Smart Repeat Presets + Incline Quick Presets
+    $("kr-wk-smart-presets")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-smart-idx]");
+      if (!b) return;
+      const presets = $("kr-wk-smart-presets")?._presets || [];
+      const pick = presets[Number(b.dataset.smartIdx)];
+      if (!pick) return;
+      applyWorkoutPresetToForm(pick);
+      $("kr-wk-smart-presets").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      showToast("已一键复刻常练参数，点下方完成即可 ⚡", 1600);
+    });
     $("kr-wk-incline-presets")?.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-incline]");
       if (!b) return;
@@ -3126,10 +3753,15 @@
     openModal,
     closeModal,
     openGoalsModal,
+    openPostcardModal,
     openWorkoutModal,
     openPhotoUploadModal,
     openCompareStudio,
     openTimelapseTheater,
+    joinPartnerWorkout,
+    hasJoinedPartnerWorkout,
+    syncInviteToCalendar,
+    recomputeClientSummary,
     switchTab,
     markTabsDirty,
     renderNavBadges,

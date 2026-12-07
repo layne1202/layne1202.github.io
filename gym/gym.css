@@ -3071,3 +3071,184 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
     font-size: 0.72rem;
   }
 }
+
+/* ==================== V3 SYNERGY: REST CARE, ACTIVE INVITE, SMART REPEAT, CO-WORKOUT & POSTCARD ==================== */
+.kr-rest-care-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--kr-coral-soft), var(--kr-amber-soft));
+  border: 1px solid color-mix(in srgb, var(--kr-coral) 34%, transparent);
+  font-size: 0.8rem;
+  color: var(--kr-ink);
+  line-height: 1.45;
+}
+
+.kr-rest-care-ico {
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.kr-active-invite-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 13px;
+  margin-bottom: 12px;
+  border-radius: 15px;
+  border: 1.5px dashed color-mix(in srgb, var(--kr-amber) 48%, var(--kr-border));
+  background: color-mix(in srgb, var(--kr-amber-soft) 52%, var(--kr-surface-elev));
+}
+
+.kr-ais-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.kr-ais-copy strong {
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.kr-ais-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.kr-ais-badge.is-accepted {
+  background: var(--kr-mint-soft);
+  color: var(--kr-mint);
+}
+
+.kr-ais-badge.is-pending {
+  background: var(--kr-coral-soft);
+  color: var(--kr-coral);
+}
+
+.kr-ais-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.kr-mini-pill-btn.is-accent {
+  background: linear-gradient(135deg, var(--kr-amber), var(--kr-coral));
+  border-color: transparent;
+  color: #FFFDF9;
+}
+
+.kr-modal-body.kr-form > * {
+  flex-shrink: 0;
+}
+
+.kr-smart-presets {
+  display: flex;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0 4px;
+}
+
+.kr-smart-presets::-webkit-scrollbar {
+  display: none;
+}
+
+.kr-smart-chip {
+  flex-shrink: 0;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--kr-amber) 38%, var(--kr-border));
+  background: var(--kr-amber-soft);
+  color: var(--kr-amber);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 130ms ease, background 140ms ease;
+}
+
+.kr-smart-chip:active {
+  transform: scale(0.95);
+}
+
+.kr-smart-chip.is-active {
+  background: var(--kr-amber);
+  color: #FFFDF9;
+  border-color: var(--kr-amber);
+}
+
+.kr-mini-btn.is-join-cta {
+  background: var(--kr-mint-soft);
+  border-color: color-mix(in srgb, var(--kr-mint) 48%, transparent);
+  color: var(--kr-mint);
+}
+
+.kr-mini-btn.is-join-cta:hover {
+  background: var(--kr-mint);
+  color: #FFFDF9;
+}
+
+.kr-mini-btn.is-joined {
+  background: var(--kr-surface-muted);
+  border-color: var(--kr-border);
+  color: var(--kr-mint);
+  cursor: default;
+}
+
+.kr-postcard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kr-postcard-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0E1016;
+  border-radius: 18px;
+  padding: 10px;
+  border: 1px solid var(--kr-border);
+}
+
+.kr-postcard-stage img {
+  max-width: 100%;
+  max-height: 58dvh;
+  border-radius: 12px;
+  object-fit: contain;
+  display: block;
+}
+
+.kr-wallet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kr-wallet-seg {
+  align-self: flex-start;
+}
+
+.kr-wallet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kr-wallet-list .kr-card-msg {
+  width: 100%;
+}

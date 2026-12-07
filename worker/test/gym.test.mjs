@@ -414,4 +414,87 @@ test("Kinetic Room (/gym/) — 1-RTT Boot, Dual-Role Privacy Isolation, Physique
   const recalledBody = await herRecall.json();
   assert.equal(recalledBody.message.recalled, true);
   assert.equal(recalledBody.message.textContent, "");
+
+  // 7. Ecosystem Synergy Features: Co-Workout Join, Gentle Rest Shield, Study Exercise Habit Auto-Sync, Invite Auto-Complete & Cottage Live Summary
+  // Seed Study default habits first by bootstrapping Study as owner, then verify owner workout auto-checks habit_exercise!
+  const studyBoot1 = await (await api("/api/journal/bootstrap", { headers: { Cookie: himCookie } })).json();
+  assert.ok(studyBoot1.habits.some((h) => h.id === "habit_exercise"));
+
+  const himInvCreate = await api("/api/journal/withnana/gym/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({ msgType: "invite", payload: { sport: "badminton", scheduledTime: "今晚 20:30", location: "江湾球馆" } })
+  });
+  const pendingInv = (await himInvCreate.json()).message;
+
+  // Cottage live summary for ZhenGuo shows pendingInviteCount >= 1 & unreadChatCount >= 1!
+  const cottageHim = await (await api("/api/journal/withnana/bootstrap", { headers: { Cookie: himCookie } })).json();
+  assert.ok(cottageHim.gymSummary.unreadChatCount >= 1);
+  assert.ok(cottageHim.gymSummary.pendingInviteCount >= 1);
+  assert.equal(cottageHim.gymSummary.partnerStatus.statusText, "球馆等你");
+
+  // Partner cannot call owner-only Google Calendar sync endpoint
+  const herCalTry = await api(`/api/journal/withnana/gym/invites/${encodeURIComponent(pendingInv.id)}/calendar`, {
+    method: "POST",
+    headers: { Cookie: herCookie }
+  });
+  assert.equal(herCalTry.status, 403);
+
+  // ZhenGuo checks in linked to that invite -> completes invite + auto-checks Study habit_exercise!
+  const linkedWkRes = await api("/api/journal/withnana/gym/workouts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himCookie },
+    body: JSON.stringify({
+      type: "badminton",
+      durationMin: 55,
+      title: "赴约双打",
+      location: "江湾球馆",
+      inviteMessageId: pendingInv.id
+    })
+  });
+  assert.equal(linkedWkRes.status, 201);
+  const linkedWkBody = await linkedWkRes.json();
+  assert.equal(linkedWkBody.studyHabitSynced, true);
+  assert.equal(linkedWkBody.completedInvite.payload.status, "completed");
+
+  const studyBoot2 = await (await api("/api/journal/bootstrap", { headers: { Cookie: himCookie } })).json();
+  const todayStr = linkedWkBody.workout.workoutDate;
+  assert.ok(
+    studyBoot2.habitLogs.some((l) => l.habitId === "habit_exercise" && l.logDate === todayStr && l.completed),
+    "Owner gym workout should silently auto-check Study habit_exercise"
+  );
+
+  // Nana 1-tap joins ZhenGuo's badminton workout ("🤝 我也一起练了") -> clones workout + posts co-workout card + idempotent on 2nd tap!
+  const joinRes1 = await api(`/api/journal/withnana/gym/workouts/${encodeURIComponent(linkedWkBody.workout.id)}/join`, {
+    method: "POST",
+    headers: { Cookie: herCookie }
+  });
+  assert.equal(joinRes1.status, 201);
+  const joinBody1 = await joinRes1.json();
+  assert.equal(joinBody1.workout.ownerRole, "her");
+  assert.equal(joinBody1.workout.type, "badminton");
+  assert.equal(joinBody1.workout.joinedFromId, linkedWkBody.workout.id);
+  assert.equal(joinBody1.message.payload.isCoWorkout, true);
+
+  const joinRes2 = await api(`/api/journal/withnana/gym/workouts/${encodeURIComponent(linkedWkBody.workout.id)}/join`, {
+    method: "POST",
+    headers: { Cookie: herCookie }
+  });
+  assert.equal(joinRes2.status, 200);
+  assert.equal((await joinRes2.json()).alreadyJoined, true);
+
+  // Gentle Rest Day Shield ("🫖 温柔休整日"): activates isRestToday & preserves streak!
+  const restRes = await api("/api/journal/withnana/gym/status", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: herCookie },
+    body: JSON.stringify({ statusEmoji: "🫖", statusText: "温柔休整日", restDay: true })
+  });
+  assert.equal(restRes.status, 200);
+  const restData = await restRes.json();
+  assert.equal(restData.status.isRestToday, true);
+
+  const himBoot3 = await (await api("/api/journal/withnana/gym/bootstrap", { headers: { Cookie: himCookie } })).json();
+  assert.equal(himBoot3.partnerStatuses.her.isRestToday, true);
+  assert.ok(himBoot3.summary.coWorkoutDaysWeek >= 1);
+  assert.ok(Array.isArray(himBoot3.coupons) && himBoot3.coupons.length >= 1);
 });

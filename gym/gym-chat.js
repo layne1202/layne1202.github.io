@@ -41,12 +41,13 @@
   ];
 
   const STATUS_PRESETS = [
-    { emoji: "🔥", text: "正在流汗" },
-    { emoji: "🫧", text: "刚洗完澡" },
-    { emoji: "🛋️", text: "葛优躺求督促" },
-    { emoji: "🏸", text: "球馆等你" },
-    { emoji: "⛰️", text: "爬坡刷脂中" },
-    { emoji: "🔋", text: "能量满格" }
+    { emoji: "🔥", text: "正在流汗", restDay: false },
+    { emoji: "🫧", text: "刚洗完澡", restDay: false },
+    { emoji: "🛋️", text: "葛优躺求督促", restDay: false },
+    { emoji: "🏸", text: "球馆等你", restDay: false },
+    { emoji: "⛰️", text: "爬坡刷脂中", restDay: false },
+    { emoji: "🔋", text: "能量满格", restDay: false },
+    { emoji: "🫖", text: "温柔休整日", restDay: true, sub: "护连胜" }
   ];
 
   const RAIN_RULES = [
@@ -63,7 +64,8 @@
     voiceMode: false,
     menuMsgId: "",
     inviteSport: "badminton",
-    selectedStatus: { emoji: "", text: "" },
+    walletTab: "received",
+    selectedStatus: { emoji: "", text: "", restDay: false },
 
     // Adaptive polling state
     pollTimer: 0,
@@ -159,6 +161,21 @@
     }
     if (changed) {
       st.messages = [...map.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      // Keep wallet coupons & active invites synced locally even between polls
+      const cMap = new Map((st.coupons || []).map((c) => [c.id, c]));
+      const iMap = new Map((st.activeInvites || []).map((i) => [i.id, i]));
+      for (const m of incomingList) {
+        if (m.msgType === "coupon") {
+          if (m.recalled) cMap.delete(m.id);
+          else cMap.set(m.id, m);
+        }
+        if (m.msgType === "invite") {
+          if (m.recalled || (m.payload?.status !== "accepted" && m.payload?.status !== "pending")) iMap.delete(m.id);
+          else iMap.set(m.id, m);
+        }
+      }
+      st.coupons = [...cMap.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      st.activeInvites = [...iMap.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     }
     return changed;
   }
@@ -220,6 +237,8 @@
         const wasNearBottom = isTimelineNearBottom();
         if (res.data.serverTime) st.lastChatSyncAt = res.data.serverTime;
         if (res.data.partnerStatuses) st.partnerStatuses = res.data.partnerStatuses;
+        if (Array.isArray(res.data.coupons)) st.coupons = res.data.coupons;
+        if (Array.isArray(res.data.activeInvites)) st.activeInvites = res.data.activeInvites;
         const hadChanges = upsertMessages(res.data.messages || []);
         st.unreadChatCount = Number(res.data.unreadChatCount || 0);
         KR().renderNavBadges();
@@ -265,10 +284,21 @@
     if (pillEl) {
       if (otherStatus?.statusText) {
         pillEl.hidden = false;
+        pillEl.classList.toggle("is-rest", Boolean(otherStatus.isRestToday));
         pillEl.textContent = `${otherStatus.statusEmoji || "✨"} ${otherStatus.statusText}`;
       } else {
         pillEl.hidden = true;
+        pillEl.classList.remove("is-rest");
       }
+    }
+
+    // Live unredeemed coupon count badge on 「🎟️ 卡包」
+    const walletBtn = $("kr-chat-wallet-btn");
+    const walletLbl = $("kr-chat-wallet-label");
+    if (walletBtn && walletLbl) {
+      const activeForMe = (st.coupons || []).filter((c) => !c.recalled && c.toRole === me && c.payload?.status !== "redeemed").length;
+      walletBtn.classList.toggle("is-has-coupons", activeForMe > 0);
+      walletLbl.textContent = activeForMe > 0 ? `🎟️ 卡包 ${activeForMe}` : "🎟️ 卡包";
     }
 
     const hintEl = $("kr-chat-header-hint");
@@ -351,13 +381,19 @@
       const sp = KR().SPORT_MAP[KR().normalizeSportType(p.type)] || KR().SPORTS[0];
       const distStr = KR().formatDistDisplay(p.type, p.distanceKm);
       const paceStr = KR().formatPace(p.type, p.durationMin, p.distanceKm);
+      const ownerOfWk = p.ownerRole || msg.fromRole;
+      const canJoinFromCard =
+        ownerOfWk !== me &&
+        !p.isCoWorkout &&
+        p.workoutId &&
+        !KR().hasJoinedPartnerWorkout?.({ id: p.workoutId, ownerRole: ownerOfWk, workoutDate: p.workoutDate, type: p.type, durationMin: p.durationMin });
       return `
         <div class="kr-card-msg" data-msg-tap="${escapeHtml(msg.id)}">
           <div class="kr-wkcard-top">
             <div class="kr-wkcard-ico">${sp.icon}</div>
             <div class="kr-wkcard-title">
               <strong>${escapeHtml(p.title || sp.name)}</strong>
-              <small>${escapeHtml(KR().roleName(p.ownerRole || msg.fromRole))} · ${escapeHtml(p.workoutDate || "")}</small>
+              <small>${escapeHtml(KR().roleName(ownerOfWk))} · ${escapeHtml(p.workoutDate || "")}</small>
             </div>
           </div>
           <div class="kr-wkcard-body">
@@ -369,7 +405,11 @@
             </div>
             ${p.note ? `<p class="kr-wkcard-note">${escapeHtml(p.note)}</p>` : ""}
             <div class="kr-wkcard-acts">
-              <button type="button" class="kr-card-action-btn" data-react-msg="${escapeHtml(msg.id)}" data-react-emoji="👏">👏 摸头夸夸</button>
+              ${
+                canJoinFromCard
+                  ? `<button type="button" class="kr-card-action-btn is-mint" data-chat-join-wk="${escapeHtml(p.workoutId)}">🤝 我也一起练了</button>`
+                  : `<button type="button" class="kr-card-action-btn" data-react-msg="${escapeHtml(msg.id)}" data-react-emoji="👏">👏 摸头夸夸</button>`
+              }
               <button type="button" class="kr-card-action-btn" data-react-msg="${escapeHtml(msg.id)}" data-react-emoji="🏆">🏆 今日 MVP</button>
             </div>
           </div>
@@ -379,9 +419,19 @@
     if (msg.msgType === "invite") {
       const sp = KR().SPORT_MAP[KR().normalizeSportType(p.sport)] || KR().SPORTS[0];
       const stLabel =
-        p.status === "accepted" ? "已应战 ✓" : p.status === "reschedule" ? "撒娇改期" : "等待应战";
+        p.status === "completed"
+          ? "已赴约完成 🏆"
+          : p.status === "accepted"
+            ? "已应战 ✓"
+            : p.status === "reschedule"
+              ? "撒娇改期"
+              : "等待应战";
       const stCls =
-        p.status === "accepted" ? "is-accepted" : p.status === "reschedule" ? "is-reschedule" : "";
+        p.status === "completed" || p.status === "accepted"
+          ? "is-accepted"
+          : p.status === "reschedule"
+            ? "is-reschedule"
+            : "";
       let actHtml = "";
       if (p.status === "pending" && !isMine) {
         actHtml = `
@@ -392,8 +442,11 @@
       } else if (p.status === "accepted") {
         actHtml = `
           <div class="kr-wkcard-acts">
-            <button type="button" class="kr-card-action-btn is-mint" data-inv-checkin="${escapeHtml(sp.id)}">⚡ 一键打卡 ${escapeHtml(sp.name)}</button>
+            <button type="button" class="kr-card-action-btn is-mint" data-inv-checkin-msg="${escapeHtml(msg.id)}">⚡ 去打卡</button>
+            <button type="button" class="kr-card-action-btn" data-inv-cal="${escapeHtml(msg.id)}">📅 加日历</button>
           </div>`;
+      } else if (p.status === "completed") {
+        actHtml = `<div class="kr-invite-note" style="margin:0;color:var(--kr-mint);font-weight:700;">🏆 本次约练已完美赴约达成 ✦</div>`;
       } else if (p.status === "pending" && isMine) {
         actHtml = `<div class="kr-invite-note" style="margin:0;">已发出邀请，等 ${escapeHtml(KR().roleName(KR().partnerRole()))} 应战 ✦</div>`;
       }
@@ -933,15 +986,46 @@
     KR().openModal("kr-chat-workout-modal");
   }
 
+  function renderWalletModal() {
+    const slot = $("kr-wallet-list");
+    const st = getState();
+    if (!slot || !st) return;
+    const me = KR().myRole();
+    const all = (st.coupons || []).filter((c) => !c.recalled);
+    const list = all
+      .filter((c) => (chat.walletTab === "received" ? c.toRole === me : c.fromRole === me))
+      .sort((a, b) => {
+        const aRed = a.payload?.status === "redeemed" ? 1 : 0;
+        const bRed = b.payload?.status === "redeemed" ? 1 : 0;
+        if (aRed !== bRed) return aRed - bRed;
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+    if (!list.length) {
+      slot.innerHTML = `
+        <div class="kr-empty">
+          <strong>${chat.walletTab === "received" ? "卡包暂时空空的" : "还没送出过奖励券"}</strong>
+          <p>${chat.walletTab === "received" ? "去陪练里撒个娇，向 TA 要一张奶茶免罪券吧 🧋" : "点右上角「+ 送一张」给 TA 发一张运动激励券 🎟️"}</p>
+        </div>`;
+      return;
+    }
+    slot.innerHTML = list.map((msg) => renderMessageBodyHtml(msg)).join("");
+  }
+
+  function openWalletModal() {
+    setDrawer("");
+    renderWalletModal();
+    KR().openModal("kr-chat-wallet-modal");
+  }
+
   function openStatusModal() {
     const st = getState();
     const mySt = st?.partnerStatuses?.[KR().myRole()] || {};
-    chat.selectedStatus = { emoji: mySt.statusEmoji || "", text: mySt.statusText || "" };
+    chat.selectedStatus = { emoji: mySt.statusEmoji || "", text: mySt.statusText || "", restDay: Boolean(mySt.isRestToday) };
     const box = $("kr-status-presets");
     if (box) {
       box.innerHTML = STATUS_PRESETS.map((p) => {
         const active = p.text === chat.selectedStatus.text;
-        return `<button type="button" class="kr-status-preset-btn${active ? " is-active" : ""}" data-st-emoji="${p.emoji}" data-st-text="${p.text}">${p.emoji} ${p.text}</button>`;
+        return `<button type="button" class="kr-status-preset-btn${active ? " is-active" : ""}${p.restDay ? " is-rest-preset" : ""}" data-st-emoji="${p.emoji}" data-st-text="${p.text}" data-st-rest="${p.restDay ? "1" : "0"}">${p.emoji} ${p.text}${p.sub ? ` · ${p.sub}` : ""}</button>`;
       }).join("");
     }
     const suffixInp = $("kr-status-poke-suffix");
@@ -987,6 +1071,29 @@
     });
     $("kr-chat-quick-poke-btn")?.addEventListener("click", () => triggerPoke());
     $("kr-chat-my-status-btn")?.addEventListener("click", openStatusModal);
+    $("kr-chat-wallet-btn")?.addEventListener("click", openWalletModal);
+    $("kr-wallet-new-btn")?.addEventListener("click", () => {
+      KR().closeModal("kr-chat-wallet-modal");
+      openCouponModal();
+    });
+    $("kr-wallet-tab-seg")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-wallet-tab]");
+      if (!b) return;
+      chat.walletTab = b.dataset.walletTab === "sent" ? "sent" : "received";
+      $("kr-wallet-tab-seg").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      renderWalletModal();
+    });
+    $("kr-wallet-list")?.addEventListener("click", async (ev) => {
+      const cpnBtn = ev.target.closest("[data-coupon-redeem]");
+      if (!cpnBtn) return;
+      const msg = await interactMessage(cpnBtn.dataset.couponRedeem, { action: "coupon_redeem" });
+      if (msg) {
+        renderHeader();
+        renderWalletModal();
+        KR().spawnKineticConfetti?.();
+        KR().showToast("奖励券核销成功！截图去找 TA 兑现吧 🎟️", 2400);
+      }
+    });
 
     // Timeline Scroll & Delegated Interactions
     const tl = $("kr-chat-timeline");
@@ -1049,11 +1156,37 @@
         return;
       }
 
-      // Accepted Invite -> 1-tap Open Workout Modal pre-selected to that sport
-      const invCk = ev.target.closest("[data-inv-checkin]");
-      if (invCk) {
+      // Accepted Invite -> 1-tap Open Workout Modal linked to inviteId (auto-completes invite!)
+      const invCkMsg = ev.target.closest("[data-inv-checkin-msg]");
+      if (invCkMsg) {
         ev.stopPropagation();
-        KR().openWorkoutModal(null, invCk.dataset.invCheckin);
+        const inv = getState()?.messages?.find((m) => m.id === invCkMsg.dataset.invCheckinMsg);
+        if (inv) {
+          const p = inv.payload || {};
+          KR().openWorkoutModal(null, p.sport, { inviteId: inv.id, title: p.sportLabel || "", location: p.location || "" });
+        }
+        return;
+      }
+
+      // Accepted Invite -> 1-tap Google Calendar / .ics Sync
+      const invCal = ev.target.closest("[data-inv-cal]");
+      if (invCal) {
+        ev.stopPropagation();
+        const inv = getState()?.messages?.find((m) => m.id === invCal.dataset.invCal);
+        if (inv) KR().syncInviteToCalendar?.(inv);
+        return;
+      }
+
+      // Co-Workout 1-Tap Join directly from Chat Workout Card
+      const chatJoin = ev.target.closest("[data-chat-join-wk]");
+      if (chatJoin) {
+        ev.stopPropagation();
+        chatJoin.disabled = true;
+        KR()
+          .joinPartnerWorkout?.(chatJoin.dataset.chatJoinWk)
+          ?.finally(() => {
+            renderTimeline({ stickBottom: true, smooth: true });
+          });
         return;
       }
 
@@ -1063,6 +1196,7 @@
         ev.stopPropagation();
         const msg = await interactMessage(cpnBtn.dataset.couponRedeem, { action: "coupon_redeem" });
         if (msg) {
+          renderHeader();
           KR().spawnKineticConfetti?.();
           KR().showToast("奖励券核销成功！截图去找 TA 兑现吧 🎟️", 2400);
         }
@@ -1220,6 +1354,9 @@
       } else if (tool === "poke") {
         setDrawer("");
         triggerPoke();
+      } else if (tool === "postcard") {
+        setDrawer("");
+        KR().openPostcardModal?.();
       }
     });
 
@@ -1294,20 +1431,28 @@
       if (b) shareWorkoutCard(b.dataset.pickWkShare);
     });
 
-    // Status & Poke Suffix Modal
+    // Status & Poke Suffix Modal (with Gentle Rest Day Streak Shield)
     $("kr-status-presets")?.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-st-text]");
       if (!b) return;
-      chat.selectedStatus = { emoji: b.dataset.stEmoji, text: b.dataset.stText };
+      chat.selectedStatus = {
+        emoji: b.dataset.stEmoji,
+        text: b.dataset.stText,
+        restDay: b.dataset.stRest === "1"
+      };
       $("kr-status-presets").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
     });
     $("kr-status-clear-btn")?.addEventListener("click", async () => {
       const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/status`, {
         method: "PUT",
-        body: JSON.stringify({ clearStatus: true })
+        body: JSON.stringify({ clearStatus: true, restDay: false })
       });
       if (res.ok && res.data?.partnerStatuses) {
-        getState().partnerStatuses = res.data.partnerStatuses;
+        const st = getState();
+        st.partnerStatuses = res.data.partnerStatuses;
+        if (res.data.restDays) st.restDays = res.data.restDays;
+        KR().recomputeClientSummary?.();
+        KR().markTabsDirty("today", "logs");
         renderHeader();
         KR().closeModal("kr-chat-status-modal");
         KR().showToast("已清除当前状态");
@@ -1316,7 +1461,8 @@
     $("kr-chat-status-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const body = {
-        pokeSuffix: $("kr-status-poke-suffix").value.trim()
+        pokeSuffix: $("kr-status-poke-suffix").value.trim(),
+        restDay: Boolean(chat.selectedStatus.restDay)
       };
       if (chat.selectedStatus.text) {
         body.statusEmoji = chat.selectedStatus.emoji;
@@ -1327,10 +1473,14 @@
         body: JSON.stringify(body)
       });
       if (res.ok && res.data?.partnerStatuses) {
-        getState().partnerStatuses = res.data.partnerStatuses;
+        const st = getState();
+        st.partnerStatuses = res.data.partnerStatuses;
+        if (res.data.restDays) st.restDays = res.data.restDays;
+        KR().recomputeClientSummary?.();
+        KR().markTabsDirty("today", "logs");
         renderHeader();
         KR().closeModal("kr-chat-status-modal");
-        KR().showToast("状态与拍一拍已更新 ✦", 1800);
+        KR().showToast(body.restDay ? "已开启温柔休整日 · 连胜保护盾生效 🫖🛡️" : "状态与拍一拍已更新 ✦", 2200);
       }
     });
 
