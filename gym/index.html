@@ -45,8 +45,8 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="gym.css?v=20261207m">
-    <link rel="stylesheet" href="gym-chat.css?v=20261207m">
+    <link rel="stylesheet" href="gym.css?v=20261207n">
+    <link rel="stylesheet" href="gym-chat.css?v=20261207n">
   </head>
   <body>
     <!-- Ambient Kinetic Studio Backdrop -->
@@ -181,20 +181,11 @@
 
           <div class="kr-header-actions">
             <button type="button" class="kr-btn-primary kr-desktop-only" id="kr-header-checkin-btn">+ 记一练</button>
-            <button type="button" class="kr-icon-btn" id="kr-privacy-toggle-btn" title="公共场合隐私柔焦遮罩" aria-pressed="false" aria-label="切换隐私柔焦">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
-            </button>
-            <button type="button" class="kr-icon-btn" id="kr-security-btn" title="面容 ID 与设备安全管理" aria-label="面容 ID 与设备安全">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            </button>
             <button type="button" class="kr-icon-btn" id="kr-theme-cycle-btn" title="切换智能双境 / 晨光白 / 暗夜馆" aria-label="切换光影主题">
               <span class="kr-theme-glyph" data-theme-icon>◐</span>
             </button>
-            <a id="kr-owner-study-link" class="kr-icon-btn" href="../journal/" title="前往午后书房" aria-label="前往午后书房" hidden>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5A2.5 2.5 0 014.5 3H10a2 2 0 012 2v14a1.5 1.5 0 00-1.5-1.5H4.5A2.5 2.5 0 012 15V5.5z"/><path d="M22 5.5A2.5 2.5 0 0019.5 3H14a2 2 0 00-2 2v14a1.5 1.5 0 011.5-1.5h6A2.5 2.5 0 0022 15V5.5z"/></svg>
-            </a>
-            <button type="button" class="kr-icon-btn" id="kr-logout-btn" title="退出登录" aria-label="退出登录">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <button type="button" class="kr-icon-btn" id="kr-open-goals-btn" title="目标设定、周报、安全与退出" aria-label="设定与更多">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </button>
           </div>
         </div>
@@ -222,19 +213,9 @@
                 <span class="kr-kicker" id="kr-date-kicker">WEEKLY RHYTHM · 本周运动节律</span>
                 <h1 class="kr-hero-title" id="kr-hero-greeting">今天也要流一点漂亮的汗</h1>
               </div>
-              <div class="kr-hero-top-right">
-                <div class="kr-couple-pill" id="kr-couple-week-pill">
-                  <span class="kr-pulse-dot"></span>
-                  <span>本周双人共 0 练 · 0 分钟</span>
-                </div>
-                <button type="button" class="kr-goals-gear-btn" id="kr-open-postcard-btn" title="生成本周双人运动明信片" aria-label="每周运动周报">
-                  <span>📮</span>
-                  <span>周报</span>
-                </button>
-                <button type="button" class="kr-goals-gear-btn" id="kr-open-goals-btn" title="设定本周目标与导出备份" aria-label="目标设定">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                  <span>目标</span>
-                </button>
+              <div class="kr-couple-pill" id="kr-couple-week-pill">
+                <span class="kr-pulse-dot"></span>
+                <span>本周双人共 0 练 · 0 分钟</span>
               </div>
             </div>
 
@@ -244,26 +225,15 @@
             <!-- Active Couple Invite Countdown & 1-Tap Check-In Strip (auto-shown only when invite is live) -->
             <div class="kr-active-invite-strip" id="kr-active-invite-strip" hidden></div>
 
-            <!-- Side-by-Side Dual Concentric Rings (Me vs Partner) -->
+            <!-- Side-by-Side Dual Concentric Rings (Me vs Partner, with 👑 on leader & 🛡️ on rest day) -->
             <div class="kr-dual-rings-grid" id="kr-dual-rings-grid"></div>
 
-            <!-- Live Couple Weekly PK Tug-of-War Energy Bar -->
-            <div class="kr-pk-wrap" id="kr-pk-bar"></div>
-
-            <!-- Playful 1-Tap Emoji Bomb & Cheer Bar (Unified with 「陪练」 Chat) -->
-            <div class="kr-cheer-bar">
-              <button type="button" class="kr-cheer-copy kr-cheer-link" id="kr-latest-cheer-line" data-kr-jump="chat" title="打开陪练聊天室">
-                <span class="kr-cheer-badge">✦ 陪练</span>
-                <span>给 TA 发一句加油或约练 →</span>
-              </button>
-              <div class="kr-cheer-actions kr-emoji-bomb-row">
-                <button type="button" class="kr-chip-btn" data-quick-cheer="cheer" data-bomb="🔥">🔥 打气</button>
-                <button type="button" class="kr-chip-btn" id="kr-nudge-cheer-btn" data-quick-cheer="nudge" data-bomb="⚡">⚡ 督促</button>
-                <button type="button" class="kr-chip-btn" data-bomb-cheer="💪|状态拉满，冲！">💪 冲鸭</button>
-                <button type="button" class="kr-chip-btn" data-bomb-cheer="👏|今天练得太棒了">👏 夸夸</button>
-                <button type="button" class="kr-chip-btn" id="kr-custom-cheer-btn" title="进入陪练聊天室">💬</button>
-              </div>
-            </div>
+            <!-- Single-Line Whisper-Clean Companion Chat Pulse Strip -->
+            <button type="button" class="kr-pulse-strip" id="kr-latest-cheer-line" data-kr-jump="chat" title="打开陪练聊天室">
+              <span class="kr-cheer-badge">✦ 陪练</span>
+              <span class="kr-cheer-preview-txt">去和 TA 互相打气或约练</span>
+              <span class="kr-pulse-arrow" aria-hidden="true">→</span>
+            </button>
           </div>
 
           <!-- Full-Width Recent Couple Activity Stream (Clean & Uncluttered) -->
@@ -276,23 +246,6 @@
               <button type="button" class="kr-text-btn" data-kr-jump="logs">全部 →</button>
             </div>
             <div id="kr-recent-feed" class="kr-feed-list"></div>
-          </article>
-
-          <!-- Annual Self-Discipline Heatmap -->
-          <article class="kr-card kr-heatmap-card">
-            <div class="kr-card-head">
-              <div>
-                <span class="kr-kicker">CONSISTENCY MATRIX</span>
-                <h2>自律热力图</h2>
-              </div>
-              <div class="kr-seg" id="kr-heatmap-scope" role="tablist">
-                <button type="button" class="is-active" data-hm-scope="me">我</button>
-                <button type="button" data-hm-scope="partner">TA</button>
-                <button type="button" data-hm-scope="both">双人</button>
-              </div>
-            </div>
-            <div class="kr-heatmap-wrap" id="kr-heatmap-wrap"></div>
-            <div class="kr-heatmap-foot" id="kr-heatmap-foot"></div>
           </article>
         </section>
 
@@ -307,7 +260,7 @@
             <div class="kr-hero-btns">
               <button type="button" class="kr-btn-primary" id="kr-upload-photo-btn">+ 拍体态</button>
               <button type="button" class="kr-btn-ghost" id="kr-open-compare-btn">⇄ 对比</button>
-              <button type="button" class="kr-btn-ghost" id="kr-open-timelapse-btn">▶ 回放</button>
+              <button type="button" class="kr-btn-ghost" id="kr-open-timelapse-btn" hidden>▶ 回放</button>
             </div>
           </div>
 
@@ -375,18 +328,20 @@
               <div id="kr-metric-recent-list" class="kr-metric-mini-list"></div>
             </article>
 
-            <article class="kr-card">
+            <article class="kr-card kr-heatmap-card">
               <div class="kr-card-head">
                 <div>
-                  <span class="kr-kicker">WEEKLY VOLUME</span>
-                  <h2>每周运动节奏</h2>
+                  <span class="kr-kicker">CONSISTENCY MATRIX</span>
+                  <h2>自律热力图</h2>
                 </div>
-                <div class="kr-seg" id="kr-vol-scope-seg" role="tablist">
-                  <button type="button" class="is-active" data-vol-scope="me">我</button>
-                  <button type="button" data-vol-scope="partner">TA</button>
+                <div class="kr-seg" id="kr-heatmap-scope" role="tablist">
+                  <button type="button" class="is-active" data-hm-scope="me">我</button>
+                  <button type="button" data-hm-scope="partner">TA</button>
+                  <button type="button" data-hm-scope="both">双人</button>
                 </div>
               </div>
-              <div id="kr-weekly-bars-box" class="kr-chart-box"></div>
+              <div class="kr-heatmap-wrap" id="kr-heatmap-wrap"></div>
+              <div class="kr-heatmap-foot" id="kr-heatmap-foot"></div>
             </article>
           </div>
 
@@ -432,7 +387,6 @@
                 <button type="button" class="kr-chat-pill-btn" id="kr-chat-my-status-btn" title="更新我的此刻状态与休整保护">
                   <span id="kr-chat-my-status-label">✨ 状态</span>
                 </button>
-                <button type="button" class="kr-chat-pill-btn is-poke" id="kr-chat-quick-poke-btn" title="拍一拍 TA">👋 拍一拍</button>
               </div>
             </header>
 
@@ -502,14 +456,6 @@
                     <span class="kr-plus-ico is-blue">📷</span>
                     <span>随手拍</span>
                   </button>
-                  <button type="button" class="kr-plus-tile" data-chat-tool="poke">
-                    <span class="kr-plus-ico is-amber">👋</span>
-                    <span>拍一拍</span>
-                  </button>
-                  <button type="button" class="kr-plus-tile" data-chat-tool="postcard">
-                    <span class="kr-plus-ico is-coral">📮</span>
-                    <span>双人周报</span>
-                  </button>
                 </div>
                 <input type="file" id="kr-chat-photo-input" accept="image/*" hidden>
               </div>
@@ -561,12 +507,8 @@
       <div class="kr-modal-sheet" role="dialog" aria-modal="true" aria-label="记录运动打卡">
         <div class="kr-sheet-handle" aria-hidden="true"></div>
         <div class="kr-modal-head">
-          <h3 id="kr-wk-modal-title">记录一次运动打卡</h3>
-          <div class="kr-modal-head-right">
-            <button type="button" class="kr-mini-pill-btn" id="kr-open-gacha-btn">🎲 抽一练</button>
-            <button type="button" class="kr-mini-pill-btn" id="kr-open-timer-btn">⏱ 计时</button>
-            <button type="button" class="kr-modal-close" data-close-modal="kr-workout-modal" aria-label="关闭">×</button>
-          </div>
+          <h3 id="kr-wk-modal-title">快速运动打卡</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-workout-modal" aria-label="关闭">×</button>
         </div>
         <form id="kr-workout-form" class="kr-modal-body kr-form">
           <input type="hidden" id="kr-wk-edit-id">
@@ -614,39 +556,37 @@
           </div>
           <div id="kr-wk-pace-preview" class="kr-pace-pill" hidden></div>
 
-          <div class="kr-field">
-            <span>主观体感强度</span>
-            <div class="kr-intensity-row" id="kr-wk-intensity-picker">
-              <button type="button" data-intensity="easy">🌿 轻松恢复</button>
-              <button type="button" data-intensity="moderate" class="is-active">🔥 酣畅燃脂</button>
-              <button type="button" data-intensity="hard">⚡ 突破极限</button>
-            </div>
-          </div>
-
           <details class="kr-opt-details" id="kr-wk-opt-details">
-            <summary>备注 / 地点（选填）▾</summary>
+            <summary>强度、备注与晒战报（选填）▾</summary>
             <div class="kr-opt-inner">
+              <div class="kr-field">
+                <span>主观体感强度</span>
+                <div class="kr-intensity-row" id="kr-wk-intensity-picker">
+                  <button type="button" data-intensity="easy">🌿 轻松恢复</button>
+                  <button type="button" data-intensity="moderate" class="is-active">🔥 酣畅燃脂</button>
+                  <button type="button" data-intensity="hard">⚡ 突破极限</button>
+                </div>
+              </div>
               <div class="kr-field-grid-2">
                 <label class="kr-field">
                   <span>标题</span>
-                  <input id="kr-wk-title" type="text" maxlength="60" placeholder="操场夜跑 / 推胸肩">
+                  <input id="kr-wk-title" type="text" maxlength="60" placeholder="双打 / 12%爬坡">
                 </label>
                 <label class="kr-field">
                   <span>地点</span>
-                  <input id="kr-wk-location" type="text" maxlength="48" placeholder="健身房 / 泳池">
+                  <input id="kr-wk-location" type="text" maxlength="48" placeholder="球馆 / 健身房">
                 </label>
               </div>
               <label class="kr-field">
                 <span>随记</span>
                 <textarea id="kr-wk-note" rows="2" maxlength="400" placeholder="写一句今天的感受…"></textarea>
               </label>
+              <label class="kr-wk-share-toggle" id="kr-wk-share-wrap">
+                <input type="checkbox" id="kr-wk-share-chat">
+                <span>🏅 打卡后顺便晒战报到「陪练」</span>
+              </label>
             </div>
           </details>
-
-          <label class="kr-wk-share-toggle" id="kr-wk-share-wrap">
-            <input type="checkbox" id="kr-wk-share-chat">
-            <span>🏅 打卡后顺便晒战报到「陪练」</span>
-          </label>
 
           <div class="kr-modal-foot">
             <button type="button" class="kr-btn-ghost is-danger" id="kr-wk-delete-btn" hidden>删除</button>
@@ -919,70 +859,32 @@
       </div>
     </div>
 
-    <!-- ==================== MODAL 8: WORKOUT MYSTERY GACHA ==================== -->
-    <div id="kr-gacha-modal" class="kr-modal" hidden>
-      <div class="kr-modal-backdrop" data-close-modal="kr-gacha-modal"></div>
-      <div class="kr-modal-sheet kr-sheet-sm" role="dialog" aria-modal="true" aria-label="今日练啥盲盒">
-        <div class="kr-sheet-handle" aria-hidden="true"></div>
-        <div class="kr-modal-head">
-          <h3>🎲 今日练啥</h3>
-          <button type="button" class="kr-modal-close" data-close-modal="kr-gacha-modal" aria-label="关闭">×</button>
-        </div>
-        <div class="kr-modal-body kr-gacha-body">
-          <div class="kr-gacha-stage" id="kr-gacha-stage">
-            <div class="kr-gacha-ico" id="kr-gacha-ico">🎲</div>
-            <strong class="kr-gacha-name" id="kr-gacha-name">点一下抽今日运动</strong>
-            <span class="kr-gacha-meta" id="kr-gacha-meta"></span>
-          </div>
-          <div class="kr-modal-foot">
-            <button type="button" class="kr-btn-ghost kr-flex-1" id="kr-gacha-spin-btn">🎲 摇一摇</button>
-            <button type="button" class="kr-btn-primary kr-flex-1" id="kr-gacha-go-btn" hidden>就练这个 ✦</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== MODAL 9: LIVE WORKOUT STOPWATCH & HIIT TIMER ==================== -->
-    <div id="kr-timer-modal" class="kr-modal" hidden>
-      <div class="kr-modal-backdrop" data-close-modal="kr-timer-modal"></div>
-      <div class="kr-modal-sheet kr-sheet-sm" role="dialog" aria-modal="true" aria-label="运动秒表与HIIT计时器">
-        <div class="kr-sheet-handle" aria-hidden="true"></div>
-        <div class="kr-modal-head">
-          <h3>⏱ 运动计时</h3>
-          <div class="kr-seg" id="kr-timer-mode-seg" role="tablist">
-            <button type="button" class="is-active" data-tm-mode="stopwatch">自由计时</button>
-            <button type="button" data-tm-mode="hiit">HIIT 30/15</button>
-          </div>
-          <button type="button" class="kr-modal-close" data-close-modal="kr-timer-modal" aria-label="关闭">×</button>
-        </div>
-        <div class="kr-modal-body kr-timer-body">
-          <div class="kr-timer-dial" id="kr-timer-dial">
-            <span class="kr-timer-phase" id="kr-timer-phase">准备开始</span>
-            <strong class="kr-timer-clock" id="kr-timer-clock">00:00</strong>
-            <small class="kr-timer-round" id="kr-timer-round">自由流汗模式</small>
-          </div>
-          <div class="kr-modal-foot">
-            <button type="button" class="kr-btn-ghost" id="kr-timer-reset-btn">重置</button>
-            <button type="button" class="kr-btn-primary kr-flex-1" id="kr-timer-toggle-btn">▶ 开始</button>
-            <button type="button" class="kr-btn-ghost" id="kr-timer-finish-btn">结束打卡</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== MODAL 10: GOALS, CHALLENGE & BACKUP SETTINGS ==================== -->
+    <!-- ==================== MODAL 8: UNIFIED SETTINGS HUB (目标 / 周报 / 安全 / 备份 / 退出) ==================== -->
     <div id="kr-goals-modal" class="kr-modal" hidden>
       <div class="kr-modal-backdrop" data-close-modal="kr-goals-modal"></div>
-      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="目标与数据备份设定">
+      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="运动间设定与工具">
         <div class="kr-sheet-handle" aria-hidden="true"></div>
         <div class="kr-modal-head">
-          <h3>⚙ 目标契约与备份</h3>
-          <div class="kr-modal-head-right">
-            <button type="button" class="kr-mini-pill-btn" id="kr-export-json-btn">导出备份</button>
-            <button type="button" class="kr-modal-close" data-close-modal="kr-goals-modal" aria-label="关闭">×</button>
-          </div>
+          <h3>⚙ 设定与工具</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-goals-modal" aria-label="关闭">×</button>
         </div>
         <div class="kr-modal-body kr-goals-modal-body">
+          <!-- Unified Low-Frequency Actions Hub -->
+          <div class="kr-settings-hub-grid">
+            <button type="button" class="kr-hub-tile" id="kr-open-postcard-btn">
+              <span>📮</span><strong>双人周报</strong>
+            </button>
+            <button type="button" class="kr-hub-tile" id="kr-security-btn">
+              <span>🔐</span><strong>面容与安全</strong>
+            </button>
+            <button type="button" class="kr-hub-tile" id="kr-export-json-btn">
+              <span>📦</span><strong>导出备份</strong>
+            </button>
+            <a id="kr-owner-study-link" class="kr-hub-tile" href="../journal/" hidden>
+              <span>📖</span><strong>午后书房</strong>
+            </a>
+          </div>
+
           <div id="kr-challenge-hero" class="kr-challenge-hero"></div>
 
           <form id="kr-goals-form" class="kr-form">
@@ -1045,6 +947,8 @@
             <article class="kr-card" id="kr-body-gap-card"></article>
             <article class="kr-card" id="kr-partner-goals-card"></article>
           </div>
+
+          <button type="button" class="kr-btn-ghost is-danger kr-btn-full" id="kr-logout-btn">安全退出登录</button>
         </div>
       </div>
     </div>
@@ -1220,7 +1124,7 @@
 
     <script src="../assets/site-sso.js?v=20261207k" defer></script>
     <script src="../assets/withnana-security.js?v=20261207k" defer></script>
-    <script src="gym.js?v=20261207m" defer></script>
-    <script src="gym-chat.js?v=20261207m" defer></script>
+    <script src="gym.js?v=20261207n" defer></script>
+    <script src="gym-chat.js?v=20261207n" defer></script>
   </body>
 </html>

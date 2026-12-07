@@ -744,6 +744,7 @@ html.is-kinetic-dark .kr-glow {
   box-shadow: var(--kr-shadow-sm);
   backdrop-filter: blur(18px);
   padding: 18px;
+  min-width: 0;
 }
 
 @media (min-width: 820px) {
@@ -785,6 +786,10 @@ html.is-kinetic-dark .kr-glow {
   display: grid;
   grid-template-columns: 1fr;
   gap: 16px;
+}
+
+.kr-bento-2col > * {
+  min-width: 0;
 }
 
 @media (min-width: 860px) {
@@ -989,26 +994,29 @@ html.is-kinetic-dark .kr-glow {
 .kr-dot.is-mint { background: var(--kr-mint); }
 .kr-dot.is-blue { background: var(--kr-blue); }
 
-.kr-cheer-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: var(--kr-surface-muted);
-  border: 1px solid var(--kr-border);
-}
-
-.kr-cheer-copy {
+.kr-pulse-strip {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.82rem;
+  padding: 9px 13px;
+  border-radius: 14px;
+  background: var(--kr-surface-muted);
+  border: 1px solid var(--kr-border);
+  font-size: 0.8rem;
   color: var(--kr-ink-2);
-  flex: 1;
-  min-width: 200px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms var(--kr-ease);
+}
+
+.kr-pulse-strip:hover {
+  border-color: var(--kr-amber);
+  background: var(--kr-amber-soft);
+}
+
+.kr-pulse-strip:active {
+  transform: scale(0.99);
 }
 
 .kr-cheer-badge {
@@ -1019,111 +1027,25 @@ html.is-kinetic-dark .kr-glow {
   font-size: 0.7rem;
   font-weight: 700;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
-.kr-cheer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.kr-cheer-preview-txt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* ==================== 3-SECOND SPORT QUICK GRID ==================== */
-.kr-sport-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-
-@media (min-width: 720px) {
-  .kr-sport-grid {
-    grid-template-columns: repeat(8, 1fr);
-    gap: 10px;
-  }
-}
-
-.kr-sport-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 12px 6px;
-  border-radius: 16px;
-  border: 1px solid var(--kr-border);
-  background: var(--kr-surface-elev);
-  cursor: pointer;
-  transition: transform 160ms var(--kr-ease), border-color 160ms ease, background 160ms ease;
-}
-
-.kr-sport-tile:hover {
-  transform: translateY(-2px);
-  border-color: var(--kr-amber);
-  background: var(--kr-amber-soft);
-}
-
-.kr-sport-tile:active {
-  transform: scale(0.95);
-}
-
-.kr-sport-ico {
-  font-size: 1.38rem;
-  line-height: 1;
-}
-
-.kr-sport-name {
-  font-size: 0.76rem;
+.kr-pulse-arrow {
+  flex-shrink: 0;
+  color: var(--kr-muted);
+  font-size: 0.84rem;
   font-weight: 700;
 }
 
-/* ==================== SNAPSHOT CARD & FEED ==================== */
-.kr-snapshot-box {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.kr-snapshot-thumb {
-  width: 92px;
-  height: 118px;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1px solid var(--kr-border);
-  background: var(--kr-surface-muted);
-  flex-shrink: 0;
-  position: relative;
-  cursor: pointer;
-}
-
-.kr-snapshot-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.kr-snapshot-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.kr-snapshot-info strong {
-  display: block;
-  font-size: 0.96rem;
-  margin-bottom: 4px;
-}
-
-.kr-snapshot-info p {
-  margin: 0 0 10px;
-  font-size: 0.82rem;
-  color: var(--kr-muted);
-  line-height: 1.5;
-}
-
-.kr-snapshot-btns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+/* ==================== ACTIVITY FEED ==================== */
 
 .kr-feed-list, .kr-logs-list {
   display: flex;
@@ -1572,40 +1494,55 @@ body.is-privacy-blur .kr-physique-photo.is-peeking {
   gap: 6px;
 }
 
-/* ==================== TAB 3: PB MEDALS & SVG CHARTS ==================== */
+/* ==================== TAB 3: SUMMARY CARDS & SVG CHARTS ==================== */
 .kr-pb-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
 }
 
 @media (min-width: 720px) {
   .kr-pb-grid {
-    grid-template-columns: repeat(4, 1fr);
     gap: 14px;
   }
 }
 
 .kr-pb-card {
-  padding: 15px 16px;
-  border-radius: 18px;
+  padding: 12px 10px;
+  border-radius: 16px;
   background: var(--kr-surface);
   border: 1px solid var(--kr-border);
   box-shadow: var(--kr-shadow-sm);
+  min-width: 0;
+}
+
+@media (min-width: 720px) {
+  .kr-pb-card {
+    padding: 15px 16px;
+    border-radius: 18px;
+  }
 }
 
 .kr-pb-lbl {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: var(--kr-muted);
   font-weight: 600;
 }
 
 .kr-pb-val {
-  margin-top: 6px;
-  font-size: 1.48rem;
+  margin-top: 5px;
+  font-size: 1.24rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+@media (min-width: 720px) {
+  .kr-pb-val {
+    margin-top: 6px;
+    font-size: 1.48rem;
+  }
 }
 
 .kr-pb-val small {
@@ -2464,9 +2401,8 @@ body.is-privacy-blur .kr-physique-photo.is-peeking {
   .kr-brand-title { font-size: 0.92rem; white-space: nowrap; }
   .kr-back-cottage { padding: 5px 8px; font-size: 0.74rem; }
   .kr-role-pill { padding: 2px 6px; font-size: 0.66rem; }
-  .kr-header-actions { gap: 4px; flex-shrink: 0; }
-  .kr-icon-btn { width: 32px; height: 32px; border-radius: 10px; }
-  #kr-owner-study-link { display: none; }
+  .kr-header-actions { gap: 5px; flex-shrink: 0; }
+  .kr-icon-btn { width: 34px; height: 34px; border-radius: 11px; }
 }
 
 /* ==================== MOBILE-FIRST 100X THUMB ERGONOMICS & COMPARE FILMSTRIP ==================== */
@@ -2603,6 +2539,9 @@ body.is-privacy-blur .kr-physique-photo.is-peeking {
     grid-template-columns: 1.2fr 1fr 1fr;
     width: 100%;
   }
+  #kr-view-transform .kr-hero-btns.is-two-btns {
+    grid-template-columns: 1.25fr 1fr;
+  }
   #kr-view-transform .kr-hero-btns button { justify-content: center; }
 
   /* 4. First-Screen Hero: Compact Top Row + Side-by-Side Dual Rings! */
@@ -2640,39 +2579,14 @@ body.is-privacy-blur .kr-physique-photo.is-peeking {
   .kr-ring-row { font-size: 0.7rem; }
   .kr-ring-row-lbl { gap: 4px; }
 
-  /* 5. Equal-Width 3-Button Cheer Bar + Snappy 4x2 Sport Grid */
-  .kr-cheer-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-    padding: 9px 10px;
-    border-radius: 14px;
-  }
-  .kr-cheer-copy { min-width: 0; font-size: 0.76rem; }
-  .kr-cheer-actions {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-    width: 100%;
-  }
-  .kr-cheer-actions .kr-chip-btn {
-    min-height: 36px;
-    padding: 6px 4px;
+  /* 5. Compact Card Headers & Pulse Strip */
+  .kr-pulse-strip {
+    padding: 8px 11px;
     font-size: 0.76rem;
-    text-align: center;
-    border-radius: 11px;
+    border-radius: 13px;
   }
   .kr-card-head { margin-bottom: 10px; }
   .kr-card-head h2 { font-size: 0.96rem; }
-  .kr-sport-grid { gap: 7px; }
-  .kr-sport-tile {
-    padding: 10px 4px;
-    min-height: 62px;
-    border-radius: 14px;
-    gap: 4px;
-  }
-  .kr-sport-ico { font-size: 1.32rem; }
-  .kr-sport-name { font-size: 0.73rem; }
 
   /* 6. Single-Row Horizontal Swipeable Filter Pills (Zero Wrapping Clutter) */
   .kr-transform-toolbar {
@@ -2717,6 +2631,13 @@ body.is-privacy-blur .kr-physique-photo.is-peeking {
     border-top: 1px solid var(--kr-border);
     z-index: 4;
   }
+  #kr-goals-modal .kr-modal-foot {
+    position: static;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-top: none;
+    background: transparent;
+  }
   .kr-cmp-slider-stage { max-height: 56dvh; }
   .kr-cmp-knob {
     width: 46px;
@@ -2754,20 +2675,13 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
   touch-action: none;
 }
 
-/* ==================== ZERO-PROSE MINIMALISM & PLAYFUL KINETIC TOYS ==================== */
+/* ==================== ZERO-PROSE MINIMALISM & CELEBRATION ==================== */
 .kr-kicker,
 .kr-section-hero p,
 .kr-upload-empty small {
   display: none;
 }
 
-/* Quick Tools Pill Row */
-.kr-quick-tools-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-}
 .kr-mini-pill-btn {
   padding: 5px 10px;
   border-radius: 999px;
@@ -2781,117 +2695,6 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
   transition: transform 140ms ease, border-color 140ms ease;
 }
 .kr-mini-pill-btn:active { transform: scale(0.93); border-color: var(--kr-amber); }
-
-/* Live Couple Weekly PK Tug-of-War Energy Bar */
-.kr-pk-wrap {
-  margin-bottom: 10px;
-  padding: 9px 12px;
-  border-radius: 14px;
-  background: var(--kr-surface-elev);
-  border: 1px solid var(--kr-border);
-}
-.kr-pk-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.76rem;
-  margin-bottom: 6px;
-  font-variant-numeric: tabular-nums;
-}
-.kr-pk-side { font-weight: 700; }
-.kr-pk-side.is-me b { color: var(--kr-amber); }
-.kr-pk-side.is-other b { color: var(--kr-mint); }
-.kr-pk-vs {
-  font-size: 0.68rem;
-  font-weight: 800;
-  color: var(--kr-muted);
-  letter-spacing: 0.04em;
-}
-.kr-pk-track {
-  height: 8px;
-  border-radius: 999px;
-  background: var(--kr-mint);
-  overflow: hidden;
-  position: relative;
-}
-.kr-pk-fill-me {
-  height: 100%;
-  border-radius: 999px 0 0 999px;
-  background: linear-gradient(90deg, var(--kr-amber), var(--kr-coral));
-  border-right: 2px solid var(--kr-surface-solid);
-  transition: width 420ms var(--kr-ease);
-}
-
-/* 5-Slot Playful Emoji Bomb Bar */
-.kr-emoji-bomb-row {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 5px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.kr-emoji-bomb-row::-webkit-scrollbar { display: none; }
-@media (max-width: 720px) {
-  .kr-cheer-actions.kr-emoji-bomb-row {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr) 40px;
-    gap: 5px;
-  }
-}
-
-/* Workout Mystery Gacha & Live HIIT Timer Modals */
-.kr-gacha-body, .kr-timer-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.kr-gacha-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 160px;
-  padding: 20px;
-  border-radius: 22px;
-  background: linear-gradient(145deg, var(--kr-amber-soft), var(--kr-mint-soft));
-  border: 1.5px dashed color-mix(in srgb, var(--kr-amber) 45%, var(--kr-border));
-  text-align: center;
-}
-.kr-gacha-ico { font-size: 2.8rem; line-height: 1; }
-.kr-gacha-stage.is-spinning .kr-gacha-ico { animation: krSpinShake 130ms linear infinite; }
-@keyframes krSpinShake {
-  0%, 100% { transform: rotate(-16deg) scale(1.06); }
-  50% { transform: rotate(16deg) scale(0.94); }
-}
-.kr-gacha-name { font-family: var(--kr-font-serif); font-size: 1.38rem; }
-.kr-gacha-meta { font-size: 0.82rem; font-weight: 700; color: var(--kr-amber); }
-
-.kr-timer-dial {
-  width: 210px;
-  height: 210px;
-  margin: 4px auto;
-  border-radius: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  background: var(--kr-surface-muted);
-  border: 6px solid var(--kr-border-strong);
-  transition: border-color 280ms ease, box-shadow 280ms ease;
-}
-.kr-timer-dial.is-work {
-  border-color: var(--kr-amber);
-  box-shadow: 0 0 0 10px var(--kr-amber-soft);
-}
-.kr-timer-dial.is-rest {
-  border-color: var(--kr-mint);
-  box-shadow: 0 0 0 10px var(--kr-mint-soft);
-}
-.kr-timer-phase { font-size: 0.76rem; font-weight: 800; color: var(--kr-muted); }
-.kr-timer-clock { font-size: 2.55rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-.kr-timer-round { font-size: 0.72rem; color: var(--kr-muted); }
 
 /* Floating Emoji Rain & Victory Confetti */
 .kr-emoji-rain {
@@ -2921,55 +2724,49 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
   100% { opacity: 0; transform: translate3d(var(--drift, 30px), 86vh, 0) rotate(520deg); }
 }
 
-/* ==================== V2 DECLUTTERED HERO, GOALS GEAR & UNREAD BADGES ==================== */
-.kr-hero-top-right {
-  display: inline-flex;
-  align-items: center;
+/* ==================== UNIFIED SETTINGS HUB & UNREAD BADGES ==================== */
+.kr-settings-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
   gap: 8px;
-  flex-wrap: wrap;
 }
 
-.kr-goals-gear-btn {
-  display: inline-flex;
+.kr-hub-tile {
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 6px 11px;
-  border-radius: 999px;
+  padding: 11px 6px;
+  border-radius: 15px;
   border: 1px solid var(--kr-border);
-  background: var(--kr-surface-elev);
-  color: var(--kr-ink-2);
-  font-size: 0.76rem;
-  font-weight: 700;
+  background: var(--kr-surface-muted);
+  color: var(--kr-ink);
   cursor: pointer;
-  transition: transform 150ms var(--kr-ease), border-color 150ms ease, color 150ms ease, background 150ms ease;
+  text-align: center;
+  transition: transform 150ms var(--kr-ease), border-color 150ms ease, background 150ms ease;
 }
 
-.kr-goals-gear-btn svg {
-  width: 14px;
-  height: 14px;
+.kr-hub-tile span {
+  font-size: 1.28rem;
+  line-height: 1;
 }
 
-.kr-goals-gear-btn:hover {
+.kr-hub-tile strong {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--kr-ink-2);
+  white-space: nowrap;
+}
+
+.kr-hub-tile:hover {
   border-color: var(--kr-amber);
-  color: var(--kr-amber);
   background: var(--kr-amber-soft);
   transform: translateY(-1px);
 }
 
-.kr-cheer-link {
-  border: none;
-  background: transparent;
-  padding: 2px 0;
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-}
-
-.kr-cheer-preview-txt {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
+.kr-hub-tile:active {
+  transform: scale(0.96);
 }
 
 .kr-nav-unread {
@@ -3065,18 +2862,13 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
   }
 }
 
-@media (max-width: 720px) {
-  .kr-goals-gear-btn {
-    padding: 5px 9px;
-    font-size: 0.72rem;
-  }
-}
-
 /* ==================== V3 SYNERGY: REST CARE, ACTIVE INVITE, SMART REPEAT, CO-WORKOUT & POSTCARD ==================== */
 .kr-rest-care-banner {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 10px;
   padding: 9px 13px;
   margin-bottom: 10px;
   border-radius: 14px;
@@ -3085,6 +2877,14 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
   font-size: 0.8rem;
   color: var(--kr-ink);
   line-height: 1.45;
+}
+
+.kr-rest-care-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 180px;
 }
 
 .kr-rest-care-ico {

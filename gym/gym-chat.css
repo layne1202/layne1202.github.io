@@ -158,26 +158,8 @@ body.is-chat-tab .kr-main {
 .kr-chat-header-acts {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-shrink: 0;
-}
-
-@media (max-width: 520px) {
-  .kr-chat-header {
-    flex-wrap: wrap;
-    padding: 10px 12px;
-    gap: 8px;
-  }
-  .kr-chat-header-acts {
-    width: 100%;
-    justify-content: flex-end;
-    padding-top: 6px;
-    border-top: 1px dashed var(--kr-border);
-  }
-  .kr-chat-pill-btn {
-    padding: 5px 10px;
-    font-size: 0.72rem;
-  }
 }
 
 .kr-chat-pill-btn {
@@ -203,10 +185,49 @@ body.is-chat-tab .kr-main {
   transform: scale(0.94);
 }
 
-.kr-chat-pill-btn.is-poke {
-  background: var(--kr-amber-soft);
-  border-color: color-mix(in srgb, var(--kr-amber) 35%, var(--kr-border));
-  color: var(--kr-amber);
+@media (max-width: 520px) {
+  .kr-chat-header {
+    flex-wrap: nowrap;
+    padding: 9px 11px;
+    gap: 7px;
+  }
+  .kr-chat-partner-wrap {
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+  }
+  .kr-chat-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    font-size: 0.96rem;
+  }
+  .kr-chat-partner-row {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .kr-chat-partner-row strong {
+    font-size: 0.9rem;
+    flex-shrink: 0;
+  }
+  .kr-chat-status-pill {
+    padding: 1px 7px;
+    font-size: 0.66rem;
+    max-width: 112px;
+  }
+  .kr-chat-sub-hint {
+    font-size: 0.65rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kr-chat-header-acts {
+    gap: 5px;
+  }
+  .kr-chat-pill-btn {
+    padding: 5px 8px;
+    font-size: 0.71rem;
+  }
 }
 
 /* ==================== SCROLLABLE MESSAGE TIMELINE ==================== */
@@ -1107,14 +1128,8 @@ body.is-chat-tab .kr-main {
 
 .kr-plus-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-}
-
-@media (min-width: 720px) {
-  .kr-plus-grid {
-    grid-template-columns: repeat(6, 1fr);
-  }
 }
 
 .kr-plus-tile {

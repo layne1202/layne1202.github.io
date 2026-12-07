@@ -1069,7 +1069,6 @@
         KR().showToast("再轻点一下头像即可拍一拍 TA 👋", 1100);
       }
     });
-    $("kr-chat-quick-poke-btn")?.addEventListener("click", () => triggerPoke());
     $("kr-chat-my-status-btn")?.addEventListener("click", openStatusModal);
     $("kr-chat-wallet-btn")?.addEventListener("click", openWalletModal);
     $("kr-wallet-new-btn")?.addEventListener("click", () => {
@@ -1351,12 +1350,6 @@
       else if (tool === "photo") {
         setDrawer("");
         $("kr-chat-photo-input")?.click();
-      } else if (tool === "poke") {
-        setDrawer("");
-        triggerPoke();
-      } else if (tool === "postcard") {
-        setDrawer("");
-        KR().openPostcardModal?.();
       }
     });
 

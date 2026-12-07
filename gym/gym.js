@@ -128,7 +128,6 @@
     photoOwnerFilter: "me", // me | partner
     poseFilter: "all", // all | front | side | back | gym
     metricChartKind: "weightKg", // weightKg | bodyFatPct | waistCm
-    volScope: "me", // me | partner
     logsOwnerFilter: "all", // all | me | partner
     logsTypeFilter: "all",
     privacyBlur: false,
@@ -313,11 +312,6 @@
       localStorage.setItem(GYM_CLIENT_CONSTRAINTS.PRIVACY_BLUR_KEY, state.privacyBlur ? "1" : "0");
     } catch {}
     document.body.classList.toggle("is-privacy-blur", state.privacyBlur);
-    const hdrBtn = $("kr-privacy-toggle-btn");
-    if (hdrBtn) {
-      hdrBtn.classList.toggle("is-active", state.privacyBlur);
-      hdrBtn.setAttribute("aria-pressed", String(state.privacyBlur));
-    }
     const pill = $("kr-transform-privacy-btn");
     const lbl = $("kr-privacy-pill-label");
     if (pill) {
@@ -824,39 +818,34 @@
       <span>本周双人 ${sumMe.weekWorkouts + sumOther.weekWorkouts} 练 · ${sumMe.weekMinutes + sumOther.weekMinutes}m${coDays > 0 ? ` · 🤝 合练${coDays}天` : ""}</span>
     `;
 
-    // Gentle Rest Day Partner Care Strip + Adaptive Nudge -> Ginger Tea Morph
+    // Gentle Rest Day Partner Care Strip (with inline 1-tap 🫖 递姜茶 care button!)
     const otherRestToday = Boolean(state.partnerStatuses?.[other]?.isRestToday || sumOther.isRestToday);
     const restBanner = $("kr-rest-care-banner");
     if (restBanner) {
       if (otherRestToday) {
         restBanner.hidden = false;
         restBanner.innerHTML = `
-          <span class="kr-rest-care-ico">🫖</span>
-          <span><strong>${escapeHtml(roleName(other))}</strong> 今天开启了温柔休整日（连胜保护盾已生效），多抱抱少催促 🫶</span>
+          <div class="kr-rest-care-copy">
+            <span class="kr-rest-care-ico">🫖</span>
+            <span><strong>${escapeHtml(roleName(other))}</strong> 今天开启了温柔休整日（连胜保护盾生效），多抱抱少催促 🫶</span>
+          </div>
+          <button type="button" class="kr-mini-pill-btn" id="kr-rest-tea-btn">🫖 递姜茶</button>
         `;
       } else {
         restBanner.hidden = true;
         restBanner.innerHTML = "";
       }
     }
-    const nudgeBtn = $("kr-nudge-cheer-btn");
-    if (nudgeBtn) {
-      if (otherRestToday) {
-        nudgeBtn.textContent = "🫖 递姜茶";
-        nudgeBtn.dataset.bomb = "🫖";
-        nudgeBtn.dataset.restCare = "1";
-      } else {
-        nudgeBtn.textContent = "⚡ 督促";
-        nudgeBtn.dataset.bomb = "⚡";
-        delete nudgeBtn.dataset.restCare;
-      }
-    }
 
     // Active Couple Invite Countdown & 1-Tap Check-In Strip
     renderActiveInviteStrip();
 
-    // Dual Concentric Rings Grid (Me first, then Partner)
-    const renderRingCard = (role, s, g, isSelf) => {
+    // Dual Concentric Rings Grid (Me first, then Partner; leader wears subtle 👑)
+    const mMin = Number(sumMe.weekMinutes || 0);
+    const oMin = Number(sumOther.weekMinutes || 0);
+    const myLead = mMin > oMin && mMin > 0;
+    const otherLead = oMin > mMin && oMin > 0;
+    const renderRingCard = (role, s, g, isSelf, isLeader) => {
       const pWk = s.weekWorkouts / Math.max(1, g.weeklyWorkouts);
       const pMin = s.weekMinutes / Math.max(1, g.weeklyMinutes);
       const pKm = s.weekCardioKm / Math.max(1, g.weeklyCardioKm);
@@ -873,7 +862,7 @@
           </div>
           <div class="kr-ring-meta">
             <div class="kr-ring-meta-head">
-              <span class="kr-ring-person">${escapeHtml(roleName(role))}${isSelf ? " · 我" : ""}</span>
+              <span class="kr-ring-person">${isLeader ? "👑 " : ""}${escapeHtml(roleName(role))}${isSelf ? " · 我" : ""}</span>
               <span class="kr-streak-tag">${isRest ? "🛡️ 休整" : `🔥 ${s.streak}天`}</span>
             </div>
             <div class="kr-ring-stats">
@@ -896,32 +885,10 @@
     };
 
     $("kr-dual-rings-grid").innerHTML =
-      renderRingCard(me, sumMe, goalMe, true) + renderRingCard(other, sumOther, goalOther, false);
+      renderRingCard(me, sumMe, goalMe, true, myLead) + renderRingCard(other, sumOther, goalOther, false, otherLead);
 
-    // Live Couple Weekly PK Tug-of-War Bar
-    const pkBar = $("kr-pk-bar");
-    if (pkBar) {
-      const mMin = Number(sumMe.weekMinutes || 0);
-      const oMin = Number(sumOther.weekMinutes || 0);
-      const totalMin = mMin + oMin;
-      const myShare = totalMin > 0 ? Math.max(14, Math.min(86, Math.round((mMin / totalMin) * 100))) : 50;
-      const myLead = mMin > oMin;
-      const otherLead = oMin > mMin;
-      pkBar.innerHTML = `
-        <div class="kr-pk-head">
-          <span class="kr-pk-side is-me">${myLead ? "👑 " : ""}${escapeHtml(roleName(me))} <b>${mMin}m</b></span>
-          <span class="kr-pk-vs">⚔ 本周 PK</span>
-          <span class="kr-pk-side is-other">${otherLead ? "👑 " : ""}${escapeHtml(roleName(other))} <b>${oMin}m</b></span>
-        </div>
-        <div class="kr-pk-track">
-          <div class="kr-pk-fill-me" style="width:${myShare}%"></div>
-        </div>
-      `;
-    }
-
-    // Latest Cheer / Companion Chat Preview Line (click opens 「陪练」)
+    // Single-Line Whisper-Clean Companion Chat Pulse Strip
     const latestMsg = [...(state.messages || [])].reverse().find((m) => !m.recalled);
-    const latestCheer = state.cheers[0];
     const cheerEl = $("kr-latest-cheer-line");
     if (cheerEl) {
       if (latestMsg) {
@@ -931,16 +898,14 @@
         cheerEl.innerHTML = `
           <span class="kr-cheer-badge">💬 ${escapeHtml(fromNm)}${escapeHtml(unreadTag)}</span>
           <span class="kr-cheer-preview-txt">${escapeHtml(preview)}</span>
-        `;
-      } else if (latestCheer) {
-        const fromNm = roleName(latestCheer.fromRole);
-        const toNm = roleName(latestCheer.toRole);
-        cheerEl.innerHTML = `
-          <span class="kr-cheer-badge">${escapeHtml(latestCheer.emoji)} ${escapeHtml(fromNm)}→${escapeHtml(toNm)}</span>
-          <span class="kr-cheer-preview-txt">${escapeHtml(latestCheer.message)}</span>
+          <span class="kr-pulse-arrow" aria-hidden="true">→</span>
         `;
       } else {
-        cheerEl.innerHTML = `<span class="kr-cheer-badge">✦ 陪练</span><span class="kr-cheer-preview-txt">点这里去和 ${escapeHtml(roleName(other))} 互相打气约练 →</span>`;
+        cheerEl.innerHTML = `
+          <span class="kr-cheer-badge">✦ 陪练</span>
+          <span class="kr-cheer-preview-txt">去和 ${escapeHtml(roleName(other))} 互相打气、约练或发奖励券</span>
+          <span class="kr-pulse-arrow" aria-hidden="true">→</span>
+        `;
       }
     }
 
@@ -956,9 +921,6 @@
     } else {
       feedEl.innerHTML = recent.map((w) => renderWorkoutRowHtml(w)).join("");
     }
-
-    // Annual Heatmap
-    renderHeatmap();
   }
 
   function hasJoinedPartnerWorkout(w) {
@@ -1057,9 +1019,8 @@
                        : ""
                    }
                    <button type="button" class="kr-mini-btn${w.cheeredByPartner ? " is-cheered" : ""}" data-cheer-wk="${escapeHtml(w.id)}">
-                     ${w.cheeredByPartner ? `👏 已给TA鼓掌` : `👏 给${escapeHtml(whoLabel)}加油`}
-                   </button>
-                   <button type="button" class="kr-mini-btn" data-share-wk="${escapeHtml(w.id)}">💬 夸夸转发</button>`
+                     ${w.cheeredByPartner ? `👏 已夸夸` : `👏 夸夸`}
+                   </button>`
             }
           </div>
         </div>
@@ -1142,6 +1103,10 @@
     if (partnerTabBtn) {
       partnerTabBtn.textContent = partnerSharedCount > 0 ? `TA 开放 (${partnerSharedCount})` : "TA 的";
     }
+    const tlBtn = $("kr-open-timelapse-btn");
+    const heroBtns = document.querySelector("#kr-view-transform .kr-hero-btns");
+    if (tlBtn) tlBtn.hidden = list.length < 5;
+    if (heroBtns) heroBtns.classList.toggle("is-two-btns", list.length < 5);
 
     // Quick First vs Latest Compare Banner
     if (list.length >= 2) {
@@ -1247,35 +1212,30 @@
       .join("");
   }
 
-  /* ==================== TAB 3: LOGS, PB MEDALS & SVG CHARTS ==================== */
+  /* ==================== TAB 3: LOGS, SUMMARY STRIP, METRIC CURVE & HEATMAP ==================== */
   function renderLogsView() {
     const s = state.summary[myRole()];
     const hours = (s.totalMinutes / 60).toFixed(1);
     $("kr-pb-grid").innerHTML = `
       <div class="kr-pb-card">
-        <div class="kr-pb-lbl">最长连胜纪录</div>
-        <div class="kr-pb-val">${s.bestStreak}<small>天</small></div>
-        <div class="kr-pb-sub">当前连续 ${s.streak} 天</div>
+        <div class="kr-pb-lbl">累计打卡</div>
+        <div class="kr-pb-val">${s.totalWorkouts}<small>次</small></div>
+        <div class="kr-pb-sub">共流汗 ${hours} 小时</div>
       </div>
       <div class="kr-pb-card">
-        <div class="kr-pb-lbl">累计流汗时长</div>
-        <div class="kr-pb-val">${hours}<small>小时</small></div>
-        <div class="kr-pb-sub">共 ${s.totalWorkouts} 次 · ${s.totalCalories.toLocaleString()} kcal</div>
+        <div class="kr-pb-lbl">自律连胜</div>
+        <div class="kr-pb-val">${s.streak}<small>天</small></div>
+        <div class="kr-pb-sub">最长纪录 ${s.bestStreak} 天</div>
       </div>
       <div class="kr-pb-card">
-        <div class="kr-pb-lbl">单次最远有氧</div>
-        <div class="kr-pb-val">${s.longestCardioKm || s.longestRunKm || "—"}<small>${s.longestCardioKm || s.longestRunKm ? "km" : ""}</small></div>
-        <div class="kr-pb-sub">最长单次训练 ${s.longestSessionMin} 分钟</div>
-      </div>
-      <div class="kr-pb-card">
-        <div class="kr-pb-lbl">单次最远游泳</div>
-        <div class="kr-pb-val">${s.longestSwimM || "—"}<small>${s.longestSwimM ? "m" : ""}</small></div>
-        <div class="kr-pb-sub">持续刷新自己的边界</div>
+        <div class="kr-pb-lbl">累计燃脂</div>
+        <div class="kr-pb-val">${s.totalCalories.toLocaleString()}<small>kcal</small></div>
+        <div class="kr-pb-sub">最长单次 ${s.longestSessionMin} 分钟</div>
       </div>
     `;
 
     renderBodyMetricChart();
-    renderWeeklyVolumeBars();
+    renderHeatmap();
 
     // Type filter chips
     const typeBar = $("kr-logs-type-filter");
@@ -1324,7 +1284,7 @@
     const goalVal = state.goals[myRole()]?.[cfg.goalKey] ?? null;
 
     if (!myMetrics.length) {
-      box.innerHTML = `<div class="kr-empty"><strong>尚未记录${cfg.title.slice(0, 2)}数据</strong><p>上传体态照时填上体重/腰围，或点击「+ 记体重/腰围」即可生成趋势曲线。</p></div>`;
+      box.innerHTML = `<div class="kr-empty"><strong>尚未记录${cfg.title.slice(0, 2)}数据</strong><p>上传体态照时填上体重/腰围，或点击「+ 体征」即可生成趋势曲线。</p></div>`;
       mini.innerHTML = "";
       return;
     }
@@ -1395,63 +1355,7 @@
       .join("");
   }
 
-  function renderWeeklyVolumeBars() {
-    const box = $("kr-weekly-bars-box");
-    const targetRole = state.volScope === "partner" ? partnerRole() : myRole();
-    const list = state.workouts.filter((w) => w.ownerRole === targetRole);
-    const goalMin = state.goals[targetRole]?.weeklyMinutes || 180;
-
-    // Build last 8 Monday-to-Sunday buckets
-    const curMon = state.weekStart || computeWeekStart(getBeijingToday());
-    const buckets = [];
-    for (let i = 7; i >= 0; i--) {
-      const start = shiftDate(curMon, -i * 7);
-      const end = shiftDate(start, 6);
-      let mins = 0;
-      let count = 0;
-      for (const w of list) {
-        if (w.workoutDate >= start && w.workoutDate <= end) {
-          mins += w.durationMin;
-          count += 1;
-        }
-      }
-      buckets.push({ label: start.slice(5), mins, count, isCurrent: i === 0 });
-    }
-
-    const maxM = Math.max(goalMin, ...buckets.map((b) => b.mins), 60);
-    const W = 480;
-    const H = 190;
-    const pad = { top: 20, right: 14, bottom: 28, left: 14 };
-    const iw = W - pad.left - pad.right;
-    const ih = H - pad.top - pad.bottom;
-    const colW = iw / buckets.length;
-    const barW = Math.min(34, colW * 0.56);
-    const goalY = pad.top + ih - (goalMin / maxM) * ih;
-
-    box.innerHTML = `
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="近 8 周运动时长">
-        <line x1="${pad.left}" y1="${goalY.toFixed(1)}" x2="${W - pad.right}" y2="${goalY.toFixed(1)}" stroke="var(--kr-amber)" stroke-dasharray="4 4" stroke-opacity="0.55"/>
-        <text x="${W - pad.right}" y="${(goalY - 4).toFixed(1)}" text-anchor="end" font-size="9.5" fill="var(--kr-amber)">周目标 ${goalMin}m</text>
-        ${buckets
-          .map((b, i) => {
-            const h = Math.max(4, (b.mins / maxM) * ih);
-            const x = pad.left + i * colW + (colW - barW) / 2;
-            const y = pad.top + ih - h;
-            const fill = b.mins >= goalMin ? "var(--kr-mint)" : b.isCurrent ? "var(--kr-amber)" : "var(--kr-blue)";
-            return `
-              <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="6" fill="${fill}" opacity="${b.mins ? 0.9 : 0.18}">
-                <title>${b.label}周 · ${b.mins} 分钟 (${b.count} 练)</title>
-              </rect>
-              ${b.mins ? `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">${b.mins}</text>` : ""}
-              <text x="${(x + barW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.65">${b.label}</text>
-            `;
-          })
-          .join("")}
-      </svg>
-    `;
-  }
-
-  /* ==================== MODAL 10: GOALS, CHALLENGE & BACKUP SETTINGS ==================== */
+  /* ==================== MODAL 8: UNIFIED SETTINGS HUB ==================== */
   function openGoalsModal() {
     renderGoalsView();
     openModal("kr-goals-modal");
@@ -1657,7 +1561,7 @@
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
       presets.push(w);
-      if (presets.length >= 3) break;
+      if (presets.length >= 2) break;
     }
     return presets;
   }
@@ -2824,7 +2728,6 @@
     // Theme & Privacy controls
     $("kr-auth-theme-btn")?.addEventListener("click", cycleThemeMode);
     $("kr-theme-cycle-btn")?.addEventListener("click", cycleThemeMode);
-    $("kr-privacy-toggle-btn")?.addEventListener("click", () => applyPrivacyBlur(!state.privacyBlur, true));
     $("kr-transform-privacy-btn")?.addEventListener("click", () => applyPrivacyBlur(!state.privacyBlur, true));
     $("kr-lock-all-photos-btn")?.addEventListener("click", async () => {
       const myShared = state.photos.filter((p) => p.ownerRole === myRole() && p.visibility === "shared");
@@ -2890,12 +2793,23 @@
       btn.addEventListener("click", () => switchTab(btn.dataset.krJump));
     });
 
-    // Primary Check-In, Goals Gear, Weekly Postcard & Metric triggers
+    // Primary Check-In, Unified Settings Hub & Metric triggers
     $("kr-header-checkin-btn")?.addEventListener("click", () => openWorkoutModal());
     $("kr-mobile-fab-btn")?.addEventListener("click", () => openWorkoutModal());
     $("kr-open-goals-btn")?.addEventListener("click", openGoalsModal);
-    $("kr-open-postcard-btn")?.addEventListener("click", openPostcardModal);
+    $("kr-open-postcard-btn")?.addEventListener("click", () => {
+      closeModal("kr-goals-modal");
+      openPostcardModal();
+    });
     $("kr-logs-metric-btn")?.addEventListener("click", openMetricModal);
+
+    // Inline Gentle Rest-Day Ginger Tea Care Button
+    $("kr-rest-care-banner")?.addEventListener("click", (ev) => {
+      const teaBtn = ev.target.closest("#kr-rest-tea-btn");
+      if (!teaBtn) return;
+      window._spawnEmojiBomb?.("🫖", 12);
+      sendQuickCheer("cheer", "给你端来一杯热乎乎的红糖姜茶，今天好好休整充电呀 🫖🫶");
+    });
 
     // Postcard Download & 1-Tap Share to 「陪练」
     $("kr-postcard-download-btn")?.addEventListener("click", () => {
@@ -2974,22 +2888,7 @@
       if (jumpBtn) switchTab(jumpBtn.dataset.krJump);
     });
 
-    // Quick Cheers & Adaptive Rest-Day Care Nudge
-    document.querySelectorAll("[data-quick-cheer]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (btn.dataset.restCare === "1") {
-          sendQuickCheer("cheer", "给你端来一杯热乎乎的红糖姜茶，今天好好休整充电呀 🫖🫶");
-        } else {
-          sendQuickCheer(btn.dataset.quickCheer);
-        }
-      });
-    });
-    $("kr-custom-cheer-btn")?.addEventListener("click", () => {
-      switchTab("chat");
-      setTimeout(() => $("kr-chat-input")?.focus?.(), 120);
-    });
-
-    // Heatmap Scope
+    // Heatmap Scope (now lives in 「足迹」)
     $("kr-heatmap-scope")?.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-hm-scope]");
       if (!b) return;
@@ -3110,13 +3009,6 @@
         markTabsDirty("logs");
         showToast("已删除该条指标记录");
       }
-    });
-    $("kr-vol-scope-seg")?.addEventListener("click", (ev) => {
-      const b = ev.target.closest("[data-vol-scope]");
-      if (!b) return;
-      state.volScope = b.dataset.volScope;
-      $("kr-vol-scope-seg").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
-      renderWeeklyVolumeBars();
     });
     $("kr-logs-owner-seg")?.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-logs-owner]");
@@ -3396,10 +3288,13 @@
       showToast("身体指标已记录 ✓", 1800);
     });
 
-    // Modal 6 / 7: Security Center, Face ID Login & Tap-to-Peek Physique Blur
-    $("kr-security-btn")?.addEventListener("click", openSecurityModal);
+    // Modal 6 / 7: Security Center (inside Settings Hub), Face ID Login & Tap-to-Peek Physique Blur
+    $("kr-security-btn")?.addEventListener("click", () => {
+      closeModal("kr-goals-modal");
+      openSecurityModal();
+    });
 
-    // Playful Kinetic Toys: Confetti, Emoji Bomb, Workout Gacha & Live HIIT Timer
+    // Subtle Audio Feedback, Emoji Rain & Celebration Confetti
     function playKineticBeep(freq = 660, ms = 90) {
       try {
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -3455,195 +3350,6 @@
     window._spawnKineticConfetti = spawnKineticConfetti;
     window._spawnEmojiBomb = spawnEmojiBomb;
     window._playKineticBeep = playKineticBeep;
-
-    // Extra 1-Tap Emoji Bomb Cheers
-    document.querySelectorAll("[data-bomb-cheer]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const [emoji, msg] = (btn.dataset.bombCheer || "💪|冲鸭").split("|");
-        spawnEmojiBomb(emoji, 14);
-        playKineticBeep(740, 90);
-        if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
-        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/cheers`, {
-          method: "POST",
-          body: JSON.stringify({ kind: "cheer", emoji, message: msg })
-        });
-        if (res.ok && res.data?.cheer) {
-          state.cheers.unshift(res.data.cheer);
-          if (res.data.message) {
-            state.messages.push(res.data.message);
-            window.KineticChat?.onExternalMessage?.(res.data.message);
-          }
-          markTabsDirty("today", "chat");
-          showToast(`${emoji} 已发给 ${roleName(partnerRole())}`, 1600);
-        }
-      });
-    });
-    document.querySelectorAll("[data-quick-cheer][data-bomb]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        spawnEmojiBomb(btn.dataset.bomb || "🔥", 12);
-        if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
-      });
-    });
-
-    // Workout Mystery Gacha (Strictly aligned with the 8 exclusive sports)
-    const WORKOUT_GACHA_POOL = [
-      { type: "badminton", icon: "🏸", name: "畅打羽毛球", dur: 60, intensity: "hard", meta: "60 分钟 · 酣畅挥拍" },
-      { type: "posture", icon: "🧘‍♀️", name: "体态改善", dur: 25, intensity: "easy", meta: "25 分钟 · 舒展挺拔" },
-      { type: "fitness", icon: "🏋️", name: "力量健身", dur: 45, intensity: "moderate", meta: "45 分钟 · 雕刻线条" },
-      { type: "swim", icon: "🏊", name: "泳池畅游", dur: 40, intensity: "moderate", meta: "40 分钟 · 全身燃脂" },
-      { type: "cycle", icon: "🚴", name: "动感骑行", dur: 45, intensity: "moderate", meta: "45 分钟 · 破风燃脂" },
-      { type: "walk", icon: "🚶", name: "轻快散步", dur: 35, intensity: "easy", meta: "35 分钟 · 放空充电" },
-      { type: "incline", icon: "⛰️", name: "12% 爬坡", dur: 35, intensity: "moderate", meta: "35 分钟 · 高效刷脂" },
-      { type: "hiit", icon: "🔥", name: "燃脂 HIIT", dur: 20, intensity: "hard", meta: "20 分钟 · 极限燃脂" }
-    ];
-    let gachaPick = null;
-    let gachaSpinning = false;
-    const spinWorkoutGacha = () => {
-      if (gachaSpinning) return;
-      gachaSpinning = true;
-      const stage = $("kr-gacha-stage");
-      const goBtn = $("kr-gacha-go-btn");
-      const spinBtn = $("kr-gacha-spin-btn");
-      if (goBtn) goBtn.hidden = true;
-      if (spinBtn) spinBtn.disabled = true;
-      stage?.classList.add("is-spinning");
-      let step = 0;
-      const run = () => {
-        const pick = WORKOUT_GACHA_POOL[Math.floor(Math.random() * WORKOUT_GACHA_POOL.length)];
-        $("kr-gacha-ico").textContent = pick.icon;
-        $("kr-gacha-name").textContent = pick.name;
-        $("kr-gacha-meta").textContent = pick.meta;
-        step += 1;
-        if (step < 14) {
-          setTimeout(run, 45 + step * step * 1.5);
-        } else {
-          gachaPick = pick;
-          gachaSpinning = false;
-          stage?.classList.remove("is-spinning");
-          if (spinBtn) spinBtn.disabled = false;
-          if (goBtn) goBtn.hidden = false;
-          playKineticBeep(820, 120);
-          spawnEmojiBomb(pick.icon, 10);
-        }
-      };
-      run();
-    };
-    $("kr-open-gacha-btn")?.addEventListener("click", () => {
-      closeModal("kr-workout-modal");
-      openModal("kr-gacha-modal");
-      spinWorkoutGacha();
-    });
-    $("kr-gacha-spin-btn")?.addEventListener("click", spinWorkoutGacha);
-    $("kr-gacha-go-btn")?.addEventListener("click", () => {
-      if (!gachaPick) return;
-      closeModal("kr-gacha-modal");
-      openWorkoutModal(null, gachaPick.type);
-      $("kr-wk-duration").value = String(gachaPick.dur);
-      $("kr-wk-dur-display").textContent = `${gachaPick.dur} 分钟`;
-      state.wkIntensity = gachaPick.intensity;
-      updateWorkoutModalUi();
-    });
-
-    // Live Stopwatch & HIIT 30/15 Timer (Strict zero-idle cleanup when closed!)
-    const timerState = { mode: "stopwatch", running: false, elapsedSec: 0, hiitPhase: "work", hiitLeft: 30, hiitRound: 1, handle: 0 };
-    const fmtClock = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
-    const renderTimerUi = () => {
-      const dial = $("kr-timer-dial");
-      const phaseEl = $("kr-timer-phase");
-      const clockEl = $("kr-timer-clock");
-      const roundEl = $("kr-timer-round");
-      const toggleBtn = $("kr-timer-toggle-btn");
-      if (!dial || !clockEl) return;
-      dial.classList.toggle("is-work", timerState.running && (timerState.mode === "stopwatch" || timerState.hiitPhase === "work"));
-      dial.classList.toggle("is-rest", timerState.running && timerState.mode === "hiit" && timerState.hiitPhase === "rest");
-      if (timerState.mode === "stopwatch") {
-        phaseEl.textContent = timerState.running ? "流汗进行中" : "自由计时";
-        clockEl.textContent = fmtClock(timerState.elapsedSec);
-        roundEl.textContent = `已累计 ${Math.max(1, Math.round(timerState.elapsedSec / 60))} 分钟`;
-      } else {
-        phaseEl.textContent = timerState.hiitPhase === "work" ? "🔥 燃脂冲刺" : "🌿 调整呼吸";
-        clockEl.textContent = fmtClock(timerState.hiitLeft);
-        roundEl.textContent = `第 ${timerState.hiitRound} 轮 · 30s / 15s`;
-      }
-      if (toggleBtn) toggleBtn.textContent = timerState.running ? "❚❚ 暂停" : "▶ 开始";
-    };
-    const stopTimerInterval = () => {
-      if (timerState.handle) {
-        clearInterval(timerState.handle);
-        timerState.handle = 0;
-      }
-      timerState.running = false;
-      renderTimerUi();
-    };
-    const startTimerInterval = () => {
-      if (timerState.running) return;
-      timerState.running = true;
-      playKineticBeep(720, 100);
-      timerState.handle = setInterval(() => {
-        timerState.elapsedSec += 1;
-        if (timerState.mode === "hiit") {
-          timerState.hiitLeft -= 1;
-          if (timerState.hiitLeft <= 3 && timerState.hiitLeft > 0) playKineticBeep(520, 60);
-          if (timerState.hiitLeft <= 0) {
-            if (timerState.hiitPhase === "work") {
-              timerState.hiitPhase = "rest";
-              timerState.hiitLeft = 15;
-              playKineticBeep(440, 160);
-            } else {
-              timerState.hiitPhase = "work";
-              timerState.hiitLeft = 30;
-              timerState.hiitRound += 1;
-              playKineticBeep(880, 160);
-            }
-            if (navigator.vibrate) try { navigator.vibrate([18, 24, 18]); } catch {}
-          }
-        }
-        renderTimerUi();
-      }, 1000);
-      renderTimerUi();
-    };
-    $("kr-open-timer-btn")?.addEventListener("click", () => {
-      closeModal("kr-workout-modal");
-      renderTimerUi();
-      openModal("kr-timer-modal");
-    });
-    $("kr-timer-mode-seg")?.addEventListener("click", (ev) => {
-      const b = ev.target.closest("[data-tm-mode]");
-      if (!b) return;
-      stopTimerInterval();
-      timerState.mode = b.dataset.tmMode === "hiit" ? "hiit" : "stopwatch";
-      timerState.elapsedSec = 0;
-      timerState.hiitPhase = "work";
-      timerState.hiitLeft = 30;
-      timerState.hiitRound = 1;
-      $("kr-timer-mode-seg").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
-      renderTimerUi();
-    });
-    $("kr-timer-toggle-btn")?.addEventListener("click", () => {
-      if (timerState.running) stopTimerInterval();
-      else startTimerInterval();
-    });
-    $("kr-timer-reset-btn")?.addEventListener("click", () => {
-      stopTimerInterval();
-      timerState.elapsedSec = 0;
-      timerState.hiitPhase = "work";
-      timerState.hiitLeft = 30;
-      timerState.hiitRound = 1;
-      renderTimerUi();
-    });
-    $("kr-timer-finish-btn")?.addEventListener("click", () => {
-      const mins = Math.max(5, Math.min(180, Math.round((timerState.elapsedSec || 300) / 60 / 5) * 5 || 15));
-      const modeType = timerState.mode === "hiit" ? "hiit" : "fitness";
-      stopTimerInterval();
-      closeModal("kr-timer-modal");
-      openWorkoutModal(null, modeType);
-      $("kr-wk-duration").value = String(mins);
-      $("kr-wk-dur-display").textContent = `${mins} 分钟`;
-      updateWorkoutModalUi();
-    });
-    document.querySelectorAll('[data-close-modal="kr-timer-modal"]').forEach((el) => {
-      el.addEventListener("click", stopTimerInterval);
-    });
     $("kr-passkey-login-btn")?.addEventListener("click", async () => {
       const btn = $("kr-passkey-login-btn");
       if (!btn || !window.WithNanaSecurity) return;
