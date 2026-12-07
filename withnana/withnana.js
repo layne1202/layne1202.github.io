@@ -827,19 +827,22 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261206i");
+          await loadScriptOnce("withnana-map.js?v=20261207f");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
             getState: () => state,
             showToast,
+            openModal,
+            closeModal,
             openLightboxById,
             openReunionDossier,
             openReunionModal,
             openUploadModal,
             jumpGalleryToCity,
             openAddFootprintModal,
-            saveFootprintCity
+            saveFootprintCity,
+            batchUploadCityPhotos
           });
         }
         return realMap;
@@ -2256,130 +2259,75 @@
     openModal("wn-simple-modal");
   }
 
-  function renderFootprintsView() {
-    const p = state.profile;
-    if (!p) return;
-
-    // 1. Real Interactive Geographic Map (Updates KPIs always; renders Leaflet markers/arcs when mounted)
-    realMap?.renderData();
-
-    // 2. Wishes Film Wall (Status + Category Filter + Edit & Delete)
-    document.querySelectorAll("[data-wish-filter]").forEach((b) => {
-      b.classList.toggle("is-active", b.dataset.wishFilter === state.wishFilter);
-    });
-    document.querySelectorAll("[data-wish-cat]").forEach((b) => {
-      b.classList.toggle("is-active", b.dataset.wishCat === state.wishCategory);
-    });
-    const doneCnt = state.wishes.filter((w) => w.status === "done").length;
-    $("wn-wish-progress").textContent = `${doneCnt} / ${state.wishes.length}`;
-    const filteredWishes = state.wishes.filter((w) => {
-      if (state.wishFilter !== "all" && w.status !== state.wishFilter) return false;
-      if (state.wishCategory !== "all" && w.category !== state.wishCategory) return false;
-      return true;
-    });
-    const catLabels = { reunion: "见面必做", remote: "异地也能做", travel: "山海旅行", food: "一起吃顿好的", life: "未来小家" };
-    const wList = $("wn-wishes-list");
-    if (!filteredWishes.length) {
-      wList.innerHTML = `<div class="wn-empty" style="padding:1.4rem;"><p>${state.wishes.length ? "当前分类下还没有小心愿，切换分类或新添一条吧 ✦" : "写下第一件想和彼此一起完成的小事吧 ✦"}</p></div>`;
-    } else {
-      wList.innerHTML = filteredWishes
-        .map((w) => {
-          const linkedPhoto = w.photoId ? state.photos.find((ph) => ph.id === w.photoId && !ph.isSealed) : null;
-          return `
-            <div class="wn-wish-row${w.status === "done" ? " is-done" : ""}">
-              <button type="button" class="wn-wish-check" data-toggle-wish="${escapeHtml(w.id)}" title="${w.status === "done" ? "改回待完成" : "标记已完成"}">✓</button>
-              <div class="wn-wish-body">
-                <strong>${escapeHtml(w.title)}</strong>
-                <small>${catLabels[w.category] || "小心愿"}${w.completedDate ? ` · ${w.completedDate} 实现 ✦` : ""}</small>
-              </div>
-              <div class="wn-wish-actions">
-                ${
-                  linkedPhoto
-                    ? `<button type="button" class="wn-wish-thumb" data-open-wish-photo="${escapeHtml(linkedPhoto.id)}" title="查看纪念合影"><img src="${linkedPhoto.thumbData}" alt=""></button>`
-                    : `<button type="button" class="wn-text-link" data-stamp-wish="${escapeHtml(w.id)}" title="上传合影点亮这条心愿">+ 传合影</button>`
-                }
-                <button type="button" class="wn-wish-mini-btn" data-edit-wish="${escapeHtml(w.id)}" title="编辑心愿">改</button>
-                <button type="button" class="wn-wish-mini-btn is-danger" data-del-wish="${escapeHtml(w.id)}" title="删除心愿">×</button>
-              </div>
-            </div>
-          `;
-        })
-        .join("");
-
-      wList.querySelectorAll("[data-toggle-wish]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const w = state.wishes.find((x) => x.id === btn.dataset.toggleWish);
-          if (!w) return;
-          const nextStatus = w.status === "done" ? "todo" : "done";
-          const res = await apiFetch(`/wishes/${encodeURIComponent(w.id)}`, {
-            method: "PUT",
-            body: JSON.stringify({ status: nextStatus })
+  async function batchUploadCityPhotos(cityName, fileList) {
+    const files = Array.from(fileList || []).filter((f) => f && f.type && f.type.startsWith("image/"));
+    if (!files.length) return;
+    const statusEl = $("wn-ca-upload-status");
+    const btn = $("wn-ca-batch-btn");
+    const geo = DATA.lookupCityCoords(cityName);
+    if (btn) btn.disabled = true;
+    let uploaded = 0;
+    try {
+      for (let i = 0; i < files.length; i += 1) {
+        if (statusEl) {
+          statusEl.hidden = false;
+          statusEl.textContent = `正在上传 ${i + 1} / ${files.length}…`;
+        }
+        try {
+          const processed = await DATA.processUploadedPhoto(files[i]);
+          const res = await apiFetch("/photos", {
+            method: "POST",
+            body: JSON.stringify({
+              reunionId: null,
+              wishId: null,
+              thumbData: processed.thumbData,
+              imageData: processed.imageData,
+              width: processed.width,
+              height: processed.height,
+              dominantColor: processed.dominantColor,
+              takenDate: processed.takenDate || getBeijingToday(),
+              city: cityName,
+              cityLat: geo?.lat ?? null,
+              cityLon: geo?.lon ?? null,
+              caption: "",
+              tags: [],
+              frameStyle: "polaroid",
+              filterStyle: "original",
+              backNote: "",
+              sealUnlockDate: "",
+              isStarred: false,
+              isMoment: false
+            })
           });
-          if (res.ok && res.data?.wish) {
-            const idx = state.wishes.findIndex((x) => x.id === w.id);
-            if (idx !== -1) state.wishes[idx] = res.data.wish;
-            renderFootprintsView();
-            if (nextStatus === "done") showToast("✦ 又一起实现了一件小事！", 2000);
+          if (res.ok && res.data?.photo) {
+            const created = DATA.stripHeavyPhoto(res.data.photo);
+            state.photos.unshift(created);
+            uploaded += 1;
           }
-        });
-      });
-      wList.querySelectorAll("[data-stamp-wish]").forEach((btn) => {
-        btn.addEventListener("click", () => openUploadModal({ wishId: btn.dataset.stampWish }));
-      });
-      wList.querySelectorAll("[data-open-wish-photo]").forEach((btn) => {
-        btn.addEventListener("click", () => openLightboxById(btn.dataset.openWishPhoto));
-      });
-      wList.querySelectorAll("[data-edit-wish]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const w = state.wishes.find((x) => x.id === btn.dataset.editWish);
-          if (w) openNewWishModal(w);
-        });
-      });
-      wList.querySelectorAll("[data-del-wish]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const wid = btn.dataset.delWish;
-          if (!wid || !window.confirm("确定从心愿清单移除这条小心愿吗？")) return;
-          const res = await apiFetch(`/wishes/${encodeURIComponent(wid)}`, { method: "DELETE" });
-          if (res.ok) {
-            state.wishes = state.wishes.filter((x) => x.id !== wid);
-            renderFootprintsView();
-            showToast("已移除该条心愿");
-          }
-        });
-      });
+        } catch {}
+      }
+      if (uploaded > 0) {
+        updateNavCounts();
+        dirtyTabs.add("gallery");
+        dirtyTabs.add("now");
+        realMap?.renderData();
+        spawnEmojiShower("📷", 10);
+        showToast(`已收入「${cityName}」相册 ${uploaded} 张 ✦`, 2000);
+      } else {
+        showToast("上传未完成，请重试");
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+      if (statusEl) {
+        statusEl.hidden = true;
+        statusEl.textContent = "";
+      }
     }
+  }
 
-    // 3. Forget-Me-Not Notebook
-    document.querySelectorAll("[data-fmn-tab]").forEach((b) => {
-      const active = b.dataset.fmnTab === state.fmnTab;
-      b.classList.toggle("is-active", active);
-      if (b.dataset.fmnTab === "forHer") b.textContent = `关于${p.her.name}`;
-      if (b.dataset.fmnTab === "forHim") b.textContent = `关于${p.him.name}`;
-    });
-    const list = p.forgetMeNot?.[state.fmnTab] || [];
-    const fmnBox = $("wn-fmn-list");
-    fmnBox.innerHTML = list
-      .map(
-        (item, idx) => `
-      <div class="wn-fmn-row" data-fmn-idx="${idx}">
-        <input class="is-lbl" type="text" value="${escapeHtml(item.label)}" placeholder="项目名称" data-fmn-field="label">
-        <input type="text" value="${escapeHtml(item.value)}" placeholder="悄悄记下细节…" data-fmn-field="value">
-        <button type="button" class="wn-modal-close" data-fmn-del="${idx}" title="移除" style="width:26px;height:26px;font-size:0.9rem;">×</button>
-      </div>
-    `
-      )
-      .join("");
-    fmnBox.querySelectorAll("input").forEach((inp) => {
-      inp.addEventListener("input", () => setFmnDirty(true));
-    });
-    fmnBox.querySelectorAll("[data-fmn-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        syncFmnDomToState(true);
-        state.profile.forgetMeNot[state.fmnTab].splice(Number(btn.dataset.fmnDel), 1);
-        setFmnDirty(true);
-        renderFootprintsView();
-      });
-    });
+  function renderFootprintsView() {
+    if (!state.profile) return;
+    realMap?.renderData();
   }
 
   function syncFmnDomToState(keepBlankRows = false) {
@@ -2611,7 +2559,6 @@
         </div>
         <div class="wn-gacha-actions">
           <button type="button" class="wn-btn-primary wn-flex-1" id="wn-gacha-spin-btn">🎲 摇一颗</button>
-          <button type="button" class="wn-ghost-btn" id="wn-gacha-wish-btn" hidden>+ 存心愿</button>
         </div>
       </div>
     `;
@@ -2619,7 +2566,6 @@
     const resultEl = $("wn-gacha-result");
     const stageEl = $("wn-gacha-stage");
     const spinBtn = $("wn-gacha-spin-btn");
-    const wishBtn = $("wn-gacha-wish-btn");
 
     document.querySelectorAll("#wn-gacha-tabs button").forEach((b) => {
       b.addEventListener("click", () => {
@@ -2627,14 +2573,12 @@
         activeCat = b.dataset.gcat;
         document.querySelectorAll("#wn-gacha-tabs button").forEach((x) => x.classList.toggle("is-active", x === b));
         resultEl.textContent = "点一下，摇出灵感";
-        wishBtn.hidden = true;
       });
     });
 
     spinBtn?.addEventListener("click", () => {
       if (spinning) return;
       spinning = true;
-      wishBtn.hidden = true;
       stageEl.classList.add("is-spinning");
       spinBtn.disabled = true;
       const pool = GACHA_POOLS[activeCat] || GACHA_POOLS.food;
@@ -2658,27 +2602,9 @@
           playKeyholeUnlockChord();
           if (navigator.vibrate) try { navigator.vibrate([14, 24, 18]); } catch {}
           spawnEmojiShower(item.split(" ")[0] || "✨", 12);
-          wishBtn.hidden = false;
         }
       };
       runStep();
-    });
-
-    wishBtn?.addEventListener("click", async () => {
-      if (!lastPicked) return;
-      wishBtn.disabled = true;
-      const catMap = { food: "food", play: "remote", travel: "travel" };
-      const res = await apiFetch("/wishes", {
-        method: "POST",
-        body: JSON.stringify({ title: lastPicked, category: catMap[activeCat] || "reunion" })
-      });
-      wishBtn.disabled = false;
-      if (res.ok && res.data?.wish) {
-        state.wishes.unshift(res.data.wish);
-        dirtyTabs.add("footprints");
-        wishBtn.hidden = true;
-        showToast("已加入心愿清单 ✦", 1800);
-      }
     });
 
     openModal("wn-simple-modal");
@@ -3704,58 +3630,14 @@
       }
     });
 
-    // Real Geographic Footprints Map Toolbar
-    document.querySelectorAll("[data-map-layer-btn]").forEach((btn) => {
-      btn.addEventListener("click", () => realMap?.applyTileLayer(btn.dataset.mapLayerBtn));
-    });
-    $("wn-map-fit-twin")?.addEventListener("click", () => realMap?.fitTwinCities());
-    $("wn-map-fit-cn")?.addEventListener("click", () => realMap?.fitChina());
-    $("wn-map-fit-world")?.addEventListener("click", () => realMap?.fitWorld());
+    // Immersive Footprints Map Controls & City Album Filter
+    $("wn-map-layer-cycle-btn")?.addEventListener("click", () => realMap?.cycleTileLayer());
+    $("wn-map-view-cycle-btn")?.addEventListener("click", () => realMap?.cycleCameraView());
     $("wn-map-tour-btn")?.addEventListener("click", () => realMap?.toggleTour());
     $("wn-map-pick-btn")?.addEventListener("click", () => realMap?.setPickMode(!realMap.pickMode));
     $("wn-map-add-btn")?.addEventListener("click", () => openAddFootprintModal());
-
-    // Wishes & Forget-Me-Not
-    $("wn-new-wish-btn")?.addEventListener("click", () => openNewWishModal(null));
-    document.querySelectorAll("[data-wish-filter]").forEach((b) => {
-      b.addEventListener("click", () => { state.wishFilter = b.dataset.wishFilter; renderFootprintsView(); });
-    });
-    document.querySelectorAll("[data-wish-cat]").forEach((b) => {
-      b.addEventListener("click", () => { state.wishCategory = b.dataset.wishCat; renderFootprintsView(); });
-    });
-    document.querySelectorAll("[data-fmn-tab]").forEach((b) => {
-      b.addEventListener("click", () => {
-        syncFmnDomToState(true);
-        state.fmnTab = b.dataset.fmnTab;
-        renderFootprintsView();
-      });
-    });
-    $("wn-fmn-add-btn")?.addEventListener("click", () => {
-      syncFmnDomToState(true);
-      state.profile.forgetMeNot[state.fmnTab].push({ id: `fmn_${Date.now()}`, label: "", value: "" });
-      setFmnDirty(true);
-      renderFootprintsView();
-      const rows = document.querySelectorAll("#wn-fmn-list .wn-fmn-row");
-      rows[rows.length - 1]?.querySelector('[data-fmn-field="label"]')?.focus();
-    });
-    $("wn-fmn-save-btn")?.addEventListener("click", async () => {
-      const { droppedCount } = syncFmnDomToState(false);
-      if (droppedCount > 0) {
-        showToast("有未填写「项目名称」的备忘内容，请补上标题再保存哦 ✦", 2600);
-        return;
-      }
-      const res = await apiFetch("/profile", {
-        method: "PUT",
-        body: JSON.stringify({ forgetMeNot: state.profile.forgetMeNot })
-      });
-      if (res.ok && res.data?.profile) {
-        state.profile = res.data.profile;
-        setFmnDirty(false);
-        renderFootprintsView();
-        showToast("✦ 备忘手账已妥善收好");
-      } else {
-        showToast(res.data?.error || "保存失败");
-      }
+    document.querySelectorAll("[data-album-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => realMap?.setAlbumFilter(btn.dataset.albumFilter));
     });
 
     // Authenticated Full Archive Export

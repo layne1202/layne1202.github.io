@@ -36,6 +36,8 @@
       this.isActive = false;
       this.pickMode = false;
       this.selectedCityKey = "";
+      this.albumFilter = "all"; // all | visited | want
+      this.viewCycleIdx = 0; // 0=twin, 1=cn, 2=world
       this.cityRecords = new Map();
       this.tourActive = false;
       this.tourTimer = 0;
@@ -75,7 +77,7 @@
         worldCopyJump: true
       });
 
-      window.L.control.zoom({ position: "bottomright" }).addTo(this.map);
+      // Native pinch-zoom & scroll-wheel zoom (no corner +/- buttons cluttering mobile!)
       this.tileGroup = window.L.layerGroup().addTo(this.map);
       this.arcsLayer = window.L.layerGroup().addTo(this.map);
       this.markersLayer = window.L.layerGroup().addTo(this.map);
@@ -190,10 +192,39 @@
         }).addTo(this.tileGroup);
       }
 
-      document.querySelectorAll("[data-map-layer-btn]").forEach((b) => {
-        b.classList.toggle("is-active", b.dataset.mapLayerBtn === this.layerMode);
-      });
+      const lblMap = { editorial: "暖纸", satellite: "卫星", global: "全球" };
+      const lbl = document.getElementById("wn-map-layer-lbl");
+      if (lbl) lbl.textContent = lblMap[this.layerMode] || "暖纸";
       this.renderData();
+    }
+
+    cycleTileLayer() {
+      const order = ["editorial", "satellite", "global"];
+      const next = order[(order.indexOf(this.layerMode) + 1) % order.length];
+      this.applyTileLayer(next);
+    }
+
+    cycleCameraView() {
+      this.viewCycleIdx = (this.viewCycleIdx + 1) % 3;
+      const btn = document.getElementById("wn-map-view-cycle-btn");
+      if (this.viewCycleIdx === 0) {
+        this.fitTwinCities();
+        if (btn) btn.textContent = "双城";
+      } else if (this.viewCycleIdx === 1) {
+        this.fitChina();
+        if (btn) btn.textContent = "全国";
+      } else {
+        this.fitWorld();
+        if (btn) btn.textContent = "全球";
+      }
+    }
+
+    setAlbumFilter(filter) {
+      this.albumFilter = ["all", "visited", "want"].includes(filter) ? filter : "all";
+      document.querySelectorAll("[data-album-filter]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.albumFilter === this.albumFilter);
+      });
+      this.renderCityAlbumsGrid();
     }
 
     setPickMode(active) {
@@ -203,7 +234,7 @@
       const btn = document.getElementById("wn-map-pick-btn");
       if (btn) {
         btn.classList.toggle("is-active", this.pickMode);
-        btn.textContent = this.pickMode ? "✦ 点击地图任意位置落点（再点取消）" : "📍 地图点选落点";
+        btn.textContent = this.pickMode ? "点地图落点…" : "📍";
       }
     }
 
@@ -450,57 +481,19 @@
       const himC = profile?.him || { city: "上海", lat: 31.2304, lon: 121.4737, name: "振国" };
       const herC = profile?.her || { city: "太原", lat: 37.8706, lon: 112.5489, name: "娜娜" };
 
-      // Update Top KPI Stats Ribbon
+      // Update Compact Floating Stat Pill
       const litCities = [...records.values()].filter((c) => c.status === "home" || c.status === "visited");
-      const wantCities = [...records.values()].filter((c) => c.status === "want");
       const litCnProvinces = new Set(litCities.filter((c) => c.region === "cn" && c.province).map((c) => c.province));
       const totalReunionKm = (st.reunions || []).reduce((acc, r) => acc + (Number(r.distanceKm) || 0), 0);
       const displayKm = Math.max(totalReunionKm, profile?.distanceKm || 1089);
 
-      const titleEl = document.getElementById("wn-map-title");
-      if (titleEl) {
-        titleEl.textContent = `${himC.city} ⇄ ${herC.city} · 已点亮 ${litCities.length} 座城`;
+      const statPill = document.getElementById("wn-map-stat-pill");
+      if (statPill) {
+        statPill.textContent = `${litCities.length} 城 · ${litCnProvinces.size}/34 省 · ${displayKm.toLocaleString()}km`;
       }
-      const statCities = document.getElementById("wn-map-stat-cities");
-      const statProv = document.getElementById("wn-map-stat-provinces");
-      const statKm = document.getElementById("wn-map-stat-km");
-      const statWant = document.getElementById("wn-map-stat-want");
-      if (statCities) statCities.textContent = String(litCities.length);
-      if (statProv) statProv.textContent = `${litCnProvinces.size} / 34`;
-      if (statKm) statKm.textContent = `${displayKm.toLocaleString()} km`;
-      if (statWant) statWant.textContent = String(wantCities.length);
 
-      // Render City Quick Chips Bar
-      const bar = document.getElementById("wn-map-cities-bar");
-      if (bar) {
-        const sorted = [...records.values()].sort((a, b) => {
-          const rank = (c) => (c.status === "home" ? 0 : c.status === "visited" ? 1 : 2);
-          return rank(a) - rank(b) || (b.photos.length + b.reunions.length) - (a.photos.length + a.reunions.length);
-        });
-        bar.innerHTML = sorted
-          .map((c) => {
-            const cls = c.status === "want" ? "is-want" : c.status === "home" ? "is-home" : "";
-            const badge =
-              c.status === "home"
-                ? c.isHomeHim && c.isHomeHer
-                  ? "同城"
-                  : c.isHomeHim
-                    ? esc(himC.name)
-                    : esc(herC.name)
-                : c.status === "want"
-                  ? "想去"
-                  : `${c.photos.length}图`;
-            const activeCls = this.selectedCityKey === c.key ? " is-selected" : "";
-            return `<button type="button" class="wn-city-pill ${cls}${activeCls}" data-focus-city="${esc(c.key)}">
-              <span>${c.status === "want" ? "♡" : c.status === "home" ? "✦" : "📍"} ${esc(c.name)}</span>
-              <small>${badge}</small>
-            </button>`;
-          })
-          .join("");
-        bar.querySelectorAll("[data-focus-city]").forEach((btn) => {
-          btn.addEventListener("click", () => this.selectCity(btn.dataset.focusCity, true));
-        });
-      }
+      // Render Dedicated Per-City Photo Albums Cover Grid
+      this.renderCityAlbumsGrid();
 
       if (!this.map) return;
 
@@ -650,133 +643,157 @@
         marker.on("click", () => this.selectCity(rec.key, true));
       }
 
-      if (this.selectedCityKey && records.has(this.selectedCityKey)) {
-        this.renderCityDossier(records.get(this.selectedCityKey));
-      } else {
-        this.closeCityDossier();
+      // Refresh open City Album Sheet if currently viewing a city
+      const modal = document.getElementById("wn-city-album-modal");
+      if (modal && !modal.hidden && this.selectedCityKey && records.has(this.selectedCityKey)) {
+        this.renderCityAlbumSheet(records.get(this.selectedCityKey));
       }
     }
 
-    selectCity(cityKey, fly = true) {
+    renderCityAlbumsGrid() {
+      const grid = document.getElementById("wn-city-albums-grid");
+      if (!grid) return;
+      const all = [...this.cityRecords.values()].sort((a, b) => {
+        const rank = (c) => (c.status === "home" ? 0 : c.status === "visited" ? 1 : 2);
+        return rank(a) - rank(b) || b.photos.length - a.photos.length;
+      });
+      const list = all.filter((c) => {
+        if (this.albumFilter === "visited") return c.status === "home" || c.status === "visited";
+        if (this.albumFilter === "want") return c.status === "want";
+        return true;
+      });
+      const cntEl = document.getElementById("wn-albums-count");
+      if (cntEl) cntEl.textContent = String(list.length);
+
+      const cardsHtml = list
+        .map((c) => {
+          const cover = c.photos[0]?.thumbData || "";
+          const badge = c.status === "want" ? "♡ 想去" : `${c.photos.length} 张`;
+          return `
+            <button type="button" class="wn-album-card${cover ? " has-cover" : ""}${c.status === "want" ? " is-want" : ""}" data-open-album="${esc(c.key)}">
+              ${
+                cover
+                  ? `<img class="wn-album-cover" src="${cover}" alt="${esc(c.name)}" loading="lazy" decoding="async">`
+                  : `<div class="wn-album-empty-art">${c.status === "want" ? "♡" : "📍"}</div>`
+              }
+              <span class="wn-album-badge">${esc(badge)}</span>
+              <div class="wn-album-info">
+                <strong>${esc(c.name)}</strong>
+                ${c.province && c.province !== c.name ? `<small>${esc(c.province)}</small>` : ""}
+              </div>
+            </button>
+          `;
+        })
+        .join("");
+
+      grid.innerHTML =
+        cardsHtml +
+        `<button type="button" class="wn-album-card is-add-card" id="wn-album-add-city-btn">
+          <span class="wn-album-add-plus">＋</span>
+          <strong>点亮新城市</strong>
+        </button>`;
+
+      grid.querySelectorAll("[data-open-album]").forEach((btn) => {
+        btn.addEventListener("click", () => this.selectCity(btn.dataset.openAlbum, true, true));
+      });
+      grid.querySelector("#wn-album-add-city-btn")?.addEventListener("click", () => {
+        this.host.openAddFootprintModal?.();
+      });
+    }
+
+    selectCity(cityKey, fly = true, openSheet = true) {
       const rec = this.cityRecords.get(cityKey);
       if (!rec) return;
       this.selectedCityKey = cityKey;
       if (fly && this.map) {
         const target = this.toMapLatLng(rec.lat, rec.lon);
         const curZoom = this.map.getZoom();
-        this.map.flyTo(target, Math.max(curZoom, rec.region === "intl" ? 6 : 8), { duration: 0.95, easeLinearity: 0.25 });
+        this.map.flyTo(target, Math.max(curZoom, rec.region === "intl" ? 6 : 8), { duration: 0.85, easeLinearity: 0.25 });
       }
-      this.renderCityDossier(rec);
-      document.querySelectorAll("[data-focus-city]").forEach((b) => {
-        b.classList.toggle("is-selected", b.dataset.focusCity === cityKey);
-      });
+      if (openSheet) {
+        this.renderCityAlbumSheet(rec);
+        this.host.openModal?.("wn-city-album-modal");
+      }
     }
 
     closeCityDossier() {
       this.selectedCityKey = "";
-      const panel = document.getElementById("wn-map-dossier");
-      if (panel) panel.hidden = true;
-      document.querySelectorAll("[data-focus-city]").forEach((b) => b.classList.remove("is-selected"));
+      this.host.closeModal?.("wn-city-album-modal");
     }
 
-    renderCityDossier(rec) {
-      const panel = document.getElementById("wn-map-dossier");
-      if (!panel || !rec) return;
-      const st = this.host.getState();
-      const profile = st.profile;
-      const distHim = DATA.haversineKm(profile?.him?.lat || 31.2304, profile?.him?.lon || 121.4737, rec.lat, rec.lon);
-      const distHer = DATA.haversineKm(profile?.her?.lat || 37.8706, profile?.her?.lon || 112.5489, rec.lat, rec.lon);
+    renderCityAlbumSheet(rec) {
+      if (!rec) return;
+      const titleEl = document.getElementById("wn-ca-title");
+      const metaEl = document.getElementById("wn-ca-meta");
+      const gridEl = document.getElementById("wn-ca-grid");
+      const footEl = document.getElementById("wn-ca-footer");
+      const batchBtn = document.getElementById("wn-ca-batch-btn");
+      const batchInp = document.getElementById("wn-ca-batch-input");
+      if (!gridEl || !footEl) return;
 
-      const statusBadge =
-        rec.status === "home"
-          ? "✦ 双城守望坐标"
-          : rec.status === "want"
-            ? "♡ 想一起去的城市"
-            : `✦ 已共同点亮${rec.firstDate ? ` · ${rec.firstDate}` : ""}`;
+      if (titleEl) titleEl.textContent = rec.name;
+      if (metaEl) {
+        const prov = rec.province && rec.province !== rec.name ? `${rec.province} · ` : "";
+        metaEl.textContent = `${prov}${rec.photos.length} 张照片`;
+      }
 
-      panel.hidden = false;
-      panel.innerHTML = `
-        <div class="wn-md-head">
-          <div>
-            <span class="wn-md-badge ${rec.status === "want" ? "is-want" : ""}">${esc(statusBadge)}</span>
-            <h4>${esc(rec.name)}${rec.province && rec.province !== rec.name ? ` <small>${esc(rec.province)}</small>` : ""}</h4>
-            <p class="wn-md-dist">距${esc(profile?.him?.city || "上海")} ${distHim.toLocaleString()} km · 距${esc(profile?.her?.city || "太原")} ${distHer.toLocaleString()} km</p>
+      if (batchBtn && batchInp) {
+        batchBtn.onclick = () => batchInp.click();
+        batchInp.onchange = async (ev) => {
+          const files = ev.target.files;
+          if (!files || !files.length) return;
+          await this.host.batchUploadCityPhotos?.(rec.name, files);
+          batchInp.value = "";
+        };
+      }
+
+      if (rec.photos.length) {
+        gridEl.innerHTML = rec.photos
+          .map(
+            (ph) => `
+            <button type="button" class="wn-ca-photo" data-ca-photo="${esc(ph.id)}">
+              <img src="${ph.thumbData}" alt="${esc(ph.caption || rec.name)}" loading="lazy" decoding="async">
+              <span>${esc((ph.takenDate || "").slice(5))}</span>
+            </button>`
+          )
+          .join("");
+        const cityPhotoList = rec.photos;
+        gridEl.querySelectorAll("[data-ca-photo]").forEach((b) => {
+          b.addEventListener("click", () => {
+            this.host.openLightboxById?.(b.dataset.caPhoto, cityPhotoList);
+          });
+        });
+      } else {
+        gridEl.innerHTML = `
+          <div class="wn-ca-empty">
+            <p>「${esc(rec.name)}」相册还没有照片</p>
+            <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-ca-empty-upload">📷 从相册选照片</button>
           </div>
-          <button type="button" class="wn-modal-close" id="wn-md-close-btn" aria-label="关闭城市档案">×</button>
-        </div>
+        `;
+        gridEl.querySelector("#wn-ca-empty-upload")?.addEventListener("click", () => batchInp?.click());
+      }
 
+      footEl.innerHTML = `
         <div class="wn-md-note-box">
-          <input id="wn-md-note-in" type="text" maxlength="200" value="${esc(rec.note || "")}" placeholder="写一句属于「${esc(rec.name)}」的专属记忆或约定…">
+          <input id="wn-md-note-in" type="text" maxlength="200" value="${esc(rec.note || "")}" placeholder="${esc(rec.name)}短记（选填）">
           <button type="button" class="wn-ghost-btn wn-btn-xs" id="wn-md-save-note">保存</button>
         </div>
-
-        ${
-          rec.photos.length
-            ? `<div class="wn-md-photos">
-                ${rec.photos
-                  .slice(0, 8)
-                  .map(
-                    (ph) => `
-                  <button type="button" class="wn-md-thumb" data-md-photo="${esc(ph.id)}" title="${esc(ph.caption || ph.takenDate)}">
-                    <img src="${ph.thumbData}" alt="${esc(ph.caption || rec.name)}">
-                    <span>${esc((ph.takenDate || "").slice(5))}</span>
-                  </button>`
-                  )
-                  .join("")}
-              </div>`
-            : `<p class="wn-md-empty">这座城市还没有冲印照片，上传第一张合影就能把拍立得钉在真实地图上 ✦</p>`
-        }
-
-        ${
-          rec.reunions.length
-            ? `<div class="wn-md-reunions">
-                ${rec.reunions
-                  .map(
-                    (r) => `<button type="button" class="wn-md-reunion-pill" data-md-reunion="${esc(r.id)}">
-                      <span>EP.${String(r.episodeNum).padStart(2, "0")} ${esc(r.title)}</span>
-                      <small>${esc(r.startDate)}</small>
-                    </button>`
-                  )
-                  .join("")}
-              </div>`
-            : ""
-        }
-
-        <div class="wn-md-actions">
-          <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-md-upload-btn">+ 在此城冲印</button>
-          <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-md-reunion-btn">+ 记下相聚</button>
-          ${rec.photos.length ? `<button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-md-gallery-btn">去影壁看全部</button>` : ""}
+        <div class="wn-ca-foot-actions">
           ${
             rec.status === "want"
-              ? `<button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-md-lightup-btn">✦ 标记已抵达</button>`
+              ? `<button type="button" class="wn-btn-primary wn-btn-xs" id="wn-md-lightup-btn">✦ 标记已抵达</button>`
               : ""
           }
           ${
             rec.manualEntry && rec.status !== "home"
-              ? `<button type="button" class="wn-ghost-btn wn-btn-sm is-danger" id="wn-md-remove-btn">移除标记</button>`
+              ? `<button type="button" class="wn-ghost-btn wn-btn-xs is-danger" id="wn-md-remove-btn">移除城市</button>`
               : ""
           }
         </div>
       `;
 
-      panel.querySelector("#wn-md-close-btn")?.addEventListener("click", () => this.closeCityDossier());
-      panel.querySelectorAll("[data-md-photo]").forEach((b) => {
-        b.addEventListener("click", () => this.host.openLightboxById?.(b.dataset.mdPhoto));
-      });
-      panel.querySelectorAll("[data-md-reunion]").forEach((b) => {
-        b.addEventListener("click", () => this.host.openReunionDossier?.(b.dataset.mdReunion));
-      });
-      panel.querySelector("#wn-md-upload-btn")?.addEventListener("click", () => {
-        this.host.openUploadModal?.({ city: rec.name });
-      });
-      panel.querySelector("#wn-md-reunion-btn")?.addEventListener("click", () => {
-        this.host.openReunionModal?.(null, { city: rec.name });
-      });
-      panel.querySelector("#wn-md-gallery-btn")?.addEventListener("click", () => {
-        this.host.jumpGalleryToCity?.(rec.name);
-      });
-      panel.querySelector("#wn-md-save-note")?.addEventListener("click", async () => {
-        const note = panel.querySelector("#wn-md-note-in")?.value?.trim() || "";
+      footEl.querySelector("#wn-md-save-note")?.addEventListener("click", async () => {
+        const note = footEl.querySelector("#wn-md-note-in")?.value?.trim() || "";
         await this.host.saveFootprintCity?.({
           action: "upsert",
           city: rec.name,
@@ -787,7 +804,7 @@
           note
         });
       });
-      panel.querySelector("#wn-md-lightup-btn")?.addEventListener("click", async () => {
+      footEl.querySelector("#wn-md-lightup-btn")?.addEventListener("click", async () => {
         await this.host.saveFootprintCity?.({
           action: "upsert",
           city: rec.name,
@@ -795,12 +812,13 @@
           lat: rec.lat,
           lon: rec.lon,
           status: "visited",
-          note: panel.querySelector("#wn-md-note-in")?.value?.trim() || rec.note
+          note: footEl.querySelector("#wn-md-note-in")?.value?.trim() || rec.note
         });
       });
-      panel.querySelector("#wn-md-remove-btn")?.addEventListener("click", async () => {
-        if (!window.confirm(`确定从足迹地图移除手动标记「${rec.name}」吗？`)) return;
+      footEl.querySelector("#wn-md-remove-btn")?.addEventListener("click", async () => {
+        if (!window.confirm(`确定移除「${rec.name}」标记吗？`)) return;
         await this.host.saveFootprintCity?.({ action: "delete", city: rec.name });
+        this.closeCityDossier();
       });
     }
 
@@ -847,7 +865,7 @@
       const tourBtn = document.getElementById("wn-map-tour-btn");
       if (tourBtn) {
         tourBtn.classList.add("is-active");
-        tourBtn.textContent = "❚❚ 停止漫游";
+        tourBtn.textContent = "❚❚";
       }
       this.advanceTourStep();
     }
@@ -864,7 +882,7 @@
         `;
         banner.querySelector("#wn-tour-stop-inline")?.addEventListener("click", () => this.stopTour());
       }
-      this.selectCity(stop.key, true);
+      this.selectCity(stop.key, true, false);
       this.tourIndex += 1;
       if (this.tourIndex >= this.tourStops.length) {
         this.tourTimer = window.setTimeout(() => this.stopTour(), 3600);
@@ -882,7 +900,7 @@
       const tourBtn = document.getElementById("wn-map-tour-btn");
       if (tourBtn) {
         tourBtn.classList.remove("is-active");
-        tourBtn.textContent = "▶ 漫游回忆";
+        tourBtn.textContent = "▶";
       }
       const banner = document.getElementById("wn-map-tour-banner");
       if (banner) banner.hidden = true;

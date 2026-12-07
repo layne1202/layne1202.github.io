@@ -37,8 +37,8 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="withnana.css?v=20261207e">
-    <link rel="stylesheet" href="withnana-cottage.css?v=20261207e">
+    <link rel="stylesheet" href="withnana.css?v=20261207f">
+    <link rel="stylesheet" href="withnana-cottage.css?v=20261207f">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -566,104 +566,46 @@
           </div>
         </section>
 
-        <!-- ==================== TAB 5: 足迹 · 未来 ==================== -->
+        <!-- ==================== TAB 5: 足迹 · 沉浸地图与城市专属相册 ==================== -->
         <section id="wn-view-footprints" class="wn-view" hidden>
-          <div class="wn-section-hero">
-            <div>
-              <span class="wn-kicker">FOOTPRINTS &amp; FUTURE</span>
-              <h1>足迹与心愿</h1>
-              <p>点亮走过的城市与心愿清单。</p>
+          <!-- Immersive Full-Bleed Map Stage (Zero Clutter, Zero Occlusion!) -->
+          <div class="wn-atlas-stage">
+            <div id="wn-leaflet-map" class="wn-leaflet-map" aria-label="双人足迹地图"></div>
+
+            <!-- Top-Left Compact Glass Stat Pill -->
+            <div class="wn-atlas-pill is-tl" id="wn-map-stat-pill">2 城 · 2/34 省 · 1,089km</div>
+
+            <!-- Top-Right 2 Floating Circular Glass Controls -->
+            <div class="wn-atlas-tr">
+              <button type="button" class="wn-atlas-fab" id="wn-map-layer-cycle-btn" title="切换图层" aria-label="切换地图图层">
+                <span>🗺</span><small id="wn-map-layer-lbl">暖纸</small>
+              </button>
+              <button type="button" class="wn-atlas-fab is-primary" id="wn-map-add-btn" title="添加城市" aria-label="添加城市">＋</button>
             </div>
-            <div class="wn-hero-actions">
-              <button type="button" class="wn-btn-primary" id="wn-new-wish-btn">+ 新心愿</button>
+
+            <!-- Bottom-Left Compact View & Tour Pill -->
+            <div class="wn-atlas-bl">
+              <button type="button" class="wn-atlas-mini" id="wn-map-view-cycle-btn" title="切换视角">双城</button>
+              <button type="button" class="wn-atlas-mini" id="wn-map-pick-btn" title="点地图落点" aria-label="点地图落点">📍</button>
+              <button type="button" class="wn-atlas-mini" id="wn-map-tour-btn" title="漫游" aria-label="漫游">▶</button>
             </div>
+
+            <!-- Slim Tour Banner (Only shown while touring) -->
+            <div id="wn-map-tour-banner" class="wn-map-tour-banner" hidden></div>
           </div>
 
-          <!-- Real Interactive Geographic Map (Leaflet + AutoNavi Warm Editorial / Satellite / Global + 34 Provinces) -->
-          <article class="wn-panel wn-map-panel">
-            <div class="wn-map-header-row">
-              <div>
-                <span class="wn-kicker">GEOGRAPHIC FOOTPRINTS</span>
-                <h2 id="wn-map-title">上海 ⇄ 太原 · 足迹版图</h2>
-              </div>
-              <div class="wn-map-kpis">
-                <div class="wn-map-kpi"><strong id="wn-map-stat-cities">2</strong><small>城市</small></div>
-                <div class="wn-map-kpi"><strong id="wn-map-stat-provinces">2 / 34</strong><small>省份</small></div>
-                <div class="wn-map-kpi"><strong id="wn-map-stat-km">1,089 km</strong><small>里程</small></div>
-                <div class="wn-map-kpi"><strong id="wn-map-stat-want">0</strong><small>想去</small></div>
+          <!-- Dedicated Per-City Photo Albums Wall -->
+          <section class="wn-city-albums-section" id="wn-city-albums-section" aria-label="城市相册">
+            <div class="wn-albums-head">
+              <h2>城市相册 <span class="wn-count-pill" id="wn-albums-count">0</span></h2>
+              <div class="wn-mini-tabs" id="wn-album-filter-tabs" role="tablist">
+                <button type="button" class="wn-mini-tab is-active" data-album-filter="all">全部</button>
+                <button type="button" class="wn-mini-tab" data-album-filter="visited">已点亮</button>
+                <button type="button" class="wn-mini-tab" data-album-filter="want">想去</button>
               </div>
             </div>
-
-            <div class="wn-map-toolbar">
-              <div class="wn-seg-group" role="group" aria-label="地图图层风格">
-                <button type="button" class="wn-seg-btn is-active" data-map-layer-btn="editorial">暖纸</button>
-                <button type="button" class="wn-seg-btn" data-map-layer-btn="satellite">卫星</button>
-                <button type="button" class="wn-seg-btn" data-map-layer-btn="global">全球</button>
-              </div>
-              <div class="wn-map-tools-right">
-                <button type="button" class="wn-ghost-btn wn-btn-xs" id="wn-map-fit-twin">双城</button>
-                <button type="button" class="wn-ghost-btn wn-btn-xs" id="wn-map-fit-cn">全国</button>
-                <button type="button" class="wn-ghost-btn wn-btn-xs" id="wn-map-fit-world">全球</button>
-                <button type="button" class="wn-ghost-btn wn-btn-xs" id="wn-map-tour-btn">▶ 漫游</button>
-                <button type="button" class="wn-ghost-btn wn-btn-xs" id="wn-map-pick-btn">📍 点选</button>
-                <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-map-add-btn">+ 城市</button>
-              </div>
-            </div>
-
-            <div class="wn-real-map-stage">
-              <div id="wn-map-tour-banner" class="wn-map-tour-banner" hidden></div>
-              <div id="wn-leaflet-map" class="wn-leaflet-map" aria-label="双人真实足迹地图"></div>
-              <aside id="wn-map-dossier" class="wn-map-dossier" aria-label="城市回忆档案" hidden></aside>
-            </div>
-            <div id="wn-map-cities-bar" class="wn-map-cities-bar"></div>
-          </article>
-
-          <!-- Bottom 2 Columns: 100 Little Things Wish Film Wall + Collapsible Forget-Me-Not Notebook -->
-          <div class="wn-future-grid">
-            <article class="wn-panel">
-              <div class="wn-panel-head">
-                <div>
-                  <span class="wn-kicker">BUCKET LIST</span>
-                  <h2>心愿清单 <span class="wn-count-pill" id="wn-wish-progress">0/0</span></h2>
-                </div>
-                <div class="wn-mini-tabs" role="group">
-                  <button type="button" class="wn-mini-tab is-active" data-wish-filter="all">全部</button>
-                  <button type="button" class="wn-mini-tab" data-wish-filter="todo">待做</button>
-                  <button type="button" class="wn-mini-tab" data-wish-filter="done">已实现</button>
-                </div>
-              </div>
-              <div class="wn-wish-cat-bar" id="wn-wish-cat-bar">
-                <button type="button" class="wn-chip-filter is-active" data-wish-cat="all">全部</button>
-                <button type="button" class="wn-chip-filter" data-wish-cat="reunion">见面</button>
-                <button type="button" class="wn-chip-filter" data-wish-cat="remote">异地</button>
-                <button type="button" class="wn-chip-filter" data-wish-cat="travel">旅行</button>
-                <button type="button" class="wn-chip-filter" data-wish-cat="food">干饭</button>
-                <button type="button" class="wn-chip-filter" data-wish-cat="life">小家</button>
-              </div>
-              <div id="wn-wishes-list" class="wn-wishes-list"></div>
-            </article>
-
-            <details class="wn-panel wn-fold-panel" id="wn-fmn-fold">
-              <summary class="wn-fold-summary">
-                <div>
-                  <span class="wn-kicker">FORGET-ME-NOT</span>
-                  <h2>关于彼此的备忘手账 <span class="wn-dirty-pill" id="wn-fmn-dirty" hidden>未保存</span></h2>
-                </div>
-                <span class="wn-fold-chevron" aria-hidden="true">展开 ▾</span>
-              </summary>
-              <div class="wn-fold-body">
-                <div class="wn-mini-tabs wn-fmn-tabs-row" role="group">
-                  <button type="button" class="wn-mini-tab is-active" data-fmn-tab="forHer">关于娜娜</button>
-                  <button type="button" class="wn-mini-tab" data-fmn-tab="forHim">关于振国</button>
-                </div>
-                <div id="wn-fmn-list" class="wn-fmn-list"></div>
-                <div class="wn-fmn-footer">
-                  <button type="button" class="wn-ghost-btn" id="wn-fmn-add-btn">+ 添一条</button>
-                  <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-fmn-save-btn">保存</button>
-                </div>
-              </div>
-            </details>
-          </div>
+            <div id="wn-city-albums-grid" class="wn-city-albums-grid"></div>
+          </section>
         </section>
       </main>
 
@@ -1285,6 +1227,29 @@
       </div>
     </div>
 
+    <!-- Dedicated Per-City Photo Album Bottom Sheet (Zero Map Occlusion + Multi-Photo Batch Upload!) -->
+    <div id="wn-city-album-modal" class="wn-modal" hidden>
+      <div class="wn-modal-backdrop" data-close-modal="wn-city-album-modal"></div>
+      <div class="wn-modal-dialog wn-modal-lg wn-city-album-dialog" role="dialog" aria-modal="true" aria-label="城市专属相册">
+        <div class="wn-modal-head wn-ca-head">
+          <div class="wn-ca-title-wrap">
+            <h3 id="wn-ca-title">上海</h3>
+            <span class="wn-ca-meta" id="wn-ca-meta">0 张照片</span>
+          </div>
+          <div class="wn-ca-head-right">
+            <input id="wn-ca-batch-input" type="file" accept="image/*" multiple hidden>
+            <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-ca-batch-btn">+ 传照片</button>
+            <button type="button" class="wn-modal-close" data-close-modal="wn-city-album-modal" aria-label="关闭">×</button>
+          </div>
+        </div>
+        <div id="wn-ca-upload-status" class="wn-ca-upload-status" hidden></div>
+        <div class="wn-modal-body wn-ca-body">
+          <div id="wn-ca-grid" class="wn-ca-grid"></div>
+          <div id="wn-ca-footer" class="wn-ca-footer"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- Reusable Quick Prompt / Status / Cottage Studio Dialog -->
     <div id="wn-simple-modal" class="wn-modal" hidden>
       <div class="wn-modal-backdrop" data-close-modal="wn-simple-modal"></div>
@@ -1325,11 +1290,11 @@
     <datalist id="wn-city-datalist"></datalist>
 
     <!-- Leaflet + Map engine (~196 KB) are lazy-loaded on demand when entering 足迹 tab -->
-    <script src="../assets/site-sso.js?v=20261207e" defer></script>
-    <script src="../assets/withnana-security.js?v=20261207e" defer></script>
-    <script src="withnana-data.js?v=20261207e" defer></script>
-    <script src="withnana-cottage-data.js?v=20261207e" defer></script>
-    <script src="withnana-cottage.js?v=20261207e" defer></script>
-    <script src="withnana.js?v=20261207e" defer></script>
+    <script src="../assets/site-sso.js?v=20261207f" defer></script>
+    <script src="../assets/withnana-security.js?v=20261207f" defer></script>
+    <script src="withnana-data.js?v=20261207f" defer></script>
+    <script src="withnana-cottage-data.js?v=20261207f" defer></script>
+    <script src="withnana-cottage.js?v=20261207f" defer></script>
+    <script src="withnana.js?v=20261207f" defer></script>
   </body>
 </html>
