@@ -1698,7 +1698,7 @@
       const epNum = Number(nextInfo.reunion.episodeNum) || (state.reunions.filter((r) => r.status !== "planned").length + 1);
       $("now-countdown-kicker").textContent = `第 ${epNum} 次奔赴`;
       $("now-countdown-val").textContent = left === 0 ? "就是今天 ✦" : `${left} 天`;
-      $("now-countdown-sub").textContent = `${nextInfo.reunion.startDate} · ${nextInfo.reunion.toCity}`;
+      $("now-countdown-sub").textContent = `${nextInfo.reunion.startDate} · ${nextInfo.reunion.toCity || nextInfo.reunion.city || nextInfo.reunion.title || "即将相见"}`;
       const progress = Math.max(0.12, Math.min(0.88, 1 - Math.min(45, left) / 45));
       arcT = nextInfo.reunion.traveler === "her" ? 1 - progress : progress;
     } else {

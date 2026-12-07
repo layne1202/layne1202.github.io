@@ -3148,3 +3148,149 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
     white-space: nowrap;
   }
 }
+
+/* ==========================================================================
+   PC DESKTOP STUDIO DASHBOARD LAYOUT (@media min-width: 1024px ONLY)
+   - Mobile (<= 1023px) remains 100% untouched!
+   - Unified 1360px studio grid matching Cottage & Study proportions
+   - Today View: Sticky 420px Dual-Ring Command Rail (left) + 2-Column Activity Stream (right)
+   - Transform / Logs / Chat refined for balanced widescreen reading & zero empty voids
+   ========================================================================== */
+@media (min-width: 1024px) {
+  .kr-header-inner {
+    max-width: 1360px !important;
+    padding: 0.68rem 1.5rem !important;
+  }
+  .kr-main {
+    max-width: 1360px !important;
+    padding: 1.35rem 1.5rem 3.2rem !important;
+  }
+
+  /* 1. Today View: Left Sticky Dual-Ring Command Rail + Right 2-Col Workout Stream */
+  #kr-view-today.is-active {
+    display: grid !important;
+    grid-template-columns: 430px minmax(0, 1fr);
+    gap: 1.35rem;
+    align-items: start;
+  }
+  #kr-view-today > #kr-passkey-nudge {
+    grid-column: 1 / -1;
+    margin-bottom: 0 !important;
+  }
+  #kr-view-today > .kr-hero-bento {
+    grid-column: 1;
+    position: sticky;
+    top: 82px;
+    margin: 0 !important;
+    padding: 1.35rem 1.3rem !important;
+    border-radius: 24px !important;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  #kr-view-today .kr-hero-top {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 0.62rem !important;
+  }
+  #kr-view-today .kr-hero-title {
+    font-size: 1.62rem !important;
+    line-height: 1.2 !important;
+  }
+  /* Stack Me & Partner ring cards vertically inside the 430px Studio Command Rail */
+  #kr-view-today .kr-dual-rings-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 0.78rem !important;
+  }
+  #kr-view-today .kr-ring-card {
+    padding: 0.95rem 1.05rem !important;
+    border-radius: 18px !important;
+  }
+  #kr-view-today .kr-pulse-strip {
+    margin-top: 0.1rem !important;
+    padding: 0.72rem 0.95rem !important;
+    border-radius: 15px !important;
+  }
+
+  /* Right Main Workspace: Spacious 2-Column Couple Workout Stream (Eliminates Empty Right Void!) */
+  #kr-view-today > .kr-recent-card {
+    grid-column: 2;
+    margin: 0 !important;
+    padding: 1.35rem 1.4rem !important;
+    border-radius: 24px !important;
+    min-height: 520px;
+  }
+  #kr-view-today .kr-recent-card .kr-card-head {
+    margin-bottom: 1.05rem !important;
+  }
+  #kr-view-today #kr-recent-feed.kr-feed-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.95rem !important;
+    align-items: stretch;
+  }
+  #kr-view-today #kr-recent-feed .kr-feed-item {
+    height: 100%;
+    padding: 1rem 1.08rem !important;
+    border-radius: 18px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    gap: 0.65rem !important;
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 200ms ease;
+  }
+  #kr-view-today #kr-recent-feed .kr-feed-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.45);
+  }
+  #kr-view-today #kr-recent-feed .kr-feed-empty {
+    grid-column: 1 / -1;
+  }
+
+  /* 2. Transform View: Editorial 4-Col Gallery Timeline & Crisp Header */
+  #kr-view-transform .kr-section-hero,
+  #kr-view-logs .kr-section-hero {
+    margin-bottom: 1.15rem !important;
+  }
+  #kr-view-transform .kr-timeline-grid,
+  #kr-view-transform .kr-photo-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 1.05rem !important;
+  }
+
+  /* 3. Logs View: 3-Col Balanced KPI Strip + 2-Col Charts + 2-Col Workout Archive */
+  #kr-view-logs .kr-pb-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 1.05rem !important;
+  }
+  #kr-view-logs .kr-bento-2col {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 1.2rem !important;
+  }
+  #kr-view-logs #kr-logs-list.kr-logs-list,
+  #kr-view-logs .kr-feed-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.95rem !important;
+    align-items: stretch;
+  }
+  #kr-view-logs #kr-logs-list .kr-feed-item {
+    height: 100%;
+    padding: 1rem 1.08rem !important;
+    border-radius: 18px !important;
+  }
+  #kr-view-logs #kr-logs-list .kr-feed-empty {
+    grid-column: 1 / -1;
+  }
+
+  /* 4. Chat View: Centered Editorial Companion Theater (No Over-Stretched Bubbles) */
+  #kr-view-chat.is-active {
+    max-width: 960px;
+    margin: 0 auto;
+  }
+  #kr-view-chat .kr-chat-shell {
+    height: calc(100vh - 122px) !important;
+    max-height: 780px !important;
+    border-radius: 24px !important;
+  }
+}

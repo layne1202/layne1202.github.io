@@ -3911,3 +3911,279 @@ body.is-candlelight .wn-hgb-cta {
     font-size: 0.88rem !important;
   }
 }
+
+/* ==========================================================================
+   PC DESKTOP ARCHITECTURAL EDITORIAL LAYOUT (@media min-width: 1024px ONLY)
+   - Mobile (<= 1023px) remains 100% untouched!
+   - Unified 1360px architectural baseline grid across header, hero stage & bento row
+   - Above-the-fold Golden Split: 62% Living Room Canvas + 38% Twin-City Command Console
+   - Balanced Bottom Row: Horizontal Magazine "今日定格" (left) + Tri-Space Corridor & Ribbons (right)
+   ========================================================================== */
+@media (min-width: 1024px) {
+  .wn-header-inner {
+    max-width: 1360px !important;
+    padding: 0.62rem 1.5rem !important;
+    gap: 1rem !important;
+  }
+  .wn-brand-monogram {
+    display: none !important;
+  }
+  .wn-header-actions {
+    gap: 0.42rem !important;
+  }
+  .wn-main {
+    max-width: 1360px !important;
+    padding: 1.2rem 1.5rem 3.2rem !important;
+  }
+
+  /* 1. Home Tab: Above-the-fold Architectural Split-Stage Bento Grid */
+  #wn-view-now.is-active {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.54fr) minmax(400px, 1fr);
+    gap: 1.2rem 1.35rem;
+    align-items: stretch;
+  }
+
+  /* Full-width contextual nudges / dynamic island when visible */
+  #wn-view-now > #wn-passkey-nudge,
+  #wn-view-now > #wn-signal-island {
+    grid-column: 1 / -1;
+    margin-bottom: 0 !important;
+  }
+
+  /* Top-Left Hero: Photorealistic 16:10 Living Room Framed Cleanly Above the Fold */
+  #wn-view-now > #wn-cottage-mount {
+    grid-column: 1;
+    min-width: 0;
+    margin: 0 !important;
+  }
+  #wn-view-now > #wn-cottage-mount .wn-cottage-shell {
+    margin: 0 !important;
+    border-radius: 24px !important;
+  }
+  /* Keep twin-city arched window badges refined & compact on wide desktop */
+  .wn-win-weather-bar {
+    gap: 10px !important;
+  }
+  .wn-win-badge {
+    flex: 0 1 auto !important;
+    min-width: 66px;
+    max-width: 122px;
+    padding: 4px 12px !important;
+    font-size: 0.72rem !important;
+  }
+
+  /* Top-Right Companion Console: Height-matched to Living Room Stage */
+  #wn-view-now > .wn-horizon-card {
+    grid-column: 2;
+    margin: 0 !important;
+    padding: 1.25rem 1.35rem !important;
+    border-radius: 24px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    gap: 1rem !important;
+    min-height: 100%;
+  }
+
+  /* Refined Dual-City Status Header inside Right Console */
+  .wn-horizon-top {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+    align-items: center !important;
+    gap: 0.65rem !important;
+    padding-bottom: 0.85rem !important;
+    border-bottom: 1px solid rgba(154, 128, 102, 0.14);
+  }
+  body.is-candlelight .wn-horizon-top {
+    border-bottom-color: rgba(255, 240, 218, 0.08);
+  }
+  .wn-city-col {
+    min-width: 0;
+  }
+  .wn-city-person {
+    gap: 0.36rem !important;
+    flex-wrap: nowrap !important;
+  }
+  .wn-city-person strong {
+    font-size: 1.02rem !important;
+  }
+  .wn-city-weather {
+    font-size: 0.78rem !important;
+    margin-top: 0.22rem !important;
+  }
+  .wn-city-status {
+    font-size: 0.76rem !important;
+    line-height: 1.45 !important;
+    margin-top: 0.28rem !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .wn-arc-col {
+    min-width: 96px !important;
+    max-width: 118px !important;
+    padding: 0 0.15rem !important;
+  }
+  .wn-arc-svg {
+    width: 100% !important;
+    height: 36px !important;
+  }
+  .wn-arc-dist {
+    font-size: 1.05rem !important;
+    margin-top: 0.08rem !important;
+  }
+  .wn-arc-whisper {
+    display: none !important;
+  }
+
+  /* Crisp 3-Column Metric Cards inside Right Console */
+  .wn-horizon-metrics {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.65rem !important;
+    margin: 0 !important;
+  }
+  .wn-metric-pill {
+    padding: 0.85rem 0.78rem !important;
+    border-radius: 16px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 0.2rem !important;
+    min-height: 92px;
+  }
+  .wn-metric-kicker {
+    font-size: 0.68rem !important;
+    letter-spacing: 0.06em !important;
+  }
+  .wn-metric-val {
+    font-size: 1.24rem !important;
+    line-height: 1.18 !important;
+    white-space: nowrap;
+  }
+  .wn-metric-pill small {
+    font-size: 0.71rem !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Tactile 3x2 Signal Keypad (Replaces Over-Stretched 1x6 Bar!) */
+  .wn-checkin-bar.is-serene {
+    margin: 0 !important;
+    padding-top: 0.85rem !important;
+    border-top: 1px solid rgba(154, 128, 102, 0.14);
+  }
+  body.is-candlelight .wn-checkin-bar.is-serene {
+    border-top-color: rgba(255, 240, 218, 0.08);
+  }
+  .wn-poke-strip {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.56rem !important;
+  }
+  .wn-poke-chip {
+    justify-content: center !important;
+    height: 40px !important;
+    padding: 0 0.65rem !important;
+    border-radius: 13px !important;
+    font-size: 0.82rem !important;
+    font-weight: 500 !important;
+  }
+
+  /* Bottom-Left Editorial Bento: Horizontal Magazine "今日定格" Frame */
+  #wn-view-now > .wn-now-single {
+    grid-column: 1;
+    grid-row: 3 / span 2;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+  #wn-view-now > .wn-now-single .wn-featured-panel {
+    margin: 0 !important;
+    padding: 1.15rem 1.25rem !important;
+    border-radius: 22px !important;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  #wn-view-now .wn-featured-panel .wn-panel-head {
+    margin-bottom: 0.82rem !important;
+  }
+  #wn-view-now .wn-featured-card {
+    display: grid !important;
+    grid-template-columns: minmax(260px, 1.12fr) minmax(0, 1fr) !important;
+    gap: 1.2rem !important;
+    align-items: center !important;
+    border-radius: 16px !important;
+    overflow: hidden;
+  }
+  #wn-view-now .wn-featured-img-box {
+    aspect-ratio: 16 / 10 !important;
+    max-height: 228px !important;
+    border-radius: 14px !important;
+    overflow: hidden !important;
+  }
+  #wn-view-now .wn-featured-img-box img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+  }
+  #wn-view-now .wn-featured-foot {
+    padding: 0.4rem 0.6rem 0.4rem 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 0.52rem !important;
+  }
+  #wn-view-now .wn-featured-cap {
+    font-size: 1.06rem !important;
+    line-height: 1.6 !important;
+  }
+
+  /* Bottom-Right Bento: Stacked Tri-Space Corridor Cards + Milestone Ribbon */
+  #wn-view-now > .wn-home-spaces-grid {
+    grid-column: 2;
+    grid-row: 3;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.78rem !important;
+  }
+  #wn-view-now > .wn-home-spaces-grid .wn-home-gym-bar {
+    padding: 0.92rem 1.08rem !important;
+    border-radius: 18px !important;
+  }
+  #wn-view-now > #wn-now-ribbons {
+    grid-column: 2;
+    grid-row: 4;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    justify-content: flex-start !important;
+    align-self: start;
+  }
+  #wn-view-now > #wn-now-ribbons .wn-ribbon-pill,
+  #wn-view-now > #wn-now-ribbons button {
+    width: 100%;
+    justify-content: center;
+    padding: 0.62rem 1rem !important;
+    border-radius: 14px !important;
+  }
+
+  /* 2. Secondary Tabs PC Polish (Gallery 4-col, Reunions 2-col, Letters 2-col) */
+  #wn-view-gallery .wn-gallery-grid,
+  #wn-view-gallery .wn-photo-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 1.05rem !important;
+  }
+  #wn-view-reunions .wn-reunions-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 1.1rem !important;
+  }
+}
