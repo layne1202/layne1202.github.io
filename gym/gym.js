@@ -2102,16 +2102,8 @@
     if (!pA || !pB) return;
 
     const spanDays = Math.abs(daysBetween(pA.takenDate, pB.takenDate));
-    const lowD = pA.takenDate <= pB.takenDate ? pA.takenDate : pB.takenDate;
-    const highD = pA.takenDate <= pB.takenDate ? pB.takenDate : pA.takenDate;
-    const betweenWorkouts = state.workouts.filter(
-      (w) => w.ownerRole === pA.ownerRole && w.workoutDate >= lowD && w.workoutDate <= highD
-    );
-    const totalHrs = (betweenWorkouts.reduce((sum, w) => sum + w.durationMin, 0) / 60).toFixed(1);
-
     const pills = [
-      `<span class="kr-delta-pill is-good">相隔 ${spanDays} 天</span>`,
-      `<span class="kr-delta-pill">期间 ${betweenWorkouts.length} 练 · ${totalHrs} 小时</span>`
+      `<span class="kr-delta-pill is-good">相隔 ${spanDays} 天</span>`
     ];
     if (pA.weightKg !== null && pB.weightKg !== null) {
       const d = pB.weightKg - pA.weightKg;
@@ -3596,6 +3588,7 @@
     recomputeClientSummary,
     switchTab,
     markTabsDirty,
+    renderActiveTab,
     renderNavBadges,
     compressChatImage,
     spawnEmojiBomb: (...args) => window._spawnEmojiBomb?.(...args),

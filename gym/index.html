@@ -44,7 +44,7 @@
       })();
     </script>
     <link rel="stylesheet" href="gym.css?v=20261207zl">
-    <link rel="stylesheet" href="gym-chat.css?v=20261207y">
+    <link rel="stylesheet" href="gym-chat.css?v=20261207zp">
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
     <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261207zo">
@@ -433,14 +433,31 @@
 
                 <button type="button" class="kr-chat-hold-voice" id="kr-chat-hold-voice" hidden>按住 说话（或点击开始/结束）</button>
 
-                <button type="button" class="kr-chat-tool-icon" id="kr-chat-sticker-toggle" title="运动贴纸" aria-label="打开贴纸面板">☺</button>
+                <button type="button" class="kr-chat-tool-icon" id="kr-chat-sticker-toggle" title="表情与贴纸" aria-label="打开表情与贴纸面板">☺</button>
                 <button type="button" class="kr-chat-tool-icon" id="kr-chat-tray-toggle" title="更多陪练道具" aria-label="打开道具面板">+</button>
                 <button type="button" class="kr-chat-send-btn" id="kr-chat-send-btn" hidden>发送</button>
               </div>
 
-              <!-- Drawer 1: 12 Athletic Couple Stickers + Quick Cheers -->
-              <div class="kr-chat-drawer" id="kr-chat-sticker-drawer" hidden>
-                <div class="kr-sticker-grid" id="kr-chat-sticker-grid"></div>
+              <!-- Drawer 1: WeChat & Apple Native Emoji + Couple Sticker Studio -->
+              <div class="kr-chat-drawer kr-emoji-drawer" id="kr-chat-sticker-drawer" hidden>
+                <div class="kr-emoji-tabs" id="kr-emoji-tabs" role="tablist" aria-label="表情分类">
+                  <button type="button" class="kr-emoji-tab is-active" data-emoji-tab="wechat" role="tab" aria-selected="true">😊 常用</button>
+                  <button type="button" class="kr-emoji-tab" data-emoji-tab="couple" role="tab" aria-selected="false">❤️ 互动</button>
+                  <button type="button" class="kr-emoji-tab" data-emoji-tab="sport" role="tab" aria-selected="false">🔥 运动</button>
+                  <button type="button" class="kr-emoji-tab" data-emoji-tab="stickers" role="tab" aria-selected="false">🏷️ 贴纸</button>
+                  <div class="kr-emoji-tab-actions">
+                    <button type="button" class="kr-emoji-act-btn" id="kr-emoji-backspace" title="删除一个字符" aria-label="退格删除">⌫</button>
+                    <button type="button" class="kr-emoji-act-btn is-send" id="kr-emoji-send" title="发送消息">发送</button>
+                  </div>
+                </div>
+                <div class="kr-emoji-body" id="kr-emoji-panel-body">
+                  <div class="kr-emoji-recent-wrap" id="kr-emoji-recent-wrap" hidden>
+                    <div class="kr-emoji-sec-lbl">最近使用</div>
+                    <div class="kr-emoji-grid" id="kr-emoji-recent-grid"></div>
+                  </div>
+                  <div class="kr-emoji-grid" id="kr-emoji-main-grid"></div>
+                  <div class="kr-sticker-grid" id="kr-chat-sticker-grid" hidden></div>
+                </div>
               </div>
 
               <!-- Drawer 2: WeChat-Style "+" Action Tray -->
@@ -1130,7 +1147,7 @@
 
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261207m" defer></script>
-    <script src="gym.js?v=20261207zo" defer></script>
-    <script src="gym-chat.js?v=20261207za" defer></script>
+    <script src="gym.js?v=20261207zp" defer></script>
+    <script src="gym-chat.js?v=20261207zp" defer></script>
   </body>
 </html>

@@ -32,7 +32,7 @@ export const GYM_CONSTRAINTS = Object.freeze({
   INTENSITY_LEVELS: Object.freeze(["easy", "moderate", "hard"]),
   VISIBILITY_MODES: Object.freeze(["private", "shared"]),
   MESSAGE_TYPES: Object.freeze(["text", "sticker", "photo", "workout_card", "invite", "coupon", "poke", "voice"]),
-  REACTION_EMOJIS: Object.freeze(["🔥", "❤️", "👏", "😂", "💪", "🏆"]),
+  REACTION_EMOJIS: Object.freeze(["🔥", "❤️", "👏", "😂", "💪", "🏆", "🥺", "👍", "🫶", "🎉"]),
   MAX_IMAGE_CHARS: 820_000,
   MAX_THUMB_CHARS: 200_000,
   MAX_CHAT_PHOTO_CHARS: 360_000,
@@ -1714,14 +1714,62 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
   if (gymPath === "/messages" && method === "GET") {
     const url = new URL(request.url);
     const after = cleanStr(url.searchParams.get("after") || "", 40);
+    const slim = url.searchParams.get("slim") === "1";
+    const includeStatus = url.searchParams.get("status") === "1";
     const limit = Math.max(10, Math.min(120, Math.round(Number(url.searchParams.get("limit")) || GYM_CONSTRAINTS.MAX_CHAT_MESSAGES_BOOT)));
+    // Capture cursor BEFORE query so concurrent partner writes during query execution are NEVER skipped!
+    const queryStartIso = new Date().toISOString();
+
+    if (after && slim) {
+      const stmts = [
+        env.DB
+          .prepare(
+            `SELECT * FROM gym_messages
+             WHERE updated_at >= ?
+             ORDER BY updated_at ASC
+             LIMIT ?`
+          )
+          .bind(after, limit),
+        env.DB
+          .prepare("SELECT COUNT(*) as cnt FROM gym_messages WHERE from_role = ? AND read_at = '' AND recalled = 0")
+          .bind(partnerRole)
+      ];
+      const batchRes = typeof env.DB.batch === "function"
+        ? await env.DB.batch(stmts)
+        : [await stmts[0].all(), await stmts[1].all()];
+      const rows = batchRes[0]?.results || [];
+      const unreadChatCount = Number(batchRes[1]?.results?.[0]?.cnt || 0);
+      const messages = rows.map(hydrateMessage);
+      let syncCursor = queryStartIso;
+      for (const m of messages) {
+        if (m.updatedAt && m.updatedAt > syncCursor) syncCursor = m.updatedAt;
+      }
+      const resp = {
+        ok: true,
+        serverTime: syncCursor,
+        messages,
+        unreadChatCount
+      };
+      if (includeStatus) {
+        resp.partnerStatuses = await fetchPartnerStatuses(env.DB);
+      }
+      if (messages.some((m) => m.msgType === "coupon" || m.msgType === "invite")) {
+        const [coupons, activeInvites] = await Promise.all([
+          fetchWalletCoupons(env.DB),
+          fetchActiveInvites(env.DB)
+        ]);
+        resp.coupons = coupons;
+        resp.activeInvites = activeInvites;
+      }
+      return jsonResponse(resp);
+    }
 
     let rows;
     if (after) {
       const res = await env.DB
         .prepare(
           `SELECT * FROM gym_messages
-           WHERE updated_at > ?
+           WHERE updated_at >= ?
            ORDER BY created_at ASC
            LIMIT ?`
         )
@@ -1747,10 +1795,16 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       fetchActiveInvites(env.DB)
     ]);
 
+    const messages = rows.map(hydrateMessage);
+    let syncCursor = queryStartIso;
+    for (const m of messages) {
+      if (m.updatedAt && m.updatedAt > syncCursor) syncCursor = m.updatedAt;
+    }
+
     return jsonResponse({
       ok: true,
-      serverTime: new Date().toISOString(),
-      messages: rows.map(hydrateMessage),
+      serverTime: syncCursor,
+      messages,
       coupons,
       activeInvites,
       partnerStatuses,
@@ -1884,43 +1938,85 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       payload = { audioData, durationSec, bars, reactions: {} };
     }
 
-    await env.DB
+    const syncAfter = cleanStr(d.syncAfter || "", 40);
+    const payloadStr = JSON.stringify(payload);
+    const insertStmt = env.DB
       .prepare(
         `INSERT INTO gym_messages
          (id, from_role, to_role, msg_type, text_content, payload_json, reply_to_id, read_at, recalled, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, ?, ?)`
       )
-      .bind(id, viewerRole, partnerRole, msgType, textContent, JSON.stringify(payload), replyToId, now, now)
-      .run();
+      .bind(id, viewerRole, partnerRole, msgType, textContent, payloadStr, replyToId, now, now);
 
-    // Trim old messages beyond 500 rows to keep D1 lean
-    await env.DB
-      .prepare(
-        `DELETE FROM gym_messages
-         WHERE id NOT IN (SELECT id FROM gym_messages ORDER BY created_at DESC LIMIT ?)`
-      )
-      .bind(GYM_CONSTRAINTS.MAX_CHAT_MESSAGES_STORED)
-      .run();
+    let deltaMessages = [];
+    if (syncAfter && typeof env.DB.batch === "function") {
+      // Single D1 batch hop: INSERT my message + pull any partner messages since syncAfter!
+      const batchRes = await env.DB.batch([
+        insertStmt,
+        env.DB
+          .prepare(
+            `SELECT * FROM gym_messages
+             WHERE updated_at >= ? AND id != ?
+             ORDER BY updated_at ASC
+             LIMIT 40`
+          )
+          .bind(syncAfter, id)
+      ]);
+      deltaMessages = (batchRes[1]?.results || []).map(hydrateMessage);
+    } else {
+      await insertStmt.run();
+    }
 
-    const row = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
-    return jsonResponse({ ok: true, message: hydrateMessage(row), serverTime: now }, 201);
+    // Probabilistic trim (~5% of sends) to avoid full-table scan penalty on every chat message
+    if (Math.random() < 0.05) {
+      await env.DB
+        .prepare(
+          `DELETE FROM gym_messages
+           WHERE id NOT IN (SELECT id FROM gym_messages ORDER BY created_at DESC LIMIT ?)`
+        )
+        .bind(GYM_CONSTRAINTS.MAX_CHAT_MESSAGES_STORED)
+        .run()
+        .catch(() => {});
+    }
+
+    const createdMsg = hydrateMessage({
+      id,
+      from_role: viewerRole,
+      to_role: partnerRole,
+      msg_type: msgType,
+      text_content: textContent,
+      payload_json: payloadStr,
+      reply_to_id: replyToId,
+      read_at: "",
+      recalled: 0,
+      created_at: now,
+      updated_at: now
+    });
+    return jsonResponse({ ok: true, message: createdMsg, deltaMessages, serverTime: now }, 201);
   }
 
   if (gymPath === "/messages/read" && method === "POST") {
     const now = new Date().toISOString();
-    const res = await env.DB
+    const s1 = env.DB
       .prepare("UPDATE gym_messages SET read_at = ?, updated_at = ? WHERE from_role = ? AND read_at = '' AND recalled = 0")
-      .bind(now, now, partnerRole)
-      .run();
-    await env.DB
+      .bind(now, now, partnerRole);
+    const s2 = env.DB
       .prepare(
         `INSERT INTO gym_partner_status (owner_role, last_read_at, updated_at)
          VALUES (?, ?, ?)
          ON CONFLICT(owner_role) DO UPDATE SET last_read_at = excluded.last_read_at, updated_at = excluded.updated_at`
       )
-      .bind(viewerRole, now, now)
-      .run();
-    return jsonResponse({ ok: true, readCount: Number(res?.meta?.changes || 0), readAt: now });
+      .bind(viewerRole, now, now);
+    let readCount = 0;
+    if (typeof env.DB.batch === "function") {
+      const b = await env.DB.batch([s1, s2]);
+      readCount = Number(b[0]?.meta?.changes || 0);
+    } else {
+      const res = await s1.run();
+      await s2.run();
+      readCount = Number(res?.meta?.changes || 0);
+    }
+    return jsonResponse({ ok: true, readCount, readAt: now });
   }
 
   const msgInteractMatch = gymPath.match(/^\/messages\/([^/]+)\/interact$/);
@@ -1958,12 +2054,12 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       if (list.length) payload.reactions[emoji] = list;
       else delete payload.reactions[emoji];
 
+      const nextPayloadStr = JSON.stringify(payload);
       await env.DB
         .prepare("UPDATE gym_messages SET payload_json = ?, updated_at = ? WHERE id = ?")
-        .bind(JSON.stringify(payload), now, id)
+        .bind(nextPayloadStr, now, id)
         .run();
-      const updated = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
-      return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: now });
+      return jsonResponse({ ok: true, message: hydrateMessage({ ...cur, payload_json: nextPayloadStr, updated_at: now }), serverTime: now });
     }
 
     if (action === "invite_respond") {
@@ -1987,12 +2083,12 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       payload.status = "completed";
       payload.completedAt = now;
       payload.completedBy = viewerRole;
+      const nextPayloadStr = JSON.stringify(payload);
       await env.DB
         .prepare("UPDATE gym_messages SET payload_json = ?, updated_at = ? WHERE id = ?")
-        .bind(JSON.stringify(payload), now, id)
+        .bind(nextPayloadStr, now, id)
         .run();
-      const updated = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
-      return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: now });
+      return jsonResponse({ ok: true, message: hydrateMessage({ ...cur, payload_json: nextPayloadStr, updated_at: now }), serverTime: now });
     }
 
     if (action === "coupon_redeem") {

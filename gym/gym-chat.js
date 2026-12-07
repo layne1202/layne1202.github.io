@@ -15,7 +15,41 @@
 
   const $ = (id) => document.getElementById(id);
 
-  const REACTION_EMOJIS = ["🔥", "❤️", "👏", "😂", "💪", "🏆"];
+  const REACTION_EMOJIS = ["🔥", "❤️", "👏", "😂", "💪", "🏆", "🥺", "👍", "🫶", "🎉"];
+  const RECENT_EMOJI_KEY = "kr-chat-recent-emojis-v1";
+
+  // Curated cross-platform WeChat & Apple Color Emoji sets (100% standard Unicode 13/14 glyphs)
+  const EMOJI_SETS = {
+    wechat: [
+      "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
+      "😊", "😇", "🙂", "🙃", "😉", "😌", "😍", "🥰",
+      "😘", "😙", "😋", "😛", "😝", "😜", "🤪", "🤨",
+      "🧐", "🤓", "😎", "🤩", "🥳", "😏", "😒", "😞",
+      "😔", "😟", "😕", "🙁", "😣", "😖", "😫", "😩",
+      "🥺", "😢", "😭", "😤", "😠", "😡", "🤯", "😳",
+      "🥵", "🥶", "😱", "😨", "😰", "😥", "😓", "🤗",
+      "🤔", "🤭", "🤫", "🤥", "😶", "😐", "😑", "😬",
+      "🙄", "😮", "😲", "🥱", "😴", "🤤", "😪", "😵",
+      "🥴", "🤧", "😷", "🤒", "🤕", "🤑", "🤠", "🤡"
+    ],
+    couple: [
+      "❤️", "🧡", "💛", "💚", "💙", "💜", "🤍", "💕",
+      "💞", "💓", "💗", "💖", "💘", "💝", "🫶", "🫰",
+      "👍", "👎", "👏", "🙌", "🤝", "🙏", "✌️", "🤞",
+      "🤟", "🤘", "👌", "🤏", "👈", "👉", "👆", "👇",
+      "👋", "🤚", "✋", "💪", "🫂", "💋", "🌹", "🌷",
+      "🌸", "💐", "🍓", "🍑", "🍒", "🧋", "☕", "🍵",
+      "🍰", "🍦", "🍫", "🍲", "🍜", "🎁", "🎀", "✨"
+    ],
+    sport: [
+      "🔥", "⚡", "💥", "💦", "💨", "🏃", "🏃‍♀️", "🏋️",
+      "🏋️‍♀️", "🚴", "🚴‍♀️", "🏊", "🏊‍♀️", "🧘‍♀️", "🧘", "🤸‍♀️",
+      "🏸", "🏓", "🎾", "🏀", "⚽", "🥊", "🧗‍♀️", "⛰️",
+      "🥇", "🥈", "🥉", "🏆", "🏅", "🎖️", "🎯", "⏱️",
+      "📈", "🔋", "🥗", "🥑", "🍌", "🍗", "🥚", "💧",
+      "🎉", "🎊"
+    ]
+  };
 
   const STICKERS = [
     { id: "rush", emoji: "🔥", label: "冲鸭流汗", sub: "今天也要燃起来", tone: "amber", rain: "🔥" },
@@ -29,7 +63,11 @@
     { id: "nudge", emoji: "⚡", label: "别躺啦快动", sub: "起来活动十分钟", tone: "coral", rain: "⚡" },
     { id: "milktea", emoji: "🧋", label: "奶茶免罪", sub: "流完汗奖励一杯", tone: "amber", rain: "🎉" },
     { id: "full", emoji: "🔋", label: "能量满格", sub: "状态在线直接冲", tone: "mint", rain: "💪" },
-    { id: "night", emoji: "🌙", label: "晚安拉伸", sub: "放松肌肉好梦", tone: "blue", rain: "✨" }
+    { id: "night", emoji: "🌙", label: "晚安拉伸", sub: "放松肌肉好梦", tone: "blue", rain: "✨" },
+    { id: "cuddle", emoji: "🥺", label: "撒娇求抱", sub: "练完腿软求安慰", tone: "coral", rain: "❤️" },
+    { id: "sweat", emoji: "💦", label: "爆汗预警", sub: "今天强度拉满啦", tone: "blue", rain: "🔥" },
+    { id: "salad", emoji: "🥗", label: "自律轻食", sub: "三分练七分吃", tone: "mint", rain: "✨" },
+    { id: "go", emoji: "🏃", label: "马上出门", sub: "换好鞋准备开练", tone: "amber", rain: "⚡" }
   ];
 
   const COUPON_PRESETS = [
@@ -61,16 +99,33 @@
     initialized: false,
     replyToId: "",
     activeDrawer: "", // "" | "sticker" | "plus"
+    emojiTab: "wechat", // "wechat" | "couple" | "sport" | "stickers"
+    recentEmojis: [],
     voiceMode: false,
     menuMsgId: "",
     inviteSport: "badminton",
     walletTab: "received",
     selectedStatus: { emoji: "", text: "", restDay: false },
 
-    // Adaptive polling state
+    // Ultra-fast adaptive realtime sync state
     pollTimer: 0,
-    pollDelayMs: 4500,
+    pollDelayMs: 1200,
     polling: false,
+    pollCount: 0,
+    lastActivityMs: 0,
+    pendingNewFromPartner: 0,
+    syncChannel: null,
+
+    // Ordered optimistic send queue
+    sendQueue: [],
+    sendingQueue: false,
+    failedDrafts: new Map(), // tempId -> { body, opts }
+
+    // Incremental keyed DOM cache (zero full-timeline innerHTML wipes!)
+    renderedOrder: [],
+    renderedSig: new Map(),
+    renderedLatestMyId: "",
+    lastDividerMs: 0,
 
     // Audio playback state
     playingMsgId: "",
@@ -146,25 +201,64 @@
     }
   }
 
-  /* ==================== MESSAGE MERGE & SYNC ==================== */
-  function upsertMessages(incomingList) {
+  /* ==================== MESSAGE MERGE, SAFETY CURSOR & ULTRA-FAST SYNC ==================== */
+  function computeSafeSyncCursor(iso) {
+    if (!iso) return "";
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return iso;
+    // 1.5s safety overlap guarantees mathematically zero missed concurrent writes
+    return new Date(Math.max(0, ms - 1500)).toISOString();
+  }
+
+  function advanceSyncCursor(st, candidateIso) {
+    if (!st || !candidateIso) return;
+    if (!st.lastChatSyncAt || candidateIso > st.lastChatSyncAt) {
+      st.lastChatSyncAt = candidateIso;
+    }
+  }
+
+  function msgDataSig(m) {
+    if (!m) return "";
+    const rx = m.payload?.reactions ? JSON.stringify(m.payload.reactions) : "";
+    const st = m.payload?.status || "";
+    const rn = m.payload?.responseNote || "";
+    return `${m.updatedAt || ""}|${m.readAt || ""}|${m.recalled ? 1 : 0}|${m._status || ""}|${st}|${rn}|${rx}`;
+  }
+
+  function upsertMessages(incomingList, replaceTempId = "") {
     const st = getState();
-    if (!st || !Array.isArray(incomingList) || !incomingList.length) return false;
-    const map = new Map(st.messages.map((m) => [m.id, m]));
-    let changed = false;
+    if (!st || !Array.isArray(incomingList)) return { changed: false, newPartnerCount: 0 };
+    const partner = KR().partnerRole();
+    const map = new Map();
+    const existingIds = new Set();
+    for (const m of st.messages || []) {
+      if (replaceTempId && m.id === replaceTempId) continue;
+      map.set(m.id, m);
+      existingIds.add(m.id);
+    }
+    let changed = Boolean(replaceTempId);
+    let newPartnerCount = 0;
     for (const m of incomingList) {
+      if (!m || !m.id) continue;
       const prev = map.get(m.id);
-      if (!prev || prev.updatedAt !== m.updatedAt || prev.readAt !== m.readAt || prev.recalled !== m.recalled) {
+      if (!prev) {
+        map.set(m.id, m);
+        changed = true;
+        if (!existingIds.has(m.id) && m.fromRole === partner && !m.recalled) {
+          newPartnerCount += 1;
+        }
+      } else if (msgDataSig(prev) !== msgDataSig(m)) {
         map.set(m.id, m);
         changed = true;
       }
     }
     if (changed) {
-      st.messages = [...map.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      st.messages = [...map.values()].sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
       // Keep wallet coupons & active invites synced locally even between polls
       const cMap = new Map((st.coupons || []).map((c) => [c.id, c]));
       const iMap = new Map((st.activeInvites || []).map((i) => [i.id, i]));
       for (const m of incomingList) {
+        if (!m || !m.id || m._optimistic) continue;
         if (m.msgType === "coupon") {
           if (m.recalled) cMap.delete(m.id);
           else cMap.set(m.id, m);
@@ -177,21 +271,43 @@
       st.coupons = [...cMap.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       st.activeInvites = [...iMap.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     }
-    return changed;
+    return { changed, newPartnerCount };
   }
 
   function isTimelineNearBottom() {
     const tl = $("kr-chat-timeline");
     if (!tl) return true;
-    return tl.scrollHeight - tl.scrollTop - tl.clientHeight < 96;
+    return tl.scrollHeight - tl.scrollTop - tl.clientHeight < 110;
+  }
+
+  function updateScrollBottomPill() {
+    const btn = $("kr-chat-scroll-bottom");
+    if (!btn) return;
+    if (isTimelineNearBottom()) {
+      chat.pendingNewFromPartner = 0;
+      btn.hidden = true;
+      btn.textContent = "↓ 回到最新";
+    } else {
+      btn.hidden = false;
+      btn.textContent = chat.pendingNewFromPartner > 0 ? `↓ ${chat.pendingNewFromPartner} 条新消息` : "↓ 回到最新";
+    }
   }
 
   function scrollToBottom(smooth = false) {
     const tl = $("kr-chat-timeline");
     if (!tl) return;
     tl.scrollTo({ top: tl.scrollHeight, behavior: smooth ? "smooth" : "instant" });
+    chat.pendingNewFromPartner = 0;
     const btn = $("kr-chat-scroll-bottom");
-    if (btn) btn.hidden = true;
+    if (btn) {
+      btn.hidden = true;
+      btn.textContent = "↓ 回到最新";
+    }
+  }
+
+  function markChatActiveNow() {
+    chat.lastActivityMs = Date.now();
+    chat.pollDelayMs = 1200;
   }
 
   async function markPartnerMessagesRead() {
@@ -211,7 +327,7 @@
     }
   }
 
-  /* ==================== ADAPTIVE ZERO-BATTERY POLLING ==================== */
+  /* ==================== ULTRA-FAST ADAPTIVE REALTIME SYNC ==================== */
   function stopPolling() {
     if (chat.pollTimer) {
       clearTimeout(chat.pollTimer);
@@ -219,44 +335,73 @@
     }
   }
 
-  function scheduleNextPoll(delayMs) {
-    stopPolling();
+  function nextPollIntervalMs() {
     const st = getState();
-    if (!st || !st.authenticated || st.activeTab !== "chat" || document.hidden) return;
-    chat.pollTimer = setTimeout(runIncrementalPoll, delayMs);
+    if (!st || !st.authenticated || document.hidden) return 0;
+    if (st.activeTab !== "chat") return 8000; // Lightweight background unread-badge sync on other Gym tabs!
+    const sinceActive = Date.now() - (chat.lastActivityMs || 0);
+    if (sinceActive < 60_000) return 1200; // Active conversation burst: 1.2s near-realtime!
+    return Math.min(3500, Math.max(1500, Math.round(chat.pollDelayMs * 1.25)));
   }
 
-  async function runIncrementalPoll() {
+  function scheduleNextPoll(explicitDelayMs = 0) {
+    stopPolling();
     const st = getState();
-    if (!st || !st.authenticated || st.activeTab !== "chat" || document.hidden || chat.polling) return;
+    if (!st || !st.authenticated || document.hidden) return;
+    const delay = explicitDelayMs > 0 ? explicitDelayMs : nextPollIntervalMs();
+    if (delay <= 0) return;
+    chat.pollTimer = setTimeout(runIncrementalPoll, delay);
+  }
+
+  async function runIncrementalPoll(forceFull = false) {
+    const st = getState();
+    if (!st || !st.authenticated || document.hidden || chat.polling) return;
     chat.polling = true;
+    chat.pollCount += 1;
     try {
-      const after = st.lastChatSyncAt ? `?after=${encodeURIComponent(st.lastChatSyncAt)}` : "";
-      const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages${after}`);
+      const inChat = st.activeTab === "chat";
+      const safeAfter = !forceFull && st.lastChatSyncAt ? computeSafeSyncCursor(st.lastChatSyncAt) : "";
+      const params = new URLSearchParams();
+      if (safeAfter) {
+        params.set("after", safeAfter);
+        params.set("slim", "1");
+        if (inChat && chat.pollCount % 6 === 0) params.set("status", "1");
+      }
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages${qs}`);
       if (res.ok && res.data) {
-        const wasNearBottom = isTimelineNearBottom();
-        if (res.data.serverTime) st.lastChatSyncAt = res.data.serverTime;
+        const wasNearBottom = inChat ? isTimelineNearBottom() : true;
+        if (res.data.serverTime) advanceSyncCursor(st, res.data.serverTime);
         if (res.data.partnerStatuses) st.partnerStatuses = res.data.partnerStatuses;
         if (Array.isArray(res.data.coupons)) st.coupons = res.data.coupons;
         if (Array.isArray(res.data.activeInvites)) st.activeInvites = res.data.activeInvites;
-        const hadChanges = upsertMessages(res.data.messages || []);
-        st.unreadChatCount = Number(res.data.unreadChatCount || 0);
+        const { changed, newPartnerCount } = upsertMessages(res.data.messages || []);
+        st.unreadChatCount = Number(res.data.unreadChatCount ?? st.unreadChatCount ?? 0);
         KR().renderNavBadges();
-        renderHeader();
-        if (hadChanges) {
-          chat.pollDelayMs = 4500;
-          renderTimeline({ stickBottom: wasNearBottom });
+        if (inChat) renderHeader();
+        if (changed) {
+          markChatActiveNow();
           KR().markTabsDirty("today");
-          if (st.unreadChatCount > 0) markPartnerMessagesRead();
+          if (inChat) {
+            if (newPartnerCount > 0) {
+              KR().playKineticBeep?.(680, 50);
+              if (!wasNearBottom) chat.pendingNewFromPartner += newPartnerCount;
+            }
+            renderTimeline({ stickBottom: wasNearBottom, smooth: wasNearBottom && newPartnerCount > 0 });
+            if (!wasNearBottom) updateScrollBottomPill();
+            if (st.unreadChatCount > 0 || newPartnerCount > 0) markPartnerMessagesRead();
+          } else if (st.activeTab === "today") {
+            KR().renderActiveTab?.();
+          }
         } else {
-          chat.pollDelayMs = Math.min(12000, Math.round(chat.pollDelayMs * 1.35));
+          chat.pollDelayMs = nextPollIntervalMs();
         }
       }
     } catch {
-      chat.pollDelayMs = 12000;
+      chat.pollDelayMs = Math.min(5000, Math.max(2500, chat.pollDelayMs));
     } finally {
       chat.polling = false;
-      scheduleNextPoll(chat.pollDelayMs);
+      scheduleNextPoll();
     }
   }
 
@@ -505,8 +650,69 @@
         </div>`;
     }
 
-    // Default text bubble (keep zero stray whitespace inside .kr-bubble-text)
-    return `<div class="kr-bubble" data-msg-tap="${escapeHtml(msg.id)}">${quoteHtml}<div class="kr-bubble-text">${escapeHtml(msg.textContent)}</div></div>`;
+    // Default text bubble (detect pure 1-3 emoji expressive messages like WeChat / iMessage!)
+    const txt = String(msg.textContent || "");
+    const pureEmoji = !quoteHtml && isPureShortEmoji(txt);
+    return `<div class="kr-bubble${pureEmoji ? " is-big-emoji" : ""}" data-msg-tap="${escapeHtml(msg.id)}">${quoteHtml}<div class="kr-bubble-text">${escapeHtml(txt)}</div></div>`;
+  }
+
+  function isPureShortEmoji(text) {
+    const trimmed = String(text || "").trim();
+    if (!trimmed || trimmed.length > 24) return false;
+    // Reject if contains any ASCII/CJK letters, digits, or standard punctuation
+    if (/[A-Za-z0-9\u4e00-\u9fff，。！？、；：“”‘’,.!?:;()\[\]{}\-_+=]/.test(trimmed)) return false;
+    try {
+      const stripped = trimmed.replace(/\s+/g, "");
+      if (typeof Intl !== "undefined" && Intl.Segmenter) {
+        const segs = [...new Intl.Segmenter("zh", { granularity: "grapheme" }).segment(stripped)];
+        return segs.length >= 1 && segs.length <= 3 && /\p{Extended_Pictographic}/u.test(stripped);
+      }
+      return /\p{Extended_Pictographic}/u.test(stripped) && [...stripped].length <= 6;
+    } catch {
+      return false;
+    }
+  }
+
+  function buildMessageRowHtml(msg, me, otherName, latestMyMsgId) {
+    if (msg.recalled) {
+      const who = msg.fromRole === me ? "你" : KR().roleName(msg.fromRole);
+      return `<div class="kr-chat-system-pill" data-msg-id="${escapeHtml(msg.id)}">${escapeHtml(who)}撤回了一条消息</div>`;
+    }
+    if (msg.msgType === "poke") {
+      return `<div class="kr-chat-system-pill is-poke" data-msg-id="${escapeHtml(msg.id)}">👋 ${escapeHtml(msg.textContent)}</div>`;
+    }
+    const isMine = msg.fromRole === me;
+    const senderName = KR().roleName(msg.fromRole);
+    const reactionsHtml = renderReactionsHtml(msg);
+    const showRead = isMine && msg.id === latestMyMsgId && Boolean(msg.readAt) && !msg._status;
+    const statusHtml =
+      msg._status === "sending"
+        ? `<span class="kr-msg-status-sending">发送中…</span>`
+        : msg._status === "failed"
+          ? `<button type="button" class="kr-msg-retry-btn" data-retry-msg="${escapeHtml(msg.id)}">↻ 发送失败 · 重发</button>`
+          : showRead
+            ? `<span class="kr-msg-read">${escapeHtml(otherName)} 已看见 ✦</span>`
+            : "";
+    const rowCls = `kr-msg-row${isMine ? " is-me" : ""} is-${msg.fromRole}${msg._status === "sending" ? " is-sending" : ""}`;
+    return `
+      <div class="${rowCls}" data-msg-id="${escapeHtml(msg.id)}">
+        <button type="button" class="kr-msg-av is-${msg.fromRole}" data-msg-avatar="${msg.fromRole}" title="${isMine ? escapeHtml(senderName) : `双击拍一拍 ${escapeHtml(senderName)}`}">${escapeHtml(getInitial(senderName))}</button>
+        <div class="kr-msg-col">
+          ${renderMessageBodyHtml(msg)}
+          <div class="kr-msg-meta-row">
+            ${reactionsHtml}
+            ${statusHtml}
+            <span class="kr-msg-time-tiny">${escapeHtml(formatShortClock(msg.createdAt))}</span>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function resetTimelineCache() {
+    chat.renderedOrder = [];
+    chat.renderedSig.clear();
+    chat.renderedLatestMyId = "";
+    chat.lastDividerMs = 0;
   }
 
   function renderTimeline(opts = {}) {
@@ -520,6 +726,7 @@
     const otherName = KR().roleName(other);
 
     if (!list.length) {
+      resetTimelineCache();
       tl.innerHTML = `
         <div class="kr-chat-empty">
           <div class="kr-chat-empty-ico">🏸✨</div>
@@ -534,15 +741,62 @@
       return;
     }
 
-    // Find latest sent message by me for clean WeChat-style read receipt
     let latestMyMsgId = "";
     for (let i = list.length - 1; i >= 0; i--) {
-      if (list[i].fromRole === me && !list[i].recalled && list[i].msgType !== "poke") {
+      if (list[i].fromRole === me && !list[i].recalled && list[i].msgType !== "poke" && !list[i]._status) {
         latestMyMsgId = list[i].id;
         break;
       }
     }
 
+    // Fast path: incremental keyed DOM reconciliation (append new & patch only changed rows, ZERO full innerHTML rebuild!)
+    const prevOrder = chat.renderedOrder;
+    const canIncrement =
+      !opts.forceFull &&
+      prevOrder.length > 0 &&
+      list.length >= prevOrder.length &&
+      !tl.querySelector(".kr-chat-empty") &&
+      prevOrder.every((id, idx) => list[idx] && list[idx].id === id);
+
+    if (canIncrement) {
+      const prevLatest = chat.renderedLatestMyId;
+      for (let i = 0; i < prevOrder.length; i++) {
+        const msg = list[i];
+        const sig = `${msgDataSig(msg)}|${msg.id === latestMyMsgId ? 1 : 0}`;
+        if (chat.renderedSig.get(msg.id) !== sig || (msg.id === prevLatest && prevLatest !== latestMyMsgId)) {
+          const existingEl = tl.querySelector(`[data-msg-id="${CSS.escape(msg.id)}"]`);
+          if (existingEl) {
+            const tpl = document.createElement("template");
+            tpl.innerHTML = buildMessageRowHtml(msg, me, otherName, latestMyMsgId).trim();
+            if (tpl.content.firstElementChild) existingEl.replaceWith(tpl.content.firstElementChild);
+            chat.renderedSig.set(msg.id, sig);
+          }
+        }
+      }
+      if (list.length > prevOrder.length) {
+        const appendChunks = [];
+        for (let i = prevOrder.length; i < list.length; i++) {
+          const msg = list[i];
+          const ts = Date.parse(msg.createdAt) || 0;
+          if (!chat.lastDividerMs || ts - chat.lastDividerMs > 5 * 60 * 1000) {
+            appendChunks.push(`<div class="kr-chat-time-divider">${escapeHtml(formatMsgClock(msg.createdAt))}</div>`);
+            chat.lastDividerMs = ts;
+          }
+          appendChunks.push(buildMessageRowHtml(msg, me, otherName, latestMyMsgId));
+          chat.renderedOrder.push(msg.id);
+          chat.renderedSig.set(msg.id, `${msgDataSig(msg)}|${msg.id === latestMyMsgId ? 1 : 0}`);
+        }
+        tl.insertAdjacentHTML("beforeend", appendChunks.join(""));
+      }
+      chat.renderedLatestMyId = latestMyMsgId;
+      if (opts.stickBottom !== false) {
+        requestAnimationFrame(() => scrollToBottom(Boolean(opts.smooth)));
+      }
+      return;
+    }
+
+    // Full build (first paint or tempId -> realId swap)
+    resetTimelineCache();
     let lastDividerMs = 0;
     const chunks = [];
     for (const msg of list) {
@@ -551,39 +805,19 @@
         chunks.push(`<div class="kr-chat-time-divider">${escapeHtml(formatMsgClock(msg.createdAt))}</div>`);
         lastDividerMs = ts;
       }
-
-      if (msg.recalled) {
-        const who = msg.fromRole === me ? "你" : KR().roleName(msg.fromRole);
-        chunks.push(`<div class="kr-chat-system-pill">${escapeHtml(who)}撤回了一条消息</div>`);
-        continue;
-      }
-
-      if (msg.msgType === "poke") {
-        chunks.push(`<div class="kr-chat-system-pill is-poke">👋 ${escapeHtml(msg.textContent)}</div>`);
-        continue;
-      }
-
-      const isMine = msg.fromRole === me;
-      const senderName = KR().roleName(msg.fromRole);
-      const reactionsHtml = renderReactionsHtml(msg);
-      const showRead = isMine && msg.id === latestMyMsgId && Boolean(msg.readAt);
-      chunks.push(`
-        <div class="kr-msg-row${isMine ? " is-me" : ""} is-${msg.fromRole}" data-msg-id="${escapeHtml(msg.id)}">
-          <button type="button" class="kr-msg-av is-${msg.fromRole}" data-msg-avatar="${msg.fromRole}" title="${isMine ? escapeHtml(senderName) : `双击拍一拍 ${escapeHtml(senderName)}`}">${escapeHtml(getInitial(senderName))}</button>
-          <div class="kr-msg-col">
-            ${renderMessageBodyHtml(msg)}
-            <div class="kr-msg-meta-row">
-              ${reactionsHtml}
-              ${showRead ? `<span class="kr-msg-read">${escapeHtml(otherName)} 已看见 ✦</span>` : ""}
-              <span class="kr-msg-time-tiny">${escapeHtml(formatShortClock(msg.createdAt))}</span>
-            </div>
-          </div>
-        </div>`);
+      chunks.push(buildMessageRowHtml(msg, me, otherName, latestMyMsgId));
+      chat.renderedOrder.push(msg.id);
+      chat.renderedSig.set(msg.id, `${msgDataSig(msg)}|${msg.id === latestMyMsgId ? 1 : 0}`);
     }
+    chat.lastDividerMs = lastDividerMs;
+    chat.renderedLatestMyId = latestMyMsgId;
 
+    const prevScrollTop = tl.scrollTop;
     tl.innerHTML = chunks.join("");
     if (opts.stickBottom !== false) {
       requestAnimationFrame(() => scrollToBottom(Boolean(opts.smooth)));
+    } else {
+      tl.scrollTop = prevScrollTop;
     }
   }
 
@@ -593,44 +827,213 @@
     markPartnerMessagesRead();
   }
 
-  /* ==================== SEND & INTERACTION ACTIONS ==================== */
-  async function postMessage(body, opts = {}) {
-    const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages`, {
-      method: "POST",
-      body: JSON.stringify(body)
-    });
-    if (!res.ok || !res.data?.message) {
-      KR().showToast(res.data?.error || "发送失败，请重试");
-      return null;
+  /* ==================== 0ms OPTIMISTIC SEND QUEUE & INSTANT REACTIONS ==================== */
+  function buildOptimisticMessage(body, tempId) {
+    const me = KR().myRole();
+    const other = KR().partnerRole();
+    const nowIso = new Date().toISOString();
+    const msgType = body.msgType || "text";
+    const p = body.payload || {};
+    let textContent = "";
+    let payload = { ...p, reactions: {} };
+    if (msgType === "text") {
+      textContent = String(body.text || "").trim();
+    } else if (msgType === "sticker") {
+      textContent = `[贴纸] ${p.label || "冲鸭"}`;
+    } else if (msgType === "photo") {
+      textContent = p.caption || "[随手拍]";
+    } else if (msgType === "voice") {
+      textContent = `[语音 ${p.durationSec || 2}"]`;
+    } else if (msgType === "poke") {
+      const myName = KR().roleName(me);
+      const targetName = KR().roleName(other);
+      const suffix = getState()?.partnerStatuses?.[other]?.pokeSuffix || "的肩膀，提醒今晚去流汗 💦";
+      textContent = `${myName} 拍了拍 ${targetName} ${suffix}`;
+    } else if (msgType === "invite") {
+      const sp = KR().SPORT_MAP[KR().normalizeSportType(p.sport)] || KR().SPORTS[0];
+      textContent = `向你发起约练：${sp.name} · ${p.scheduledTime || "今晚 20:00"}`;
+      payload = { ...payload, sportLabel: sp.name, status: "pending" };
+    } else if (msgType === "coupon") {
+      textContent = `送你一张奖励券：${p.emoji || "🎟️"} ${p.title || "运动奖励券"}`;
+      payload = { ...payload, status: "active" };
+    } else if (msgType === "workout_card") {
+      const wk = getState()?.workouts?.find((w) => w.id === p.workoutId);
+      if (wk) {
+        const sp = KR().SPORT_MAP[KR().normalizeSportType(wk.type)] || KR().SPORTS[0];
+        textContent = `晒一练 · ${wk.title || sp.name} ${wk.durationMin}分钟`;
+        payload = { ...wk, workoutId: wk.id, sportLabel: sp.name, reactions: {} };
+      } else {
+        textContent = "晒出一条训练战报";
+      }
     }
-    const msg = res.data.message;
+    return {
+      id: tempId,
+      fromRole: me,
+      toRole: other,
+      msgType,
+      textContent,
+      payload,
+      replyToId: body.replyToId || "",
+      readAt: "",
+      recalled: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      _optimistic: true,
+      _status: "sending"
+    };
+  }
+
+  function swapOptimisticRowInDom(tempId, realMsg, me, otherName) {
+    const tl = $("kr-chat-timeline");
+    if (!tl) return false;
+    const row = tl.querySelector(`[data-msg-id="${CSS.escape(tempId)}"]`);
+    if (!row) return false;
+    const idx = chat.renderedOrder.indexOf(tempId);
+    if (idx === -1) return false;
+    const prevLatest = chat.renderedLatestMyId;
+    const isLatestMy = realMsg.fromRole === me && !realMsg.recalled && realMsg.msgType !== "poke";
+    const nextLatest = isLatestMy ? realMsg.id : prevLatest;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = buildMessageRowHtml(realMsg, me, otherName, nextLatest).trim();
+    if (tpl.content.firstElementChild) {
+      row.replaceWith(tpl.content.firstElementChild);
+      chat.renderedOrder[idx] = realMsg.id;
+      chat.renderedSig.delete(tempId);
+      chat.renderedSig.set(realMsg.id, `${msgDataSig(realMsg)}|${realMsg.id === nextLatest ? 1 : 0}`);
+      chat.renderedLatestMyId = nextLatest;
+      return true;
+    }
+    return false;
+  }
+
+  function postMessage(body, opts = {}) {
     const st = getState();
-    if (res.data.serverTime) st.lastChatSyncAt = res.data.serverTime;
-    upsertMessages([msg]);
-    chat.pollDelayMs = 4500;
-    KR().markTabsDirty("today");
+    if (!st) return Promise.resolve(null);
+    markChatActiveNow();
+
+    const tempId = opts.retryTempId || `tmp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    const optimistic = buildOptimisticMessage(body, tempId);
+    chat.failedDrafts.delete(tempId);
+
+    // 1. Instant 0ms local render + celebratory FX!
+    upsertMessages([optimistic], opts.retryTempId || "");
     if (st.activeTab === "chat") {
       renderTimeline({ stickBottom: true, smooth: true });
-      scheduleNextPoll(chat.pollDelayMs);
     }
     if (opts.confetti) KR().spawnKineticConfetti?.();
     if (opts.rainEmoji) maybeTriggerRain("", opts.rainEmoji);
-    else if (msg.msgType === "text") maybeTriggerRain(msg.textContent);
-    return msg;
+    else if (optimistic.msgType === "text") maybeTriggerRain(optimistic.textContent);
+
+    return new Promise((resolve) => {
+      chat.sendQueue.push({ tempId, body, opts, resolve });
+      drainSendQueue();
+    });
+  }
+
+  async function drainSendQueue() {
+    if (chat.sendingQueue) return;
+    chat.sendingQueue = true;
+    try {
+      while (chat.sendQueue.length) {
+        const job = chat.sendQueue.shift();
+        const st = getState();
+        if (!st) { job.resolve(null); continue; }
+        const syncAfter = st.lastChatSyncAt ? computeSafeSyncCursor(st.lastChatSyncAt) : "";
+        const wireBody = syncAfter ? { ...job.body, syncAfter } : job.body;
+        let res = null;
+        try {
+          res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages`, {
+            method: "POST",
+            body: JSON.stringify(wireBody)
+          });
+        } catch {
+          res = { ok: false, data: null };
+        }
+        if (!res?.ok || !res.data?.message) {
+          // Keep message visible with 1-tap retry instead of losing user's message!
+          const cur = (st.messages || []).find((m) => m.id === job.tempId);
+          if (cur) {
+            cur._status = "failed";
+            cur.updatedAt = new Date().toISOString();
+          }
+          chat.failedDrafts.set(job.tempId, { body: job.body, opts: job.opts });
+          if (st.activeTab === "chat") renderTimeline({ stickBottom: isTimelineNearBottom() });
+          KR().showToast(res?.data?.error || "网络波动，可轻点消息旁「重发」", 2400);
+          job.resolve(null);
+          continue;
+        }
+        const realMsg = res.data.message;
+        const deltas = Array.isArray(res.data.deltaMessages) ? res.data.deltaMessages : [];
+        const incoming = [realMsg, ...deltas];
+        const me = KR().myRole();
+        const otherName = KR().roleName(KR().partnerRole());
+        const wasNearBottom = isTimelineNearBottom();
+
+        // Swap optimistic row in-place with ZERO flicker if no out-of-order partner deltas
+        const { newPartnerCount } = upsertMessages(incoming, job.tempId);
+        // Only advance cursor safely when piggyback delta query actually ran
+        if (syncAfter && res.data.serverTime) {
+          advanceSyncCursor(st, res.data.serverTime);
+        }
+        markChatActiveNow();
+        KR().markTabsDirty("today");
+
+        if (st.activeTab === "chat") {
+          const swapped = deltas.length === 0 && swapOptimisticRowInDom(job.tempId, realMsg, me, otherName);
+          if (!swapped) {
+            renderTimeline({ stickBottom: wasNearBottom, smooth: newPartnerCount > 0 });
+          }
+          if (newPartnerCount > 0) {
+            KR().playKineticBeep?.(680, 50);
+            markPartnerMessagesRead();
+          }
+          scheduleNextPoll(1200);
+        }
+        try { chat.syncChannel?.postMessage({ type: "msg", id: realMsg.id }); } catch {}
+        job.resolve(realMsg);
+      }
+    } finally {
+      chat.sendingQueue = false;
+    }
   }
 
   async function interactMessage(msgId, payload) {
+    if (!msgId || msgId.startsWith("tmp_")) return null;
+    const st = getState();
+    const target = st?.messages?.find((m) => m.id === msgId);
+    let rollbackSnapshot = null;
+
+    // 0ms optimistic local toggle for emoji reactions!
+    if (target && payload?.action === "react" && payload.emoji) {
+      rollbackSnapshot = JSON.stringify(target.payload?.reactions || {});
+      const me = KR().myRole();
+      if (!target.payload) target.payload = {};
+      if (!target.payload.reactions || typeof target.payload.reactions !== "object") target.payload.reactions = {};
+      const list = Array.isArray(target.payload.reactions[payload.emoji]) ? [...target.payload.reactions[payload.emoji]] : [];
+      const idx = list.indexOf(me);
+      if (idx >= 0) list.splice(idx, 1);
+      else list.push(me);
+      if (list.length) target.payload.reactions[payload.emoji] = list;
+      else delete target.payload.reactions[payload.emoji];
+      target.updatedAt = new Date().toISOString();
+      renderTimeline({ stickBottom: isTimelineNearBottom() });
+    }
+
     const res = await KR().apiFetch(
       `${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages/${encodeURIComponent(msgId)}/interact`,
       { method: "POST", body: JSON.stringify(payload) }
     );
     if (!res.ok || !res.data?.message) {
+      if (target && rollbackSnapshot !== null) {
+        try { target.payload.reactions = JSON.parse(rollbackSnapshot); } catch {}
+        target.updatedAt = new Date().toISOString();
+        renderTimeline({ stickBottom: isTimelineNearBottom() });
+      }
       KR().showToast(res.data?.error || "操作失败");
       return null;
     }
-    const st = getState();
-    if (res.data.serverTime) st.lastChatSyncAt = res.data.serverTime;
     upsertMessages([res.data.message]);
+    markChatActiveNow();
     renderTimeline({ stickBottom: isTimelineNearBottom() });
     KR().markTabsDirty("today");
     return res.data.message;
@@ -1033,12 +1436,122 @@
     KR().openModal("kr-chat-status-modal");
   }
 
+  /* ==================== WECHAT & APPLE NATIVE EMOJI + STICKER STUDIO ==================== */
+  function loadRecentEmojis() {
+    try {
+      const raw = localStorage.getItem(RECENT_EMOJI_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(arr)) return arr.filter((x) => typeof x === "string" && x.length <= 12).slice(0, 16);
+    } catch {}
+    return [];
+  }
+
+  function recordRecentEmoji(emoji) {
+    if (!emoji) return;
+    chat.recentEmojis = [emoji, ...chat.recentEmojis.filter((e) => e !== emoji)].slice(0, 16);
+    try { localStorage.setItem(RECENT_EMOJI_KEY, JSON.stringify(chat.recentEmojis)); } catch {}
+    if (chat.emojiTab === "wechat") renderEmojiPanel();
+  }
+
+  function insertEmojiAtCursor(emoji) {
+    const inp = $("kr-chat-input");
+    if (!inp) return;
+    if (chat.voiceMode) {
+      chat.voiceMode = false;
+      $("kr-chat-voice-toggle")?.classList.remove("is-active");
+      inp.hidden = false;
+      const holdBtn = $("kr-chat-hold-voice");
+      if (holdBtn) holdBtn.hidden = true;
+    }
+    const start = typeof inp.selectionStart === "number" ? inp.selectionStart : inp.value.length;
+    const end = typeof inp.selectionEnd === "number" ? inp.selectionEnd : inp.value.length;
+    const nextVal = inp.value.slice(0, start) + emoji + inp.value.slice(end);
+    inp.value = nextVal.slice(0, 500);
+    const caret = Math.min(inp.value.length, start + emoji.length);
+    try { inp.setSelectionRange(caret, caret); } catch {}
+    inp.style.height = "auto";
+    inp.style.height = `${Math.min(112, inp.scrollHeight)}px`;
+    inp.style.overflowY = inp.scrollHeight > 112 ? "auto" : "hidden";
+    syncComposerButtons();
+    recordRecentEmoji(emoji);
+  }
+
+  function deleteLastGraphemeFromInput() {
+    const inp = $("kr-chat-input");
+    if (!inp || !inp.value) return;
+    const val = inp.value;
+    if (typeof Intl !== "undefined" && Intl.Segmenter) {
+      const segs = [...new Intl.Segmenter("zh", { granularity: "grapheme" }).segment(val)].map((s) => s.segment);
+      segs.pop();
+      inp.value = segs.join("");
+    } else {
+      const arr = [...val];
+      arr.pop();
+      inp.value = arr.join("");
+    }
+    inp.style.height = "auto";
+    inp.style.height = `${Math.min(112, inp.scrollHeight)}px`;
+    syncComposerButtons();
+  }
+
+  function renderEmojiPanel() {
+    const tab = chat.emojiTab || "wechat";
+    const tabsEl = $("kr-emoji-tabs");
+    if (tabsEl) {
+      tabsEl.querySelectorAll("[data-emoji-tab]").forEach((b) => {
+        const active = b.dataset.emojiTab === tab;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+    }
+    const recentWrap = $("kr-emoji-recent-wrap");
+    const recentGrid = $("kr-emoji-recent-grid");
+    const mainGrid = $("kr-emoji-main-grid");
+    const stGrid = $("kr-chat-sticker-grid");
+    if (!mainGrid || !stGrid) return;
+
+    if (tab === "stickers") {
+      if (recentWrap) recentWrap.hidden = true;
+      mainGrid.hidden = true;
+      stGrid.hidden = false;
+      return;
+    }
+
+    stGrid.hidden = true;
+    mainGrid.hidden = false;
+    if (recentWrap && recentGrid) {
+      const showRecent = tab === "wechat" && chat.recentEmojis.length > 0;
+      recentWrap.hidden = !showRecent;
+      if (showRecent) {
+        recentGrid.innerHTML = chat.recentEmojis
+          .slice(0, 8)
+          .map((e) => `<button type="button" class="kr-emoji-btn" data-insert-emoji="${escapeHtml(e)}" aria-label="${escapeHtml(e)}">${e}</button>`)
+          .join("");
+      }
+    }
+    const list = EMOJI_SETS[tab] || EMOJI_SETS.wechat;
+    mainGrid.innerHTML = list
+      .map((e) => `<button type="button" class="kr-emoji-btn" data-insert-emoji="${escapeHtml(e)}" aria-label="${escapeHtml(e)}">${e}</button>`)
+      .join("");
+  }
+
   /* ==================== EVENT BINDING ==================== */
   function bindChatEvents() {
     if (chat.initialized) return;
     chat.initialized = true;
+    chat.recentEmojis = loadRecentEmojis();
 
-    // Populate 12 athletic stickers
+    // Cross-tab instant zero-latency sync via BroadcastChannel
+    if (typeof BroadcastChannel !== "undefined" && !chat.syncChannel) {
+      try {
+        chat.syncChannel = new BroadcastChannel("kr-chat-sync");
+        chat.syncChannel.onmessage = () => {
+          if (getState()?.authenticated && !document.hidden) runIncrementalPoll();
+        };
+      } catch {}
+    }
+
+    // Populate 16 athletic couple stickers + WeChat/Apple Emoji Studio
     const stGrid = $("kr-chat-sticker-grid");
     if (stGrid) {
       stGrid.innerHTML = STICKERS.map(
@@ -1050,13 +1563,30 @@
         const s = STICKERS.find((x) => x.id === b.dataset.sendSticker);
         if (!s) return;
         setDrawer("");
+        const rId = chat.replyToId;
+        clearReplyQuote();
         await postMessage(
-          { msgType: "sticker", payload: { stickerId: s.id, emoji: s.emoji, label: s.label, sub: s.sub, tone: s.tone }, replyToId: chat.replyToId },
+          { msgType: "sticker", payload: { stickerId: s.id, emoji: s.emoji, label: s.label, sub: s.sub, tone: s.tone }, replyToId: rId },
           { rainEmoji: s.rain }
         );
-        clearReplyQuote();
       });
     }
+    renderEmojiPanel();
+    $("kr-emoji-tabs")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-emoji-tab]");
+      if (!b) return;
+      chat.emojiTab = b.dataset.emojiTab;
+      renderEmojiPanel();
+    });
+    $("kr-emoji-panel-body")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-insert-emoji]");
+      if (!b) return;
+      insertEmojiAtCursor(b.dataset.insertEmoji);
+    });
+    $("kr-emoji-backspace")?.addEventListener("click", deleteLastGraphemeFromInput);
+    $("kr-emoji-send")?.addEventListener("click", () => {
+      sendTextFromInput();
+    });
 
     // Header Partner Avatar Double-Tap Poke + Quick Poke + My Status
     $("kr-chat-partner-avatar")?.addEventListener("click", () => {
@@ -1097,12 +1627,23 @@
     // Timeline Scroll & Delegated Interactions
     const tl = $("kr-chat-timeline");
     tl?.addEventListener("scroll", () => {
-      const btn = $("kr-chat-scroll-bottom");
-      if (btn) btn.hidden = isTimelineNearBottom();
-    });
+      updateScrollBottomPill();
+    }, { passive: true });
     $("kr-chat-scroll-bottom")?.addEventListener("click", () => scrollToBottom(true));
 
     tl?.addEventListener("click", async (ev) => {
+      // 1-Tap Retry for Failed Optimistic Message
+      const retryBtn = ev.target.closest("[data-retry-msg]");
+      if (retryBtn) {
+        ev.stopPropagation();
+        const tid = retryBtn.dataset.retryMsg;
+        const draft = chat.failedDrafts.get(tid);
+        if (draft) {
+          postMessage(draft.body, { ...draft.opts, retryTempId: tid });
+        }
+        return;
+      }
+
       // Empty state quick triggers
       const emptyBtn = ev.target.closest("[data-empty-act]");
       if (emptyBtn) {
@@ -1477,13 +2018,25 @@
       }
     });
 
-    // Pause polling cleanly when page hides; resume on foreground
+    // Pause polling cleanly when page hides; instant 0ms resume on foreground / focus / network reconnect!
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         stopPolling();
         stopAudioPlayback();
-      } else if (getState()?.authenticated && getState()?.activeTab === "chat") {
-        chat.pollDelayMs = 4500;
+      } else if (getState()?.authenticated) {
+        markChatActiveNow();
+        runIncrementalPoll();
+      }
+    });
+    window.addEventListener("focus", () => {
+      if (getState()?.authenticated && getState()?.activeTab === "chat" && !document.hidden) {
+        markChatActiveNow();
+        runIncrementalPoll();
+      }
+    });
+    window.addEventListener("online", () => {
+      if (getState()?.authenticated && !document.hidden) {
+        markChatActiveNow();
         runIncrementalPoll();
       }
     });
@@ -1494,6 +2047,8 @@
     onBoot() {
       bindChatEvents();
       renderHeader();
+      // Start lightweight background unread-badge sync even when starting on 「此刻」 tab!
+      scheduleNextPoll(getState()?.activeTab === "chat" ? 1200 : 8000);
     },
     render() {
       bindChatEvents();
@@ -1504,14 +2059,15 @@
       setDrawer("");
       if (tab === "chat") {
         bindChatEvents();
+        markChatActiveNow();
         renderHeader();
         renderTimeline({ stickBottom: true });
         markPartnerMessagesRead();
-        chat.pollDelayMs = 4500;
-        scheduleNextPoll(chat.pollDelayMs);
+        // Immediate 0ms delta sync upon entering 「陪练」 tab (never wait 4.5s!)
+        runIncrementalPoll();
       } else {
-        stopPolling();
         stopAudioPlayback();
+        scheduleNextPoll(8000);
       }
     },
     onExternalMessage() {
@@ -1526,7 +2082,18 @@
       hideMsgMenu();
       clearReplyQuote();
       setDrawer("");
+      resetTimelineCache();
+      chat.failedDrafts.clear();
     },
     shareWorkoutCard
   };
+
+  // Self-heal defer script race: if gym.js already hydrated & booted before gym-chat.js evaluated, mount immediately!
+  const alreadyBooted = getState();
+  if (alreadyBooted?.authenticated) {
+    window.KineticChat.onBoot();
+    if (alreadyBooted.activeTab === "chat") {
+      window.KineticChat.onTabChange("chat");
+    }
+  }
 })();

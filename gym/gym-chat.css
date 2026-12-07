@@ -388,6 +388,49 @@ body.is-chat-tab .kr-main {
 .kr-bubble-text {
   white-space: pre-wrap;
   word-break: break-word;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+
+/* Pure 1-3 Emoji Expressive Bubble (WeChat / iMessage Style) */
+.kr-bubble.is-big-emoji {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  padding: 2px 4px !important;
+}
+.kr-bubble.is-big-emoji .kr-bubble-text {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 2.35rem;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+}
+
+/* Optimistic Sending & 1-Tap Retry Status */
+.kr-msg-row.is-sending .kr-bubble,
+.kr-msg-row.is-sending .kr-sticker-card,
+.kr-msg-row.is-sending .kr-chat-photo-card,
+.kr-msg-row.is-sending .kr-voice-bubble,
+.kr-msg-row.is-sending .kr-card-msg {
+  opacity: 0.78;
+}
+.kr-msg-status-sending {
+  font-size: 0.65rem;
+  color: var(--kr-muted);
+  font-weight: 600;
+  padding: 0 3px;
+}
+.kr-msg-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--kr-coral) 55%, transparent);
+  background: var(--kr-coral-soft);
+  color: var(--kr-coral);
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
 }
 
 .kr-bubble:active {
@@ -1074,13 +1117,140 @@ body.is-chat-tab .kr-main {
   box-shadow: 0 6px 16px rgba(216, 119, 42, 0.28);
 }
 
-/* Bottom Drawers: Stickers & "+" Tools */
+/* Bottom Drawers: WeChat/Apple Emoji Studio, Stickers & "+" Tools */
 .kr-chat-drawer {
   padding: 12px 13px 14px;
   border-top: 1px solid var(--kr-border);
   background: var(--kr-surface-solid);
-  max-height: 248px;
+  max-height: 268px;
   overflow-y: auto;
+}
+
+.kr-emoji-drawer {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 292px;
+  overflow: hidden;
+}
+
+.kr-emoji-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--kr-border);
+  background: var(--kr-surface-muted);
+  flex-shrink: 0;
+}
+
+.kr-emoji-tab {
+  padding: 5px 7px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--kr-ink-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.kr-emoji-tab.is-active {
+  background: var(--kr-surface-solid);
+  border-color: var(--kr-border-strong);
+  color: var(--kr-amber);
+  box-shadow: var(--kr-shadow-sm);
+}
+
+.kr-emoji-tab-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.kr-emoji-act-btn {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid var(--kr-border);
+  background: var(--kr-surface-solid);
+  color: var(--kr-ink-2);
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.kr-emoji-act-btn.is-send {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--kr-amber), var(--kr-coral));
+  color: #FFFDF9;
+}
+
+.kr-emoji-body {
+  padding: 10px 10px 12px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  flex: 1 1 auto;
+}
+
+.kr-emoji-recent-wrap {
+  margin-bottom: 9px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--kr-border);
+}
+
+.kr-emoji-sec-lbl {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--kr-muted);
+  margin: 0 0 5px 4px;
+}
+
+.kr-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+}
+
+@media (min-width: 720px) {
+  .kr-emoji-grid {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 4px;
+  }
+}
+
+.kr-emoji-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 1.48rem;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 110ms ease, background 120ms ease;
+}
+
+.kr-emoji-btn:hover {
+  background: var(--kr-amber-soft);
+  transform: scale(1.16);
+}
+
+.kr-emoji-btn:active {
+  transform: scale(0.92);
+  background: var(--kr-amber-soft);
 }
 
 .kr-sticker-grid {
@@ -1187,19 +1357,19 @@ body.is-chat-tab .kr-main {
 }
 
 .kr-chat-react-strip {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  padding-bottom: 6px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  padding-bottom: 7px;
   border-bottom: 1px solid var(--kr-border);
 }
 
 .kr-chat-react-strip button {
-  flex: 1;
-  height: 36px;
+  height: 34px;
   border-radius: 11px;
   border: none;
   background: var(--kr-surface-muted);
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   font-size: 1.18rem;
   cursor: pointer;
   transition: transform 120ms ease, background 120ms ease;
