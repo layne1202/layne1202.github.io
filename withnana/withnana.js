@@ -826,7 +826,7 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261207g");
+          await loadScriptOnce("withnana-map.js?v=20261207h");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
@@ -1526,6 +1526,7 @@
 
     return `
       <article class="wn-ticket-card is-${escapeHtml(r.status)}${compact ? " is-compact" : ""}" data-open-dossier="${escapeHtml(r.id)}">
+        <div class="wn-ticket-postmark" aria-hidden="true">Z &amp; N<span>${escapeHtml((r.startDate || "").replace(/-/g, "."))}</span></div>
         <div class="wn-ticket-main">
           <div class="wn-ticket-top">
             <span class="wn-ticket-ep">REUNION NO.${epStr} · ${escapeHtml(transMap[r.transport] || "高铁")}${r.ticketNo ? ` ${escapeHtml(r.ticketNo)}` : ""}</span>
@@ -2229,7 +2230,7 @@
             <article class="wn-envelope-card" data-open-letter="${escapeHtml(l.id)}">
               <div class="wn-env-top">
                 <span class="wn-env-trigger">${escapeHtml(badge)}</span>
-                <span class="wn-env-wax is-${escapeHtml(l.waxColor || "cinnabar")}">${l.isLocked ? "封" : l.isOpened ? "阅" : "启"}</span>
+                <span class="wn-env-wax is-${escapeHtml(l.waxColor || "cinnabar")}">${l.isLocked ? "🔒" : "Z&amp;N"}</span>
               </div>
               <h3>${escapeHtml(l.title)}</h3>
               <div class="wn-env-foot">
@@ -3108,6 +3109,18 @@
       showToast("已安全退出千里暖居");
     });
 
+    // Wedding Keepsake Suite (Clean Frame + 5-Act Story Cinema + 3x Poster Exporter)
+    const weddingSuite =
+      typeof window.WithNanaWeddingSuite === "function"
+        ? new window.WithNanaWeddingSuite({
+            getState: () => state,
+            openModal,
+            closeModal,
+            showToast
+          })
+        : null;
+    $("wn-wedding-suite-btn")?.addEventListener("click", () => weddingSuite?.openKeepsakeStudio?.());
+
     // Mobile More Tools Bottom Sheet
     $("wn-mob-more-btn")?.addEventListener("click", () => openModal("wn-mob-more-sheet"));
     document.querySelectorAll("[data-mob-act]").forEach((btn) => {
@@ -3115,8 +3128,9 @@
         closeModal("wn-mob-more-sheet");
         const act = btn.dataset.mobAct;
         if (act === "upload") switchTab("gallery");
+        else if (act === "wedding") weddingSuite?.openKeepsakeStudio?.();
         else if (act === "postcard") $("wn-postcard-btn")?.click();
-        else if (act === "cinema") $("wn-cinema-trigger-btn")?.click();
+        else if (act === "cinema") weddingSuite ? weddingSuite.openStoryCinema() : $("wn-cinema-trigger-btn")?.click();
         else if (act === "geo-sync") syncMyGeolocation(false);
         else if (act === "settings") openSettingsModal();
         else if (act === "logout") $("wn-logout-btn")?.click();
@@ -3258,17 +3272,26 @@
       });
     });
 
-    // Sky Fireworks Button + Date/Food Gacha Machine
+    // Sky Fireworks Button (Smart Day vs Night!) + Date/Food Gacha Machine
     $("wn-firework-btn")?.addEventListener("click", async () => {
-      cottage?.triggerSkyFireworks?.();
-      spawnEmojiShower("🎇", 12);
+      const lp = typeof window.WithNanaResolveSolar === "function" ? window.WithNanaResolveSolar(state.twinWeather?.him).phase : "day";
+      const rp = typeof window.WithNanaResolveSolar === "function" ? window.WithNanaResolveSolar(state.twinWeather?.her).phase : "day";
+      const isNightNow = lp === "night" || rp === "night" || lp === "dusk" || rp === "dusk";
+      if (isNightNow) {
+        cottage?.triggerSkyFireworks?.();
+        spawnEmojiShower("🎇", 12);
+        showToast("🎇 跨城烟花已在夜空绽放 ✦", 1800);
+      } else {
+        cottage?.triggerShootingStar?.(state.viewer.role);
+        spawnEmojiShower("✨", 14);
+        showToast("✨ 已向对方洒下一捧日光星芒 ✦", 1800);
+      }
       const res = await apiFetch("/heartbeat", { method: "POST" });
       if (res.ok && res.data?.profile) {
         state.profile = res.data.profile;
         if (res.data.home) state.home = res.data.home;
         renderNowView();
       }
-      showToast("🎇 跨城烟花已绽放 ✦", 1800);
     });
     $("wn-gacha-open-btn")?.addEventListener("click", openGachaModal);
 
@@ -3683,8 +3706,8 @@
     $("wn-filter-unread")?.addEventListener("click", () => { state.filterUnread = !state.filterUnread; resetAndRenderGallery(); });
     $("wn-spectrum-clear")?.addEventListener("click", () => { state.filterColor = ""; resetAndRenderGallery(); });
 
-    // Cinema controls
-    $("wn-cinema-trigger-btn")?.addEventListener("click", () => openCinema(null));
+    // Cinema controls (Header Play launches 5-Act 《我们的故事》 Wedding Cinema!)
+    $("wn-cinema-trigger-btn")?.addEventListener("click", () => (weddingSuite ? weddingSuite.openStoryCinema() : openCinema(null)));
     $("wn-gallery-cinema-btn")?.addEventListener("click", () => openCinema(getFilteredPhotos()));
     $("wn-cinema-close-btn")?.addEventListener("click", closeCinema);
     $("wn-cinema-prev")?.addEventListener("click", () => stepCinema(-1));

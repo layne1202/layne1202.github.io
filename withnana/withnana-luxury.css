@@ -1,0 +1,723 @@
+/* ==========================================================================
+   WITH NANA (/withnana/) — WEDDING-GRADE QUIET-LUXURY EDITORIAL LAYER (Z & N)
+   Kinfolk Editorial × Apple Design Award × French Storybook Physical Craft
+   - True organic cotton-paper texture & champagne-gold hairline system
+   - iOS Liquid Glass floating capsule navigation
+   - Real-arch painted window vista compositing behind linen curtains
+   - Physical notched gold-foil boarding pass + Z & N postmark stamp
+   - Leica acid-free mat gallery & vintage postcard 3D lightbox
+   - Folded vellum envelope + embossed 3D Z & N wax seal + artisan stationery
+   - Parchment / Obsidian-Gold Footprints Atlas filter
+   - Clean Frame Wedding Mode + 《我们的故事》 5-Act Cinema + Poster Studio
+   ========================================================================== */
+
+:root {
+  --lux-paper: #F7F3EC;
+  --lux-card: rgba(255, 253, 249, 0.82);
+  --lux-gold: #B0864B;
+  --lux-gold-soft: rgba(176, 134, 75, 0.14);
+  --lux-rose: #B45546;
+  --lux-ink: #221912;
+  --lux-hairline: rgba(154, 120, 82, 0.22);
+  --lux-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.is-candlelight {
+  --lux-paper: #120F0D;
+  --lux-card: rgba(28, 22, 18, 0.78);
+  --lux-gold: #DFB06E;
+  --lux-gold-soft: rgba(223, 176, 110, 0.15);
+  --lux-rose: #DE7E6E;
+  --lux-ink: #FAF2E6;
+  --lux-hairline: rgba(236, 204, 158, 0.14);
+}
+
+/* 1. True Organic Cotton Paper Grain (replaces crude dot grid) */
+.wn-grain {
+  opacity: 0.045 !important;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.65'/%3E%3C/svg%3E") !important;
+  background-size: 220px 220px !important;
+}
+
+/* 2. Refined Magazine Header & Z & N Monogram */
+.wn-header {
+  background: rgba(247, 243, 236, 0.76) !important;
+  backdrop-filter: blur(22px) saturate(1.5) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.5) !important;
+  border-bottom: 0.5px solid var(--lux-hairline) !important;
+}
+body.is-candlelight .wn-header {
+  background: rgba(18, 15, 13, 0.76) !important;
+}
+
+.wn-brand-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.16rem 0.52rem;
+  border-radius: 999px;
+  border: 0.5px solid rgba(176, 134, 75, 0.42);
+  background: var(--lux-gold-soft);
+  color: var(--lux-gold);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  margin-left: 0.45rem;
+}
+
+.wn-wedding-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  height: 34px;
+  padding: 0 0.76rem;
+  border-radius: 999px;
+  border: 0.5px solid rgba(176, 134, 75, 0.42);
+  background: linear-gradient(135deg, rgba(176, 134, 75, 0.14), rgba(180, 85, 70, 0.08));
+  color: var(--lux-gold);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.22s var(--lux-spring), background 0.22s ease;
+}
+.wn-wedding-btn:hover {
+  background: linear-gradient(135deg, rgba(176, 134, 75, 0.24), rgba(180, 85, 70, 0.14));
+}
+.wn-wedding-btn:active { transform: scale(0.95); }
+.wn-wedding-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+/* 3. Sculptural Typography & Editorial Breathing Room */
+.wn-metric-val,
+.wn-arc-dist,
+.wn-reu-kpi-val {
+  font-family: var(--font-display) !important;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.02em;
+}
+.wn-arc-dist {
+  font-size: 1.55rem !important;
+  font-weight: 600 !important;
+  color: var(--lux-ink) !important;
+}
+.wn-metric-pill {
+  background: var(--lux-card) !important;
+  border: 0.5px solid var(--lux-hairline) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 8px 24px -16px rgba(42, 26, 14, 0.14);
+}
+.wn-metric-pill.is-highlight {
+  background: linear-gradient(145deg, rgba(176, 134, 75, 0.12), rgba(255, 253, 249, 0.88)) !important;
+  border-color: rgba(176, 134, 75, 0.34) !important;
+}
+body.is-candlelight .wn-metric-pill.is-highlight {
+  background: linear-gradient(145deg, rgba(223, 176, 110, 0.15), rgba(30, 24, 19, 0.86)) !important;
+}
+
+/* 4. Cottage 2.5D Real Painted Window Vista Compositing Layer */
+.wn-cottage-shell {
+  border-radius: 28px !important;
+  border: 0.5px solid var(--lux-hairline) !important;
+  box-shadow: 0 24px 56px -24px rgba(36, 22, 12, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+}
+body.is-candlelight .wn-cottage-shell {
+  box-shadow: 0 28px 64px -18px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 232, 196, 0.14) !important;
+}
+.wn-window-vista-canvas {
+  position: absolute;
+  /* Precisely aligned behind the arched window recess (x:420..780 / 1200, y:50..286 / 610) */
+  left: 35%;
+  top: 8.2%;
+  width: 30%;
+  height: 38.7%;
+  z-index: 0;
+  border-radius: 50% 50% 0 0 / 34% 34% 0 0;
+  pointer-events: none;
+  display: block;
+}
+/* Ensure SVG architectural layer sits cleanly OVER the real painted window vista! */
+.wn-cottage-viewport {
+  background: transparent !important;
+}
+
+/* 5. Decluttered Editorial Horizon & Bespoke Hairline Signal Bar */
+.wn-horizon-card {
+  background: var(--lux-card) !important;
+  border: 0.5px solid var(--lux-hairline) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 44px -24px rgba(42, 26, 14, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.7) !important;
+}
+.wn-poke-chip {
+  background: rgba(255, 253, 249, 0.74) !important;
+  border: 0.5px solid var(--lux-hairline) !important;
+  border-radius: 999px !important;
+  font-size: 0.78rem !important;
+  padding: 0.38rem 0.74rem !important;
+  box-shadow: 0 2px 8px -4px rgba(42, 26, 14, 0.1);
+}
+body.is-candlelight .wn-poke-chip {
+  background: rgba(36, 29, 24, 0.72) !important;
+}
+
+/* 6. Physical Craft — Reunions Notched Gold-Foil Boarding Pass + Z & N Postmark */
+.wn-ticket-card {
+  position: relative;
+  border-radius: 20px !important;
+  border: 0.5px solid rgba(176, 134, 75, 0.34) !important;
+  background: linear-gradient(160deg, rgba(255, 253, 248, 0.96), rgba(248, 241, 229, 0.94)) !important;
+  box-shadow: 0 16px 36px -20px rgba(48, 30, 14, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.88) !important;
+  overflow: hidden;
+}
+body.is-candlelight .wn-ticket-card {
+  background: linear-gradient(160deg, rgba(34, 27, 22, 0.94), rgba(24, 19, 15, 0.96)) !important;
+  border-color: rgba(223, 176, 110, 0.22) !important;
+}
+/* Semicircular physical tear notches on left & right edges */
+.wn-ticket-card::before,
+.wn-ticket-card::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 0.5px solid rgba(176, 134, 75, 0.32);
+  transform: translateY(-50%);
+  z-index: 3;
+  pointer-events: none;
+}
+.wn-ticket-card::before { left: -10px; }
+.wn-ticket-card::after { right: -10px; }
+
+/* Vintage Z & N circular postmark watermark on boarding pass */
+.wn-ticket-postmark {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1.2px dashed rgba(176, 134, 75, 0.42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-12deg);
+  pointer-events: none;
+  color: rgba(176, 134, 75, 0.55);
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+}
+.wn-ticket-postmark span { font-size: 0.52rem; opacity: 0.8; }
+
+/* 7. Physical Craft — Leica Acid-Free Mat Gallery & Editorial Masonry */
+.wn-gallery-grid.is-editorial {
+  display: columns;
+  column-count: 3;
+  column-gap: 1.15rem;
+}
+.wn-gallery-grid.is-editorial .wn-photo-card {
+  break-inside: avoid;
+  margin-bottom: 1.15rem;
+  padding: 11px 11px 14px;
+  border-radius: 16px !important;
+  background: #FFFDF9 !important;
+  border: 0.5px solid rgba(154, 120, 82, 0.2) !important;
+  box-shadow: 0 14px 32px -18px rgba(42, 26, 14, 0.18), 0 2px 6px rgba(42, 26, 14, 0.04) !important;
+  transition: transform 0.32s var(--lux-spring), box-shadow 0.32s ease;
+}
+body.is-candlelight .wn-gallery-grid.is-editorial .wn-photo-card {
+  background: rgba(30, 24, 20, 0.92) !important;
+  border-color: rgba(236, 204, 158, 0.14) !important;
+}
+.wn-gallery-grid.is-editorial .wn-photo-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 24px 44px -18px rgba(42, 26, 14, 0.26) !important;
+}
+.wn-gallery-grid.is-editorial .wn-photo-img-wrap {
+  border-radius: 8px;
+  overflow: hidden;
+}
+@media (max-width: 960px) {
+  .wn-gallery-grid.is-editorial { column-count: 2; column-gap: 0.82rem; }
+}
+@media (max-width: 520px) {
+  .wn-gallery-grid.is-editorial { column-count: 2; column-gap: 0.62rem; }
+  .wn-gallery-grid.is-editorial .wn-photo-card { padding: 7px 7px 10px; margin-bottom: 0.65rem; }
+}
+
+/* 8. Physical Craft — Folded Vellum Envelope & Embossed 3D Z & N Wax Seal */
+.wn-envelope-card {
+  position: relative;
+  overflow: hidden;
+  padding: 1.45rem 1.35rem 1.25rem !important;
+  border-radius: 18px !important;
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.96) 0%, rgba(246, 238, 224, 0.94) 100%) !important;
+  border: 0.5px solid rgba(176, 134, 75, 0.34) !important;
+  box-shadow: 0 14px 32px -18px rgba(52, 32, 16, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+body.is-candlelight .wn-envelope-card {
+  background: linear-gradient(180deg, rgba(35, 28, 22, 0.96) 0%, rgba(24, 19, 15, 0.96) 100%) !important;
+  border-color: rgba(223, 176, 110, 0.22) !important;
+}
+/* Translucent folded vellum triangle flap across top of envelope */
+.wn-envelope-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 54px;
+  background: linear-gradient(180deg, rgba(176, 134, 75, 0.10), rgba(176, 134, 75, 0.03));
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  pointer-events: none;
+}
+.wn-envelope-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 55px;
+  border-bottom: 0.5px solid rgba(176, 134, 75, 0.16);
+  clip-path: polygon(0 0, 50% 98%, 100% 0, 100% 2%, 50% 100%, 0 2%);
+  background: rgba(176, 134, 75, 0.22);
+  pointer-events: none;
+}
+/* 3D Embossed Specular Wax Seal */
+.wn-env-wax {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 50% !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  font-family: var(--font-display) !important;
+  font-size: 0.72rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em;
+  color: #FFF4E4 !important;
+  box-shadow:
+    0 6px 14px rgba(82, 24, 16, 0.34),
+    inset 0 2px 3px rgba(255, 232, 206, 0.45),
+    inset 0 -3px 5px rgba(46, 12, 8, 0.35),
+    0 0 0 2px rgba(255, 244, 224, 0.25) !important;
+  background: radial-gradient(circle at 32% 28%, #D86C5C, #A33E31 62%, #6E241C 100%) !important;
+  position: relative;
+  z-index: 2;
+}
+.wn-env-wax.is-gold {
+  background: radial-gradient(circle at 32% 28%, #E5BF78, #B5853E 62%, #75511E 100%) !important;
+}
+.wn-env-wax.is-pine {
+  background: radial-gradient(circle at 32% 28%, #6FA086, #437059 62%, #264435 100%) !important;
+}
+.wn-env-wax.is-rose {
+  background: radial-gradient(circle at 32% 28%, #DF8B7E, #B45C50 62%, #75342C 100%) !important;
+}
+
+/* Artisan Cotton Stationery Letter Reader */
+.wn-letter-sheet {
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 35px,
+      rgba(176, 134, 75, 0.11) 35px,
+      rgba(176, 134, 75, 0.11) 36px
+    ) !important;
+  line-height: 36px !important;
+  padding: 1.5rem 1.4rem !important;
+  border-radius: 16px !important;
+  border: 0.5px solid rgba(176, 134, 75, 0.24) !important;
+}
+
+/* 9. Footprints Map: Warm Parchment / Obsidian-Gold Aesthetic Grading */
+.wn-atlas-stage .leaflet-tile-pane {
+  filter: sepia(0.16) saturate(0.84) brightness(1.02) contrast(0.98);
+  transition: filter 0.35s ease;
+}
+body.is-candlelight .wn-atlas-stage .leaflet-tile-pane {
+  filter: sepia(0.22) hue-rotate(8deg) brightness(0.92) contrast(1.06);
+}
+.wn-album-card {
+  border-radius: 20px !important;
+  border: 0.5px solid var(--lux-hairline) !important;
+  box-shadow: 0 12px 28px -16px rgba(42, 26, 14, 0.2) !important;
+}
+
+/* 10. iOS 26 Liquid Glass Floating Capsule Mobile Bottom Bar */
+@media (max-width: 760px) {
+  .wn-mob-nav {
+    left: 12px !important;
+    right: 12px !important;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important;
+    border-radius: 28px !important;
+    border: 0.5px solid rgba(176, 134, 75, 0.28) !important;
+    background: rgba(255, 253, 248, 0.84) !important;
+    backdrop-filter: blur(26px) saturate(1.6) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(1.6) !important;
+    box-shadow: 0 16px 38px -12px rgba(34, 22, 12, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+    padding: 0.36rem 0.45rem !important;
+  }
+  body.is-candlelight .wn-mob-nav {
+    background: rgba(26, 21, 17, 0.84) !important;
+    border-color: rgba(236, 204, 158, 0.18) !important;
+    box-shadow: 0 18px 42px -10px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 232, 196, 0.12) !important;
+  }
+  .wn-main {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* 11. CLEAN FRAME WEDDING SCREENSHOT MODE (ZERO CLUTTER 4K CAPTURE) */
+body.is-clean-frame .wn-header,
+body.is-clean-frame .wn-mob-nav,
+body.is-clean-frame .wn-passkey-nudge,
+body.is-clean-frame .wn-checkin-bar,
+body.is-clean-frame .wn-geo-sync-btn,
+body.is-clean-frame .wn-hero-actions,
+body.is-clean-frame .wn-gallery-toolbar,
+body.is-clean-frame .wn-head-actions,
+body.is-clean-frame .wn-text-link,
+body.is-clean-frame .wn-cottage-dock,
+body.is-clean-frame .wn-cottage-hud,
+body.is-clean-frame .wn-atlas-tr,
+body.is-clean-frame .wn-atlas-bl,
+body.is-clean-frame .wn-gym-door-card {
+  display: none !important;
+}
+body.is-clean-frame .wn-main {
+  padding-top: 2rem !important;
+  padding-bottom: 5.5rem !important;
+}
+.wn-clean-frame-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  transform: translateX(-50%);
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.55rem 1.15rem;
+  border-radius: 999px;
+  background: rgba(24, 18, 14, 0.78);
+  color: #FAF2E6;
+  border: 0.5px solid rgba(223, 176, 110, 0.36);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+}
+.wn-cf-signature {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.76rem;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+.wn-cf-mono {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: #E5BC78;
+}
+.wn-cf-line {
+  width: 24px;
+  height: 1px;
+  background: rgba(229, 188, 120, 0.45);
+}
+.wn-cf-exit {
+  border: 0.5px solid rgba(255, 240, 220, 0.28);
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFF8EE;
+  padding: 0.28rem 0.68rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+/* 12. 《我们的故事》 5-ACT FULLSCREEN WEDDING STORY CINEMA */
+.wn-story-cinema {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background: radial-gradient(ellipse at 50% 38%, #211812 0%, #0E0B09 78%);
+  color: #FAF2E6;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(18px, env(safe-area-inset-top, 18px)) 24px max(22px, env(safe-area-inset-bottom, 22px));
+}
+.wn-sc-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  z-index: 4;
+}
+.wn-sc-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  font-size: 0.8rem;
+  color: rgba(250, 242, 230, 0.7);
+}
+.wn-sc-mono {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #E5BC78;
+  padding: 0.2rem 0.65rem;
+  border: 0.5px solid rgba(229, 188, 120, 0.45);
+  border-radius: 999px;
+}
+.wn-sc-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.wn-sc-btn {
+  padding: 0.42rem 0.82rem;
+  border-radius: 999px;
+  border: 0.5px solid rgba(255, 236, 206, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: #FAF2E6;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.wn-sc-btn.is-close {
+  border-color: rgba(229, 188, 120, 0.42);
+  color: #E5BC78;
+}
+.wn-sc-stage {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem 0;
+  overflow: hidden;
+}
+@keyframes wnScFade {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes wnKenBurns {
+  from { transform: scale(1); }
+  to { transform: scale(1.075); }
+}
+.wn-sc-slate,
+.wn-sc-photo-wrap,
+.wn-sc-letter {
+  animation: wnScFade 0.9s var(--lux-spring) both;
+  text-align: center;
+  max-width: min(920px, 94vw);
+}
+.wn-sc-crest,
+.wn-sc-wax {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 1.2rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #FBE9CE;
+  border: 1px solid rgba(229, 188, 120, 0.55);
+  background: radial-gradient(circle at 32% 28%, rgba(229, 188, 120, 0.24), rgba(163, 62, 49, 0.26));
+  box-shadow: 0 0 42px rgba(229, 188, 120, 0.22);
+}
+.wn-sc-wax {
+  background: radial-gradient(circle at 32% 28%, #D86C5C, #A33E31 62%, #6E241C 100%);
+  border-color: rgba(255, 224, 192, 0.45);
+}
+.wn-sc-kicker {
+  margin: 0 0 0.65rem;
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  letter-spacing: 0.24em;
+  color: #E5BC78;
+}
+.wn-sc-title {
+  margin: 0 0 0.9rem;
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 5.2vw, 3.8rem);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: #FFF9F0;
+}
+.wn-sc-title.is-md { font-size: clamp(1.45rem, 3.4vw, 2.4rem); }
+.wn-sc-sub {
+  margin: 0;
+  font-size: clamp(1rem, 2.1vw, 1.35rem);
+  color: rgba(250, 242, 230, 0.82);
+  letter-spacing: 0.06em;
+}
+.wn-sc-meta {
+  margin-top: 1.4rem;
+  display: inline-block;
+  padding: 0.5rem 1.25rem;
+  border-radius: 999px;
+  border: 0.5px solid rgba(229, 188, 120, 0.34);
+  background: rgba(229, 188, 120, 0.08);
+  color: #F4DEC0;
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+}
+.wn-sc-tickets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.9rem;
+  margin-top: 1.5rem;
+}
+.wn-sc-ticket {
+  padding: 1.05rem 1.15rem;
+  border-radius: 16px;
+  border: 0.5px solid rgba(229, 188, 120, 0.3);
+  background: rgba(255, 250, 240, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  text-align: left;
+}
+.wn-sc-t-route { font-size: 0.76rem; color: #E5BC78; letter-spacing: 0.08em; }
+.wn-sc-ticket strong { font-family: var(--font-serif); font-size: 1rem; color: #FFF9F0; }
+.wn-sc-ticket small { font-size: 0.78rem; color: rgba(250, 242, 230, 0.66); }
+
+.wn-sc-photo-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.15rem;
+}
+.wn-sc-photo-frame {
+  max-width: min(860px, 90vw);
+  max-height: 60vh;
+  padding: 12px;
+  background: #FAF5EC;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.65);
+}
+.wn-sc-photo-img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(60vh - 24px);
+  object-fit: contain;
+  animation: wnKenBurns 7.5s ease-out both;
+}
+.wn-sc-photo-cap h3 {
+  margin: 0.3rem 0 0.25rem;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: #FFF9F0;
+}
+.wn-sc-photo-cap p {
+  margin: 0;
+  font-size: 0.96rem;
+  color: rgba(250, 242, 230, 0.78);
+  font-style: italic;
+}
+
+.wn-sc-letter h2 {
+  margin: 0.3rem 0 1.2rem;
+  font-family: var(--font-serif);
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-weight: 500;
+}
+.wn-sc-letter blockquote {
+  margin: 0 auto 1.3rem;
+  max-width: 640px;
+  font-family: var(--font-serif);
+  font-size: clamp(1.02rem, 2.1vw, 1.25rem);
+  line-height: 2;
+  color: rgba(255, 248, 238, 0.9);
+  white-space: pre-wrap;
+}
+.wn-sc-letter footer {
+  color: #E5BC78;
+  font-family: var(--font-serif);
+  letter-spacing: 0.1em;
+}
+.wn-sc-progress {
+  height: 2px;
+  background: rgba(255, 240, 218, 0.14);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.wn-sc-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #C79652, #F3D498);
+  transition: width 0.55s var(--lux-spring);
+}
+
+/* 13. Wedding Keepsake Poster Studio Modal */
+.wn-keepsake-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+.wn-ks-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.wn-ks-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  text-align: left;
+  padding: 0.95rem 1rem;
+  border-radius: 16px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card);
+  color: var(--text-strong);
+  cursor: pointer;
+  transition: transform 0.22s var(--lux-spring), border-color 0.22s ease;
+}
+.wn-ks-card:active { transform: scale(0.97); }
+.wn-ks-card.is-gold {
+  background: linear-gradient(145deg, rgba(176, 134, 75, 0.14), rgba(180, 85, 70, 0.08));
+  border-color: rgba(176, 134, 75, 0.4);
+}
+.wn-ks-card strong { font-family: var(--font-serif); font-size: 0.96rem; }
+.wn-ks-card small { font-size: 0.76rem; color: var(--muted); line-height: 1.45; }
+.wn-ks-divider {
+  text-align: center;
+  font-size: 0.76rem;
+  color: var(--muted);
+  position: relative;
+}
+.wn-ks-posters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+}
+.wn-ks-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+.wn-ks-canvas {
+  width: min(360px, 100%);
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 18px 40px -16px rgba(34, 20, 10, 0.34);
+}
+@media (max-width: 540px) {
+  .wn-ks-actions { grid-template-columns: 1fr; }
+}

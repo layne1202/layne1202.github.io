@@ -44,6 +44,7 @@
       this.lastSvgSig = "";
       this.lastPetSig = { pet_cat: "", pet_dog: "" };
       this.lastPulseSig = null;
+      this.vistaPainter = typeof window.WithNanaVistaPainter === "function" ? new window.WithNanaVistaPainter() : null;
 
       // Damped 2.5D parallax state
       this.pCurX = 0; this.pCurY = 0;
@@ -107,6 +108,9 @@
       this.lastSvgSig = "";
       this.lastPetSig = { pet_cat: "", pet_dog: "" };
       this.lastPulseSig = null;
+      if (!this.vistaPainter && typeof window.WithNanaVistaPainter === "function") {
+        this.vistaPainter = new window.WithNanaVistaPainter();
+      }
       this.buildSkeletonOnce();
       this.syncState(true);
       this.setupViewportObserver();
@@ -145,6 +149,7 @@
       this.lastSvgSig = "";
       this.lastPetSig = { pet_cat: "", pet_dog: "" };
       this.lastPulseSig = null;
+      this.vistaPainter = typeof window.WithNanaVistaPainter === "function" ? new window.WithNanaVistaPainter() : null;
       this.openRadialPetId = "";
       if (this.container) this.container.innerHTML = "";
     }
@@ -174,7 +179,10 @@
             <!-- Panoramic Viewport (Persistent across all state updates!) -->
             <div class="wn-cottage-viewport" id="wn-cottage-viewport">
               <div class="wn-cottage-scene" id="wn-cottage-scene">
-                <!-- Layer 1: Architectural Room, Twin-City Sky, Curtains, Rug & Furniture -->
+                <!-- Layer 0: 2x HiDPI Studio-Ghibli Painted Twin-City Real Window Vista -->
+                <canvas class="wn-window-vista-canvas" id="wn-window-vista-canvas" aria-hidden="true"></canvas>
+
+                <!-- Layer 1: Architectural Room, Arched Window Frame, Curtains, Rug & Furniture -->
                 <div class="wn-room-svg-layer" id="wn-room-svg-layer"></div>
 
                 <!-- Layer 2: Mid-Depth Interactive Objects (Wall Frames, Hotspots, Corkboard) -->
@@ -212,7 +220,7 @@
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-mailbox" data-cottage-action="mailbox" aria-label="玄关黄铜信架">
                     <span class="wn-hotspot-badge" id="wn-mail-badge" hidden>0</span>
-                    <span class="wn-hotspot-tip" id="wn-tip-mailbox">✉ 黄铜信架 · 火漆信与盲盒慢问答</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-mailbox">✉ 黄铜信架 · 火漆情书与时光胶囊</span>
                   </button>
                 </div>
 
@@ -579,11 +587,17 @@
             </linearGradient>
             <clipPath id="wnWinClipL"><path d="M 426 278 L 426 112 C 426 70 596 58 596 58 L 596 278 Z"/></clipPath>
             <clipPath id="wnWinClipR"><path d="M 604 278 L 604 58 C 604 58 774 70 774 112 L 774 278 Z"/></clipPath>
+            <mask id="wnArchCutoutMask">
+              <rect x="0" y="0" width="1200" height="610" fill="#FFFFFF"/>
+              <path d="M 426 278 L 426 112 C 426 70 596 58 600 58 C 604 58 774 70 774 112 L 774 278 Z" fill="#000000"/>
+            </mask>
           </defs>
 
-          <!-- Architectural Wall, French Wainscoting & Soft Top Molding -->
-          <rect x="0" y="0" width="1200" height="424" fill="url(#wnWallGrad)"/>
-          <rect x="0" y="298" width="1200" height="126" fill="${wp.wainscot}"/>
+          <!-- Architectural Wall, French Wainscoting & Soft Top Molding (Punched Transparent Arch for Real Vista!) -->
+          <g mask="url(#wnArchCutoutMask)">
+            <rect x="0" y="0" width="1200" height="424" fill="url(#wnWallGrad)"/>
+            <rect x="0" y="298" width="1200" height="126" fill="${wp.wainscot}"/>
+          </g>
           <line x1="0" y1="298" x2="1200" y2="298" stroke="${wp.trim}" stroke-width="3"/>
           <line x1="0" y1="301" x2="1200" y2="301" stroke="${wp.wainscotHi}" stroke-width="1.2" opacity="0.6"/>
           <g stroke="${wp.trim}" stroke-width="1.2" opacity="0.52" fill="none">
@@ -606,44 +620,28 @@
             <line x1="1020" y1="428" x2="1110" y2="610"/>
           </g>
 
-          <!-- Deep-Recessed Arched Twin-City Panoramic Window -->
+          <!-- Deep-Recessed Arched Twin-City Panoramic Window (Transparent Glass Over Real Painted Ghibli Vista!) -->
           <g class="wn-window-group">
-            <path d="M 408 290 L 408 109 C 408 44 600 36 600 36 C 600 36 792 44 792 109 L 792 290 Z" fill="#E6D5BE" stroke="#C2A786" stroke-width="3"/>
-            <path d="M 418 282 L 418 111 C 418 54 600 47 600 47 C 600 47 782 54 782 111 L 782 282 Z" fill="#C9B294"/>
-            <!-- Left Pane -->
-            <g clip-path="url(#wnWinClipL)">
-              <rect x="424" y="54" width="174" height="226" fill="url(#wnSkyLeft)"/>
-              ${leftSkyDetails}
-              <!-- Left City Skyline with Warm Glowing Windows at Night -->
-              <path d="M 424 246 L 448 246 L 448 224 L 462 224 L 462 246 L 484 246 L 489 192 L 494 246 L 512 246 L 512 212 L 528 212 L 528 246 L 598 246 L 598 282 L 424 282 Z"
-                    fill="${leftNight ? "#1A2538" : "#7A91A4"}" opacity="0.68"/>
-              <circle cx="491.5" cy="218" r="5" fill="${leftNight ? "#F6CC7E" : "#97ACBD"}" opacity="0.9"/>
-              ${leftNight ? `<g fill="#F8D489" opacity="0.72"><rect x="452" y="232" width="2.5" height="2.5"/><rect x="516" y="220" width="2.5" height="2.5"/><rect x="521" y="226" width="2.5" height="2.5"/></g>` : ""}
-              <path d="M 424 268 Q 468 245 518 264 Q 560 248 598 268 L 598 284 L 424 284 Z" fill="${himSnow ? "#ECF2F7" : leftNight ? "#1B2A26" : "#698770"}" opacity="0.86"/>
+            <g mask="url(#wnArchCutoutMask)">
+              <path d="M 408 290 L 408 109 C 408 44 600 36 600 36 C 600 36 792 44 792 109 L 792 290 Z" fill="#E6D5BE" stroke="#C2A786" stroke-width="3"/>
+              <path d="M 418 282 L 418 111 C 418 54 600 47 600 47 C 600 47 782 54 782 111 L 782 282 Z" fill="#C9B294"/>
             </g>
-            <!-- Right Pane -->
-            <g clip-path="url(#wnWinClipR)">
-              <rect x="602" y="54" width="174" height="226" fill="url(#wnSkyRight)"/>
-              ${rightSkyDetails}
-              <!-- Right City Layered Hills & Twin Pagodas -->
-              <path d="M 602 252 Q 656 224 706 244 Q 748 226 776 248 L 776 282 L 602 282 Z" fill="${rightNight ? "#1E2636" : "#8B919C"}" opacity="0.68"/>
-              <path d="M 678 244 L 682 208 L 686 244 Z M 694 246 L 698 212 L 702 246 Z" fill="${rightNight ? "#30394D" : "#737882"}" opacity="0.82"/>
-              <path d="M 602 268 Q 660 253 720 266 Q 752 257 776 268 L 776 284 L 602 284 Z" fill="${herSnow ? "#ECF2F7" : rightNight ? "#1E2924" : "#788D74"}" opacity="0.9"/>
-            </g>
+            <!-- Subtle Inner Wood Arch Shadow Rim -->
+            <path d="M 426 278 L 426 112 C 426 70 596 58 600 58 C 604 58 774 70 774 112 L 774 278" fill="none" stroke="rgba(72, 48, 28, 0.28)" stroke-width="3"/>
             <!-- Subtle Glass Diagonal Reflection -->
-            <path d="M 442 104 L 478 70 L 494 70 L 442 122 Z" fill="rgba(255,255,255,0.08)"/>
-            <path d="M 628 112 L 664 76 L 678 76 L 628 128 Z" fill="rgba(255,255,255,0.08)"/>
+            <path d="M 442 104 L 478 70 L 494 70 L 442 122 Z" fill="rgba(255,255,255,0.09)"/>
+            <path d="M 628 112 L 664 76 L 678 76 L 628 128 Z" fill="rgba(255,255,255,0.09)"/>
             <!-- Mullion Crossbars, Curtains & Sill -->
             <line x1="600" y1="54" x2="600" y2="282" stroke="#DEC9AC" stroke-width="6"/>
-            <line x1="424" y1="184" x2="776" y2="184" stroke="#DEC9AC" stroke-width="4"/>
+            <line x1="424" y1="184" x2="776" y2="184" stroke="#DEC9AC" stroke-width="3.5" opacity="0.88"/>
             ${curtainsSvg}
             <rect x="394" y="278" width="412" height="16" rx="6" fill="#E4CFB4" stroke="#BA9A74" stroke-width="1.6"/>
             <line x1="402" y1="282" x2="798" y2="282" stroke="rgba(255,250,242,0.55)" stroke-width="1.2"/>
             <!-- Subtle City Temperature Glass Pills -->
-            <rect x="444" y="250" width="94" height="20" rx="10" fill="rgba(22, 16, 12, 0.46)"/>
-            <text x="491" y="264" text-anchor="middle" font-size="10.5" fill="#FFF8EE" font-family="'Noto Serif SC', serif">${esc(leftCityName)} · ${typeof leftW.tempC === "number" ? `${leftW.tempC}°C` : esc(leftW.label)}</text>
-            <rect x="662" y="250" width="94" height="20" rx="10" fill="rgba(22, 16, 12, 0.46)"/>
-            <text x="709" y="264" text-anchor="middle" font-size="10.5" fill="#FFF8EE" font-family="'Noto Serif SC', serif">${esc(rightCityName)} · ${typeof rightW.tempC === "number" ? `${rightW.tempC}°C` : esc(rightW.label)}</text>
+            <rect x="440" y="250" width="104" height="20" rx="10" fill="rgba(20, 14, 10, 0.52)"/>
+            <text x="492" y="264" text-anchor="middle" font-size="10.5" fill="#FFF8EE" font-family="'Noto Serif SC', serif">${esc(leftCityName)} · ${typeof leftW.tempC === "number" ? `${leftW.tempC}°C` : esc(leftW.label)}</text>
+            <rect x="656" y="250" width="104" height="20" rx="10" fill="rgba(20, 14, 10, 0.52)"/>
+            <text x="708" y="264" text-anchor="middle" font-size="10.5" fill="#FFF8EE" font-family="'Noto Serif SC', serif">${esc(rightCityName)} · ${typeof rightW.tempC === "number" ? `${rightW.tempC}°C` : esc(rightW.label)}</text>
           </g>
 
           ${sunAlpha > 0.05 ? `<polygon points="434,278 766,278 886,580 314,580" fill="url(#wnSunShaft)" opacity="${sunAlpha}"/>` : ""}
@@ -763,16 +761,20 @@
       const leftPhase = this.resolveCitySkyPhase(weather?.him);
       const rightPhase = this.resolveCitySkyPhase(weather?.her);
       const bothNight = leftPhase === "night" && rightPhase === "night";
-      const indoorWarmNight = bothNight || Boolean(home?.goodnight?.active) || document.body.classList.contains("is-candlelight");
+      const isEveningOrNight = leftPhase === "night" || rightPhase === "night" || leftPhase === "dusk" || rightPhase === "dusk";
+      // Real-world logic: Goodnight lamp auto-extinguishes during daytime (never stays on at noon!)
+      const effectiveGoodnight = Boolean(home?.goodnight?.active) && isEveningOrNight;
+      const indoorWarmNight = bothNight || effectiveGoodnight;
       const herTemp = Number(weather?.her?.tempC);
       const himTemp = Number(weather?.him?.tempC);
-      const isCold = (Number.isFinite(herTemp) && herTemp <= 10) || (Number.isFinite(himTemp) && himTemp <= 10);
-      const fireOn = indoorWarmNight || isCold;
+      // Real-world logic: Fireplace lights ONLY when chilly (<=14°C) or evening/night
+      const isCold = (Number.isFinite(herTemp) && herTemp <= 14) || (Number.isFinite(himTemp) && himTemp <= 14);
+      const fireOn = isEveningOrNight || isCold;
       const lampOn = indoorWarmNight || Boolean(home?.focus?.him?.active) || Boolean(home?.focus?.her?.active);
       const warmRim = fireOn || lampOn;
 
       shell.classList.toggle("is-night-glow", bothNight);
-      shell.classList.toggle("is-goodnight", Boolean(home?.goodnight?.active));
+      shell.classList.toggle("is-goodnight", effectiveGoodnight);
       shell.classList.toggle("is-fire-lit", fireOn);
       shell.classList.toggle("is-lamp-lit", lampOn);
       shell.classList.toggle("is-vinyl-playing", CD.CottageAudio.hasActiveSound());
@@ -893,7 +895,7 @@
         } else if (myFocus?.active) {
           pills.push(`<button type="button" class="wn-hud-pill is-night" data-hud-act="lamp">🕯 云自习进行中</button>`);
         }
-        if (gn?.active) {
+        if (gn?.active && isEveningOrNight) {
           const gnBy = gn.by === "him" ? profile?.him?.name || "振国" : profile?.her?.name || "娜娜";
           pills.push(`<button type="button" class="wn-hud-pill is-night" data-hud-act="lamp">🌙 ${esc(gnBy)}留了晚安灯</button>`);
         }
@@ -911,8 +913,8 @@
       const daysLeft = planned ? Math.round((new Date(planned.startDate + "T00:00:00Z") - new Date(today + "T00:00:00Z")) / 86400000) : null;
       const reunionSoon = daysLeft !== null && daysLeft <= 3;
 
-      const effCatPose = cat.visit?.active ? "visiting" : home?.goodnight?.active ? "curled_sleep" : this.petPositions.pet_cat.pose || cat.mood;
-      const effDogPose = dog.visit?.active ? "visiting" : home?.goodnight?.active ? "curled_sleep" : this.petPositions.pet_dog.pose || dog.mood;
+      const effCatPose = cat.visit?.active ? "visiting" : effectiveGoodnight ? "curled_sleep" : this.petPositions.pet_cat.pose || cat.mood;
+      const effDogPose = dog.visit?.active ? "visiting" : effectiveGoodnight ? "curled_sleep" : this.petPositions.pet_dog.pose || dog.mood;
 
       const catSig = `${cat.breed}:${cat.accessory}:${effCatPose}:${Boolean(cat.visit?.active)}:${warmRim}`;
       if (this.lastPetSig.pet_cat !== catSig) {
@@ -1560,6 +1562,15 @@
         cv.width = targetW;
         cv.height = targetH;
       }
+      const vcv = this.container?.querySelector("#wn-window-vista-canvas");
+      if (vcv) {
+        const vw = Math.max(360, Math.round(vcv.clientWidth * Math.min(window.devicePixelRatio || 1, 2)));
+        const vh = Math.max(220, Math.round(vcv.clientHeight * Math.min(window.devicePixelRatio || 1, 2)));
+        if (vcv.width !== vw || vcv.height !== vh) {
+          vcv.width = vw;
+          vcv.height = vh;
+        }
+      }
       if (!this.particles.length) {
         for (let i = 0; i < 66; i++) {
           const kind = i < 16 ? "dust" : i < 44 ? "snow" : i < 58 ? "rain" : "ember";
@@ -1614,6 +1625,23 @@
         lastTs = ts;
 
         if (cv && cv.width > 0) {
+          // Render 2x HiDPI Studio-Ghibli Real Painted Twin-City Window Vista behind arched frame
+          const vcv = this.container?.querySelector("#wn-window-vista-canvas");
+          if (vcv && vcv.width > 0 && this.vistaPainter) {
+            const vctx = vcv.getContext("2d");
+            const vw = vcv.width;
+            const vh = vcv.height;
+            vctx.clearRect(0, 0, vw, vh);
+            if (wMode === "him") {
+              this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "shanghai", weather: st.twinWeather?.him, ts, curtainsOpen });
+            } else if (wMode === "her") {
+              this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "taiyuan", weather: st.twinWeather?.her, ts, curtainsOpen });
+            } else {
+              const half = Math.floor(vw / 2);
+              this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: half, h: vh, cityKind: "shanghai", weather: st.twinWeather?.him, ts, curtainsOpen });
+              this.vistaPainter.drawPane(vctx, { x: half, y: 0, w: vw - half, h: vh, cityKind: "taiyuan", weather: st.twinWeather?.her, ts, curtainsOpen });
+            }
+          }
           const ctx = cv.getContext("2d");
           const w = cv.width, h = cv.height;
           ctx.clearRect(0, 0, w, h);
@@ -2315,21 +2343,34 @@
       const myRole = st.viewer?.role || "him";
       const myFocus = home?.focus?.[myRole] || {};
       const gnByName = gn.by === "him" ? st.profile?.him?.name || "振国" : st.profile?.her?.name || "娜娜";
+      const lp = this.resolveCitySkyPhase(st.twinWeather?.him);
+      const rp = this.resolveCitySkyPhase(st.twinWeather?.her);
+      const canUseGoodnight = lp === "night" || rp === "night" || lp === "dusk" || rp === "dusk";
 
-      document.getElementById("wn-simple-title").textContent = "晚安留灯 & 台灯云自习";
+      document.getElementById("wn-simple-title").textContent = canUseGoodnight ? "晚安留灯 & 台灯云自习" : "台灯云自习 & 晚安灯";
       const body = document.getElementById("wn-simple-body");
       body.innerHTML = `
         <div class="wn-form-stack">
           <div class="wn-security-card" style="margin-top:0;">
             <div class="wn-sec-head">
               <strong>🌙 为彼此留一盏晚安小夜灯</strong>
-              <small>${gn.active ? `${esc(gnByName)}已留灯：“${esc(gn.note)}”` : "点亮后小屋渐入温柔暖夜光锥，猫狗盘成小毛球在暖窝安心入睡"}</small>
+              <small>${
+                !canUseGoodnight
+                  ? "☀️ 现在是白天，晚安小夜灯已自动熄灭；日落傍晚后可再次为彼此留灯"
+                  : gn.active
+                    ? `${esc(gnByName)}已留灯：“${esc(gn.note)}”`
+                    : "点亮后小屋渐入温柔暖夜光锥，猫狗盘成小毛球在暖窝安心入睡"
+              }</small>
             </div>
-            <input id="wn-gn-note" type="text" maxlength="100" value="${esc(gn.note || "")}" placeholder="写一句晚安悄悄话（如：太原降温啦，盖好被子早点睡）">
-            <div style="display:flex;gap:0.5rem;">
-              <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-gn-on-btn">${gn.active ? "更新晚安留灯 ✦" : "点亮晚安小夜灯 ✦"}</button>
-              ${gn.active ? `<button type="button" class="wn-ghost-btn" id="wn-gn-off-btn">早安 · 熄灭夜灯</button>` : ""}
-            </div>
+            ${
+              canUseGoodnight
+                ? `<input id="wn-gn-note" type="text" maxlength="100" value="${esc(gn.note || "")}" placeholder="写一句晚安悄悄话（如：太原降温啦，盖好被子早点睡）">
+                   <div style="display:flex;gap:0.5rem;">
+                     <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-gn-on-btn">${gn.active ? "更新晚安留灯 ✦" : "点亮晚安小夜灯 ✦"}</button>
+                     ${gn.active ? `<button type="button" class="wn-ghost-btn" id="wn-gn-off-btn">熄灭夜灯</button>` : ""}
+                   </div>`
+                : `<div style="display:flex;gap:0.5rem;"><button type="button" class="wn-ghost-btn" disabled>☀️ 日落后自动开放晚安留灯</button></div>`
+            }
           </div>
           <div class="wn-pet-panel-card">
             <div class="wn-sec-head">

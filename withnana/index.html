@@ -37,8 +37,9 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="withnana.css?v=20261207g">
-    <link rel="stylesheet" href="withnana-cottage.css?v=20261207g">
+    <link rel="stylesheet" href="withnana.css?v=20261207h">
+    <link rel="stylesheet" href="withnana-cottage.css?v=20261207h">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261207h">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -227,6 +228,7 @@
               </span>
             </button>
             <span class="wn-role-badge" id="wn-role-badge">振国</span>
+            <span class="wn-brand-monogram" aria-hidden="true">Z &amp; N</span>
           </div>
 
           <!-- Desktop 5-Space Editorial Nav -->
@@ -253,6 +255,10 @@
 
           <!-- Right Actions -->
           <div class="wn-header-actions">
+            <button type="button" class="wn-wedding-btn" id="wn-wedding-suite-btn" title="婚礼典藏馆 · 纯净留影 / 5 幕爱情剧场 / 3x 海报导出">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.4 5.2L20 10.5l-4.2 3.8 1 5.7L12 17.2 7.2 20l1-5.7L4 10.5l5.6-2.3L12 3z"/></svg>
+              <span>典藏</span>
+            </button>
             <a href="../gym/" class="wn-gym-top-btn" id="wn-header-gym-link" data-door-target="gym" title="推门进入栖光运动间 · 双人健身打卡与体态时间线">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h2.5l1.4-3.3 2.1 6.6 1.4-3.3h2.1"/></svg>
               <span>运动间</span>
@@ -408,7 +414,6 @@
               </div>
               <div class="wn-micro-right">
                 <span class="wn-signal-today-pill" id="wn-today-signals-pill" hidden>💕 今日互动 0 次</span>
-                <button type="button" class="wn-ghost-btn wn-dup-star-btn" id="wn-heartbeat-btn" title="递思念星">✦</button>
                 <button type="button" class="wn-ghost-btn" id="wn-edit-status-btn">状态</button>
               </div>
             </div>
@@ -1279,8 +1284,9 @@
         </div>
         <div class="wn-modal-body wn-sheet-grid">
           <button type="button" class="wn-sheet-tile" data-mob-act="upload"><span>📷</span><strong>冲印照片</strong></button>
+          <button type="button" class="wn-sheet-tile" data-mob-act="wedding"><span>✦</span><strong>婚礼典藏馆</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="postcard"><span>🖼</span><strong>印明信片</strong></button>
-          <button type="button" class="wn-sheet-tile" data-mob-act="cinema"><span>▶</span><strong>深夜放映厅</strong></button>
+          <button type="button" class="wn-sheet-tile" data-mob-act="cinema"><span>▶</span><strong>我们的故事</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="geo-sync"><span>📍</span><strong>同步定位</strong></button>
           <button type="button" class="wn-sheet-tile" data-mob-act="settings"><span>🛡</span><strong>安全与设定</strong></button>
           <a href="../gym/" class="wn-sheet-tile" data-door-target="gym"><span>⚡</span><strong>栖光运动间</strong></a>
@@ -1297,11 +1303,13 @@
     <datalist id="wn-city-datalist"></datalist>
 
     <!-- Leaflet + Map engine (~196 KB) are lazy-loaded on demand when entering 足迹 tab -->
-    <script src="../assets/site-sso.js?v=20261207g" defer></script>
-    <script src="../assets/withnana-security.js?v=20261207g" defer></script>
-    <script src="withnana-data.js?v=20261207g" defer></script>
-    <script src="withnana-cottage-data.js?v=20261207g" defer></script>
-    <script src="withnana-cottage.js?v=20261207g" defer></script>
-    <script src="withnana.js?v=20261207g" defer></script>
+    <script src="../assets/site-sso.js?v=20261207h" defer></script>
+    <script src="../assets/withnana-security.js?v=20261207h" defer></script>
+    <script src="withnana-data.js?v=20261207h" defer></script>
+    <script src="withnana-vista.js?v=20261207h" defer></script>
+    <script src="withnana-cottage-data.js?v=20261207h" defer></script>
+    <script src="withnana-cottage.js?v=20261207h" defer></script>
+    <script src="withnana-wedding.js?v=20261207h" defer></script>
+    <script src="withnana.js?v=20261207h" defer></script>
   </body>
 </html>
