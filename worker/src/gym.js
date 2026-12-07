@@ -1,0 +1,1114 @@
+/**
+ * 栖光运动间 · Kinetic Room (/gym/) — Dual-Person Fitness & Physique Transformation API Module
+ * Mounted under: /api/journal/withnana/gym/*
+ *
+ * Explicit Architectural Invariants & Security Boundaries:
+ * 1. Zero-Relogin Dual-Role Auth + Strict Study Isolation:
+ *    - Shares `/api/journal/withnana` auth scope (`journal_session` for him, `withnana_session` for him/her).
+ *    - Partner session cookie remains strictly scoped to `/api/journal/withnana` and NEVER reaches Study/Resume.
+ * 2. Strict Physique Photo Privacy Invariant:
+ *    - Photos with `visibility = 'private'` are NEVER returned in `/bootstrap`, `/photos/:id`, or `/export`
+ *      to the other partner (enforced server-side in SQL & route guards).
+ * 3. Memory & Payload Invariant:
+ *    - Full-res `image_data` (<= 820 KB WebP/JPEG/PNG/GIF; SVG strictly blocked) is ONLY served by
+ *      `GET /gym/photos/:id` (with `Cache-Control: private, max-age=86400`) and `GET /gym/export`.
+ *    - `/gym/bootstrap` and mutations NEVER echo full `image_data`.
+ * 4. Timezone Invariant:
+ *    - All calendar dates, weekly rings (Monday–Sunday), and streaks strictly use Asia/Shanghai (UTC+8).
+ */
+
+export const GYM_CONSTRAINTS = Object.freeze({
+  WORKOUT_TYPES: Object.freeze(["run", "swim", "strength", "cycle", "ball", "hike", "hiit", "yoga"]),
+  POSE_TYPES: Object.freeze(["front", "side", "back", "gym"]),
+  INTENSITY_LEVELS: Object.freeze(["easy", "moderate", "hard"]),
+  VISIBILITY_MODES: Object.freeze(["private", "shared"]),
+  MAX_IMAGE_CHARS: 820_000,
+  MAX_THUMB_CHARS: 200_000,
+  MAX_DURATION_MIN: 600,
+  MAX_DISTANCE_KM: 300,
+  MAX_WORKOUTS_BOOT: 450,
+  MAX_PHOTOS_BOOT: 200,
+  MAX_METRICS_BOOT: 260,
+  MAX_CHEERS_BOOT: 40,
+  TIMEZONE_OFFSET_MS: 8 * 3600 * 1000
+});
+
+const WORKOUT_TYPE_LABELS = {
+  run: "跑步",
+  swim: "游泳",
+  strength: "力量器械",
+  cycle: "骑行",
+  ball: "球类运动",
+  hike: "徒步快走",
+  hiit: "核心 HIIT",
+  yoga: "拉伸瑜伽"
+};
+
+const KCAL_PER_MIN = {
+  run: 10.2,
+  swim: 9.4,
+  strength: 6.4,
+  cycle: 8.2,
+  ball: 7.8,
+  hike: 5.5,
+  hiit: 10.8,
+  yoga: 3.4
+};
+
+const INTENSITY_MUL = {
+  easy: 0.82,
+  moderate: 1.0,
+  hard: 1.24
+};
+
+function cleanStr(val, maxLen = 300) {
+  if (typeof val !== "string") return "";
+  return val.trim().slice(0, maxLen);
+}
+
+function cleanDate(val) {
+  const s = cleanStr(val, 16);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
+}
+
+function getBeijingToday() {
+  return new Date(Date.now() + GYM_CONSTRAINTS.TIMEZONE_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function getBeijingWeekStart(todayStr) {
+  const base = cleanDate(todayStr) || getBeijingToday();
+  const [y, m, d] = base.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dow = dt.getUTCDay(); // 0=Sun, 1=Mon, ...
+  const deltaToMon = dow === 0 ? -6 : 1 - dow;
+  dt.setUTCDate(dt.getUTCDate() + deltaToMon);
+  return dt.toISOString().slice(0, 10);
+}
+
+function shiftIsoDate(dateStr, deltaDays) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+function genId(prefix) {
+  const rand = crypto.randomUUID
+    ? crypto.randomUUID().replace(/-/g, "").slice(0, 12)
+    : Math.random().toString(36).slice(2, 14);
+  return `${prefix}_${Date.now().toString(36)}_${rand}`;
+}
+
+function parseOptionalNumber(val, min, max, decimals = 2) {
+  if (val === null || val === undefined || val === "") return null;
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  const factor = Math.pow(10, decimals);
+  return Math.round(n * factor) / factor;
+}
+
+function sanitizeImageDataUrl(val, maxChars) {
+  if (typeof val !== "string") return "";
+  const s = val.trim();
+  if (!s || s.length > maxChars) return "";
+  // Strictly allow raster formats only (blocks stored XSS via data:image/svg+xml)
+  if (!/^data:image\/(webp|jpeg|jpg|png|gif);base64,[A-Za-z0-9+/=]+$/.test(s)) return "";
+  return s;
+}
+
+/* ==================== SCHEMA INITIALIZATION (PER-DB WEAKMAP CACHED) ==================== */
+const gymSchemaPromisesByDb = new WeakMap();
+
+export async function ensureGymTables(db) {
+  let pending = gymSchemaPromisesByDb.get(db);
+  if (pending) return pending;
+  pending = (async () => {
+    const stmts = [
+      `CREATE TABLE IF NOT EXISTS gym_workouts (
+        id TEXT PRIMARY KEY,
+        owner_role TEXT NOT NULL DEFAULT 'him',
+        workout_date TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'run',
+        duration_min INTEGER NOT NULL DEFAULT 30,
+        distance_km REAL,
+        calories INTEGER NOT NULL DEFAULT 0,
+        intensity TEXT NOT NULL DEFAULT 'moderate',
+        title TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        location TEXT NOT NULL DEFAULT '',
+        cheered_by_partner INTEGER NOT NULL DEFAULT 0,
+        cheer_note TEXT NOT NULL DEFAULT '',
+        cheered_at TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_workouts_date ON gym_workouts(workout_date DESC, created_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_workouts_owner_date ON gym_workouts(owner_role, workout_date DESC)`,
+      `CREATE TABLE IF NOT EXISTS gym_photos (
+        id TEXT PRIMARY KEY,
+        owner_role TEXT NOT NULL DEFAULT 'him',
+        taken_date TEXT NOT NULL,
+        pose TEXT NOT NULL DEFAULT 'front',
+        visibility TEXT NOT NULL DEFAULT 'shared',
+        image_data TEXT NOT NULL,
+        thumb_data TEXT NOT NULL DEFAULT '',
+        width INTEGER NOT NULL DEFAULT 0,
+        height INTEGER NOT NULL DEFAULT 0,
+        weight_kg REAL,
+        body_fat_pct REAL,
+        waist_cm REAL,
+        note TEXT NOT NULL DEFAULT '',
+        cheered_by_partner INTEGER NOT NULL DEFAULT 0,
+        cheer_note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_photos_owner_date ON gym_photos(owner_role, taken_date DESC, created_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS gym_body_metrics (
+        id TEXT PRIMARY KEY,
+        owner_role TEXT NOT NULL DEFAULT 'him',
+        log_date TEXT NOT NULL,
+        weight_kg REAL,
+        body_fat_pct REAL,
+        waist_cm REAL,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_metrics_owner_date ON gym_body_metrics(owner_role, log_date DESC)`,
+      `CREATE TABLE IF NOT EXISTS gym_goals (
+        owner_role TEXT PRIMARY KEY,
+        weekly_workouts INTEGER NOT NULL DEFAULT 4,
+        weekly_minutes INTEGER NOT NULL DEFAULT 180,
+        weekly_cardio_km REAL NOT NULL DEFAULT 15,
+        target_weight_kg REAL,
+        target_body_fat_pct REAL,
+        target_waist_cm REAL,
+        challenge_title TEXT NOT NULL DEFAULT '90天体态重塑计划',
+        challenge_target_sessions INTEGER NOT NULL DEFAULT 40,
+        challenge_start_date TEXT NOT NULL DEFAULT '',
+        challenge_end_date TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT ''
+      )`,
+      `CREATE TABLE IF NOT EXISTS gym_cheers (
+        id TEXT PRIMARY KEY,
+        from_role TEXT NOT NULL DEFAULT 'him',
+        to_role TEXT NOT NULL DEFAULT 'her',
+        kind TEXT NOT NULL DEFAULT 'cheer',
+        emoji TEXT NOT NULL DEFAULT '🔥',
+        message TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_cheers_created ON gym_cheers(created_at DESC)`
+    ];
+    for (const sql of stmts) {
+      await db.prepare(sql).run();
+    }
+    const now = new Date().toISOString();
+    const today = getBeijingToday();
+    const end90 = shiftIsoDate(today, 90);
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO gym_goals
+         (owner_role, weekly_workouts, weekly_minutes, weekly_cardio_km, challenge_title, challenge_target_sessions, challenge_start_date, challenge_end_date, updated_at)
+         VALUES ('him', 4, 180, 15, '90天体态重塑计划', 40, ?, ?, ?)`
+      )
+      .bind(today, end90, now)
+      .run();
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO gym_goals
+         (owner_role, weekly_workouts, weekly_minutes, weekly_cardio_km, challenge_title, challenge_target_sessions, challenge_start_date, challenge_end_date, updated_at)
+         VALUES ('her', 3, 150, 10, '90天轻盈元气计划', 32, ?, ?, ?)`
+      )
+      .bind(today, end90, now)
+      .run();
+  })().catch((err) => {
+    gymSchemaPromisesByDb.delete(db);
+    throw err;
+  });
+  gymSchemaPromisesByDb.set(db, pending);
+  return pending;
+}
+
+/* ==================== HYDRATORS & SUMMARY ENGINE ==================== */
+function hydrateWorkout(row) {
+  return {
+    id: row.id,
+    ownerRole: row.owner_role === "her" ? "her" : "him",
+    workoutDate: row.workout_date,
+    type: GYM_CONSTRAINTS.WORKOUT_TYPES.includes(row.type) ? row.type : "run",
+    durationMin: Math.max(1, Number(row.duration_min) || 30),
+    distanceKm: row.distance_km !== null && row.distance_km !== undefined ? Number(row.distance_km) : null,
+    calories: Math.max(0, Number(row.calories) || 0),
+    intensity: GYM_CONSTRAINTS.INTENSITY_LEVELS.includes(row.intensity) ? row.intensity : "moderate",
+    title: row.title || "",
+    note: row.note || "",
+    location: row.location || "",
+    cheeredByPartner: Boolean(row.cheered_by_partner),
+    cheerNote: row.cheer_note || "",
+    cheeredAt: row.cheered_at || "",
+    createdAt: row.created_at || "",
+    updatedAt: row.updated_at || ""
+  };
+}
+
+function hydratePhoto(row, includeFullImage = false) {
+  const out = {
+    id: row.id,
+    ownerRole: row.owner_role === "her" ? "her" : "him",
+    takenDate: row.taken_date,
+    pose: GYM_CONSTRAINTS.POSE_TYPES.includes(row.pose) ? row.pose : "front",
+    visibility: row.visibility === "private" ? "private" : "shared",
+    thumbData: row.thumb_data || "",
+    width: Number(row.width) || 0,
+    height: Number(row.height) || 0,
+    weightKg: row.weight_kg !== null && row.weight_kg !== undefined ? Number(row.weight_kg) : null,
+    bodyFatPct: row.body_fat_pct !== null && row.body_fat_pct !== undefined ? Number(row.body_fat_pct) : null,
+    waistCm: row.waist_cm !== null && row.waist_cm !== undefined ? Number(row.waist_cm) : null,
+    note: row.note || "",
+    cheeredByPartner: Boolean(row.cheered_by_partner),
+    cheerNote: row.cheer_note || "",
+    createdAt: row.created_at || "",
+    updatedAt: row.updated_at || ""
+  };
+  if (includeFullImage) {
+    out.imageData = row.image_data || row.thumb_data || "";
+  }
+  return out;
+}
+
+function hydrateMetric(row) {
+  return {
+    id: row.id,
+    ownerRole: row.owner_role === "her" ? "her" : "him",
+    logDate: row.log_date,
+    weightKg: row.weight_kg !== null && row.weight_kg !== undefined ? Number(row.weight_kg) : null,
+    bodyFatPct: row.body_fat_pct !== null && row.body_fat_pct !== undefined ? Number(row.body_fat_pct) : null,
+    waistCm: row.waist_cm !== null && row.waist_cm !== undefined ? Number(row.waist_cm) : null,
+    note: row.note || "",
+    createdAt: row.created_at || "",
+    updatedAt: row.updated_at || ""
+  };
+}
+
+function hydrateGoal(row, role) {
+  const today = getBeijingToday();
+  return {
+    ownerRole: role,
+    weeklyWorkouts: Math.max(1, Math.min(14, Number(row?.weekly_workouts) || (role === "him" ? 4 : 3))),
+    weeklyMinutes: Math.max(30, Math.min(2000, Number(row?.weekly_minutes) || (role === "him" ? 180 : 150))),
+    weeklyCardioKm: Math.max(1, Math.min(300, Number(row?.weekly_cardio_km) || (role === "him" ? 15 : 10))),
+    targetWeightKg: row?.target_weight_kg !== null && row?.target_weight_kg !== undefined ? Number(row.target_weight_kg) : null,
+    targetBodyFatPct: row?.target_body_fat_pct !== null && row?.target_body_fat_pct !== undefined ? Number(row.target_body_fat_pct) : null,
+    targetWaistCm: row?.target_waist_cm !== null && row?.target_waist_cm !== undefined ? Number(row.target_waist_cm) : null,
+    challengeTitle: row?.challenge_title || (role === "him" ? "90天体态重塑计划" : "90天轻盈元气计划"),
+    challengeTargetSessions: Math.max(4, Math.min(365, Number(row?.challenge_target_sessions) || (role === "him" ? 40 : 32))),
+    challengeStartDate: row?.challenge_start_date || today,
+    challengeEndDate: row?.challenge_end_date || shiftIsoDate(today, 90),
+    updatedAt: row?.updated_at || ""
+  };
+}
+
+function hydrateCheer(row) {
+  return {
+    id: row.id,
+    fromRole: row.from_role === "her" ? "her" : "him",
+    toRole: row.to_role === "her" ? "her" : "him",
+    kind: ["cheer", "nudge", "praise"].includes(row.kind) ? row.kind : "cheer",
+    emoji: row.emoji || "🔥",
+    message: row.message || "",
+    createdAt: row.created_at || ""
+  };
+}
+
+function computeRoleStats(workouts, goals, todayStr, weekStartStr) {
+  let weekWorkouts = 0;
+  let weekMinutes = 0;
+  let weekCardioKm = 0;
+  let weekCalories = 0;
+  let totalMinutes = 0;
+  let totalCalories = 0;
+  let longestRunKm = 0;
+  let longestSwimM = 0;
+  let longestSessionMin = 0;
+  const activeDates = new Set();
+
+  for (const w of workouts) {
+    activeDates.add(w.workoutDate);
+    totalMinutes += w.durationMin;
+    totalCalories += w.calories;
+    if (w.durationMin > longestSessionMin) longestSessionMin = w.durationMin;
+    if (w.type === "run" && w.distanceKm && w.distanceKm > longestRunKm) longestRunKm = w.distanceKm;
+    if (w.type === "swim" && w.distanceKm) {
+      const meters = Math.round(w.distanceKm * 1000);
+      if (meters > longestSwimM) longestSwimM = meters;
+    }
+    if (w.workoutDate >= weekStartStr && w.workoutDate <= todayStr) {
+      weekWorkouts += 1;
+      weekMinutes += w.durationMin;
+      weekCalories += w.calories;
+      if (w.distanceKm && ["run", "swim", "cycle", "hike"].includes(w.type)) {
+        weekCardioKm += w.distanceKm;
+      }
+    }
+  }
+
+  // Current streak (graceful: today or yesterday counts)
+  const yesterday = shiftIsoDate(todayStr, -1);
+  let streak = 0;
+  let cursor = activeDates.has(todayStr) ? todayStr : activeDates.has(yesterday) ? yesterday : "";
+  while (cursor && activeDates.has(cursor)) {
+    streak += 1;
+    cursor = shiftIsoDate(cursor, -1);
+  }
+
+  // Best streak
+  const sortedDates = [...activeDates].sort();
+  let bestStreak = 0;
+  let run = 0;
+  for (let i = 0; i < sortedDates.length; i++) {
+    if (i === 0 || shiftIsoDate(sortedDates[i - 1], 1) === sortedDates[i]) {
+      run += 1;
+    } else {
+      run = 1;
+    }
+    if (run > bestStreak) bestStreak = run;
+  }
+
+  // Challenge progress
+  const chStart = goals.challengeStartDate || "";
+  const chEnd = goals.challengeEndDate || "";
+  const challengeSessions = workouts.filter(
+    (w) => (!chStart || w.workoutDate >= chStart) && (!chEnd || w.workoutDate <= chEnd)
+  ).length;
+
+  const latest = workouts[0] || null;
+  return {
+    weekWorkouts,
+    weekMinutes,
+    weekCardioKm: Math.round(weekCardioKm * 100) / 100,
+    weekCalories,
+    totalWorkouts: workouts.length,
+    totalMinutes,
+    totalCalories,
+    streak,
+    bestStreak,
+    longestRunKm: Math.round(longestRunKm * 100) / 100,
+    longestSwimM,
+    longestSessionMin,
+    challengeSessions,
+    lastWorkoutDate: latest?.workoutDate || "",
+    lastWorkoutType: latest?.type || "",
+    lastWorkoutDuration: latest?.durationMin || 0
+  };
+}
+
+/**
+ * Ultra-lightweight Gym summary for the Cottage (/withnana/) side-door live status card.
+ * Executes 2 indexed queries and never loads any photos or heavy rows.
+ */
+export async function getGymSummaryForCottage(db) {
+  await ensureGymTables(db);
+  const today = getBeijingToday();
+  const weekStart = getBeijingWeekStart(today);
+  const [wkRes, goalsRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT owner_role, workout_date, type, duration_min, distance_km, calories
+         FROM gym_workouts
+         ORDER BY workout_date DESC, created_at DESC
+         LIMIT 120`
+      )
+      .all(),
+    db.prepare("SELECT * FROM gym_goals").all()
+  ]);
+
+  const goalMap = { him: hydrateGoal(null, "him"), her: hydrateGoal(null, "her") };
+  for (const r of goalsRes.results || []) {
+    if (r.owner_role === "him" || r.owner_role === "her") {
+      goalMap[r.owner_role] = hydrateGoal(r, r.owner_role);
+    }
+  }
+
+  const all = (wkRes.results || []).map((r) => ({
+    ownerRole: r.owner_role === "her" ? "her" : "him",
+    workoutDate: r.workout_date,
+    type: r.type,
+    durationMin: Number(r.duration_min) || 0,
+    distanceKm: r.distance_km !== null && r.distance_km !== undefined ? Number(r.distance_km) : null,
+    calories: Number(r.calories) || 0
+  }));
+  const himList = all.filter((w) => w.ownerRole === "him");
+  const herList = all.filter((w) => w.ownerRole === "her");
+  const himStats = computeRoleStats(himList, goalMap.him, today, weekStart);
+  const herStats = computeRoleStats(herList, goalMap.her, today, weekStart);
+
+  return {
+    today,
+    weekStart,
+    him: {
+      weekWorkouts: himStats.weekWorkouts,
+      weeklyGoal: goalMap.him.weeklyWorkouts,
+      weekMinutes: himStats.weekMinutes,
+      streak: himStats.streak,
+      lastWorkoutDate: himStats.lastWorkoutDate,
+      lastWorkoutType: himStats.lastWorkoutType,
+      lastWorkoutLabel: WORKOUT_TYPE_LABELS[himStats.lastWorkoutType] || ""
+    },
+    her: {
+      weekWorkouts: herStats.weekWorkouts,
+      weeklyGoal: goalMap.her.weeklyWorkouts,
+      weekMinutes: herStats.weekMinutes,
+      streak: herStats.streak,
+      lastWorkoutDate: herStats.lastWorkoutDate,
+      lastWorkoutType: herStats.lastWorkoutType,
+      lastWorkoutLabel: WORKOUT_TYPE_LABELS[herStats.lastWorkoutType] || ""
+    },
+    coupleWeekWorkouts: himStats.weekWorkouts + herStats.weekWorkouts,
+    coupleWeekMinutes: himStats.weekMinutes + herStats.weekMinutes
+  };
+}
+
+function estimateCalories(type, durationMin, intensity) {
+  const base = KCAL_PER_MIN[type] || 6.5;
+  const mul = INTENSITY_MUL[intensity] || 1.0;
+  return Math.max(10, Math.round(base * durationMin * mul));
+}
+
+/* ==================== MAIN GYM ROUTER ==================== */
+export async function handleGymRequest(request, env, subPath, method, ctx) {
+  const {
+    viewerRole,
+    isOwner,
+    auth,
+    profileRow,
+    renewedCookie,
+    readJsonBody,
+    jsonResponse,
+    rewardCottage
+  } = ctx;
+
+  await ensureGymTables(env.DB);
+  const gymPath = subPath.slice("/gym".length) || "/";
+  const partnerRole = viewerRole === "him" ? "her" : "him";
+  const himName = profileRow?.him_name || "振国";
+  const herName = profileRow?.her_name || "娜娜";
+  const actorName = viewerRole === "him" ? himName : herName;
+
+  /* -------------------- 1. 1-RTT BOOTSTRAP -------------------- */
+  if (gymPath === "/bootstrap" && method === "GET") {
+    const today = getBeijingToday();
+    const weekStart = getBeijingWeekStart(today);
+
+    const [workoutsRes, photosRes, metricsRes, goalsRes, cheersRes] = await Promise.all([
+      env.DB
+        .prepare(
+          `SELECT * FROM gym_workouts
+           ORDER BY workout_date DESC, created_at DESC
+           LIMIT ?`
+        )
+        .bind(GYM_CONSTRAINTS.MAX_WORKOUTS_BOOT)
+        .all(),
+      // STRICT PRIVACY INVARIANT: Partner NEVER receives private physique photos or metadata!
+      env.DB
+        .prepare(
+          `SELECT id, owner_role, taken_date, pose, visibility, thumb_data, width, height,
+                  weight_kg, body_fat_pct, waist_cm, note, cheered_by_partner, cheer_note,
+                  created_at, updated_at
+           FROM gym_photos
+           WHERE owner_role = ? OR visibility = 'shared'
+           ORDER BY taken_date DESC, created_at DESC
+           LIMIT ?`
+        )
+        .bind(viewerRole, GYM_CONSTRAINTS.MAX_PHOTOS_BOOT)
+        .all(),
+      env.DB
+        .prepare(
+          `SELECT * FROM gym_body_metrics
+           ORDER BY log_date DESC, created_at DESC
+           LIMIT ?`
+        )
+        .bind(GYM_CONSTRAINTS.MAX_METRICS_BOOT)
+        .all(),
+      env.DB.prepare("SELECT * FROM gym_goals").all(),
+      env.DB
+        .prepare(
+          `SELECT * FROM gym_cheers
+           ORDER BY created_at DESC
+           LIMIT ?`
+        )
+        .bind(GYM_CONSTRAINTS.MAX_CHEERS_BOOT)
+        .all()
+    ]);
+
+    const goals = {
+      him: hydrateGoal(null, "him"),
+      her: hydrateGoal(null, "her")
+    };
+    for (const r of goalsRes.results || []) {
+      if (r.owner_role === "him" || r.owner_role === "her") {
+        goals[r.owner_role] = hydrateGoal(r, r.owner_role);
+      }
+    }
+
+    const workouts = (workoutsRes.results || []).map(hydrateWorkout);
+    const photos = (photosRes.results || []).map((r) => hydratePhoto(r, false));
+    const metrics = (metricsRes.results || []).map(hydrateMetric);
+    const cheers = (cheersRes.results || []).map(hydrateCheer);
+
+    const himWorkouts = workouts.filter((w) => w.ownerRole === "him");
+    const herWorkouts = workouts.filter((w) => w.ownerRole === "her");
+    const summary = {
+      today,
+      weekStart,
+      him: computeRoleStats(himWorkouts, goals.him, today, weekStart),
+      her: computeRoleStats(herWorkouts, goals.her, today, weekStart)
+    };
+
+    return jsonResponse(
+      {
+        ok: true,
+        authenticated: true,
+        viewer: {
+          role: viewerRole,
+          isOwner,
+          authVia: auth.authVia || "token",
+          hasJournalSso: Boolean(auth.hasJournalSso),
+          name: actorName
+        },
+        names: { him: himName, her: herName },
+        today,
+        weekStart,
+        workouts,
+        photos,
+        metrics,
+        goals,
+        cheers,
+        summary
+      },
+      200,
+      renewedCookie ? { "Set-Cookie": renewedCookie } : {}
+    );
+  }
+
+  /* -------------------- 2. WORKOUT CHECK-IN CRUD + PARTNER CHEER -------------------- */
+  if (gymPath === "/workouts" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const type = GYM_CONSTRAINTS.WORKOUT_TYPES.includes(d.type) ? d.type : "run";
+    const workoutDate = cleanDate(d.workoutDate) || getBeijingToday();
+    const durationMin = Math.max(1, Math.min(GYM_CONSTRAINTS.MAX_DURATION_MIN, Math.round(Number(d.durationMin) || 30)));
+    const distanceKm = parseOptionalNumber(d.distanceKm, 0.01, GYM_CONSTRAINTS.MAX_DISTANCE_KM, 2);
+    const intensity = GYM_CONSTRAINTS.INTENSITY_LEVELS.includes(d.intensity) ? d.intensity : "moderate";
+    const rawCal = parseOptionalNumber(d.calories, 1, 5000, 0);
+    const calories = rawCal !== null ? rawCal : estimateCalories(type, durationMin, intensity);
+    const title = cleanStr(d.title || "", 60);
+    const note = cleanStr(d.note || "", 400);
+    const location = cleanStr(d.location || "", 48);
+    const now = new Date().toISOString();
+    const id = genId("wk");
+
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_workouts
+         (id, owner_role, workout_date, type, duration_min, distance_km, calories, intensity, title, note, location, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(id, viewerRole, workoutDate, type, durationMin, distanceKm, calories, intensity, title, note, location, now, now)
+      .run();
+
+    // Gently reward Cottage warmth & pet diary so both rooms live together!
+    if (typeof rewardCottage === "function") {
+      const label = WORKOUT_TYPE_LABELS[type] || "运动";
+      const distTxt = distanceKm ? (type === "swim" ? ` · ${Math.round(distanceKm * 1000)}m` : ` · ${distanceKm}km`) : "";
+      await rewardCottage(env.DB, {
+        actor: viewerRole,
+        warmthDelta: 10,
+        plantDelta: 5,
+        actionType: "gym",
+        logMessage: `${actorName}在栖光运动间完成了 ${durationMin} 分钟${label}${distTxt}，回来时眼里满是元气 ✦`
+      }).catch(() => {});
+    }
+
+    const row = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(id).first();
+    return jsonResponse({ ok: true, workout: hydrateWorkout(row) }, 201);
+  }
+
+  const wkMatch = gymPath.match(/^\/workouts\/([^/]+)$/);
+  if (wkMatch && (method === "PUT" || method === "DELETE")) {
+    let id;
+    try {
+      id = decodeURIComponent(wkMatch[1]);
+    } catch {
+      return jsonResponse({ error: "无效的训练记录 ID" }, 400);
+    }
+    const cur = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(id).first();
+    if (!cur) return jsonResponse({ error: "训练记录不存在" }, 404);
+    if (cur.owner_role !== viewerRole) {
+      return jsonResponse({ error: "只能编辑或删除自己的训练打卡记录" }, 403);
+    }
+    if (method === "DELETE") {
+      await env.DB.prepare("DELETE FROM gym_workouts WHERE id = ?").bind(id).run();
+      return jsonResponse({ ok: true, deletedId: id });
+    }
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const type = d.type !== undefined && GYM_CONSTRAINTS.WORKOUT_TYPES.includes(d.type) ? d.type : cur.type;
+    const workoutDate = d.workoutDate !== undefined ? cleanDate(d.workoutDate) || cur.workout_date : cur.workout_date;
+    const durationMin =
+      d.durationMin !== undefined
+        ? Math.max(1, Math.min(GYM_CONSTRAINTS.MAX_DURATION_MIN, Math.round(Number(d.durationMin) || cur.duration_min)))
+        : cur.duration_min;
+    const distanceKm =
+      d.distanceKm !== undefined ? parseOptionalNumber(d.distanceKm, 0.01, GYM_CONSTRAINTS.MAX_DISTANCE_KM, 2) : cur.distance_km;
+    const intensity =
+      d.intensity !== undefined && GYM_CONSTRAINTS.INTENSITY_LEVELS.includes(d.intensity) ? d.intensity : cur.intensity;
+    const calories =
+      d.calories !== undefined
+        ? parseOptionalNumber(d.calories, 1, 5000, 0) ?? estimateCalories(type, durationMin, intensity)
+        : estimateCalories(type, durationMin, intensity);
+    const title = d.title !== undefined ? cleanStr(d.title, 60) : cur.title;
+    const note = d.note !== undefined ? cleanStr(d.note, 400) : cur.note;
+    const location = d.location !== undefined ? cleanStr(d.location, 48) : cur.location;
+    const now = new Date().toISOString();
+
+    await env.DB
+      .prepare(
+        `UPDATE gym_workouts
+         SET workout_date = ?, type = ?, duration_min = ?, distance_km = ?, calories = ?, intensity = ?,
+             title = ?, note = ?, location = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(workoutDate, type, durationMin, distanceKm, calories, intensity, title, note, location, now, id)
+      .run();
+
+    const updated = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(id).first();
+    return jsonResponse({ ok: true, workout: hydrateWorkout(updated) });
+  }
+
+  const wkCheerMatch = gymPath.match(/^\/workouts\/([^/]+)\/cheer$/);
+  if (wkCheerMatch && method === "POST") {
+    let id;
+    try {
+      id = decodeURIComponent(wkCheerMatch[1]);
+    } catch {
+      return jsonResponse({ error: "无效的训练记录 ID" }, 400);
+    }
+    const cur = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(id).first();
+    if (!cur) return jsonResponse({ error: "训练记录不存在" }, 404);
+    if (cur.owner_role === viewerRole) {
+      return jsonResponse({ error: "留给另一半为你点赞加油吧 ✦" }, 400);
+    }
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const cheerNote = cleanStr(parsed.data?.cheerNote || "", 80);
+    const nextCheered = parsed.data?.cheered !== undefined ? (parsed.data.cheered ? 1 : 0) : cur.cheered_by_partner ? 0 : 1;
+    const now = new Date().toISOString();
+
+    await env.DB
+      .prepare(
+        `UPDATE gym_workouts
+         SET cheered_by_partner = ?, cheer_note = ?, cheered_at = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(nextCheered, nextCheered ? cheerNote || cur.cheer_note || "超自律，给你鼓掌！" : "", nextCheered ? now : "", now, id)
+      .run();
+
+    const updated = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(id).first();
+    return jsonResponse({ ok: true, workout: hydrateWorkout(updated) });
+  }
+
+  /* -------------------- 3. PHYSIQUE PROGRESS PHOTOS TIMELINE (PRIVACY-ENFORCED) -------------------- */
+  if (gymPath === "/photos" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const imageData = sanitizeImageDataUrl(d.imageData, GYM_CONSTRAINTS.MAX_IMAGE_CHARS);
+    if (!imageData) {
+      return jsonResponse({ error: "请上传有效的 WebP / JPEG / PNG 体态照片（压缩后不超过 800 KB）" }, 400);
+    }
+    const thumbData = sanitizeImageDataUrl(d.thumbData, GYM_CONSTRAINTS.MAX_THUMB_CHARS) || imageData.slice(0, GYM_CONSTRAINTS.MAX_THUMB_CHARS);
+    const takenDate = cleanDate(d.takenDate) || getBeijingToday();
+    const pose = GYM_CONSTRAINTS.POSE_TYPES.includes(d.pose) ? d.pose : "front";
+    const visibility = d.visibility === "private" ? "private" : "shared";
+    const width = Math.max(0, Math.min(4000, Math.round(Number(d.width) || 0)));
+    const height = Math.max(0, Math.min(4000, Math.round(Number(d.height) || 0)));
+    const weightKg = parseOptionalNumber(d.weightKg, 25, 250, 1);
+    const bodyFatPct = parseOptionalNumber(d.bodyFatPct, 3, 60, 1);
+    const waistCm = parseOptionalNumber(d.waistCm, 40, 180, 1);
+    const note = cleanStr(d.note || "", 260);
+    const now = new Date().toISOString();
+    const id = genId("gph");
+
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_photos
+         (id, owner_role, taken_date, pose, visibility, image_data, thumb_data, width, height,
+          weight_kg, body_fat_pct, waist_cm, note, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(id, viewerRole, takenDate, pose, visibility, imageData, thumbData, width, height, weightKg, bodyFatPct, waistCm, note, now, now)
+      .run();
+
+    // Auto-record body metrics curve point if user provided weight / bodyFat / waist on this photo
+    let syncedMetric = null;
+    if (weightKg !== null || bodyFatPct !== null || waistCm !== null) {
+      const existingMetric = await env.DB
+        .prepare("SELECT * FROM gym_body_metrics WHERE owner_role = ? AND log_date = ? ORDER BY created_at DESC LIMIT 1")
+        .bind(viewerRole, takenDate)
+        .first();
+      if (existingMetric) {
+        await env.DB
+          .prepare(
+            `UPDATE gym_body_metrics
+             SET weight_kg = COALESCE(?, weight_kg),
+                 body_fat_pct = COALESCE(?, body_fat_pct),
+                 waist_cm = COALESCE(?, waist_cm),
+                 updated_at = ?
+             WHERE id = ?`
+          )
+          .bind(weightKg, bodyFatPct, waistCm, now, existingMetric.id)
+          .run();
+        const mRow = await env.DB.prepare("SELECT * FROM gym_body_metrics WHERE id = ?").bind(existingMetric.id).first();
+        syncedMetric = hydrateMetric(mRow);
+      } else {
+        const mId = genId("gm");
+        await env.DB
+          .prepare(
+            `INSERT INTO gym_body_metrics (id, owner_role, log_date, weight_kg, body_fat_pct, waist_cm, note, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(mId, viewerRole, takenDate, weightKg, bodyFatPct, waistCm, note ? `体态留影同步 · ${note.slice(0, 60)}` : "体态留影同步", now, now)
+          .run();
+        const mRow = await env.DB.prepare("SELECT * FROM gym_body_metrics WHERE id = ?").bind(mId).first();
+        syncedMetric = hydrateMetric(mRow);
+      }
+    }
+
+    const row = await env.DB
+      .prepare(
+        `SELECT id, owner_role, taken_date, pose, visibility, thumb_data, width, height,
+                weight_kg, body_fat_pct, waist_cm, note, cheered_by_partner, cheer_note,
+                created_at, updated_at
+         FROM gym_photos WHERE id = ?`
+      )
+      .bind(id)
+      .first();
+    // Never echo full imageData back on POST
+    return jsonResponse({ ok: true, photo: hydratePhoto(row, false), metric: syncedMetric }, 201);
+  }
+
+  const photoMatch = gymPath.match(/^\/photos\/([^/]+)$/);
+  if (photoMatch && (method === "GET" || method === "PUT" || method === "DELETE")) {
+    let id;
+    try {
+      id = decodeURIComponent(photoMatch[1]);
+    } catch {
+      return jsonResponse({ error: "无效的照片 ID" }, 400);
+    }
+    const cur = await env.DB.prepare("SELECT * FROM gym_photos WHERE id = ?").bind(id).first();
+    if (!cur) return jsonResponse({ error: "体态照片不存在" }, 404);
+
+    if (method === "GET") {
+      // STRICT PRIVACY INVARIANT: Partner CANNOT fetch full-res private photos
+      if (cur.owner_role !== viewerRole && cur.visibility !== "shared") {
+        return jsonResponse({ error: "该体态照片已设为仅本人可见" }, 403);
+      }
+      return jsonResponse(
+        { ok: true, photo: hydratePhoto(cur, true) },
+        200,
+        { "Cache-Control": "private, max-age=86400" }
+      );
+    }
+
+    if (cur.owner_role !== viewerRole) {
+      return jsonResponse({ error: "只能修改或删除自己上传的体态照片" }, 403);
+    }
+    if (method === "DELETE") {
+      await env.DB.prepare("DELETE FROM gym_photos WHERE id = ?").bind(id).run();
+      return jsonResponse({ ok: true, deletedId: id });
+    }
+
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const takenDate = d.takenDate !== undefined ? cleanDate(d.takenDate) || cur.taken_date : cur.taken_date;
+    const pose = d.pose !== undefined && GYM_CONSTRAINTS.POSE_TYPES.includes(d.pose) ? d.pose : cur.pose;
+    const visibility = d.visibility !== undefined ? (d.visibility === "private" ? "private" : "shared") : cur.visibility;
+    const weightKg = d.weightKg !== undefined ? parseOptionalNumber(d.weightKg, 25, 250, 1) : cur.weight_kg;
+    const bodyFatPct = d.bodyFatPct !== undefined ? parseOptionalNumber(d.bodyFatPct, 3, 60, 1) : cur.body_fat_pct;
+    const waistCm = d.waistCm !== undefined ? parseOptionalNumber(d.waistCm, 40, 180, 1) : cur.waist_cm;
+    const note = d.note !== undefined ? cleanStr(d.note, 260) : cur.note;
+    const now = new Date().toISOString();
+
+    await env.DB
+      .prepare(
+        `UPDATE gym_photos
+         SET taken_date = ?, pose = ?, visibility = ?, weight_kg = ?, body_fat_pct = ?, waist_cm = ?, note = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(takenDate, pose, visibility, weightKg, bodyFatPct, waistCm, note, now, id)
+      .run();
+
+    const updated = await env.DB
+      .prepare(
+        `SELECT id, owner_role, taken_date, pose, visibility, thumb_data, width, height,
+                weight_kg, body_fat_pct, waist_cm, note, cheered_by_partner, cheer_note,
+                created_at, updated_at
+         FROM gym_photos WHERE id = ?`
+      )
+      .bind(id)
+      .first();
+    return jsonResponse({ ok: true, photo: hydratePhoto(updated, false) });
+  }
+
+  const photoCheerMatch = gymPath.match(/^\/photos\/([^/]+)\/cheer$/);
+  if (photoCheerMatch && method === "POST") {
+    let id;
+    try {
+      id = decodeURIComponent(photoCheerMatch[1]);
+    } catch {
+      return jsonResponse({ error: "无效的照片 ID" }, 400);
+    }
+    const cur = await env.DB.prepare("SELECT * FROM gym_photos WHERE id = ?").bind(id).first();
+    if (!cur) return jsonResponse({ error: "体态照片不存在" }, 404);
+    if (cur.owner_role === viewerRole) {
+      return jsonResponse({ error: "留给另一半为你点赞鼓励吧 ✦" }, 400);
+    }
+    if (cur.visibility !== "shared") {
+      return jsonResponse({ error: "该照片未对伴侣开放" }, 403);
+    }
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const cheerNote = cleanStr(parsed.data?.cheerNote || "", 80);
+    const nextCheered = parsed.data?.cheered !== undefined ? (parsed.data.cheered ? 1 : 0) : cur.cheered_by_partner ? 0 : 1;
+    const now = new Date().toISOString();
+
+    await env.DB
+      .prepare("UPDATE gym_photos SET cheered_by_partner = ?, cheer_note = ?, updated_at = ? WHERE id = ?")
+      .bind(nextCheered, nextCheered ? cheerNote || cur.cheer_note || "变化肉眼可见，太厉害啦！" : "", now, id)
+      .run();
+
+    const updated = await env.DB
+      .prepare(
+        `SELECT id, owner_role, taken_date, pose, visibility, thumb_data, width, height,
+                weight_kg, body_fat_pct, waist_cm, note, cheered_by_partner, cheer_note,
+                created_at, updated_at
+         FROM gym_photos WHERE id = ?`
+      )
+      .bind(id)
+      .first();
+    return jsonResponse({ ok: true, photo: hydratePhoto(updated, false) });
+  }
+
+  /* -------------------- 4. BODY METRICS (WEIGHT / BODY FAT / WAIST) -------------------- */
+  if (gymPath === "/metrics" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const logDate = cleanDate(d.logDate) || getBeijingToday();
+    const weightKg = parseOptionalNumber(d.weightKg, 25, 250, 1);
+    const bodyFatPct = parseOptionalNumber(d.bodyFatPct, 3, 60, 1);
+    const waistCm = parseOptionalNumber(d.waistCm, 40, 180, 1);
+    if (weightKg === null && bodyFatPct === null && waistCm === null) {
+      return jsonResponse({ error: "请至少填写体重、体脂率或腰围中的一项" }, 400);
+    }
+    const note = cleanStr(d.note || "", 160);
+    const now = new Date().toISOString();
+
+    const existing = await env.DB
+      .prepare("SELECT * FROM gym_body_metrics WHERE owner_role = ? AND log_date = ? ORDER BY created_at DESC LIMIT 1")
+      .bind(viewerRole, logDate)
+      .first();
+
+    let id;
+    if (existing) {
+      id = existing.id;
+      await env.DB
+        .prepare(
+          `UPDATE gym_body_metrics
+           SET weight_kg = ?, body_fat_pct = ?, waist_cm = ?, note = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(
+          weightKg !== null ? weightKg : existing.weight_kg,
+          bodyFatPct !== null ? bodyFatPct : existing.body_fat_pct,
+          waistCm !== null ? waistCm : existing.waist_cm,
+          note || existing.note,
+          now,
+          id
+        )
+        .run();
+    } else {
+      id = genId("gm");
+      await env.DB
+        .prepare(
+          `INSERT INTO gym_body_metrics (id, owner_role, log_date, weight_kg, body_fat_pct, waist_cm, note, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(id, viewerRole, logDate, weightKg, bodyFatPct, waistCm, note, now, now)
+        .run();
+    }
+
+    const row = await env.DB.prepare("SELECT * FROM gym_body_metrics WHERE id = ?").bind(id).first();
+    return jsonResponse({ ok: true, metric: hydrateMetric(row) }, existing ? 200 : 201);
+  }
+
+  const metricMatch = gymPath.match(/^\/metrics\/([^/]+)$/);
+  if (metricMatch && method === "DELETE") {
+    let id;
+    try {
+      id = decodeURIComponent(metricMatch[1]);
+    } catch {
+      return jsonResponse({ error: "无效的记录 ID" }, 400);
+    }
+    const cur = await env.DB.prepare("SELECT * FROM gym_body_metrics WHERE id = ?").bind(id).first();
+    if (!cur) return jsonResponse({ error: "身体指标记录不存在" }, 404);
+    if (cur.owner_role !== viewerRole) {
+      return jsonResponse({ error: "只能删除自己的身体指标记录" }, 403);
+    }
+    await env.DB.prepare("DELETE FROM gym_body_metrics WHERE id = ?").bind(id).run();
+    return jsonResponse({ ok: true, deletedId: id });
+  }
+
+  /* -------------------- 5. PERSONAL GOALS & MILESTONES -------------------- */
+  if (gymPath === "/goals" && method === "PUT") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const curRow = await env.DB.prepare("SELECT * FROM gym_goals WHERE owner_role = ?").bind(viewerRole).first();
+    const cur = hydrateGoal(curRow, viewerRole);
+    const now = new Date().toISOString();
+
+    const weeklyWorkouts =
+      d.weeklyWorkouts !== undefined
+        ? Math.max(1, Math.min(14, Math.round(Number(d.weeklyWorkouts) || cur.weeklyWorkouts)))
+        : cur.weeklyWorkouts;
+    const weeklyMinutes =
+      d.weeklyMinutes !== undefined
+        ? Math.max(30, Math.min(2000, Math.round(Number(d.weeklyMinutes) || cur.weeklyMinutes)))
+        : cur.weeklyMinutes;
+    const weeklyCardioKm =
+      d.weeklyCardioKm !== undefined
+        ? Math.max(1, Math.min(300, Math.round((Number(d.weeklyCardioKm) || cur.weeklyCardioKm) * 10) / 10))
+        : cur.weeklyCardioKm;
+    const targetWeightKg =
+      d.targetWeightKg !== undefined ? parseOptionalNumber(d.targetWeightKg, 25, 250, 1) : cur.targetWeightKg;
+    const targetBodyFatPct =
+      d.targetBodyFatPct !== undefined ? parseOptionalNumber(d.targetBodyFatPct, 3, 60, 1) : cur.targetBodyFatPct;
+    const targetWaistCm =
+      d.targetWaistCm !== undefined ? parseOptionalNumber(d.targetWaistCm, 40, 180, 1) : cur.targetWaistCm;
+    const challengeTitle =
+      d.challengeTitle !== undefined ? cleanStr(d.challengeTitle, 40) || cur.challengeTitle : cur.challengeTitle;
+    const challengeTargetSessions =
+      d.challengeTargetSessions !== undefined
+        ? Math.max(4, Math.min(365, Math.round(Number(d.challengeTargetSessions) || cur.challengeTargetSessions)))
+        : cur.challengeTargetSessions;
+    const challengeStartDate =
+      d.challengeStartDate !== undefined ? cleanDate(d.challengeStartDate) || cur.challengeStartDate : cur.challengeStartDate;
+    const challengeEndDate =
+      d.challengeEndDate !== undefined ? cleanDate(d.challengeEndDate) || cur.challengeEndDate : cur.challengeEndDate;
+
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_goals
+         (owner_role, weekly_workouts, weekly_minutes, weekly_cardio_km, target_weight_kg, target_body_fat_pct,
+          target_waist_cm, challenge_title, challenge_target_sessions, challenge_start_date, challenge_end_date, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(owner_role) DO UPDATE SET
+           weekly_workouts = excluded.weekly_workouts,
+           weekly_minutes = excluded.weekly_minutes,
+           weekly_cardio_km = excluded.weekly_cardio_km,
+           target_weight_kg = excluded.target_weight_kg,
+           target_body_fat_pct = excluded.target_body_fat_pct,
+           target_waist_cm = excluded.target_waist_cm,
+           challenge_title = excluded.challenge_title,
+           challenge_target_sessions = excluded.challenge_target_sessions,
+           challenge_start_date = excluded.challenge_start_date,
+           challenge_end_date = excluded.challenge_end_date,
+           updated_at = excluded.updated_at`
+      )
+      .bind(
+        viewerRole,
+        weeklyWorkouts,
+        weeklyMinutes,
+        weeklyCardioKm,
+        targetWeightKg,
+        targetBodyFatPct,
+        targetWaistCm,
+        challengeTitle,
+        challengeTargetSessions,
+        challengeStartDate,
+        challengeEndDate,
+        now
+      )
+      .run();
+
+    const updated = await env.DB.prepare("SELECT * FROM gym_goals WHERE owner_role = ?").bind(viewerRole).first();
+    return jsonResponse({ ok: true, goal: hydrateGoal(updated, viewerRole) });
+  }
+
+  /* -------------------- 6. COUPLE CHEERS & ACCOUNTABILITY NUDGE -------------------- */
+  if (gymPath === "/cheers" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const kind = ["cheer", "nudge", "praise"].includes(d.kind) ? d.kind : "cheer";
+    const emoji = cleanStr(d.emoji || "", 8) || (kind === "nudge" ? "⚡" : kind === "praise" ? "👏" : "🔥");
+    const defaultMsg =
+      kind === "nudge"
+        ? "今天准备去出汗了吗？等你一起点亮本周运动环！"
+        : kind === "praise"
+          ? "今天的训练状态太棒了，继续闪闪发光 ✦"
+          : "给你送来一颗元气打气弹，加油冲呀！";
+    const message = cleanStr(d.message || "", 120) || defaultMsg;
+    const now = new Date().toISOString();
+    const id = genId("gch");
+
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_cheers (id, from_role, to_role, kind, emoji, message, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(id, viewerRole, partnerRole, kind, emoji, message, now)
+      .run();
+
+    // Trim old cheers beyond 80 rows to keep table compact
+    await env.DB
+      .prepare("DELETE FROM gym_cheers WHERE id NOT IN (SELECT id FROM gym_cheers ORDER BY created_at DESC LIMIT 80)")
+      .run();
+
+    const row = await env.DB.prepare("SELECT * FROM gym_cheers WHERE id = ?").bind(id).first();
+    return jsonResponse({ ok: true, cheer: hydrateCheer(row) }, 201);
+  }
+
+  /* -------------------- 7. PERSONAL BACKUP EXPORT (PRIVACY-SAFE) -------------------- */
+  if (gymPath === "/export" && method === "GET") {
+    const [wkRes, phRes, mtRes, glRes] = await Promise.all([
+      env.DB.prepare("SELECT * FROM gym_workouts WHERE owner_role = ? ORDER BY workout_date DESC").bind(viewerRole).all(),
+      env.DB.prepare("SELECT * FROM gym_photos WHERE owner_role = ? ORDER BY taken_date DESC").bind(viewerRole).all(),
+      env.DB.prepare("SELECT * FROM gym_body_metrics WHERE owner_role = ? ORDER BY log_date DESC").bind(viewerRole).all(),
+      env.DB.prepare("SELECT * FROM gym_goals WHERE owner_role = ?").bind(viewerRole).first()
+    ]);
+
+    return jsonResponse(
+      {
+        exportedAt: new Date().toISOString(),
+        space: "kinetic-room",
+        ownerRole: viewerRole,
+        workouts: (wkRes.results || []).map(hydrateWorkout),
+        photos: (phRes.results || []).map((r) => hydratePhoto(r, true)),
+        metrics: (mtRes.results || []).map(hydrateMetric),
+        goal: hydrateGoal(glRes, viewerRole)
+      },
+      200,
+      {
+        "Content-Disposition": `attachment; filename="kinetic-room-${viewerRole}-${getBeijingToday()}.json"`
+      }
+    );
+  }
+
+  return jsonResponse({ error: "未找到对应的栖光运动间接口" }, 404);
+}

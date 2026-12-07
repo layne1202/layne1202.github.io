@@ -37,8 +37,8 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="withnana.css?v=20261206i">
-    <link rel="stylesheet" href="withnana-cottage.css?v=20261206i">
+    <link rel="stylesheet" href="withnana.css?v=20261207a">
+    <link rel="stylesheet" href="withnana-cottage.css?v=20261207a">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -46,6 +46,15 @@
       <div class="wn-orb wn-orb-1"></div>
       <div class="wn-orb wn-orb-2"></div>
       <div class="wn-grain"></div>
+    </div>
+
+    <!-- Seamless Cottage ⇄ Kinetic Room Architectural Doorway Curtain -->
+    <div id="wn-door-curtain" class="wn-door-curtain" hidden aria-hidden="true">
+      <div class="wn-door-curtain-inner">
+        <div class="wn-door-curtain-mark">✦</div>
+        <p class="wn-door-curtain-kicker" id="wn-door-curtain-kicker">KINETIC ROOM · 栖光运动间</p>
+        <strong class="wn-door-curtain-title" id="wn-door-curtain-title">换好运动鞋，推门步入今日训练室</strong>
+      </div>
     </div>
 
     <!-- Zero-Flash Warm Boot Veil -->
@@ -232,6 +241,10 @@
 
           <!-- Right Actions -->
           <div class="wn-header-actions">
+            <a href="../gym/" class="wn-gym-top-btn" id="wn-header-gym-link" data-door-target="gym" title="推门进入栖光运动间 · 双人健身打卡与体态时间线">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h2.5l1.4-3.3 2.1 6.6 1.4-3.3h2.1"/></svg>
+              <span>运动间</span>
+            </a>
             <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-quick-upload-btn">
               <span>+ 冲印照片</span>
             </button>
@@ -351,6 +364,28 @@
 
           <!-- Optional On-This-Day / Unread Back-Note / Pending Blind Q&A Gentle Ribbons -->
           <div id="wn-now-ribbons" class="wn-now-ribbons" hidden></div>
+
+          <!-- Architectural Side-Door Card: Seamless Portal to 栖光运动间 · Kinetic Room -->
+          <article id="wn-gym-doorway-card" class="wn-gym-door-card" aria-label="栖光运动间侧门入口">
+            <div class="wn-gym-door-left">
+              <div class="wn-gym-door-emblem" aria-hidden="true">
+                <svg viewBox="0 0 44 44" fill="none">
+                  <circle cx="22" cy="22" r="17" stroke="currentColor" stroke-opacity="0.2" stroke-width="3"/>
+                  <circle cx="22" cy="22" r="17" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="78 32" transform="rotate(-90 22 22)"/>
+                  <path d="M13.5 22h4l2-5 3.4 10 2.1-5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <div class="wn-gym-door-copy">
+                <span class="wn-gym-door-kicker">SIDE DOOR · 暖居侧门 · 栖光运动间</span>
+                <strong id="wn-gym-door-title">振国与娜娜的双人运动间</strong>
+                <small id="wn-gym-door-meta">本周并肩流汗 · 记录每一次跑步、游泳与体态蜕变时间线</small>
+              </div>
+            </div>
+            <a href="../gym/" class="wn-gym-door-cta" data-door-target="gym">
+              <span>推门去运动间</span>
+              <span class="wn-gym-door-arrow" aria-hidden="true">→</span>
+            </a>
+          </article>
 
           <!-- Two-Column Showcase: Featured Frame ("想你时翻一帧") + Recent Moments & Upcoming Reunion -->
           <div class="wn-now-grid">
@@ -1198,10 +1233,10 @@
     <datalist id="wn-city-datalist"></datalist>
 
     <!-- Leaflet + Map engine (~196 KB) are lazy-loaded on demand when entering 足迹 tab -->
-    <script src="../assets/site-sso.js?v=20261206a" defer></script>
-    <script src="withnana-data.js?v=20261206i" defer></script>
-    <script src="withnana-cottage-data.js?v=20261206i" defer></script>
-    <script src="withnana-cottage.js?v=20261206i" defer></script>
-    <script src="withnana.js?v=20261206i" defer></script>
+    <script src="../assets/site-sso.js?v=20261207a" defer></script>
+    <script src="withnana-data.js?v=20261207a" defer></script>
+    <script src="withnana-cottage-data.js?v=20261207a" defer></script>
+    <script src="withnana-cottage.js?v=20261207a" defer></script>
+    <script src="withnana.js?v=20261207a" defer></script>
   </body>
 </html>

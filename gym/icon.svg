@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#171B22"/>
+      <stop offset="100%" stop-color="#0B0D11"/>
+    </linearGradient>
+    <linearGradient id="ringA" x1="20" y1="20" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6A649"/>
+      <stop offset="100%" stop-color="#E4694D"/>
+    </linearGradient>
+    <linearGradient id="ringB" x1="100" y1="24" x2="28" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#35D0A2"/>
+      <stop offset="100%" stop-color="#1EA484"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#bg)"/>
+  <circle cx="64" cy="64" r="42" stroke="rgba(255,255,255,0.09)" stroke-width="8"/>
+  <circle cx="64" cy="64" r="42" stroke="url(#ringA)" stroke-width="8" stroke-linecap="round" stroke-dasharray="205 64" transform="rotate(-90 64 64)"/>
+  <circle cx="64" cy="64" r="28" stroke="rgba(255,255,255,0.08)" stroke-width="7"/>
+  <circle cx="64" cy="64" r="28" stroke="url(#ringB)" stroke-width="7" stroke-linecap="round" stroke-dasharray="128 52" transform="rotate(-90 64 64)"/>
+  <path d="M47 65H55L60 53L68 75L73 65H81" stroke="#FAF6EE" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

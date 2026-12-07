@@ -17,6 +17,8 @@
  *    - All logical calendar dates (capsules, check-in streaks, sealed photos) use Asia/Shanghai (UTC+8).
  */
 
+import { handleGymRequest, getGymSummaryForCottage } from "./gym.js";
+
 export const WITHNANA_CONSTRAINTS = Object.freeze({
   PARTNER_COOKIE: "withnana_session",
   SESSION_DAYS: 15,
@@ -1357,8 +1359,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   /* ==================== 2. AUTHENTICATION BARRIER (HIM OR HER ONLY) ==================== */
   const auth = await resolveWithNanaAuth(request, env, helpers);
   if (!auth) {
-    // On /bootstrap 401, include auth-gate discovery flags so the frontend boots in 1 RTT instead of 2!
-    if (subPath === "/bootstrap" && method === "GET") {
+    // On /bootstrap or /gym/bootstrap 401, include auth-gate discovery flags so the frontend boots in 1 RTT!
+    if ((subPath === "/bootstrap" || subPath === "/gym/bootstrap") && method === "GET") {
       const [profile, v2Row] = await Promise.all([loadProfileRaw(env.DB), loadCottageV2Raw(env.DB)]);
       const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
       const himCodeConfigured = Boolean(cleanStr(env.WITHNANA_HIM_CODE || "", 64) || v2Prefs?.himCodeHash);
@@ -1367,11 +1369,14 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         {
           ok: false,
           authenticated: false,
-          error: "请先验证你们的专属身份后再进入千里暖居",
+          error:
+            subPath === "/gym/bootstrap"
+              ? "请先验证你们的专属身份后再进入栖光运动间"
+              : "请先验证你们的专属身份后再进入千里暖居",
           tokenLoginEnabled: himCodeConfigured || herCodeConfigured,
           partnerPassEnabled: herCodeConfigured,
           sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
-          siteTitle: hydrateProfile(profile, false).siteTitle
+          siteTitle: subPath === "/gym/bootstrap" ? "栖光运动间 · Kinetic Room" : hydrateProfile(profile, false).siteTitle
         },
         401
       );
@@ -1382,9 +1387,32 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   const viewerRole = auth.role; // "him" | "her"
   const isOwner = Boolean(auth.isOwner);
 
+  /* ==================== 2.5. KINETIC ROOM (/gym/) SUB-ROUTER ==================== */
+  if (subPath === "/gym" || subPath.startsWith("/gym/")) {
+    const profileRow = await loadProfileRaw(env.DB);
+    let renewedCookie = "";
+    if (subPath === "/gym/bootstrap" && method === "GET" && auth.authVia === "token" && auth.payload) {
+      const remaining = Number(auth.payload.exp || 0) - Math.floor(Date.now() / 1000);
+      if (remaining > 0 && remaining < PARTNER_RENEW_THRESHOLD_SECONDS) {
+        const refreshed = await createPartnerSessionToken(env.SESSION_SECRET, profileRow.partner_token_version, helpers, auth.role);
+        renewedCookie = buildPartnerCookie(refreshed.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain);
+      }
+    }
+    return handleGymRequest(request, env, subPath, method, {
+      viewerRole,
+      isOwner,
+      auth,
+      profileRow,
+      renewedCookie,
+      readJsonBody,
+      jsonResponse,
+      rewardCottage
+    });
+  }
+
   /* ==================== 3. FULL BOOTSTRAP (WITH SLIDING 15-DAY COOKIE RENEWAL) ==================== */
   if (subPath === "/bootstrap" && method === "GET") {
-    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes, v2Row] = await Promise.all([
+    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes, v2Row, gymSummary] = await Promise.all([
       loadProfileRaw(env.DB),
       env.DB.prepare("SELECT * FROM wn_reunions ORDER BY start_date DESC, episode_num DESC").all(),
       env.DB
@@ -1402,7 +1430,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       loadHomeRaw(env.DB),
       env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all(),
       env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all(),
-      loadCottageV2Raw(env.DB)
+      loadCottageV2Raw(env.DB),
+      getGymSummaryForCottage(env.DB).catch(() => null)
     ]);
 
     // Sliding 15-day renewal directly on /bootstrap so 1-RTT boot never skips renewal!
@@ -1444,7 +1473,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         pets: (petsRes.results || []).map(hydratePet),
         petLogs: (logsRes.results || []).map(hydratePetLog),
         souvenirs: deriveCitySouvenirs(hydratedReunions),
-        cottageV2: hydrateCottageV2(v2Row)
+        cottageV2: hydrateCottageV2(v2Row),
+        gymSummary
       },
       200,
       renewedCookie ? { "Set-Cookie": renewedCookie } : {}

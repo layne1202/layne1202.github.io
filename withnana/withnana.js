@@ -600,6 +600,7 @@
     state.pets = d.pets || [];
     state.petLogs = d.petLogs || [];
     state.souvenirs = d.souvenirs || [];
+    state.gymSummary = d.gymSummary || null;
     if (resetFmnTab) state.fmnTab = state.viewer.role === "her" ? "forHim" : "forHer";
   }
 
@@ -1117,7 +1118,8 @@
       ribBox.innerHTML = "";
     }
 
-    // 6. Featured Curated Memory
+    // 6. Featured Curated Memory & Live Gym Side-Door Summary
+    renderGymDoorwayCard();
     renderFeaturedMemory();
 
     // 7. Upcoming/Latest Ticket Preview
@@ -3592,8 +3594,77 @@
     });
   }
 
+  function renderGymDoorwayCard() {
+    const titleEl = $("wn-gym-door-title");
+    const metaEl = $("wn-gym-door-meta");
+    if (!titleEl || !metaEl) return;
+    const gs = state.gymSummary;
+    const p = state.profile;
+    const himNm = p?.him?.name || "振国";
+    const herNm = p?.her?.name || "娜娜";
+    if (!gs || !gs.him || !gs.her) {
+      titleEl.textContent = `${himNm}与${herNm}的双人运动间`;
+      metaEl.textContent = "零密码推门直达 · 跑步游泳 3 秒打卡 · 体态时间线滑动对比";
+      return;
+    }
+    const coupleWk = Number(gs.coupleWeekWorkouts || 0);
+    const coupleMin = Number(gs.coupleWeekMinutes || 0);
+    titleEl.textContent =
+      coupleWk > 0
+        ? `本周双人已流汗 ${coupleWk} 练 · 共 ${coupleMin} 分钟`
+        : "本周运动环待点亮 · 一起去出点汗吧";
+    const himTxt = `${himNm} ${gs.him.weekWorkouts}/${gs.him.weeklyGoal} 练${gs.him.streak > 0 ? ` (🔥${gs.him.streak}天)` : ""}`;
+    const herTxt = `${herNm} ${gs.her.weekWorkouts}/${gs.her.weeklyGoal} 练${gs.her.streak > 0 ? ` (🔥${gs.her.streak}天)` : ""}`;
+    metaEl.textContent = `${himTxt}  ·  ${herTxt}  ·  体态时间线与滑动对比`;
+  }
+
+  function playDoorTransitionToGym(href) {
+    const targetUrl = href || "../gym/";
+    try {
+      sessionStorage.setItem("kinetic-door-transition", "from-cottage");
+    } catch {}
+    const curtain = $("wn-door-curtain");
+    if (curtain) {
+      $("wn-door-curtain-kicker").textContent = "KINETIC ROOM · 栖光运动间";
+      $("wn-door-curtain-title").textContent = "换好运动鞋，推门步入今日训练室";
+      curtain.hidden = false;
+      curtain.classList.remove("is-exiting");
+      window.setTimeout(() => {
+        window.location.href = targetUrl;
+      }, 280);
+    } else {
+      window.location.href = targetUrl;
+    }
+  }
+
+  function playReturnFromGymIfNeeded() {
+    try {
+      if (sessionStorage.getItem("cottage-door-transition") !== "from-gym") return;
+      sessionStorage.removeItem("cottage-door-transition");
+      const curtain = $("wn-door-curtain");
+      if (!curtain) return;
+      $("wn-door-curtain-kicker").textContent = "ONE WARM LAMP · 千里暖居";
+      $("wn-door-curtain-title").textContent = "擦干汗水，欢迎回到暖居";
+      curtain.hidden = false;
+      curtain.classList.remove("is-exiting");
+      window.setTimeout(() => {
+        curtain.classList.add("is-exiting");
+        window.setTimeout(() => {
+          curtain.hidden = true;
+        }, 420);
+      }, 240);
+    } catch {}
+  }
+
   /* ==================== INIT ==================== */
   initThemeAndScrollbars();
+  playReturnFromGymIfNeeded();
   bindEvents();
+  document.querySelectorAll('[data-door-target="gym"]').forEach((link) => {
+    link.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      playDoorTransitionToGym(link.getAttribute("href"));
+    });
+  });
   checkSessionOnBoot();
 })();

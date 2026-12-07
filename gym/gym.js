@@ -1,0 +1,2535 @@
+/**
+ * 栖光运动间 · Kinetic Room (/gym/) — Dual-Person Fitness & Physique Transformation Engine
+ * Built with 1-RTT boot, 6 MB BoundedLruCache, dirty-tab lazy rendering, zero-idle loops,
+ * WebP+EXIF-strip compression, touch-drag Before/After slider, Time-Lapse replay & Cottage doorway sync.
+ */
+(function () {
+  "use strict";
+
+  const GYM_CLIENT_CONSTRAINTS = Object.freeze({
+    API_BASE: "/api/journal/withnana",
+    GYM_BASE: "/api/journal/withnana/gym",
+    API_TIMEOUT_MS: 15000,
+    PHOTO_CACHE_MAX_BYTES: 6 * 1024 * 1024,
+    MAX_UPLOAD_SIDE: 1280,
+    MAX_THUMB_SIDE: 360,
+    THEME_KEY: "kinetic-theme-mode",
+    PRIVACY_BLUR_KEY: "kinetic-privacy-blur"
+  });
+
+  const SPORTS = [
+    { id: "run", name: "跑步", icon: "🏃", unit: "km", showDist: true },
+    { id: "swim", name: "游泳", icon: "🏊", unit: "m", showDist: true },
+    { id: "strength", name: "力量", icon: "🏋️", unit: "", showDist: false },
+    { id: "cycle", name: "骑行", icon: "🚴", unit: "km", showDist: true },
+    { id: "ball", name: "球类", icon: "🏸", unit: "", showDist: false },
+    { id: "hike", name: "徒步", icon: "🥾", unit: "km", showDist: true },
+    { id: "hiit", name: "HIIT", icon: "🔥", unit: "", showDist: false },
+    { id: "yoga", name: "拉伸", icon: "🧘", unit: "", showDist: false }
+  ];
+  const SPORT_MAP = Object.fromEntries(SPORTS.map((s) => [s.id, s]));
+
+  const POSE_LABELS = {
+    front: "正面",
+    side: "侧面",
+    back: "背面",
+    gym: "训练随拍"
+  };
+
+  const INTENSITY_LABELS = {
+    easy: "轻松恢复",
+    moderate: "酣畅燃脂",
+    hard: "突破极限"
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  /* ==================== BOUNDED 6 MB LRU CACHE FOR FULL-RES PHOTOS ==================== */
+  class BoundedLruCache {
+    constructor(maxBytes) {
+      this.maxBytes = maxBytes;
+      this.totalBytes = 0;
+      this.map = new Map();
+    }
+    get(key) {
+      if (!this.map.has(key)) return null;
+      const entry = this.map.get(key);
+      this.map.delete(key);
+      this.map.set(key, entry);
+      return entry.value;
+    }
+    set(key, value) {
+      const size = typeof value === "string" ? value.length * 2 : 1024;
+      if (this.map.has(key)) {
+        this.totalBytes -= this.map.get(key).size;
+        this.map.delete(key);
+      }
+      while (this.totalBytes + size > this.maxBytes && this.map.size > 0) {
+        const oldestKey = this.map.keys().next().value;
+        this.totalBytes -= this.map.get(oldestKey).size;
+        this.map.delete(oldestKey);
+      }
+      this.map.set(key, { value, size });
+      this.totalBytes += size;
+    }
+    delete(key) {
+      if (!this.map.has(key)) return;
+      this.totalBytes -= this.map.get(key).size;
+      this.map.delete(key);
+    }
+    clear() {
+      this.map.clear();
+      this.totalBytes = 0;
+    }
+  }
+
+  const fullPhotoCache = new BoundedLruCache(GYM_CLIENT_CONSTRAINTS.PHOTO_CACHE_MAX_BYTES);
+  const fullPhotoInFlight = new Map();
+
+  /* ==================== APPLICATION STATE ==================== */
+  const state = {
+    authenticated: false,
+    viewer: { role: "him", isOwner: true, name: "振国", hasJournalSso: false },
+    names: { him: "振国", her: "娜娜" },
+    today: "",
+    weekStart: "",
+    workouts: [],
+    photos: [],
+    metrics: [],
+    goals: { him: null, her: null },
+    cheers: [],
+    summary: null,
+
+    activeTab: "today",
+    dirtyTabs: new Set(["today", "transform", "logs", "goals"]),
+
+    // UI Filters
+    heatmapScope: "me", // me | partner | both
+    photoOwnerFilter: "me", // me | partner
+    poseFilter: "all", // all | front | side | back | gym
+    metricChartKind: "weightKg", // weightKg | bodyFatPct | waistCm
+    volScope: "me", // me | partner
+    logsOwnerFilter: "all", // all | me | partner
+    logsTypeFilter: "all",
+    privacyBlur: false,
+    themeMode: "auto", // auto | light | dark
+
+    // Workout modal working state
+    wkType: "run",
+    wkIntensity: "moderate",
+
+    // Photo upload working state
+    pendingPhoto: null, // { imageData, thumbData, width, height }
+    phPose: "front",
+    phVis: "shared",
+
+    // Compare studio state
+    cmpMode: "slider", // slider | side
+    cmpList: [],
+    cmpIdA: "",
+    cmpIdB: "",
+    cmpSplitPct: 50,
+
+    // Time-lapse theater state
+    tlFrames: [],
+    tlIdx: 0,
+    tlPlaying: false,
+    tlSpeedMs: 1100,
+    tlTimer: null,
+    tlActiveLayer: "a"
+  };
+
+  /* ==================== UTILITIES ==================== */
+  function escapeHtml(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function getBeijingToday() {
+    return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+
+  function shiftDate(dateStr, deltaDays) {
+    const [y, m, d] = (dateStr || getBeijingToday()).split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+    return dt.toISOString().slice(0, 10);
+  }
+
+  function daysBetween(dateA, dateB) {
+    if (!dateA || !dateB) return 0;
+    const ms = Date.parse(`${dateB}T00:00:00Z`) - Date.parse(`${dateA}T00:00:00Z`);
+    return Math.round(ms / 86400000);
+  }
+
+  function formatShortDate(dateStr) {
+    if (!dateStr) return "";
+    const parts = dateStr.split("-");
+    return parts.length === 3 ? `${Number(parts[1])}月${Number(parts[2])}日` : dateStr;
+  }
+
+  function myRole() {
+    return state.viewer?.role === "her" ? "her" : "him";
+  }
+
+  function partnerRole() {
+    return myRole() === "him" ? "her" : "him";
+  }
+
+  function roleName(r) {
+    return r === "her" ? state.names.her || "娜娜" : state.names.him || "振国";
+  }
+
+  function formatPace(type, durationMin, distanceKm) {
+    if (!distanceKm || distanceKm <= 0 || !durationMin || durationMin <= 0) return "";
+    if (type === "swim") {
+      const meters = distanceKm * 1000;
+      const secPer100m = Math.round((durationMin * 60) / (meters / 100));
+      const m = Math.floor(secPer100m / 60);
+      const s = String(secPer100m % 60).padStart(2, "0");
+      return `${m}'${s}" /100m`;
+    }
+    if (type === "run" || type === "hike") {
+      const secPerKm = Math.round((durationMin * 60) / distanceKm);
+      const m = Math.floor(secPerKm / 60);
+      const s = String(secPerKm % 60).padStart(2, "0");
+      return `${m}'${s}" /km`;
+    }
+    if (type === "cycle") {
+      const kmh = (distanceKm / (durationMin / 60)).toFixed(1);
+      return `${kmh} km/h`;
+    }
+    return "";
+  }
+
+  function formatDistDisplay(type, distanceKm) {
+    if (!distanceKm || distanceKm <= 0) return "";
+    if (type === "swim") return `${Math.round(distanceKm * 1000)} m`;
+    return `${Number(distanceKm).toFixed(distanceKm % 1 === 0 ? 0 : 1)} km`;
+  }
+
+  let toastTimer = null;
+  function showToast(msg, ms = 2200) {
+    const el = $("kr-toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, ms);
+  }
+
+  async function apiFetch(fullPath, options = {}) {
+    const { timeoutMs = GYM_CLIENT_CONSTRAINTS.API_TIMEOUT_MS, ...rest } = options;
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(fullPath, {
+        credentials: "include",
+        headers: {
+          ...(rest.body ? { "Content-Type": "application/json" } : {}),
+          ...(rest.headers || {})
+        },
+        ...rest,
+        signal: ctrl?.signal
+      });
+      let data = null;
+      const ct = res.headers.get("content-type") || "";
+      if (ct.includes("application/json")) {
+        data = await res.json().catch(() => null);
+      }
+      return { ok: res.ok, status: res.status, data };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  /* ==================== INTELLIGENT CIRCADIAN DUAL THEME ==================== */
+  function isBeijingNight() {
+    const bj = new Date(Date.now() + 8 * 3600 * 1000);
+    const mins = bj.getUTCHours() * 60 + bj.getUTCMinutes();
+    return mins >= 19 * 60 + 30 || mins < 6 * 60;
+  }
+
+  function applyThemeMode(mode, notify = false) {
+    state.themeMode = ["auto", "light", "dark"].includes(mode) ? mode : "auto";
+    try {
+      localStorage.setItem(GYM_CLIENT_CONSTRAINTS.THEME_KEY, state.themeMode);
+    } catch {}
+    const isDark = state.themeMode === "dark" || (state.themeMode === "auto" && isBeijingNight());
+    document.documentElement.classList.toggle("is-kinetic-dark", isDark);
+    const meta = $("gym-theme-color");
+    if (meta) meta.setAttribute("content", isDark ? "#0B0D11" : "#F5F2EC");
+
+    const icon = state.themeMode === "auto" ? "◐" : state.themeMode === "dark" ? "☾" : "☀";
+    const text = state.themeMode === "auto" ? "智能双境" : state.themeMode === "dark" ? "暗夜馆" : "晨光白";
+    document.querySelectorAll("[data-theme-icon]").forEach((el) => { el.textContent = icon; });
+    document.querySelectorAll("[data-theme-text]").forEach((el) => { el.textContent = text; });
+    if (notify) {
+      showToast(
+        state.themeMode === "auto"
+          ? `已切至智能双境（当前为${isDark ? "暗夜运动馆" : "建筑晨光白"}）`
+          : state.themeMode === "dark"
+            ? "已锁定轻奢暗夜运动馆 ☾"
+            : "已锁定建筑晨光白 ☀",
+        1700
+      );
+    }
+  }
+
+  function cycleThemeMode() {
+    const order = ["auto", "light", "dark"];
+    const next = order[(order.indexOf(state.themeMode) + 1) % order.length];
+    applyThemeMode(next, true);
+  }
+
+  /* ==================== PUBLIC PRIVACY SOFT-BLUR SHIELD ==================== */
+  function applyPrivacyBlur(enabled, notify = false) {
+    state.privacyBlur = Boolean(enabled);
+    try {
+      localStorage.setItem(GYM_CLIENT_CONSTRAINTS.PRIVACY_BLUR_KEY, state.privacyBlur ? "1" : "0");
+    } catch {}
+    document.body.classList.toggle("is-privacy-blur", state.privacyBlur);
+    const hdrBtn = $("kr-privacy-toggle-btn");
+    if (hdrBtn) {
+      hdrBtn.classList.toggle("is-active", state.privacyBlur);
+      hdrBtn.setAttribute("aria-pressed", String(state.privacyBlur));
+    }
+    const pill = $("kr-transform-privacy-btn");
+    const lbl = $("kr-privacy-pill-label");
+    if (pill) {
+      pill.classList.toggle("is-active", state.privacyBlur);
+      pill.setAttribute("aria-pressed", String(state.privacyBlur));
+    }
+    if (lbl) lbl.textContent = state.privacyBlur ? "隐私柔焦：开（点图预览）" : "隐私柔焦：关";
+    if (notify) {
+      showToast(state.privacyBlur ? "已开启公共场合隐私柔焦 · 点按图片即可局部清晰" : "已关闭隐私柔焦", 1800);
+    }
+  }
+
+  /* ==================== SEAMLESS COTTAGE ⇄ KINETIC ROOM DOORWAY ==================== */
+  function playArrivalDoorwayIfNeeded() {
+    try {
+      if (sessionStorage.getItem("kinetic-door-transition") !== "from-cottage") return;
+      sessionStorage.removeItem("kinetic-door-transition");
+      const curtain = $("kr-door-curtain");
+      if (!curtain) return;
+      $("kr-door-kicker").textContent = "KINETIC ROOM · 栖光运动间";
+      $("kr-door-title").textContent = "换好运动鞋，步入今日训练室";
+      curtain.hidden = false;
+      curtain.classList.remove("is-exiting");
+      setTimeout(() => {
+        curtain.classList.add("is-exiting");
+        setTimeout(() => {
+          curtain.hidden = true;
+          document.documentElement.classList.remove("is-arriving-cottage");
+        }, 420);
+      }, 280);
+    } catch {}
+  }
+
+  function navigateBackToCottage(href) {
+    const targetUrl = href || "../withnana/";
+    try {
+      sessionStorage.setItem("cottage-door-transition", "from-gym");
+    } catch {}
+    const curtain = $("kr-door-curtain");
+    if (curtain) {
+      $("kr-door-kicker").textContent = "ONE WARM LAMP · 千里暖居";
+      $("kr-door-title").textContent = "擦干汗水，推门回到暖居";
+      curtain.hidden = false;
+      curtain.classList.remove("is-exiting");
+      setTimeout(() => {
+        window.location.href = targetUrl;
+      }, 260);
+    } else {
+      window.location.href = targetUrl;
+    }
+  }
+
+  /* ==================== AUTH GATE (4-DIGIT KEYHOLE) ==================== */
+  const pinState = { digits: "", busy: false, errorTimer: 0 };
+
+  function renderPinSlots(mode = "idle") {
+    const slots = document.querySelectorAll("#kr-pin-slots .kr-pin-slot");
+    const len = pinState.digits.length;
+    slots.forEach((slot, idx) => {
+      slot.classList.toggle("is-filled", idx < len);
+      slot.classList.toggle("is-current", mode === "idle" && idx === Math.min(len, 3) && len < 4);
+      slot.classList.toggle("is-error", mode === "error");
+    });
+  }
+
+  function showAuthBanner(msg) {
+    const el = $("kr-auth-banner");
+    if (!el) return;
+    if (!msg) {
+      el.hidden = true;
+      el.textContent = "";
+    } else {
+      el.hidden = false;
+      el.textContent = msg;
+    }
+  }
+
+  async function submitPinToken() {
+    if (pinState.busy || pinState.digits.length !== 4) return;
+    pinState.busy = true;
+    showAuthBanner("");
+    try {
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.API_BASE}/auth/token-login`, {
+        method: "POST",
+        body: JSON.stringify({ code: pinState.digits })
+      });
+      if (!res.ok) {
+        renderPinSlots("error");
+        showAuthBanner(res.data?.error || "时光信物不匹配，请重新轻触 4 位数字");
+        if (pinState.errorTimer) clearTimeout(pinState.errorTimer);
+        pinState.errorTimer = setTimeout(() => {
+          pinState.digits = "";
+          pinState.busy = false;
+          renderPinSlots("idle");
+        }, 420);
+        return;
+      }
+      pinState.digits = "";
+      pinState.busy = false;
+      window.SanctuarySSO?.broadcastLogin?.();
+      await bootKineticRoom();
+      showToast(`欢迎来到栖光运动间，${state.viewer.name} ✦`, 1900);
+    } catch {
+      pinState.busy = false;
+      pinState.digits = "";
+      renderPinSlots("error");
+      showAuthBanner("网络异常，请稍后重试");
+    }
+  }
+
+  function handlePinDigit(num) {
+    if (pinState.busy || pinState.digits.length >= 4) return;
+    showAuthBanner("");
+    pinState.digits += String(num);
+    renderPinSlots("idle");
+    if (pinState.digits.length === 4) {
+      setTimeout(submitPinToken, 90);
+    }
+  }
+
+  function dismissBootVeil() {
+    const veil = $("kr-boot-veil");
+    if (!veil || veil.hidden) return;
+    veil.classList.add("is-done");
+    setTimeout(() => { veil.hidden = true; }, 280);
+  }
+
+  function showAuthGate() {
+    state.authenticated = false;
+    $("kr-app").hidden = true;
+    $("kr-auth-gate").hidden = false;
+    dismissBootVeil();
+    renderPinSlots("idle");
+  }
+
+  function showAppShell() {
+    $("kr-auth-gate").hidden = true;
+    $("kr-app").hidden = false;
+    dismissBootVeil();
+  }
+
+  /* ==================== COMPUTED METRICS & SUMMARY (CLIENT-SIDE O(N) SYNC) ==================== */
+  function recomputeClientSummary() {
+    const today = state.today || getBeijingToday();
+    const weekStart = state.weekStart || computeWeekStart(today);
+    const build = (role) => {
+      const list = state.workouts.filter((w) => w.ownerRole === role);
+      const goal = state.goals[role] || {
+        weeklyWorkouts: role === "him" ? 4 : 3,
+        weeklyMinutes: role === "him" ? 180 : 150,
+        weeklyCardioKm: role === "him" ? 15 : 10,
+        challengeTargetSessions: 40,
+        challengeStartDate: today,
+        challengeEndDate: shiftDate(today, 90)
+      };
+      let weekWorkouts = 0;
+      let weekMinutes = 0;
+      let weekCardioKm = 0;
+      let weekCalories = 0;
+      let totalMinutes = 0;
+      let totalCalories = 0;
+      let longestRunKm = 0;
+      let longestSwimM = 0;
+      let longestSessionMin = 0;
+      const activeDates = new Set();
+
+      for (const w of list) {
+        activeDates.add(w.workoutDate);
+        totalMinutes += w.durationMin;
+        totalCalories += w.calories;
+        if (w.durationMin > longestSessionMin) longestSessionMin = w.durationMin;
+        if (w.type === "run" && w.distanceKm > longestRunKm) longestRunKm = w.distanceKm;
+        if (w.type === "swim" && w.distanceKm) {
+          const m = Math.round(w.distanceKm * 1000);
+          if (m > longestSwimM) longestSwimM = m;
+        }
+        if (w.workoutDate >= weekStart && w.workoutDate <= today) {
+          weekWorkouts += 1;
+          weekMinutes += w.durationMin;
+          weekCalories += w.calories;
+          if (w.distanceKm && ["run", "swim", "cycle", "hike"].includes(w.type)) {
+            weekCardioKm += w.distanceKm;
+          }
+        }
+      }
+
+      const yesterday = shiftDate(today, -1);
+      let streak = 0;
+      let cursor = activeDates.has(today) ? today : activeDates.has(yesterday) ? yesterday : "";
+      while (cursor && activeDates.has(cursor)) {
+        streak += 1;
+        cursor = shiftDate(cursor, -1);
+      }
+
+      const sorted = [...activeDates].sort();
+      let bestStreak = 0;
+      let run = 0;
+      for (let i = 0; i < sorted.length; i++) {
+        run = i === 0 || shiftDate(sorted[i - 1], 1) === sorted[i] ? run + 1 : 1;
+        if (run > bestStreak) bestStreak = run;
+      }
+
+      const chStart = goal.challengeStartDate || "";
+      const chEnd = goal.challengeEndDate || "";
+      const challengeSessions = list.filter(
+        (w) => (!chStart || w.workoutDate >= chStart) && (!chEnd || w.workoutDate <= chEnd)
+      ).length;
+
+      return {
+        weekWorkouts,
+        weekMinutes,
+        weekCardioKm: Math.round(weekCardioKm * 100) / 100,
+        weekCalories,
+        totalWorkouts: list.length,
+        totalMinutes,
+        totalCalories,
+        streak,
+        bestStreak,
+        longestRunKm: Math.round(longestRunKm * 100) / 100,
+        longestSwimM,
+        longestSessionMin,
+        challengeSessions,
+        lastWorkoutDate: list[0]?.workoutDate || "",
+        lastWorkoutType: list[0]?.type || ""
+      };
+    };
+
+    state.summary = { today, weekStart, him: build("him"), her: build("her") };
+  }
+
+  function computeWeekStart(dateStr) {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    const dow = dt.getUTCDay();
+    dt.setUTCDate(dt.getUTCDate() + (dow === 0 ? -6 : 1 - dow));
+    return dt.toISOString().slice(0, 10);
+  }
+
+  /* ==================== 1-RTT BOOTSTRAP ==================== */
+  async function bootKineticRoom() {
+    try {
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/bootstrap`);
+      if (res.status === 401) {
+        showAuthGate();
+        return;
+      }
+      if (!res.ok || !res.data) {
+        showAuthGate();
+        showAuthBanner(res.data?.error || "暂时无法连接到运动间服务，请稍后重试");
+        return;
+      }
+      const d = res.data;
+      state.authenticated = true;
+      state.viewer = d.viewer || state.viewer;
+      state.names = d.names || state.names;
+      state.today = d.today || getBeijingToday();
+      state.weekStart = d.weekStart || computeWeekStart(state.today);
+      state.workouts = d.workouts || [];
+      state.photos = d.photos || [];
+      state.metrics = d.metrics || [];
+      state.goals = d.goals || state.goals;
+      state.cheers = d.cheers || [];
+      recomputeClientSummary();
+
+      // Update header role badge & owner Study link
+      const badge = $("kr-viewer-badge");
+      if (badge) {
+        badge.textContent = state.viewer.name;
+        badge.classList.toggle("is-her", myRole() === "her");
+      }
+      const studyLink = $("kr-owner-study-link");
+      if (studyLink) studyLink.hidden = !(state.viewer.isOwner && state.viewer.hasJournalSso);
+
+      showAppShell();
+      markAllTabsDirty();
+      renderNavBadges();
+      renderActiveTab();
+    } catch {
+      showAuthGate();
+      showAuthBanner("网络连接异常，请检查网络后重试");
+    }
+  }
+
+  /* ==================== DIRTY-TAB SCHEDULER ==================== */
+  function markTabsDirty(...tabs) {
+    for (const t of tabs) state.dirtyTabs.add(t);
+    renderNavBadges();
+    if (state.dirtyTabs.has(state.activeTab)) {
+      renderActiveTab();
+    }
+  }
+
+  function markAllTabsDirty() {
+    state.dirtyTabs.add("today");
+    state.dirtyTabs.add("transform");
+    state.dirtyTabs.add("logs");
+    state.dirtyTabs.add("goals");
+  }
+
+  function renderNavBadges() {
+    const pCnt = $("kr-nav-photo-cnt");
+    if (pCnt) pCnt.textContent = String(state.photos.filter((p) => p.ownerRole === myRole()).length);
+    const wCnt = $("kr-nav-wk-cnt");
+    if (wCnt) wCnt.textContent = String(state.workouts.length);
+  }
+
+  function switchTab(tab) {
+    if (!["today", "transform", "logs", "goals"].includes(tab)) return;
+    state.activeTab = tab;
+    document.querySelectorAll(".kr-view").forEach((sec) => {
+      const active = sec.id === `kr-view-${tab}`;
+      sec.hidden = !active;
+      sec.classList.toggle("is-active", active);
+    });
+    document.querySelectorAll("[data-kr-tab]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.krTab === tab);
+    });
+    renderActiveTab();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function renderActiveTab() {
+    if (!state.authenticated) return;
+    const tab = state.activeTab;
+    if (!state.dirtyTabs.has(tab)) return;
+    state.dirtyTabs.delete(tab);
+    if (tab === "today") renderTodayView();
+    else if (tab === "transform") renderTransformView();
+    else if (tab === "logs") renderLogsView();
+    else if (tab === "goals") renderGoalsView();
+  }
+
+  /* ==================== TAB 1: TODAY DASHBOARD ==================== */
+  function buildRingSvg(workoutsPct, minutesPct, cardioPct) {
+    const ring = (r, pct, stroke) => {
+      const c = 2 * Math.PI * r;
+      const clamped = Math.max(0.02, Math.min(1, pct));
+      const dash = (c * clamped).toFixed(2);
+      const gap = c.toFixed(2);
+      return `
+        <circle cx="54" cy="54" r="${r}" fill="none" stroke="var(--kr-ring-track)" stroke-width="8"/>
+        <circle cx="54" cy="54" r="${r}" fill="none" stroke="${stroke}" stroke-width="8" stroke-linecap="round"
+                stroke-dasharray="${dash} ${gap}"/>
+      `;
+    };
+    return `
+      <svg viewBox="0 0 108 108" aria-hidden="true">
+        ${ring(45, workoutsPct, "var(--kr-amber)")}
+        ${ring(34, minutesPct, "var(--kr-mint)")}
+        ${ring(23, cardioPct, "var(--kr-blue)")}
+      </svg>
+    `;
+  }
+
+  function renderTodayView() {
+    const me = myRole();
+    const other = partnerRole();
+    const sumMe = state.summary[me];
+    const sumOther = state.summary[other];
+    const goalMe = state.goals[me];
+    const goalOther = state.goals[other];
+
+    // Greeting & couple pill
+    const bjHr = new Date(Date.now() + 8 * 3600 * 1000).getUTCHours();
+    const greet =
+      bjHr < 11
+        ? `早安，${roleName(me)} · 唤醒今日身体活力`
+        : bjHr < 18
+          ? `午后充能，${roleName(me)} · 随时来一场痛快流汗`
+          : `夜训时刻，${roleName(me)} · 灯光下雕刻更好的自己`;
+    $("kr-hero-greeting").textContent = greet;
+    $("kr-date-kicker").textContent = `WEEK OF ${state.weekStart.slice(5)} · 本周双人运动节律`;
+    $("kr-couple-week-pill").innerHTML = `
+      <span class="kr-pulse-dot"></span>
+      <span>本周双人共 ${sumMe.weekWorkouts + sumOther.weekWorkouts} 练 · ${sumMe.weekMinutes + sumOther.weekMinutes} 分钟</span>
+    `;
+
+    // Dual Concentric Rings Grid (Me first, then Partner)
+    const renderRingCard = (role, s, g, isSelf) => {
+      const pWk = s.weekWorkouts / Math.max(1, g.weeklyWorkouts);
+      const pMin = s.weekMinutes / Math.max(1, g.weeklyMinutes);
+      const pKm = s.weekCardioKm / Math.max(1, g.weeklyCardioKm);
+      const overallPct = Math.round(((Math.min(1, pWk) + Math.min(1, pMin) + Math.min(1, pKm)) / 3) * 100);
+      return `
+        <div class="kr-ring-card${isSelf ? " is-self" : ""}">
+          <div class="kr-rings-svg-wrap">
+            ${buildRingSvg(pWk, pMin, pKm)}
+            <div class="kr-ring-center">
+              <strong>${overallPct}%</strong>
+              <small>周闭环</small>
+            </div>
+          </div>
+          <div class="kr-ring-meta">
+            <div class="kr-ring-meta-head">
+              <span class="kr-ring-person">${escapeHtml(roleName(role))}${isSelf ? " · 我" : ""}</span>
+              <span class="kr-streak-tag">🔥 连胜 ${s.streak} 天</span>
+            </div>
+            <div class="kr-ring-stats">
+              <div class="kr-ring-row">
+                <span class="kr-ring-row-lbl"><i class="kr-dot is-amber"></i>本周打卡</span>
+                <strong>${s.weekWorkouts} / ${g.weeklyWorkouts} 次</strong>
+              </div>
+              <div class="kr-ring-row">
+                <span class="kr-ring-row-lbl"><i class="kr-dot is-mint"></i>运动时长</span>
+                <strong>${s.weekMinutes} / ${g.weeklyMinutes} min</strong>
+              </div>
+              <div class="kr-ring-row">
+                <span class="kr-ring-row-lbl"><i class="kr-dot is-blue"></i>有氧里程</span>
+                <strong>${s.weekCardioKm} / ${g.weeklyCardioKm} km</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    $("kr-dual-rings-grid").innerHTML =
+      renderRingCard(me, sumMe, goalMe, true) + renderRingCard(other, sumOther, goalOther, false);
+
+    // Latest Cheer Line
+    const latestCheer = state.cheers[0];
+    const cheerEl = $("kr-latest-cheer-line");
+    if (cheerEl) {
+      if (latestCheer) {
+        const fromNm = roleName(latestCheer.fromRole);
+        const toNm = roleName(latestCheer.toRole);
+        cheerEl.innerHTML = `
+          <span class="kr-cheer-badge">${escapeHtml(latestCheer.emoji)} ${escapeHtml(fromNm)} → ${escapeHtml(toNm)}</span>
+          <span>${escapeHtml(latestCheer.message)}</span>
+        `;
+      } else {
+        cheerEl.innerHTML = `<span class="kr-cheer-badge">✦ 双人监督</span><span>给 ${escapeHtml(roleName(other))} 发一颗打气弹或提醒今日流汗吧</span>`;
+      }
+    }
+
+    // 3-Second Sport Quick Grid
+    const quickGrid = $("kr-sport-quick-grid");
+    if (quickGrid && !quickGrid.children.length) {
+      quickGrid.innerHTML = SPORTS.map(
+        (sp) => `
+        <button type="button" class="kr-sport-tile" data-quick-sport="${sp.id}">
+          <span class="kr-sport-ico">${sp.icon}</span>
+          <span class="kr-sport-name">${sp.name}</span>
+        </button>`
+      ).join("");
+      quickGrid.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-quick-sport]");
+        if (btn) openWorkoutModal(null, btn.dataset.quickSport);
+      });
+    }
+
+    // Physique Snapshot Card
+    renderSnapshotCard();
+
+    // Recent Couple Activity Feed (Top 5)
+    const feedEl = $("kr-recent-feed");
+    const recent = state.workouts.slice(0, 5);
+    if (!recent.length) {
+      feedEl.innerHTML = `
+        <div class="kr-empty">
+          <strong>还没有训练记录</strong>
+          <p>点击上方任意运动项目，3 秒完成你们的第一场打卡 ✦</p>
+        </div>`;
+    } else {
+      feedEl.innerHTML = recent.map((w) => renderWorkoutRowHtml(w)).join("");
+    }
+
+    // Annual Heatmap
+    renderHeatmap();
+  }
+
+  function renderSnapshotCard() {
+    const slot = $("kr-snapshot-slot");
+    if (!slot) return;
+    const myPhotos = state.photos.filter((p) => p.ownerRole === myRole());
+    if (!myPhotos.length) {
+      slot.innerHTML = `
+        <div class="kr-empty">
+          <strong>上传你的第 1 张体态基准照</strong>
+          <p>每隔 1~2 周拍一张，后续可拖动卷帘与延时回放见证身材蜕变。</p>
+          <button type="button" class="kr-btn-primary" id="kr-snap-first-btn">+ 拍摄 / 上传 Day 1 体态照</button>
+        </div>`;
+      $("kr-snap-first-btn")?.addEventListener("click", () => openPhotoUploadModal());
+      return;
+    }
+
+    const latest = myPhotos[0];
+    const earliest = myPhotos[myPhotos.length - 1];
+    const sinceDays = Math.max(0, daysBetween(latest.takenDate, state.today));
+    const spanDays = Math.max(0, daysBetween(earliest.takenDate, latest.takenDate));
+    const nudge =
+      sinceDays === 0
+        ? "今天刚刚留影，继续保持自律节奏！"
+        : sinceDays >= 10
+          ? `距上次体态留影已过 ${sinceDays} 天，很适合再拍一张对照新变化。`
+          : `已累计留存 ${myPhotos.length} 帧体态档案（跨度 ${spanDays} 天）。`;
+
+    slot.innerHTML = `
+      <div class="kr-snapshot-box">
+        <div class="kr-snapshot-thumb" id="kr-snap-thumb-click" title="查看高清原图">
+          <img src="${latest.thumbData}" alt="最新体态照" class="kr-physique-photo" loading="lazy" decoding="async">
+        </div>
+        <div class="kr-snapshot-info">
+          <strong>${escapeHtml(latest.takenDate)} · ${escapeHtml(POSE_LABELS[latest.pose] || "体态照")}${latest.weightKg ? ` · ${latest.weightKg} kg` : ""}</strong>
+          <p>${escapeHtml(nudge)}</p>
+          <div class="kr-snapshot-btns">
+            <button type="button" class="kr-btn-primary" id="kr-snap-upload-btn">+ 新留影</button>
+            ${myPhotos.length >= 2 ? `<button type="button" class="kr-btn-ghost" id="kr-snap-compare-btn">⇄ 对比蜕变</button>` : ""}
+          </div>
+        </div>
+      </div>
+    `;
+    $("kr-snap-thumb-click")?.addEventListener("click", () => openPhotoDetailModal(latest.id));
+    $("kr-snap-upload-btn")?.addEventListener("click", () => openPhotoUploadModal());
+    $("kr-snap-compare-btn")?.addEventListener("click", () => openCompareStudio(earliest.id, latest.id));
+  }
+
+  function renderWorkoutRowHtml(w) {
+    const sp = SPORT_MAP[w.type] || SPORTS[0];
+    const isMine = w.ownerRole === myRole();
+    const whoLabel = roleName(w.ownerRole);
+    const distStr = formatDistDisplay(w.type, w.distanceKm);
+    const paceStr = formatPace(w.type, w.durationMin, w.distanceKm);
+
+    return `
+      <article class="kr-log-item" data-wk-id="${escapeHtml(w.id)}">
+        <div class="kr-log-ico" aria-hidden="true">${sp.icon}</div>
+        <div class="kr-log-main">
+          <div class="kr-log-top">
+            <div class="kr-log-title">
+              <span>${escapeHtml(w.title || sp.name)}</span>
+              <span class="kr-tag ${w.ownerRole === "her" ? "is-coral" : "is-amber"}">${escapeHtml(whoLabel)}</span>
+            </div>
+            <span class="kr-log-date">${escapeHtml(w.workoutDate)}</span>
+          </div>
+          <div class="kr-log-metrics">
+            <span class="kr-tag is-mint">${w.durationMin} 分钟</span>
+            ${distStr ? `<span class="kr-tag is-blue">${escapeHtml(distStr)}</span>` : ""}
+            ${paceStr ? `<span class="kr-tag">${escapeHtml(paceStr)}</span>` : ""}
+            <span class="kr-tag">${w.calories} kcal</span>
+            <span class="kr-tag">${escapeHtml(INTENSITY_LABELS[w.intensity] || "酣畅燃脂")}</span>
+            ${w.location ? `<span class="kr-tag">📍 ${escapeHtml(w.location)}</span>` : ""}
+          </div>
+          ${w.note ? `<p class="kr-log-note">${escapeHtml(w.note)}</p>` : ""}
+          <div class="kr-log-actions">
+            ${
+              isMine
+                ? `<button type="button" class="kr-mini-btn" data-edit-wk="${escapeHtml(w.id)}">编辑</button>
+                   ${w.cheeredByPartner ? `<span class="kr-mini-btn is-cheered">👏 ${escapeHtml(roleName(partnerRole()))}：${escapeHtml(w.cheerNote || "加油！")}</span>` : ""}`
+                : `<button type="button" class="kr-mini-btn${w.cheeredByPartner ? " is-cheered" : ""}" data-cheer-wk="${escapeHtml(w.id)}">
+                     ${w.cheeredByPartner ? `👏 已给TA鼓掌` : `👏 给${escapeHtml(whoLabel)}加油`}
+                   </button>`
+            }
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderHeatmap() {
+    const wrap = $("kr-heatmap-wrap");
+    const foot = $("kr-heatmap-foot");
+    if (!wrap) return;
+    const scope = state.heatmapScope;
+    const me = myRole();
+    const other = partnerRole();
+    const filtered =
+      scope === "both"
+        ? state.workouts
+        : state.workouts.filter((w) => w.ownerRole === (scope === "me" ? me : other));
+
+    const minByDate = new Map();
+    for (const w of filtered) {
+      minByDate.set(w.workoutDate, (minByDate.get(w.workoutDate) || 0) + w.durationMin);
+    }
+
+    // 26 weeks (182 days) compact mobile-and-desktop crisp matrix ending today
+    const weeks = 26;
+    const today = state.today || getBeijingToday();
+    const endDt = new Date(`${today}T00:00:00Z`);
+    const endDow = (endDt.getUTCDay() + 6) % 7; // Mon=0 .. Sun=6
+    const totalCells = (weeks - 1) * 7 + (endDow + 1);
+    const startStr = shiftDate(today, -(totalCells - 1));
+
+    let activeDays = 0;
+    const cells = [];
+    for (let i = 0; i < totalCells; i++) {
+      const dStr = shiftDate(startStr, i);
+      const mins = minByDate.get(dStr) || 0;
+      let lv = 0;
+      if (mins > 0) {
+        activeDays += 1;
+        lv = mins >= 90 ? 4 : mins >= 55 ? 3 : mins >= 30 ? 2 : 1;
+      }
+      cells.push(`<div class="kr-hm-cell" data-lv="${lv}" title="${dStr}${mins ? ` · ${mins} 分钟` : " · 休息日"}"></div>`);
+    }
+    wrap.innerHTML = `<div class="kr-hm-grid">${cells.join("")}</div>`;
+    if (foot) {
+      foot.innerHTML = `
+        <span>近半年累计流汗 <strong>${activeDays}</strong> 天 · 共 <strong>${filtered.length}</strong> 次打卡</span>
+        <span class="kr-hm-legend">少 <i class="kr-hm-cell" data-lv="0"></i><i class="kr-hm-cell" data-lv="1"></i><i class="kr-hm-cell" data-lv="2"></i><i class="kr-hm-cell" data-lv="3"></i><i class="kr-hm-cell" data-lv="4"></i> 多</span>
+      `;
+    }
+  }
+
+  /* ==================== TAB 2: BODY TRANSFORMATION TIMELINE ==================== */
+  function getFilteredPhotos() {
+    const targetRole = state.photoOwnerFilter === "partner" ? partnerRole() : myRole();
+    return state.photos.filter((p) => {
+      if (p.ownerRole !== targetRole) return false;
+      if (state.poseFilter !== "all" && p.pose !== state.poseFilter) return false;
+      return true;
+    });
+  }
+
+  function renderTransformView() {
+    const list = getFilteredPhotos();
+    const isViewingMine = state.photoOwnerFilter === "me";
+    const banner = $("kr-compare-banner");
+    const tl = $("kr-photo-timeline");
+
+    // Quick First vs Latest Compare Banner
+    if (list.length >= 2) {
+      const newest = list[0];
+      const oldest = list[list.length - 1];
+      const span = Math.max(0, daysBetween(oldest.takenDate, newest.takenDate));
+      const dw =
+        oldest.weightKg !== null && newest.weightKg !== null
+          ? ` · 体重 ${newest.weightKg - oldest.weightKg >= 0 ? "+" : ""}${(newest.weightKg - oldest.weightKg).toFixed(1)} kg`
+          : "";
+      const dwst =
+        oldest.waistCm !== null && newest.waistCm !== null
+          ? ` · 腰围 ${newest.waistCm - oldest.waistCm >= 0 ? "+" : ""}${(newest.waistCm - oldest.waistCm).toFixed(1)} cm`
+          : "";
+      banner.hidden = false;
+      banner.innerHTML = `
+        <div class="kr-cb-thumbs">
+          <img src="${oldest.thumbData}" alt="起点" class="kr-physique-photo" loading="lazy" decoding="async">
+          <span class="kr-cb-arrow">→</span>
+          <img src="${newest.thumbData}" alt="最新" class="kr-physique-photo" loading="lazy" decoding="async">
+          <div class="kr-cb-copy">
+            <strong>Day 1 ⇄ Day ${span + 1} · 一键滑动对比</strong>
+            <small>${oldest.takenDate} → ${newest.takenDate}（跨度 ${span} 天${dw}${dwst}）</small>
+          </div>
+        </div>
+        <button type="button" class="kr-btn-primary" id="kr-banner-cmp-go">⇄ 立即拉帘对比</button>
+      `;
+      $("kr-banner-cmp-go")?.addEventListener("click", () => openCompareStudio(oldest.id, newest.id));
+    } else {
+      banner.hidden = true;
+      banner.innerHTML = "";
+    }
+
+    if (!list.length) {
+      tl.innerHTML = `
+        <div class="kr-empty">
+          <strong>${isViewingMine ? "时间线虚位以待" : `${escapeHtml(roleName(partnerRole()))} 暂未开放该姿态的公开体态照`}</strong>
+          <p>${isViewingMine ? "上传第一张体态照，之后每隔两周记录一次，时间会给你最诚实的回报。" : "当对方将体态照设为「对 TA 开放展示」时，这里会自动呈现并可点赞鼓励。"}</p>
+          ${isViewingMine ? `<button type="button" class="kr-btn-primary" id="kr-tl-empty-upload">+ 上传第 1 张体态照</button>` : ""}
+        </div>`;
+      $("kr-tl-empty-upload")?.addEventListener("click", () => openPhotoUploadModal());
+      return;
+    }
+
+    // Compute Day 1 baseline from earliest photo in this person's timeline
+    const baselineDate = list[list.length - 1].takenDate;
+    tl.innerHTML = list
+      .map((p, idx) => {
+        const dayNum = Math.max(1, daysBetween(baselineDate, p.takenDate) + 1);
+        const isFirst = idx === list.length - 1;
+        const visBadge =
+          p.visibility === "private"
+            ? `<span class="kr-tag is-coral">🔒 仅自己</span>`
+            : `<span class="kr-tag is-mint">✦ 对TA开放</span>`;
+        return `
+          <article class="kr-tl-item${isFirst ? " is-first" : ""}" data-photo-id="${escapeHtml(p.id)}">
+            <span class="kr-tl-node" aria-hidden="true"></span>
+            <button type="button" class="kr-tl-photo-btn" data-open-photo="${escapeHtml(p.id)}" title="点击查看高清原图">
+              <img src="${p.thumbData}" alt="${escapeHtml(p.takenDate)} 体态照" class="kr-physique-photo" loading="lazy" decoding="async">
+              <span class="kr-tl-pose-chip">${escapeHtml(POSE_LABELS[p.pose] || p.pose)}</span>
+            </button>
+            <div class="kr-tl-info">
+              <div>
+                <div class="kr-tl-head">
+                  <span class="kr-tl-day-badge">
+                    <span class="kr-day-pill">DAY ${dayNum}</span>
+                    <span>${escapeHtml(p.takenDate)}</span>
+                  </span>
+                  ${isViewingMine ? visBadge : ""}
+                </div>
+                <div class="kr-tl-stats">
+                  ${p.weightKg !== null ? `<span class="kr-tag is-amber">体重 ${p.weightKg} kg</span>` : ""}
+                  ${p.bodyFatPct !== null ? `<span class="kr-tag is-blue">体脂 ${p.bodyFatPct}%</span>` : ""}
+                  ${p.waistCm !== null ? `<span class="kr-tag is-mint">腰围 ${p.waistCm} cm</span>` : ""}
+                </div>
+                ${p.note ? `<p class="kr-tl-note">${escapeHtml(p.note)}</p>` : ""}
+              </div>
+              <div class="kr-tl-actions">
+                <button type="button" class="kr-mini-btn" data-open-photo="${escapeHtml(p.id)}">查看详情</button>
+                ${list.length >= 2 ? `<button type="button" class="kr-mini-btn" data-cmp-from="${escapeHtml(p.id)}">⇄ 选此照对比</button>` : ""}
+                ${
+                  isViewingMine
+                    ? `<button type="button" class="kr-mini-btn" data-toggle-vis="${escapeHtml(p.id)}">${p.visibility === "private" ? "改为对TA开放" : "设为仅自己"}</button>
+                       ${p.cheeredByPartner ? `<span class="kr-mini-btn is-cheered">👏 ${escapeHtml(roleName(partnerRole()))}夸赞过</span>` : ""}`
+                    : `<button type="button" class="kr-mini-btn${p.cheeredByPartner ? " is-cheered" : ""}" data-cheer-photo="${escapeHtml(p.id)}">${p.cheeredByPartner ? "👏 已夸赞" : "👏 夸夸变化"}</button>`
+                }
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  /* ==================== TAB 3: LOGS, PB MEDALS & SVG CHARTS ==================== */
+  function renderLogsView() {
+    const s = state.summary[myRole()];
+    const hours = (s.totalMinutes / 60).toFixed(1);
+    $("kr-pb-grid").innerHTML = `
+      <div class="kr-pb-card">
+        <div class="kr-pb-lbl">最长连胜纪录</div>
+        <div class="kr-pb-val">${s.bestStreak}<small>天</small></div>
+        <div class="kr-pb-sub">当前连续 ${s.streak} 天</div>
+      </div>
+      <div class="kr-pb-card">
+        <div class="kr-pb-lbl">累计流汗时长</div>
+        <div class="kr-pb-val">${hours}<small>小时</small></div>
+        <div class="kr-pb-sub">共 ${s.totalWorkouts} 次 · ${s.totalCalories.toLocaleString()} kcal</div>
+      </div>
+      <div class="kr-pb-card">
+        <div class="kr-pb-lbl">单次最远跑步</div>
+        <div class="kr-pb-val">${s.longestRunKm || "—"}<small>${s.longestRunKm ? "km" : ""}</small></div>
+        <div class="kr-pb-sub">最长单次训练 ${s.longestSessionMin} 分钟</div>
+      </div>
+      <div class="kr-pb-card">
+        <div class="kr-pb-lbl">单次最远游泳</div>
+        <div class="kr-pb-val">${s.longestSwimM || "—"}<small>${s.longestSwimM ? "m" : ""}</small></div>
+        <div class="kr-pb-sub">持续刷新自己的边界</div>
+      </div>
+    `;
+
+    renderBodyMetricChart();
+    renderWeeklyVolumeBars();
+
+    // Type filter chips
+    const typeBar = $("kr-logs-type-filter");
+    if (typeBar) {
+      typeBar.innerHTML = [
+        `<button type="button" class="${state.logsTypeFilter === "all" ? "is-active" : ""}" data-log-type="all">全部项目</button>`,
+        ...SPORTS.map(
+          (sp) =>
+            `<button type="button" class="${state.logsTypeFilter === sp.id ? "is-active" : ""}" data-log-type="${sp.id}">${sp.icon} ${sp.name}</button>`
+        )
+      ].join("");
+    }
+
+    const filtered = state.workouts.filter((w) => {
+      if (state.logsOwnerFilter === "me" && w.ownerRole !== myRole()) return false;
+      if (state.logsOwnerFilter === "partner" && w.ownerRole !== partnerRole()) return false;
+      if (state.logsTypeFilter !== "all" && w.type !== state.logsTypeFilter) return false;
+      return true;
+    });
+
+    const listEl = $("kr-logs-list");
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="kr-empty"><strong>该筛选条件下暂无打卡记录</strong><p>切换上方筛选或点击右上角记录一次新训练。</p></div>`;
+    } else {
+      listEl.innerHTML = filtered.map((w) => renderWorkoutRowHtml(w)).join("");
+    }
+  }
+
+  function renderBodyMetricChart() {
+    const kind = state.metricChartKind;
+    const cfg = {
+      weightKg: { title: "体重走势 (kg)", unit: "kg", color: "var(--kr-amber)", goalKey: "targetWeightKg" },
+      bodyFatPct: { title: "体脂率走势 (%)", unit: "%", color: "var(--kr-blue)", goalKey: "targetBodyFatPct" },
+      waistCm: { title: "腰围走势 (cm)", unit: "cm", color: "var(--kr-mint)", goalKey: "targetWaistCm" }
+    }[kind];
+    $("kr-metric-chart-title").textContent = cfg.title;
+
+    const myMetrics = state.metrics
+      .filter((m) => m.ownerRole === myRole() && m[kind] !== null && m[kind] !== undefined)
+      .slice()
+      .sort((a, b) => a.logDate.localeCompare(b.logDate))
+      .slice(-24);
+
+    const box = $("kr-metric-chart-box");
+    const mini = $("kr-metric-recent-list");
+    const goalVal = state.goals[myRole()]?.[cfg.goalKey] ?? null;
+
+    if (!myMetrics.length) {
+      box.innerHTML = `<div class="kr-empty"><strong>尚未记录${cfg.title.slice(0, 2)}数据</strong><p>上传体态照时填上体重/腰围，或点击「+ 记体重/腰围」即可生成趋势曲线。</p></div>`;
+      mini.innerHTML = "";
+      return;
+    }
+
+    const vals = myMetrics.map((m) => Number(m[kind]));
+    if (goalVal !== null) vals.push(Number(goalVal));
+    const minV = Math.floor(Math.min(...vals) - 1);
+    const maxV = Math.ceil(Math.max(...vals) + 1);
+    const span = Math.max(1, maxV - minV);
+
+    const W = 480;
+    const H = 190;
+    const pad = { top: 18, right: 18, bottom: 26, left: 36 };
+    const iw = W - pad.left - pad.right;
+    const ih = H - pad.top - pad.bottom;
+    const xOf = (i) => pad.left + (myMetrics.length === 1 ? iw / 2 : (iw * i) / (myMetrics.length - 1));
+    const yOf = (v) => pad.top + ih - ((v - minV) / span) * ih;
+
+    const pts = myMetrics.map((m, i) => ({ x: xOf(i), y: yOf(Number(m[kind])), val: Number(m[kind]), date: m.logDate }));
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {
+      const cx = ((pts[i - 1].x + pts[i].x) / 2).toFixed(1);
+      d += ` C ${cx} ${pts[i - 1].y.toFixed(1)}, ${cx} ${pts[i].y.toFixed(1)}, ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}`;
+    }
+    const area = `${d} L ${pts[pts.length - 1].x.toFixed(1)} ${(pad.top + ih).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(pad.top + ih).toFixed(1)} Z`;
+
+    const goalLine =
+      goalVal !== null
+        ? `<line x1="${pad.left}" y1="${yOf(goalVal).toFixed(1)}" x2="${W - pad.right}" y2="${yOf(goalVal).toFixed(1)}" stroke="${cfg.color}" stroke-dasharray="4 4" stroke-opacity="0.7"/>
+           <text x="${W - pad.right}" y="${(yOf(goalVal) - 5).toFixed(1)}" text-anchor="end" font-size="10" fill="${cfg.color}">目标 ${goalVal}${cfg.unit}</text>`
+        : "";
+
+    box.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${cfg.title}">
+        <defs>
+          <linearGradient id="krMetricGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${cfg.color}" stop-opacity="0.24"/>
+            <stop offset="100%" stop-color="${cfg.color}" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <line x1="${pad.left}" y1="${pad.top}" x2="${W - pad.right}" y2="${pad.top}" stroke="currentColor" stroke-opacity="0.1"/>
+        <line x1="${pad.left}" y1="${pad.top + ih / 2}" x2="${W - pad.right}" y2="${pad.top + ih / 2}" stroke="currentColor" stroke-opacity="0.1"/>
+        <line x1="${pad.left}" y1="${pad.top + ih}" x2="${W - pad.right}" y2="${pad.top + ih}" stroke="currentColor" stroke-opacity="0.14"/>
+        <text x="${pad.left - 6}" y="${pad.top + 4}" text-anchor="end" font-size="10" fill="currentColor" opacity="0.6">${maxV}</text>
+        <text x="${pad.left - 6}" y="${pad.top + ih + 3}" text-anchor="end" font-size="10" fill="currentColor" opacity="0.6">${minV}</text>
+        ${goalLine}
+        ${pts.length > 1 ? `<path d="${area}" fill="url(#krMetricGrad)"/><path d="${d}" fill="none" stroke="${cfg.color}" stroke-width="2.6" stroke-linecap="round"/>` : ""}
+        ${pts
+          .map(
+            (p) =>
+              `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="${cfg.color}" stroke="var(--kr-surface-solid)" stroke-width="1.6"><title>${p.date} · ${p.val}${cfg.unit}</title></circle>`
+          )
+          .join("")}
+        <text x="${pts[0].x.toFixed(1)}" y="${H - 6}" text-anchor="start" font-size="10" fill="currentColor" opacity="0.65">${pts[0].date.slice(5)}</text>
+        ${pts.length > 1 ? `<text x="${pts[pts.length - 1].x.toFixed(1)}" y="${H - 6}" text-anchor="end" font-size="10" fill="currentColor" opacity="0.65">${pts[pts.length - 1].date.slice(5)} (${pts[pts.length - 1].val}${cfg.unit})</text>` : ""}
+      </svg>
+    `;
+
+    const recentChips = myMetrics.slice(-5).reverse();
+    mini.innerHTML = recentChips
+      .map(
+        (m) => `
+        <span class="kr-metric-chip">
+          <span>${m.logDate.slice(5)} · <strong>${m[kind]}${cfg.unit}</strong></span>
+          <button type="button" data-del-metric="${escapeHtml(m.id)}" title="删除这条记录" aria-label="删除">×</button>
+        </span>`
+      )
+      .join("");
+  }
+
+  function renderWeeklyVolumeBars() {
+    const box = $("kr-weekly-bars-box");
+    const targetRole = state.volScope === "partner" ? partnerRole() : myRole();
+    const list = state.workouts.filter((w) => w.ownerRole === targetRole);
+    const goalMin = state.goals[targetRole]?.weeklyMinutes || 180;
+
+    // Build last 8 Monday-to-Sunday buckets
+    const curMon = state.weekStart || computeWeekStart(getBeijingToday());
+    const buckets = [];
+    for (let i = 7; i >= 0; i--) {
+      const start = shiftDate(curMon, -i * 7);
+      const end = shiftDate(start, 6);
+      let mins = 0;
+      let count = 0;
+      for (const w of list) {
+        if (w.workoutDate >= start && w.workoutDate <= end) {
+          mins += w.durationMin;
+          count += 1;
+        }
+      }
+      buckets.push({ label: start.slice(5), mins, count, isCurrent: i === 0 });
+    }
+
+    const maxM = Math.max(goalMin, ...buckets.map((b) => b.mins), 60);
+    const W = 480;
+    const H = 190;
+    const pad = { top: 20, right: 14, bottom: 28, left: 14 };
+    const iw = W - pad.left - pad.right;
+    const ih = H - pad.top - pad.bottom;
+    const colW = iw / buckets.length;
+    const barW = Math.min(34, colW * 0.56);
+    const goalY = pad.top + ih - (goalMin / maxM) * ih;
+
+    box.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="近 8 周运动时长">
+        <line x1="${pad.left}" y1="${goalY.toFixed(1)}" x2="${W - pad.right}" y2="${goalY.toFixed(1)}" stroke="var(--kr-amber)" stroke-dasharray="4 4" stroke-opacity="0.55"/>
+        <text x="${W - pad.right}" y="${(goalY - 4).toFixed(1)}" text-anchor="end" font-size="9.5" fill="var(--kr-amber)">周目标 ${goalMin}m</text>
+        ${buckets
+          .map((b, i) => {
+            const h = Math.max(4, (b.mins / maxM) * ih);
+            const x = pad.left + i * colW + (colW - barW) / 2;
+            const y = pad.top + ih - h;
+            const fill = b.mins >= goalMin ? "var(--kr-mint)" : b.isCurrent ? "var(--kr-amber)" : "var(--kr-blue)";
+            return `
+              <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="6" fill="${fill}" opacity="${b.mins ? 0.9 : 0.18}">
+                <title>${b.label}周 · ${b.mins} 分钟 (${b.count} 练)</title>
+              </rect>
+              ${b.mins ? `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">${b.mins}</text>` : ""}
+              <text x="${(x + barW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.65">${b.label}</text>
+            `;
+          })
+          .join("")}
+      </svg>
+    `;
+  }
+
+  /* ==================== TAB 4: GOALS & CHALLENGE ==================== */
+  function renderGoalsView() {
+    const me = myRole();
+    const other = partnerRole();
+    const g = state.goals[me];
+    const s = state.summary[me];
+    const gOther = state.goals[other];
+    const sOther = state.summary[other];
+
+    // Stage Challenge Hero
+    const pct = Math.min(100, Math.round((s.challengeSessions / Math.max(1, g.challengeTargetSessions)) * 100));
+    const daysLeft = Math.max(0, daysBetween(state.today, g.challengeEndDate || state.today));
+    $("kr-challenge-hero").innerHTML = `
+      <div class="kr-ch-top">
+        <div>
+          <span class="kr-kicker">ACTIVE CHALLENGE · 当前阶段挑战</span>
+          <h2>${escapeHtml(g.challengeTitle)}</h2>
+        </div>
+        <strong style="font-size:1.35rem;font-variant-numeric:tabular-nums;">${s.challengeSessions} / ${g.challengeTargetSessions} 练 (${pct}%)</strong>
+      </div>
+      <div class="kr-ch-progress-track">
+        <div class="kr-ch-progress-fill" style="width:${pct}%"></div>
+      </div>
+      <div class="kr-ch-meta">
+        <span>周期：${escapeHtml(g.challengeStartDate)} → ${escapeHtml(g.challengeEndDate)}</span>
+        <span>剩余 <strong>${daysLeft}</strong> 天 · 还差 <strong>${Math.max(0, g.challengeTargetSessions - s.challengeSessions)}</strong> 练达成</span>
+      </div>
+    `;
+
+    // Populate Form
+    $("kr-goal-wk").value = g.weeklyWorkouts;
+    $("kr-goal-min").value = g.weeklyMinutes;
+    $("kr-goal-km").value = g.weeklyCardioKm;
+    $("kr-goal-weight").value = g.targetWeightKg ?? "";
+    $("kr-goal-fat").value = g.targetBodyFatPct ?? "";
+    $("kr-goal-waist").value = g.targetWaistCm ?? "";
+    $("kr-goal-ch-title").value = g.challengeTitle;
+    $("kr-goal-ch-sessions").value = g.challengeTargetSessions;
+    $("kr-goal-ch-start").value = g.challengeStartDate;
+    $("kr-goal-ch-end").value = g.challengeEndDate;
+
+    // Body Gap Summary Card
+    const myLatestWeight = state.metrics.find((m) => m.ownerRole === me && m.weightKg !== null)?.weightKg ?? null;
+    const myLatestFat = state.metrics.find((m) => m.ownerRole === me && m.bodyFatPct !== null)?.bodyFatPct ?? null;
+    const myLatestWaist = state.metrics.find((m) => m.ownerRole === me && m.waistCm !== null)?.waistCm ?? null;
+    const gapRow = (lbl, cur, target, unit) => {
+      if (target === null && cur === null) return "";
+      const diff = cur !== null && target !== null ? (cur - target).toFixed(1) : null;
+      return `
+        <div class="kr-ring-row" style="padding:8px 0;border-bottom:1px solid var(--kr-border);">
+          <span style="color:var(--kr-muted)">${lbl}</span>
+          <strong>当前 ${cur !== null ? `${cur}${unit}` : "—"} · 目标 ${target !== null ? `${target}${unit}` : "未设"}${diff !== null ? `（差 ${Number(diff) > 0 ? `+${diff}` : diff}${unit}）` : ""}</strong>
+        </div>`;
+    };
+    const gapRows = [
+      gapRow("体重里程碑", myLatestWeight, g.targetWeightKg, "kg"),
+      gapRow("体脂率目标", myLatestFat, g.targetBodyFatPct, "%"),
+      gapRow("腰围里程碑", myLatestWaist, g.targetWaistCm, "cm")
+    ].filter(Boolean).join("");
+
+    $("kr-body-gap-card").innerHTML = `
+      <div class="kr-card-head">
+        <div>
+          <span class="kr-kicker">BODY MILESTONES · 身体目标进度</span>
+          <h2>与理想状态的距离</h2>
+        </div>
+        <button type="button" class="kr-text-btn" id="kr-goals-add-metric">+ 记指标</button>
+      </div>
+      ${gapRows || `<div class="kr-empty"><strong>尚未设定体重/腰围目标</strong><p>在左侧填上理想目标，每一次称重都会自动计算进度。</p></div>`}
+    `;
+    $("kr-goals-add-metric")?.addEventListener("click", openMetricModal);
+
+    // Partner Goals Glance Card
+    const otherPct = Math.min(100, Math.round((sOther.challengeSessions / Math.max(1, gOther.challengeTargetSessions)) * 100));
+    $("kr-partner-goals-card").innerHTML = `
+      <div class="kr-card-head">
+        <div>
+          <span class="kr-kicker">PARTNER ACCOUNTABILITY · TA 的目标</span>
+          <h2>${escapeHtml(roleName(other))} · ${escapeHtml(gOther.challengeTitle)}</h2>
+        </div>
+        <button type="button" class="kr-chip-btn" id="kr-goals-cheer-partner">🔥 打气</button>
+      </div>
+      <div class="kr-ch-progress-track"><div class="kr-ch-progress-fill" style="width:${otherPct}%"></div></div>
+      <div class="kr-ch-meta">
+        <span>本周 ${sOther.weekWorkouts}/${gOther.weeklyWorkouts} 练 · ${sOther.weekMinutes}/${gOther.weeklyMinutes} 分钟</span>
+        <span>阶段 ${sOther.challengeSessions}/${gOther.challengeTargetSessions} 练 (${otherPct}%)</span>
+      </div>
+    `;
+    $("kr-goals-cheer-partner")?.addEventListener("click", () => sendQuickCheer("cheer"));
+  }
+
+  /* ==================== MODAL HELPERS & FULL-RES PHOTO LOADER ==================== */
+  function openModal(id) {
+    const el = $(id);
+    if (!el) return;
+    el.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeModal(id) {
+    const el = $(id);
+    if (!el) return;
+    el.hidden = true;
+    if (id === "kr-timelapse-modal") stopTimelapse();
+    if (id === "kr-photo-detail-modal") {
+      const body = $("kr-pd-body");
+      if (body) body.innerHTML = "";
+    }
+    if (id === "kr-compare-modal") {
+      ["kr-cmp-img-before", "kr-cmp-img-after", "kr-cmp-side-before", "kr-cmp-side-after"].forEach((imgId) => {
+        const img = $(imgId);
+        if (img) img.removeAttribute("src");
+      });
+    }
+    const anyOpen = [...document.querySelectorAll(".kr-modal")].some((m) => !m.hidden);
+    if (!anyOpen) document.body.style.overflow = "";
+  }
+
+  async function fetchFullPhotoData(photoId) {
+    const cached = fullPhotoCache.get(photoId);
+    if (cached) return cached;
+    if (fullPhotoInFlight.has(photoId)) return fullPhotoInFlight.get(photoId);
+    const p = apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(photoId)}`)
+      .then((res) => {
+        fullPhotoInFlight.delete(photoId);
+        if (res.ok && res.data?.photo?.imageData) {
+          fullPhotoCache.set(photoId, res.data.photo.imageData);
+          return res.data.photo.imageData;
+        }
+        const fallback = state.photos.find((x) => x.id === photoId)?.thumbData || "";
+        return fallback;
+      })
+      .catch(() => {
+        fullPhotoInFlight.delete(photoId);
+        return state.photos.find((x) => x.id === photoId)?.thumbData || "";
+      });
+    fullPhotoInFlight.set(photoId, p);
+    return p;
+  }
+
+  /* ==================== MODAL 1: WORKOUT CHECK-IN ==================== */
+  function updateWorkoutModalUi() {
+    const sp = SPORT_MAP[state.wkType] || SPORTS[0];
+    document.querySelectorAll("#kr-wk-type-picker button").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.sportType === state.wkType);
+    });
+    document.querySelectorAll("#kr-wk-intensity-picker button").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.intensity === state.wkIntensity);
+    });
+    const distWrap = $("kr-wk-dist-wrap");
+    const distLbl = $("kr-wk-dist-label");
+    const distInp = $("kr-wk-distance");
+    if (distWrap) distWrap.hidden = !sp.showDist;
+    if (distLbl && distInp) {
+      if (sp.id === "swim") {
+        distLbl.textContent = "游泳距离 (米 · 选填)";
+        distInp.placeholder = "例如 1000";
+        distInp.step = "50";
+        distInp.max = "20000";
+      } else {
+        distLbl.textContent = "距离 (km · 选填)";
+        distInp.placeholder = sp.id === "cycle" ? "例如 20.0" : "例如 5.0";
+        distInp.step = "0.05";
+        distInp.max = "300";
+      }
+    }
+    updatePacePreview();
+  }
+
+  function updatePacePreview() {
+    const el = $("kr-wk-pace-preview");
+    if (!el) return;
+    const dur = Number($("kr-wk-duration").value) || 0;
+    const rawDist = Number($("kr-wk-distance").value) || 0;
+    const distKm = state.wkType === "swim" ? rawDist / 1000 : rawDist;
+    const pace = formatPace(state.wkType, dur, distKm);
+    if (pace) {
+      el.hidden = false;
+      el.textContent = `✦ 自动换算配速：${pace}`;
+    } else {
+      el.hidden = true;
+    }
+  }
+
+  function openWorkoutModal(editWorkout = null, preselectedType = null) {
+    const picker = $("kr-wk-type-picker");
+    if (picker && !picker.children.length) {
+      picker.innerHTML = SPORTS.map(
+        (s) => `<button type="button" data-sport-type="${s.id}"><span>${s.icon}</span><span>${s.name}</span></button>`
+      ).join("");
+      picker.addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-sport-type]");
+        if (!b) return;
+        state.wkType = b.dataset.sportType;
+        $("kr-wk-distance").value = "";
+        updateWorkoutModalUi();
+      });
+    }
+
+    if (editWorkout) {
+      $("kr-wk-modal-title").textContent = "编辑训练打卡";
+      $("kr-wk-edit-id").value = editWorkout.id;
+      state.wkType = editWorkout.type;
+      state.wkIntensity = editWorkout.intensity || "moderate";
+      $("kr-wk-duration").value = String(Math.min(180, editWorkout.durationMin));
+      $("kr-wk-dur-display").textContent = `${editWorkout.durationMin} 分钟`;
+      $("kr-wk-distance").value =
+        editWorkout.distanceKm !== null && editWorkout.distanceKm !== undefined
+          ? editWorkout.type === "swim"
+            ? String(Math.round(editWorkout.distanceKm * 1000))
+            : String(editWorkout.distanceKm)
+          : "";
+      $("kr-wk-date").value = editWorkout.workoutDate;
+      $("kr-wk-title").value = editWorkout.title || "";
+      $("kr-wk-location").value = editWorkout.location || "";
+      $("kr-wk-note").value = editWorkout.note || "";
+      $("kr-wk-delete-btn").hidden = false;
+      $("kr-wk-submit-btn").textContent = "保存修改 ✓";
+    } else {
+      $("kr-wk-modal-title").textContent = "记录一次运动打卡";
+      $("kr-wk-edit-id").value = "";
+      state.wkType = preselectedType && SPORT_MAP[preselectedType] ? preselectedType : "run";
+      state.wkIntensity = "moderate";
+      $("kr-wk-duration").value = "45";
+      $("kr-wk-dur-display").textContent = "45 分钟";
+      $("kr-wk-distance").value = "";
+      $("kr-wk-date").value = state.today || getBeijingToday();
+      $("kr-wk-title").value = "";
+      $("kr-wk-location").value = "";
+      $("kr-wk-note").value = "";
+      $("kr-wk-delete-btn").hidden = true;
+      $("kr-wk-submit-btn").textContent = "完成打卡 · 点亮运动环 ✦";
+    }
+    document.querySelectorAll("#kr-wk-dur-presets button").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.dur === $("kr-wk-duration").value);
+    });
+    updateWorkoutModalUi();
+    openModal("kr-workout-modal");
+  }
+
+  async function handleWorkoutSubmit(ev) {
+    ev.preventDefault();
+    const editId = $("kr-wk-edit-id").value;
+    const dur = Number($("kr-wk-duration").value) || 30;
+    const rawDist = $("kr-wk-distance").value.trim();
+    const distKm = rawDist !== "" ? (state.wkType === "swim" ? Number(rawDist) / 1000 : Number(rawDist)) : null;
+
+    const payload = {
+      type: state.wkType,
+      durationMin: dur,
+      distanceKm: distKm && Number.isFinite(distKm) && distKm > 0 ? Math.round(distKm * 100) / 100 : null,
+      intensity: state.wkIntensity,
+      workoutDate: $("kr-wk-date").value || state.today,
+      title: $("kr-wk-title").value.trim(),
+      location: $("kr-wk-location").value.trim(),
+      note: $("kr-wk-note").value.trim()
+    };
+
+    const btn = $("kr-wk-submit-btn");
+    btn.disabled = true;
+    try {
+      const url = editId
+        ? `${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(editId)}`
+        : `${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts`;
+      const res = await apiFetch(url, { method: editId ? "PUT" : "POST", body: JSON.stringify(payload) });
+      if (!res.ok || !res.data?.workout) {
+        showToast(res.data?.error || "保存失败，请重试");
+        return;
+      }
+      const saved = res.data.workout;
+      const idx = state.workouts.findIndex((x) => x.id === saved.id);
+      if (idx >= 0) state.workouts[idx] = saved;
+      else state.workouts.unshift(saved);
+      state.workouts.sort((a, b) => b.workoutDate.localeCompare(a.workoutDate) || b.createdAt.localeCompare(a.createdAt));
+      recomputeClientSummary();
+      closeModal("kr-workout-modal");
+      markAllTabsDirty();
+      renderNavBadges();
+      renderActiveTab();
+      showToast(editId ? "训练记录已更新 ✓" : `打卡成功！暖居暖度 +10 ✦`, 2200);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  /* ==================== MODAL 2: PHYSIQUE PHOTO UPLOAD + WEBP EXIF-STRIP + GHOST OVERLAY ==================== */
+  function compressPhysiqueImage(file) {
+    return new Promise((resolve, reject) => {
+      const objUrl = URL.createObjectURL(file);
+      const img = new Image();
+      const cleanup = () => {
+        try { URL.revokeObjectURL(objUrl); } catch {}
+      };
+      img.onerror = () => {
+        cleanup();
+        reject(new Error("图片解码失败，请换一张尝试"));
+      };
+      img.onload = () => {
+        try {
+          const nw = img.naturalWidth || img.width;
+          const nh = img.naturalHeight || img.height;
+          const renderSized = (maxSide, quality) => {
+            let w = nw;
+            let h = nh;
+            if (w > maxSide || h > maxSide) {
+              if (w >= h) {
+                h = Math.round((h * maxSide) / w);
+                w = maxSide;
+              } else {
+                w = Math.round((w * maxSide) / h);
+                h = maxSide;
+              }
+            }
+            const c = document.createElement("canvas");
+            c.width = w;
+            c.height = h;
+            const ctx = c.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h); // Canvas redraw strips all EXIF GPS/camera metadata
+            let dataUrl = c.toDataURL("image/webp", quality);
+            if (!dataUrl.startsWith("data:image/webp")) dataUrl = c.toDataURL("image/jpeg", quality);
+            c.width = 0;
+            c.height = 0;
+            return { dataUrl, w, h };
+          };
+          let full = renderSized(GYM_CLIENT_CONSTRAINTS.MAX_UPLOAD_SIDE, 0.82);
+          if (full.dataUrl.length > 790_000) {
+            full = renderSized(1040, 0.72);
+          }
+          const thumb = renderSized(GYM_CLIENT_CONSTRAINTS.MAX_THUMB_SIDE, 0.76);
+          resolve({ imageData: full.dataUrl, thumbData: thumb.dataUrl, width: full.w, height: full.h });
+        } catch (err) {
+          reject(err);
+        } finally {
+          cleanup();
+        }
+      };
+      img.src = objUrl;
+    });
+  }
+
+  function syncGhostReference() {
+    const ghostBar = $("kr-ghost-bar");
+    const ghostImg = $("kr-upload-ghost-img");
+    const alignGrid = $("kr-align-grid");
+    const toggle = $("kr-ghost-toggle");
+    const myPosePhotos = state.photos.filter((p) => p.ownerRole === myRole() && p.pose === state.phPose);
+    const refPhoto = myPosePhotos[0] || state.photos.find((p) => p.ownerRole === myRole()) || null;
+
+    if (!refPhoto || !state.pendingPhoto) {
+      if (ghostBar) ghostBar.hidden = true;
+      if (ghostImg) ghostImg.hidden = true;
+      if (alignGrid) alignGrid.hidden = true;
+      return;
+    }
+    ghostBar.hidden = false;
+    const on = Boolean(toggle?.checked);
+    ghostImg.hidden = !on;
+    alignGrid.hidden = !on;
+    if (on) {
+      ghostImg.src = refPhoto.thumbData;
+      ghostImg.style.opacity = String((Number($("kr-ghost-opacity").value) || 32) / 100);
+    }
+  }
+
+  function openPhotoUploadModal() {
+    state.pendingPhoto = null;
+    state.phPose = state.poseFilter !== "all" ? state.poseFilter : "front";
+    state.phVis = "shared";
+    $("kr-photo-file-input").value = "";
+    $("kr-upload-empty").hidden = false;
+    $("kr-upload-preview-wrap").hidden = true;
+    $("kr-upload-preview-img").removeAttribute("src");
+    $("kr-ghost-toggle").checked = false;
+    $("kr-ghost-bar").hidden = true;
+    $("kr-ph-date").value = state.today || getBeijingToday();
+    $("kr-ph-weight").value = "";
+    $("kr-ph-fat").value = "";
+    $("kr-ph-waist").value = "";
+    $("kr-ph-note").value = "";
+    document.querySelectorAll("#kr-ph-pose-seg button").forEach((b) => b.classList.toggle("is-active", b.dataset.phPose === state.phPose));
+    document.querySelectorAll("#kr-ph-vis-picker button").forEach((b) => b.classList.toggle("is-active", b.dataset.phVis === state.phVis));
+    openModal("kr-photo-modal");
+  }
+
+  async function handlePhotoUploadSubmit(ev) {
+    ev.preventDefault();
+    if (!state.pendingPhoto) {
+      showToast("请先挑选或拍摄一张体态照片");
+      return;
+    }
+    const btn = $("kr-ph-submit-btn");
+    btn.disabled = true;
+    btn.textContent = "正在加密压缩入库…";
+    try {
+      const payload = {
+        ...state.pendingPhoto,
+        takenDate: $("kr-ph-date").value || state.today,
+        pose: state.phPose,
+        visibility: state.phVis,
+        weightKg: $("kr-ph-weight").value.trim() !== "" ? Number($("kr-ph-weight").value) : null,
+        bodyFatPct: $("kr-ph-fat").value.trim() !== "" ? Number($("kr-ph-fat").value) : null,
+        waistCm: $("kr-ph-waist").value.trim() !== "" ? Number($("kr-ph-waist").value) : null,
+        note: $("kr-ph-note").value.trim()
+      };
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos`, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok || !res.data?.photo) {
+        showToast(res.data?.error || "上传失败，请重试");
+        return;
+      }
+      const saved = res.data.photo;
+      fullPhotoCache.set(saved.id, state.pendingPhoto.imageData);
+      state.photos.unshift(saved);
+      state.photos.sort((a, b) => b.takenDate.localeCompare(a.takenDate) || b.createdAt.localeCompare(a.createdAt));
+      if (res.data.metric) {
+        const m = res.data.metric;
+        const mIdx = state.metrics.findIndex((x) => x.id === m.id);
+        if (mIdx >= 0) state.metrics[mIdx] = m;
+        else state.metrics.unshift(m);
+        state.metrics.sort((a, b) => b.logDate.localeCompare(a.logDate));
+      }
+      state.pendingPhoto = null;
+      closeModal("kr-photo-modal");
+      markAllTabsDirty();
+      renderNavBadges();
+      renderActiveTab();
+      showToast("体态留影已收录至时间线（EXIF 隐私已抹除）✦", 2400);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "收录进体态时间线 ✦";
+    }
+  }
+
+  /* ==================== MODAL 3: INTERACTIVE BEFORE/AFTER COMPARISON STUDIO ==================== */
+  function setCompareSplit(pct) {
+    const clamped = Math.max(2, Math.min(98, pct));
+    state.cmpSplitPct = clamped;
+    const clip = $("kr-cmp-before-clip");
+    const div = $("kr-cmp-divider");
+    if (clip) clip.style.clipPath = `inset(0 ${(100 - clamped).toFixed(2)}% 0 0)`;
+    if (div) {
+      div.style.left = `${clamped.toFixed(2)}%`;
+      div.setAttribute("aria-valuenow", String(Math.round(clamped)));
+    }
+  }
+
+  async function renderComparePair() {
+    const pA = state.cmpList.find((x) => x.id === state.cmpIdA) || state.cmpList[state.cmpList.length - 1];
+    const pB = state.cmpList.find((x) => x.id === state.cmpIdB) || state.cmpList[0];
+    if (!pA || !pB) return;
+
+    const spanDays = Math.abs(daysBetween(pA.takenDate, pB.takenDate));
+    const lowD = pA.takenDate <= pB.takenDate ? pA.takenDate : pB.takenDate;
+    const highD = pA.takenDate <= pB.takenDate ? pB.takenDate : pA.takenDate;
+    const betweenWorkouts = state.workouts.filter(
+      (w) => w.ownerRole === pA.ownerRole && w.workoutDate >= lowD && w.workoutDate <= highD
+    );
+    const totalHrs = (betweenWorkouts.reduce((sum, w) => sum + w.durationMin, 0) / 60).toFixed(1);
+
+    const pills = [
+      `<span class="kr-delta-pill is-good">相隔 ${spanDays} 天</span>`,
+      `<span class="kr-delta-pill">期间 ${betweenWorkouts.length} 练 · ${totalHrs} 小时</span>`
+    ];
+    if (pA.weightKg !== null && pB.weightKg !== null) {
+      const d = pB.weightKg - pA.weightKg;
+      pills.push(`<span class="kr-delta-pill${d <= 0 ? " is-good" : ""}">体重 ${d > 0 ? "+" : ""}${d.toFixed(1)} kg</span>`);
+    }
+    if (pA.waistCm !== null && pB.waistCm !== null) {
+      const d = pB.waistCm - pA.waistCm;
+      pills.push(`<span class="kr-delta-pill${d <= 0 ? " is-good" : ""}">腰围 ${d > 0 ? "+" : ""}${d.toFixed(1)} cm</span>`);
+    }
+    if (pA.bodyFatPct !== null && pB.bodyFatPct !== null) {
+      const d = pB.bodyFatPct - pA.bodyFatPct;
+      pills.push(`<span class="kr-delta-pill${d <= 0 ? " is-good" : ""}">体脂 ${d > 0 ? "+" : ""}${d.toFixed(1)}%</span>`);
+    }
+    $("kr-cmp-delta-strip").innerHTML = pills.join("");
+
+    // Show crisp thumbnails immediately, then hot-swap full resolution from BoundedLruCache
+    const tagA = `${pA.takenDate}${pA.weightKg !== null ? ` · ${pA.weightKg}kg` : ""}`;
+    const tagB = `${pB.takenDate}${pB.weightKg !== null ? ` · ${pB.weightKg}kg` : ""}`;
+    $("kr-cmp-tag-before").textContent = tagA;
+    $("kr-cmp-tag-after").textContent = tagB;
+    $("kr-cmp-side-cap-before").textContent = `起点 · ${tagA}`;
+    $("kr-cmp-side-cap-after").textContent = `此刻 · ${tagB}`;
+
+    $("kr-cmp-img-before").src = pA.thumbData;
+    $("kr-cmp-img-after").src = pB.thumbData;
+    $("kr-cmp-side-before").src = pA.thumbData;
+    $("kr-cmp-side-after").src = pB.thumbData;
+
+    const [fullA, fullB] = await Promise.all([fetchFullPhotoData(pA.id), fetchFullPhotoData(pB.id)]);
+    if (state.cmpIdA === pA.id && fullA) {
+      $("kr-cmp-img-before").src = fullA;
+      $("kr-cmp-side-before").src = fullA;
+    }
+    if (state.cmpIdB === pB.id && fullB) {
+      $("kr-cmp-img-after").src = fullB;
+      $("kr-cmp-side-after").src = fullB;
+    }
+  }
+
+  function openCompareStudio(idA = "", idB = "") {
+    const pool = getFilteredPhotos();
+    const list = pool.length >= 2 ? pool : state.photos.filter((p) => p.ownerRole === (state.photoOwnerFilter === "partner" ? partnerRole() : myRole()));
+    if (list.length < 2) {
+      showToast("至少上传 2 张体态照后即可开启滑动对比工坊", 2200);
+      return;
+    }
+    state.cmpList = list;
+    state.cmpIdA = idA && list.some((x) => x.id === idA) ? idA : list[list.length - 1].id;
+    state.cmpIdB = idB && list.some((x) => x.id === idB) ? idB : list[0].id;
+    if (state.cmpIdA === state.cmpIdB && list.length >= 2) {
+      state.cmpIdB = list.find((x) => x.id !== state.cmpIdA)?.id || state.cmpIdB;
+    }
+
+    const optsHtml = list
+      .map(
+        (p) =>
+          `<option value="${escapeHtml(p.id)}">${escapeHtml(p.takenDate)} · ${escapeHtml(POSE_LABELS[p.pose] || p.pose)}${p.weightKg !== null ? ` (${p.weightKg}kg)` : ""}</option>`
+      )
+      .join("");
+    $("kr-cmp-select-a").innerHTML = optsHtml;
+    $("kr-cmp-select-b").innerHTML = optsHtml;
+    $("kr-cmp-select-a").value = state.cmpIdA;
+    $("kr-cmp-select-b").value = state.cmpIdB;
+
+    setCompareMode(state.cmpMode);
+    setCompareSplit(50);
+    openModal("kr-compare-modal");
+    renderComparePair();
+  }
+
+  function setCompareMode(mode) {
+    state.cmpMode = mode === "side" ? "side" : "slider";
+    document.querySelectorAll("#kr-cmp-mode-seg button").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.cmpMode === state.cmpMode);
+    });
+    $("kr-cmp-slider-stage").hidden = state.cmpMode !== "slider";
+    $("kr-cmp-side-stage").hidden = state.cmpMode !== "side";
+  }
+
+  async function exportComparePosterPng() {
+    const pA = state.cmpList.find((x) => x.id === state.cmpIdA);
+    const pB = state.cmpList.find((x) => x.id === state.cmpIdB);
+    if (!pA || !pB) return;
+    showToast("正在渲染高清蜕变对比海报…", 1600);
+    const [srcA, srcB] = await Promise.all([fetchFullPhotoData(pA.id), fetchFullPhotoData(pB.id)]);
+    const loadImg = (src) =>
+      new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = src;
+      });
+    try {
+      const [imA, imB] = await Promise.all([loadImg(srcA), loadImg(srcB)]);
+      const c = $("kr-poster-canvas");
+      const W = 1200;
+      const H = 980;
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext("2d");
+
+      // Obsidian luxury gallery card
+      ctx.fillStyle = "#0D1016";
+      ctx.fillRect(0, 0, W, H);
+
+      // Header typography
+      ctx.fillStyle = "#F5A54A";
+      ctx.font = '700 20px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText("KINETIC ROOM · 栖光运动间", 56, 68);
+      ctx.fillStyle = "#F4F1EA";
+      ctx.font = '700 36px "Noto Serif SC", Georgia, serif';
+      const span = Math.abs(daysBetween(pA.takenDate, pB.takenDate));
+      ctx.fillText(`体态蜕变档案 · 相隔 ${span} 天`, 56, 118);
+
+      // Draw cover-cropped dual portraits
+      const drawCover = (im, x, y, w, h) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 22);
+        ctx.clip();
+        const scale = Math.max(w / im.width, h / im.height);
+        const dw = im.width * scale;
+        const dh = im.height * scale;
+        ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+        ctx.restore();
+      };
+      drawCover(imA, 56, 152, 526, 680);
+      drawCover(imB, 618, 152, 526, 680);
+
+      // Footer captions
+      ctx.fillStyle = "#C8C2B8";
+      ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(`BEFORE · ${pA.takenDate}${pA.weightKg !== null ? ` · ${pA.weightKg} kg` : ""}`, 56, 876);
+      ctx.fillText(`AFTER · ${pB.takenDate}${pB.weightKg !== null ? ` · ${pB.weightKg} kg` : ""}`, 618, 876);
+
+      const deltaParts = [];
+      if (pA.weightKg !== null && pB.weightKg !== null) {
+        const d = pB.weightKg - pA.weightKg;
+        deltaParts.push(`体重 ${d > 0 ? "+" : ""}${d.toFixed(1)} kg`);
+      }
+      if (pA.waistCm !== null && pB.waistCm !== null) {
+        const d = pB.waistCm - pA.waistCm;
+        deltaParts.push(`腰围 ${d > 0 ? "+" : ""}${d.toFixed(1)} cm`);
+      }
+      ctx.fillStyle = "#2DD4A0";
+      ctx.font = '700 22px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(deltaParts.join("  ·  ") || "时间不会辜负每一次认真流汗 ✦", 56, 926);
+
+      const url = c.toDataURL("image/png");
+      // Release canvas VRAM immediately
+      c.width = 0;
+      c.height = 0;
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `kinetic-transform-${pA.takenDate}-to-${pB.takenDate}.png`;
+      a.click();
+      showToast("高清对比海报已下载 ✓", 2000);
+    } catch {
+      const c = $("kr-poster-canvas");
+      if (c) { c.width = 0; c.height = 0; }
+      showToast("海报生成失败，请重试");
+    }
+  }
+
+  /* ==================== MODAL 4: TIME-LAPSE REPLAY THEATER ==================== */
+  function stopTimelapse() {
+    state.tlPlaying = false;
+    if (state.tlTimer) {
+      clearInterval(state.tlTimer);
+      state.tlTimer = null;
+    }
+    const btn = $("kr-tl-play-btn");
+    if (btn) btn.textContent = "▶ 播放";
+  }
+
+  function showTimelapseFrame(idx) {
+    const frames = state.tlFrames;
+    if (!frames.length) return;
+    const safeIdx = ((idx % frames.length) + frames.length) % frames.length;
+    state.tlIdx = safeIdx;
+    const p = frames[safeIdx];
+    const baseDate = frames[0].takenDate;
+    const dayNum = Math.max(1, daysBetween(baseDate, p.takenDate) + 1);
+
+    const nextLayer = state.tlActiveLayer === "a" ? "b" : "a";
+    const curEl = $(`kr-tl-img-${state.tlActiveLayer}`);
+    const nextEl = $(`kr-tl-img-${nextLayer}`);
+    nextEl.src = fullPhotoCache.get(p.id) || p.thumbData;
+    nextEl.classList.add("is-shown");
+    curEl.classList.remove("is-shown");
+    state.tlActiveLayer = nextLayer;
+
+    // Warm full-res in background for subsequent loops
+    fetchFullPhotoData(p.id).then((full) => {
+      if (state.tlIdx === safeIdx && full) nextEl.src = full;
+    });
+
+    $("kr-tl-day").textContent = `DAY ${dayNum}`;
+    $("kr-tl-meta").textContent = `${p.takenDate}${p.weightKg !== null ? ` · ${p.weightKg} kg` : ""}${p.waistCm !== null ? ` · 腰围 ${p.waistCm} cm` : ""}`;
+    $("kr-tl-scrubber").value = String(safeIdx);
+  }
+
+  function startTimelapseLoop() {
+    stopTimelapse();
+    state.tlPlaying = true;
+    $("kr-tl-play-btn").textContent = "❚❚ 暂停";
+    state.tlTimer = setInterval(() => {
+      showTimelapseFrame(state.tlIdx + 1);
+    }, state.tlSpeedMs);
+  }
+
+  function openTimelapseTheater() {
+    const pool = getFilteredPhotos().slice().reverse(); // Chronological oldest -> newest
+    if (pool.length < 2) {
+      showToast("当前筛选下至少需要 2 张体态照才能播放延时蜕变", 2200);
+      return;
+    }
+    state.tlFrames = pool;
+    state.tlIdx = 0;
+    const scrub = $("kr-tl-scrubber");
+    scrub.min = "0";
+    scrub.max = String(pool.length - 1);
+    scrub.value = "0";
+    openModal("kr-timelapse-modal");
+    showTimelapseFrame(0);
+    startTimelapseLoop();
+  }
+
+  /* ==================== MODAL 5 & 6: BODY METRIC & PHOTO DETAIL ==================== */
+  function openMetricModal() {
+    $("kr-mt-date").value = state.today || getBeijingToday();
+    $("kr-mt-weight").value = "";
+    $("kr-mt-fat").value = "";
+    $("kr-mt-waist").value = "";
+    $("kr-mt-note").value = "";
+    openModal("kr-metric-modal");
+  }
+
+  async function openPhotoDetailModal(photoId) {
+    const p = state.photos.find((x) => x.id === photoId);
+    if (!p) return;
+    const isMine = p.ownerRole === myRole();
+    $("kr-pd-title").textContent = `${p.takenDate} · ${POSE_LABELS[p.pose] || p.pose}`;
+    const body = $("kr-pd-body");
+    body.innerHTML = `
+      <div class="kr-pd-photo-wrap">
+        <img id="kr-pd-full-img" src="${p.thumbData}" alt="体态高清原图">
+      </div>
+      ${
+        isMine
+          ? `
+        <form id="kr-pd-edit-form" class="kr-form">
+          <div class="kr-field-grid-2">
+            <label class="kr-field"><span>拍摄日期</span><input id="kr-pd-date" type="date" value="${escapeHtml(p.takenDate)}"></label>
+            <label class="kr-field">
+              <span>可见范围</span>
+              <select id="kr-pd-vis">
+                <option value="shared"${p.visibility === "shared" ? " selected" : ""}>✦ 对 TA 开放展示</option>
+                <option value="private"${p.visibility === "private" ? " selected" : ""}>🔒 仅自己可见</option>
+              </select>
+            </label>
+          </div>
+          <div class="kr-field-grid-3">
+            <label class="kr-field"><span>体重 (kg)</span><input id="kr-pd-weight" type="number" step="0.1" value="${p.weightKg ?? ""}"></label>
+            <label class="kr-field"><span>体脂 (%)</span><input id="kr-pd-fat" type="number" step="0.1" value="${p.bodyFatPct ?? ""}"></label>
+            <label class="kr-field"><span>腰围 (cm)</span><input id="kr-pd-waist" type="number" step="0.5" value="${p.waistCm ?? ""}"></label>
+          </div>
+          <label class="kr-field"><span>阶段手记</span><input id="kr-pd-note" type="text" maxlength="260" value="${escapeHtml(p.note || "")}"></label>
+          <div class="kr-modal-foot">
+            <button type="button" class="kr-btn-ghost is-danger" id="kr-pd-del-btn">删除照片</button>
+            <button type="submit" class="kr-btn-primary kr-flex-1">保存修改 ✓</button>
+          </div>
+        </form>`
+          : `
+        <div class="kr-tl-stats">
+          ${p.weightKg !== null ? `<span class="kr-tag is-amber">体重 ${p.weightKg} kg</span>` : ""}
+          ${p.bodyFatPct !== null ? `<span class="kr-tag is-blue">体脂 ${p.bodyFatPct}%</span>` : ""}
+          ${p.waistCm !== null ? `<span class="kr-tag is-mint">腰围 ${p.waistCm} cm</span>` : ""}
+        </div>
+        ${p.note ? `<p class="kr-tl-note">${escapeHtml(p.note)}</p>` : ""}
+        <button type="button" class="kr-btn-primary kr-btn-full" id="kr-pd-cheer-btn">${p.cheeredByPartner ? "👏 已夸赞过TA的蜕变" : `👏 夸夸 ${escapeHtml(roleName(p.ownerRole))} 的变化`}</button>
+      `
+      }
+    `;
+    openModal("kr-photo-detail-modal");
+
+    // Upgrade to full-resolution lazily
+    const full = await fetchFullPhotoData(p.id);
+    const imgEl = $("kr-pd-full-img");
+    if (imgEl && full) imgEl.src = full;
+
+    $("kr-pd-edit-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(p.id)}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          takenDate: $("kr-pd-date").value,
+          visibility: $("kr-pd-vis").value,
+          weightKg: $("kr-pd-weight").value !== "" ? Number($("kr-pd-weight").value) : null,
+          bodyFatPct: $("kr-pd-fat").value !== "" ? Number($("kr-pd-fat").value) : null,
+          waistCm: $("kr-pd-waist").value !== "" ? Number($("kr-pd-waist").value) : null,
+          note: $("kr-pd-note").value.trim()
+        })
+      });
+      if (res.ok && res.data?.photo) {
+        const idx = state.photos.findIndex((x) => x.id === p.id);
+        if (idx >= 0) state.photos[idx] = res.data.photo;
+        state.photos.sort((a, b) => b.takenDate.localeCompare(a.takenDate) || b.createdAt.localeCompare(a.createdAt));
+        closeModal("kr-photo-detail-modal");
+        markTabsDirty("today", "transform");
+        showToast("体态照片信息已更新 ✓");
+      }
+    });
+
+    $("kr-pd-del-btn")?.addEventListener("click", async () => {
+      if (!window.confirm("确定要永久删除这张体态照吗？")) return;
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+      if (res.ok) {
+        state.photos = state.photos.filter((x) => x.id !== p.id);
+        fullPhotoCache.delete(p.id);
+        closeModal("kr-photo-detail-modal");
+        markTabsDirty("today", "transform");
+        showToast("已删除体态照");
+      }
+    });
+
+    $("kr-pd-cheer-btn")?.addEventListener("click", async () => {
+      await togglePhotoCheer(p.id);
+      closeModal("kr-photo-detail-modal");
+    });
+  }
+
+  /* ==================== INTERACTIVE ACTIONS (CHEERS / GOALS / LOGOUT) ==================== */
+  async function sendQuickCheer(kind, customMsg = "") {
+    const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/cheers`, {
+      method: "POST",
+      body: JSON.stringify({
+        kind,
+        emoji: kind === "nudge" ? "⚡" : kind === "praise" ? "👏" : "🔥",
+        message: customMsg
+      })
+    });
+    if (res.ok && res.data?.cheer) {
+      state.cheers.unshift(res.data.cheer);
+      markTabsDirty("today");
+      showToast(`已送达给 ${roleName(partnerRole())} ✦`, 1900);
+    }
+  }
+
+  async function toggleWorkoutCheer(wkId) {
+    const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(wkId)}/cheer`, {
+      method: "POST",
+      body: JSON.stringify({})
+    });
+    if (res.ok && res.data?.workout) {
+      const idx = state.workouts.findIndex((x) => x.id === wkId);
+      if (idx >= 0) state.workouts[idx] = res.data.workout;
+      markTabsDirty("today", "logs");
+      showToast(res.data.workout.cheeredByPartner ? `已为 ${roleName(partnerRole())} 鼓掌加油 👏` : "已取消点赞", 1600);
+    }
+  }
+
+  async function togglePhotoCheer(photoId) {
+    const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(photoId)}/cheer`, {
+      method: "POST",
+      body: JSON.stringify({})
+    });
+    if (res.ok && res.data?.photo) {
+      const idx = state.photos.findIndex((x) => x.id === photoId);
+      if (idx >= 0) state.photos[idx] = res.data.photo;
+      markTabsDirty("transform");
+      showToast(res.data.photo.cheeredByPartner ? "已夸赞 TA 的体态变化 👏" : "已取消夸赞", 1600);
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await apiFetch(`${GYM_CLIENT_CONSTRAINTS.API_BASE}/auth/logout`, { method: "POST" });
+    } catch {}
+    stopTimelapse();
+    fullPhotoCache.clear();
+    fullPhotoInFlight.clear();
+    state.workouts = [];
+    state.photos = [];
+    state.metrics = [];
+    state.cheers = [];
+    const c = $("kr-poster-canvas");
+    if (c) { c.width = 0; c.height = 0; }
+    window.SanctuarySSO?.broadcastLogout?.();
+    showAuthGate();
+    showToast("已安全退出栖光运动间");
+  }
+
+  /* ==================== GLOBAL EVENT BINDING ==================== */
+  function bindEvents() {
+    // Seamless doorway return to Cottage
+    document.querySelectorAll('[data-door-target="cottage"]').forEach((link) => {
+      link.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        navigateBackToCottage(link.getAttribute("href"));
+      });
+    });
+
+    // Theme & Privacy controls
+    $("kr-auth-theme-btn")?.addEventListener("click", cycleThemeMode);
+    $("kr-theme-cycle-btn")?.addEventListener("click", cycleThemeMode);
+    $("kr-privacy-toggle-btn")?.addEventListener("click", () => applyPrivacyBlur(!state.privacyBlur, true));
+    $("kr-transform-privacy-btn")?.addEventListener("click", () => applyPrivacyBlur(!state.privacyBlur, true));
+    $("kr-logout-btn")?.addEventListener("click", handleLogout);
+
+    // 4-Digit Starlight Keyhole
+    $("kr-numpad")?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button");
+      if (!btn) return;
+      if (btn.dataset.num !== undefined) handlePinDigit(btn.dataset.num);
+      else if (btn.dataset.numAction === "clear") {
+        pinState.digits = "";
+        renderPinSlots("idle");
+      } else if (btn.dataset.numAction === "backspace") {
+        pinState.digits = pinState.digits.slice(0, -1);
+        renderPinSlots("idle");
+      }
+    });
+
+    // Keyboard PIN entry + Escape modal close
+    document.addEventListener("keydown", (ev) => {
+      if (!$("kr-auth-gate").hidden) {
+        if (/^[0-9]$/.test(ev.key)) handlePinDigit(ev.key);
+        else if (ev.key === "Backspace") {
+          pinState.digits = pinState.digits.slice(0, -1);
+          renderPinSlots("idle");
+        }
+        return;
+      }
+      if (ev.key === "Escape") {
+        const open = [...document.querySelectorAll(".kr-modal")].filter((m) => !m.hidden);
+        if (open.length) closeModal(open[open.length - 1].id);
+      }
+    });
+
+    // Tab navigation (Desktop + Mobile Dock + inline jump links)
+    document.querySelectorAll("[data-kr-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.krTab));
+    });
+    document.querySelectorAll("[data-kr-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.krJump));
+    });
+
+    // Primary Check-In & Metric triggers
+    $("kr-header-checkin-btn")?.addEventListener("click", () => openWorkoutModal());
+    $("kr-mobile-fab-btn")?.addEventListener("click", () => openWorkoutModal());
+    $("kr-logs-checkin-btn")?.addEventListener("click", () => openWorkoutModal());
+    $("kr-open-metric-quick-btn")?.addEventListener("click", openMetricModal);
+    $("kr-logs-metric-btn")?.addEventListener("click", openMetricModal);
+
+    // Quick Cheers
+    document.querySelectorAll("[data-quick-cheer]").forEach((btn) => {
+      btn.addEventListener("click", () => sendQuickCheer(btn.dataset.quickCheer));
+    });
+    $("kr-custom-cheer-btn")?.addEventListener("click", () => {
+      const text = window.prompt(`给 ${roleName(partnerRole())} 捎一句运动鼓励或监督的话：`, "");
+      if (text && text.trim()) sendQuickCheer("cheer", text.trim());
+    });
+
+    // Heatmap Scope
+    $("kr-heatmap-scope")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-hm-scope]");
+      if (!b) return;
+      state.heatmapScope = b.dataset.hmScope;
+      $("kr-heatmap-scope").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      renderHeatmap();
+    });
+
+    // Transform Toolbar
+    $("kr-upload-photo-btn")?.addEventListener("click", openPhotoUploadModal);
+    $("kr-open-compare-btn")?.addEventListener("click", () => openCompareStudio());
+    $("kr-open-timelapse-btn")?.addEventListener("click", openTimelapseTheater);
+
+    $("kr-photo-owner-seg")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-photo-owner]");
+      if (!b) return;
+      state.photoOwnerFilter = b.dataset.photoOwner;
+      $("kr-photo-owner-seg").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      renderTransformView();
+    });
+    $("kr-pose-filter-bar")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-pose-filter]");
+      if (!b) return;
+      state.poseFilter = b.dataset.poseFilter;
+      $("kr-pose-filter-bar").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      renderTransformView();
+    });
+
+    // Delegated Timeline Actions + Tap-to-Peek under Privacy Blur
+    $("kr-photo-timeline")?.addEventListener("click", async (ev) => {
+      const img = ev.target.closest(".kr-physique-photo");
+      if (state.privacyBlur && img && !img.classList.contains("is-peeking")) {
+        ev.stopPropagation();
+        img.classList.add("is-peeking");
+        setTimeout(() => img.classList.remove("is-peeking"), 3800);
+        return;
+      }
+      const openBtn = ev.target.closest("[data-open-photo]");
+      if (openBtn) {
+        openPhotoDetailModal(openBtn.dataset.openPhoto);
+        return;
+      }
+      const cmpBtn = ev.target.closest("[data-cmp-from]");
+      if (cmpBtn) {
+        const list = getFilteredPhotos();
+        const latestId = list[0]?.id || "";
+        const pickId = cmpBtn.dataset.cmpFrom;
+        openCompareStudio(pickId === latestId ? list[list.length - 1]?.id : pickId, latestId);
+        return;
+      }
+      const visBtn = ev.target.closest("[data-toggle-vis]");
+      if (visBtn) {
+        const p = state.photos.find((x) => x.id === visBtn.dataset.toggleVis);
+        if (!p) return;
+        const nextVis = p.visibility === "private" ? "shared" : "private";
+        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(p.id)}`, {
+          method: "PUT",
+          body: JSON.stringify({ visibility: nextVis })
+        });
+        if (res.ok && res.data?.photo) {
+          const idx = state.photos.findIndex((x) => x.id === p.id);
+          if (idx >= 0) state.photos[idx] = res.data.photo;
+          renderTransformView();
+          showToast(nextVis === "private" ? "已设为 🔒 仅自己可见" : "已设为 ✦ 对 TA 开放展示", 1700);
+        }
+        return;
+      }
+      const cheerBtn = ev.target.closest("[data-cheer-photo]");
+      if (cheerBtn) {
+        await togglePhotoCheer(cheerBtn.dataset.cheerPhoto);
+      }
+    });
+
+    // Delegated Workout Edit & Cheer (both Today feed and Logs list)
+    const handleFeedClick = (ev) => {
+      const editBtn = ev.target.closest("[data-edit-wk]");
+      if (editBtn) {
+        const wk = state.workouts.find((w) => w.id === editBtn.dataset.editWk);
+        if (wk) openWorkoutModal(wk);
+        return;
+      }
+      const cheerBtn = ev.target.closest("[data-cheer-wk]");
+      if (cheerBtn) {
+        toggleWorkoutCheer(cheerBtn.dataset.cheerWk);
+      }
+    };
+    $("kr-recent-feed")?.addEventListener("click", handleFeedClick);
+    $("kr-logs-list")?.addEventListener("click", handleFeedClick);
+
+    // Logs Tab filters & charts
+    $("kr-metric-kind-seg")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-metric-kind]");
+      if (!b) return;
+      state.metricChartKind = b.dataset.metricKind;
+      $("kr-metric-kind-seg").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      renderBodyMetricChart();
+    });
+    $("kr-metric-recent-list")?.addEventListener("click", async (ev) => {
+      const b = ev.target.closest("[data-del-metric]");
+      if (!b) return;
+      const id = b.dataset.delMetric;
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/metrics/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (res.ok) {
+        state.metrics = state.metrics.filter((m) => m.id !== id);
+        markTabsDirty("logs", "goals");
+        showToast("已删除该条指标记录");
+      }
+    });
+    $("kr-vol-scope-seg")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-vol-scope]");
+      if (!b) return;
+      state.volScope = b.dataset.volScope;
+      $("kr-vol-scope-seg").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      renderWeeklyVolumeBars();
+    });
+    $("kr-logs-owner-seg")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-logs-owner]");
+      if (!b) return;
+      state.logsOwnerFilter = b.dataset.logsOwner;
+      $("kr-logs-owner-seg").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      renderLogsView();
+    });
+    $("kr-logs-type-filter")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-log-type]");
+      if (!b) return;
+      state.logsTypeFilter = b.dataset.logType;
+      renderLogsView();
+    });
+
+    // Goals Form & Export
+    $("kr-goals-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const btn = $("kr-goals-save-btn");
+      btn.disabled = true;
+      try {
+        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/goals`, {
+          method: "PUT",
+          body: JSON.stringify({
+            weeklyWorkouts: Number($("kr-goal-wk").value),
+            weeklyMinutes: Number($("kr-goal-min").value),
+            weeklyCardioKm: Number($("kr-goal-km").value),
+            targetWeightKg: $("kr-goal-weight").value !== "" ? Number($("kr-goal-weight").value) : null,
+            targetBodyFatPct: $("kr-goal-fat").value !== "" ? Number($("kr-goal-fat").value) : null,
+            targetWaistCm: $("kr-goal-waist").value !== "" ? Number($("kr-goal-waist").value) : null,
+            challengeTitle: $("kr-goal-ch-title").value.trim(),
+            challengeTargetSessions: Number($("kr-goal-ch-sessions").value),
+            challengeStartDate: $("kr-goal-ch-start").value,
+            challengeEndDate: $("kr-goal-ch-end").value
+          })
+        });
+        if (res.ok && res.data?.goal) {
+          state.goals[myRole()] = res.data.goal;
+          recomputeClientSummary();
+          markAllTabsDirty();
+          renderActiveTab();
+          showToast("目标契约已更新 ✓", 1800);
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    $("kr-export-json-btn")?.addEventListener("click", () => {
+      window.location.href = `${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/export`;
+    });
+
+    // Modal Backdrop & Close Buttons
+    document.querySelectorAll("[data-close-modal]").forEach((el) => {
+      el.addEventListener("click", () => closeModal(el.dataset.closeModal));
+    });
+
+    // Modal 1: Workout Form
+    $("kr-wk-dur-presets")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-dur]");
+      if (!b) return;
+      $("kr-wk-duration").value = b.dataset.dur;
+      $("kr-wk-dur-display").textContent = `${b.dataset.dur} 分钟`;
+      $("kr-wk-dur-presets").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      updatePacePreview();
+    });
+    $("kr-wk-duration")?.addEventListener("input", (ev) => {
+      $("kr-wk-dur-display").textContent = `${ev.target.value} 分钟`;
+      $("kr-wk-dur-presets").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x.dataset.dur === ev.target.value));
+      updatePacePreview();
+    });
+    $("kr-wk-distance")?.addEventListener("input", updatePacePreview);
+    $("kr-wk-intensity-picker")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-intensity]");
+      if (!b) return;
+      state.wkIntensity = b.dataset.intensity;
+      updateWorkoutModalUi();
+    });
+    $("kr-workout-form")?.addEventListener("submit", handleWorkoutSubmit);
+    $("kr-wk-delete-btn")?.addEventListener("click", async () => {
+      const id = $("kr-wk-edit-id").value;
+      if (!id || !window.confirm("确定删除这条训练打卡记录吗？")) return;
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (res.ok) {
+        state.workouts = state.workouts.filter((w) => w.id !== id);
+        recomputeClientSummary();
+        closeModal("kr-workout-modal");
+        markAllTabsDirty();
+        renderNavBadges();
+        renderActiveTab();
+        showToast("已删除训练记录");
+      }
+    });
+
+    // Modal 2: Photo Upload + Ghost Overlay
+    const fileInput = $("kr-photo-file-input");
+    $("kr-upload-stage")?.addEventListener("click", (ev) => {
+      if (ev.target.closest("#kr-reselect-photo-btn")) return;
+      if (!state.pendingPhoto) fileInput?.click();
+    });
+    $("kr-reselect-photo-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      fileInput?.click();
+    });
+    fileInput?.addEventListener("change", async (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      try {
+        const compressed = await compressPhysiqueImage(file);
+        state.pendingPhoto = compressed;
+        $("kr-upload-preview-img").src = compressed.imageData;
+        $("kr-upload-empty").hidden = true;
+        $("kr-upload-preview-wrap").hidden = false;
+        syncGhostReference();
+      } catch (err) {
+        showToast(err.message || "图片处理失败");
+      }
+    });
+    $("kr-ghost-toggle")?.addEventListener("change", syncGhostReference);
+    $("kr-ghost-opacity")?.addEventListener("input", syncGhostReference);
+    $("kr-ph-pose-seg")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-ph-pose]");
+      if (!b) return;
+      state.phPose = b.dataset.phPose;
+      $("kr-ph-pose-seg").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      syncGhostReference();
+    });
+    $("kr-ph-vis-picker")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-ph-vis]");
+      if (!b) return;
+      state.phVis = b.dataset.phVis;
+      $("kr-ph-vis-picker").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+    });
+    $("kr-photo-form")?.addEventListener("submit", handlePhotoUploadSubmit);
+
+    // Modal 3: Interactive Touch-Drag Split Curtain Slider
+    $("kr-cmp-mode-seg")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-cmp-mode]");
+      if (b) setCompareMode(b.dataset.cmpMode);
+    });
+    $("kr-cmp-select-a")?.addEventListener("change", (ev) => {
+      state.cmpIdA = ev.target.value;
+      renderComparePair();
+    });
+    $("kr-cmp-select-b")?.addEventListener("change", (ev) => {
+      state.cmpIdB = ev.target.value;
+      renderComparePair();
+    });
+    $("kr-cmp-swap-btn")?.addEventListener("click", () => {
+      const tmp = state.cmpIdA;
+      state.cmpIdA = state.cmpIdB;
+      state.cmpIdB = tmp;
+      $("kr-cmp-select-a").value = state.cmpIdA;
+      $("kr-cmp-select-b").value = state.cmpIdB;
+      renderComparePair();
+    });
+    $("kr-cmp-export-btn")?.addEventListener("click", exportComparePosterPng);
+
+    const sliderStage = $("kr-cmp-slider-stage");
+    if (sliderStage) {
+      let dragging = false;
+      let cachedRect = null;
+      const updateFromClientX = (clientX) => {
+        const r = cachedRect || (cachedRect = sliderStage.getBoundingClientRect());
+        if (!r.width) return;
+        const pct = ((clientX - r.left) / r.width) * 100;
+        setCompareSplit(pct);
+      };
+      sliderStage.addEventListener("pointerdown", (ev) => {
+        dragging = true;
+        cachedRect = sliderStage.getBoundingClientRect();
+        sliderStage.setPointerCapture?.(ev.pointerId);
+        updateFromClientX(ev.clientX);
+      });
+      sliderStage.addEventListener("pointermove", (ev) => {
+        if (!dragging) return;
+        updateFromClientX(ev.clientX);
+      });
+      const stopDrag = () => {
+        dragging = false;
+        cachedRect = null;
+      };
+      sliderStage.addEventListener("pointerup", stopDrag);
+      sliderStage.addEventListener("pointercancel", stopDrag);
+      $("kr-cmp-divider")?.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowLeft") setCompareSplit(state.cmpSplitPct - 4);
+        else if (ev.key === "ArrowRight") setCompareSplit(state.cmpSplitPct + 4);
+      });
+    }
+
+    // Modal 4: Time-Lapse Controls
+    $("kr-tl-play-btn")?.addEventListener("click", () => {
+      if (state.tlPlaying) stopTimelapse();
+      else startTimelapseLoop();
+    });
+    $("kr-tl-scrubber")?.addEventListener("input", (ev) => {
+      stopTimelapse();
+      showTimelapseFrame(Number(ev.target.value));
+    });
+    $("kr-tl-speed-seg")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-tl-ms]");
+      if (!b) return;
+      state.tlSpeedMs = Number(b.dataset.tlMs) || 1100;
+      $("kr-tl-speed-seg").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+      if (state.tlPlaying) startTimelapseLoop();
+    });
+
+    // Modal 5: Body Metric Form
+    $("kr-metric-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/metrics`, {
+        method: "POST",
+        body: JSON.stringify({
+          logDate: $("kr-mt-date").value || state.today,
+          weightKg: $("kr-mt-weight").value !== "" ? Number($("kr-mt-weight").value) : null,
+          bodyFatPct: $("kr-mt-fat").value !== "" ? Number($("kr-mt-fat").value) : null,
+          waistCm: $("kr-mt-waist").value !== "" ? Number($("kr-mt-waist").value) : null,
+          note: $("kr-mt-note").value.trim()
+        })
+      });
+      if (!res.ok || !res.data?.metric) {
+        showToast(res.data?.error || "保存失败");
+        return;
+      }
+      const m = res.data.metric;
+      const idx = state.metrics.findIndex((x) => x.id === m.id);
+      if (idx >= 0) state.metrics[idx] = m;
+      else state.metrics.unshift(m);
+      state.metrics.sort((a, b) => b.logDate.localeCompare(a.logDate));
+      closeModal("kr-metric-modal");
+      markTabsDirty("logs", "goals");
+      showToast("身体指标已记录 ✓", 1800);
+    });
+
+    // Cross-tab SSO sync
+    window.SanctuarySSO?.subscribe?.({
+      onLogout: () => {
+        if (state.authenticated) handleLogout();
+      },
+      onLogin: () => {
+        if (!state.authenticated) bootKineticRoom();
+      }
+    });
+  }
+
+  /* ==================== INIT ==================== */
+  function init() {
+    try {
+      const savedTheme = localStorage.getItem(GYM_CLIENT_CONSTRAINTS.THEME_KEY) || "auto";
+      applyThemeMode(savedTheme, false);
+      const savedBlur = localStorage.getItem(GYM_CLIENT_CONSTRAINTS.PRIVACY_BLUR_KEY) === "1";
+      applyPrivacyBlur(savedBlur, false);
+    } catch {
+      applyThemeMode("auto", false);
+    }
+    playArrivalDoorwayIfNeeded();
+    bindEvents();
+    bootKineticRoom();
+  }
+
+  window.KineticRoom = {
+    GYM_CLIENT_CONSTRAINTS,
+    openWorkoutModal,
+    openPhotoUploadModal,
+    openCompareStudio,
+    openTimelapseTheater,
+    switchTab
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();

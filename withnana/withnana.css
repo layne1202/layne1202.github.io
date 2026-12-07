@@ -3383,3 +3383,173 @@ body.is-candlelight .wn-pin-coord-hint {
     animation: none !important;
   }
 }
+
+/* ==================== SEAMLESS COTTAGE ⇄ KINETIC ROOM (/gym/) DOORWAY ==================== */
+.wn-gym-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(182, 130, 67, 0.34);
+  background: linear-gradient(135deg, rgba(182, 130, 67, 0.13), rgba(45, 168, 128, 0.1));
+  color: var(--text-strong);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, background 180ms ease;
+}
+.wn-gym-top-btn svg {
+  width: 15px;
+  height: 15px;
+  color: var(--gold);
+  flex-shrink: 0;
+}
+.wn-gym-top-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--gold);
+  background: linear-gradient(135deg, rgba(182, 130, 67, 0.22), rgba(45, 168, 128, 0.16));
+}
+
+.wn-gym-door-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.9rem 0 1.05rem;
+  padding: 0.95rem 1.25rem;
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(182, 130, 67, 0.09), rgba(21, 154, 115, 0.08)), var(--surface);
+  border: 1px solid rgba(182, 130, 67, 0.28);
+  box-shadow: var(--shadow-soft, 0 8px 24px rgba(34, 24, 16, 0.06));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 220ms ease;
+}
+.wn-gym-door-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(182, 130, 67, 0.5);
+}
+.wn-gym-door-left {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+.wn-gym-door-emblem {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: rgba(182, 130, 67, 0.14);
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.wn-gym-door-emblem svg {
+  width: 32px;
+  height: 32px;
+}
+.wn-gym-door-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.wn-gym-door-kicker {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+  text-transform: uppercase;
+}
+.wn-gym-door-copy strong {
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+  color: var(--text-strong);
+  line-height: 1.25;
+}
+.wn-gym-door-copy small {
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.wn-gym-door-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0.56rem 1.05rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #D8772A, #B85D4B);
+  color: #FFFDF9;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 8px 18px rgba(184, 93, 75, 0.24);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+}
+.wn-gym-door-cta:hover {
+  transform: translateX(2px);
+  box-shadow: 0 10px 24px rgba(184, 93, 75, 0.34);
+}
+.wn-gym-door-arrow {
+  transition: transform 180ms ease;
+}
+.wn-gym-door-cta:hover .wn-gym-door-arrow {
+  transform: translateX(2px);
+}
+
+.wn-door-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, rgba(28, 24, 20, 0.96), rgba(11, 13, 17, 0.99));
+  color: #FAF6EE;
+  opacity: 1;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wn-door-curtain.is-exiting {
+  opacity: 0;
+  transform: scale(1.03);
+  pointer-events: none;
+}
+.wn-door-curtain-inner {
+  text-align: center;
+  padding: 2rem;
+}
+.wn-door-curtain-mark {
+  font-size: 1.9rem;
+  color: #F5A54A;
+  margin-bottom: 0.65rem;
+}
+.wn-door-curtain-kicker {
+  margin: 0 0 0.35rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.22em;
+  color: rgba(250, 246, 238, 0.64);
+}
+.wn-door-curtain-title {
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  font-weight: 600;
+}
+
+@media (max-width: 680px) {
+  .wn-gym-top-btn span { display: none; }
+  .wn-gym-top-btn { padding: 0; width: 34px; height: 34px; justify-content: center; }
+  .wn-gym-door-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.95rem 1rem;
+    gap: 0.75rem;
+  }
+  .wn-gym-door-cta {
+    justify-content: center;
+  }
+}

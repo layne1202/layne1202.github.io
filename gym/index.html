@@ -1,0 +1,813 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="theme-color" content="#F5F2EC" id="gym-theme-color">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="栖光运动间">
+    <title>栖光运动间 · Kinetic Room — 双人运动与体态蜕变空间</title>
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <link rel="apple-touch-icon" href="icon.svg">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Serif+SC:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    >
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Serif+SC:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet"
+      >
+    </noscript>
+    <script>
+      (function () {
+        try {
+          // Intelligent Circadian Dual Theme: Architectural Warm Daylight (06:00-19:29) / Obsidian Athletic Night (19:30-05:59)
+          var mode = localStorage.getItem("kinetic-theme-mode") || "auto";
+          var bj = new Date(Date.now() + 8 * 3600 * 1000);
+          var mins = bj.getUTCHours() * 60 + bj.getUTCMinutes();
+          var isNight = mode === "dark" || (mode === "auto" && (mins >= 19 * 60 + 30 || mins < 6 * 60));
+          if (isNight) {
+            document.documentElement.classList.add("is-kinetic-dark");
+            var meta = document.getElementById("gym-theme-color");
+            if (meta) meta.setAttribute("content", "#0B0D11");
+          }
+          if (sessionStorage.getItem("kinetic-door-transition") === "from-cottage") {
+            document.documentElement.classList.add("is-arriving-cottage");
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="gym.css?v=20261207a">
+  </head>
+  <body>
+    <!-- Ambient Kinetic Studio Backdrop -->
+    <div class="kr-ambient" aria-hidden="true">
+      <div class="kr-glow kr-glow-a"></div>
+      <div class="kr-glow kr-glow-b"></div>
+      <div class="kr-grid-tex"></div>
+    </div>
+
+    <!-- Seamless Cottage ⇄ Kinetic Room Architectural Doorway Curtain -->
+    <div id="kr-door-curtain" class="kr-door-curtain" hidden aria-hidden="true">
+      <div class="kr-door-inner">
+        <div class="kr-door-emblem">
+          <svg viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="18" stroke="currentColor" stroke-width="2" stroke-dasharray="84 30"/>
+            <path d="M16 24H20L22.5 18L26.5 30L29 24H33" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <p class="kr-door-kicker" id="kr-door-kicker">KINETIC ROOM · 栖光运动间</p>
+        <strong class="kr-door-title" id="kr-door-title">步入今日训练室</strong>
+      </div>
+    </div>
+
+    <!-- Zero-Flash Boot Veil -->
+    <div id="kr-boot-veil" class="kr-boot-veil" aria-hidden="true">
+      <div class="kr-boot-card">
+        <div class="kr-boot-ring"></div>
+        <div class="kr-skel" style="width:140px;height:13px;"></div>
+        <div class="kr-skel" style="width:200px;height:9px;opacity:0.55;"></div>
+      </div>
+    </div>
+
+    <!-- ==================== DUAL-ROLE 4-DIGIT STARLIGHT AUTH GATE ==================== -->
+    <section id="kr-auth-gate" class="kr-auth-gate" aria-label="栖光运动间身份验证" hidden>
+      <div class="kr-auth-top">
+        <a href="../withnana/" class="kr-pill-link" data-door-target="cottage">← 返回千里暖居</a>
+        <button type="button" class="kr-pill-btn" id="kr-auth-theme-btn" aria-label="切换光影模式">
+          <span data-theme-icon>◐</span>
+          <span data-theme-text>智能双境</span>
+        </button>
+      </div>
+
+      <div class="kr-auth-card">
+        <div class="kr-auth-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="32" r="24" stroke="var(--kr-amber)" stroke-width="3.2" stroke-dasharray="115 36" stroke-linecap="round" transform="rotate(-90 32 32)"/>
+            <circle cx="32" cy="32" r="16" stroke="var(--kr-mint)" stroke-width="2.8" stroke-dasharray="74 28" stroke-linecap="round" transform="rotate(-90 32 32)"/>
+            <path d="M23 32H27.5L30 25.5L34.5 38.5L37 32H41.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <h1 class="kr-auth-title">栖光运动间 · Kinetic Room</h1>
+        <p class="kr-auth-sub">轻触 4 位专属时光信物 · 与暖居共享 15 天免密通行</p>
+
+        <div id="kr-auth-banner" class="kr-auth-banner" role="alert" hidden></div>
+
+        <div class="kr-pin-slots" id="kr-pin-slots" role="group" aria-label="输入4位专属时光信物">
+          <div class="kr-pin-slot is-current" data-pin-idx="0"><span>✦</span></div>
+          <div class="kr-pin-slot" data-pin-idx="1"><span>✦</span></div>
+          <div class="kr-pin-slot" data-pin-idx="2"><span>✦</span></div>
+          <div class="kr-pin-slot" data-pin-idx="3"><span>✦</span></div>
+        </div>
+
+        <div class="kr-numpad" id="kr-numpad" role="group" aria-label="数字键盘">
+          <button type="button" class="kr-num-key" data-num="1">1</button>
+          <button type="button" class="kr-num-key" data-num="2">2</button>
+          <button type="button" class="kr-num-key" data-num="3">3</button>
+          <button type="button" class="kr-num-key" data-num="4">4</button>
+          <button type="button" class="kr-num-key" data-num="5">5</button>
+          <button type="button" class="kr-num-key" data-num="6">6</button>
+          <button type="button" class="kr-num-key" data-num="7">7</button>
+          <button type="button" class="kr-num-key" data-num="8">8</button>
+          <button type="button" class="kr-num-key" data-num="9">9</button>
+          <button type="button" class="kr-num-key is-fn" data-num-action="clear">清空</button>
+          <button type="button" class="kr-num-key" data-num="0">0</button>
+          <button type="button" class="kr-num-key is-fn" data-num-action="backspace" aria-label="删除一位">⌫</button>
+        </div>
+
+        <p class="kr-auth-foot">从千里暖居侧门进入可零密码直达 · 保持 15 天登录</p>
+      </div>
+    </section>
+
+    <!-- ==================== MAIN KINETIC ROOM APP SHELL ==================== -->
+    <div id="kr-app" class="kr-app" hidden>
+      <!-- Top Architectural Header -->
+      <header class="kr-header">
+        <div class="kr-header-inner">
+          <div class="kr-header-left">
+            <a href="../withnana/" class="kr-back-cottage" id="kr-back-cottage-btn" data-door-target="cottage" title="回到千里暖居 · 栖光">
+              <span class="kr-back-arrow" aria-hidden="true">←</span>
+              <span class="kr-back-label">暖居</span>
+            </a>
+            <div class="kr-brand">
+              <strong class="kr-brand-title">栖光运动间</strong>
+              <span class="kr-brand-sub">KINETIC ROOM</span>
+            </div>
+            <span class="kr-role-pill" id="kr-viewer-badge">振国</span>
+          </div>
+
+          <!-- Desktop 4-Tab Nav -->
+          <nav class="kr-desktop-nav" aria-label="运动间导航">
+            <button type="button" class="kr-nav-btn is-active" data-kr-tab="today">此刻</button>
+            <button type="button" class="kr-nav-btn" data-kr-tab="transform">
+              <span>蜕变</span>
+              <em class="kr-nav-cnt" id="kr-nav-photo-cnt">0</em>
+            </button>
+            <button type="button" class="kr-nav-btn" data-kr-tab="logs">
+              <span>足迹</span>
+              <em class="kr-nav-cnt" id="kr-nav-wk-cnt">0</em>
+            </button>
+            <button type="button" class="kr-nav-btn" data-kr-tab="goals">目标</button>
+          </nav>
+
+          <div class="kr-header-actions">
+            <button type="button" class="kr-btn-primary kr-desktop-only" id="kr-header-checkin-btn">+ 记一练</button>
+            <button type="button" class="kr-icon-btn" id="kr-privacy-toggle-btn" title="公共场合隐私柔焦遮罩" aria-pressed="false" aria-label="切换隐私柔焦">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>
+            <button type="button" class="kr-icon-btn" id="kr-theme-cycle-btn" title="切换智能双境 / 晨光白 / 暗夜馆" aria-label="切换光影主题">
+              <span class="kr-theme-glyph" data-theme-icon>◐</span>
+            </button>
+            <a id="kr-owner-study-link" class="kr-icon-btn" href="../journal/" title="前往午后书房" aria-label="前往午后书房" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5A2.5 2.5 0 014.5 3H10a2 2 0 012 2v14a1.5 1.5 0 00-1.5-1.5H4.5A2.5 2.5 0 012 15V5.5z"/><path d="M22 5.5A2.5 2.5 0 0019.5 3H14a2 2 0 00-2 2v14a1.5 1.5 0 011.5-1.5h6A2.5 2.5 0 0022 15V5.5z"/></svg>
+            </a>
+            <button type="button" class="kr-icon-btn" id="kr-logout-btn" title="退出登录" aria-label="退出登录">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Workspace -->
+      <main class="kr-main">
+        <!-- ==================== TAB 1: 此刻 · 双人训练室 ==================== -->
+        <section id="kr-view-today" class="kr-view is-active">
+          <!-- Hero Greeting & Dual Weekly Activity Rings Bento -->
+          <div class="kr-hero-bento">
+            <div class="kr-hero-top">
+              <div>
+                <span class="kr-kicker" id="kr-date-kicker">WEEKLY RHYTHM · 本周运动节律</span>
+                <h1 class="kr-hero-title" id="kr-hero-greeting">今天也要流一点漂亮的汗</h1>
+              </div>
+              <div class="kr-couple-pill" id="kr-couple-week-pill">
+                <span class="kr-pulse-dot"></span>
+                <span>本周双人共 0 练 · 0 分钟</span>
+              </div>
+            </div>
+
+            <!-- Side-by-Side Dual Concentric Rings (Me vs Partner) -->
+            <div class="kr-dual-rings-grid" id="kr-dual-rings-grid"></div>
+
+            <!-- Interactive Cheer & Accountability Strip -->
+            <div class="kr-cheer-bar">
+              <div class="kr-cheer-copy" id="kr-latest-cheer-line">
+                <span class="kr-cheer-badge">✦ 双人监督</span>
+                <span>点右侧按钮给对方发一颗打气弹或提醒今日打卡</span>
+              </div>
+              <div class="kr-cheer-actions">
+                <button type="button" class="kr-chip-btn" data-quick-cheer="cheer">🔥 给TA打气</button>
+                <button type="button" class="kr-chip-btn" data-quick-cheer="nudge">⚡ 督促打卡</button>
+                <button type="button" class="kr-chip-btn" id="kr-custom-cheer-btn">💬 捎句话</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3-Second Lightweight Check-In Dock -->
+          <article class="kr-card kr-quick-checkin-card">
+            <div class="kr-card-head">
+              <div>
+                <span class="kr-kicker">3-SECOND CHECK-IN · 轻盈记录</span>
+                <h2>刚运动完？点一下图标 3 秒打卡</h2>
+              </div>
+              <button type="button" class="kr-text-btn" id="kr-open-metric-quick-btn">+ 记体重/腰围</button>
+            </div>
+            <div class="kr-sport-grid" id="kr-sport-quick-grid"></div>
+          </article>
+
+          <!-- Two-Column Bento: Body Snapshot Reminder + Recent Couple Activity Feed -->
+          <div class="kr-bento-2col">
+            <!-- Physique Snapshot Card -->
+            <article class="kr-card kr-snapshot-card">
+              <div class="kr-card-head">
+                <div>
+                  <span class="kr-kicker">PHYSIQUE SNAPSHOT · 体态留影</span>
+                  <h2>看看这段时间的变化</h2>
+                </div>
+                <button type="button" class="kr-text-btn" data-kr-jump="transform">时间线 →</button>
+              </div>
+              <div id="kr-snapshot-slot"></div>
+            </article>
+
+            <!-- Recent Couple Feed -->
+            <article class="kr-card kr-recent-card">
+              <div class="kr-card-head">
+                <div>
+                  <span class="kr-kicker">COUPLE STREAM · 最近流汗足迹</span>
+                  <h2>振国与娜娜的近期打卡</h2>
+                </div>
+                <button type="button" class="kr-text-btn" data-kr-jump="logs">全部记录 →</button>
+              </div>
+              <div id="kr-recent-feed" class="kr-feed-list"></div>
+            </article>
+          </div>
+
+          <!-- Annual Self-Discipline Heatmap -->
+          <article class="kr-card kr-heatmap-card">
+            <div class="kr-card-head">
+              <div>
+                <span class="kr-kicker">CONSISTENCY MATRIX · 自律热力图</span>
+                <h2>每一格颜色，都是写给未来身体的情书</h2>
+              </div>
+              <div class="kr-seg" id="kr-heatmap-scope" role="tablist">
+                <button type="button" class="is-active" data-hm-scope="me">我</button>
+                <button type="button" data-hm-scope="partner">TA</button>
+                <button type="button" data-hm-scope="both">双人</button>
+              </div>
+            </div>
+            <div class="kr-heatmap-wrap" id="kr-heatmap-wrap"></div>
+            <div class="kr-heatmap-foot" id="kr-heatmap-foot"></div>
+          </article>
+        </section>
+
+        <!-- ==================== TAB 2: 蜕变 · 体态时间线与对比工坊 ==================== -->
+        <section id="kr-view-transform" class="kr-view" hidden>
+          <div class="kr-section-hero">
+            <div>
+              <span class="kr-kicker">BODY TRANSFORMATION TIMELINE · 体态蜕变画廊</span>
+              <h1>体态变化时间线</h1>
+              <p id="kr-transform-sub">每隔一段时间留下一帧光影，拖动卷帘或延时回放，让汗水变成肉眼可见的雕琢。</p>
+            </div>
+            <div class="kr-hero-btns">
+              <button type="button" class="kr-btn-primary" id="kr-upload-photo-btn">+ 上传体态照</button>
+              <button type="button" class="kr-btn-ghost" id="kr-open-compare-btn">⇄ 滑动对比</button>
+              <button type="button" class="kr-btn-ghost" id="kr-open-timelapse-btn">▶ 延时回放</button>
+            </div>
+          </div>
+
+          <!-- Filter & Privacy Control Bar -->
+          <div class="kr-transform-toolbar">
+            <div class="kr-seg" id="kr-photo-owner-seg" role="tablist">
+              <button type="button" class="is-active" data-photo-owner="me">我的体态</button>
+              <button type="button" data-photo-owner="partner">TA 的分享</button>
+            </div>
+            <div class="kr-pose-pills" id="kr-pose-filter-bar" role="group" aria-label="姿态筛选">
+              <button type="button" class="is-active" data-pose-filter="all">全部姿态</button>
+              <button type="button" data-pose-filter="front">正面</button>
+              <button type="button" data-pose-filter="side">侧面</button>
+              <button type="button" data-pose-filter="back">背面</button>
+              <button type="button" data-pose-filter="gym">训练随拍</button>
+            </div>
+            <button type="button" class="kr-privacy-pill" id="kr-transform-privacy-btn" aria-pressed="false">
+              <span>👁</span>
+              <span id="kr-privacy-pill-label">隐私柔焦：关</span>
+            </button>
+          </div>
+
+          <!-- Instant First vs Latest Interactive Teaser -->
+          <div id="kr-compare-banner" class="kr-compare-banner" hidden></div>
+
+          <!-- Vertical Editorial Photo Timeline -->
+          <div id="kr-photo-timeline" class="kr-timeline"></div>
+        </section>
+
+        <!-- ==================== TAB 3: 足迹 · 运动记录与身体指标曲线 ==================== -->
+        <section id="kr-view-logs" class="kr-view" hidden>
+          <div class="kr-section-hero">
+            <div>
+              <span class="kr-kicker">PERFORMANCE & METRICS · 运动数据与趋势</span>
+              <h1>流汗足迹与体征曲线</h1>
+              <p>每一次跑步配速、泳池划水与身体指标的细微演进，都清晰留痕。</p>
+            </div>
+            <div class="kr-hero-btns">
+              <button type="button" class="kr-btn-primary" id="kr-logs-checkin-btn">+ 记一次训练</button>
+              <button type="button" class="kr-btn-ghost" id="kr-logs-metric-btn">+ 记体重/腰围</button>
+            </div>
+          </div>
+
+          <!-- Personal Bests Medal Row -->
+          <div class="kr-pb-grid" id="kr-pb-grid"></div>
+
+          <!-- Charts Row: Body Metrics SVG Curve + Weekly Minutes Bars -->
+          <div class="kr-bento-2col">
+            <article class="kr-card">
+              <div class="kr-card-head">
+                <div>
+                  <span class="kr-kicker">BODY METRIC CURVE · 身体变化趋势</span>
+                  <h2 id="kr-metric-chart-title">体重走势 (kg)</h2>
+                </div>
+                <div class="kr-seg" id="kr-metric-kind-seg" role="tablist">
+                  <button type="button" class="is-active" data-metric-kind="weightKg">体重</button>
+                  <button type="button" data-metric-kind="bodyFatPct">体脂</button>
+                  <button type="button" data-metric-kind="waistCm">腰围</button>
+                </div>
+              </div>
+              <div id="kr-metric-chart-box" class="kr-chart-box"></div>
+              <div id="kr-metric-recent-list" class="kr-metric-mini-list"></div>
+            </article>
+
+            <article class="kr-card">
+              <div class="kr-card-head">
+                <div>
+                  <span class="kr-kicker">WEEKLY VOLUME · 近 8 周流汗时长</span>
+                  <h2>每周运动节奏</h2>
+                </div>
+                <div class="kr-seg" id="kr-vol-scope-seg" role="tablist">
+                  <button type="button" class="is-active" data-vol-scope="me">我</button>
+                  <button type="button" data-vol-scope="partner">TA</button>
+                </div>
+              </div>
+              <div id="kr-weekly-bars-box" class="kr-chart-box"></div>
+            </article>
+          </div>
+
+          <!-- Full Filterable Workout History -->
+          <article class="kr-card">
+            <div class="kr-card-head kr-wrap-head">
+              <div>
+                <span class="kr-kicker">TRAINING LOGS · 完整运动流水</span>
+                <h2>全部打卡记录</h2>
+              </div>
+              <div class="kr-seg" id="kr-logs-owner-seg" role="tablist">
+                <button type="button" class="is-active" data-logs-owner="all">双人</button>
+                <button type="button" data-logs-owner="me">仅我</button>
+                <button type="button" data-logs-owner="partner">仅 TA</button>
+              </div>
+            </div>
+            <div class="kr-pose-pills kr-sport-filter-bar" id="kr-logs-type-filter"></div>
+            <div id="kr-logs-list" class="kr-logs-list"></div>
+          </article>
+        </section>
+
+        <!-- ==================== TAB 4: 目标 · 契约与里程碑 ==================== -->
+        <section id="kr-view-goals" class="kr-view" hidden>
+          <div class="kr-section-hero">
+            <div>
+              <span class="kr-kicker">COMMITMENTS & MILESTONES · 目标与阶段计划</span>
+              <h1>设定属于自己的节奏</h1>
+              <p>不必和任何人竞速，只要每周合拢属于自己的三道光环。</p>
+            </div>
+            <div class="kr-hero-btns">
+              <button type="button" class="kr-btn-ghost" id="kr-export-json-btn">导出我的运动备份 (JSON)</button>
+            </div>
+          </div>
+
+          <!-- Active Stage Challenge Card -->
+          <div id="kr-challenge-hero" class="kr-challenge-hero"></div>
+
+          <div class="kr-bento-2col">
+            <!-- My Goals Editor Form -->
+            <article class="kr-card">
+              <div class="kr-card-head">
+                <div>
+                  <span class="kr-kicker">MY TARGETS · 个人目标设定</span>
+                  <h2>每周光环与体态里程碑</h2>
+                </div>
+              </div>
+              <form id="kr-goals-form" class="kr-form">
+                <div class="kr-field-grid-3">
+                  <label class="kr-field">
+                    <span>每周打卡 (次)</span>
+                    <input id="kr-goal-wk" type="number" min="1" max="14" step="1" required>
+                  </label>
+                  <label class="kr-field">
+                    <span>每周时长 (分钟)</span>
+                    <input id="kr-goal-min" type="number" min="30" max="2000" step="10" required>
+                  </label>
+                  <label class="kr-field">
+                    <span>每周有氧 (km)</span>
+                    <input id="kr-goal-km" type="number" min="1" max="300" step="0.5" required>
+                  </label>
+                </div>
+
+                <div class="kr-field-grid-3">
+                  <label class="kr-field">
+                    <span>目标体重 (kg)</span>
+                    <input id="kr-goal-weight" type="number" min="25" max="250" step="0.1" placeholder="选填">
+                  </label>
+                  <label class="kr-field">
+                    <span>目标体脂 (%)</span>
+                    <input id="kr-goal-fat" type="number" min="3" max="60" step="0.1" placeholder="选填">
+                  </label>
+                  <label class="kr-field">
+                    <span>目标腰围 (cm)</span>
+                    <input id="kr-goal-waist" type="number" min="40" max="180" step="0.5" placeholder="选填">
+                  </label>
+                </div>
+
+                <label class="kr-field">
+                  <span>阶段挑战名称</span>
+                  <input id="kr-goal-ch-title" type="text" maxlength="40" placeholder="例如：90天体态重塑计划">
+                </label>
+
+                <div class="kr-field-grid-3">
+                  <label class="kr-field">
+                    <span>阶段目标次数</span>
+                    <input id="kr-goal-ch-sessions" type="number" min="4" max="365" step="1" required>
+                  </label>
+                  <label class="kr-field">
+                    <span>开始日期</span>
+                    <input id="kr-goal-ch-start" type="date">
+                  </label>
+                  <label class="kr-field">
+                    <span>截止日期</span>
+                    <input id="kr-goal-ch-end" type="date">
+                  </label>
+                </div>
+
+                <button type="submit" class="kr-btn-primary kr-btn-full" id="kr-goals-save-btn">保存我的目标契约 ✦</button>
+              </form>
+            </article>
+
+            <!-- Partner Goals + Milestones Summary -->
+            <div class="kr-stack-col">
+              <article class="kr-card" id="kr-body-gap-card"></article>
+              <article class="kr-card" id="kr-partner-goals-card"></article>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Mobile Ergonomic Bottom Navigation Dock (Thumb-Zone First!) -->
+      <nav class="kr-mobile-dock" aria-label="底部快捷导航">
+        <button type="button" class="kr-dock-btn is-active" data-kr-tab="today">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h2.2l1.3-3.2 2 6.4 1.3-3.2H17"/></svg>
+          <span>此刻</span>
+        </button>
+        <button type="button" class="kr-dock-btn" data-kr-tab="transform">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="12" y1="3" x2="12" y2="21"/><path d="M8 10l-2 2 2 2M16 10l2 2-2 2"/></svg>
+          <span>蜕变</span>
+        </button>
+        <button type="button" class="kr-dock-fab" id="kr-mobile-fab-btn" aria-label="快速运动打卡">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button type="button" class="kr-dock-btn" data-kr-tab="logs">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>足迹</span>
+        </button>
+        <button type="button" class="kr-dock-btn" data-kr-tab="goals">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+          <span>目标</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ==================== MODAL 1: 3-SECOND WORKOUT CHECK-IN SHEET ==================== -->
+    <div id="kr-workout-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-workout-modal"></div>
+      <div class="kr-modal-sheet" role="dialog" aria-modal="true" aria-label="记录运动打卡">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3 id="kr-wk-modal-title">记录一次运动打卡</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-workout-modal" aria-label="关闭">×</button>
+        </div>
+        <form id="kr-workout-form" class="kr-modal-body kr-form">
+          <input type="hidden" id="kr-wk-edit-id">
+          <div class="kr-sport-picker" id="kr-wk-type-picker"></div>
+
+          <div class="kr-duration-block">
+            <div class="kr-duration-head">
+              <span>运动时长</span>
+              <strong id="kr-wk-dur-display">45 分钟</strong>
+            </div>
+            <div class="kr-preset-row" id="kr-wk-dur-presets">
+              <button type="button" data-dur="20">20m</button>
+              <button type="button" data-dur="30">30m</button>
+              <button type="button" data-dur="45" class="is-active">45m</button>
+              <button type="button" data-dur="60">60m</button>
+              <button type="button" data-dur="90">90m</button>
+            </div>
+            <input id="kr-wk-duration" type="range" min="5" max="180" step="5" value="45" class="kr-range">
+          </div>
+
+          <div class="kr-field-grid-2">
+            <label class="kr-field" id="kr-wk-dist-wrap">
+              <span id="kr-wk-dist-label">距离 (km · 选填)</span>
+              <input id="kr-wk-distance" type="number" min="0" max="300" step="0.05" placeholder="例如 5.0">
+            </label>
+            <label class="kr-field">
+              <span>训练日期</span>
+              <input id="kr-wk-date" type="date" required>
+            </label>
+          </div>
+          <div id="kr-wk-pace-preview" class="kr-pace-pill" hidden></div>
+
+          <div class="kr-field">
+            <span>主观体感强度</span>
+            <div class="kr-intensity-row" id="kr-wk-intensity-picker">
+              <button type="button" data-intensity="easy">🌿 轻松恢复</button>
+              <button type="button" data-intensity="moderate" class="is-active">🔥 酣畅燃脂</button>
+              <button type="button" data-intensity="hard">⚡ 突破极限</button>
+            </div>
+          </div>
+
+          <div class="kr-field-grid-2">
+            <label class="kr-field">
+              <span>训练小标题 (选填)</span>
+              <input id="kr-wk-title" type="text" maxlength="60" placeholder="例如：操场夜跑 / 推胸肩">
+            </label>
+            <label class="kr-field">
+              <span>地点 (选填)</span>
+              <input id="kr-wk-location" type="text" maxlength="48" placeholder="例如：江湾健身房 / 泳池">
+            </label>
+          </div>
+
+          <label class="kr-field">
+            <span>一句流汗随记 (选填)</span>
+            <textarea id="kr-wk-note" rows="2" maxlength="400" placeholder="写下今天的状态、配速感受或听的歌……"></textarea>
+          </label>
+
+          <div class="kr-modal-foot">
+            <button type="button" class="kr-btn-ghost is-danger" id="kr-wk-delete-btn" hidden>删除</button>
+            <button type="submit" class="kr-btn-primary kr-flex-1" id="kr-wk-submit-btn">完成打卡 · 点亮运动环 ✦</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 2: PHYSIQUE PROGRESS PHOTO UPLOAD + GHOST OVERLAY ==================== -->
+    <div id="kr-photo-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-photo-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="上传体态进展照">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3>记录体态蜕变瞬间</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-photo-modal" aria-label="关闭">×</button>
+        </div>
+        <form id="kr-photo-form" class="kr-modal-body kr-form">
+          <!-- Photo Dropzone & Ghost Alignment Preview Stage -->
+          <div class="kr-upload-stage" id="kr-upload-stage">
+            <input id="kr-photo-file-input" type="file" accept="image/*" hidden>
+            <div class="kr-upload-empty" id="kr-upload-empty">
+              <span class="kr-upload-ico">📷</span>
+              <strong>点击拍照或从相册挑选体态照</strong>
+              <small>浏览器本地自动压缩 WebP 并彻底清除 EXIF 定位与设备隐私</small>
+            </div>
+            <div class="kr-upload-preview-wrap" id="kr-upload-preview-wrap" hidden>
+              <img id="kr-upload-preview-img" alt="体态预览">
+              <img id="kr-upload-ghost-img" class="kr-ghost-overlay" alt="" hidden>
+              <div class="kr-align-grid" id="kr-align-grid" hidden aria-hidden="true"></div>
+              <button type="button" class="kr-reselect-btn" id="kr-reselect-photo-btn">重选照片</button>
+            </div>
+          </div>
+
+          <!-- Ghost Alignment Helper Controls -->
+          <div class="kr-ghost-bar" id="kr-ghost-bar" hidden>
+            <label class="kr-ghost-check">
+              <input type="checkbox" id="kr-ghost-toggle">
+              <span>叠影参考线（对齐上一张同姿态照）</span>
+            </label>
+            <input type="range" id="kr-ghost-opacity" min="10" max="65" value="32" class="kr-range-sm" aria-label="叠影透明度">
+          </div>
+
+          <div class="kr-field-grid-2">
+            <label class="kr-field">
+              <span>拍摄日期</span>
+              <input id="kr-ph-date" type="date" required>
+            </label>
+            <div class="kr-field">
+              <span>体态姿态</span>
+              <div class="kr-seg kr-seg-full" id="kr-ph-pose-seg">
+                <button type="button" class="is-active" data-ph-pose="front">正面</button>
+                <button type="button" data-ph-pose="side">侧面</button>
+                <button type="button" data-ph-pose="back">背面</button>
+                <button type="button" data-ph-pose="gym">随拍</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Strict Role Visibility Switch -->
+          <div class="kr-field">
+            <span>可见范围（支持随时切换）</span>
+            <div class="kr-vis-row" id="kr-ph-vis-picker">
+              <button type="button" class="is-active" data-ph-vis="shared">
+                <strong>✦ 对 TA 开放展示</strong>
+                <small>另一半可见并可点赞鼓励</small>
+              </button>
+              <button type="button" data-ph-vis="private">
+                <strong>🔒 仅自己可见</strong>
+                <small>服务端严格隔离，对方不可见</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="kr-field-grid-3">
+            <label class="kr-field">
+              <span>体重 (kg)</span>
+              <input id="kr-ph-weight" type="number" min="25" max="250" step="0.1" placeholder="选填">
+            </label>
+            <label class="kr-field">
+              <span>体脂 (%)</span>
+              <input id="kr-ph-fat" type="number" min="3" max="60" step="0.1" placeholder="选填">
+            </label>
+            <label class="kr-field">
+              <span>腰围 (cm)</span>
+              <input id="kr-ph-waist" type="number" min="40" max="180" step="0.5" placeholder="选填">
+            </label>
+          </div>
+
+          <label class="kr-field">
+            <span>阶段手记 (选填)</span>
+            <input id="kr-ph-note" type="text" maxlength="260" placeholder="例如：连续跑步第 4 周，下颌线与肩背更利落了">
+          </label>
+
+          <button type="submit" class="kr-btn-primary kr-btn-full" id="kr-ph-submit-btn">收录进体态时间线 ✦</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 3: INTERACTIVE BEFORE / AFTER COMPARISON STUDIO ==================== -->
+    <div id="kr-compare-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-compare-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-xl" role="dialog" aria-modal="true" aria-label="体态对比工坊">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <div>
+            <h3>体态蜕变对比工坊</h3>
+            <small id="kr-cmp-subtitle">手指左右拖动分割线，直观感受每一段时间的雕刻</small>
+          </div>
+          <div class="kr-modal-head-right">
+            <div class="kr-seg" id="kr-cmp-mode-seg">
+              <button type="button" class="is-active" data-cmp-mode="slider">⇄ 卷帘</button>
+              <button type="button" data-cmp-mode="side">▥ 并排</button>
+            </div>
+            <button type="button" class="kr-modal-close" data-close-modal="kr-compare-modal" aria-label="关闭">×</button>
+          </div>
+        </div>
+
+        <div class="kr-modal-body kr-compare-body">
+          <!-- Delta KPI Banner -->
+          <div class="kr-delta-strip" id="kr-cmp-delta-strip"></div>
+
+          <!-- Interactive Stage: Split Curtain Slider OR Side-by-Side -->
+          <div class="kr-cmp-slider-stage" id="kr-cmp-slider-stage">
+            <img id="kr-cmp-img-after" class="kr-cmp-img" alt="较新体态">
+            <div class="kr-cmp-before-clip" id="kr-cmp-before-clip">
+              <img id="kr-cmp-img-before" class="kr-cmp-img" alt="较早体态">
+            </div>
+            <div class="kr-cmp-divider" id="kr-cmp-divider" role="slider" aria-label="对比分割线" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">
+              <span class="kr-cmp-knob">⇄</span>
+            </div>
+            <span class="kr-cmp-tag is-left" id="kr-cmp-tag-before">BEFORE</span>
+            <span class="kr-cmp-tag is-right" id="kr-cmp-tag-after">AFTER</span>
+          </div>
+
+          <div class="kr-cmp-side-stage" id="kr-cmp-side-stage" hidden>
+            <figure class="kr-cmp-side-card">
+              <img id="kr-cmp-side-before" alt="较早体态">
+              <figcaption id="kr-cmp-side-cap-before"></figcaption>
+            </figure>
+            <figure class="kr-cmp-side-card">
+              <img id="kr-cmp-side-after" alt="较新体态">
+              <figcaption id="kr-cmp-side-cap-after"></figcaption>
+            </figure>
+          </div>
+
+          <!-- Selectors for Photo A & Photo B -->
+          <div class="kr-field-grid-2 kr-cmp-pickers">
+            <label class="kr-field">
+              <span>左侧 · 起点照片 (Before)</span>
+              <select id="kr-cmp-select-a"></select>
+            </label>
+            <label class="kr-field">
+              <span>右侧 · 对比照片 (After)</span>
+              <select id="kr-cmp-select-b"></select>
+            </label>
+          </div>
+
+          <div class="kr-modal-foot">
+            <button type="button" class="kr-btn-ghost" id="kr-cmp-swap-btn">⇄ 互换左右</button>
+            <button type="button" class="kr-btn-primary kr-flex-1" id="kr-cmp-export-btn">生成高清蜕变对比海报 (PNG)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 4: TIME-LAPSE REPLAY THEATER ==================== -->
+    <div id="kr-timelapse-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-timelapse-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="体态延时回放">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3>体态蜕变延时回放</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-timelapse-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="kr-modal-body kr-timelapse-body">
+          <div class="kr-tl-stage">
+            <img id="kr-tl-img-a" class="kr-tl-layer is-shown" alt="延时画面 A">
+            <img id="kr-tl-img-b" class="kr-tl-layer" alt="延时画面 B">
+            <div class="kr-tl-hud">
+              <span class="kr-tl-day" id="kr-tl-day">DAY 1</span>
+              <strong id="kr-tl-meta">—</strong>
+            </div>
+          </div>
+          <input type="range" id="kr-tl-scrubber" min="0" max="0" value="0" class="kr-range">
+          <div class="kr-tl-controls">
+            <button type="button" class="kr-btn-primary" id="kr-tl-play-btn">❚❚ 暂停</button>
+            <div class="kr-seg" id="kr-tl-speed-seg">
+              <button type="button" data-tl-ms="1800">慢赏</button>
+              <button type="button" class="is-active" data-tl-ms="1100">标准</button>
+              <button type="button" data-tl-ms="650">快进</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 5: BODY METRIC LOG ==================== -->
+    <div id="kr-metric-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-metric-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-sm" role="dialog" aria-modal="true" aria-label="记录身体指标">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3>记录今日身体指标</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-metric-modal" aria-label="关闭">×</button>
+        </div>
+        <form id="kr-metric-form" class="kr-modal-body kr-form">
+          <label class="kr-field">
+            <span>日期</span>
+            <input id="kr-mt-date" type="date" required>
+          </label>
+          <div class="kr-field-grid-3">
+            <label class="kr-field">
+              <span>体重 (kg)</span>
+              <input id="kr-mt-weight" type="number" min="25" max="250" step="0.1" placeholder="70.5">
+            </label>
+            <label class="kr-field">
+              <span>体脂 (%)</span>
+              <input id="kr-mt-fat" type="number" min="3" max="60" step="0.1" placeholder="16.5">
+            </label>
+            <label class="kr-field">
+              <span>腰围 (cm)</span>
+              <input id="kr-mt-waist" type="number" min="40" max="180" step="0.5" placeholder="78.0">
+            </label>
+          </div>
+          <label class="kr-field">
+            <span>备注 (选填)</span>
+            <input id="kr-mt-note" type="text" maxlength="160" placeholder="例如：晨起空腹称重">
+          </label>
+          <button type="submit" class="kr-btn-primary kr-btn-full">保存身体指标 ✦</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL 6: PHOTO DETAIL & EDIT LIGHTBOX ==================== -->
+    <div id="kr-photo-detail-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-photo-detail-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="体态照片详情">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3 id="kr-pd-title">体态留影详情</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-photo-detail-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="kr-modal-body" id="kr-pd-body"></div>
+      </div>
+    </div>
+
+    <!-- Hidden temporary canvas for Poster Export (kept 0x0 when idle -> 0 VRAM!) -->
+    <canvas id="kr-poster-canvas" width="0" height="0" hidden></canvas>
+
+    <!-- Toast Notification -->
+    <div id="kr-toast" class="kr-toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="../assets/site-sso.js?v=20261207a" defer></script>
+    <script src="gym.js?v=20261207a" defer></script>
+  </body>
+</html>
