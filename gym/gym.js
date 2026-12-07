@@ -664,15 +664,15 @@
     const bjHr = new Date(Date.now() + 8 * 3600 * 1000).getUTCHours();
     const greet =
       bjHr < 11
-        ? `早安，${roleName(me)} · 唤醒今日身体活力`
+        ? `早安，${roleName(me)}`
         : bjHr < 18
-          ? `午后充能，${roleName(me)} · 随时来一场痛快流汗`
-          : `夜训时刻，${roleName(me)} · 灯光下雕刻更好的自己`;
+          ? `午后充能，${roleName(me)}`
+          : `夜训时刻，${roleName(me)}`;
     $("kr-hero-greeting").textContent = greet;
-    $("kr-date-kicker").textContent = `WEEK OF ${state.weekStart.slice(5)} · 本周双人运动节律`;
+    $("kr-date-kicker").textContent = `WEEK OF ${state.weekStart.slice(5)} · 本周运动`;
     $("kr-couple-week-pill").innerHTML = `
       <span class="kr-pulse-dot"></span>
-      <span>本周双人共 ${sumMe.weekWorkouts + sumOther.weekWorkouts} 练 · ${sumMe.weekMinutes + sumOther.weekMinutes} 分钟</span>
+      <span>本周双人 ${sumMe.weekWorkouts + sumOther.weekWorkouts} 练 · ${sumMe.weekMinutes + sumOther.weekMinutes}m</span>
     `;
 
     // Dual Concentric Rings Grid (Me first, then Partner)
@@ -693,20 +693,20 @@
           <div class="kr-ring-meta">
             <div class="kr-ring-meta-head">
               <span class="kr-ring-person">${escapeHtml(roleName(role))}${isSelf ? " · 我" : ""}</span>
-              <span class="kr-streak-tag">🔥 连胜 ${s.streak} 天</span>
+              <span class="kr-streak-tag">🔥 ${s.streak}天</span>
             </div>
             <div class="kr-ring-stats">
               <div class="kr-ring-row">
-                <span class="kr-ring-row-lbl"><i class="kr-dot is-amber"></i>本周打卡</span>
-                <strong>${s.weekWorkouts} / ${g.weeklyWorkouts} 次</strong>
+                <span class="kr-ring-row-lbl"><i class="kr-dot is-amber"></i>次数</span>
+                <strong>${s.weekWorkouts}/${g.weeklyWorkouts}</strong>
               </div>
               <div class="kr-ring-row">
-                <span class="kr-ring-row-lbl"><i class="kr-dot is-mint"></i>运动时长</span>
-                <strong>${s.weekMinutes} / ${g.weeklyMinutes} min</strong>
+                <span class="kr-ring-row-lbl"><i class="kr-dot is-mint"></i>时长</span>
+                <strong>${s.weekMinutes}/${g.weeklyMinutes}m</strong>
               </div>
               <div class="kr-ring-row">
-                <span class="kr-ring-row-lbl"><i class="kr-dot is-blue"></i>有氧里程</span>
-                <strong>${s.weekCardioKm} / ${g.weeklyCardioKm} km</strong>
+                <span class="kr-ring-row-lbl"><i class="kr-dot is-blue"></i>有氧</span>
+                <strong>${s.weekCardioKm}/${g.weeklyCardioKm}km</strong>
               </div>
             </div>
           </div>
@@ -725,11 +725,11 @@
         const fromNm = roleName(latestCheer.fromRole);
         const toNm = roleName(latestCheer.toRole);
         cheerEl.innerHTML = `
-          <span class="kr-cheer-badge">${escapeHtml(latestCheer.emoji)} ${escapeHtml(fromNm)} → ${escapeHtml(toNm)}</span>
+          <span class="kr-cheer-badge">${escapeHtml(latestCheer.emoji)} ${escapeHtml(fromNm)}→${escapeHtml(toNm)}</span>
           <span>${escapeHtml(latestCheer.message)}</span>
         `;
       } else {
-        cheerEl.innerHTML = `<span class="kr-cheer-badge">✦ 双人监督</span><span>给 ${escapeHtml(roleName(other))} 发一颗打气弹或提醒今日流汗吧</span>`;
+        cheerEl.innerHTML = `<span class="kr-cheer-badge">✦ 互督</span><span>给 ${escapeHtml(roleName(other))} 发一颗打气吧</span>`;
       }
     }
 
@@ -1434,8 +1434,10 @@
       $("kr-wk-note").value = editWorkout.note || "";
       $("kr-wk-delete-btn").hidden = false;
       $("kr-wk-submit-btn").textContent = "保存修改 ✓";
+      const optDetails = $("kr-wk-opt-details");
+      if (optDetails) optDetails.open = Boolean(editWorkout.title || editWorkout.location || editWorkout.note);
     } else {
-      $("kr-wk-modal-title").textContent = "记录一次运动打卡";
+      $("kr-wk-modal-title").textContent = "快速运动打卡";
       $("kr-wk-edit-id").value = "";
       state.wkType = preselectedType && SPORT_MAP[preselectedType] ? preselectedType : "run";
       state.wkIntensity = "moderate";
@@ -1447,7 +1449,9 @@
       $("kr-wk-location").value = "";
       $("kr-wk-note").value = "";
       $("kr-wk-delete-btn").hidden = true;
-      $("kr-wk-submit-btn").textContent = "完成打卡 · 点亮运动环 ✦";
+      $("kr-wk-submit-btn").textContent = "完成打卡 ✦";
+      const optDetails = $("kr-wk-opt-details");
+      if (optDetails) optDetails.open = false;
     }
     document.querySelectorAll("#kr-wk-dur-presets button").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.dur === $("kr-wk-duration").value);
@@ -1743,11 +1747,35 @@
     $("kr-cmp-select-b").innerHTML = optsHtml;
     $("kr-cmp-select-a").value = state.cmpIdA;
     $("kr-cmp-select-b").value = state.cmpIdB;
+    state.cmpActiveSlot = "a";
+    syncCompareFilmstripUi();
 
     setCompareMode(state.cmpMode);
     setCompareSplit(50);
     openModal("kr-compare-modal");
     renderComparePair();
+  }
+
+  function syncCompareFilmstripUi() {
+    const strip = $("kr-cmp-filmstrip");
+    if (!strip) return;
+    document.querySelectorAll("#kr-cmp-slot-seg button").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.cmpSlot === (state.cmpActiveSlot || "a"));
+    });
+    strip.innerHTML = (state.cmpList || [])
+      .map((p) => {
+        const isA = p.id === state.cmpIdA;
+        const isB = p.id === state.cmpIdB;
+        const cls = `kr-cmp-thumb${isA ? " is-a" : ""}${isB ? " is-b" : ""}`;
+        const badge = isA && isB ? "A·B" : isA ? "A" : isB ? "B" : "";
+        return `
+          <button type="button" class="${cls}" data-cmp-pick="${escapeHtml(p.id)}">
+            <img src="${p.thumbData}" alt="${escapeHtml(p.takenDate)}" loading="lazy" decoding="async">
+            ${badge ? `<span class="kr-cmp-thumb-badge">${badge}</span>` : ""}
+            <span class="kr-cmp-thumb-date">${escapeHtml(p.takenDate.slice(5))}</span>
+          </button>`;
+      })
+      .join("");
   }
 
   function setCompareMode(mode) {
@@ -2393,17 +2421,39 @@
     });
     $("kr-photo-form")?.addEventListener("submit", handlePhotoUploadSubmit);
 
-    // Modal 3: Interactive Touch-Drag Split Curtain Slider
+    // Modal 3: Interactive Touch-Drag Split Curtain Slider + Visual Filmstrip Quick-Picker
     $("kr-cmp-mode-seg")?.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-cmp-mode]");
       if (b) setCompareMode(b.dataset.cmpMode);
     });
+    $("kr-cmp-slot-seg")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-cmp-slot]");
+      if (!b) return;
+      state.cmpActiveSlot = b.dataset.cmpSlot === "b" ? "b" : "a";
+      syncCompareFilmstripUi();
+    });
+    $("kr-cmp-filmstrip")?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-cmp-pick]");
+      if (!b) return;
+      const pid = b.dataset.cmpPick;
+      if ((state.cmpActiveSlot || "a") === "b") {
+        state.cmpIdB = pid;
+        $("kr-cmp-select-b").value = pid;
+      } else {
+        state.cmpIdA = pid;
+        $("kr-cmp-select-a").value = pid;
+      }
+      syncCompareFilmstripUi();
+      renderComparePair();
+    });
     $("kr-cmp-select-a")?.addEventListener("change", (ev) => {
       state.cmpIdA = ev.target.value;
+      syncCompareFilmstripUi();
       renderComparePair();
     });
     $("kr-cmp-select-b")?.addEventListener("change", (ev) => {
       state.cmpIdB = ev.target.value;
+      syncCompareFilmstripUi();
       renderComparePair();
     });
     $("kr-cmp-swap-btn")?.addEventListener("click", () => {
@@ -2412,6 +2462,7 @@
       state.cmpIdB = tmp;
       $("kr-cmp-select-a").value = state.cmpIdA;
       $("kr-cmp-select-b").value = state.cmpIdB;
+      syncCompareFilmstripUi();
       renderComparePair();
     });
     $("kr-cmp-export-btn")?.addEventListener("click", exportComparePosterPng);

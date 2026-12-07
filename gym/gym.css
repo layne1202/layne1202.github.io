@@ -2424,10 +2424,10 @@ body.is-privacy-blur .kr-physique-photo.is-peeking {
 }
 
 @media (max-width: 520px) {
-  .kr-header-inner { padding: 0 12px; gap: 6px; }
+  .kr-header-inner { padding: 0 11px; gap: 6px; }
   .kr-header-left { gap: 7px; }
   .kr-brand-sub { display: none; }
-  .kr-brand-title { font-size: 0.98rem; }
+  .kr-brand-title { font-size: 0.96rem; }
   .kr-back-cottage { padding: 6px 9px; font-size: 0.76rem; }
   .kr-role-pill { padding: 2px 7px; font-size: 0.68rem; }
   .kr-header-actions { gap: 5px; }
@@ -2435,21 +2435,263 @@ body.is-privacy-blur .kr-physique-photo.is-peeking {
   #kr-owner-study-link { display: none; }
 }
 
-@media (max-width: 420px) {
-  .kr-ring-card {
-    grid-template-columns: 92px 1fr;
+/* ==================== MOBILE-FIRST 100X THUMB ERGONOMICS & COMPARE FILMSTRIP ==================== */
+.kr-opt-details {
+  border-radius: 14px;
+  border: 1px solid var(--kr-border);
+  background: var(--kr-surface-muted);
+  overflow: hidden;
+}
+.kr-opt-details summary {
+  list-style: none;
+  padding: 10px 13px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--kr-muted);
+  cursor: pointer;
+  user-select: none;
+}
+.kr-opt-details summary::-webkit-details-marker { display: none; }
+.kr-opt-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 12px 12px;
+}
+
+/* Compare Studio Visual Thumbnail Filmstrip */
+.kr-cmp-strip-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kr-cmp-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.kr-cmp-filmstrip {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 1px 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+.kr-cmp-filmstrip::-webkit-scrollbar { display: none; }
+.kr-cmp-thumb {
+  position: relative;
+  flex: 0 0 56px;
+  height: 74px;
+  padding: 0;
+  border-radius: 11px;
+  overflow: hidden;
+  border: 2px solid var(--kr-border);
+  background: var(--kr-surface-muted);
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+.kr-cmp-thumb:active { transform: scale(0.94); }
+.kr-cmp-thumb.is-a { border-color: var(--kr-amber); box-shadow: 0 0 0 2px var(--kr-amber-soft); }
+.kr-cmp-thumb.is-b { border-color: var(--kr-mint); box-shadow: 0 0 0 2px var(--kr-mint-soft); }
+.kr-cmp-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.kr-cmp-thumb-badge {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--kr-amber);
+  color: #FFFDF9;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.kr-cmp-thumb.is-b:not(.is-a) .kr-cmp-thumb-badge { background: var(--kr-mint); }
+.kr-cmp-thumb-date {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2px 3px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.78));
+  color: #FFF;
+  font-size: 0.58rem;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  /* 1. Compact Main Padding + Zero Copy Bloat */
+  .kr-main { padding: 12px 11px calc(86px + env(safe-area-inset-bottom)); }
+  .kr-view { gap: 12px; }
+  .kr-card, .kr-hero-bento { padding: 14px 13px; border-radius: 20px; }
+  .kr-kicker,
+  .kr-section-hero p { display: none; }
+
+  /* 2. Zero iOS Auto-Zoom on All Inputs */
+  .kr-field input,
+  .kr-field select,
+  .kr-field textarea {
+    font-size: 16px;
+  }
+
+  /* 3. Single-Row Compact Section Heroes & Full-Width Action Bar */
+  .kr-section-hero {
+    align-items: center;
     gap: 10px;
-    padding: 12px;
+    padding: 0 2px;
   }
-  .kr-rings-svg-wrap { width: 92px; height: 92px; }
-  .kr-ring-center strong { font-size: 0.92rem; }
+  .kr-section-hero h1 { font-size: 1.28rem; margin: 0; }
+  .kr-hero-btns { gap: 6px; }
+  .kr-hero-btns .kr-btn-primary,
+  .kr-hero-btns .kr-btn-ghost {
+    padding: 8px 12px;
+    font-size: 0.78rem;
+    min-height: 36px;
+  }
+  #kr-view-transform .kr-section-hero {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #kr-view-transform .kr-hero-btns {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr;
+    width: 100%;
+  }
+  #kr-view-transform .kr-hero-btns button { justify-content: center; }
+
+  /* 4. First-Screen Hero: Compact Top Row + Side-by-Side Dual Rings! */
+  .kr-hero-top {
+    margin-bottom: 10px;
+    gap: 6px;
+  }
+  .kr-hero-title { font-size: 1.22rem; }
+  .kr-couple-pill { padding: 5px 10px; font-size: 0.72rem; }
+
+  .kr-dual-rings-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    margin-bottom: 10px;
+  }
+  .kr-ring-card {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 7px;
+    padding: 11px 9px;
+    border-radius: 16px;
+  }
+  .kr-rings-svg-wrap { width: 84px; height: 84px; }
+  .kr-ring-center strong { font-size: 0.94rem; }
+  .kr-ring-center small { font-size: 0.58rem; }
+  .kr-ring-meta { width: 100%; }
+  .kr-ring-meta-head {
+    justify-content: space-between;
+    margin-bottom: 6px;
+    gap: 4px;
+  }
+  .kr-ring-person { font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kr-streak-tag { padding: 1px 6px; font-size: 0.65rem; white-space: nowrap; }
+  .kr-ring-stats { gap: 3px; }
+  .kr-ring-row { font-size: 0.7rem; }
+  .kr-ring-row-lbl { gap: 4px; }
+
+  /* 5. Equal-Width 3-Button Cheer Bar + Snappy 4x2 Sport Grid */
+  .kr-cheer-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 14px;
+  }
+  .kr-cheer-copy { min-width: 0; font-size: 0.76rem; }
+  .kr-cheer-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    width: 100%;
+  }
+  .kr-cheer-actions .kr-chip-btn {
+    min-height: 36px;
+    padding: 6px 4px;
+    font-size: 0.76rem;
+    text-align: center;
+    border-radius: 11px;
+  }
+  .kr-card-head { margin-bottom: 10px; }
+  .kr-card-head h2 { font-size: 0.96rem; }
+  .kr-sport-grid { gap: 7px; }
+  .kr-sport-tile {
+    padding: 10px 4px;
+    min-height: 62px;
+    border-radius: 14px;
+    gap: 4px;
+  }
+  .kr-sport-ico { font-size: 1.32rem; }
+  .kr-sport-name { font-size: 0.73rem; }
+
+  /* 6. Single-Row Horizontal Swipeable Filter Pills (Zero Wrapping Clutter) */
+  .kr-transform-toolbar {
+    gap: 8px;
+  }
+  .kr-pose-pills,
+  .kr-sport-filter-bar,
+  .kr-delta-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    padding-bottom: 2px;
+    max-width: 100%;
+  }
+  .kr-pose-pills::-webkit-scrollbar,
+  .kr-sport-filter-bar::-webkit-scrollbar,
+  .kr-delta-strip::-webkit-scrollbar { display: none; }
+  .kr-pose-pills button,
+  .kr-delta-pill { flex-shrink: 0; scroll-snap-align: start; }
+
+  /* 7. Timeline Compact Portrait Card on Phones */
+  .kr-timeline { padding-left: 18px; gap: 12px; }
+  .kr-tl-node { left: -17px; width: 12px; height: 12px; }
   .kr-tl-item {
-    grid-template-columns: 96px 1fr;
+    grid-template-columns: 94px 1fr;
     gap: 11px;
-    padding: 12px;
+    padding: 11px;
+    border-radius: 16px;
   }
-  .kr-timeline { padding-left: 20px; }
-  .kr-tl-node { left: -19px; }
+
+  /* 8. Sticky Bottom Thumb-Zone Modal Footer + Upgraded Compare Knob */
+  .kr-modal-body { padding: 13px 15px 14px; }
+  .kr-modal-foot {
+    position: sticky;
+    bottom: 0;
+    background: var(--kr-surface-solid);
+    padding-top: 10px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+    margin-top: 4px;
+    border-top: 1px solid var(--kr-border);
+    z-index: 4;
+  }
+  .kr-cmp-slider-stage { max-height: 56dvh; }
+  .kr-cmp-knob {
+    width: 46px;
+    height: 46px;
+    font-size: 1.05rem;
+    box-shadow: 0 0 0 6px rgba(255, 253, 249, 0.24), 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  /* Hide clunky native dropdowns on phones since Visual Filmstrip is right above! */
+  .kr-cmp-pickers { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

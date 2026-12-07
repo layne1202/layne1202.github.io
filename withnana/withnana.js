@@ -694,6 +694,8 @@
     // Strictly hide owner-only controls from Nana!
     const studyLink = $("wn-owner-study-link");
     if (studyLink) studyLink.hidden = !state.viewer.isOwner;
+    const mobStudyLink = $("wn-mob-study-link");
+    if (mobStudyLink) mobStudyLink.hidden = !state.viewer.isOwner;
     const secCard = $("wn-partner-security-card");
     if (secCard) secCard.hidden = !state.viewer.isOwner;
   }
@@ -1000,11 +1002,11 @@
     // 1. Together Days
     const togetherDays = p.startDate ? daysBetween(p.startDate, today) : null;
     if (togetherDays !== null && togetherDays >= 0) {
-      $("now-together-days").textContent = `第 ${togetherDays + 1} 天`;
-      $("now-together-sub").textContent = `始于 ${p.startDate} · 细水长流`;
+      $("now-together-days").textContent = `${togetherDays + 1} 天`;
+      $("now-together-sub").textContent = `始于 ${p.startDate}`;
     } else {
-      $("now-together-days").textContent = "设定我们的第一天";
-      $("now-together-sub").textContent = "点此填写纪念日，开启时光刻度";
+      $("now-together-days").textContent = "设纪念日";
+      $("now-together-sub").textContent = "点击设置";
     }
 
     // 2. Countdown & Arc Plane Progress
@@ -1013,21 +1015,21 @@
     let arcT = 0.5;
     if (nextInfo.mode === "active" && nextInfo.reunion) {
       const dayIdx = Math.max(1, (daysBetween(nextInfo.reunion.startDate, today) || 0) + 1);
-      $("now-countdown-kicker").textContent = "TOGETHER NOW · 正在相聚";
-      $("now-countdown-val").textContent = `✦ 第 ${nextInfo.reunion.episodeNum} 次相聚 · 第 ${dayIdx} 天`;
+      $("now-countdown-kicker").textContent = "正在相聚";
+      $("now-countdown-val").textContent = `第 ${dayIdx} 天 ✦`;
       $("now-countdown-sub").textContent = `${nextInfo.reunion.city} · ${nextInfo.reunion.title}`;
       arcT = nextInfo.reunion.traveler === "her" ? 0.08 : 0.92;
     } else if (nextInfo.mode === "planned" && nextInfo.reunion) {
       const left = Math.max(0, daysBetween(today, nextInfo.reunion.startDate) || 0);
-      $("now-countdown-kicker").textContent = `NEXT REUNION · 第 ${nextInfo.reunion.episodeNum} 次奔赴`;
-      $("now-countdown-val").textContent = left === 0 ? "就是今天！✦" : `还有 ${left} 天`;
-      $("now-countdown-sub").textContent = `${nextInfo.reunion.startDate} · ${nextInfo.reunion.fromCity} → ${nextInfo.reunion.toCity}${nextInfo.reunion.ticketNo ? ` (${nextInfo.reunion.ticketNo})` : ""}`;
+      $("now-countdown-kicker").textContent = `第 ${nextInfo.reunion.episodeNum} 次奔赴`;
+      $("now-countdown-val").textContent = left === 0 ? "就是今天 ✦" : `${left} 天`;
+      $("now-countdown-sub").textContent = `${nextInfo.reunion.startDate} · ${nextInfo.reunion.toCity}`;
       const progress = Math.max(0.12, Math.min(0.88, 1 - Math.min(45, left) / 45));
       arcT = nextInfo.reunion.traveler === "her" ? 1 - progress : progress;
     } else {
-      $("now-countdown-kicker").textContent = "NEXT REUNION · 下次重逢";
-      $("now-countdown-val").textContent = "预约下一次见面";
-      $("now-countdown-sub").textContent = "添一张待检票车票，把等待变成盼头";
+      $("now-countdown-kicker").textContent = "下次重逢";
+      $("now-countdown-val").textContent = "预约见面";
+      $("now-countdown-sub").textContent = "添张车票";
       arcT = 0.5;
     }
     if (planeEl) {
@@ -1045,17 +1047,17 @@
       const d = daysBetween(r.startDate, r.endDate || r.startDate);
       return acc + Math.max(1, (d || 0) + 1);
     }, 0);
-    $("now-reunion-stats").textContent = `${completed.length} 次 · ${totalKm.toLocaleString()} km`;
+    $("now-reunion-stats").textContent = `${completed.length} 次 · ${totalKm.toLocaleString()}km`;
     $("now-reunion-sub").textContent = completed.length
-      ? `累计共度 ${totalDaysTogether} 天 · 珍藏 ${state.photos.length} 帧光影`
-      : "每一次奔赴都会累计里程与合影";
+      ? `共度 ${totalDaysTogether} 天 · ${state.photos.length} 帧`
+      : "累计里程";
 
     // 4. Daily Twin-City Mood Check-In Streak + Heartbeat Note
     const otherHb = state.viewer.role === "him" ? p.her.heartbeatAt : p.him.heartbeatAt;
     const otherName = state.viewer.role === "him" ? p.her.name : p.him.name;
     $("wn-heartbeat-note").textContent = otherHb
-      ? `${otherName}在 ${relativeTimeZh(otherHb)} 悄悄想了你一下 ✦`
-      : "轻点心情或「递思念星」，让另一座城市的 Ta 知道你在想念";
+      ? `${otherName} ${relativeTimeZh(otherHb)} 想了你 ✦`
+      : "";
 
     const ck = state.cottageV2?.dailyCheckin || {};
     const streak = Number(ck.streak) || 0;
@@ -1065,13 +1067,13 @@
     const streakEl = $("wn-checkin-streak");
     if (streakEl) {
       if (myChecked && otherChecked) {
-        streakEl.textContent = `✦ 今日双城默契已达成 · 连续 ${Math.max(1, streak)} 天`;
+        streakEl.textContent = `✦ 默契 ${Math.max(1, streak)} 天`;
       } else if (streak > 0) {
-        streakEl.textContent = `✦ 双城心情签到 · 已连续 ${streak} 天`;
+        streakEl.textContent = `✦ 连续 ${streak} 天`;
       } else if (otherChecked) {
-        streakEl.textContent = `✦ ${otherName}今日已签到，点个心情回应 Ta`;
+        streakEl.textContent = `✦ ${otherName}已签到`;
       } else {
-        streakEl.textContent = "✦ 今日双城心情签到";
+        streakEl.textContent = "✦ 今日心情";
       }
     }
     document.querySelectorAll("#wn-mood-pills .wn-mood-btn").forEach((btn) => {
@@ -2779,6 +2781,25 @@
       showToast("已安全退出千里暖居");
     });
 
+    // Mobile More Tools Bottom Sheet
+    $("wn-mob-more-btn")?.addEventListener("click", () => openModal("wn-mob-more-sheet"));
+    document.querySelectorAll("[data-mob-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        closeModal("wn-mob-more-sheet");
+        const act = btn.dataset.mobAct;
+        if (act === "upload") openUploadModal();
+        else if (act === "postcard") $("wn-postcard-btn")?.click();
+        else if (act === "cinema") $("wn-cinema-trigger-btn")?.click();
+        else if (act === "custom-prompt") $("wn-custom-prompt-btn")?.click();
+        else if (act === "settings") openSettingsModal();
+        else if (act === "logout") $("wn-logout-btn")?.click();
+      });
+    });
+
+    // Keep Forget-Me-Not open on wide desktop, collapsed by default on mobile/tablet
+    const fmnFold = $("wn-fmn-fold");
+    if (fmnFold && window.innerWidth > 960) fmnFold.open = true;
+
     // Tab navigation
     document.querySelectorAll("[data-wn-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.wnTab));
@@ -3603,19 +3624,19 @@
     const himNm = p?.him?.name || "振国";
     const herNm = p?.her?.name || "娜娜";
     if (!gs || !gs.him || !gs.her) {
-      titleEl.textContent = `${himNm}与${herNm}的双人运动间`;
-      metaEl.textContent = "零密码推门直达 · 跑步游泳 3 秒打卡 · 体态时间线滑动对比";
+      titleEl.textContent = "栖光运动间";
+      metaEl.textContent = "打卡与体态时间线";
       return;
     }
     const coupleWk = Number(gs.coupleWeekWorkouts || 0);
     const coupleMin = Number(gs.coupleWeekMinutes || 0);
     titleEl.textContent =
       coupleWk > 0
-        ? `本周双人已流汗 ${coupleWk} 练 · 共 ${coupleMin} 分钟`
-        : "本周运动环待点亮 · 一起去出点汗吧";
-    const himTxt = `${himNm} ${gs.him.weekWorkouts}/${gs.him.weeklyGoal} 练${gs.him.streak > 0 ? ` (🔥${gs.him.streak}天)` : ""}`;
-    const herTxt = `${herNm} ${gs.her.weekWorkouts}/${gs.her.weeklyGoal} 练${gs.her.streak > 0 ? ` (🔥${gs.her.streak}天)` : ""}`;
-    metaEl.textContent = `${himTxt}  ·  ${herTxt}  ·  体态时间线与滑动对比`;
+        ? `本周 ${coupleWk} 练 · ${coupleMin} 分钟`
+        : "栖光运动间";
+    const himTxt = `${himNm} ${gs.him.weekWorkouts}/${gs.him.weeklyGoal}`;
+    const herTxt = `${herNm} ${gs.her.weekWorkouts}/${gs.her.weeklyGoal}`;
+    metaEl.textContent = `${himTxt} · ${herTxt} · 体态时间线`;
   }
 
   function playDoorTransitionToGym(href) {

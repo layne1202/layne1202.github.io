@@ -243,11 +243,6 @@
               </div>
             </div>
 
-            <!-- Gentle First-Time Discovery Tip -->
-            <button type="button" class="wn-discover-tip" id="wn-discover-tip" ${showTip ? "" : "hidden"}>
-              ✦ 轻滑可撸糯米和豆包 · 点击窗帘、茶杯、软木板、留声机都有惊喜（点此收起）
-            </button>
-
             <!-- Mobile Minimalist 3-Stop Panoramic Dots -->
             <div class="wn-mob-dots" id="wn-mob-dots" role="tablist" aria-label="客厅景别切换">
               <button type="button" class="wn-mob-dot" data-pan-stop="left">壁炉</button>
@@ -256,20 +251,18 @@
             </div>
           </div>
 
-          <!-- Minimalist Single-Row Curated Glass Action Bar (5 Core Pills + 3 Compact Icons) -->
+          <!-- Streamlined 4-Button Single-Row Glass Action Dock (Rare tools tucked into 更多玩法) -->
           <div class="wn-cottage-dock">
             <div class="wn-dock-primary">
-              <button type="button" class="wn-dock-btn is-warm" data-cottage-action="star">✦ 递思念星</button>
+              <button type="button" class="wn-dock-btn is-warm" data-cottage-action="star">✦ 思念星</button>
               <button type="button" class="wn-dock-btn" data-cottage-action="cups">☕ 云干杯</button>
-              <button type="button" class="wn-dock-btn" data-cottage-action="visit">🚄 跨城串门</button>
-              <button type="button" class="wn-dock-btn" data-cottage-action="decor">🏡 软装工坊</button>
-              <button type="button" class="wn-dock-btn" data-cottage-action="lamp">🕯 晚安/自习</button>
+              <button type="button" class="wn-dock-btn" data-cottage-action="pets">🐾 宠窝</button>
+              <button type="button" class="wn-dock-btn wn-dock-more-btn" id="wn-cottage-more-btn" data-cottage-action="more">··· 更多</button>
             </div>
-            <div class="wn-dock-utils">
-              <span class="wn-cocare-badge" id="wn-cocare-badge">🐾 双宠零焦虑暖窝</span>
-              <button type="button" class="wn-dock-ico" id="wn-snap-btn" data-cottage-action="snapshot" title="抓拍此刻小屋拍立得" aria-label="抓拍小屋拍立得">📷</button>
-              <button type="button" class="wn-dock-ico" id="wn-mixer-btn" data-cottage-action="mixer" title="4 轨白噪音 & Lo-Fi 暖电钢混音台" aria-label="打开白噪音混音台">♫</button>
-              <button type="button" class="wn-dock-ico" id="wn-diary-btn" data-cottage-action="diary" title="小宠每日日记与小屋手账" aria-label="打开宠物日记与手账">📜</button>
+            <div class="wn-dock-utils wn-dock-desk-only">
+              <button type="button" class="wn-dock-ico" id="wn-decor-desk-btn" data-cottage-action="decor" title="软装工坊" aria-label="软装工坊">🏡</button>
+              <button type="button" class="wn-dock-ico" id="wn-lamp-desk-btn" data-cottage-action="lamp" title="晚安灯 / 云自习" aria-label="晚安灯">🕯</button>
+              <button type="button" class="wn-dock-ico" id="wn-mixer-btn" data-cottage-action="mixer" title="白噪音混音台" aria-label="白噪音混音台">♫</button>
             </div>
           </div>
         </div>
@@ -765,12 +758,12 @@
           : "☕ 倒一杯热饮 · 跨越千里云干杯";
       }
 
-      // Patch Top HUD Pills
+      // Patch Top HUD Pills (Ultra-compact for mobile readability)
       const hudLeft = shell.querySelector("#wn-hud-left");
       if (hudLeft) {
         hudLeft.innerHTML = `
-          <button type="button" class="wn-hud-pill is-warmth" data-hud-act="decor"><span>✦ 暖意 ${Number(home?.warmth || 0)}</span></button>
-          <button type="button" class="wn-hud-pill" data-hud-act="pets"><span>🐾 ${esc(cat.name)} Lv.${cat.level || 1} · ${esc(dog.name)} Lv.${dog.level || 1}</span></button>
+          <button type="button" class="wn-hud-pill is-warmth" data-hud-act="decor"><span>✦ ${Number(home?.warmth || 0)}</span></button>
+          <button type="button" class="wn-hud-pill" data-hud-act="pets"><span>🐾 ${esc(cat.name)}·${esc(dog.name)}</span></button>
         `;
       }
       const hudRight = shell.querySelector("#wn-hud-right");
@@ -807,18 +800,10 @@
         hudRight.innerHTML = pills.join("");
       }
 
-      // Patch Dual-Care Status Badge & Mixer Icon
-      const coCare = home?.coCareToday;
-      const coBadge = shell.querySelector("#wn-cocare-badge");
-      if (coBadge) {
-        coBadge.classList.toggle("is-double", Boolean(coCare?.doubleWarmthActive));
-        coBadge.textContent = coCare?.doubleWarmthActive
-          ? "✦ 今日双人接力达成 · 双倍暖意"
-          : coCare?.him || coCare?.her
-            ? "✧ 今日照料 1/2 · 等另一半触发双倍"
-            : "🐾 轻滑撸宠 · 零焦虑暖窝";
-      }
-      shell.querySelector("#wn-mixer-btn")?.classList.toggle("is-active", CD.CottageAudio.hasActiveSound());
+      // Patch Active Audio State on Mixer & More Trigger
+      const soundOn = CD.CottageAudio.hasActiveSound();
+      shell.querySelector("#wn-mixer-btn")?.classList.toggle("is-active", soundOn);
+      shell.querySelector("#wn-cottage-more-btn")?.classList.toggle("is-active", soundOn);
 
       // Patch Living Pet SVG Art ONLY when pose/breed/accessory/mail/rim changes!
       const today = CD.getBeijingNow().toISOString().slice(0, 10);
@@ -951,6 +936,8 @@
           const act = btn.dataset.cottageAction;
           if (act === "star") this.sendShootingStarHeartbeat();
           else if (act === "cups") this.openCupsModal();
+          else if (act === "pets") this.openPetsModal("profile");
+          else if (act === "more") this.openCottageMoreModal();
           else if (act === "window") this.openWindowModal();
           else if (act === "notes") this.openNotesModal();
           else if (act === "decor") this.openDecorModal("wallpaper");
@@ -1581,6 +1568,38 @@
         });
       };
       renderBody();
+      this.host.openModal("wn-simple-modal");
+    }
+
+    openCottageMoreModal() {
+      const soundOn = CD.CottageAudio.hasActiveSound();
+      document.getElementById("wn-simple-title").textContent = "小屋玩法";
+      const body = document.getElementById("wn-simple-body");
+      body.innerHTML = `
+        <div class="wn-sheet-grid">
+          <button type="button" class="wn-sheet-tile" data-cm="decor"><span>🏡</span><strong>软装工坊</strong></button>
+          <button type="button" class="wn-sheet-tile" data-cm="visit"><span>🚄</span><strong>跨城串门</strong></button>
+          <button type="button" class="wn-sheet-tile" data-cm="lamp"><span>🕯</span><strong>晚安 / 自习</strong></button>
+          <button type="button" class="wn-sheet-tile${soundOn ? " is-active" : ""}" data-cm="mixer"><span>♫</span><strong>${soundOn ? "白噪音·播" : "白噪音混音"}</strong></button>
+          <button type="button" class="wn-sheet-tile" data-cm="snapshot"><span>📷</span><strong>小屋拍立得</strong></button>
+          <button type="button" class="wn-sheet-tile" data-cm="diary"><span>📜</span><strong>宠物日记</strong></button>
+          <button type="button" class="wn-sheet-tile" data-cm="fortune"><span>🎋</span><strong>今日幸运签</strong></button>
+          <button type="button" class="wn-sheet-tile" data-cm="notes"><span>📌</span><strong>软木便利贴</strong></button>
+        </div>
+      `;
+      body.querySelectorAll("[data-cm]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const act = b.dataset.cm;
+          if (act === "decor") this.openDecorModal("wallpaper");
+          else if (act === "visit") this.openPetsModal("visit");
+          else if (act === "lamp") this.openLampModal();
+          else if (act === "mixer") this.openMixerModal();
+          else if (act === "snapshot") this.openSnapshotModal();
+          else if (act === "diary") this.openDiaryModal();
+          else if (act === "fortune") this.openFortuneModal();
+          else if (act === "notes") this.openNotesModal();
+        });
+      });
       this.host.openModal("wn-simple-modal");
     }
 

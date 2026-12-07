@@ -723,6 +723,11 @@ body.is-candlelight .wn-pet-radial {
   border-color: rgba(184, 93, 75, 0.36);
   color: var(--rose);
 }
+.wn-dock-more-btn.is-active {
+  border-color: var(--rose);
+  background: var(--rose-soft);
+  color: var(--rose);
+}
 .wn-dock-ico {
   width: 34px;
   height: 34px;
@@ -964,58 +969,58 @@ body.is-candlelight .wn-pet-radial {
   }
   .wn-cottage-viewport::-webkit-scrollbar { display: none; }
   .wn-cottage-scene {
-    width: 780px;
-    height: 396.5px;
-    min-height: 396.5px;
-    max-height: 396.5px;
+    width: 600px;
+    height: 304px;
+    min-height: 304px;
+    max-height: 304px;
     aspect-ratio: auto;
   }
   /* Subtle golden touch affordance beacon on mobile interactive furniture */
   .wn-hotspot::after {
     content: "";
     position: absolute;
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     top: 18%;
     right: 16%;
     background: rgba(248, 212, 134, 0.85);
-    box-shadow: 0 0 0 4px rgba(248, 212, 134, 0.24);
+    box-shadow: 0 0 0 3.5px rgba(248, 212, 134, 0.24);
     pointer-events: none;
   }
   .wn-hs-window::after { top: 44%; right: 48%; }
   .wn-cottage-hud {
     position: absolute;
-    left: 0.55rem;
-    right: 0.55rem;
-    top: 0.52rem;
+    left: 0.48rem;
+    right: 0.48rem;
+    top: 0.46rem;
   }
-  .wn-hud-pill { font-size: 0.69rem; padding: 0.25rem 0.58rem; }
+  .wn-hud-pill { font-size: 0.67rem; padding: 0.2rem 0.52rem; }
   .wn-discover-tip { display: none; }
 
   /* Minimalist 3-Stop Panoramic Dot Pill (Never covers the rug/pets!) */
   .wn-mob-dots {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 0.2rem;
     position: absolute;
     left: 50%;
-    bottom: 0.5rem;
+    bottom: 0.42rem;
     transform: translateX(-50%);
     z-index: 15;
-    padding: 0.2rem 0.35rem;
+    padding: 0.18rem 0.3rem;
     border-radius: 999px;
-    background: rgba(28, 20, 15, 0.58);
+    background: rgba(28, 20, 15, 0.56);
     backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 244, 224, 0.24);
+    border: 1px solid rgba(255, 244, 224, 0.22);
   }
   .wn-mob-dot {
     border: 0;
     background: transparent;
     color: rgba(255, 246, 232, 0.72);
     font-family: var(--font-serif);
-    font-size: 0.64rem;
-    padding: 0.16rem 0.48rem;
+    font-size: 0.63rem;
+    padding: 0.15rem 0.46rem;
     border-radius: 999px;
     cursor: pointer;
     transition: background-color 180ms ease, color 180ms ease;
@@ -1027,19 +1032,23 @@ body.is-candlelight .wn-pet-radial {
   }
 
   .wn-cottage-dock {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 0.66rem 0.72rem;
-    gap: 0.52rem;
+    padding: 0.55rem 0.62rem;
+    gap: 0;
   }
   .wn-dock-primary {
-    overflow-x: auto;
-    padding-bottom: 2px;
-    scrollbar-width: none;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.38rem;
   }
-  .wn-dock-primary::-webkit-scrollbar { display: none; }
-  .wn-dock-btn { min-height: 38px; padding: 0.38rem 0.76rem; font-size: 0.76rem; flex-shrink: 0; }
-  .wn-dock-utils { justify-content: space-between; }
+  .wn-dock-btn {
+    min-height: 40px;
+    padding: 0.35rem 0.25rem;
+    font-size: 0.74rem;
+    justify-content: center;
+    border-radius: 13px;
+  }
+  .wn-dock-desk-only { display: none; }
 
   .wn-decor-grid,
   .wn-pet-cards-grid,
@@ -1048,7 +1057,22 @@ body.is-candlelight .wn-pet-radial {
 
   /* Native-feeling Bottom Sheet Modals on Mobile (EXEMPT full-screen 3D Lightbox!) */
   .wn-modal:not(#wn-lightbox-modal) { align-items: end; padding: 0; }
-  .wn-modal:not(#wn-lightbox-modal) .wn-modal-dialog { width: 100%; max-height: 88vh; border-radius: 22px 22px 0 0; }
+  .wn-modal:not(#wn-lightbox-modal) .wn-modal-dialog {
+    width: 100%;
+    max-height: 90dvh;
+    border-radius: 24px 24px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .wn-modal:not(#wn-lightbox-modal) .wn-modal-dialog::before {
+    content: "";
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--line-strong);
+    margin: 9px auto 0;
+    flex-shrink: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
