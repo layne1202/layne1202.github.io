@@ -270,16 +270,26 @@
     return "night";
   }
 
-  const FESTIVAL_PLATE_VERSION = "20261207zc";
-  const FESTIVAL_PLATE_IDS = new Set(["spring", "valentine", "qixi", "midautumn", "christmas", "newyear", "birthday", "reunion"]);
+  const FESTIVAL_PLATE_VERSION = "20261207zd";
+  const FESTIVAL_PLATE_IDS = new Set([
+    "spring", "lantern", "valentine", "qingming", "dragonboat",
+    "qixi", "midautumn", "national", "halloween", "solstice",
+    "christmas", "newyear", "birthday", "reunion"
+  ]);
 
   const FESTIVAL_THEMES = [
-    { id: "auto", label: "自动按真实节日（提前3天）", short: "自动", pill: "", desc: "农历与公历节日/生日/重逢前 3 天自动实景换装", particle: "none" },
-    { id: "christmas", label: "🎄 圣诞暖冬", short: "圣诞", pill: "🎄 圣诞暖冬", desc: "7尺暖灯圣诞树、松枝壁炉花环与礼盒", particle: "snow_gold" },
+    { id: "auto", label: "自动按真实节日（提前3天）", short: "自动", pill: "", desc: "全年 14 套节日/生日/重逢前 3 天自动实景换装", particle: "none" },
     { id: "spring", label: "🏮 新春佳节", short: "新春", pill: "🏮 新春佳节", desc: "红金宫灯、年桔红梅与绒面烫金福字", particle: "gold_red" },
+    { id: "lantern", label: "🏮 元宵花灯", short: "元宵", pill: "🏮 元宵花灯", desc: "荷花丝绸宫灯、热桂花汤圆与小玉兔灯", particle: "lantern" },
     { id: "valentine", label: "🌹 情人节 / 520", short: "情人节", pill: "🌹 情人节", desc: "水晶瓶园艺玫瑰、黄铜长烛与花瓣", particle: "petal" },
-    { id: "midautumn", label: "🌕 中秋团圆", short: "中秋", pill: "🌕 中秋团圆", desc: "藤编和纸月灯、青瓷茶席与桂花月饼", particle: "osmanthus" },
+    { id: "qingming", label: "🌿 清明春茶", short: "清明", pill: "🌿 清明春茶", desc: "青瓷垂柳玉兰、龙井新茶与翡翠青团", particle: "petal" },
+    { id: "dragonboat", label: "🎋 端午安康", short: "端午", pill: "🎋 端午安康", desc: "艾草菖蒲石榴花、五彩香囊与竹编粽盘", particle: "osmanthus" },
     { id: "qixi", label: "🌌 七夕鹊桥", short: "七夕", pill: "🌌 七夕鹊桥", desc: "帘畔微光星瀑、镂空铜星灯与水碗花烛", particle: "lantern" },
+    { id: "midautumn", label: "🌕 中秋团圆", short: "中秋", pill: "🌕 中秋团圆", desc: "藤编和纸月灯、青瓷茶席与桂花月饼", particle: "osmanthus" },
+    { id: "national", label: "🍁 国庆金秋", short: "国庆", pill: "🍁 国庆金秋", desc: "红枫金杏插花、石榴柿子栗子与暖茶席", particle: "gold_red" },
+    { id: "halloween", label: "🎃 万圣秋夜", short: "万圣", pill: "🎃 万圣秋夜", desc: "复古白陶南瓜、暖光南瓜灯与肉桂拿铁", particle: "lantern" },
+    { id: "solstice", label: "🥟 冬至暖饺", short: "冬至", pill: "🥟 冬至暖饺", desc: "腊梅松枝蜡烛、太原热饺与上海桂花汤圆", particle: "snow_gold" },
+    { id: "christmas", label: "🎄 圣诞暖冬", short: "圣诞", pill: "🎄 圣诞暖冬", desc: "完整7尺黄铜星顶圣诞树、松枝花环与礼盒", particle: "snow_gold" },
     { id: "newyear", label: "🎆 跨年元旦", short: "跨年", pill: "🎆 跨年元旦", desc: "黄铜香槟冰桶、水晶笛杯与星灯橄榄树", particle: "confetti" },
     { id: "birthday", label: "🎂 专属生日", short: "生日", pill: "🎂 专属生日", desc: "五支金烛奶油果莓蛋糕、气球与花束", particle: "confetti" },
     { id: "reunion", label: "✦ 重逢相聚", short: "重逢", pill: "✦ 重逢相聚", desc: "郁金香芍药花束、热饮点心与蜂蜡长烛", particle: "petal" },
@@ -393,7 +403,31 @@
       };
     }
 
-    // 5. Qixi Festival (Lunar 7/7)
+    // 5. Lantern Festival (Lunar 1/15 -> auto-starts Lunar 1/12)
+    if (!lunar.isLeap && lunar.month === 1 && lunar.day === 15) {
+      return {
+        id: "lantern",
+        label: offsetDays > 0 ? `🏮 元宵倒计时 · 还有 ${offsetDays} 天` : "🏮 元宵花灯",
+        pill: offsetDays > 0 ? `🏮 元宵${suffix}` : "🏮 元宵花灯",
+        plateUrl: getFestivalPlateUrl("lantern"),
+        particle: "lantern",
+        leadDays: offsetDays
+      };
+    }
+
+    // 6. Dragon Boat Festival (Lunar 5/5 -> auto-starts Lunar 5/2)
+    if (!lunar.isLeap && lunar.month === 5 && lunar.day === 5) {
+      return {
+        id: "dragonboat",
+        label: offsetDays > 0 ? `🎋 端午倒计时 · 还有 ${offsetDays} 天` : "🎋 端午安康",
+        pill: offsetDays > 0 ? `🎋 端午${suffix}` : "🎋 端午安康",
+        plateUrl: getFestivalPlateUrl("dragonboat"),
+        particle: "osmanthus",
+        leadDays: offsetDays
+      };
+    }
+
+    // 7. Qixi Festival (Lunar 7/7)
     if (!lunar.isLeap && lunar.month === 7 && lunar.day === 7) {
       return {
         id: "qixi",
@@ -405,7 +439,7 @@
       };
     }
 
-    // 6. Mid-Autumn Festival (Lunar 8/15 & 8/16)
+    // 8. Mid-Autumn Festival (Lunar 8/15 & 8/16; takes precedence over National Day on exact overlap!)
     if (!lunar.isLeap && lunar.month === 8 && (lunar.day === 15 || (offsetDays === 0 && lunar.day === 16))) {
       return {
         id: "midautumn",
@@ -417,7 +451,55 @@
       };
     }
 
-    // 7. Christmas (Dec 24–26 -> auto-starts Dec 21 with 3-day lead)
+    // 9. Qingming Festival (Solar Apr 4–6 -> auto-starts Apr 1)
+    if (month === 4 && (day === 4 || day === 5 || (offsetDays === 0 && day === 6))) {
+      return {
+        id: "qingming",
+        label: offsetDays > 0 ? `🌿 清明倒计时 · 还有 ${offsetDays} 天` : "🌿 清明春茶",
+        pill: offsetDays > 0 ? `🌿 清明${suffix}` : "🌿 清明春茶",
+        plateUrl: getFestivalPlateUrl("qingming"),
+        particle: "petal",
+        leadDays: offsetDays
+      };
+    }
+
+    // 10. National Day Golden Week (Solar Oct 1–7 -> auto-starts Sep 28)
+    if (month === 10 && (day === 1 || (offsetDays === 0 && day >= 2 && day <= 7))) {
+      return {
+        id: "national",
+        label: offsetDays > 0 ? `🍁 国庆倒计时 · 还有 ${offsetDays} 天` : "🍁 国庆金秋",
+        pill: offsetDays > 0 ? `🍁 国庆${suffix}` : "🍁 国庆金秋",
+        plateUrl: getFestivalPlateUrl("national"),
+        particle: "gold_red",
+        leadDays: offsetDays
+      };
+    }
+
+    // 13. Halloween Cozy Autumn Night (Solar Oct 31 -> auto-starts Oct 28)
+    if (month === 10 && day === 31) {
+      return {
+        id: "halloween",
+        label: offsetDays > 0 ? `🎃 万圣倒计时 · 还有 ${offsetDays} 天` : "🎃 万圣秋夜",
+        pill: offsetDays > 0 ? `🎃 万圣${suffix}` : "🎃 万圣秋夜",
+        plateUrl: getFestivalPlateUrl("halloween"),
+        particle: "lantern",
+        leadDays: offsetDays
+      };
+    }
+
+    // 14. Winter Solstice (Solar Dec 21–22 -> auto-starts Dec 18; hands off seamlessly to Christmas on Dec 23!)
+    if (month === 12 && (day === 21 || (offsetDays === 0 && day === 22))) {
+      return {
+        id: "solstice",
+        label: offsetDays > 0 ? `🥟 冬至倒计时 · 还有 ${offsetDays} 天` : "🥟 冬至暖饺",
+        pill: offsetDays > 0 ? `🥟 冬至${suffix}` : "🥟 冬至暖饺",
+        plateUrl: getFestivalPlateUrl("solstice"),
+        particle: "snow_gold",
+        leadDays: offsetDays
+      };
+    }
+
+    // 15. Christmas (Dec 24–26 -> seamlessly follows Winter Solstice from Dec 23–26!)
     if (month === 12 && (day === 24 || day === 25 || (offsetDays === 0 && day === 26))) {
       return {
         id: "christmas",
@@ -429,7 +511,7 @@
       };
     }
 
-    // 8. New Year's Eve & New Year's Day (Dec 31 – Jan 2 -> auto-starts Dec 28 with 3-day lead)
+    // 16. New Year's Eve & New Year's Day (Dec 31 – Jan 2 -> auto-starts Dec 28 with 3-day lead)
     if ((month === 12 && day === 31) || (month === 1 && (day === 1 || (offsetDays === 0 && day === 2)))) {
       return {
         id: "newyear",

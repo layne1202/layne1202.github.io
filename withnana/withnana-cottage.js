@@ -933,7 +933,7 @@
         const gn = home?.goodnight;
         const festPillText = festival.pill || festival.label;
         if (festPillText) {
-          pills.push(`<button type="button" class="wn-hud-pill is-festival" data-hud-act="festival" title="点击切换或预览 8 套节日实景装扮">${esc(festPillText)}</button>`);
+          pills.push(`<button type="button" class="wn-hud-pill is-festival" data-hud-act="festival" title="点击切换或预览 14 套全年节日实景装扮">${esc(festPillText)}</button>`);
         }
         if (gn?.active && isEveningOrNight && !festPillText) {
           const gnBy = gn.by === "him" ? profile?.him?.name || "振国" : profile?.her?.name || "娜娜";
@@ -1672,10 +1672,10 @@
       const titleEl = document.getElementById("wn-simple-title");
       const bodyEl = document.getElementById("wn-simple-body");
       if (!titleEl || !bodyEl) return;
-      titleEl.textContent = "客厅节日实景 · 8 套专属装扮";
+      titleEl.textContent = "全年节日实景 · 14 套专属装扮";
       bodyEl.innerHTML = `
         <div class="wn-fest-picker">
-          <p class="wn-fest-picker-desc">每套节日均为实景级客厅换装（窗外双城天气实时透出），默认在节日、生日与重逢前 3 天自动提前换装 ✦</p>
+          <p class="wn-fest-picker-desc">覆盖全年 14 个重要中国传统与双城节日，均为实景级客厅换装（窗外双城天气实时透出），默认在节日、生日与重逢前 3 天自动提前换装 ✦</p>
           <div class="wn-fest-grid">
             ${themes
               .map(

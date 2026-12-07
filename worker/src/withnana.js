@@ -709,7 +709,12 @@ function normalizeWallFrameEntry(val) {
   return { id: "", x: 50, y: 26, zoom: 1 };
 }
 
-const VALID_FESTIVAL_THEMES = ["auto", "none", "spring", "valentine", "qixi", "midautumn", "christmas", "newyear", "birthday", "reunion"];
+const VALID_FESTIVAL_THEMES = [
+  "auto", "none",
+  "spring", "lantern", "valentine", "qingming", "labor", "dragonboat",
+  "qixi", "midautumn", "national", "double9", "halloween", "solstice",
+  "christmas", "newyear", "birthday", "reunion"
+];
 
 function hydrateCottageV2(row) {
   const cupsRaw = parseJsonSafe(row?.cups_json, {});
