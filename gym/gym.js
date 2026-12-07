@@ -524,20 +524,31 @@
     dismissBootVeil();
   }
 
+  function normalizeGoal(g, role, today) {
+    const raw = g && typeof g === "object" ? g : {};
+    return {
+      ...raw,
+      ownerRole: role,
+      weeklyWorkouts: Math.max(1, Number(raw.weeklyWorkouts) || Number(raw.weeklySessions) || (role === "him" ? 4 : 3)),
+      weeklyMinutes: Math.max(30, Number(raw.weeklyMinutes) || (role === "him" ? 180 : 150)),
+      weeklyCardioKm: Math.max(1, Number(raw.weeklyCardioKm) || (role === "him" ? 15 : 10)),
+      challengeTargetSessions: Math.max(4, Number(raw.challengeTargetSessions) || 40),
+      challengeStartDate: raw.challengeStartDate || today,
+      challengeEndDate: raw.challengeEndDate || shiftDate(today, 90)
+    };
+  }
+
   /* ==================== COMPUTED METRICS & SUMMARY (CLIENT-SIDE O(N) SYNC) ==================== */
   function recomputeClientSummary() {
     const today = state.today || getBeijingToday();
     const weekStart = state.weekStart || computeWeekStart(today);
+    state.goals = {
+      him: normalizeGoal(state.goals?.him, "him", today),
+      her: normalizeGoal(state.goals?.her, "her", today)
+    };
     const build = (role) => {
       const list = state.workouts.filter((w) => w.ownerRole === role);
-      const goal = state.goals[role] || {
-        weeklyWorkouts: role === "him" ? 4 : 3,
-        weeklyMinutes: role === "him" ? 180 : 150,
-        weeklyCardioKm: role === "him" ? 15 : 10,
-        challengeTargetSessions: 40,
-        challengeStartDate: today,
-        challengeEndDate: shiftDate(today, 90)
-      };
+      const goal = state.goals[role];
       let weekWorkouts = 0;
       let weekMinutes = 0;
       let weekCardioKm = 0;
@@ -1257,9 +1268,9 @@
                   ${isViewingMine ? visBadge : ""}
                 </div>
                 <div class="kr-tl-stats">
-                  ${p.weightKg !== null ? `<span class="kr-tag is-amber">体重 ${p.weightKg} kg</span>` : ""}
-                  ${p.bodyFatPct !== null ? `<span class="kr-tag is-blue">体脂 ${p.bodyFatPct}%</span>` : ""}
-                  ${p.waistCm !== null ? `<span class="kr-tag is-mint">腰围 ${p.waistCm} cm</span>` : ""}
+                  ${Number.isFinite(Number(p.weightKg)) && p.weightKg !== null && p.weightKg !== "" ? `<span class="kr-tag is-amber">体重 ${p.weightKg} kg</span>` : ""}
+                  ${Number.isFinite(Number(p.bodyFatPct)) && p.bodyFatPct !== null && p.bodyFatPct !== "" ? `<span class="kr-tag is-blue">体脂 ${p.bodyFatPct}%</span>` : ""}
+                  ${Number.isFinite(Number(p.waistCm)) && p.waistCm !== null && p.waistCm !== "" ? `<span class="kr-tag is-mint">腰围 ${p.waistCm} cm</span>` : ""}
                 </div>
                 ${p.note ? `<p class="kr-tl-note">${escapeHtml(p.note)}</p>` : ""}
               </div>
@@ -2290,6 +2301,7 @@
     state.tlPlaying = true;
     $("kr-tl-play-btn").textContent = "❚❚ 暂停";
     state.tlTimer = setInterval(() => {
+      if (document.hidden) return;
       showTimelapseFrame(state.tlIdx + 1);
     }, state.tlSpeedMs);
   }

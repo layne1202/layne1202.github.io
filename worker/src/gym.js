@@ -730,26 +730,70 @@ function countCoWorkoutDaysWeek(himWorkouts, herWorkouts, weekStartStr, todayStr
  * Ultra-lightweight Gym summary for the Cottage (/withnana/) side-door live status card.
  * Includes live unread chat badge, pending invites & partner live status with 0 extra RTTs!
  */
+async function batchRead(db, stmts) {
+  if (typeof db.batch === "function") return db.batch(stmts);
+  return Promise.all(stmts.map((s) => s.all()));
+}
+
+function buildRestDaysMapFromRows(rows) {
+  const out = { him: new Set(), her: new Set() };
+  for (const r of rows || []) {
+    if (r.owner_role === "him" || r.owner_role === "her") {
+      out[r.owner_role].add(r.rest_date);
+    }
+  }
+  return out;
+}
+
+function buildPartnerStatusesFromRows(rows, restMap, todayStr) {
+  const nowIso = new Date().toISOString();
+  const out = {
+    him: hydratePartnerStatus(null, "him", nowIso, restMap.him.has(todayStr), [...restMap.him].slice(0, 30)),
+    her: hydratePartnerStatus(null, "her", nowIso, restMap.her.has(todayStr), [...restMap.her].slice(0, 30))
+  };
+  for (const r of rows || []) {
+    if (r.owner_role === "him" || r.owner_role === "her") {
+      out[r.owner_role] = hydratePartnerStatus(r, r.owner_role, nowIso, restMap[r.owner_role].has(todayStr), [...restMap[r.owner_role]].slice(0, 30));
+    }
+  }
+  return out;
+}
+
 export async function getGymSummaryForCottage(db, viewerRole = "him") {
   await ensureGymTables(db);
   const today = getBeijingToday();
   const weekStart = getBeijingWeekStart(today);
   const partnerRole = viewerRole === "her" ? "him" : "her";
-  const [wkRes, goalsRes, restMap, partnerStatuses, unreadChatCount, activeInvites] = await Promise.all([
+  const restCutoff = shiftIsoDate(today, -90);
+  const inviteCutoff = new Date(Date.now() - 14 * 86400 * 1000).toISOString();
+
+  // Single D1 batch RPC on Cloudflare D1 (graceful parallel fallback in local SQLite test shim)
+  const [wkRes, goalsRes, restRes, statusRes, unreadRes, inviteRes] = await batchRead(db, [
     db
       .prepare(
         `SELECT id, owner_role, workout_date, type, duration_min, distance_km, calories, created_at
          FROM gym_workouts
          ORDER BY workout_date DESC, created_at DESC
          LIMIT 120`
-      )
-      .all(),
-    db.prepare("SELECT * FROM gym_goals").all(),
-    fetchRestDaysMap(db),
-    fetchPartnerStatuses(db),
-    countUnreadMessages(db, partnerRole),
-    fetchActiveInvites(db)
+      ),
+    db.prepare("SELECT * FROM gym_goals"),
+    db.prepare("SELECT owner_role, rest_date FROM gym_rest_days WHERE rest_date >= ? ORDER BY rest_date DESC").bind(restCutoff),
+    db.prepare("SELECT * FROM gym_partner_status"),
+    db.prepare("SELECT COUNT(*) as cnt FROM gym_messages WHERE from_role = ? AND read_at = '' AND recalled = 0").bind(partnerRole),
+    db.prepare(
+      `SELECT * FROM gym_messages
+       WHERE msg_type = 'invite' AND recalled = 0 AND created_at >= ?
+       ORDER BY created_at DESC
+       LIMIT 20`
+    ).bind(inviteCutoff)
   ]);
+
+  const restMap = buildRestDaysMapFromRows(restRes.results);
+  const partnerStatuses = buildPartnerStatusesFromRows(statusRes.results, restMap, today);
+  const unreadChatCount = Number(unreadRes.results?.[0]?.cnt || 0);
+  const activeInvites = (inviteRes.results || [])
+    .map(hydrateMessage)
+    .filter((m) => m.payload?.status === "accepted" || m.payload?.status === "pending");
 
   const goalMap = { him: hydrateGoal(null, "him"), her: hydrateGoal(null, "her") };
   for (const r of goalsRes.results || []) {
@@ -851,20 +895,33 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
   const herName = profileRow?.her_name || "娜娜";
   const actorName = viewerRole === "him" ? himName : herName;
 
-  /* -------------------- 1. 1-RTT BOOTSTRAP -------------------- */
+  /* -------------------- 1. 1-RTT SINGLE-BATCH BOOTSTRAP (11 SELECTs -> 1 D1 RPC!) -------------------- */
   if (gymPath === "/bootstrap" && method === "GET") {
     const today = getBeijingToday();
     const weekStart = getBeijingWeekStart(today);
+    const restCutoff = shiftIsoDate(today, -90);
+    const inviteCutoff = new Date(Date.now() - 14 * 86400 * 1000).toISOString();
 
-    const [workoutsRes, photosRes, metricsRes, goalsRes, cheersRes, msgsRes, restMap, unreadChatCount, coupons, activeInvites] = await Promise.all([
+    const [
+      workoutsRes,
+      photosRes,
+      metricsRes,
+      goalsRes,
+      cheersRes,
+      msgsRes,
+      restRes,
+      unreadRes,
+      couponsRes,
+      invitesRes,
+      statusRes
+    ] = await batchRead(env.DB, [
       env.DB
         .prepare(
           `SELECT * FROM gym_workouts
            ORDER BY workout_date DESC, created_at DESC
            LIMIT ?`
         )
-        .bind(GYM_CONSTRAINTS.MAX_WORKOUTS_BOOT)
-        .all(),
+        .bind(GYM_CONSTRAINTS.MAX_WORKOUTS_BOOT),
       // STRICT PRIVACY INVARIANT: Partner NEVER receives private physique photos or metadata!
       env.DB
         .prepare(
@@ -876,40 +933,54 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
            ORDER BY taken_date DESC, created_at DESC
            LIMIT ?`
         )
-        .bind(viewerRole, GYM_CONSTRAINTS.MAX_PHOTOS_BOOT)
-        .all(),
+        .bind(viewerRole, GYM_CONSTRAINTS.MAX_PHOTOS_BOOT),
       env.DB
         .prepare(
           `SELECT * FROM gym_body_metrics
            ORDER BY log_date DESC, created_at DESC
            LIMIT ?`
         )
-        .bind(GYM_CONSTRAINTS.MAX_METRICS_BOOT)
-        .all(),
-      env.DB.prepare("SELECT * FROM gym_goals").all(),
+        .bind(GYM_CONSTRAINTS.MAX_METRICS_BOOT),
+      env.DB.prepare("SELECT * FROM gym_goals"),
       env.DB
         .prepare(
           `SELECT * FROM gym_cheers
            ORDER BY created_at DESC
            LIMIT ?`
         )
-        .bind(GYM_CONSTRAINTS.MAX_CHEERS_BOOT)
-        .all(),
+        .bind(GYM_CONSTRAINTS.MAX_CHEERS_BOOT),
       env.DB
         .prepare(
           `SELECT * FROM gym_messages
            ORDER BY created_at DESC
            LIMIT ?`
         )
-        .bind(GYM_CONSTRAINTS.MAX_CHAT_MESSAGES_BOOT)
-        .all(),
-      fetchRestDaysMap(env.DB),
-      countUnreadMessages(env.DB, partnerRole),
-      fetchWalletCoupons(env.DB),
-      fetchActiveInvites(env.DB)
+        .bind(GYM_CONSTRAINTS.MAX_CHAT_MESSAGES_BOOT),
+      env.DB
+        .prepare("SELECT owner_role, rest_date FROM gym_rest_days WHERE rest_date >= ? ORDER BY rest_date DESC")
+        .bind(restCutoff),
+      env.DB
+        .prepare("SELECT COUNT(*) as cnt FROM gym_messages WHERE from_role = ? AND read_at = '' AND recalled = 0")
+        .bind(partnerRole),
+      env.DB.prepare("SELECT * FROM gym_messages WHERE msg_type = 'coupon' AND recalled = 0 ORDER BY created_at DESC LIMIT 40"),
+      env.DB
+        .prepare(
+          `SELECT * FROM gym_messages
+           WHERE msg_type = 'invite' AND recalled = 0 AND created_at >= ?
+           ORDER BY created_at DESC
+           LIMIT 20`
+        )
+        .bind(inviteCutoff),
+      env.DB.prepare("SELECT * FROM gym_partner_status")
     ]);
 
-    const partnerStatuses = await fetchPartnerStatuses(env.DB, restMap);
+    const restMap = buildRestDaysMapFromRows(restRes.results);
+    const unreadChatCount = Number(unreadRes.results?.[0]?.cnt || 0);
+    const coupons = (couponsRes.results || []).map(hydrateMessage);
+    const activeInvites = (invitesRes.results || [])
+      .map(hydrateMessage)
+      .filter((m) => m.payload?.status === "accepted" || m.payload?.status === "pending");
+    const partnerStatuses = buildPartnerStatusesFromRows(statusRes.results, restMap, today);
 
     const goals = {
       him: hydrateGoal(null, "him"),

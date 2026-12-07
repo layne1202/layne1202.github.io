@@ -305,8 +305,8 @@
     if (hintEl) {
       const partnerWeek = st.summary?.[other];
       hintEl.textContent = partnerWeek
-        ? `本周 ${partnerWeek.weekWorkouts} 练 · ${partnerWeek.weekMinutes}m · 双击头像拍一拍`
-        : "双击头像拍一拍 TA";
+        ? `本周 ${partnerWeek.weekWorkouts} 练 · ${partnerWeek.weekMinutes}m`
+        : "实时陪练";
     }
 
     const myStLabel = $("kr-chat-my-status-label");
