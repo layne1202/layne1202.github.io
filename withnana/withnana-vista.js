@@ -107,8 +107,8 @@
 
   /* Explicit Performance & VRAM Boundaries */
   const VISTA_BOUNDS = Object.freeze({
-    MAX_CACHED_ART_SLOTS: 1, // Keep ONLY the active solar phase WebP in GPU VRAM (-67% VRAM, -75% startup bandwidth)
-    ART_VERSION: "20261207i",
+    MAX_CACHED_ART_SLOTS: 2, // Up to 2 active phases (supports cross-timezone couples: e.g. US night + China day!)
+    ART_VERSION: "20261207j",
     NIGHT_STAR_COUNT: 20
   });
 
@@ -157,14 +157,17 @@
         const src = `art/vista-${targetKey}.webp?v=${VISTA_BOUNDS.ART_VERSION}`;
         const commit = () => {
           this.artLoading[targetKey] = false;
-          // Evict inactive solar phases from RAM/VRAM so max decoded textures === 1
-          for (const k of Object.keys(this.art)) {
-            if (k !== targetKey && this.art[k]) {
-              this.art[k].src = "";
-              this.art[k] = null;
+          this.art[targetKey] = img;
+          // Evict only if >2 phases are cached simultaneously (protects cross-timezone left+right panes)
+          const loadedKeys = Object.keys(this.art).filter((k) => Boolean(this.art[k]));
+          if (loadedKeys.length > VISTA_BOUNDS.MAX_CACHED_ART_SLOTS) {
+            const evictKey = loadedKeys.find((k) => k !== targetKey && k !== this.prevActiveKey);
+            if (evictKey && this.art[evictKey]) {
+              this.art[evictKey].src = "";
+              this.art[evictKey] = null;
             }
           }
-          this.art[targetKey] = img;
+          this.prevActiveKey = targetKey;
           this.lastDrawSig = "";
           this.onArtReady?.();
         };
@@ -257,8 +260,10 @@
         }
 
         if (solar.isNight && !wc.isRain && !wc.isSnow) {
-          for (let i = 0; i < VISTA_BOUNDS.NIGHT_STAR_COUNT; i++) {
+          const starN = Math.min(VISTA_BOUNDS.NIGHT_STAR_COUNT, this.stars.length);
+          for (let i = 0; i < starN; i++) {
             const st = this.stars[i];
+            if (!st) continue;
             const tw = 0.25 + 0.75 * Math.sin(ts * st.speed * 1.4 + st.phase);
             ctx.fillStyle = `rgba(255, 250, 232, ${(tw * 0.72).toFixed(2)})`;
             ctx.beginPath();
@@ -344,9 +349,10 @@
       }
 
       // 3. Painterly Volumetric Drifting Cumulus Clouds (Ghibli-style lit tops + soft shaded undersides)
-      const cloudCount = wc.isCloudy || wc.isRain || wc.isSnow ? 7 : 4;
+      const cloudCount = Math.min(this.clouds.length, wc.isCloudy || wc.isRain || wc.isSnow ? 6 : 4);
       for (let i = 0; i < cloudCount; i++) {
         const c = this.clouds[i];
+        if (!c) continue;
         const driftX = ((c.x + ts * c.speed) % 1.45) - 0.22;
         const cx = x + driftX * w;
         const cy = y + c.y * h;
