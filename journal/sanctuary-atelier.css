@@ -7412,4 +7412,7 @@ input[type="range"]:focus-visible {
   [data-time-phase="night"] .mobile-header {
     background: #1B1510 !important;
   }
+  .mobile-bottom-nav {
+    padding-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) - 20px)) !important;
+  }
 }

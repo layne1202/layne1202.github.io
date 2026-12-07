@@ -2116,6 +2116,72 @@
       }
     }
 
+    drawFireplaceFlames(ctx, w, h, ts) {
+      const t = ts * 0.001;
+      const flicker = 0.76 + 0.13 * Math.sin(t * 7.4) + 0.07 * Math.sin(t * 13.7 + 1.1) + 0.04 * Math.cos(t * 21.3);
+
+      // 1. Soft breathing warm firelight bounce onto hearth stone & rug edge (outside firebox clip)
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      const bounce = ctx.createRadialGradient(w * 0.108, h * 0.785, 0, w * 0.118, h * 0.79, w * 0.13);
+      bounce.addColorStop(0, `rgba(255, 166, 68, ${(0.24 * flicker).toFixed(3)})`);
+      bounce.addColorStop(0.45, `rgba(242, 118, 42, ${(0.11 * flicker).toFixed(3)})`);
+      bounce.addColorStop(1, "rgba(242, 118, 42, 0)");
+      ctx.fillStyle = bounce;
+      ctx.beginPath();
+      ctx.arc(w * 0.118, h * 0.79, w * 0.13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 2. Strictly clip animated flames inside the 3/4 perspective firebox opening so zero glow leaks onto marble
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(w * 0.075, h * 0.635);
+      ctx.lineTo(w * 0.132, h * 0.625);
+      ctx.lineTo(w * 0.132, h * 0.838);
+      ctx.lineTo(w * 0.075, h * 0.865);
+      ctx.closePath();
+      ctx.clip();
+      ctx.globalCompositeOperation = "screen";
+
+      const drawTongue = (bx, by, fw, fh, swayFreq, swayPhase, alphaMul) => {
+        const sway = Math.sin(t * swayFreq + swayPhase) * fw * 0.34 + Math.cos(t * (swayFreq * 1.63) + swayPhase) * fw * 0.16;
+        const stretch = 0.86 + 0.20 * Math.sin(t * (swayFreq * 1.18) + swayPhase * 1.7);
+        const topX = bx + sway;
+        const topY = by - fh * stretch;
+        const g = ctx.createRadialGradient(bx, by - fh * 0.24, fw * 0.08, bx + sway * 0.35, by - fh * 0.45, fh * 0.92);
+        g.addColorStop(0, `rgba(255, 250, 224, ${(0.82 * alphaMul * flicker).toFixed(3)})`);
+        g.addColorStop(0.30, `rgba(255, 198, 86, ${(0.66 * alphaMul * flicker).toFixed(3)})`);
+        g.addColorStop(0.66, `rgba(238, 102, 28, ${(0.38 * alphaMul * flicker).toFixed(3)})`);
+        g.addColorStop(1, "rgba(220, 62, 16, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(bx - fw * 0.56, by);
+        ctx.bezierCurveTo(bx - fw * 0.72, by - fh * 0.36, topX - fw * 0.28, topY + fh * 0.26, topX, topY);
+        ctx.bezierCurveTo(topX + fw * 0.28, topY + fh * 0.26, bx + fw * 0.72, by - fh * 0.36, bx + fw * 0.56, by);
+        ctx.quadraticCurveTo(bx, by + fw * 0.24, bx - fw * 0.56, by);
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      // 4 layered dancing flame tongues aligned to the burning birch logs
+      drawTongue(w * 0.104, h * 0.828, w * 0.025, h * 0.132, 6.2, 0.0, 0.95);
+      drawTongue(w * 0.091, h * 0.840, w * 0.019, h * 0.092, 7.8, 1.9, 0.82);
+      drawTongue(w * 0.116, h * 0.816, w * 0.020, h * 0.104, 6.9, 3.6, 0.85);
+      drawTongue(w * 0.105, h * 0.826, w * 0.014, h * 0.074, 9.4, 5.1, 1.0);
+
+      // Hot glowing coal bed shimmer at log base
+      const coals = ctx.createRadialGradient(w * 0.104, h * 0.822, 0, w * 0.104, h * 0.822, w * 0.032);
+      coals.addColorStop(0, `rgba(255, 228, 146, ${(0.55 * flicker).toFixed(3)})`);
+      coals.addColorStop(0.55, `rgba(246, 126, 38, ${(0.28 * flicker).toFixed(3)})`);
+      coals.addColorStop(1, "rgba(246, 126, 38, 0)");
+      ctx.fillStyle = coals;
+      ctx.beginPath();
+      ctx.arc(w * 0.104, h * 0.822, w * 0.032, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     startFxLoop() {
       if (this.fxRaf) cancelAnimationFrame(this.fxRaf);
       if (!this.isVisuallyRunning()) { this.fxRaf = 0; return; }
@@ -2192,6 +2258,11 @@
           const w = cv.width, h = cv.height;
           ctx.clearRect(0, 0, w, h);
 
+          // Live flickering hearth fire + breathing firelight inside the left limestone fireplace
+          if (fireLit) {
+            this.drawFireplaceFlames(ctx, w, h, ts);
+          }
+
           for (const p of this.particles) {
             if (p.kind === "dust") {
               p.x += p.vx * dtScale; p.y += p.vy * dtScale;
@@ -2200,18 +2271,22 @@
               if (p.x > 0.85) p.x = 0.15;
               const isTog = Boolean(st.togetherMode?.active);
               ctx.fillStyle = isTog
-                ? `rgba(255, 224, 166, ${(p.a * 0.88).toFixed(2)})`
-                : `rgba(255, 232, 178, ${(p.a * 0.62).toFixed(2)})`;
-              ctx.beginPath(); ctx.arc(p.x * w, p.y * h, isTog ? p.r * 1.18 : p.r, 0, Math.PI * 2); ctx.fill();
+                ? `rgba(255, 224, 166, ${(p.a * 0.72).toFixed(2)})`
+                : `rgba(255, 232, 178, ${(p.a * 0.45).toFixed(2)})`;
+              ctx.beginPath(); ctx.arc(p.x * w, p.y * h, isTog ? p.r * 0.92 : p.r * 0.75, 0, Math.PI * 2); ctx.fill();
             } else if (p.kind === "ember" && fireLit) {
-              if (p.x < 0.12 || p.x > 0.19 || p.y < 0.61 || p.y > 0.74) {
-                p.x = 0.135 + Math.random() * 0.036;
-                p.y = 0.73;
+              if (p.x < 0.080 || p.x > 0.128 || p.y < 0.62 || p.y > 0.84) {
+                p.x = 0.088 + Math.random() * 0.032;
+                p.y = 0.80 + Math.random() * 0.035;
               }
-              p.y -= 0.0009 * dtScale;
-              p.x += Math.sin(p.y * 45) * 0.0003 * dtScale;
-              ctx.fillStyle = `rgba(255, 198, 96, ${(0.35 + (p.y - 0.61) * 4).toFixed(2)})`;
-              ctx.beginPath(); ctx.arc(p.x * w, p.y * h, p.r * 0.8, 0, Math.PI * 2); ctx.fill();
+              p.y -= (0.0014 + (p.r % 0.8) * 0.0005) * dtScale;
+              p.x += Math.sin(ts * 0.005 + p.y * 52) * 0.00035 * dtScale;
+              const life = Math.max(0, Math.min(1, (p.y - 0.62) / 0.21));
+              ctx.save();
+              ctx.globalCompositeOperation = "lighter";
+              ctx.fillStyle = `rgba(255, ${Math.round(148 + life * 90)}, ${Math.round(48 + life * 60)}, ${(life * 0.88).toFixed(2)})`;
+              ctx.beginPath(); ctx.arc(p.x * w, p.y * h, Math.max(0.9, p.r * 0.62 * (0.45 + life * 0.6)), 0, Math.PI * 2); ctx.fill();
+              ctx.restore();
             } else if (p.kind === "snow" && (leftSnow || rightSnow)) {
               const minX = leftSnow ? 0.356 : 0.505;
               const maxX = rightSnow ? 0.644 : 0.495;
