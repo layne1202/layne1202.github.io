@@ -1675,7 +1675,7 @@
       titleEl.textContent = "客厅节日实景 · 8 套专属装扮";
       bodyEl.innerHTML = `
         <div class="wn-fest-picker">
-          <p class="wn-fest-picker-desc">每套节日均为实景级客厅换装（窗外双城天气实时透出），默认按农历与公历纪念日自动切换 ✦</p>
+          <p class="wn-fest-picker-desc">每套节日均为实景级客厅换装（窗外双城天气实时透出），默认在节日、生日与重逢前 3 天自动提前换装 ✦</p>
           <div class="wn-fest-grid">
             ${themes
               .map(

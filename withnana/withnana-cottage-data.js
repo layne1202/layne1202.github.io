@@ -270,11 +270,11 @@
     return "night";
   }
 
-  const FESTIVAL_PLATE_VERSION = "20261207zb";
+  const FESTIVAL_PLATE_VERSION = "20261207zc";
   const FESTIVAL_PLATE_IDS = new Set(["spring", "valentine", "qixi", "midautumn", "christmas", "newyear", "birthday", "reunion"]);
 
   const FESTIVAL_THEMES = [
-    { id: "auto", label: "自动按真实节日（推荐）", short: "自动", pill: "", desc: "农历与公历纪念日自动实景换装", particle: "none" },
+    { id: "auto", label: "自动按真实节日（提前3天）", short: "自动", pill: "", desc: "农历与公历节日/生日/重逢前 3 天自动实景换装", particle: "none" },
     { id: "christmas", label: "🎄 圣诞暖冬", short: "圣诞", pill: "🎄 圣诞暖冬", desc: "7尺暖灯圣诞树、松枝壁炉花环与礼盒", particle: "snow_gold" },
     { id: "spring", label: "🏮 新春佳节", short: "新春", pill: "🏮 新春佳节", desc: "红金宫灯、年桔红梅与绒面烫金福字", particle: "gold_red" },
     { id: "valentine", label: "🌹 情人节 / 520", short: "情人节", pill: "🌹 情人节", desc: "水晶瓶园艺玫瑰、黄铜长烛与花瓣", particle: "petal" },
@@ -310,29 +310,26 @@
     }
   }
 
-  function detectCottageFestival(profile, reunions, festivalTheme = "auto") {
-    const mode = FESTIVAL_META_MAP[festivalTheme] ? festivalTheme : "auto";
-    if (mode === "none") return { id: "none", label: "", pill: "", plateUrl: "", particle: "none" };
-    if (mode !== "auto") {
-      const meta = FESTIVAL_META_MAP[mode];
-      return { id: mode, label: meta.label, pill: meta.pill || meta.label, plateUrl: getFestivalPlateUrl(mode), particle: meta.particle, isPreview: true };
-    }
+  const FESTIVAL_LEAD_DAYS = 3;
 
-    const d = getBeijingNow();
-    const today = d.toISOString().slice(0, 10);
-    const activeReu = (reunions || []).find(
-      (r) => r.status === "active" || (r.status === "planned" && r.startDate === today)
-    );
-    const msSig = (profile?.milestones || []).map((x) => `${x.id}:${x.date || ""}:${x.lunarMonth || ""}-${x.lunarDay || ""}`).join("|");
-    const cacheKey = `${today}|${activeReu?.id || ""}|${profile?.startDate || ""}|${msSig}`;
-    if (_festivalCache.key === cacheKey && _festivalCache.val) return _festivalCache.val;
+  function toBeijingDateParts(realDate) {
+    const bj = new Date(realDate.getTime() + 8 * 3600 * 1000);
+    const iso = bj.toISOString().slice(0, 10);
+    return {
+      iso,
+      mmdd: iso.slice(5),
+      month: bj.getUTCMonth() + 1,
+      day: bj.getUTCDate(),
+      lunar: getLunarMonthDay(realDate)
+    };
+  }
 
-    const mmdd = today.slice(5);
-    const m = d.getUTCMonth() + 1;
-    const day = d.getUTCDate();
-    const lunar = getLunarMonthDay(new Date());
+  function matchExactFestivalDay(realDate, profile, reunions, offsetDays) {
+    const { iso, mmdd, month, day, lunar } = toBeijingDateParts(realDate);
+    const tomorrowLunar = getLunarMonthDay(new Date(realDate.getTime() + 86400 * 1000));
+    const suffix = offsetDays > 0 ? ` · ${offsetDays}天后` : "";
 
-    let out = { id: "none", label: "", pill: "", plateUrl: "", particle: "none" };
+    // 1. Birthdays (solar or lunar)
     const bdayHit = (profile?.milestones || []).find((ms) => {
       if (ms.category !== "birthday") return false;
       if (ms.calendar === "lunar" && ms.lunarMonth && ms.lunarDay) {
@@ -340,28 +337,146 @@
       }
       return ms.date && ms.date.slice(5) === mmdd;
     });
-
     if (bdayHit) {
-      out = { id: "birthday", label: `🎂 ${bdayHit.title || "生日快乐"}`, pill: "🎂 专属生日", plateUrl: getFestivalPlateUrl("birthday"), particle: "confetti" };
-    } else if (activeReu) {
-      out = { id: "reunion", label: "✦ 今日重逢日", pill: "✦ 今日重逢", plateUrl: getFestivalPlateUrl("reunion"), particle: "petal" };
-    } else if ((profile?.startDate && profile.startDate.slice(5) === mmdd) || mmdd === "02-14" || mmdd === "03-14" || mmdd === "05-20") {
-      const lbl = mmdd === "02-14" ? "🌹 情人节快乐" : mmdd === "05-20" ? "🌹 520 快乐" : mmdd === "03-14" ? "🌹 白色情人节" : "🌹 纪念日快乐";
-      out = { id: "valentine", label: lbl, pill: lbl, plateUrl: getFestivalPlateUrl("valentine"), particle: "petal" };
-    } else if (!lunar.isLeap && ((lunar.month === 12 && lunar.day >= 28) || (lunar.month === 1 && lunar.day <= 7))) {
-      out = { id: "spring", label: "🏮 新春佳节", pill: "🏮 新春佳节", plateUrl: getFestivalPlateUrl("spring"), particle: "gold_red" };
-    } else if (!lunar.isLeap && lunar.month === 7 && (lunar.day === 6 || lunar.day === 7)) {
-      out = { id: "qixi", label: "🌌 七夕鹊桥", pill: "🌌 七夕鹊桥", plateUrl: getFestivalPlateUrl("qixi"), particle: "lantern" };
-    } else if (!lunar.isLeap && lunar.month === 8 && lunar.day >= 14 && lunar.day <= 16) {
-      out = { id: "midautumn", label: "🌕 中秋团圆", pill: "🌕 中秋团圆", plateUrl: getFestivalPlateUrl("midautumn"), particle: "osmanthus" };
-    } else if (m === 12 && day >= 22 && day <= 26) {
-      out = { id: "christmas", label: "🎄 圣诞暖冬", pill: "🎄 圣诞暖冬", plateUrl: getFestivalPlateUrl("christmas"), particle: "snow_gold" };
-    } else if ((m === 12 && day === 31) || (m === 1 && day <= 2)) {
-      out = { id: "newyear", label: "🎆 跨年元旦", pill: "🎆 跨年元旦", plateUrl: getFestivalPlateUrl("newyear"), particle: "confetti" };
+      const baseTitle = bdayHit.title || "生日快乐";
+      return {
+        id: "birthday",
+        label: offsetDays > 0 ? `🎂 ${baseTitle} · 还有 ${offsetDays} 天` : `🎂 ${baseTitle}`,
+        pill: offsetDays > 0 ? `🎂 生日${suffix}` : "🎂 专属生日",
+        plateUrl: getFestivalPlateUrl("birthday"),
+        particle: "confetti",
+        leadDays: offsetDays
+      };
     }
 
-    _festivalCache.key = cacheKey;
-    _festivalCache.val = out;
+    // 2. Active reunion (today) or planned reunion starting on this probed date (triggers up to 3 days ahead)
+    const reuHit = (reunions || []).find(
+      (r) => (offsetDays === 0 && r.status === "active") || (r.status === "planned" && r.startDate === iso)
+    );
+    if (reuHit) {
+      return {
+        id: "reunion",
+        label: offsetDays > 0 ? `✦ 重逢倒计时 · 还有 ${offsetDays} 天` : "✦ 今日重逢日",
+        pill: offsetDays > 0 ? `✦ 重逢${suffix}` : "✦ 今日重逢",
+        plateUrl: getFestivalPlateUrl("reunion"),
+        particle: "petal",
+        leadDays: offsetDays
+      };
+    }
+
+    // 3. Anniversary / Valentine's Day / White Day / 520
+    const isStartAnniv = Boolean(profile?.startDate && profile.startDate.slice(5) === mmdd);
+    if (isStartAnniv || mmdd === "02-14" || mmdd === "03-14" || mmdd === "05-20") {
+      const shortName = mmdd === "02-14" ? "情人节" : mmdd === "05-20" ? "520" : mmdd === "03-14" ? "白色情人节" : "纪念日";
+      const lbl = offsetDays > 0 ? `🌹 ${shortName} · 还有 ${offsetDays} 天` : `🌹 ${shortName}快乐`;
+      return {
+        id: "valentine",
+        label: lbl,
+        pill: offsetDays > 0 ? `🌹 ${shortName}${suffix}` : `🌹 ${shortName}`,
+        plateUrl: getFestivalPlateUrl("valentine"),
+        particle: "petal",
+        leadDays: offsetDays
+      };
+    }
+
+    // 4. Chinese Spring Festival (Lunar New Year's Eve through 7th day of Lunar Month 1; handles 29-day & 30-day 腊月)
+    const isSpringEve = !tomorrowLunar.isLeap && tomorrowLunar.month === 1 && tomorrowLunar.day === 1;
+    const isSpringHoliday = !lunar.isLeap && lunar.month === 1 && lunar.day >= 1 && lunar.day <= 7;
+    if (isSpringEve || isSpringHoliday) {
+      return {
+        id: "spring",
+        label: offsetDays > 0 ? `🏮 新春倒计时 · 还有 ${offsetDays} 天` : "🏮 新春佳节",
+        pill: offsetDays > 0 ? `🏮 新春${suffix}` : "🏮 新春佳节",
+        plateUrl: getFestivalPlateUrl("spring"),
+        particle: "gold_red",
+        leadDays: offsetDays
+      };
+    }
+
+    // 5. Qixi Festival (Lunar 7/7)
+    if (!lunar.isLeap && lunar.month === 7 && lunar.day === 7) {
+      return {
+        id: "qixi",
+        label: offsetDays > 0 ? `🌌 七夕倒计时 · 还有 ${offsetDays} 天` : "🌌 七夕鹊桥",
+        pill: offsetDays > 0 ? `🌌 七夕${suffix}` : "🌌 七夕鹊桥",
+        plateUrl: getFestivalPlateUrl("qixi"),
+        particle: "lantern",
+        leadDays: offsetDays
+      };
+    }
+
+    // 6. Mid-Autumn Festival (Lunar 8/15 & 8/16)
+    if (!lunar.isLeap && lunar.month === 8 && (lunar.day === 15 || (offsetDays === 0 && lunar.day === 16))) {
+      return {
+        id: "midautumn",
+        label: offsetDays > 0 ? `🌕 中秋倒计时 · 还有 ${offsetDays} 天` : "🌕 中秋团圆",
+        pill: offsetDays > 0 ? `🌕 中秋${suffix}` : "🌕 中秋团圆",
+        plateUrl: getFestivalPlateUrl("midautumn"),
+        particle: "osmanthus",
+        leadDays: offsetDays
+      };
+    }
+
+    // 7. Christmas (Dec 24–26 -> auto-starts Dec 21 with 3-day lead)
+    if (month === 12 && (day === 24 || day === 25 || (offsetDays === 0 && day === 26))) {
+      return {
+        id: "christmas",
+        label: offsetDays > 0 ? `🎄 圣诞倒计时 · 还有 ${offsetDays} 天` : "🎄 圣诞暖冬",
+        pill: offsetDays > 0 ? `🎄 圣诞${suffix}` : "🎄 圣诞暖冬",
+        plateUrl: getFestivalPlateUrl("christmas"),
+        particle: "snow_gold",
+        leadDays: offsetDays
+      };
+    }
+
+    // 8. New Year's Eve & New Year's Day (Dec 31 – Jan 2 -> auto-starts Dec 28 with 3-day lead)
+    if ((month === 12 && day === 31) || (month === 1 && (day === 1 || (offsetDays === 0 && day === 2)))) {
+      return {
+        id: "newyear",
+        label: offsetDays > 0 ? `🎆 跨年倒计时 · 还有 ${offsetDays} 天` : "🎆 跨年元旦",
+        pill: offsetDays > 0 ? `🎆 跨年${suffix}` : "🎆 跨年元旦",
+        plateUrl: getFestivalPlateUrl("newyear"),
+        particle: "confetti",
+        leadDays: offsetDays
+      };
+    }
+
+    return null;
+  }
+
+  function detectCottageFestival(profile, reunions, festivalTheme = "auto", nowDate = null) {
+    const mode = FESTIVAL_META_MAP[festivalTheme] ? festivalTheme : "auto";
+    if (mode === "none") return { id: "none", label: "", pill: "", plateUrl: "", particle: "none" };
+    if (mode !== "auto") {
+      const meta = FESTIVAL_META_MAP[mode];
+      return { id: mode, label: meta.label, pill: meta.pill || meta.label, plateUrl: getFestivalPlateUrl(mode), particle: meta.particle, isPreview: true };
+    }
+
+    const baseDate = nowDate instanceof Date ? nowDate : new Date();
+    const today = toBeijingDateParts(baseDate).iso;
+    const reuSig = (reunions || [])
+      .filter((r) => r.status === "active" || r.status === "planned")
+      .map((r) => `${r.id}:${r.status}:${r.startDate || ""}`)
+      .join("|");
+    const msSig = (profile?.milestones || []).map((x) => `${x.id}:${x.date || ""}:${x.lunarMonth || ""}-${x.lunarDay || ""}`).join("|");
+    const cacheKey = `${today}|${reuSig}|${profile?.startDate || ""}|${msSig}`;
+    if (!nowDate && _festivalCache.key === cacheKey && _festivalCache.val) return _festivalCache.val;
+
+    // Check today first (offset = 0), then look ahead 1..3 days so every festival auto-switches 3 days early!
+    let out = { id: "none", label: "", pill: "", plateUrl: "", particle: "none" };
+    for (let offset = 0; offset <= FESTIVAL_LEAD_DAYS; offset++) {
+      const probe = offset === 0 ? baseDate : new Date(baseDate.getTime() + offset * 86400 * 1000);
+      const hit = matchExactFestivalDay(probe, profile, reunions, offset);
+      if (hit) {
+        out = hit;
+        break;
+      }
+    }
+
+    if (!nowDate) {
+      _festivalCache.key = cacheKey;
+      _festivalCache.val = out;
+    }
     return out;
   }
 
