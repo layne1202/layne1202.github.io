@@ -1697,6 +1697,17 @@ body.is-clean-frame .wn-main {
 .wn-room-svg-layer {
   z-index: 2 !important;
   overflow: hidden;
+  transition: filter 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Direct physical table lamp ON: warms & illuminates the indoor living room without washing out the outdoor window sky! */
+.wn-cottage-shell.is-lamp-lit .wn-room-svg-layer {
+  filter: brightness(1.16) contrast(1.02) saturate(1.04);
+}
+.wn-cottage-shell.is-together-bliss .wn-room-svg-layer {
+  filter: brightness(1.05) saturate(1.05);
+}
+.wn-cottage-shell.is-together-bliss.is-lamp-lit .wn-room-svg-layer {
+  filter: brightness(1.18) contrast(1.02) saturate(1.06);
 }
 .wn-room-photo {
   position: absolute;
@@ -1732,12 +1743,9 @@ body.is-candlelight .wn-room-photo.is-night {
 .wn-room-photo.is-festival.is-loaded {
   opacity: 1;
 }
-/* Prevent double-bloom over festival plates that already carry rich Architectural Digest candlelight */
+/* Keep festival hearth natural while ensuring manual table-lamp switch always illuminates clearly */
 .wn-cottage-shell[data-festival]:not([data-festival="none"]) .wn-fire-bounce {
   opacity: 0.45 !important;
-}
-.wn-cottage-shell[data-festival]:not([data-festival="none"]) .wn-lamp-cone {
-  opacity: 0.4 !important;
 }
 
 /* Soft Sheer Ivory Linen Curtain Veil when curtains are drawn closed */
@@ -1773,8 +1781,52 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
 .wn-fire-bounce {
   background: radial-gradient(ellipse 26% 36% at 9.5% 79%, rgba(255, 166, 72, 0.24) 0%, rgba(240, 120, 46, 0.08) 52%, transparent 80%) !important;
 }
+/* Warm Honey-Champagne Homecoming Radiance when Both Partners Meet in Person */
+.wn-together-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 68%, rgba(255, 214, 150, 0.22) 0%, rgba(246, 174, 118, 0.09) 48%, transparent 80%),
+    radial-gradient(ellipse 34% 28% at 50% 88%, rgba(255, 204, 142, 0.18) 0%, transparent 72%);
+  transition: opacity 720ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wn-cottage-shell.is-together-bliss .wn-together-glow {
+  opacity: 1;
+}
+/* Physical Table Lamp Volumetric Illumination (OFF = 0 natural brightness, ON = warm full-room glow!) */
 .wn-lamp-cone {
-  background: radial-gradient(ellipse 22% 30% at 79.5% 52%, rgba(255, 220, 146, 0.28) 0%, rgba(255, 190, 102, 0.08) 50%, transparent 80%) !important;
+  opacity: 0 !important;
+  background:
+    radial-gradient(ellipse 26% 36% at 79.5% 51%, rgba(255, 232, 168, 0.48) 0%, rgba(255, 204, 122, 0.20) 44%, transparent 76%),
+    radial-gradient(ellipse 76% 72% at 72% 52%, rgba(255, 224, 158, 0.20) 0%, rgba(255, 198, 120, 0.08) 52%, transparent 86%) !important;
+  mix-blend-mode: screen;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.wn-cottage-shell.is-lamp-lit .wn-lamp-cone {
+  opacity: 1 !important;
+}
+/* Delicate Floating Heart Above Snuggled Nuomi & Doubao in Together Mode */
+.wn-together-heart {
+  position: absolute;
+  left: 50%;
+  top: 83.4%;
+  transform: translateX(-50%);
+  font-size: 0.95rem;
+  line-height: 1;
+  color: #F7C79C;
+  text-shadow: 0 2px 10px rgba(235, 126, 98, 0.65), 0 0 14px rgba(255, 224, 168, 0.55);
+  pointer-events: none;
+  z-index: 14;
+  animation: wnTogetherHeart 2.8s ease-in-out infinite;
+}
+.wn-together-heart[hidden] {
+  display: none !important;
+}
+@keyframes wnTogetherHeart {
+  0%, 100% { transform: translate(-50%, 0) scale(0.94); opacity: 0.78; }
+  50% { transform: translate(-50%, -4px) scale(1.1); opacity: 1; }
 }
 
 /* Twin Color-Harmonized Borderless Walnut Wall Frames (#wn-wf-1 left + #wn-wf-3 right diptych, Zero White Border!) */
@@ -1832,12 +1884,14 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
   filter: brightness(0.84) saturate(0.80) sepia(0.16);
 }
 .wn-cottage-shell.is-night-glow .wn-wf-1 img,
-.wn-cottage-shell.is-goodnight .wn-wf-1 img,
 body.is-candlelight .wn-wf-1 img,
 .wn-cottage-shell.is-night-glow .wn-wf-3 img,
-.wn-cottage-shell.is-goodnight .wn-wf-3 img,
 body.is-candlelight .wn-wf-3 img {
   filter: brightness(0.60) saturate(0.76) sepia(0.24);
+}
+.wn-cottage-shell.is-lamp-lit .wn-wf-1 img,
+.wn-cottage-shell.is-lamp-lit .wn-wf-3 img {
+  filter: brightness(0.94) saturate(0.92) sepia(0.10) !important;
 }
 .wn-wf-1.is-empty {
   background: rgba(232, 222, 206, 0.72) !important;
@@ -1973,6 +2027,12 @@ body.is-candlelight .wn-wf-3 img {
 .wn-hud-pill.is-festival:hover {
   background: rgba(34, 24, 18, 0.78);
   color: #FFF9EE;
+}
+.wn-hud-pill.is-together {
+  background: rgba(112, 48, 38, 0.76);
+  color: #FFF7EB;
+  border-color: rgba(255, 214, 166, 0.52);
+  box-shadow: 0 3px 14px rgba(138, 52, 38, 0.34);
 }
 
 /* Festival Theme Picker Modal */

@@ -270,7 +270,7 @@
     return "night";
   }
 
-  const FESTIVAL_PLATE_VERSION = "20261207zd";
+  const FESTIVAL_PLATE_VERSION = "20261207ze";
   const FESTIVAL_PLATE_IDS = new Set([
     "spring", "lantern", "valentine", "qingming", "dragonboat",
     "qixi", "midautumn", "national", "halloween", "solstice",
@@ -526,7 +526,7 @@
     return null;
   }
 
-  function detectCottageFestival(profile, reunions, festivalTheme = "auto", nowDate = null) {
+  function detectCottageFestival(profile, reunions, festivalTheme = "auto", nowDate = null, togetherMode = null) {
     const mode = FESTIVAL_META_MAP[festivalTheme] ? festivalTheme : "auto";
     if (mode === "none") return { id: "none", label: "", pill: "", plateUrl: "", particle: "none" };
     if (mode !== "auto") {
@@ -536,22 +536,48 @@
 
     const baseDate = nowDate instanceof Date ? nowDate : new Date();
     const today = toBeijingDateParts(baseDate).iso;
+    const isTogether = Boolean(togetherMode?.active);
+    const togetherCity = isTogether ? String(togetherMode?.city || "").trim() : "";
     const reuSig = (reunions || [])
       .filter((r) => r.status === "active" || r.status === "planned")
       .map((r) => `${r.id}:${r.status}:${r.startDate || ""}`)
       .join("|");
     const msSig = (profile?.milestones || []).map((x) => `${x.id}:${x.date || ""}:${x.lunarMonth || ""}-${x.lunarDay || ""}`).join("|");
-    const cacheKey = `${today}|${reuSig}|${profile?.startDate || ""}|${msSig}`;
+    const cacheKey = `${today}|${isTogether ? `1:${togetherCity}` : "0"}|${reuSig}|${profile?.startDate || ""}|${msSig}`;
     if (!nowDate && _festivalCache.key === cacheKey && _festivalCache.val) return _festivalCache.val;
 
-    // Check today first (offset = 0), then look ahead 1..3 days so every festival auto-switches 3 days early!
+    // When both partners are physically together (<10km GPS or active reunion):
+    // Keep exact same-day major holiday/birthday plate if today is one, otherwise immediately dress the room in warm Homecoming Reunion bliss!
     let out = { id: "none", label: "", pill: "", plateUrl: "", particle: "none" };
-    for (let offset = 0; offset <= FESTIVAL_LEAD_DAYS; offset++) {
-      const probe = offset === 0 ? baseDate : new Date(baseDate.getTime() + offset * 86400 * 1000);
-      const hit = matchExactFestivalDay(probe, profile, reunions, offset);
-      if (hit) {
-        out = hit;
-        break;
+    if (isTogether) {
+      const exactToday = matchExactFestivalDay(baseDate, profile, reunions, 0);
+      if (exactToday && exactToday.id !== "reunion") {
+        const shortName = FESTIVAL_META_MAP[exactToday.id]?.short || "";
+        out = {
+          ...exactToday,
+          pill: shortName ? `✦ 相见 · ${shortName}` : exactToday.pill,
+          isTogether: true
+        };
+      } else {
+        out = {
+          id: "reunion",
+          label: togetherCity ? `✦ 在${togetherCity}相见 · 小屋为你点亮鲜花与烛光` : "✦ 此刻在一起 · 小屋为你点亮鲜花与烛光",
+          pill: togetherCity ? `✦ 在${togetherCity}相见` : "✦ 此刻在一起",
+          plateUrl: getFestivalPlateUrl("reunion"),
+          particle: "petal",
+          leadDays: 0,
+          isTogether: true
+        };
+      }
+    } else {
+      // Check today first (offset = 0), then look ahead 1..3 days so every festival auto-switches 3 days early!
+      for (let offset = 0; offset <= FESTIVAL_LEAD_DAYS; offset++) {
+        const probe = offset === 0 ? baseDate : new Date(baseDate.getTime() + offset * 86400 * 1000);
+        const hit = matchExactFestivalDay(probe, profile, reunions, offset);
+        if (hit) {
+          out = hit;
+          break;
+        }
       }
     }
 

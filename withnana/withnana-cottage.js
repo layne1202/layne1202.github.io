@@ -12,6 +12,7 @@
 
   const CD = window.WithNanaCottageData;
   const DISCOVER_KEY = "withnana-cottage-tip-v2";
+  const LAMP_STORAGE_KEY = "withnana-lamp-on";
 
   const esc = (s) =>
     String(s ?? "")
@@ -61,6 +62,9 @@
       this.bubbleTimers = {};
       this.userPannedMobile = false;
       this.mobileCenteredOnce = false;
+      this.wasTogetherActive = false;
+      this.lampSwitchOn = false;
+      try { this.lampSwitchOn = localStorage.getItem(LAMP_STORAGE_KEY) === "1"; } catch {}
 
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
@@ -218,8 +222,8 @@
                   <button type="button" class="wn-hotspot wn-hs-cups" data-cottage-action="clink" aria-label="茶几陶瓷杯隔空碰杯">
                     <span class="wn-hotspot-tip">轻点隔空碰一杯</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="点击桌上黄铜台灯留晚安灯">
-                    <span class="wn-hotspot-tip">晚安台灯</span>
+                  <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="点击开关客厅台灯">
+                    <span class="wn-hotspot-tip" id="wn-tip-lamp">轻点开灯照亮客厅</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-mailbox" data-cottage-action="mailbox" aria-label="点击黄铜信盘查看火漆信笺">
                     <span class="wn-hotspot-badge" id="wn-mail-badge" hidden>0</span>
@@ -230,9 +234,10 @@
                   </button>
                 </div>
 
-                <!-- Layer 3: Physical Warm Multi-Source Lighting Cones & Vignette -->
+                <!-- Layer 3: Physical Warm Multi-Source Lighting Cones & Together Radiance -->
                 <div class="wn-lighting-layer">
                   <div class="wn-ambient-vignette"></div>
+                  <div class="wn-together-glow" aria-hidden="true"></div>
                   <div class="wn-fire-bounce"></div>
                   <div class="wn-lamp-cone"></div>
                 </div>
@@ -240,8 +245,9 @@
                 <!-- Layer 4: Atmospheric Canvas (Dust, Rain, Snow, Embers, Shooting Stars) -->
                 <canvas class="wn-cottage-fx" id="wn-cottage-fx"></canvas>
 
-                <!-- Layer 5: Foreground Living Cat & Dog Actors + Radial Quick Menu -->
+                <!-- Layer 5: Foreground Living Cat & Dog Actors + Together Heart + Radial Quick Menu -->
                 <div class="wn-layer-fg" id="wn-layer-fg">
+                  <span class="wn-together-heart" id="wn-together-heart" hidden aria-hidden="true">♡</span>
                   <button type="button" class="wn-pet-actor" id="wn-pet-actor-cat" data-pet-id="pet_cat" aria-label="滑动抚摸或点击小猫">
                     <div class="wn-pet-art-slot"></div>
                     <span class="wn-pet-zzz-overlay" id="wn-pet-zzz-cat" hidden>zZz</span>
@@ -740,7 +746,8 @@
       const weather = st.twinWeather || null;
       const souvenirs = st.souvenirs || [];
       const festivalTheme = v2.prefs?.festivalTheme || "auto";
-      const festival = CD.detectCottageFestival(profile, st.reunions, festivalTheme);
+      const togetherActive = Boolean(st.togetherMode?.active);
+      const festival = CD.detectCottageFestival(profile, st.reunions, festivalTheme, null, st.togetherMode);
 
       // Patch Pixel-Locked 1440x900 Photorealistic Festival Living Room Plate (Lazy-Loaded On Demand)
       const festImg = shell.querySelector("#wn-room-festival-photo");
@@ -775,30 +782,32 @@
       if (festLayer && festLayer.innerHTML) festLayer.innerHTML = "";
       shell.dataset.festival = festId;
 
-      // Real outdoor astronomical sky phase per city (NEVER forced to night by indoor goodnight lamp!)
+      // Real outdoor astronomical sky phase per city
       const leftPhase = this.resolveCitySkyPhase(weather?.him);
       const rightPhase = this.resolveCitySkyPhase(weather?.her);
       const bothNight = leftPhase === "night" && rightPhase === "night";
       const isEveningOrNight = leftPhase === "night" || rightPhase === "night" || leftPhase === "dusk" || rightPhase === "dusk";
-      // Real-world logic: Goodnight lamp auto-extinguishes during daytime (never stays on at noon!)
-      const effectiveGoodnight = Boolean(home?.goodnight?.active) && isEveningOrNight;
-      const indoorWarmNight = bothNight || effectiveGoodnight;
       const herTemp = Number(weather?.her?.tempC);
       const himTemp = Number(weather?.him?.tempC);
-      // Real-world logic: Fireplace lights ONLY when chilly (<=14°C) or evening/night
+      // Fireplace lights when chilly (<=14°C), evening/night, or warmly welcoming a real-world reunion!
       const isCold = (Number.isFinite(herTemp) && herTemp <= 14) || (Number.isFinite(himTemp) && himTemp <= 14);
-      const fireOn = isEveningOrNight || isCold;
-      const lampOn = indoorWarmNight || Boolean(home?.focus?.him?.active) || Boolean(home?.focus?.her?.active);
-      const warmRim = fireOn || lampOn;
+      const fireOn = isEveningOrNight || isCold || togetherActive;
+      // Direct physical table-lamp switch: ON warms & illuminates the house, OFF keeps pure natural brightness!
+      const lampOn = Boolean(this.lampSwitchOn);
+      const warmRim = fireOn || lampOn || togetherActive;
 
       const isDusk = !bothNight && (leftPhase === "dusk" || rightPhase === "dusk");
       shell.classList.toggle("is-dusk-glow", isDusk);
       shell.classList.toggle("is-night-glow", bothNight);
-      shell.classList.toggle("is-goodnight", effectiveGoodnight);
+      shell.classList.remove("is-goodnight");
+      shell.classList.toggle("is-together-bliss", togetherActive);
       shell.classList.toggle("is-fire-lit", fireOn);
       shell.classList.toggle("is-lamp-lit", lampOn);
       shell.classList.remove("is-curtains-closed");
       shell.classList.toggle("is-vinyl-playing", CD.CottageAudio.hasActiveSound());
+
+      const tipLamp = shell.querySelector("#wn-tip-lamp");
+      if (tipLamp) tipLamp.textContent = lampOn ? "轻点关闭台灯" : "轻点开灯照亮客厅";
 
       // Patch Live Twin-City Window Weather & Temp Badges (2 Compact Lines Strictly Inside Arched Glass!)
       const winBar = shell.querySelector("#wn-win-weather-bar");
@@ -813,7 +822,6 @@
           const meta = [temp, lbl].filter(Boolean).join(" ");
           return `<span class="wn-wb-city">${esc(city)}${suffix}</span>${meta ? `<span class="wn-wb-meta">${esc(meta)}</span>` : ""}`;
         };
-        const togetherActive = Boolean(st.togetherMode?.active);
         winBar.classList.toggle("is-together", togetherActive);
         if (togetherActive) {
           const activeCity = st.togetherMode?.city || (st.viewer?.role === "her" ? herCity : himCity);
@@ -924,20 +932,16 @@
           : "☕ 倒一杯热饮 · 跨越千里云干杯";
       }
 
-      // Patch Top-Left Minimal HUD Pill (Strict Zero-Occlusion: Top-Right stays 100% clear for Christmas Tree / Lanterns / Wall Frames!)
+      // Patch Top-Left Minimal HUD Pill (Strict Zero-Occlusion: Festival / Together Bliss Badge Only)
       const hudLeft = shell.querySelector("#wn-hud-left");
       const hudRight = shell.querySelector("#wn-hud-right");
       if (hudRight) hudRight.innerHTML = "";
       if (hudLeft) {
         const pills = [];
-        const gn = home?.goodnight;
         const festPillText = festival.pill || festival.label;
         if (festPillText) {
-          pills.push(`<button type="button" class="wn-hud-pill is-festival" data-hud-act="festival" title="点击切换或预览 14 套全年节日实景装扮">${esc(festPillText)}</button>`);
-        }
-        if (gn?.active && isEveningOrNight && !festPillText) {
-          const gnBy = gn.by === "him" ? profile?.him?.name || "振国" : profile?.her?.name || "娜娜";
-          pills.push(`<button type="button" class="wn-hud-pill is-night" data-hud-act="lamp">🌙 ${esc(gnBy)}留了晚安灯</button>`);
+          const cls = festival.isTogether ? "wn-hud-pill is-festival is-together" : "wn-hud-pill is-festival";
+          pills.push(`<button type="button" class="${cls}" data-hud-act="festival" title="点击切换或预览 14 套全年节日实景装扮">${esc(festPillText)}</button>`);
         }
         const hudSig = pills.join("");
         if (hudLeft.dataset.sig !== hudSig) {
@@ -945,9 +949,22 @@
           hudLeft.innerHTML = hudSig;
         }
       }
+
+      // When both partners meet in person, Nuomi & Doubao snuggle side-by-side on the front rug!
+      if (togetherActive && !this.wasTogetherActive) {
+        this.petPositions.pet_cat = { x: 43.2, y: 94.0, facingLeft: false, pose: "purring" };
+        this.petPositions.pet_dog = { x: 56.8, y: 94.0, facingLeft: true, pose: "purring" };
+      } else if (!togetherActive && this.wasTogetherActive) {
+        this.petPositions.pet_cat = { x: 28.5, y: 92.8, facingLeft: false, pose: "cozy" };
+        this.petPositions.pet_dog = { x: 71.5, y: 92.8, facingLeft: true, pose: "cozy" };
+      }
+      this.wasTogetherActive = togetherActive;
+      const heartEl = shell.querySelector("#wn-together-heart");
+      if (heartEl) heartEl.hidden = !togetherActive;
+
       // Patch Original Storybook Animated SVG Pets (warm rim-lit, grounded on ivory wool rug)
-      const effCatPose = effectiveGoodnight || bothNight ? "curled_sleep" : this.petPositions.pet_cat.pose || cat.mood || "cozy";
-      const effDogPose = effectiveGoodnight || bothNight ? "curled_sleep" : this.petPositions.pet_dog.pose || dog.mood || "cozy";
+      const effCatPose = togetherActive ? "purring" : bothNight ? "curled_sleep" : this.petPositions.pet_cat.pose || cat.mood || "cozy";
+      const effDogPose = togetherActive ? "purring" : bothNight ? "curled_sleep" : this.petPositions.pet_dog.pose || dog.mood || "cozy";
 
       const catSig = `svg-cat:${cat.breed}:${cat.accessory}:${effCatPose}:${warmRim}`;
       if (this.lastPetSig.pet_cat !== catSig) {
@@ -1053,7 +1070,7 @@
         else if (act === "pets") this.openPetsModal("profile");
         else if (act === "visit") this.openPetsModal("visit");
         else if (act === "receive-visit") this.receivePetVisit(btn.dataset.petId);
-        else if (act === "lamp") this.openLampModal();
+        else if (act === "lamp") this.toggleLamp();
         else if (act === "festival") this.openFestivalDecorModal();
         else if (act === "cups") this.openCupsModal();
       });
@@ -1078,7 +1095,7 @@
           else if (act === "sofa") this.interactSofa();
           else if (act === "clink") this.interactCoffeeCups();
           else if (act === "olive") this.interactOliveTree();
-          else if (act === "lamp") this.openLampModal();
+          else if (act === "lamp") this.toggleLamp();
           else if (act === "mailbox") this.host.switchTab("letters");
         });
       });
@@ -1757,6 +1774,17 @@
       this.openFestivalDecorModal();
     }
 
+    toggleLamp() {
+      this.lampSwitchOn = !this.lampSwitchOn;
+      try { localStorage.setItem(LAMP_STORAGE_KEY, this.lampSwitchOn ? "1" : "0"); } catch {}
+      CD.CottageAudio.playFoley("lamp");
+      if (this.lampSwitchOn) {
+        this.spawnSceneFloat(79.5, 48, ["✦", "✨"], 3);
+      }
+      this.syncState(false);
+      this.host.showToast(this.lampSwitchOn ? "💡 已开灯 · 暖光照亮客厅" : "💡 已关灯", 1500);
+    }
+
     spawnClinkSparks() {
       for (let i = 0; i < 16; i++) {
         this.clinkSparks.push({
@@ -1878,9 +1906,11 @@
       this.aiTimer = window.setInterval(() => {
         if (document.hidden || !this.mounted || !this.container) return;
         const st = this.host.getState();
-        if (st.home?.goodnight?.active) {
-          this.petPositions.pet_cat = { x: 28.5, y: 92.8, facingLeft: false, pose: "curled_sleep" };
-          this.petPositions.pet_dog = { x: 71.5, y: 92.8, facingLeft: true, pose: "curled_sleep" };
+        if (st.togetherMode?.active) {
+          // Stay snuggled side-by-side in front of the warm hearth when both partners are together!
+          const gentlePose = Math.random() < 0.72 ? "purring" : "cozy";
+          this.petPositions.pet_cat = { x: 43.0 + Math.random() * 1.2, y: 94.0, facingLeft: false, pose: gentlePose };
+          this.petPositions.pet_dog = { x: 55.8 + Math.random() * 1.2, y: 94.0, facingLeft: true, pose: gentlePose };
           this.syncState(false);
           return;
         }
@@ -2050,8 +2080,11 @@
               if (p.y < 0.14) p.y = 0.88;
               if (p.x < 0.15) p.x = 0.85;
               if (p.x > 0.85) p.x = 0.15;
-              ctx.fillStyle = `rgba(255, 232, 178, ${(p.a * 0.62).toFixed(2)})`;
-              ctx.beginPath(); ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2); ctx.fill();
+              const isTog = Boolean(st.togetherMode?.active);
+              ctx.fillStyle = isTog
+                ? `rgba(255, 224, 166, ${(p.a * 0.88).toFixed(2)})`
+                : `rgba(255, 232, 178, ${(p.a * 0.62).toFixed(2)})`;
+              ctx.beginPath(); ctx.arc(p.x * w, p.y * h, isTog ? p.r * 1.18 : p.r, 0, Math.PI * 2); ctx.fill();
             } else if (p.kind === "ember" && fireLit) {
               if (p.x < 0.12 || p.x > 0.19 || p.y < 0.61 || p.y > 0.74) {
                 p.x = 0.135 + Math.random() * 0.036;
@@ -2240,7 +2273,7 @@
           if (act === "pets") this.openPetsModal("profile");
           else if (act === "decor") this.openDecorModal("wallpaper");
           else if (act === "visit") this.openPetsModal("visit");
-          else if (act === "lamp") this.openLampModal();
+          else if (act === "lamp") this.toggleLamp();
           else if (act === "mixer") this.openMixerModal();
           else if (act === "snapshot") this.openSnapshotModal();
           else if (act === "diary") this.openDiaryModal();
@@ -2734,88 +2767,7 @@
     }
 
     openLampModal() {
-      const st = this.host.getState();
-      const home = st.home;
-      const gn = home?.goodnight || {};
-      const myRole = st.viewer?.role || "him";
-      const myFocus = home?.focus?.[myRole] || {};
-      const gnByName = gn.by === "him" ? st.profile?.him?.name || "振国" : st.profile?.her?.name || "娜娜";
-      const lp = this.resolveCitySkyPhase(st.twinWeather?.him);
-      const rp = this.resolveCitySkyPhase(st.twinWeather?.her);
-      const canUseGoodnight = lp === "night" || rp === "night" || lp === "dusk" || rp === "dusk";
-
-      document.getElementById("wn-simple-title").textContent = "🌙 为彼此留一盏晚安灯";
-      const body = document.getElementById("wn-simple-body");
-      body.innerHTML = `
-        <div class="wn-form-stack">
-          <div class="wn-security-card" style="margin-top:0;">
-            <div class="wn-sec-head">
-              <strong>🌙 晚安小夜灯</strong>
-              <small>${
-                !canUseGoodnight
-                  ? "☀️ 现在是白天，晚安小夜灯已自动熄灭；日落傍晚后可再次为彼此留灯"
-                  : gn.active
-                    ? `${esc(gnByName)}已留灯：“${esc(gn.note || "晚安，好梦")}”`
-                    : "点亮后小屋渐入温柔暖夜光锥，糯米和豆包盘成小毛球安心入睡"
-              }</small>
-            </div>
-            ${
-              canUseGoodnight
-                ? `<input id="wn-gn-note" type="text" maxlength="100" value="${esc(gn.note || "")}" placeholder="写一句晚安悄悄话（如：太原降温啦，盖好被子早点睡）">
-                   <div style="display:flex;gap:0.5rem;">
-                     <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-gn-on-btn">${gn.active ? "更新晚安留灯 ✦" : "点亮晚安小夜灯 ✦"}</button>
-                     ${gn.active ? `<button type="button" class="wn-ghost-btn" id="wn-gn-off-btn">熄灭夜灯</button>` : ""}
-                   </div>`
-                : `<div style="display:flex;gap:0.5rem;"><button type="button" class="wn-ghost-btn" disabled>☀️ 日落后自动开放晚安留灯</button></div>`
-            }
-          </div>
-        </div>`;
-
-      body.querySelector("#wn-gn-on-btn")?.addEventListener("click", async () => {
-        const res = await this.host.apiFetch("/home/goodnight", { method: "POST", body: JSON.stringify({ active: true, note: body.querySelector("#wn-gn-note").value.trim() }) });
-        if (res.ok && res.data?.home) {
-          st.home = res.data.home;
-          if (res.data.petLogs) st.petLogs = res.data.petLogs;
-          CD.CottageAudio.playFoley("lamp");
-          this.host.closeModal("wn-simple-modal");
-          this.syncState(false);
-          this.host.showToast("🌙 已为彼此留下一盏温柔晚安灯，糯米和豆包也盘成小毛球睡啦", 2800);
-        }
-      });
-      body.querySelector("#wn-gn-off-btn")?.addEventListener("click", async () => {
-        const res = await this.host.apiFetch("/home/goodnight", { method: "POST", body: JSON.stringify({ active: false }) });
-        if (res.ok && res.data?.home) {
-          st.home = res.data.home;
-          this.petPositions.pet_cat.pose = "cozy";
-          this.petPositions.pet_dog.pose = "cozy";
-          CD.CottageAudio.playFoley("lamp");
-          this.host.closeModal("wn-simple-modal");
-          this.syncState(false);
-          this.host.showToast("☀ 早安！小屋重新洒进阳光啦");
-        }
-      });
-      body.querySelector("#wn-focus-start-btn")?.addEventListener("click", async () => {
-        const minutes = Number(body.querySelector("#wn-focus-min").value) || 45;
-        const res = await this.host.apiFetch("/home/focus", { method: "POST", body: JSON.stringify({ active: true, label: body.querySelector("#wn-focus-label").value.trim(), minutes }) });
-        if (res.ok && res.data?.home) {
-          st.home = res.data.home;
-          if (res.data.petLogs) st.petLogs = res.data.petLogs;
-          CD.CottageAudio.playFoley("lamp");
-          this.host.closeModal("wn-simple-modal");
-          this.syncState(false);
-          this.host.showToast(`📖 已点亮台灯陪伴（${minutes} 分钟），糯米正安静陪着你 ✦`);
-        }
-      });
-      body.querySelector("#wn-focus-stop-btn")?.addEventListener("click", async () => {
-        const res = await this.host.apiFetch("/home/focus", { method: "POST", body: JSON.stringify({ active: false }) });
-        if (res.ok && res.data?.home) {
-          st.home = res.data.home;
-          this.host.closeModal("wn-simple-modal");
-          this.syncState(false);
-          this.host.showToast("✦ 辛苦啦，起来喝口水摸摸糯米和豆包吧");
-        }
-      });
-      this.host.openModal("wn-simple-modal");
+      this.toggleLamp();
     }
 
     openFortuneModal() {
