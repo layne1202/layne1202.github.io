@@ -26,7 +26,11 @@ import {
   trashDriveEntity,
   readDriveEntityBinary,
   readDriveEntityDataUrl,
-  catchUpCoupleDriveInBackground
+  catchUpCoupleDriveInBackground,
+  listWithNanaDriveMusic,
+  uploadWithNanaDriveMusic,
+  deleteWithNanaDriveMusic,
+  streamWithNanaDriveMusic
 } from "./google-sync.js";
 import {
   toB64Url,
@@ -977,6 +981,12 @@ function hydrateCottageV2(row, opts = {}) {
         rain: clampVol(mixRaw.rain, 0),
         purr: clampVol(mixRaw.purr, 0),
         piano: clampVol(mixRaw.piano, 0.35)
+      },
+      music: {
+        trackId: cleanStr(prefsRaw?.music?.trackId || "", 96),
+        trackTitle: cleanStr(prefsRaw?.music?.trackTitle || "", 80),
+        loopMode: ["list", "single", "shuffle"].includes(prefsRaw?.music?.loopMode) ? prefsRaw.music.loopMode : "list",
+        volume: clampVol(prefsRaw?.music?.volume, 0.72)
       }
     },
     updatedAt: row?.updated_at || ""
@@ -4532,6 +4542,12 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         rain: Number.isFinite(Number(d.mixer?.rain)) ? Math.max(0, Math.min(1, Number(d.mixer.rain))) : cur.mixer.rain,
         purr: Number.isFinite(Number(d.mixer?.purr)) ? Math.max(0, Math.min(1, Number(d.mixer.purr))) : cur.mixer.purr,
         piano: Number.isFinite(Number(d.mixer?.piano)) ? Math.max(0, Math.min(1, Number(d.mixer.piano))) : cur.mixer.piano
+      },
+      music: {
+        trackId: d.music?.trackId !== undefined ? cleanStr(d.music.trackId, 96) : (cur.music?.trackId || ""),
+        trackTitle: d.music?.trackTitle !== undefined ? cleanStr(d.music.trackTitle, 80) : (cur.music?.trackTitle || ""),
+        loopMode: ["list", "single", "shuffle"].includes(d.music?.loopMode) ? d.music.loopMode : (cur.music?.loopMode || "list"),
+        volume: Number.isFinite(Number(d.music?.volume)) ? Math.max(0, Math.min(1, Number(d.music.volume))) : (cur.music?.volume ?? 0.72)
       }
     };
     await env.DB
@@ -4540,6 +4556,30 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .run();
     const updatedV2 = await loadCottageV2Raw(env.DB);
     return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2, { includeAudio: false }) });
+  }
+
+  /* ==================== COTTAGE VINYL TURNTABLE CLOUD MP3 MUSIC API ==================== */
+  if (subPath === "/music" && method === "GET") {
+    const [musicRes, v2Row] = await Promise.all([listWithNanaDriveMusic(env), loadCottageV2Raw(env.DB)]);
+    const v2 = hydrateCottageV2(v2Row, { includeAudio: false });
+    return jsonResponse({
+      ...musicRes,
+      prefs: v2.prefs?.music || { trackId: "", trackTitle: "", loopMode: "list", volume: 0.72 }
+    });
+  }
+
+  if (subPath === "/music/upload" && method === "POST") {
+    return uploadWithNanaDriveMusic(request, env);
+  }
+
+  const musicStreamMatch = subPath.match(/^\/music\/([^/]+)\/stream$/);
+  if (musicStreamMatch && method === "GET") {
+    return streamWithNanaDriveMusic(request, env, decodeURIComponent(musicStreamMatch[1]));
+  }
+
+  const musicItemMatch = subPath.match(/^\/music\/([^/]+)$/);
+  if (musicItemMatch && method === "DELETE") {
+    return deleteWithNanaDriveMusic(env, decodeURIComponent(musicItemMatch[1]));
   }
 
   // Real Geographic Footprints — Light up visited cities, pin wishlist cities & save per-city notes!

@@ -1126,6 +1126,7 @@ async function ensureCoupleDriveFolders(env, access) {
     ["WithNanaPhotos", "Photos", "WithNana"],
     ["WithNanaLetters", "Letters", "WithNana"],
     ["WithNanaMemories", "Memories", "WithNana"],
+    ["WithNanaMusic", "Music", "WithNana"],
     ["KineticRoom", "KineticRoom", null],
     ["KineticPhotos", "PhysiquePhotos", "KineticRoom"],
     ["KineticWorkouts", "Workouts", "KineticRoom"],
@@ -2649,4 +2650,221 @@ export async function catchUpCoupleDriveInBackground(env, batchLimit = 10) {
     console.warn("[google-drive-catchup]", err?.message || err);
     return false;
   }
+}
+
+/* ============================================================================
+   10. COTTAGE VINYL TURNTABLE CLOUD MP3 LIBRARY (WarmStudySanctuary/WithNana/Music)
+   ============================================================================ */
+const MAX_DRIVE_AUDIO_BYTES = 25 * 1024 * 1024;
+const ALLOWED_AUDIO_EXT = /\.(mp3|m4a|aac|ogg|wav|flac)$/i;
+
+function parseAudioTrackMeta(fileName = "") {
+  const base = String(fileName || "").replace(ALLOWED_AUDIO_EXT, "").trim() || "未命名唱片";
+  const parts = base.split(/\s+[-–—]\s+/);
+  if (parts.length >= 2) {
+    return { artist: parts[0].trim().slice(0, 48), title: parts.slice(1).join(" - ").trim().slice(0, 72) };
+  }
+  return { artist: "云盘黑胶", title: base.slice(0, 72) };
+}
+
+function guessAudioMime(fileName = "", fallback = "audio/mpeg") {
+  const f = String(fileName || "").toLowerCase();
+  if (f.endsWith(".mp3")) return "audio/mpeg";
+  if (f.endsWith(".m4a") || f.endsWith(".aac")) return "audio/mp4";
+  if (f.endsWith(".ogg")) return "audio/ogg";
+  if (f.endsWith(".wav")) return "audio/wav";
+  if (f.endsWith(".flac")) return "audio/flac";
+  return fallback && fallback.startsWith("audio/") ? fallback : "audio/mpeg";
+}
+
+export async function listWithNanaDriveMusic(env) {
+  await ensureGoogleTables(env.DB);
+  let access = null;
+  try {
+    access = await getValidGoogleAccess(env);
+  } catch {
+    return { ok: true, connected: false, tracks: [] };
+  }
+  if (!access) return { ok: true, connected: false, tracks: [] };
+
+  const { folders } = await ensureCoupleDriveFolders(env, access);
+  const folderId = folders.WithNanaMusic;
+  const fetcher = getGoogleFetcher(env);
+  const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+  const listRes = await fetcher(
+    `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,size,modifiedTime)&orderBy=createdTime%20desc&pageSize=100`,
+    { headers: { Authorization: `Bearer ${access.accessToken}` } }
+  );
+  const byId = new Map();
+  if (listRes.ok) {
+    const data = await listRes.json();
+    const files = Array.isArray(data?.files) ? data.files : [];
+    for (const f of files) {
+      if (!f || !f.id) continue;
+      if (!ALLOWED_AUDIO_EXT.test(f.name || "") && !String(f.mimeType || "").startsWith("audio/")) continue;
+      const meta = parseAudioTrackMeta(f.name);
+      byId.set(f.id, {
+        id: f.id,
+        fileName: f.name,
+        title: meta.title,
+        artist: meta.artist,
+        mimeType: guessAudioMime(f.name, f.mimeType),
+        size: Number(f.size || 0),
+        modifiedTime: f.modifiedTime || "",
+        streamUrl: `/api/journal/withnana/music/${encodeURIComponent(f.id)}/stream`
+      });
+    }
+  }
+  // Merge D1 google_drive_map so freshly uploaded tracks appear instantaneously with zero Drive index lag
+  const rows = await env.DB
+    .prepare("SELECT drive_file_id, file_name, drive_modified_time FROM google_drive_map WHERE folder_name = 'WithNanaMusic' ORDER BY synced_at DESC")
+    .all()
+    .catch(() => ({ results: [] }));
+  for (const r of rows.results || []) {
+    if (!r?.drive_file_id || byId.has(r.drive_file_id)) continue;
+    const meta = parseAudioTrackMeta(r.file_name);
+    byId.set(r.drive_file_id, {
+      id: r.drive_file_id,
+      fileName: r.file_name,
+      title: meta.title,
+      artist: meta.artist,
+      mimeType: guessAudioMime(r.file_name),
+      size: 0,
+      modifiedTime: r.drive_modified_time || "",
+      streamUrl: `/api/journal/withnana/music/${encodeURIComponent(r.drive_file_id)}/stream`
+    });
+  }
+  return { ok: true, connected: true, folderId, tracks: [...byId.values()] };
+}
+
+export async function uploadWithNanaDriveMusic(request, env) {
+  let access;
+  try {
+    access = await getValidGoogleAccess(env);
+  } catch {
+    return jsonResponse({ error: "Google 云盘授权已失效，请先在书房重新连接。" }, 401);
+  }
+  if (!access) return jsonResponse({ error: "尚未绑定 Google 云盘，无法上传音乐。" }, 400);
+
+  const reqUrl = new URL(request.url);
+  const rawName = reqUrl.searchParams.get("fileName") || request.headers.get("x-track-filename") || "track.mp3";
+  let decodedName = rawName;
+  try { decodedName = decodeURIComponent(rawName); } catch {}
+  const fileName = sanitizeFileSegment(decodedName, "track.mp3");
+  if (!ALLOWED_AUDIO_EXT.test(fileName)) {
+    return jsonResponse({ error: "目前支持 mp3 / m4a / aac / ogg / wav / flac 音频文件" }, 400);
+  }
+  const buf = await request.arrayBuffer();
+  if (!buf.byteLength) return jsonResponse({ error: "音频文件内容为空" }, 400);
+  if (buf.byteLength > MAX_DRIVE_AUDIO_BYTES) {
+    return jsonResponse({ error: "单首音频超过 25MB 上限，请压缩为标准 MP3 后上传" }, 413);
+  }
+
+  const { folders } = await ensureCoupleDriveFolders(env, access);
+  const fetcher = getGoogleFetcher(env);
+  const mimeType = guessAudioMime(fileName, request.headers.get("content-type") || "audio/mpeg");
+  const uploaded = await upsertDriveBinaryFile(fetcher, access.accessToken, {
+    existingFileId: null,
+    parentId: folders.WithNanaMusic,
+    fileName,
+    mimeType,
+    bytes: new Uint8Array(buf)
+  });
+
+  const nowIso = new Date().toISOString();
+  const entityKey = `wn_music:${uploaded.id}`;
+  await env.DB
+    .prepare(
+      `INSERT INTO google_drive_map
+       (entity_key, drive_file_id, folder_name, file_name, local_updated_at, drive_modified_time, synced_at)
+       VALUES (?, ?, 'WithNanaMusic', ?, ?, ?, ?)
+       ON CONFLICT(entity_key) DO UPDATE SET
+        drive_file_id = excluded.drive_file_id,
+        file_name = excluded.file_name,
+        local_updated_at = excluded.local_updated_at,
+        drive_modified_time = excluded.drive_modified_time,
+        synced_at = excluded.synced_at`
+    )
+    .bind(entityKey, uploaded.id, fileName, nowIso, uploaded.modifiedTime || nowIso, nowIso)
+    .run();
+
+  const meta = parseAudioTrackMeta(fileName);
+  return jsonResponse({
+    ok: true,
+    track: {
+      id: uploaded.id,
+      fileName,
+      title: meta.title,
+      artist: meta.artist,
+      mimeType,
+      size: buf.byteLength,
+      modifiedTime: uploaded.modifiedTime || nowIso,
+      streamUrl: `/api/journal/withnana/music/${encodeURIComponent(uploaded.id)}/stream`
+    }
+  });
+}
+
+export async function deleteWithNanaDriveMusic(env, trackId) {
+  const safeId = String(trackId || "").replace(/[^A-Za-z0-9_-]/g, "");
+  if (!safeId) return jsonResponse({ error: "无效音轨 ID" }, 400);
+  let access;
+  try {
+    access = await getValidGoogleAccess(env);
+  } catch {
+    return jsonResponse({ error: "Google 云盘授权已失效" }, 401);
+  }
+  if (!access) return jsonResponse({ error: "尚未绑定 Google 云盘" }, 400);
+
+  const fetcher = getGoogleFetcher(env);
+  await fetcher(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${access.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ trashed: true })
+  }).catch(() => {});
+  await env.DB
+    .prepare("DELETE FROM google_drive_map WHERE entity_key = ? OR drive_file_id = ?")
+    .bind(`wn_music:${safeId}`, safeId)
+    .run()
+    .catch(() => {});
+  return jsonResponse({ ok: true, deleted: safeId });
+}
+
+export async function streamWithNanaDriveMusic(request, env, trackId) {
+  const safeId = String(trackId || "").replace(/[^A-Za-z0-9_-]/g, "");
+  if (!safeId) return jsonResponse({ error: "无效音轨 ID" }, 400);
+  let access;
+  try {
+    access = await getValidGoogleAccess(env);
+  } catch {
+    return jsonResponse({ error: "Google 云盘授权已失效" }, 401);
+  }
+  if (!access) return jsonResponse({ error: "尚未绑定 Google 云盘" }, 400);
+
+  const fetcher = getGoogleFetcher(env);
+  const reqHeaders = { Authorization: `Bearer ${access.accessToken}` };
+  const rangeHdr = request.headers.get("range");
+  if (rangeHdr) reqHeaders.Range = rangeHdr;
+
+  const mediaRes = await fetcher(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?alt=media`,
+    { headers: reqHeaders }
+  );
+  if (!mediaRes.ok && mediaRes.status !== 206) {
+    return jsonResponse({ error: "无法从云盘读取该唱片音频" }, mediaRes.status === 404 ? 404 : 502);
+  }
+
+  const outHeaders = {
+    "Content-Type": mediaRes.headers.get("content-type") || "audio/mpeg",
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "private, max-age=86400"
+  };
+  const contentRange = mediaRes.headers.get("content-range");
+  const contentLength = mediaRes.headers.get("content-length");
+  if (contentRange) outHeaders["Content-Range"] = contentRange;
+  if (contentLength) outHeaders["Content-Length"] = contentLength;
+
+  return new Response(mediaRes.body || (await mediaRes.arrayBuffer()), {
+    status: mediaRes.status === 206 ? 206 : 200,
+    headers: securityHeaders(outHeaders)
+  });
 }

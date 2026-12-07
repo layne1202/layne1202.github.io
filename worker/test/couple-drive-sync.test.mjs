@@ -265,4 +265,36 @@ test("Unified Google Drive Vault (Cottage + Gym, Owner + Partner) & Binary Immut
   assert.equal(syncData.account, "layne12021@gmail.com");
   assert.equal(syncData.done, true);
   assert.equal(syncData.syncedArchives, true);
+
+  // 9. Verify Cottage Vinyl Turntable Cloud MP3 API (upload -> list -> stream -> delete)
+  const fakeMp3 = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xfb, 0x90, 0x64]);
+  const upMusicRes = await api(`/api/journal/withnana/music/upload?fileName=${encodeURIComponent("坂本龙一 - Aqua.mp3")}`, {
+    method: "POST",
+    headers: { Cookie: ownerCookie, "Content-Type": "audio/mpeg" },
+    body: fakeMp3
+  });
+  assert.equal(upMusicRes.status, 200);
+  const upMusic = await upMusicRes.json();
+  assert.equal(upMusic.ok, true);
+  assert.equal(upMusic.track.artist, "坂本龙一");
+  assert.equal(upMusic.track.title, "Aqua");
+  assert.ok(upMusic.track.streamUrl.includes("/stream"));
+
+  const listMusicRes = await api("/api/journal/withnana/music", { headers: { Cookie: herCookie } });
+  assert.equal(listMusicRes.status, 200);
+  const listMusic = await listMusicRes.json();
+  assert.equal(listMusic.ok, true);
+  assert.ok(listMusic.tracks.some((tr) => tr.id === upMusic.track.id));
+
+  const streamRes = await api(upMusic.track.streamUrl, { headers: { Cookie: herCookie } });
+  assert.equal(streamRes.status, 200);
+  assert.equal(streamRes.headers.get("accept-ranges"), "bytes");
+  const streamedBytes = new Uint8Array(await streamRes.arrayBuffer());
+  assert.equal(streamedBytes.byteLength, fakeMp3.byteLength);
+
+  const delMusicRes = await api(`/api/journal/withnana/music/${encodeURIComponent(upMusic.track.id)}`, {
+    method: "DELETE",
+    headers: { Cookie: ownerCookie }
+  });
+  assert.equal(delMusicRes.status, 200);
 });

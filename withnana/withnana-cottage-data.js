@@ -1367,22 +1367,23 @@
       </svg>`;
   }
 
-  /* ==================== PERSPECTIVE-GROUNDED CERAMIC CAT & DOG DOUBLE BOWLS ==================== */
-  function buildPetBowlSvg(species = "cat", foodLevel = 2, waterLevel = 2) {
+  /* ==================== PERSPECTIVE-GROUNDED CERAMIC SHARED DOUBLE BOWLS ==================== */
+  function buildPetBowlSvg(species = "shared", foodLevel = 2, waterLevel = 2) {
     const isCat = species === "cat";
+    const isShared = species === "shared";
     const f = Math.max(0, Math.min(2, Number(foodLevel) || 0));
     const w = Math.max(0, Math.min(2, Number(waterLevel) || 0));
-    const trayFill = isCat ? "#8D623C" : "#9C6E45";
-    const trayStroke = isCat ? "#5E3E22" : "#6B4728";
-    const bowlBody = isCat ? "#EAE0D1" : "#F3ECE0";
-    const bowlRim = isCat ? "#CFC0AA" : "#D6C8B3";
-    const bowlShade = isCat ? "#BFA98E" : "#C5B297";
+    const trayFill = isShared ? "#845A37" : isCat ? "#8D623C" : "#9C6E45";
+    const trayStroke = isShared ? "#54361C" : isCat ? "#5E3E22" : "#6B4728";
+    const bowlBody = isShared ? "#F1E9DC" : isCat ? "#EAE0D1" : "#F3ECE0";
+    const bowlRim = isShared ? "#D4C5AF" : isCat ? "#CFC0AA" : "#D6C8B3";
+    const bowlShade = isShared ? "#BEA98E" : isCat ? "#BFA98E" : "#C5B297";
 
     const kibbleArt = f === 2
       ? `<path d="M 11 21 Q 22 10 33 21 Q 22 25 11 21 Z" fill="#9E5E2E"/>
          <circle cx="17" cy="18.5" r="2.2" fill="#B8733D"/><circle cx="22" cy="15.8" r="2.3" fill="#C47E44"/>
          <circle cx="26.5" cy="18.2" r="2.1" fill="#A86532"/><circle cx="21" cy="20.2" r="2" fill="#8B4D20"/>
-         ${!isCat ? `<path d="M 19 15 L 25 15" stroke="#EAD4A6" stroke-width="2.4" stroke-linecap="round"/>` : ""}`
+         ${!isCat ? `<path d="M 19 15 L 25 15" stroke="#EAD4A6" stroke-width="2.2" stroke-linecap="round"/>` : ""}`
       : f === 1
         ? `<ellipse cx="22" cy="21" rx="9" ry="3.2" fill="#9E5E2E"/>
            <circle cx="19" cy="20.2" r="1.8" fill="#B8733D"/><circle cx="24.5" cy="20.4" r="1.8" fill="#C47E44"/>`
@@ -1397,9 +1398,11 @@
            <path d="M 58 21 Q 61 20.2 64 21" fill="none" stroke="#FFFFFF" stroke-width="1" stroke-linecap="round" opacity="0.72"/>`
         : `<ellipse cx="62" cy="21.8" rx="9.5" ry="3.2" fill="#D5C7B3" opacity="0.65"/>`;
 
-    const emblem = isCat
-      ? `<path d="M 19.5 31.5 L 18.5 29 L 21 30.2 L 23 30.2 L 25.5 29 L 24.5 31.5 Q 22 33 19.5 31.5 Z" fill="#8C6D4F" opacity="0.58"/>`
-      : `<circle cx="20" cy="30.5" r="1.4" fill="#8C6D4F" opacity="0.58"/><circle cx="24" cy="30.5" r="1.4" fill="#8C6D4F" opacity="0.58"/><line x1="20" y1="30.5" x2="24" y2="30.5" stroke="#8C6D4F" stroke-width="1.5" opacity="0.58"/>`;
+    const emblem = isShared
+      ? `<circle cx="22" cy="31.2" r="1.7" fill="#8C6D4F" opacity="0.56"/><circle cx="19.3" cy="29.3" r="0.9" fill="#8C6D4F" opacity="0.56"/><circle cx="22" cy="28.5" r="0.9" fill="#8C6D4F" opacity="0.56"/><circle cx="24.7" cy="29.3" r="0.9" fill="#8C6D4F" opacity="0.56"/>`
+      : isCat
+        ? `<path d="M 19.5 31.5 L 18.5 29 L 21 30.2 L 23 30.2 L 25.5 29 L 24.5 31.5 Q 22 33 19.5 31.5 Z" fill="#8C6D4F" opacity="0.58"/>`
+        : `<circle cx="20" cy="30.5" r="1.4" fill="#8C6D4F" opacity="0.58"/><circle cx="24" cy="30.5" r="1.4" fill="#8C6D4F" opacity="0.58"/><line x1="20" y1="30.5" x2="24" y2="30.5" stroke="#8C6D4F" stroke-width="1.5" opacity="0.58"/>`;
 
     return `
       <svg class="wn-bowl-svg" viewBox="0 0 84 44" aria-hidden="true">
@@ -1418,6 +1421,64 @@
         <ellipse cx="62" cy="20.6" rx="11" ry="4.1" fill="#DDD0BE"/>
         ${waterArt}
         <path d="M 60 31.2 Q 62 28.4 64 31.2 Q 62 33 60 31.2 Z" fill="#5D9CB8" opacity="0.6"/>
+      </svg>`;
+  }
+
+  /* ==================== 3/4 PERSPECTIVE WALNUT & BRASS TABLETOP VINYL TURNTABLE ==================== */
+  function buildVinylTurntableSvg() {
+    return `
+      <svg class="wn-vt-svg" viewBox="0 0 116 74" aria-hidden="true">
+        <defs>
+          <linearGradient id="wnVtTop" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#6B472B"/>
+            <stop offset="55%" stop-color="#51341D"/>
+            <stop offset="100%" stop-color="#3E2614"/>
+          </linearGradient>
+          <linearGradient id="wnVtFront" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#452A16"/>
+            <stop offset="100%" stop-color="#2A180B"/>
+          </linearGradient>
+          <radialGradient id="wnVtVinyl" cx="44%" cy="38%" r="60%">
+            <stop offset="0%" stop-color="#383432"/>
+            <stop offset="55%" stop-color="#1A1817"/>
+            <stop offset="100%" stop-color="#0E0D0C"/>
+          </radialGradient>
+        </defs>
+        <!-- Grounded contact shadow on travertine coffee table -->
+        <ellipse cx="58" cy="64.5" rx="51" ry="7.8" fill="rgba(22, 13, 6, 0.34)"/>
+        <!-- Walnut wooden front apron + chamfered top deck -->
+        <path d="M 10 47 L 106 47 L 104 59.5 C 103.5 62 101 63 97.5 63 L 18.5 63 C 15 63 12.5 62 12 59.5 Z" fill="url(#wnVtFront)" stroke="#24140A" stroke-width="1.1"/>
+        <path d="M 18 17 L 98 17 C 101.5 17 104 18.8 104.8 21.8 L 108 45.5 C 108.4 48.2 106 50.5 102.5 50.5 L 13.5 50.5 C 10 50.5 7.6 48.2 8 45.5 L 11.2 21.8 C 12 18.8 14.5 17 18 17 Z" fill="url(#wnVtTop)" stroke="#2C1A0D" stroke-width="1.2"/>
+        <line x1="14" y1="49.5" x2="102" y2="49.5" stroke="rgba(246, 214, 168, 0.25)" stroke-width="1"/>
+        <!-- Front brass trim + subtle warm LED indicator -->
+        <rect x="20" y="55" width="16" height="2.4" rx="1.2" fill="#C9A26B" opacity="0.72"/>
+        <circle class="wn-vt-led" cx="92" cy="56.2" r="2.2" fill="#7D5E44"/>
+        <!-- Perspective-foreshortened brass platter + rotating LP vinyl disc -->
+        <g transform="translate(49, 34) scale(1, 0.56)">
+          <circle cx="0" cy="2" r="30.5" fill="#B89158" stroke="#6E4E28" stroke-width="1.4"/>
+          <g class="wn-vt-disc-spin">
+            <circle cx="0" cy="0" r="28.2" fill="url(#wnVtVinyl)" stroke="#2E2A27" stroke-width="1"/>
+            <circle cx="0" cy="0" r="23.2" fill="none" stroke="rgba(255,246,232,0.12)" stroke-width="0.9"/>
+            <circle cx="0" cy="0" r="18.6" fill="none" stroke="rgba(255,246,232,0.10)" stroke-width="0.8"/>
+            <circle cx="0" cy="0" r="14.2" fill="none" stroke="rgba(255,246,232,0.11)" stroke-width="0.8"/>
+            <!-- Subtle vinyl specular arc so rotation is unmistakably visible -->
+            <path d="M -21 -12 A 24 24 0 0 1 -6 -23" fill="none" stroke="rgba(255,245,226,0.34)" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M 10 21 A 23 23 0 0 0 22 8" fill="none" stroke="rgba(255,245,226,0.22)" stroke-width="2" stroke-linecap="round"/>
+            <!-- Warm terracotta & gold center record label -->
+            <circle cx="0" cy="0" r="9.4" fill="#B85D4B" stroke="#E5C088" stroke-width="1.2"/>
+            <circle cx="0" cy="0" r="6.2" fill="none" stroke="rgba(255,244,220,0.45)" stroke-width="0.7"/>
+            <circle cx="0" cy="-4.2" r="1.2" fill="#F6E3BC"/>
+          </g>
+          <circle cx="0" cy="0" r="2.2" fill="#E6C996" stroke="#5A3B23" stroke-width="0.8"/>
+        </g>
+        <!-- Brushed brass tonearm pivot & S-arm -->
+        <ellipse cx="92" cy="24.5" rx="5.5" ry="3.4" fill="#C7A066" stroke="#5A3D1F" stroke-width="1"/>
+        <g class="wn-vt-arm">
+          <path d="M 92 24.5 C 91 31 87.5 37 82.5 41.5" fill="none" stroke="#E4C48B" stroke-width="2.2" stroke-linecap="round"/>
+          <rect x="78.2" y="39.8" width="5.8" height="3.4" rx="1" transform="rotate(-30 81 41.5)" fill="#34261B" stroke="#E4C48B" stroke-width="0.8"/>
+        </g>
+        <!-- Brass speed knob -->
+        <ellipse cx="94.5" cy="43.2" rx="3.4" ry="2.1" fill="#CFA96E" stroke="#5A3D1F" stroke-width="0.8"/>
       </svg>`;
   }
 
@@ -1618,6 +1679,115 @@
     channelGains: {},
     nodes: [],
     timers: [],
+    musicEl: null,
+    musicTrack: null,
+    musicPlaying: false,
+    musicVolume: 0.72,
+    musicLoopMode: "list",
+    musicListeners: new Set(),
+    musicEndedHandler: null,
+
+    ensureMusicEl() {
+      if (this.musicEl) return this.musicEl;
+      const audio = new Audio();
+      audio.preload = "metadata";
+      audio.volume = this.musicVolume;
+      const emit = () => this.notifyMusicListeners();
+      audio.addEventListener("play", () => { this.musicPlaying = true; emit(); });
+      audio.addEventListener("pause", () => { this.musicPlaying = false; emit(); });
+      audio.addEventListener("timeupdate", emit);
+      audio.addEventListener("loadedmetadata", emit);
+      audio.addEventListener("ended", () => {
+        this.musicPlaying = false;
+        if (this.musicLoopMode === "single" && this.musicTrack) {
+          audio.currentTime = 0;
+          audio.play().catch(() => {});
+          return;
+        }
+        emit();
+        if (typeof this.musicEndedHandler === "function") this.musicEndedHandler();
+      });
+      this.musicEl = audio;
+      return audio;
+    },
+
+    onMusicChange(fn) {
+      if (typeof fn !== "function") return () => {};
+      this.musicListeners.add(fn);
+      return () => this.musicListeners.delete(fn);
+    },
+
+    notifyMusicListeners() {
+      const snap = this.getMusicState();
+      this.musicListeners.forEach((fn) => { try { fn(snap); } catch {} });
+    },
+
+    getMusicState() {
+      const a = this.musicEl;
+      return {
+        track: this.musicTrack,
+        playing: Boolean(this.musicPlaying && a && !a.paused),
+        currentTime: a && Number.isFinite(a.currentTime) ? a.currentTime : 0,
+        duration: a && Number.isFinite(a.duration) ? a.duration : 0,
+        volume: this.musicVolume,
+        loopMode: this.musicLoopMode
+      };
+    },
+
+    async playCloudTrack(track) {
+      if (!track || !track.streamUrl) return false;
+      const a = this.ensureMusicEl();
+      const same = this.musicTrack && this.musicTrack.id === track.id && a.src;
+      this.musicTrack = track;
+      if (!same) {
+        a.src = track.streamUrl;
+        a.load();
+      }
+      a.volume = this.musicVolume;
+      try {
+        await a.play();
+        this.musicPlaying = true;
+        this.notifyMusicListeners();
+        return true;
+      } catch {
+        this.musicPlaying = false;
+        this.notifyMusicListeners();
+        return false;
+      }
+    },
+
+    pauseCloudTrack() {
+      if (this.musicEl) {
+        try { this.musicEl.pause(); } catch {}
+      }
+      this.musicPlaying = false;
+      this.notifyMusicListeners();
+    },
+
+    stopCloudTrack() {
+      if (this.musicEl) {
+        try { this.musicEl.pause(); this.musicEl.currentTime = 0; } catch {}
+      }
+      this.musicPlaying = false;
+      this.notifyMusicListeners();
+    },
+
+    setMusicVolume(v) {
+      this.musicVolume = Math.max(0, Math.min(1, Number(v) || 0));
+      if (this.musicEl) this.musicEl.volume = this.musicVolume;
+      this.notifyMusicListeners();
+    },
+
+    setMusicLoopMode(mode) {
+      if (["list", "single", "shuffle"].includes(mode)) this.musicLoopMode = mode;
+      this.notifyMusicListeners();
+    },
+
+    seekCloudTrack(sec) {
+      if (!this.musicEl || !Number.isFinite(this.musicEl.duration)) return;
+      this.musicEl.currentTime = Math.max(0, Math.min(this.musicEl.duration, Number(sec) || 0));
+      this.notifyMusicListeners();
+    },
 
     ensureCtx() {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -1656,6 +1826,7 @@
       this.nodes = [];
       this.channelGains = {};
       this.isPlaying = false;
+      this.pauseCloudTrack();
     },
 
     muteAll() {
@@ -1814,7 +1985,10 @@
     },
 
     hasActiveSound() {
-      return this.isPlaying && Object.values(this.levels).some((v) => v > 0.02);
+      return Boolean(
+        (this.isPlaying && Object.values(this.levels).some((v) => v > 0.02)) ||
+        (this.musicPlaying && this.musicEl && !this.musicEl.paused)
+      );
     },
 
     playFoley(kind = "chime") {
@@ -2093,6 +2267,7 @@
     buildCatSvg,
     buildDogSvg,
     buildPetBowlSvg,
+    buildVinylTurntableSvg,
     buildNestSvg,
     buildPlantSvg,
     buildSouvenirSvg,

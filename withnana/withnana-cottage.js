@@ -13,7 +13,30 @@
   const CD = window.WithNanaCottageData;
   const DISCOVER_KEY = "withnana-cottage-tip-v2";
   const LAMP_STORAGE_KEY = "withnana-lamp-state-v2";
-  const BOWL_STORAGE_KEY = "withnana-pet-bowls-v1";
+  const BOWL_STORAGE_KEY = "withnana-pet-bowls-v2";
+  const PET_LIFE_STORAGE_KEY = "withnana-pet-life-v2";
+
+  function randRange(min, max) {
+    return Math.round(min + Math.random() * (max - min));
+  }
+
+  function computePoseHoldMs(pose, bjHr) {
+    const isLateNight = bjHr >= 23 || bjHr < 6.5;
+    const isSiesta = bjHr >= 12.5 && bjHr < 16;
+    if (pose === "curled_sleep") {
+      // Late night: 60 - 115 minutes (1 hour+); Afternoon siesta / daytime nap: 5 - 30 minutes
+      if (isLateNight) return randRange(60 * 60 * 1000, 115 * 60 * 1000);
+      if (isSiesta) return randRange(10 * 60 * 1000, 30 * 60 * 1000);
+      return randRange(5 * 60 * 1000, 18 * 60 * 1000);
+    }
+    if (pose === "loaf") return randRange(90 * 1000, 5 * 60 * 1000);
+    if (pose === "cozy") return randRange(45 * 1000, 3 * 60 * 1000);
+    if (pose === "groom") return randRange(35 * 1000, 130 * 1000);
+    if (pose === "purring" || pose === "playful" || pose === "excited") return randRange(18 * 1000, 55 * 1000);
+    if (pose === "play_bow" || pose === "sniff" || pose === "look_up") return randRange(15 * 1000, 42 * 1000);
+    if (pose === "stretch") return randRange(10 * 1000, 20 * 1000);
+    return randRange(25 * 1000, 90 * 1000);
+  }
   const LAMP_LEVEL_META = {
     0: { name: "已关灯", toast: "🌙 台灯已关闭 · 静享炉火与夜色", tip: "🌙 台灯已关闭 · 轻点开启柔光" },
     1: { name: "柔光", toast: "💡 台灯 1 档 · 柔光微暖", tip: "💡 1 档柔光 · 轻点调至暖亮" },
@@ -67,18 +90,21 @@
       this.pCurX = 0; this.pCurY = 0;
       this.pTgtX = 0; this.pTgtY = 0;
 
-      // Illustrated storybook pets resting naturally on the plush ivory wool rug (left & right of coffee table)
-      this.petPositions = {
-        pet_cat: { x: 28.5, y: 92.4, facingLeft: false, pose: "cozy", zone: "rug", scale: 0.98, moveMs: 1200 },
-        pet_dog: { x: 71.5, y: 92.4, facingLeft: true, pose: "cozy", zone: "rug", scale: 0.98, moveMs: 1200 }
-      };
+      // Cat loves right side of sofa; Dog loves warming up beside the fireplace hearth
+      this.petPositions = this.loadInitialPetPositions();
       this.petBrainTimers = { pet_cat: 0, pet_dog: 0 };
       this.petActionTimers = { pet_cat: 0, pet_dog: 0 };
       this.petBusyUntil = { pet_cat: 0, pet_dog: 0 };
       this.petJumpRafs = { pet_cat: 0, pet_dog: 0 };
       this.catSofaTurns = 0;
       this.bowls = this.loadBowlState();
-      this.openBowlMenu = "";
+      this.openBowlMenu = false;
+      this.activeEaterPetId = "";
+      this.lastEaterPetId = "";
+      this.bowlQueue = null;
+      this.cloudTracks = [];
+      this.musicLoaded = false;
+      this.musicUnsub = null;
       this.bubbleTimers = {};
       this.userPannedMobile = false;
       this.mobileCenteredOnce = false;
@@ -269,6 +295,11 @@
                   <button type="button" class="wn-hotspot wn-hs-cups" data-cottage-action="clink" aria-label="茶几陶瓷杯隔空碰杯">
                     <span class="wn-hotspot-tip">🥂 隔空碰一杯热饮</span>
                   </button>
+                  <button type="button" class="wn-table-turntable" id="wn-table-turntable" data-cottage-action="turntable" aria-label="客厅黑胶唱片机 · 点击播放或设置音乐">
+                    <span class="wn-vt-art-slot" id="wn-vt-art-slot"></span>
+                    <span class="wn-vt-notes" aria-hidden="true"><i>♪</i><i>♫</i></span>
+                    <span class="wn-hotspot-tip" id="wn-tip-turntable">💿 黑胶唱片 · 设置音乐</span>
+                  </button>
                   <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="点击调节客厅台灯亮度或关灯">
                     <span class="wn-hotspot-tip" id="wn-tip-lamp">💡 轻点调光或关灯</span>
                   </button>
@@ -293,24 +324,15 @@
                 <!-- Layer 4: Atmospheric Canvas (Dust, Rain, Snow, Embers, Shooting Stars) -->
                 <canvas class="wn-cottage-fx" id="wn-cottage-fx"></canvas>
 
-                <!-- Layer 5: Perspective-Grounded Ceramic Pet Bowls + Foreground Living Cat & Dog Actors -->
+                <!-- Layer 5: Unified Left-Wall Ceramic Pet Feeding Station + Foreground Living Cat & Dog Actors -->
                 <div class="wn-layer-fg" id="wn-layer-fg">
-                  <div class="wn-pet-bowl-wrap is-cat" id="wn-bowl-wrap-cat">
-                    <button type="button" class="wn-pet-bowl" id="wn-bowl-cat" data-bowl-species="cat" aria-label="糯米的猫粮与清水盆 · 点击添粮换水">
-                      <span class="wn-bowl-art-slot" id="wn-bowl-art-cat"></span>
+                  <div class="wn-pet-bowl-wrap is-shared" id="wn-bowl-wrap-shared">
+                    <button type="button" class="wn-pet-bowl" id="wn-bowl-shared" data-bowl-station="shared" aria-label="猫狗共享粮食与清水盆 · 点击添粮换水">
+                      <span class="wn-bowl-art-slot" id="wn-bowl-art-shared"></span>
                     </button>
-                    <div class="wn-bowl-popover is-left" id="wn-bowl-pop-cat" hidden>
-                      <button type="button" data-bowl-refill="cat:food">🐟 添猫粮</button>
-                      <button type="button" data-bowl-refill="cat:water">💧 换清水</button>
-                    </div>
-                  </div>
-                  <div class="wn-pet-bowl-wrap is-dog" id="wn-bowl-wrap-dog">
-                    <button type="button" class="wn-pet-bowl" id="wn-bowl-dog" data-bowl-species="dog" aria-label="豆包的狗粮与清水盆 · 点击添粮换水">
-                      <span class="wn-bowl-art-slot" id="wn-bowl-art-dog"></span>
-                    </button>
-                    <div class="wn-bowl-popover is-right" id="wn-bowl-pop-dog" hidden>
-                      <button type="button" data-bowl-refill="dog:food">🦴 添狗粮</button>
-                      <button type="button" data-bowl-refill="dog:water">💧 换清水</button>
+                    <div class="wn-bowl-popover is-left" id="wn-bowl-pop-shared" hidden>
+                      <button type="button" data-bowl-refill="food">🥣 添粮食</button>
+                      <button type="button" data-bowl-refill="water">💧 换清水</button>
                     </div>
                   </div>
 
@@ -848,6 +870,9 @@
       const festLayer = shell.querySelector("#wn-festival-layer");
       if (festLayer && festLayer.innerHTML) festLayer.innerHTML = "";
       shell.dataset.festival = festId;
+      if ((festId === "valentine" || festId === "christmas") && this.petPositions.pet_cat?.zone === "sofa" && this.petPositions.pet_cat.x < 59.6) {
+        this.petPositions.pet_cat.x = 60.4;
+      }
 
       // Real outdoor astronomical sky phase per city
       const leftPhase = this.resolveCitySkyPhase(weather?.him);
@@ -1138,8 +1163,27 @@
       const heartEl = shell.querySelector("#wn-together-heart");
       if (heartEl) heartEl.hidden = !togetherActive;
 
-      // Render ceramic food & water bowls with dynamic fullness
+      // Render unified left-wall ceramic food & water bowls + coffee-table vinyl turntable
       this.renderPetBowls(shell);
+      const vtSlot = shell.querySelector("#wn-vt-art-slot");
+      if (vtSlot && !vtSlot.dataset.ready && typeof CD.buildVinylTurntableSvg === "function") {
+        vtSlot.dataset.ready = "1";
+        vtSlot.innerHTML = CD.buildVinylTurntableSvg();
+      }
+      const vtBtn = shell.querySelector("#wn-table-turntable");
+      const vtTip = shell.querySelector("#wn-tip-turntable");
+      const curMusic = CD.CottageAudio.getMusicState?.();
+      const vinylPlaying = CD.CottageAudio.hasActiveSound();
+      if (vtBtn) {
+        vtBtn.classList.toggle("is-playing", vinylPlaying);
+        const nowLabel = curMusic?.playing && curMusic?.track
+          ? `正在播放：${curMusic.track.title}`
+          : vinylPlaying
+            ? "黑胶暖音播放中 · 点击切歌或设置"
+            : "客厅黑胶唱片机 · 点击播放或设置音乐";
+        vtBtn.title = nowLabel;
+        if (vtTip) vtTip.textContent = curMusic?.playing && curMusic?.track ? `♫ ${curMusic.track.title}` : "💿 黑胶唱片 · 设置音乐";
+      }
 
       // Patch Anatomically Realistic Storybook SVG Pets (never force-locked to sleep at night!)
       const nowMs = Date.now();
@@ -1206,9 +1250,9 @@
 
     computeDepthScale(yPct, zone = "rug") {
       if (zone === "sofa") return 0.78;
-      // Smooth linear perspective depth scale from back rug/floor (y=83 -> 0.87) to foreground rug (y=94.5 -> 1.02)
-      const t = Math.max(0, Math.min(1, (yPct - 83) / 11.5));
-      return Number((0.87 + t * 0.15).toFixed(3));
+      // Smooth linear perspective depth scale from wall-base bowls (y=80 -> 0.84) to foreground rug (y=94.5 -> 1.02)
+      const t = Math.max(0, Math.min(1, (yPct - 80) / 14.5));
+      return Number((0.84 + t * 0.18).toFixed(3));
     }
 
     applyPetTransforms(instant = false) {
@@ -1225,7 +1269,7 @@
         if (!el || !pos) return;
         const isSofa = pos.zone === "sofa";
         const clampedX = isSofa ? Math.max(35.5, Math.min(63.5, pos.x)) : Math.max(18.5, Math.min(82.5, pos.x));
-        const clampedY = isSofa ? Math.max(70.5, Math.min(73.2, pos.y)) : Math.max(83.5, Math.min(94.6, pos.y));
+        const clampedY = isSofa ? Math.max(70.5, Math.min(73.2, pos.y)) : Math.max(79.8, Math.min(94.6, pos.y));
         const scale = Number.isFinite(Number(pos.scale)) ? Number(pos.scale) : this.computeDepthScale(clampedY, pos.zone);
         const ew = el.offsetWidth || (pid === "pet_cat" ? w * 0.106 : w * 0.114);
         const eh = el.offsetHeight || (ew * 108 / 112);
@@ -1299,6 +1343,7 @@
           else if (act === "fireplace") this.interactFireplace();
           else if (act === "sofa") this.interactSofa();
           else if (act === "clink") this.interactCoffeeCups();
+          else if (act === "turntable") this.openMixerModal();
           else if (act === "olive") this.interactOliveTree();
           else if (act === "lamp") this.toggleLamp();
           else if (act === "mailbox") this.host.switchTab("letters");
@@ -1321,22 +1366,19 @@
         });
       });
 
-      // Ceramic Cat & Dog Bowl Interactions (Tap bowl -> 2-button Refill Food / Refill Water popover)
-      shell.querySelectorAll("[data-bowl-species]").forEach((btn) => {
-        btn.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          this.hidePetRadial();
-          this.spawnTapRipple(ev);
-          const sp = btn.dataset.bowlSpecies;
-          this.toggleBowlMenu(sp);
-        });
+      // Unified Left-Wall Shared Pet Feeding Station (Tap -> 2-button Refill Food / Refill Water popover)
+      shell.querySelector("#wn-bowl-shared")?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this.hidePetRadial();
+        this.spawnTapRipple(ev);
+        this.toggleBowlMenu();
       });
       shell.querySelectorAll("[data-bowl-refill]").forEach((btn) => {
         btn.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          const [sp, kind] = String(btn.dataset.bowlRefill || "").split(":");
+          const kind = String(btn.dataset.bowlRefill || "").split(":").pop();
           this.hideBowlMenus();
-          if (sp && kind) this.refillPetBowl(sp, kind);
+          if (kind === "food" || kind === "water") this.refillPetBowl(kind);
         });
       });
 
@@ -2527,7 +2569,9 @@
       const sp = res.data.pet.species;
       const pool = CD.PET_WHISPERS[sp]?.[action === "pet" ? "purring" : action === "play" ? "playful" : "excited"] || ["开心 ✦"];
       const line = pool[Math.floor(Math.random() * pool.length)];
-      this.petPositions[petId].pose = action === "pet" ? "purring" : action === "play" ? "playful" : "excited";
+      const nextPose = action === "pet" ? "purring" : action === "play" ? "playful" : "excited";
+      this.petPositions[petId].pose = nextPose;
+      this.setPetPoseHold(petId, nextPose);
       this.syncState(false);
       this.showPetBubble(petId, line);
 
@@ -2536,20 +2580,106 @@
       }
     }
 
-    /* ==================== 6. CERAMIC BOWLS, SOFA JUMP PHYSICS & INDEPENDENT PET BRAINS ==================== */
+    /* ==================== 6. UNIFIED LEFT-WALL BOWLS, EXCLUSIVE EATING LOCK & LONG-HOLD PET BRAINS ==================== */
+    getCatRightSofaSpot() {
+      const festId = this.container?.querySelector("#wn-cottage-shell")?.dataset.festival || "none";
+      const centerBusy = festId === "valentine" || festId === "birthday" || festId === "reunion" || festId === "christmas";
+      const minX = centerBusy ? 59.6 : 56.8;
+      const maxX = centerBusy ? 61.6 : 60.6;
+      return { x: Number((minX + Math.random() * (maxX - minX)).toFixed(1)), y: 71.2 };
+    }
+
+    getDogHearthSpot() {
+      return {
+        x: Number((20.5 + Math.random() * 3.8).toFixed(1)),
+        y: Number((88.2 + Math.random() * 3.0).toFixed(1))
+      };
+    }
+
+    loadInitialPetPositions() {
+      const bjHr = CD.getBeijingHour ? CD.getBeijingHour() : 20;
+      const isLateNight = bjHr >= 23 || bjHr < 6.5;
+      const isSiesta = bjHr >= 12.5 && bjHr < 16;
+      const defaultPose = isLateNight || isSiesta ? "curled_sleep" : "loaf";
+      const now = Date.now();
+      const def = {
+        pet_cat: {
+          x: 58.6, y: 71.2, facingLeft: true, pose: defaultPose, zone: "sofa", scale: 0.78, moveMs: 1200,
+          holdUntil: now + computePoseHoldMs(defaultPose, bjHr)
+        },
+        pet_dog: {
+          x: 21.6, y: 89.4, facingLeft: true, pose: defaultPose, zone: "rug", scale: 0.96, moveMs: 1200,
+          holdUntil: now + computePoseHoldMs(defaultPose, bjHr)
+        }
+      };
+      try {
+        const raw = localStorage.getItem(PET_LIFE_STORAGE_KEY);
+        if (!raw) return def;
+        const saved = JSON.parse(raw);
+        ["pet_cat", "pet_dog"].forEach((pid) => {
+          const s = saved?.[pid];
+          if (!s || !Number.isFinite(Number(s.x)) || !Number.isFinite(Number(s.y))) return;
+          if (!Number.isFinite(Number(s.holdUntil)) || Number(s.holdUntil) <= now) return;
+          if (["walk", "eat", "drink"].includes(s.pose)) return;
+          def[pid] = {
+            ...def[pid],
+            x: Number(s.x),
+            y: Number(s.y),
+            zone: pid === "pet_cat" && s.zone === "sofa" ? "sofa" : "rug",
+            facingLeft: Boolean(s.facingLeft),
+            pose: String(s.pose || defaultPose),
+            holdUntil: Number(s.holdUntil)
+          };
+        });
+      } catch {}
+      return def;
+    }
+
+    savePetLifeState() {
+      try {
+        const out = {};
+        ["pet_cat", "pet_dog"].forEach((pid) => {
+          const p = this.petPositions[pid];
+          if (!p) return;
+          out[pid] = {
+            x: p.x, y: p.y, zone: p.zone, facingLeft: Boolean(p.facingLeft),
+            pose: p.pose, holdUntil: Number(p.holdUntil || 0)
+          };
+        });
+        localStorage.setItem(PET_LIFE_STORAGE_KEY, JSON.stringify(out));
+      } catch {}
+    }
+
+    setPetPoseHold(petId, pose, customMs = 0) {
+      const pos = this.petPositions[petId];
+      if (!pos) return;
+      const bjHr = CD.getBeijingHour ? CD.getBeijingHour() : 20;
+      const dur = customMs > 0 ? customMs : computePoseHoldMs(pose, bjHr);
+      pos.holdUntil = Date.now() + dur;
+      this.savePetLifeState();
+    }
+
     loadBowlState() {
-      const def = { cat: { food: 1, water: 2 }, dog: { food: 1, water: 2 } };
+      const def = { food: 1, water: 2 };
       try {
         const raw = localStorage.getItem(BOWL_STORAGE_KEY);
-        if (!raw) return def;
-        const p = JSON.parse(raw);
-        return {
-          cat: { food: Math.max(0, Math.min(2, Number(p?.cat?.food ?? 1))), water: Math.max(0, Math.min(2, Number(p?.cat?.water ?? 2))) },
-          dog: { food: Math.max(0, Math.min(2, Number(p?.dog?.food ?? 1))), water: Math.max(0, Math.min(2, Number(p?.dog?.water ?? 2))) }
-        };
-      } catch {
-        return def;
-      }
+        if (raw) {
+          const p = JSON.parse(raw);
+          return {
+            food: Math.max(0, Math.min(2, Number(p?.food ?? 1))),
+            water: Math.max(0, Math.min(2, Number(p?.water ?? 2)))
+          };
+        }
+        const legacy = localStorage.getItem("withnana-pet-bowls-v1");
+        if (legacy) {
+          const lp = JSON.parse(legacy);
+          return {
+            food: Math.max(0, Math.min(2, Math.max(Number(lp?.cat?.food ?? 1), Number(lp?.dog?.food ?? 1)))),
+            water: Math.max(0, Math.min(2, Math.max(Number(lp?.cat?.water ?? 2), Number(lp?.dog?.water ?? 2))))
+          };
+        }
+      } catch {}
+      return def;
     }
 
     saveBowlState() {
@@ -2559,115 +2689,163 @@
     renderPetBowls(shellEl = null) {
       const shell = shellEl || this.container?.querySelector("#wn-cottage-shell");
       if (!shell || typeof CD.buildPetBowlSvg !== "function") return;
-      ["cat", "dog"].forEach((sp) => {
-        const slot = shell.querySelector(sp === "cat" ? "#wn-bowl-art-cat" : "#wn-bowl-art-dog");
-        if (!slot) return;
-        const st = this.bowls[sp] || { food: 1, water: 2 };
-        const sig = `${sp}:${st.food}:${st.water}`;
-        if (slot.dataset.sig === sig) return;
-        slot.dataset.sig = sig;
-        slot.innerHTML = CD.buildPetBowlSvg(sp, st.food, st.water);
-      });
+      const slot = shell.querySelector("#wn-bowl-art-shared");
+      if (!slot) return;
+      const st = this.bowls || { food: 1, water: 2 };
+      const sig = `shared:${st.food}:${st.water}`;
+      if (slot.dataset.sig === sig) return;
+      slot.dataset.sig = sig;
+      slot.innerHTML = CD.buildPetBowlSvg("shared", st.food, st.water);
     }
 
-    toggleBowlMenu(species) {
-      const next = this.openBowlMenu === species ? "" : species;
-      this.openBowlMenu = next;
-      const catPop = this.container?.querySelector("#wn-bowl-pop-cat");
-      const dogPop = this.container?.querySelector("#wn-bowl-pop-dog");
-      if (catPop) catPop.hidden = next !== "cat";
-      if (dogPop) dogPop.hidden = next !== "dog";
+    toggleBowlMenu() {
+      this.openBowlMenu = !this.openBowlMenu;
+      const pop = this.container?.querySelector("#wn-bowl-pop-shared");
+      if (pop) pop.hidden = !this.openBowlMenu;
     }
 
     hideBowlMenus() {
-      this.openBowlMenu = "";
-      const catPop = this.container?.querySelector("#wn-bowl-pop-cat");
-      const dogPop = this.container?.querySelector("#wn-bowl-pop-dog");
-      if (catPop) catPop.hidden = true;
-      if (dogPop) dogPop.hidden = true;
+      this.openBowlMenu = false;
+      const pop = this.container?.querySelector("#wn-bowl-pop-shared");
+      if (pop) pop.hidden = true;
     }
 
-    refillPetBowl(species, kind) {
-      const isCat = species === "cat";
-      const petId = isCat ? "pet_cat" : "pet_dog";
+    refillPetBowl(kind = "food") {
       const isFood = kind === "food";
-      this.bowls[species][kind] = 2;
+      this.bowls[kind] = 2;
       this.saveBowlState();
       this.renderPetBowls();
 
       CD.CottageAudio.playFoley(isFood ? "kibble" : "water");
       if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
-      this.spawnSceneFloat(isCat ? 20.5 : 80.5, 81.5, isFood ? (isCat ? ["🐟", "✨"] : ["🦴", "✨"]) : ["💧", "✨", "🫧"], 5);
+      this.spawnSceneFloat(22.8, 73.2, isFood ? ["🥣", "🐟", "🦴", "✨"] : ["💧", "✨", "🫧"], 5);
 
-      const petName = (this.host.getState()?.pets || []).find((p) => p.id === petId)?.name || (isCat ? "糯米" : "豆包");
+      // Strictly dispatch ONE pet first and politely queue the second pet so cat & dog NEVER eat at the same time!
+      const firstId = this.activeEaterPetId
+        ? this.activeEaterPetId
+        : (this.lastEaterPetId === "pet_cat" ? "pet_dog" : "pet_cat");
+      const secondId = firstId === "pet_cat" ? "pet_dog" : "pet_cat";
+      const pets = this.host.getState()?.pets || [];
+      const firstName = pets.find((p) => p.id === firstId)?.name || (firstId === "pet_cat" ? "糯米" : "豆包");
+      const secondName = pets.find((p) => p.id === secondId)?.name || (secondId === "pet_cat" ? "糯米" : "豆包");
+
       this.host.showToast(
         isFood
-          ? `${isCat ? "🐟" : "🦴"} 已给${petName}倒满香喷喷的新鲜口粮，它正小跑过来干饭啦 ✦`
-          : `💧 已给${petName}换好干净凉白开，它正跑过来喝水啦 ✦`,
-        2400
+          ? `🥣 靠墙食盆已添满新鲜口粮 · ${firstName}先过来干饭，${secondName}乖乖排队哦 ✦`
+          : `💧 靠墙水盆已换满凉白开 · ${firstName}先过去喝水，${secondName}稍后接着来 ✦`,
+        2600
       );
 
-      // Sync real D1 satiety & warmth gently in background when feeding
       if (isFood) {
-        this.host.apiFetch(`/pets/${encodeURIComponent(petId)}/interact`, {
+        this.host.apiFetch(`/pets/${encodeURIComponent(firstId)}/interact`, {
           method: "POST",
           body: JSON.stringify({ action: "feed" })
         }).then((res) => {
           if (res.ok && res.data?.pet) {
             const st = this.host.getState();
-            const idx = (st.pets || []).findIndex((p) => p.id === petId);
+            const idx = (st.pets || []).findIndex((p) => p.id === firstId);
             if (idx !== -1) st.pets[idx] = res.data.pet;
             if (res.data.home) st.home = res.data.home;
           }
         }).catch(() => {});
       }
 
-      this.sendPetToBowl(petId, kind);
+      if (!this.activeEaterPetId) {
+        this.bowlQueue = { petId: secondId, kind };
+        this.sendPetToBowl(firstId, kind);
+      } else {
+        this.bowlQueue = { petId: secondId, kind };
+      }
     }
 
     sendPetToBowl(petId, kind = "food") {
+      // STRICT MUTUAL EXCLUSION: never allow both cat & dog to occupy the shared left-wall bowls simultaneously!
+      if (this.activeEaterPetId && this.activeEaterPetId !== petId) {
+        if (!this.bowlQueue) this.bowlQueue = { petId, kind };
+        return;
+      }
+      if ((this.bowls?.[kind] || 0) <= 0) return;
+
       const isCat = petId === "pet_cat";
       const sp = isCat ? "cat" : "dog";
       const isFood = kind === "food";
-      // Align snout precisely to left sub-bowl (food) vs right sub-bowl (water)
-      const bowlX = isCat ? (isFood ? 24.4 : 25.8) : (isFood ? 75.2 : 77.2);
-      const bowlY = 85.6;
-      const faceBowlLeft = isCat; // Cat bowl is on the left (20.5%), dog bowl is on the right (80.5%)
-      const pose = kind === "food" ? "eat" : "drink";
+      this.activeEaterPetId = petId;
+      this.lastEaterPetId = petId;
+
+      // Left-of-window shared bowl sits at left: 23.6%, top: 77.6% -> snout aligns directly in front of food/water bowl
+      const bowlX = isFood ? 24.4 : 26.2;
+      const bowlY = 80.6;
+      const pose = isFood ? "eat" : "drink";
       const pool = CD.PET_WHISPERS[sp]?.[pose] || ["好香呀 ✦"];
       const line = pool[Math.floor(Math.random() * pool.length)];
-      this.petBusyUntil[petId] = Date.now() + 7800;
+      const eatDurationMs = randRange(11000, 15000);
+      this.petBusyUntil[petId] = Date.now() + eatDurationMs + 4200;
+
+      const finishMeal = () => {
+        if (!this.mounted) return;
+        if (this.bowls[kind] > 0) {
+          this.bowls[kind] = Math.max(0, this.bowls[kind] - 1);
+          this.saveBowlState();
+          this.renderPetBowls();
+        }
+        this.petPositions[petId].pose = "purring";
+        this.spawnBurst(petId, "♡", 2);
+        this.syncState(false);
+
+        const returnSpot = isCat ? { x: 30.2, y: 85.4 } : this.getDogHearthSpot();
+        this.petActionTimers[petId] = setTimeout(() => {
+          this.petActionTimers[petId] = 0;
+          if (!this.mounted) return;
+          this.movePetSmooth(petId, {
+            x: returnSpot.x,
+            y: returnSpot.y,
+            zone: "rug",
+            arrivalPose: isCat ? "cozy" : "loaf",
+            arrivalFacingLeft: !isCat,
+            onArrive: () => {
+              if (!this.mounted) return;
+              this.setPetPoseHold(petId, isCat ? "cozy" : "loaf");
+              if (this.activeEaterPetId === petId) this.activeEaterPetId = "";
+              const nextJob = this.bowlQueue;
+              this.bowlQueue = null;
+              if (nextJob && nextJob.petId !== petId && (this.bowls?.[nextJob.kind] || 0) > 0) {
+                setTimeout(() => {
+                  if (this.mounted && !this.activeEaterPetId) {
+                    this.sendPetToBowl(nextJob.petId, nextJob.kind);
+                  }
+                }, 1400);
+              }
+              if (isCat && Math.random() < 0.72) {
+                setTimeout(() => {
+                  if (this.mounted && this.activeEaterPetId !== "pet_cat" && this.petPositions.pet_cat.zone === "rug") {
+                    this.jumpCatToSofa();
+                  }
+                }, 2600);
+              }
+            }
+          });
+        }, 1600);
+      };
 
       const walkAndEat = () => {
         if (!this.mounted) return;
         this.movePetSmooth(petId, {
           x: bowlX, y: bowlY, zone: "rug",
           arrivalPose: pose,
-          arrivalFacingLeft: faceBowlLeft,
+          arrivalFacingLeft: true,
           onArrive: () => {
             if (!this.mounted) return;
             this.showPetBubble(petId, line, 3600);
-            this.spawnBurst(petId, kind === "food" ? (isCat ? "🐟" : "🦴") : "💧", 3);
+            this.spawnBurst(petId, isFood ? (isCat ? "🐟" : "🦴") : "💧", 3);
             if (this.petActionTimers[petId]) clearTimeout(this.petActionTimers[petId]);
             this.petActionTimers[petId] = setTimeout(() => {
               this.petActionTimers[petId] = 0;
-              if (!this.mounted) return;
-              // Visibly consume 1 notch of kibble/water after meal!
-              if (this.bowls[sp][kind] > 0) {
-                this.bowls[sp][kind] = Math.max(0, this.bowls[sp][kind] - 1);
-                this.saveBowlState();
-                this.renderPetBowls();
-              }
-              this.petPositions[petId].pose = "purring";
-              this.petBusyUntil[petId] = Date.now() + 1800;
-              this.syncState(false);
-              this.spawnBurst(petId, "♡", 2);
-            }, 4600);
+              finishMeal();
+            }, eatDurationMs);
           }
         });
       };
 
-      // If Nuomi is currently up on the sofa, she physically hops down FIRST before trotting to her bowl!
       if (isCat && this.petPositions.pet_cat.zone === "sofa") {
         this.jumpCatOffSofa(walkAndEat, "left");
       } else {
@@ -2803,26 +2981,32 @@
     jumpCatToSofa(customBubble = "") {
       const pos = this.petPositions.pet_cat;
       if (!pos || pos.zone === "sofa") return;
-      // Pick the clearer open sofa flank (left flank x=29 -> sofa x=38, or right flank x=69 -> sofa x=60) — NEVER jump through coffee table!
-      const useLeft = pos.x <= 50;
-      const launchX = useLeft ? 29.2 : 69.5;
+      const rightSpot = this.getCatRightSofaSpot();
+      const launchX = 69.2;
       const launchY = 85.4;
-      const landX = useLeft ? 38.5 + Math.random() * 4.5 : 57.5 + Math.random() * 4.0;
-      const landY = 71.2;
-      this.petBusyUntil.pet_cat = Date.now() + 3600;
+      const landX = rightSpot.x;
+      const landY = rightSpot.y;
+      this.petBusyUntil.pet_cat = Date.now() + 3800;
       this.catSofaTurns = 0;
 
       this.movePetSmooth("pet_cat", {
         x: launchX, y: launchY, zone: "rug",
-        arrivalPose: "look_up", arrivalFacingLeft: !useLeft,
+        arrivalPose: "look_up", arrivalFacingLeft: true,
         onArrive: () => {
           if (!this.mounted) return;
           this.petActionTimers.pet_cat = setTimeout(() => {
             this.petActionTimers.pet_cat = 0;
             this.runParabolicJump("pet_cat", landX, landY, "sofa", () => {
+              const bjHr = CD.getBeijingHour ? CD.getBeijingHour() : 20;
+              const isLateNight = bjHr >= 23 || bjHr < 6.5;
+              const arrivePose = isLateNight ? "curled_sleep" : "loaf";
+              this.petPositions.pet_cat.pose = arrivePose;
+              this.petPositions.pet_cat.facingLeft = true;
+              this.setPetPoseHold("pet_cat", arrivePose);
+              this.syncState(false);
               const pool = CD.PET_WHISPERS.cat.sofa;
               const line = customBubble || pool[Math.floor(Math.random() * pool.length)];
-              if (customBubble || Math.random() < 0.65) this.showPetBubble("pet_cat", line, 3000);
+              if (customBubble || Math.random() < 0.55) this.showPetBubble("pet_cat", line, 3000);
             });
           }, 260);
         }
@@ -2882,79 +3066,115 @@
     runCatDecision() {
       if (!this.isVisuallyRunning() || !this.container) return;
       const st = this.host.getState();
-      if (Date.now() < (this.petBusyUntil.pet_cat || 0)) return;
+      const now = Date.now();
+      const pos = this.petPositions.pet_cat;
+      if (!pos || now < (this.petBusyUntil.pet_cat || 0) || now < (pos.holdUntil || 0)) return;
+      if (this.activeEaterPetId === "pet_cat") return;
       if (st.togetherMode?.active) {
-        if (this.petPositions.pet_cat.zone === "sofa") {
+        if (pos.zone === "sofa") {
           this.jumpCatOffSofa(() => {
             this.movePetSmooth("pet_cat", { x: 43.0 + Math.random() * 1.2, y: 93.6, zone: "rug", arrivalPose: "purring", arrivalFacingLeft: false });
           });
           return;
         }
-        this.petPositions.pet_cat = { x: 43.0 + Math.random() * 1.2, y: 93.6, facingLeft: false, pose: Math.random() < 0.7 ? "purring" : "cozy", zone: "rug", scale: 1.0, moveMs: 1100 };
+        this.petPositions.pet_cat = { x: 43.0 + Math.random() * 1.2, y: 93.6, facingLeft: false, pose: "purring", zone: "rug", scale: 1.0, moveMs: 1100 };
+        this.setPetPoseHold("pet_cat", "purring");
         this.syncState(false);
         return;
       }
 
-      const pos = this.petPositions.pet_cat;
       const bjHr = CD.getBeijingHour ? CD.getBeijingHour() : 20;
-      const isLateNight = bjHr >= 0 && bjHr < 5.5;
-      const fireLit = Boolean(this.container?.querySelector("#wn-cottage-shell")?.classList.contains("is-fire-lit"));
+      const isLateNight = bjHr >= 23 || bjHr < 6.5;
+      const isSiesta = bjHr >= 12.5 && bjHr < 16;
       const roll = Math.random();
+
+      if (isLateNight) {
+        if (pos.zone !== "sofa") {
+          this.jumpCatToSofa("夜深了，回沙发右侧蜷着睡觉去啦 🌙");
+          return;
+        }
+        const nextPose = roll < 0.88 ? "curled_sleep" : "groom";
+        pos.pose = nextPose;
+        pos.facingLeft = true;
+        this.setPetPoseHold("pet_cat", nextPose);
+        this.syncState(false);
+        return;
+      }
 
       if (pos.zone === "sofa") {
         this.catSofaTurns += 1;
-        if (this.catSofaTurns >= 4 || roll < 0.16) {
-          this.jumpCatOffSofa();
+        if (this.catSofaTurns >= 5 && roll < 0.24) {
+          this.jumpCatOffSofa(() => {
+            if (!this.mounted) return;
+            const spot = this.pickClearFloorSpot("pet_cat");
+            this.movePetSmooth("pet_cat", {
+              x: spot.x, y: spot.y, zone: "rug", arrivalPose: "cozy",
+              onArrive: () => this.setPetPoseHold("pet_cat", "cozy")
+            });
+          });
           return;
         }
-        if (roll < 0.52) {
-          // Graceful stroll along the bouclé sofa seat!
-          const nx = pos.x < 49 ? 52 + Math.random() * 10 : 37 + Math.random() * 10;
-          const arrive = Math.random() < 0.5 ? "cozy" : "loaf";
-          this.movePetSmooth("pet_cat", { x: nx, y: 71.2, zone: "sofa", arrivalPose: arrive });
-        } else if (roll < 0.72) {
+        if (!this.activeEaterPetId && (this.bowls.food > 0 || this.bowls.water > 0) && roll < 0.14) {
+          const kind = this.bowls.food > 0 && (Math.random() < 0.6 || this.bowls.water === 0) ? "food" : "water";
+          this.sendPetToBowl("pet_cat", kind);
+          return;
+        }
+        if (isSiesta && roll < 0.62) {
+          pos.pose = "curled_sleep";
+          pos.facingLeft = true;
+          this.setPetPoseHold("pet_cat", "curled_sleep");
+          this.syncState(false);
+        } else if (roll < 0.42) {
+          const rightSpot = this.getCatRightSofaSpot();
+          const arrive = Math.random() < 0.65 ? "loaf" : "cozy";
+          this.movePetSmooth("pet_cat", {
+            x: rightSpot.x, y: rightSpot.y, zone: "sofa", arrivalPose: arrive, arrivalFacingLeft: true,
+            onArrive: () => this.setPetPoseHold("pet_cat", arrive)
+          });
+        } else if (roll < 0.64) {
           pos.pose = "groom";
+          this.setPetPoseHold("pet_cat", "groom");
           this.syncState(false);
-          if (Math.random() < 0.45) this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.groom[Math.floor(Math.random() * CD.PET_WHISPERS.cat.groom.length)], 2800);
-        } else if (roll < 0.86) {
+          if (Math.random() < 0.35) this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.groom[Math.floor(Math.random() * CD.PET_WHISPERS.cat.groom.length)], 2800);
+        } else if (roll < 0.76) {
           pos.pose = "stretch";
+          this.setPetPoseHold("pet_cat", "stretch");
           this.syncState(false);
-          if (Math.random() < 0.45) this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.stretch[0], 2600);
+        } else if (roll < 0.88) {
+          pos.pose = "curled_sleep";
+          this.setPetPoseHold("pet_cat", "curled_sleep");
+          this.syncState(false);
         } else {
           pos.pose = "loaf";
+          this.setPetPoseHold("pet_cat", "loaf");
           this.syncState(false);
         }
         return;
       }
 
-      // Cat on rug/floor
-      if (roll < 0.24) {
+      if (roll < 0.48) {
         this.jumpCatToSofa();
-      } else if (roll < 0.45) {
-        const spot = this.pickClearFloorSpot("pet_cat");
-        this.movePetSmooth("pet_cat", { x: spot.x, y: spot.y, zone: "rug", arrivalPose: Math.random() < 0.5 ? "cozy" : "loaf" });
-      } else if (roll < 0.59) {
-        pos.pose = "groom";
-        this.syncState(false);
-        if (Math.random() < 0.4) this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.groom[0], 2800);
-      } else if (roll < 0.71) {
-        pos.pose = "stretch";
-        this.syncState(false);
-        if (Math.random() < 0.4) this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.stretch[Math.floor(Math.random() * CD.PET_WHISPERS.cat.stretch.length)], 2800);
-      } else if (roll < 0.82 && fireLit) {
-        this.movePetSmooth("pet_cat", {
-          x: 22.5 + Math.random() * 2.5, y: 89.5 + Math.random() * 2, zone: "rug",
-          arrivalPose: "loaf", arrivalFacingLeft: true,
-          bubble: Math.random() < 0.5 ? CD.PET_WHISPERS.cat.hearth[0] : ""
-        });
-      } else if (roll < 0.92 && (this.bowls.cat.food > 0 || this.bowls.cat.water > 0)) {
-        const kind = this.bowls.cat.food > 0 && (Math.random() < 0.6 || this.bowls.cat.water === 0) ? "food" : "water";
+      } else if (roll < 0.64 && !this.activeEaterPetId && (this.bowls.food > 0 || this.bowls.water > 0)) {
+        const kind = this.bowls.food > 0 && (Math.random() < 0.6 || this.bowls.water === 0) ? "food" : "water";
         this.sendPetToBowl("pet_cat", kind);
-      } else if (isLateNight || roll > 0.95) {
-        pos.pose = "curled_sleep";
+      } else if (roll < 0.78) {
+        const spot = this.pickClearFloorSpot("pet_cat");
+        const arrive = Math.random() < 0.55 ? "loaf" : "cozy";
+        this.movePetSmooth("pet_cat", {
+          x: spot.x, y: spot.y, zone: "rug", arrivalPose: arrive,
+          onArrive: () => this.setPetPoseHold("pet_cat", arrive)
+        });
+      } else if (roll < 0.88) {
+        pos.pose = "groom";
+        this.setPetPoseHold("pet_cat", "groom");
+        this.syncState(false);
+      } else if (roll < 0.94) {
+        pos.pose = "stretch";
+        this.setPetPoseHold("pet_cat", "stretch");
         this.syncState(false);
       } else {
         pos.pose = "cozy";
+        this.setPetPoseHold("pet_cat", "cozy");
         this.syncState(false);
       }
     }
@@ -2962,61 +3182,98 @@
     runDogDecision() {
       if (!this.isVisuallyRunning() || !this.container) return;
       const st = this.host.getState();
-      if (Date.now() < (this.petBusyUntil.pet_dog || 0)) return;
+      const now = Date.now();
+      const pos = this.petPositions.pet_dog;
+      if (!pos || now < (this.petBusyUntil.pet_dog || 0) || now < (pos.holdUntil || 0)) return;
+      if (this.activeEaterPetId === "pet_dog") return;
       if (st.togetherMode?.active) {
-        this.petPositions.pet_dog = { x: 55.8 + Math.random() * 1.2, y: 93.6, facingLeft: true, pose: Math.random() < 0.7 ? "purring" : "cozy", zone: "rug", scale: 1.0, moveMs: 1100 };
+        this.petPositions.pet_dog = { x: 55.8 + Math.random() * 1.2, y: 93.6, facingLeft: true, pose: "purring", zone: "rug", scale: 1.0, moveMs: 1100 };
+        this.setPetPoseHold("pet_dog", "purring");
         this.syncState(false);
         return;
       }
 
-      const pos = this.petPositions.pet_dog;
       const bjHr = CD.getBeijingHour ? CD.getBeijingHour() : 20;
-      const isLateNight = bjHr >= 0 && bjHr < 5.5;
-      const fireLit = Boolean(this.container?.querySelector("#wn-cottage-shell")?.classList.contains("is-fire-lit"));
+      const isLateNight = bjHr >= 23 || bjHr < 6.5;
+      const isSiesta = bjHr >= 12.5 && bjHr < 16;
+      const nearHearth = pos.x <= 28.5 && pos.y >= 84.5;
       const roll = Math.random();
 
-      if (roll < 0.27) {
-        const spot = this.pickClearFloorSpot("pet_dog");
-        this.movePetSmooth("pet_dog", { x: spot.x, y: spot.y, zone: "rug", arrivalPose: Math.random() < 0.55 ? "cozy" : "sniff" });
-      } else if (roll < 0.42) {
-        pos.pose = "play_bow";
+      if (isLateNight) {
+        if (!nearHearth) {
+          const hs = this.getDogHearthSpot();
+          this.movePetSmooth("pet_dog", {
+            x: hs.x, y: hs.y, zone: "rug", arrivalPose: "curled_sleep", arrivalFacingLeft: true,
+            bubble: "窝在壁炉旁暖暖地睡大觉啦 🌙",
+            onArrive: () => this.setPetPoseHold("pet_dog", "curled_sleep")
+          });
+          return;
+        }
+        const nextPose = roll < 0.88 ? "curled_sleep" : "loaf";
+        pos.pose = nextPose;
+        pos.facingLeft = true;
+        this.setPetPoseHold("pet_dog", nextPose);
         this.syncState(false);
-        if (Math.random() < 0.45) this.showPetBubble("pet_dog", CD.PET_WHISPERS.dog.play_bow[Math.floor(Math.random() * CD.PET_WHISPERS.dog.play_bow.length)], 2800);
-      } else if (roll < 0.56) {
-        const spot = this.pickClearFloorSpot("pet_dog");
+        return;
+      }
+
+      if (isSiesta && roll < 0.58) {
+        if (!nearHearth) {
+          const hs = this.getDogHearthSpot();
+          this.movePetSmooth("pet_dog", {
+            x: hs.x, y: hs.y, zone: "rug", arrivalPose: "curled_sleep", arrivalFacingLeft: true,
+            onArrive: () => this.setPetPoseHold("pet_dog", "curled_sleep")
+          });
+        } else {
+          pos.pose = "curled_sleep";
+          pos.facingLeft = true;
+          this.setPetPoseHold("pet_dog", "curled_sleep");
+          this.syncState(false);
+        }
+        return;
+      }
+
+      if (!nearHearth && roll < 0.46) {
+        const hs = this.getDogHearthSpot();
+        const arrive = Math.random() < 0.72 ? "loaf" : "cozy";
         this.movePetSmooth("pet_dog", {
-          x: spot.x, y: spot.y, zone: "rug", arrivalPose: "sniff",
-          bubble: Math.random() < 0.4 ? CD.PET_WHISPERS.dog.sniff[0] : ""
+          x: hs.x, y: hs.y, zone: "rug", arrivalPose: arrive, arrivalFacingLeft: true,
+          bubble: Math.random() < 0.4 ? CD.PET_WHISPERS.dog.hearth[0] : "",
+          onArrive: () => this.setPetPoseHold("pet_dog", arrive)
         });
-      } else if (roll < 0.70 && (this.bowls.dog.food > 0 || this.bowls.dog.water > 0)) {
-        const kind = this.bowls.dog.food > 0 && (Math.random() < 0.6 || this.bowls.dog.water === 0) ? "food" : "water";
+      } else if (roll < 0.58 && !this.activeEaterPetId && (this.bowls.food > 0 || this.bowls.water > 0)) {
+        const kind = this.bowls.food > 0 && (Math.random() < 0.6 || this.bowls.water === 0) ? "food" : "water";
         this.sendPetToBowl("pet_dog", kind);
-      } else if (roll < 0.80 && fireLit && this.petPositions.pet_cat.x > 30) {
+      } else if (roll < 0.72) {
+        const spot = this.pickClearFloorSpot("pet_dog");
+        const arrive = Math.random() < 0.5 ? "cozy" : "sniff";
         this.movePetSmooth("pet_dog", {
-          x: 25.5 + Math.random() * 3.0, y: 92.2, zone: "rug",
-          arrivalPose: "loaf", arrivalFacingLeft: true,
-          bubble: Math.random() < 0.45 ? CD.PET_WHISPERS.dog.hearth[0] : ""
+          x: spot.x, y: spot.y, zone: "rug", arrivalPose: arrive,
+          onArrive: () => this.setPetPoseHold("pet_dog", arrive)
         });
-      } else if (roll < 0.90) {
-        pos.pose = "loaf";
+      } else if (roll < 0.80) {
+        pos.pose = "play_bow";
+        this.setPetPoseHold("pet_dog", "play_bow");
         this.syncState(false);
-      } else if (isLateNight || roll > 0.95) {
-        pos.pose = "curled_sleep";
+        if (Math.random() < 0.35) this.showPetBubble("pet_dog", CD.PET_WHISPERS.dog.play_bow[Math.floor(Math.random() * CD.PET_WHISPERS.dog.play_bow.length)], 2800);
+      } else if (roll < 0.92) {
+        pos.pose = "loaf";
+        if (nearHearth) pos.facingLeft = true;
+        this.setPetPoseHold("pet_dog", "loaf");
         this.syncState(false);
       } else {
         pos.pose = "cozy";
+        this.setPetPoseHold("pet_dog", "cozy");
         this.syncState(false);
-        if (Math.random() < 0.35) {
-          const pool = CD.PET_WHISPERS.dog.cozy;
-          this.showPetBubble("pet_dog", pool[Math.floor(Math.random() * pool.length)], 2800);
-        }
       }
     }
 
     schedulePetBrain(petId, delayMs = 0) {
       if (this.petBrainTimers[petId]) { clearTimeout(this.petBrainTimers[petId]); this.petBrainTimers[petId] = 0; }
       if (!this.isVisuallyRunning()) return;
-      const wait = delayMs > 0 ? delayMs : petId === "pet_cat" ? (5800 + Math.random() * 3600) : (6400 + Math.random() * 3800);
+      const pos = this.petPositions[petId];
+      const remHold = Math.max(0, (pos?.holdUntil || 0) - Date.now());
+      const wait = delayMs > 0 ? delayMs : Math.min(20000, Math.max(8500, remHold + 300));
       this.petBrainTimers[petId] = setTimeout(() => {
         this.petBrainTimers[petId] = 0;
         if (!this.isVisuallyRunning()) return;
@@ -3027,9 +3284,8 @@
     }
 
     startAiLoop() {
-      // Independent staggered brains so Nuomi & Doubao feel genuinely alive right within ~3s of opening!
-      this.schedulePetBrain("pet_cat", 3200);
-      this.schedulePetBrain("pet_dog", 5400);
+      this.schedulePetBrain("pet_cat", 9000);
+      this.schedulePetBrain("pet_dog", 12500);
     }
 
     /* ==================== 7. CANVAS ATMOSPHERIC FX + SHOOTING STARS ==================== */
@@ -3591,91 +3847,346 @@
       this.host.openModal("wn-simple-modal");
     }
 
-    openMixerModal() {
+    async openMixerModal() {
       const st = this.host.getState();
-      const vinyl = st.home?.vinyl || { trackTitle: "坂本龙一 · Aqua" };
+      const vinyl = st.home?.vinyl || { trackTitle: "客厅黑胶留声" };
       const savedMix = st.cottageV2?.prefs?.mixer || { fireplace: 0.45, rain: 0, purr: 0, piano: 0.35 };
+      const savedMusic = st.cottageV2?.prefs?.music || { trackId: "", trackTitle: "", loopMode: "list", volume: 0.72 };
       const curLevels = CD.CottageAudio.isPlaying ? { ...CD.CottageAudio.levels } : { ...savedMix };
+      CD.CottageAudio.setMusicVolume(savedMusic.volume ?? 0.72);
+      CD.CottageAudio.setMusicLoopMode(savedMusic.loopMode || "list");
+
       const channels = [
-        { key: "fireplace", label: "🔥 壁炉柴火噼啪" },
-        { key: "rain", label: "🌧 江南窗外细雨" },
-        { key: "purr", label: "🐱 小猫呼吸呼噜" },
-        { key: "piano", label: "🎹 Lo-Fi 暖电钢琴" }
+        { key: "fireplace", label: "🔥 壁炉柴火" },
+        { key: "rain", label: "🌧 窗外细雨" },
+        { key: "purr", label: "🐱 小猫呼噜" },
+        { key: "piano", label: "🎹 内置黑胶电钢" }
       ];
 
-      document.getElementById("wn-simple-title").textContent = "4 轨治愈白噪音 & Lo-Fi 暖电钢混音台";
+      const fmtSec = (s) => {
+        if (!Number.isFinite(s) || s <= 0) return "0:00";
+        const m = Math.floor(s / 60);
+        const r = Math.floor(s % 60);
+        return `${m}:${String(r).padStart(2, "0")}`;
+      };
+
+      const titleEl = document.getElementById("wn-simple-title");
       const body = document.getElementById("wn-simple-body");
-      body.innerHTML = `
-        <div class="wn-form-stack">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.6rem;">
-            <span style="font-size:0.82rem;color:var(--muted);">纯浏览器离线实时合成 · 可自由叠加 4 条治愈声道</span>
-            <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-mix-master-btn">${CD.CottageAudio.hasActiveSound() ? "🔇 一键静音" : "▶ 开启小屋混音"}</button>
-          </div>
-          <div class="wn-mixer-list">
-            ${channels
-              .map(
-                (c) => `
-              <label class="wn-mixer-row">
-                <span>${c.label}</span>
-                <input type="range" min="0" max="100" value="${Math.round((curLevels[c.key] || 0) * 100)}" data-mix-ch="${c.key}">
-                <span data-mix-val="${c.key}">${Math.round((curLevels[c.key] || 0) * 100)}%</span>
-              </label>`
-              )
-              .join("")}
-          </div>
-          <label class="wn-field">
-            <span>贴在黑胶唱片封套上的「共享歌名」</span>
-            <input id="wn-vinyl-track" type="text" maxlength="60" value="${esc(vinyl.trackTitle || "")}" placeholder="如：坂本龙一 - Aqua">
-          </label>
-          <button type="button" class="wn-btn-primary wn-btn-full" id="wn-mix-save-btn">保存混音配方与唱片封套 ✦</button>
-        </div>
-      `;
+      if (!titleEl || !body) return;
+      titleEl.textContent = "客厅黑胶唱片机 · 云盘音乐与环境音";
 
-      const masterBtn = body.querySelector("#wn-mix-master-btn");
-      masterBtn?.addEventListener("click", () => {
-        if (CD.CottageAudio.hasActiveSound()) {
-          CD.CottageAudio.stopAll();
-          masterBtn.textContent = "▶ 开启小屋混音";
-          this.host.showToast("🔇 已静音小屋混音台");
+      const playByOffset = async (delta) => {
+        if (!this.cloudTracks.length) return;
+        const ms = CD.CottageAudio.getMusicState();
+        const curIdx = this.cloudTracks.findIndex((t) => t.id === ms.track?.id);
+        let nextIdx = 0;
+        if (ms.loopMode === "shuffle" && this.cloudTracks.length > 1) {
+          do { nextIdx = Math.floor(Math.random() * this.cloudTracks.length); } while (nextIdx === curIdx);
         } else {
-          if (!Object.values(curLevels).some((v) => v > 0.02)) { curLevels.fireplace = 0.45; curLevels.piano = 0.35; }
-          CD.CottageAudio.startMixer(curLevels);
-          masterBtn.textContent = "🔇 一键静音";
-          this.host.showToast("♫ 小屋 4 轨暖音已响起 ✦");
+          nextIdx = curIdx === -1 ? 0 : (curIdx + delta + this.cloudTracks.length) % this.cloudTracks.length;
         }
+        const target = this.cloudTracks[nextIdx];
+        if (!target) return;
+        await CD.CottageAudio.playCloudTrack(target);
+        this.host.apiFetch("/home/prefs", {
+          method: "PUT",
+          body: JSON.stringify({ music: { trackId: target.id, trackTitle: target.title, loopMode: CD.CottageAudio.musicLoopMode, volume: CD.CottageAudio.musicVolume } })
+        }).catch(() => {});
         this.syncState(false);
-      });
+        renderStudio();
+      };
 
-      body.querySelectorAll("[data-mix-ch]").forEach((rng) => {
-        rng.addEventListener("input", () => {
-          const ch = rng.dataset.mixCh;
-          const v = Number(rng.value) / 100;
-          curLevels[ch] = v;
-          const lbl = body.querySelector(`[data-mix-val="${ch}"]`);
-          if (lbl) lbl.textContent = `${rng.value}%`;
-          if (!CD.CottageAudio.isPlaying && v > 0.02) {
-            CD.CottageAudio.startMixer(curLevels);
-            if (masterBtn) masterBtn.textContent = "🔇 一键静音";
+      CD.CottageAudio.musicEndedHandler = () => { playByOffset(1); };
+
+      const loopLabels = { list: "🔁 列表循环", single: "🔂 单曲循环", shuffle: "🔀 随机播放" };
+      let loadingCloud = !this.musicLoaded;
+      let uploadingMsg = "";
+
+      const renderStudio = () => {
+        const ms = CD.CottageAudio.getMusicState();
+        const activeTrack = ms.track || this.cloudTracks.find((t) => t.id === savedMusic.trackId) || this.cloudTracks[0] || null;
+        const anyPlaying = CD.CottageAudio.hasActiveSound();
+        const pct = ms.duration > 0 ? Math.min(100, (ms.currentTime / ms.duration) * 100) : 0;
+
+        body.innerHTML = `
+          <div class="wn-vinyl-studio">
+            <div class="wn-vs-deck">
+              <div class="wn-vs-disc-wrap${anyPlaying ? " is-spinning" : ""}" aria-hidden="true">
+                <div class="wn-vs-disc">
+                  <div class="wn-vs-disc-label"></div>
+                </div>
+              </div>
+              <div class="wn-vs-info">
+                <span class="wn-vs-kicker">CLOUD VINYL DECK · 云盘黑胶</span>
+                <strong class="wn-vs-title">${esc(activeTrack ? activeTrack.title : (vinyl.trackTitle || "内置暖音黑胶 · 客厅夜曲"))}</strong>
+                <span class="wn-vs-artist">${esc(activeTrack ? activeTrack.artist : (anyPlaying ? "内置 Lo-Fi 暖音播放中" : "点击播放云盘 MP3 或内置暖音"))}</span>
+                <div class="wn-vs-controls">
+                  <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-prev" ${this.cloudTracks.length < 2 ? "disabled" : ""} aria-label="上一首">⏮</button>
+                  <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-vs-play">${ms.playing || (!activeTrack && anyPlaying) ? "⏸ 暂停" : "▶ 播放"}</button>
+                  <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-next" ${this.cloudTracks.length < 2 ? "disabled" : ""} aria-label="下一首">⏭</button>
+                  <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-loop">${loopLabels[ms.loopMode || "list"]}</button>
+                </div>
+              </div>
+            </div>
+
+            ${
+              activeTrack
+                ? `<div class="wn-vs-progress">
+                    <span id="wn-vs-cur">${fmtSec(ms.currentTime)}</span>
+                    <input id="wn-vs-seek" type="range" min="0" max="1000" value="${Math.round(pct * 10)}">
+                    <span id="wn-vs-dur">${fmtSec(ms.duration)}</span>
+                  </div>`
+                : ""
+            }
+
+            <label class="wn-mixer-row wn-vs-vol-row">
+              <span>🔊 唱片音量</span>
+              <input id="wn-vs-vol" type="range" min="0" max="100" value="${Math.round((ms.volume ?? 0.72) * 100)}">
+              <span id="wn-vs-vol-val">${Math.round((ms.volume ?? 0.72) * 100)}%</span>
+            </label>
+
+            <div class="wn-vs-lib">
+              <div class="wn-vs-lib-head">
+                <strong>☁️ 云盘唱片架（${this.cloudTracks.length} 首）</strong>
+                <div class="wn-vs-lib-acts">
+                  <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-refresh">刷新</button>
+                  <label class="wn-btn-primary wn-btn-sm wn-vs-upload-lbl">
+                    + 上传 MP3
+                    <input id="wn-vs-file" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" multiple hidden>
+                  </label>
+                </div>
+              </div>
+              ${uploadingMsg ? `<div class="wn-vs-status">${esc(uploadingMsg)}</div>` : ""}
+              ${
+                loadingCloud
+                  ? `<div class="wn-vs-empty">正在读取 Google 云盘 WithNana/Music 唱片架…</div>`
+                  : this.cloudTracks.length
+                    ? `<div class="wn-vs-track-list">
+                        ${this.cloudTracks
+                          .map((tr) => {
+                            const isCur = ms.track?.id === tr.id;
+                            return `
+                              <div class="wn-vs-track${isCur ? " is-active" : ""}">
+                                <button type="button" class="wn-vs-track-main" data-play-track="${esc(tr.id)}">
+                                  <span class="wn-vs-track-ico">${isCur && ms.playing ? "♫" : "💿"}</span>
+                                  <span class="wn-vs-track-meta">
+                                    <strong>${esc(tr.title)}</strong>
+                                    <small>${esc(tr.artist)}</small>
+                                  </span>
+                                </button>
+                                <button type="button" class="wn-vs-track-del" data-del-track="${esc(tr.id)}" aria-label="删除唱片" title="从云盘移除">×</button>
+                              </div>
+                            `;
+                          })
+                          .join("")}
+                      </div>`
+                    : `<div class="wn-vs-empty">云盘唱片架已就绪（<code>WarmStudySanctuary/WithNana/Music</code>）。<br>点右上角「+ 上传 MP3」或稍后发我 MP3 导入即可黑胶播放，现在也可直接开启下方内置暖音 ✦</div>`
+              }
+            </div>
+
+            <details class="wn-vs-ambient">
+              <summary>🌿 叠加客厅环境白噪音（壁炉 / 细雨 / 呼噜 / 内置电钢）</summary>
+              <div class="wn-mixer-list" style="margin-top:0.55rem;">
+                ${channels
+                  .map(
+                    (c) => `
+                  <label class="wn-mixer-row">
+                    <span>${c.label}</span>
+                    <input type="range" min="0" max="100" value="${Math.round((curLevels[c.key] || 0) * 100)}" data-mix-ch="${c.key}">
+                    <span data-mix-val="${c.key}">${Math.round((curLevels[c.key] || 0) * 100)}%</span>
+                  </label>`
+                  )
+                  .join("")}
+              </div>
+              <div style="display:flex;gap:0.5rem;margin-top:0.55rem;">
+                <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-mix-master-btn" style="flex:1;">${CD.CottageAudio.isPlaying ? "🔇 关闭环境音" : "▶ 开启环境白噪音"}</button>
+                <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-mix-save-btn" style="flex:1;">保存音乐设置 ✦</button>
+              </div>
+            </details>
+          </div>
+        `;
+
+        body.querySelector("#wn-vs-play")?.addEventListener("click", async () => {
+          if (activeTrack) {
+            if (ms.playing && ms.track?.id === activeTrack.id) {
+              CD.CottageAudio.pauseCloudTrack();
+            } else {
+              const ok = await CD.CottageAudio.playCloudTrack(activeTrack);
+              if (!ok) this.host.showToast("音频加载失败，请检查云盘连接或稍后重试");
+            }
           } else {
-            CD.CottageAudio.applyLevels(curLevels);
+            if (CD.CottageAudio.isPlaying) {
+              CD.CottageAudio.stopAll();
+            } else {
+              if (!Object.values(curLevels).some((v) => v > 0.02)) { curLevels.fireplace = 0.42; curLevels.piano = 0.42; }
+              CD.CottageAudio.startMixer(curLevels);
+              this.host.showToast("♫ 内置黑胶暖音已响起 ✦", 2000);
+            }
           }
           this.syncState(false);
+          renderStudio();
         });
+        body.querySelector("#wn-vs-prev")?.addEventListener("click", () => playByOffset(-1));
+        body.querySelector("#wn-vs-next")?.addEventListener("click", () => playByOffset(1));
+        body.querySelector("#wn-vs-loop")?.addEventListener("click", () => {
+          const order = ["list", "single", "shuffle"];
+          const next = order[(order.indexOf(CD.CottageAudio.musicLoopMode || "list") + 1) % order.length];
+          CD.CottageAudio.setMusicLoopMode(next);
+          this.host.apiFetch("/home/prefs", { method: "PUT", body: JSON.stringify({ music: { loopMode: next } }) }).catch(() => {});
+          renderStudio();
+        });
+        body.querySelector("#wn-vs-seek")?.addEventListener("input", (ev) => {
+          const dur = CD.CottageAudio.getMusicState().duration;
+          if (dur > 0) CD.CottageAudio.seekCloudTrack((Number(ev.target.value) / 1000) * dur);
+        });
+        body.querySelector("#wn-vs-vol")?.addEventListener("input", (ev) => {
+          const v = Number(ev.target.value) / 100;
+          CD.CottageAudio.setMusicVolume(v);
+          const lbl = body.querySelector("#wn-vs-vol-val");
+          if (lbl) lbl.textContent = `${ev.target.value}%`;
+        });
+        body.querySelector("#wn-vs-refresh")?.addEventListener("click", () => fetchCloudTracks(true));
+
+        body.querySelector("#wn-vs-file")?.addEventListener("change", async (ev) => {
+          const files = [...(ev.target.files || [])];
+          if (!files.length) return;
+          for (let i = 0; i < files.length; i++) {
+            const f = files[i];
+            uploadingMsg = `正在上传 (${i + 1}/${files.length})：${f.name} → Google 云盘…`;
+            renderStudio();
+            const res = await fetch(`/api/journal/withnana/music/upload?fileName=${encodeURIComponent(f.name)}`, {
+              method: "POST",
+              credentials: "include",
+              headers: { "Content-Type": f.type || "audio/mpeg" },
+              body: f
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data?.track) {
+              this.cloudTracks = [data.track, ...this.cloudTracks.filter((x) => x.id !== data.track.id)];
+            } else {
+              this.host.showToast(data?.error || `上传 ${f.name} 失败`, 2600);
+            }
+          }
+          uploadingMsg = "";
+          this.host.showToast("✦ 唱片已存入 Google 云盘曲库", 2200);
+          renderStudio();
+        });
+
+        body.querySelectorAll("[data-play-track]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const tr = this.cloudTracks.find((x) => x.id === btn.dataset.playTrack);
+            if (!tr) return;
+            if (ms.track?.id === tr.id && ms.playing) {
+              CD.CottageAudio.pauseCloudTrack();
+            } else {
+              await CD.CottageAudio.playCloudTrack(tr);
+              this.host.apiFetch("/home/prefs", {
+                method: "PUT",
+                body: JSON.stringify({ music: { trackId: tr.id, trackTitle: tr.title, loopMode: CD.CottageAudio.musicLoopMode, volume: CD.CottageAudio.musicVolume } })
+              }).catch(() => {});
+            }
+            this.syncState(false);
+            renderStudio();
+          });
+        });
+
+        body.querySelectorAll("[data-del-track]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const tid = btn.dataset.delTrack;
+            if (!tid) return;
+            const res = await this.host.apiFetch(`/music/${encodeURIComponent(tid)}`, { method: "DELETE" });
+            if (res.ok) {
+              if (CD.CottageAudio.musicTrack?.id === tid) CD.CottageAudio.stopCloudTrack();
+              this.cloudTracks = this.cloudTracks.filter((x) => x.id !== tid);
+              this.host.showToast("已从云盘唱片架移除", 1800);
+              this.syncState(false);
+              renderStudio();
+            }
+          });
+        });
+
+        const masterBtn = body.querySelector("#wn-mix-master-btn");
+        masterBtn?.addEventListener("click", () => {
+          if (CD.CottageAudio.isPlaying) {
+            CD.CottageAudio.timers.forEach((id) => clearInterval(id));
+            CD.CottageAudio.timers = [];
+            CD.CottageAudio.nodes.forEach((n) => { try { n.stop?.(); n.disconnect?.(); } catch {} });
+            CD.CottageAudio.nodes = [];
+            CD.CottageAudio.channelGains = {};
+            CD.CottageAudio.isPlaying = false;
+            this.host.showToast("🔇 已关闭客厅环境白噪音");
+          } else {
+            if (!Object.values(curLevels).some((v) => v > 0.02)) { curLevels.fireplace = 0.45; curLevels.piano = 0.35; }
+            CD.CottageAudio.startMixer(curLevels);
+            this.host.showToast("♫ 客厅治愈环境音已开启 ✦");
+          }
+          this.syncState(false);
+          renderStudio();
+        });
+
+        body.querySelectorAll("[data-mix-ch]").forEach((rng) => {
+          rng.addEventListener("input", () => {
+            const ch = rng.dataset.mixCh;
+            const v = Number(rng.value) / 100;
+            curLevels[ch] = v;
+            const lbl = body.querySelector(`[data-mix-val="${ch}"]`);
+            if (lbl) lbl.textContent = `${rng.value}%`;
+            if (!CD.CottageAudio.isPlaying && v > 0.02) {
+              CD.CottageAudio.startMixer(curLevels);
+            } else {
+              CD.CottageAudio.applyLevels(curLevels);
+            }
+            this.syncState(false);
+          });
+        });
+
+        body.querySelector("#wn-mix-save-btn")?.addEventListener("click", async () => {
+          const msNow = CD.CottageAudio.getMusicState();
+          const pRes = await this.host.apiFetch("/home/prefs", {
+            method: "PUT",
+            body: JSON.stringify({
+              mixer: curLevels,
+              music: {
+                trackId: msNow.track?.id || savedMusic.trackId || "",
+                trackTitle: msNow.track?.title || savedMusic.trackTitle || "",
+                loopMode: msNow.loopMode || "list",
+                volume: msNow.volume ?? 0.72
+              }
+            })
+          });
+          if (pRes.ok && pRes.data?.cottageV2) st.cottageV2 = pRes.data.cottageV2;
+          this.host.showToast("✦ 黑胶音乐与环境音配方已保存", 2000);
+          this.syncState(false);
+        });
+      };
+
+      const fetchCloudTracks = async (force = false) => {
+        if (this.musicLoaded && !force) return;
+        loadingCloud = true;
+        renderStudio();
+        const res = await this.host.apiFetch("/music");
+        loadingCloud = false;
+        this.musicLoaded = true;
+        if (res.ok && Array.isArray(res.data?.tracks)) {
+          this.cloudTracks = res.data.tracks;
+        }
+        renderStudio();
+      };
+
+      if (this.musicUnsub) { try { this.musicUnsub(); } catch {} this.musicUnsub = null; }
+      this.musicUnsub = CD.CottageAudio.onMusicChange((snap) => {
+        const curEl = body.querySelector("#wn-vs-cur");
+        const durEl = body.querySelector("#wn-vs-dur");
+        const seekEl = body.querySelector("#wn-vs-seek");
+        if (curEl) curEl.textContent = fmtSec(snap.currentTime);
+        if (durEl) durEl.textContent = fmtSec(snap.duration);
+        if (seekEl && snap.duration > 0) seekEl.value = String(Math.round((snap.currentTime / snap.duration) * 1000));
+        this.syncState(false);
       });
 
-      body.querySelector("#wn-mix-save-btn")?.addEventListener("click", async () => {
-        const trackTitle = body.querySelector("#wn-vinyl-track").value.trim();
-        const [vRes, pRes] = await Promise.all([
-          this.host.apiFetch("/home/vinyl", { method: "PUT", body: JSON.stringify({ trackTitle }) }),
-          this.host.apiFetch("/home/prefs", { method: "PUT", body: JSON.stringify({ mixer: curLevels }) })
-        ]);
-        if (vRes.ok && vRes.data?.home) st.home = vRes.data.home;
-        if (pRes.ok && pRes.data?.cottageV2) st.cottageV2 = pRes.data.cottageV2;
-        this.host.closeModal("wn-simple-modal");
-        this.syncState(false);
-        this.host.showToast("♫ 混音配方与唱片封套已同步保存 ✦");
-      });
+      renderStudio();
       this.host.openModal("wn-simple-modal");
+      fetchCloudTracks(false);
     }
 
     async openSnapshotModal() {

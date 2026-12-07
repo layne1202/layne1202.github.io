@@ -3047,9 +3047,9 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   z-index: 7 !important;
 }
 .wn-hs-cups {
-  left: 41% !important;
+  left: 40.5% !important;
   top: 72% !important;
-  width: 18% !important;
+  width: 11.2% !important;
   height: 11% !important;
   z-index: 9 !important;
 }
@@ -3063,14 +3063,14 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
 .wn-hs-lamp {
   left: 74.5% !important;
   top: 43% !important;
-  width: 9.8% !important;
+  width: 8.6% !important;
   height: 18% !important;
   z-index: 9 !important;
 }
 .wn-hs-mailbox {
-  left: 85% !important;
+  left: 87.6% !important;
   top: 52.5% !important;
-  width: 9.4% !important;
+  width: 7.4% !important;
   height: 11.5% !important;
   z-index: 10 !important;
 }
@@ -3127,22 +3127,382 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   100% { transform: scale(5.4); opacity: 0; }
 }
 
-/* Perspective-Grounded Ceramic Cat & Dog Double Bowls (Left Fireside & Right Console Floor) */
+/* Perspective-Grounded Unified Left-Wall Ceramic Pet Feeding Station (Zero Clipping Across All 16 Scenes) */
 .wn-pet-bowl-wrap {
   position: absolute;
   z-index: 13;
   transform: translate(-50%, -100%);
   pointer-events: auto;
 }
-.wn-pet-bowl-wrap.is-cat {
-  left: 20.5%;
-  top: 86.2%;
-  width: 6.8%;
+.wn-pet-bowl-wrap.is-shared {
+  left: 23.6%;
+  top: 77.6%;
+  width: 6.0%;
 }
-.wn-pet-bowl-wrap.is-dog {
-  left: 80.5%;
-  top: 86.2%;
+/* 3/4 Perspective Walnut & Brass Tabletop Vinyl Turntable (Default: Coffee Table Right + Per-Festival Zero-Clipping Placement) */
+.wn-table-turntable {
+  position: absolute;
+  left: 55.4%;
+  top: 77.4%;
+  width: 8.0%;
+  transform: translate(-50%, -100%);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 14;
+  transition: left 420ms ease, top 420ms ease, width 420ms ease, transform 200ms ease, filter 800ms ease;
+}
+.wn-table-turntable::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.wn-table-turntable:hover {
+  transform: translate(-50%, -100%) scale(1.06);
+}
+.wn-table-turntable:active {
+  transform: translate(-50%, -100%) scale(0.95);
+}
+.wn-vt-art-slot,
+.wn-vt-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.wn-vt-disc-spin {
+  transform-origin: 0px 0px;
+}
+.wn-table-turntable.is-playing .wn-vt-disc-spin {
+  animation: wnVtSpin 3.6s linear infinite;
+}
+@keyframes wnVtSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.wn-vt-arm {
+  transform-origin: 92px 24.5px;
+  transform: rotate(-16deg);
+  transition: transform 520ms cubic-bezier(0.24, 0.86, 0.34, 1);
+}
+.wn-table-turntable.is-playing .wn-vt-arm {
+  transform: rotate(7deg);
+}
+.wn-table-turntable.is-playing .wn-vt-led {
+  fill: #F7BE6B;
+  filter: drop-shadow(0 0 3px rgba(247, 190, 107, 0.9));
+}
+.wn-vt-notes {
+  position: absolute;
+  left: 50%;
+  top: -12%;
+  width: 28px;
+  height: 28px;
+  margin-left: -14px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+.wn-table-turntable.is-playing .wn-vt-notes {
+  opacity: 1;
+}
+.wn-vt-notes i {
+  position: absolute;
+  font-style: normal;
+  font-size: clamp(9px, 1.05vw, 13px);
+  color: #F6D292;
+  text-shadow: 0 1px 4px rgba(24, 14, 6, 0.65);
+  animation: wnVtNoteFloat 2.8s ease-out infinite;
+}
+.wn-vt-notes i:nth-child(1) { left: 2px; bottom: 0; animation-delay: 0s; }
+.wn-vt-notes i:nth-child(2) { right: 2px; bottom: 2px; animation-delay: 1.35s; }
+@keyframes wnVtNoteFloat {
+  0% { transform: translate(0, 4px) scale(0.75); opacity: 0; }
+  22% { opacity: 0.95; }
+  100% { transform: translate(5px, -22px) scale(1.06); opacity: 0; }
+}
+.wn-table-turntable .wn-hotspot-tip {
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translate3d(-50%, 4px, 0);
+}
+.wn-table-turntable:hover .wn-hotspot-tip,
+.wn-table-turntable:focus-visible .wn-hotspot-tip {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0);
+}
+/* Day / Dusk / Candlelight / Lamp-Off Lighting Harmonization for Vinyl Turntable */
+.wn-cottage-shell.is-dusk-glow .wn-table-turntable { filter: brightness(0.88) sepia(0.10); }
+.wn-cottage-shell.is-night-glow .wn-table-turntable,
+body.is-candlelight .wn-table-turntable { filter: brightness(0.76) sepia(0.18); }
+.wn-cottage-shell.is-lamp-lit .wn-table-turntable { filter: brightness(0.92) sepia(0.10) !important; }
+.wn-cottage-shell.is-lamp-off-night .wn-table-turntable { filter: brightness(0.56) sepia(0.22) !important; }
+
+/* Per-Festival Zero-Clipping Turntable Coordinates (Audited Across All 14 Festival Plates!) */
+.wn-cottage-shell[data-festival="birthday"] .wn-table-turntable {
+  left: 58.9%;
+  top: 78.2%;
   width: 7.4%;
+}
+.wn-cottage-shell[data-festival="christmas"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="newyear"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="lantern"] .wn-table-turntable {
+  left: 42.3%;
+  top: 78.3%;
+  width: 7.4%;
+}
+.wn-cottage-shell[data-festival="valentine"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="spring"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="dragonboat"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="halloween"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="midautumn"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="national"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="qingming"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="qixi"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="reunion"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="solstice"] .wn-table-turntable {
+  left: 84.4%;
+  top: 60.4%;
+  width: 6.4%;
+}
+
+/* Vinyl Record Player & Cloud MP3 Studio Modal */
+.wn-vinyl-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+.wn-vs-deck {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: center;
+  padding: 0.82rem;
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(246, 236, 218, 0.72), rgba(255, 251, 243, 0.94));
+  border: 0.5px solid rgba(154, 120, 82, 0.24);
+}
+body.is-candlelight .wn-vs-deck {
+  background: linear-gradient(145deg, rgba(44, 34, 26, 0.9), rgba(28, 22, 18, 0.95));
+  border-color: rgba(236, 204, 158, 0.16);
+}
+.wn-vs-disc-wrap {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  padding: 3px;
+  background: linear-gradient(135deg, #CFA96E, #7A5730);
+  box-shadow: 0 8px 18px -8px rgba(24, 14, 6, 0.55);
+}
+.wn-vs-disc {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle at center, #1C1917 0px, #1C1917 2px, #2B2623 3px, #181614 4px);
+  display: grid;
+  place-items: center;
+}
+.wn-vs-disc-wrap.is-spinning .wn-vs-disc {
+  animation: wnVtSpin 3.6s linear infinite;
+}
+.wn-vs-disc-label {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 35%, #D97A66, #9E4333);
+  border: 2px solid #E7C78E;
+  position: relative;
+}
+.wn-vs-disc-label::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: #241912;
+}
+.wn-vs-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  min-width: 0;
+}
+.wn-vs-kicker {
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+.wn-vs-title {
+  font-family: var(--font-serif);
+  font-size: 0.96rem;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wn-vs-artist {
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wn-vs-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.36rem;
+  margin-top: 0.28rem;
+}
+.wn-vs-progress {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.wn-vs-progress input[type="range"] {
+  width: 100%;
+  accent-color: #B85D4B;
+  margin: 0;
+}
+.wn-vs-vol-row {
+  padding: 0.45rem 0.68rem;
+  border-radius: 12px;
+  background: var(--lux-card);
+  border: 0.5px solid var(--lux-hairline);
+}
+.wn-vs-lib {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.wn-vs-lib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.wn-vs-lib-head strong {
+  font-family: var(--font-serif);
+  font-size: 0.86rem;
+  color: var(--text-strong);
+}
+.wn-vs-lib-acts {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+.wn-vs-upload-lbl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.wn-vs-status {
+  padding: 0.48rem 0.68rem;
+  border-radius: 10px;
+  background: rgba(184, 93, 75, 0.12);
+  color: var(--lux-rose, #B85D4B);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.wn-vs-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+  max-height: 220px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.wn-vs-track {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.36rem;
+  border-radius: 12px;
+  background: var(--lux-card);
+  border: 0.5px solid var(--lux-hairline);
+  flex-shrink: 0;
+}
+.wn-vs-track.is-active {
+  border-color: var(--lux-rose, #B85D4B);
+  background: rgba(184, 93, 75, 0.08);
+}
+.wn-vs-track-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.32rem 0.36rem;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-strong);
+}
+.wn-vs-track-ico {
+  width: 24px;
+  text-align: center;
+  font-size: 0.92rem;
+  flex-shrink: 0;
+}
+.wn-vs-track-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.wn-vs-track-meta strong {
+  font-size: 0.82rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wn-vs-track-meta small {
+  font-size: 0.7rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wn-vs-track-del {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.wn-vs-track-del:hover {
+  color: #C84B31;
+  background: rgba(200, 75, 49, 0.12);
+}
+.wn-vs-empty {
+  padding: 0.88rem 0.95rem;
+  border-radius: 14px;
+  border: 1px dashed var(--lux-hairline);
+  font-size: 0.76rem;
+  line-height: 1.6;
+  color: var(--muted);
+  text-align: center;
+}
+.wn-vs-ambient {
+  padding: 0.65rem 0.78rem;
+  border-radius: 14px;
+  background: var(--lux-card);
+  border: 0.5px solid var(--lux-hairline);
+}
+.wn-vs-ambient summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-strong);
 }
 .wn-pet-bowl {
   position: relative;
