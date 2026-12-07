@@ -169,6 +169,32 @@ export async function ensureGymTables(db) {
   let pending = gymSchemaPromisesByDb.get(db);
   if (pending) return pending;
   pending = (async () => {
+    // 1-query read-only fast path: avoids 20+ sequential DDL/seed D1 RPCs on live D1
+    try {
+      const probe = await db
+        .prepare(
+          `SELECT
+             (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (
+               'gym_workouts','gym_body_metrics','gym_goals','gym_photos',
+               'gym_cheers','gym_messages','gym_partner_status','gym_rest_days'
+             )) AS tbl_cnt,
+             (SELECT COUNT(*) FROM pragma_table_info('gym_workouts') WHERE name = 'joined_from_id') AS has_joined,
+             (SELECT COUNT(*) FROM gym_goals WHERE owner_role IN ('him','her')) AS goals_cnt,
+             (SELECT COUNT(*) FROM gym_partner_status WHERE owner_role IN ('him','her')) AS status_cnt`
+        )
+        .first();
+      if (
+        probe &&
+        Number(probe.tbl_cnt) >= 8 &&
+        Number(probe.has_joined) >= 1 &&
+        Number(probe.goals_cnt) >= 2 &&
+        Number(probe.status_cnt) >= 2
+      ) {
+        return;
+      }
+    } catch {
+      // Fresh/unmigrated DB — fall through to DDL + seed
+    }
     const stmts = [
       `CREATE TABLE IF NOT EXISTS gym_workouts (
         id TEXT PRIMARY KEY,
@@ -279,8 +305,12 @@ export async function ensureGymTables(db) {
       )`,
       `CREATE INDEX IF NOT EXISTS idx_gym_rest_days_date ON gym_rest_days(rest_date DESC)`
     ];
-    for (const sql of stmts) {
-      await db.prepare(sql).run();
+    if (typeof db.batch === "function") {
+      await db.batch(stmts.map((sql) => db.prepare(sql)));
+    } else {
+      for (const sql of stmts) {
+        await db.prepare(sql).run();
+      }
     }
     // Idempotent column migration for co-workout join tracking
     try {

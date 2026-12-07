@@ -512,8 +512,12 @@ async function ensureWithNanaTables(db) {
       created_at TEXT NOT NULL
     )`
   ];
-  for (const sql of stmts) {
-    await db.prepare(sql).run();
+  if (typeof db.batch === "function") {
+    await db.batch(stmts.map((sql) => db.prepare(sql)));
+  } else {
+    for (const sql of stmts) {
+      await db.prepare(sql).run();
+    }
   }
 }
 
@@ -523,6 +527,36 @@ async function ensureSeedCoupleData(db) {
   let pending = seedPromisesByDb.get(db);
   if (pending) return pending;
   pending = (async () => {
+    // 1-query read-only fast path: avoids 29 sequential DDL/seed D1 RPCs per isolate
+    // (prevents hitting Cloudflare Workers' 50-subrequest limit on /bootstrap!)
+    try {
+      const probe = await db
+        .prepare(
+          `SELECT
+             (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (
+               'wn_profile','wn_reunions','wn_photos','wn_letters','wn_prompts','wn_wishes',
+               'wn_home_state','wn_pets','wn_pet_logs','wn_cottage_v2','login_attempts',
+               'wn_sessions','wn_passkeys','wn_webauthn_challenges','wn_device_invites'
+             )) AS tbl_cnt,
+             (SELECT COUNT(*) FROM wn_profile WHERE id = 'couple_main') AS has_profile,
+             (SELECT COUNT(*) FROM wn_home_state WHERE id = 'home_main') AS has_home,
+             (SELECT COUNT(*) FROM wn_cottage_v2 WHERE id = 'cottage_v2_main') AS has_v2,
+             (SELECT COUNT(*) FROM wn_pets) AS pet_cnt`
+        )
+        .first();
+      if (
+        probe &&
+        Number(probe.tbl_cnt) >= 15 &&
+        Number(probe.has_profile) >= 1 &&
+        Number(probe.has_home) >= 1 &&
+        Number(probe.has_v2) >= 1 &&
+        Number(probe.pet_cnt) >= 1
+      ) {
+        return;
+      }
+    } catch {
+      // Fresh/unmigrated DB — fall through to batched DDL + initial seed
+    }
     await ensureWithNanaTables(db);
     await seedInitialRows(db);
   })().catch((err) => {
