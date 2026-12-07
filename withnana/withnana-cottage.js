@@ -985,7 +985,8 @@
         if (pref.id && byId.has(pref.id)) return { ph: byId.get(pref.id), x: pref.x, y: pref.y, zoom: pref.zoom };
         return { ph: starredFirst[fallbackIdx] || null, x: 50, y: 26, zoom: 1 };
       };
-      const hasValidThumb = (p) => Boolean(p && typeof p.thumbData === "string" && p.thumbData.startsWith("data:image/"));
+      const hasValidThumb = (p) =>
+        Boolean(p && typeof p.thumbData === "string" && (p.thumbData.startsWith("data:image/") || p.thumbData.startsWith("/api/")));
       [
         { sel: "#wn-wf-1", slot: "frame1", fbIdx: 1, label: "右墙左画框" },
         { sel: "#wn-wf-3", slot: "frame2", fbIdx: 0, label: "右墙右画框" },
@@ -1784,7 +1785,11 @@
               if (snap?.data) {
                 snap.data.cottageV2 = res.data.cottageV2;
                 const chosenPhoto = photos.find((p) => p.id === entry.id);
-                if (chosenPhoto && typeof chosenPhoto.thumbData === "string" && chosenPhoto.thumbData.startsWith("data:image/")) {
+                if (
+                  chosenPhoto &&
+                  typeof chosenPhoto.thumbData === "string" &&
+                  (chosenPhoto.thumbData.startsWith("data:image/") || chosenPhoto.thumbData.startsWith("/api/"))
+                ) {
                   const arr = Array.isArray(snap.data.photos) ? snap.data.photos : [];
                   const idx = arr.findIndex((p) => p && p.id === chosenPhoto.id);
                   const slim = {

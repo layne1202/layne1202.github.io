@@ -19,6 +19,16 @@
 
 import { handleGymRequest, getGymSummaryForCottage } from "./gym.js";
 import {
+  parseDataUrlToBinary,
+  mirrorWithNanaPhotoToDrive,
+  mirrorWithNanaLetterToDrive,
+  mirrorWithNanaRecordsToDrive,
+  trashDriveEntity,
+  readDriveEntityBinary,
+  readDriveEntityDataUrl,
+  catchUpCoupleDriveInBackground
+} from "./google-sync.js";
+import {
   toB64Url,
   randomB64Url,
   verifyRegistrationResponse,
@@ -1182,15 +1192,27 @@ function hydrateReunion(row) {
   };
 }
 
+function buildPhotoThumbUrl(row) {
+  const v = encodeURIComponent(row.updated_at || row.created_at || "1");
+  return `/api/journal/withnana/photos/${encodeURIComponent(row.id)}/thumb?v=${v}`;
+}
+
 function hydratePhoto(row, includeFull = true) {
   const today = getBeijingToday();
   const unlockDate = row.seal_unlock_date || "";
   const isSealed = Boolean(unlockDate && unlockDate > today);
+  const resolvedThumb = isSealed
+    ? ""
+    : row.thumb_data
+      ? row.thumb_data
+      : row.has_thumb
+        ? buildPhotoThumbUrl(row)
+        : "";
   return {
     id: row.id,
     reunionId: row.reunion_id || null,
     wishId: row.wish_id || null,
-    thumbData: isSealed ? "" : row.thumb_data || "",
+    thumbData: resolvedThumb,
     imageData: isSealed ? "" : includeFull ? row.image_data || row.thumb_data || "" : "",
     width: Number(row.width) || 0,
     height: Number(row.height) || 0,
@@ -1566,6 +1588,7 @@ async function clearPartnerLoginFailures(db, ipKey) {
 
 export async function handleWithNanaRequest(request, env, path, method, helpers) {
   const { jsonResponse, readJsonBody, derivePasswordHash, isRequestHttps, securityHeaders, corsHeaders } = helpers;
+  const scheduleBg = typeof helpers.scheduleBackground === "function" ? helpers.scheduleBackground : () => {};
   const subPath = path.replace(/^\/api\/journal\/withnana/, "") || "/";
   const isHttps = isRequestHttps(request);
   const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
@@ -2484,7 +2507,9 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       },
       readJsonBody,
       jsonResponse,
-      rewardCottage
+      securityHeaders,
+      rewardCottage,
+      scheduleBackground: scheduleBg
     });
     if (subPath === "/gym/bootstrap" && method === "GET" && isOwner && !auth.hasJournalSso) {
       return appendOwnerJournalSso(gymResp, true, helpers);
@@ -2499,7 +2524,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       env.DB.prepare("SELECT * FROM wn_reunions ORDER BY start_date DESC, episode_num DESC").all(),
       env.DB
         .prepare(
-          `SELECT id, reunion_id, wish_id, thumb_data, width, height, dominant_color, taken_date, city, city_lat, city_lon,
+          `SELECT id, reunion_id, wish_id, (CASE WHEN LENGTH(thumb_data) > 0 THEN 1 ELSE 0 END) AS has_thumb,
+                  width, height, dominant_color, taken_date, city, city_lat, city_lon,
                   title, caption, tags_json, frame_style, filter_style, tilt_deg, is_starred, is_moment,
                   back_note_him, back_note_him_at, back_note_her, back_note_her_at, seal_unlock_date,
                   uploaded_by, created_at, updated_at
@@ -2517,6 +2543,9 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       getPasskeyStats(env.DB, viewerRole),
       isOwner ? getStudySummaryForOwner(env.DB) : Promise.resolve(null)
     ]);
+
+    // Zero-touch background backfill: automatically archives any pre-existing D1 photos/records into owner's Google Drive
+    scheduleBg(catchUpCoupleDriveInBackground(env, 12));
 
     // Sliding 30-day renewal directly on /bootstrap so 1-RTT boot never skips renewal!
     const renewedCookie = await renewTrackedSessionIfNeeded(
@@ -3199,6 +3228,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           : `${actorName}珍藏了第 ${episodeNum} 次相聚「${title}」，壁炉架添了一件${cleanStr(d.city || "太原", 24)}纪念摆件`
     });
     const souvenirs = deriveCitySouvenirs((allReunionsRes.results || []).map((r) => ({ status: r.status, city: r.city, toCity: r.to_city })));
+    scheduleBg(mirrorWithNanaRecordsToDrive(env, "reunions"));
     return jsonResponse({ ok: true, reunion: hydrateReunion(row), home, souvenirs }, 201);
   }
 
@@ -3279,6 +3309,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         });
       }
       const souvenirs = deriveCitySouvenirs((allReunionsRes.results || []).map((r) => ({ status: r.status, city: r.city, toCity: r.to_city })));
+      scheduleBg(mirrorWithNanaRecordsToDrive(env, "reunions"));
       return jsonResponse({ ok: true, reunion: hydrateReunion(updated), souvenirs, ...(home ? { home } : {}) });
     }
     if (method === "DELETE") {
@@ -3287,6 +3318,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       await env.DB.prepare("DELETE FROM wn_reunions WHERE id = ?").bind(rid).run();
       const allReunionsRes = await env.DB.prepare("SELECT status, city, to_city FROM wn_reunions").all();
       const souvenirs = deriveCitySouvenirs((allReunionsRes.results || []).map((r) => ({ status: r.status, city: r.city, toCity: r.to_city })));
+      scheduleBg(mirrorWithNanaRecordsToDrive(env, "reunions"));
       return jsonResponse({ ok: true, id: rid, souvenirs });
     }
   }
@@ -3387,6 +3419,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       actionType: "photo",
       logMessage: `${actorName}往影壁挂上了一张新合影，小屋客厅画框也同步换上了温柔新光影`
     });
+    // Automatically archive genuine full-res image + index to owner's Google Drive (non-blocking for BOTH him & her!)
+    if (row) scheduleBg(mirrorWithNanaPhotoToDrive(env, row));
     // Invariant: NEVER echo back 780 KB full imageData on POST /photos (client already holds it in LRU cache!)
     return jsonResponse(
       {
@@ -3400,13 +3434,70 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     );
   }
 
+  // Ultra-fast immutable binary thumbnail & full-media streaming endpoints (170x smaller /bootstrap + browser disk cache!)
+  const photoBinMatch = subPath.match(/^\/photos\/([^/]+)\/(thumb|media)$/);
+  if (photoBinMatch && method === "GET") {
+    const pid = decodeURIComponent(photoBinMatch[1]);
+    const kind = photoBinMatch[2];
+    const col = kind === "media" ? "image_data, thumb_data" : "thumb_data";
+    const row = await env.DB
+      .prepare(`SELECT id, ${col}, seal_unlock_date, updated_at, created_at FROM wn_photos WHERE id = ?`)
+      .bind(pid)
+      .first();
+    if (!row) return jsonResponse({ error: "未找到这张照片" }, 404);
+    if (row.seal_unlock_date && row.seal_unlock_date > getBeijingToday()) {
+      return jsonResponse({ error: "照片尚在时光封存中" }, 403);
+    }
+    const etag = `"wn-${kind}-${row.id}-${row.updated_at || row.created_at || "1"}"`;
+    if (request.headers.get("if-none-match") === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: securityHeaders({
+          ETag: etag,
+          "Cache-Control": "private, max-age=31536000, immutable",
+          Vary: "Cookie"
+        })
+      });
+    }
+    let bin = parseDataUrlToBinary(kind === "media" ? row.image_data || row.thumb_data : row.thumb_data);
+    if (!bin && kind === "media") {
+      bin = await readDriveEntityBinary(env, `wn_photo:${row.id}`);
+    }
+    if (!bin) return jsonResponse({ error: "图片数据不可用" }, 404);
+    return new Response(bin.bytes, {
+      status: 200,
+      headers: securityHeaders({
+        "Content-Type": bin.mimeType,
+        ETag: etag,
+        "Cache-Control": "private, max-age=31536000, immutable",
+        Vary: "Cookie"
+      })
+    });
+  }
+
   const photoMatch = subPath.match(/^\/photos\/([^/]+)$/);
   if (photoMatch) {
     const pid = decodeURIComponent(photoMatch[1]);
     if (method === "GET") {
       const row = await env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(pid).first();
       if (!row) return jsonResponse({ error: "未找到这张照片" }, 404);
-      return jsonResponse({ ok: true, photo: hydratePhoto(row, true) });
+      const etag = `"wn-photo-${row.id}-${row.updated_at || row.created_at || "1"}"`;
+      if (request.headers.get("if-none-match") === etag) {
+        return new Response(null, {
+          status: 304,
+          headers: securityHeaders({ ETag: etag, "Cache-Control": "private, max-age=86400", Vary: "Cookie" })
+        });
+      }
+      // Transparent Google Drive read-through if full image_data was offloaded from D1
+      if (!row.image_data || row.image_data === "__gdrive__") {
+        const driveUrl = await readDriveEntityDataUrl(env, `wn_photo:${row.id}`);
+        if (driveUrl) row.image_data = driveUrl;
+      }
+      return jsonResponse(
+        { ok: true, photo: hydratePhoto(row, true) },
+        200,
+        { ETag: etag, "Cache-Control": "private, max-age=86400", Vary: "Cookie" }
+      );
     }
     if (method === "PUT") {
       const existing = await env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(pid).first();
@@ -3500,6 +3591,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           logMessage: `${actorName}悄悄在照片背面写下了一段手记，窗台小花轻轻舒展了一片叶子`
         });
       }
+      scheduleBg(mirrorWithNanaRecordsToDrive(env, "photos-index"));
       // Invariant: NEVER echo back 780 KB full imageData on metadata/back-note PUT (~100x smaller response!)
       return jsonResponse({ ok: true, photo: hydratePhoto(updated, false), ...(home ? { home } : {}) });
     }
@@ -3507,6 +3599,9 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       await env.DB.prepare("UPDATE wn_reunions SET cover_photo_id = NULL WHERE cover_photo_id = ?").bind(pid).run();
       await env.DB.prepare("UPDATE wn_wishes SET photo_id = NULL WHERE photo_id = ?").bind(pid).run();
       await env.DB.prepare("DELETE FROM wn_photos WHERE id = ?").bind(pid).run();
+      scheduleBg(
+        trashDriveEntity(env, `wn_photo:${pid}`).then(() => mirrorWithNanaRecordsToDrive(env, "photos-index"))
+      );
       return jsonResponse({ ok: true, id: pid });
     }
   }
@@ -3555,6 +3650,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       actionType: "letter",
       logMessage: `${actorName}封缄了一封火漆信「${title}」，玄关小信箱亮起了温柔金光`
     });
+    if (row) scheduleBg(mirrorWithNanaLetterToDrive(env, row));
     return jsonResponse({ ok: true, letter: hydrateLetter(row, viewerRole), home }, 201);
   }
 
@@ -3607,6 +3703,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         .bind(kind, triggerLabel, title, body, unlockDate, waxColor, now, lid)
         .run();
       const updated = await env.DB.prepare("SELECT * FROM wn_letters WHERE id = ?").bind(lid).first();
+      if (updated) scheduleBg(mirrorWithNanaLetterToDrive(env, updated));
       return jsonResponse({ ok: true, letter: hydrateLetter(updated, viewerRole) });
     }
     if (method === "DELETE") {
@@ -3616,6 +3713,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         return jsonResponse({ error: "仅写信人或主理人可以删除这封信" }, 403);
       }
       await env.DB.prepare("DELETE FROM wn_letters WHERE id = ?").bind(lid).run();
+      scheduleBg(trashDriveEntity(env, `wn_letter:${lid}`));
       return jsonResponse({ ok: true, id: lid });
     }
   }
@@ -3639,6 +3737,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .bind(id, question, category, viewerRole, now, now)
       .run();
     const row = await env.DB.prepare("SELECT * FROM wn_prompts WHERE id = ?").bind(id).first();
+    scheduleBg(mirrorWithNanaRecordsToDrive(env, "prompts"));
     return jsonResponse({ ok: true, prompt: hydratePrompt(row, viewerRole) }, 201);
   }
 
@@ -3672,6 +3771,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       actionType: "prompt",
       logMessage: hydrated.bothAnswered ? "你们同步揭晓了一道盲盒问答，小屋洒下了一片双倍星光 ✦" : "在盲盒慢问答里封存了一句真心话，等待另一半同步拆开"
     });
+    scheduleBg(mirrorWithNanaRecordsToDrive(env, "prompts"));
     return jsonResponse({ ok: true, prompt: hydrated, home });
   }
 
@@ -3679,6 +3779,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   if (promptDelMatch && method === "DELETE") {
     const pid = decodeURIComponent(promptDelMatch[1]);
     await env.DB.prepare("DELETE FROM wn_prompts WHERE id = ?").bind(pid).run();
+    scheduleBg(mirrorWithNanaRecordsToDrive(env, "prompts"));
     return jsonResponse({ ok: true, id: pid });
   }
 
@@ -3711,6 +3812,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       )
       .run();
     const row = await env.DB.prepare("SELECT * FROM wn_wishes WHERE id = ?").bind(id).first();
+    scheduleBg(mirrorWithNanaRecordsToDrive(env, "wishes"));
     return jsonResponse({ ok: true, wish: hydrateWish(row) }, 201);
   }
 
@@ -3748,10 +3850,12 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         )
         .run();
       const updated = await env.DB.prepare("SELECT * FROM wn_wishes WHERE id = ?").bind(wid).first();
+      scheduleBg(mirrorWithNanaRecordsToDrive(env, "wishes"));
       return jsonResponse({ ok: true, wish: hydrateWish(updated) });
     }
     if (method === "DELETE") {
       await env.DB.prepare("DELETE FROM wn_wishes WHERE id = ?").bind(wid).run();
+      scheduleBg(mirrorWithNanaRecordsToDrive(env, "wishes"));
       return jsonResponse({ ok: true, id: wid });
     }
   }
@@ -4282,6 +4386,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       loadCottageV2Raw(env.DB),
       env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
     ]);
+    scheduleBg(mirrorWithNanaRecordsToDrive(env, "cottage"));
     return jsonResponse({
       ok: true,
       note: newNote,
@@ -4303,6 +4408,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .bind(JSON.stringify(nextNotes), now)
       .run();
     const updatedV2 = await loadCottageV2Raw(env.DB);
+    scheduleBg(mirrorWithNanaRecordsToDrive(env, "cottage"));
     return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2, { includeAudio: false }) });
   }
 

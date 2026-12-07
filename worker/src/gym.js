@@ -17,7 +17,16 @@
  *    - All calendar dates, weekly rings (Monday–Sunday), and streaks strictly use Asia/Shanghai (UTC+8).
  */
 
-import { handleGoogleCalendarCreateEvent } from "./google-sync.js";
+import {
+  handleGoogleCalendarCreateEvent,
+  parseDataUrlToBinary,
+  mirrorGymPhotoToDrive,
+  mirrorGymRecordsToDrive,
+  mirrorGymChatMediaToDrive,
+  trashDriveEntity,
+  readDriveEntityBinary,
+  readDriveEntityDataUrl
+} from "./google-sync.js";
 
 export const GYM_CONSTRAINTS = Object.freeze({
   WORKOUT_TYPES: Object.freeze(["badminton", "posture", "fitness", "swim", "cycle", "walk", "incline", "hiit"]),
@@ -386,14 +395,20 @@ function hydrateWorkout(row) {
   };
 }
 
+function buildGymThumbUrl(row) {
+  const v = encodeURIComponent(row.updated_at || row.created_at || "1");
+  return `/api/journal/withnana/gym/photos/${encodeURIComponent(row.id)}/thumb?v=${v}`;
+}
+
 function hydratePhoto(row, includeFullImage = false) {
+  const resolvedThumb = row.thumb_data ? row.thumb_data : row.has_thumb ? buildGymThumbUrl(row) : "";
   const out = {
     id: row.id,
     ownerRole: row.owner_role === "her" ? "her" : "him",
     takenDate: row.taken_date,
     pose: GYM_CONSTRAINTS.POSE_TYPES.includes(row.pose) ? row.pose : "front",
     visibility: row.visibility === "shared" ? "shared" : "private",
-    thumbData: row.thumb_data || "",
+    thumbData: resolvedThumb,
     width: Number(row.width) || 0,
     height: Number(row.height) || 0,
     weightKg: row.weight_kg !== null && row.weight_kg !== undefined ? Number(row.weight_kg) : null,
@@ -885,8 +900,12 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     securityMeta,
     readJsonBody,
     jsonResponse,
-    rewardCottage
+    securityHeaders,
+    rewardCottage,
+    scheduleBackground
   } = ctx;
+  const scheduleBg = typeof scheduleBackground === "function" ? scheduleBackground : () => {};
+  const secHdrs = typeof securityHeaders === "function" ? securityHeaders : (h) => h;
 
   await ensureGymTables(env.DB);
   const gymPath = subPath.slice("/gym".length) || "/";
@@ -925,9 +944,10 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       // STRICT PRIVACY INVARIANT: Partner NEVER receives private physique photos or metadata!
       env.DB
         .prepare(
-          `SELECT id, owner_role, taken_date, pose, visibility, thumb_data, width, height,
-                  weight_kg, body_fat_pct, waist_cm, note, cheered_by_partner, cheer_note,
-                  created_at, updated_at
+          `SELECT id, owner_role, taken_date, pose, visibility,
+                  (CASE WHEN LENGTH(thumb_data) > 0 THEN 1 ELSE 0 END) AS has_thumb,
+                  width, height, weight_kg, body_fat_pct, waist_cm, note,
+                  cheered_by_partner, cheer_note, created_at, updated_at
            FROM gym_photos
            WHERE owner_role = ? OR visibility = 'shared'
            ORDER BY taken_date DESC, created_at DESC
@@ -1119,6 +1139,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const studyHabitSynced = viewerRole === "him" ? await autoCheckStudyExerciseHabit(env.DB, workoutDate, label, durationMin) : false;
 
     const row = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(id).first();
+    scheduleBg(mirrorGymRecordsToDrive(env, "workouts"));
     return jsonResponse({ ok: true, workout: hydrateWorkout(row), coWorkoutTriggered, studyHabitSynced, completedInvite }, 201);
   }
 
@@ -1220,6 +1241,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(newId).first(),
       env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(msgId).first()
     ]);
+    scheduleBg(Promise.all([mirrorGymRecordsToDrive(env, "workouts"), mirrorGymRecordsToDrive(env, "chat")]));
     return jsonResponse(
       {
         ok: true,
@@ -1248,6 +1270,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     }
     if (method === "DELETE") {
       await env.DB.prepare("DELETE FROM gym_workouts WHERE id = ?").bind(id).run();
+      scheduleBg(mirrorGymRecordsToDrive(env, "workouts"));
       return jsonResponse({ ok: true, deletedId: id });
     }
     const parsed = await readJsonBody(request);
@@ -1283,6 +1306,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .run();
 
     const updated = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(id).first();
+    scheduleBg(mirrorGymRecordsToDrive(env, "workouts"));
     return jsonResponse({ ok: true, workout: hydrateWorkout(updated) });
   }
 
@@ -1315,6 +1339,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .run();
 
     const updated = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(id).first();
+    scheduleBg(mirrorGymRecordsToDrive(env, "workouts"));
     return jsonResponse({ ok: true, workout: hydrateWorkout(updated) });
   }
 
@@ -1394,8 +1419,65 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       )
       .bind(id)
       .first();
+    // Auto-mirror genuine full-res physique photo (+ optional metric) to owner's Google Drive for BOTH him & her!
+    scheduleBg(
+      mirrorGymPhotoToDrive(env, {
+        ...(row || {}),
+        id,
+        owner_role: viewerRole,
+        taken_date: takenDate,
+        pose,
+        visibility,
+        image_data: imageData,
+        thumb_data: thumbData,
+        created_at: now,
+        updated_at: now
+      }).then(() => (syncedMetric ? mirrorGymRecordsToDrive(env, "metrics") : null))
+    );
     // Never echo full imageData back on POST
     return jsonResponse({ ok: true, photo: hydratePhoto(row, false), metric: syncedMetric }, 201);
+  }
+
+  // Ultra-fast immutable binary thumbnail & full-media streaming endpoints (strict privacy check!)
+  const photoBinMatch = gymPath.match(/^\/photos\/([^/]+)\/(thumb|media)$/);
+  if (photoBinMatch && method === "GET") {
+    let id;
+    try {
+      id = decodeURIComponent(photoBinMatch[1]);
+    } catch {
+      return jsonResponse({ error: "无效的照片 ID" }, 400);
+    }
+    const kind = photoBinMatch[2];
+    const col = kind === "media" ? "image_data, thumb_data" : "thumb_data";
+    const cur = await env.DB
+      .prepare(`SELECT id, owner_role, visibility, ${col}, updated_at, created_at FROM gym_photos WHERE id = ?`)
+      .bind(id)
+      .first();
+    if (!cur) return jsonResponse({ error: "体态照片不存在" }, 404);
+    if (cur.owner_role !== viewerRole && cur.visibility !== "shared") {
+      return jsonResponse({ error: "该体态照片已设为仅本人可见" }, 403);
+    }
+    const etag = `"gym-${kind}-${cur.id}-${cur.updated_at || cur.created_at || "1"}"`;
+    if (request.headers.get("if-none-match") === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: secHdrs({ ETag: etag, "Cache-Control": "private, max-age=31536000, immutable", Vary: "Cookie" })
+      });
+    }
+    let bin = parseDataUrlToBinary(kind === "media" ? cur.image_data || cur.thumb_data : cur.thumb_data);
+    if (!bin && kind === "media") {
+      bin = await readDriveEntityBinary(env, `gym_photo:${cur.id}`);
+    }
+    if (!bin) return jsonResponse({ error: "图片数据不可用" }, 404);
+    return new Response(bin.bytes, {
+      status: 200,
+      headers: secHdrs({
+        "Content-Type": bin.mimeType,
+        ETag: etag,
+        "Cache-Control": "private, max-age=31536000, immutable",
+        Vary: "Cookie"
+      })
+    });
   }
 
   if (gymPath === "/photos/visibility-all" && method === "PUT") {
@@ -1427,10 +1509,21 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       if (cur.owner_role !== viewerRole && cur.visibility !== "shared") {
         return jsonResponse({ error: "该体态照片已设为仅本人可见" }, 403);
       }
+      const etag = `"gym-photo-${cur.id}-${cur.updated_at || cur.created_at || "1"}"`;
+      if (request.headers.get("if-none-match") === etag) {
+        return new Response(null, {
+          status: 304,
+          headers: secHdrs({ ETag: etag, "Cache-Control": "private, max-age=86400", Vary: "Cookie" })
+        });
+      }
+      if (!cur.image_data || cur.image_data === "__gdrive__") {
+        const driveUrl = await readDriveEntityDataUrl(env, `gym_photo:${cur.id}`);
+        if (driveUrl) cur.image_data = driveUrl;
+      }
       return jsonResponse(
         { ok: true, photo: hydratePhoto(cur, true) },
         200,
-        { "Cache-Control": "private, max-age=86400" }
+        { ETag: etag, "Cache-Control": "private, max-age=86400", Vary: "Cookie" }
       );
     }
 
@@ -1439,6 +1532,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     }
     if (method === "DELETE") {
       await env.DB.prepare("DELETE FROM gym_photos WHERE id = ?").bind(id).run();
+      scheduleBg(trashDriveEntity(env, `gym_photo:${id}`).then(() => mirrorGymRecordsToDrive(env, "physique-index")));
       return jsonResponse({ ok: true, deletedId: id });
     }
 
@@ -1472,6 +1566,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       )
       .bind(id)
       .first();
+    scheduleBg(mirrorGymRecordsToDrive(env, "physique-index"));
     return jsonResponse({ ok: true, photo: hydratePhoto(updated, false) });
   }
 
@@ -1511,6 +1606,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       )
       .bind(id)
       .first();
+    scheduleBg(mirrorGymRecordsToDrive(env, "physique-index"));
     return jsonResponse({ ok: true, photo: hydratePhoto(updated, false) });
   }
 
@@ -1564,6 +1660,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     }
 
     const row = await env.DB.prepare("SELECT * FROM gym_body_metrics WHERE id = ?").bind(id).first();
+    scheduleBg(mirrorGymRecordsToDrive(env, "metrics"));
     return jsonResponse({ ok: true, metric: hydrateMetric(row) }, existing ? 200 : 201);
   }
 
@@ -1581,6 +1678,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       return jsonResponse({ error: "只能删除自己的身体指标记录" }, 403);
     }
     await env.DB.prepare("DELETE FROM gym_body_metrics WHERE id = ?").bind(id).run();
+    scheduleBg(mirrorGymRecordsToDrive(env, "metrics"));
     return jsonResponse({ ok: true, deletedId: id });
   }
 
@@ -1658,6 +1756,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .run();
 
     const updated = await env.DB.prepare("SELECT * FROM gym_goals WHERE owner_role = ?").bind(viewerRole).first();
+    scheduleBg(mirrorGymRecordsToDrive(env, "metrics"));
     return jsonResponse({ ok: true, goal: hydrateGoal(updated, viewerRole) });
   }
 
@@ -1979,7 +2078,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         .catch(() => {});
     }
 
-    const createdMsg = hydrateMessage({
+    const rawMsgRow = {
       id,
       from_role: viewerRole,
       to_role: partnerRole,
@@ -1991,7 +2090,15 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       recalled: 0,
       created_at: now,
       updated_at: now
-    });
+    };
+    const createdMsg = hydrateMessage(rawMsgRow);
+    // Non-blocking background sync of companion chat transcript & any photo/voice media to owner's Google Drive!
+    scheduleBg(
+      Promise.all([
+        msgType === "photo" || msgType === "voice" ? mirrorGymChatMediaToDrive(env, rawMsgRow) : Promise.resolve(null),
+        mirrorGymRecordsToDrive(env, "chat")
+      ])
+    );
     return jsonResponse({ ok: true, message: createdMsg, deltaMessages, serverTime: now }, 201);
   }
 

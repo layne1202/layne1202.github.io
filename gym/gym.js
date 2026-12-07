@@ -363,7 +363,7 @@
           picked.push(p);
         };
         allPhotos.forEach((p) => { if (p && pinnedIds.has(p.id)) pushUnique(p); });
-        allPhotos.forEach((p) => { if (picked.length < 6) pushUnique(p); });
+        allPhotos.forEach((p) => { if (picked.length < 80) pushUnique(p); });
         const lightPhotos = picked.map((p) => {
           const maxThumb = pinnedIds.has(p.id) ? 140000 : 24000;
           return {

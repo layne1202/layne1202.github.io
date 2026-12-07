@@ -20,6 +20,7 @@ import {
   mirrorInsightToDrive,
   mirrorBookNotesToDrive,
   handleGoogleDriveSyncAll,
+  handleGoogleDriveSyncCoupleBatch,
   handleGoogleDrivePullDiaries,
   handleGoogleDriveUploadBook,
   handleGoogleDriveDownloadBook
@@ -4177,7 +4178,8 @@ export default {
             corsHeaders,
             fetchWeatherAtCoords,
             reverseGeocodeCity,
-            guessNearestCityLabel
+            guessNearestCityLabel,
+            scheduleBackground: (promise) => scheduleBg(ctx, promise)
           })
         );
       }
@@ -4517,6 +4519,10 @@ export default {
             hydrateInsight
           })
         );
+      }
+
+      if (path === "/api/journal/google/drive/sync-couple" && method === "POST") {
+        return withCors(await handleGoogleDriveSyncCoupleBatch(request, env));
       }
 
       if (path === "/api/journal/google/drive/pull-diaries" && method === "POST") {

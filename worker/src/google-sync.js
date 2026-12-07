@@ -1117,6 +1117,116 @@ async function ensureDriveFolders(env, access) {
   return { rootId, folders };
 }
 
+async function ensureCoupleDriveFolders(env, access) {
+  const base = await ensureDriveFolders(env, access);
+  const { conn, accessToken } = access;
+  const folders = { ...(base.folders || {}) };
+  const nestedSpecs = [
+    ["WithNana", "WithNana", null],
+    ["WithNanaPhotos", "Photos", "WithNana"],
+    ["WithNanaLetters", "Letters", "WithNana"],
+    ["WithNanaMemories", "Memories", "WithNana"],
+    ["KineticRoom", "KineticRoom", null],
+    ["KineticPhotos", "PhysiquePhotos", "KineticRoom"],
+    ["KineticWorkouts", "Workouts", "KineticRoom"],
+    ["KineticChat", "CompanionChat", "KineticRoom"],
+    ["KineticChatMedia", "ChatMedia", "KineticRoom"]
+  ];
+  if (nestedSpecs.every(([key]) => Boolean(folders[key]))) {
+    return { rootId: base.rootId, folders };
+  }
+
+  const fetcher = getGoogleFetcher(env);
+  let changed = false;
+  for (const [key, folderName, parentKey] of nestedSpecs) {
+    if (!folders[key]) {
+      const parentId = parentKey ? folders[parentKey] : base.rootId;
+      folders[key] = await findOrCreateDriveFolder(fetcher, accessToken, folderName, parentId);
+      changed = true;
+    }
+  }
+  if (changed) {
+    await env.DB
+      .prepare("UPDATE google_connections SET drive_folders_json = ?, updated_at = ? WHERE id = 'primary'")
+      .bind(JSON.stringify(folders), new Date().toISOString())
+      .run();
+    conn.driveFolders = folders;
+  }
+  return { rootId: base.rootId, folders };
+}
+
+export function parseDataUrlToBinary(dataUrl) {
+  if (typeof dataUrl !== "string") return null;
+  const m = dataUrl.match(/^data:([a-z0-9.+\/-]+)(?:;[^,]*)?;base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!m) return null;
+  const mimeType = m[1].toLowerCase();
+  const cleanB64 = m[2].replace(/\s+/g, "");
+  try {
+    const bytes = fromBase64(cleanB64);
+    if (!bytes.length) return null;
+    const extMap = {
+      "image/webp": "webp",
+      "image/jpeg": "jpg",
+      "image/jpg": "jpg",
+      "image/png": "png",
+      "image/gif": "gif",
+      "audio/webm": "webm",
+      "audio/mp4": "m4a",
+      "audio/mpeg": "mp3",
+      "audio/ogg": "ogg"
+    };
+    return { mimeType, ext: extMap[mimeType] || "bin", bytes };
+  } catch {
+    return null;
+  }
+}
+
+async function upsertMappedDriveBinary(env, access, { entityKey, folderKey, fileName, mimeType, bytes, localUpdatedAt, useCoupleFolders = true }) {
+  const { folders } = useCoupleFolders
+    ? await ensureCoupleDriveFolders(env, access)
+    : await ensureDriveFolders(env, access);
+  const parentId = folders[folderKey];
+  if (!parentId) throw new Error(`Missing Drive folder mapping for ${folderKey}`);
+
+  const existing = await env.DB
+    .prepare("SELECT drive_file_id FROM google_drive_map WHERE entity_key = ?")
+    .bind(entityKey)
+    .first();
+
+  const fetcher = getGoogleFetcher(env);
+  const uploaded = await upsertDriveBinaryFile(fetcher, access.accessToken, {
+    existingFileId: existing?.drive_file_id || null,
+    parentId,
+    fileName,
+    mimeType,
+    bytes
+  });
+
+  const nowIso = new Date().toISOString();
+  await env.DB
+    .prepare(
+      `INSERT INTO google_drive_map
+       (entity_key, drive_file_id, folder_name, file_name, local_updated_at, drive_modified_time, synced_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(entity_key) DO UPDATE SET
+        drive_file_id = excluded.drive_file_id,
+        folder_name = excluded.folder_name,
+        file_name = excluded.file_name,
+        local_updated_at = excluded.local_updated_at,
+        drive_modified_time = excluded.drive_modified_time,
+        synced_at = excluded.synced_at`
+    )
+    .bind(entityKey, uploaded.id, folderKey, fileName, localUpdatedAt || nowIso, uploaded.modifiedTime || nowIso, nowIso)
+    .run();
+
+  await env.DB
+    .prepare("UPDATE google_connections SET last_drive_sync_at = ? WHERE id = 'primary'")
+    .bind(nowIso)
+    .run();
+
+  return uploaded;
+}
+
 async function upsertDriveBinaryFile(fetcher, accessToken, { existingFileId, parentId, fileName, mimeType, bytes }) {
   const boundary = `study_boundary_${Date.now().toString(36)}`;
   const metadata = existingFileId
@@ -1554,6 +1664,18 @@ export async function handleGoogleDriveSyncAll(env, deps) {
     localUpdatedAt: new Date().toISOString()
   });
 
+  // Also keep Cottage & Gym text/memory archives synced when Study "Sync All" runs (only if tables exist)
+  let syncedCoupleArchives = false;
+  try {
+    const tbls = await env.DB
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('wn_photos','gym_workouts')")
+      .all();
+    const names = new Set((tbls.results || []).map((r) => r.name));
+    if (names.has("wn_photos")) await mirrorWithNanaRecordsToDrive(env, "all", access);
+    if (names.has("gym_workouts")) await mirrorGymRecordsToDrive(env, "all", access);
+    syncedCoupleArchives = names.size > 0;
+  } catch {}
+
   return jsonResponse({
     ok: true,
     syncedEntries,
@@ -1561,6 +1683,7 @@ export async function handleGoogleDriveSyncAll(env, deps) {
     skippedLockedDiaries,
     syncedInsights,
     syncedBookNotes,
+    syncedCoupleArchives,
     backupFile: backupName,
     syncedAt: new Date().toISOString()
   });
@@ -1837,4 +1960,693 @@ export async function handleGoogleDriveDownloadBook(env, bookKey) {
       "X-Book-Filename": encodeURIComponent(mapRow.file_name || `${bookKey}.epub`)
     })
   });
+}
+
+/* ============================================================================
+   9. UNIFIED COUPLE COTTAGE (/withnana/) & KINETIC ROOM (/gym/) GOOGLE DRIVE VAULT
+   - ALL photos, voice notes & text records from BOTH owner (him) AND partner (her)
+     automatically mirror into owner's Google Drive (WarmStudySanctuary/WithNana & KineticRoom).
+   - Non-blocking via ctx.waitUntil() so upload/write latency stays <25ms!
+   - Supports transparent Google Drive read-through if D1 full image_data is offloaded.
+   ============================================================================ */
+function roleDisplayZh(role) {
+  return role === "her" ? "娜娜" : "振国";
+}
+
+function buildWithNanaPhotoFileName(row, ext) {
+  const dateStr = String(row.taken_date || row.created_at || "").slice(0, 10) || "photo";
+  const city = sanitizeFileSegment(row.city || "", "");
+  const title = sanitizeFileSegment(row.title || row.caption || "", "合影");
+  const who = roleDisplayZh(row.uploaded_by);
+  const parts = [dateStr, city, title, who, String(row.id || "").slice(-5)].filter(Boolean);
+  return `${parts.join("-").slice(0, 96)}.${ext}`;
+}
+
+function buildGymPhotoFileName(row, ext) {
+  const dateStr = String(row.taken_date || row.created_at || "").slice(0, 10) || "physique";
+  const who = roleDisplayZh(row.owner_role);
+  const pose = sanitizeFileSegment(row.pose || "front", "front");
+  const vis = row.visibility === "shared" ? "shared" : "private";
+  return `${dateStr}-${who}-${pose}-${vis}-${String(row.id || "").slice(-5)}.${ext}`;
+}
+
+function formatWithNanaLetterMarkdown(row) {
+  return [
+    "---",
+    `id: "${row.id}"`,
+    `kind: "${row.kind || "open_when"}"`,
+    `author: "${roleDisplayZh(row.author)}"`,
+    `recipient: "${row.recipient === "both" ? "彼此" : roleDisplayZh(row.recipient)}"`,
+    `trigger: "${String(row.trigger_label || "").replace(/"/g, '\\"')}"`,
+    `unlock_date: "${row.unlock_date || ""}"`,
+    `created_at: "${row.created_at || ""}"`,
+    "---",
+    "",
+    `# ${row.title || "火漆信笺"}`,
+    "",
+    String(row.body || "").trim(),
+    ""
+  ].join("\n");
+}
+
+function formatReunionsMarkdown(rows) {
+  const lines = ["# 千里暖居 · 双城相聚旅程档案", ""];
+  for (const r of rows || []) {
+    lines.push(`## 第 ${r.episode_num || ""} 站 · ${r.title || r.city || "相聚"} (${r.start_date || ""} ~ ${r.end_date || ""})`);
+    lines.push(`- 城市：${r.from_city || ""} → ${r.to_city || r.city || ""} · 状态：${r.status || ""}`);
+    if (r.distance_km) lines.push(`- 奔赴里程：${r.distance_km} km · 方式：${r.transport || ""}`);
+    if (r.note_him) lines.push(`- 振国手记：${r.note_him}`);
+    if (r.note_her) lines.push(`- 娜娜手记：${r.note_her}`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
+function formatPromptsMarkdown(rows) {
+  const lines = ["# 千里暖居 · 双人默契问答", ""];
+  for (const r of rows || []) {
+    lines.push(`## ${r.question || ""}`);
+    lines.push(`- **振国**：${r.answer_him || "（待回答）"}`);
+    lines.push(`- **娜娜**：${r.answer_her || "（待回答）"}`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
+function formatWishesMarkdown(rows) {
+  const lines = ["# 千里暖居 · 愿望清单", ""];
+  for (const r of rows || []) {
+    const done = r.status === "done" ? "x" : " ";
+    lines.push(`- [${done}] **${r.title || ""}** (${r.category || "wish"}${r.completed_date ? ` · 完成于 ${r.completed_date}` : ""})${r.note ? ` — ${r.note}` : ""}`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+function formatGymWorkoutsMarkdown(rows) {
+  const lines = ["# 栖光运动间 · 双人训练记录", ""];
+  for (const r of rows || []) {
+    const dist = r.distance_km ? ` · ${r.distance_km} km` : "";
+    const cal = r.calories ? ` · ${r.calories} kcal` : "";
+    lines.push(`- **${r.workout_date}** · [${roleDisplayZh(r.owner_role)}] **${r.title || r.type}** (${r.duration_min || 0} 分钟${dist}${cal})${r.note ? ` — ${r.note}` : ""}`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+function formatGymChatMarkdown(rows) {
+  const lines = ["# 栖光运动间 · 陪练聊天档案", ""];
+  const ordered = [...(rows || [])].reverse();
+  for (const m of ordered) {
+    if (Number(m.recalled) === 1) continue;
+    const ts = String(m.created_at || "").slice(0, 16).replace("T", " ");
+    const who = roleDisplayZh(m.from_role);
+    let body = m.text_content || "";
+    if (!body && m.msg_type && m.msg_type !== "text") body = `[${m.msg_type}]`;
+    lines.push(`- \`${ts}\` **${who}**：${body}`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+export async function mirrorWithNanaPhotoToDrive(env, photoRow) {
+  try {
+    if (!photoRow?.id) return null;
+    const access = await getValidGoogleAccess(env);
+    if (!access || !access.conn.settings?.autoDriveSync) return null;
+    const rawData = photoRow.image_data || photoRow.thumb_data || "";
+    const parsed = parseDataUrlToBinary(rawData);
+    if (!parsed) return null;
+    const fileName = buildWithNanaPhotoFileName(photoRow, parsed.ext);
+    const uploaded = await upsertMappedDriveBinary(env, access, {
+      entityKey: `wn_photo:${photoRow.id}`,
+      folderKey: "WithNanaPhotos",
+      fileName,
+      mimeType: parsed.mimeType,
+      bytes: parsed.bytes,
+      localUpdatedAt: photoRow.updated_at || photoRow.created_at,
+      useCoupleFolders: true
+    });
+    await mirrorWithNanaRecordsToDrive(env, "photos-index", access);
+    return uploaded;
+  } catch (err) {
+    console.warn("[google-drive-mirror-wn-photo]", err?.message || err);
+    return null;
+  }
+}
+
+export async function mirrorWithNanaLetterToDrive(env, letterRow) {
+  try {
+    if (!letterRow?.id) return null;
+    const access = await getValidGoogleAccess(env);
+    if (!access || !access.conn.settings?.autoDriveSync) return null;
+    const dateStr = String(letterRow.created_at || "").slice(0, 10) || "letter";
+    const slug = sanitizeFileSegment(letterRow.title || "信笺", "letter");
+    const fileName = `${dateStr}-${roleDisplayZh(letterRow.author)}-${slug}-${letterRow.id.slice(-4)}.md`;
+    return await upsertMappedDriveBinary(env, access, {
+      entityKey: `wn_letter:${letterRow.id}`,
+      folderKey: "WithNanaLetters",
+      fileName,
+      mimeType: "text/markdown; charset=utf-8",
+      bytes: textEncoder.encode(formatWithNanaLetterMarkdown(letterRow)),
+      localUpdatedAt: letterRow.updated_at || letterRow.created_at,
+      useCoupleFolders: true
+    });
+  } catch (err) {
+    console.warn("[google-drive-mirror-wn-letter]", err?.message || err);
+    return null;
+  }
+}
+
+export async function mirrorWithNanaRecordsToDrive(env, scope = "all", existingAccess = null) {
+  try {
+    const access = existingAccess || (await getValidGoogleAccess(env));
+    if (!access || !access.conn.settings?.autoDriveSync) return false;
+    const nowIso = new Date().toISOString();
+
+    const doScope = (s) => scope === "all" || scope === s;
+    if (doScope("photos-index")) {
+      const res = await env.DB
+        .prepare(
+          `SELECT id, reunion_id, wish_id, width, height, dominant_color, taken_date, city, title, caption,
+                  tags_json, frame_style, filter_style, is_starred, is_moment, back_note_him, back_note_him_at,
+                  back_note_her, back_note_her_at, seal_unlock_date, uploaded_by, created_at, updated_at
+           FROM wn_photos ORDER BY taken_date DESC, created_at DESC`
+        )
+        .all();
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "wn_archive:photos-index",
+        folderKey: "WithNanaMemories",
+        fileName: "photos-index.json",
+        mimeType: "application/json; charset=utf-8",
+        bytes: textEncoder.encode(JSON.stringify({ updatedAt: nowIso, count: (res.results || []).length, photos: res.results || [] }, null, 2)),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+    }
+    if (doScope("reunions")) {
+      const res = await env.DB.prepare("SELECT * FROM wn_reunions ORDER BY start_date DESC, episode_num DESC").all();
+      const rows = res.results || [];
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "wn_archive:reunions-md",
+        folderKey: "WithNanaMemories",
+        fileName: "reunions.md",
+        mimeType: "text/markdown; charset=utf-8",
+        bytes: textEncoder.encode(formatReunionsMarkdown(rows)),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "wn_archive:reunions-json",
+        folderKey: "WithNanaMemories",
+        fileName: "reunions.json",
+        mimeType: "application/json; charset=utf-8",
+        bytes: textEncoder.encode(JSON.stringify({ updatedAt: nowIso, reunions: rows }, null, 2)),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+    }
+    if (doScope("prompts")) {
+      const res = await env.DB.prepare("SELECT * FROM wn_prompts ORDER BY created_at DESC").all();
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "wn_archive:prompts-md",
+        folderKey: "WithNanaMemories",
+        fileName: "prompts.md",
+        mimeType: "text/markdown; charset=utf-8",
+        bytes: textEncoder.encode(formatPromptsMarkdown(res.results || [])),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+    }
+    if (doScope("wishes")) {
+      const res = await env.DB.prepare("SELECT * FROM wn_wishes ORDER BY status ASC, created_at DESC").all();
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "wn_archive:wishes-md",
+        folderKey: "WithNanaMemories",
+        fileName: "wishes.md",
+        mimeType: "text/markdown; charset=utf-8",
+        bytes: textEncoder.encode(formatWishesMarkdown(res.results || [])),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+    }
+    if (doScope("cottage")) {
+      const [profileRow, homeRow, v2Row, petsRes, logsRes] = await Promise.all([
+        env.DB.prepare("SELECT * FROM wn_profile LIMIT 1").first().catch(() => null),
+        env.DB.prepare("SELECT * FROM wn_home_state LIMIT 1").first().catch(() => null),
+        env.DB.prepare("SELECT * FROM wn_cottage_v2 LIMIT 1").first().catch(() => null),
+        env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all().catch(() => ({ results: [] })),
+        env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 80").all().catch(() => ({ results: [] }))
+      ]);
+      // Strip password hashes before archiving cottage state to Drive
+      const safeProfile = profileRow ? { ...profileRow, partner_pass_hash: undefined, him_code_hash: undefined, her_code_hash: undefined } : null;
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "wn_archive:cottage-state",
+        folderKey: "WithNanaMemories",
+        fileName: "cottage-state.json",
+        mimeType: "application/json; charset=utf-8",
+        bytes: textEncoder.encode(
+          JSON.stringify(
+            {
+              updatedAt: nowIso,
+              profile: safeProfile,
+              home: homeRow || null,
+              cottageV2: v2Row || null,
+              pets: petsRes?.results || [],
+              petLogs: logsRes?.results || []
+            },
+            null,
+            2
+          )
+        ),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+    }
+    return true;
+  } catch (err) {
+    console.warn("[google-drive-mirror-wn-records]", err?.message || err);
+    return false;
+  }
+}
+
+export async function mirrorGymPhotoToDrive(env, photoRow) {
+  try {
+    if (!photoRow?.id) return null;
+    const access = await getValidGoogleAccess(env);
+    if (!access || !access.conn.settings?.autoDriveSync) return null;
+    const rawData = photoRow.image_data || photoRow.thumb_data || "";
+    const parsed = parseDataUrlToBinary(rawData);
+    if (!parsed) return null;
+    const fileName = buildGymPhotoFileName(photoRow, parsed.ext);
+    const uploaded = await upsertMappedDriveBinary(env, access, {
+      entityKey: `gym_photo:${photoRow.id}`,
+      folderKey: "KineticPhotos",
+      fileName,
+      mimeType: parsed.mimeType,
+      bytes: parsed.bytes,
+      localUpdatedAt: photoRow.updated_at || photoRow.created_at,
+      useCoupleFolders: true
+    });
+    await mirrorGymRecordsToDrive(env, "physique-index", access);
+    return uploaded;
+  } catch (err) {
+    console.warn("[google-drive-mirror-gym-photo]", err?.message || err);
+    return null;
+  }
+}
+
+export async function mirrorGymChatMediaToDrive(env, msgRow, existingAccess = null) {
+  try {
+    if (!msgRow?.id || !msgRow.payload_json) return null;
+    let payload = null;
+    try {
+      payload = typeof msgRow.payload_json === "string" ? JSON.parse(msgRow.payload_json) : msgRow.payload_json;
+    } catch {
+      return null;
+    }
+    const rawMedia = payload?.imageData || payload?.audioData || "";
+    if (!rawMedia || typeof rawMedia !== "string" || !rawMedia.startsWith("data:")) return null;
+    const parsed = parseDataUrlToBinary(rawMedia);
+    if (!parsed) return null;
+    const access = existingAccess || (await getValidGoogleAccess(env));
+    if (!access || !access.conn.settings?.autoDriveSync) return null;
+    const dateStr = String(msgRow.created_at || "").slice(0, 10) || "media";
+    const who = roleDisplayZh(msgRow.from_role);
+    const kind = msgRow.msg_type === "voice" ? "voice" : "photo";
+    const fileName = `${dateStr}-${who}-${kind}-${msgRow.id.slice(-5)}.${parsed.ext}`;
+    return await upsertMappedDriveBinary(env, access, {
+      entityKey: `gym_media:${msgRow.id}`,
+      folderKey: "KineticChatMedia",
+      fileName,
+      mimeType: parsed.mimeType,
+      bytes: parsed.bytes,
+      localUpdatedAt: msgRow.updated_at || msgRow.created_at,
+      useCoupleFolders: true
+    });
+  } catch (err) {
+    console.warn("[google-drive-mirror-gym-media]", err?.message || err);
+    return null;
+  }
+}
+
+export async function mirrorGymRecordsToDrive(env, scope = "all", existingAccess = null) {
+  try {
+    const access = existingAccess || (await getValidGoogleAccess(env));
+    if (!access || !access.conn.settings?.autoDriveSync) return false;
+    const nowIso = new Date().toISOString();
+    const doScope = (s) => scope === "all" || scope === s;
+
+    if (doScope("workouts")) {
+      const res = await env.DB.prepare("SELECT * FROM gym_workouts ORDER BY workout_date DESC, created_at DESC").all();
+      const rows = res.results || [];
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "gym_archive:workouts-md",
+        folderKey: "KineticWorkouts",
+        fileName: "workouts.md",
+        mimeType: "text/markdown; charset=utf-8",
+        bytes: textEncoder.encode(formatGymWorkoutsMarkdown(rows)),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "gym_archive:workouts-json",
+        folderKey: "KineticWorkouts",
+        fileName: "workouts.json",
+        mimeType: "application/json; charset=utf-8",
+        bytes: textEncoder.encode(JSON.stringify({ updatedAt: nowIso, count: rows.length, workouts: rows }, null, 2)),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+    }
+    if (doScope("metrics")) {
+      const [metricsRes, goalsRes] = await Promise.all([
+        env.DB.prepare("SELECT * FROM gym_body_metrics ORDER BY log_date DESC, created_at DESC").all(),
+        env.DB.prepare("SELECT * FROM gym_goals ORDER BY owner_role ASC").all()
+      ]);
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "gym_archive:metrics-json",
+        folderKey: "KineticWorkouts",
+        fileName: "body-metrics-and-goals.json",
+        mimeType: "application/json; charset=utf-8",
+        bytes: textEncoder.encode(
+          JSON.stringify({ updatedAt: nowIso, metrics: metricsRes.results || [], goals: goalsRes.results || [] }, null, 2)
+        ),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+    }
+    if (doScope("physique-index")) {
+      const res = await env.DB
+        .prepare(
+          `SELECT id, owner_role, taken_date, pose, visibility, width, height, weight_kg, body_fat_pct,
+                  waist_cm, note, cheered_by_partner, cheer_note, created_at, updated_at
+           FROM gym_photos ORDER BY taken_date DESC, created_at DESC`
+        )
+        .all();
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "gym_archive:physique-index",
+        folderKey: "KineticWorkouts",
+        fileName: "physique-index.json",
+        mimeType: "application/json; charset=utf-8",
+        bytes: textEncoder.encode(JSON.stringify({ updatedAt: nowIso, count: (res.results || []).length, photos: res.results || [] }, null, 2)),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+    }
+    if (doScope("chat")) {
+      const res = await env.DB.prepare("SELECT * FROM gym_messages ORDER BY created_at DESC LIMIT 500").all();
+      const rows = res.results || [];
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "gym_archive:chat-md",
+        folderKey: "KineticChat",
+        fileName: "companion-chat.md",
+        mimeType: "text/markdown; charset=utf-8",
+        bytes: textEncoder.encode(formatGymChatMarkdown(rows)),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+      // Strip inline base64 media from JSON transcript (media files live in ChatMedia/)
+      const slimRows = rows.map((r) => {
+        let p = null;
+        try { p = r.payload_json ? JSON.parse(r.payload_json) : null; } catch {}
+        if (p && (p.imageData || p.audioData)) {
+          p = { ...p, ...(p.imageData ? { imageData: `[saved in ChatMedia: gym_media:${r.id}]` } : {}), ...(p.audioData ? { audioData: `[saved in ChatMedia: gym_media:${r.id}]` } : {}) };
+        }
+        return { ...r, payload: p, payload_json: undefined };
+      });
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "gym_archive:chat-json",
+        folderKey: "KineticChat",
+        fileName: "messages.json",
+        mimeType: "application/json; charset=utf-8",
+        bytes: textEncoder.encode(JSON.stringify({ updatedAt: nowIso, count: slimRows.length, messages: slimRows }, null, 2)),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+    }
+    return true;
+  } catch (err) {
+    console.warn("[google-drive-mirror-gym-records]", err?.message || err);
+    return false;
+  }
+}
+
+export async function trashDriveEntity(env, entityKey) {
+  try {
+    if (!entityKey) return false;
+    await ensureGoogleTables(env.DB);
+    const mapRow = await env.DB
+      .prepare("SELECT drive_file_id FROM google_drive_map WHERE entity_key = ?")
+      .bind(entityKey)
+      .first();
+    if (!mapRow?.drive_file_id) return false;
+    const access = await getValidGoogleAccess(env);
+    if (!access) return false;
+    const fetcher = getGoogleFetcher(env);
+    await fetcher(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(mapRow.drive_file_id)}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${access.accessToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ trashed: true })
+    }).catch(() => {});
+    await env.DB.prepare("DELETE FROM google_drive_map WHERE entity_key = ?").bind(entityKey).run();
+    return true;
+  } catch (err) {
+    console.warn("[google-drive-trash-entity]", err?.message || err);
+    return false;
+  }
+}
+
+export async function readDriveEntityBinary(env, entityKey) {
+  try {
+    if (!entityKey) return null;
+    await ensureGoogleTables(env.DB);
+    const mapRow = await env.DB
+      .prepare("SELECT drive_file_id, file_name FROM google_drive_map WHERE entity_key = ?")
+      .bind(entityKey)
+      .first();
+    if (!mapRow?.drive_file_id) return null;
+    const access = await getValidGoogleAccess(env);
+    if (!access) return null;
+    const fetcher = getGoogleFetcher(env);
+    const mediaRes = await fetcher(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(mapRow.drive_file_id)}?alt=media`,
+      { headers: { Authorization: `Bearer ${access.accessToken}` } }
+    );
+    if (!mediaRes.ok) return null;
+    const buf = await mediaRes.arrayBuffer();
+    const ct = mediaRes.headers.get("content-type") || (mapRow.file_name?.endsWith(".webp") ? "image/webp" : mapRow.file_name?.endsWith(".png") ? "image/png" : "image/jpeg");
+    return { bytes: new Uint8Array(buf), mimeType: ct, fileName: mapRow.file_name || "" };
+  } catch {
+    return null;
+  }
+}
+
+export async function readDriveEntityDataUrl(env, entityKey) {
+  const bin = await readDriveEntityBinary(env, entityKey);
+  if (!bin?.bytes?.length) return "";
+  return `data:${bin.mimeType};base64,${toBase64(bin.bytes)}`;
+}
+
+export async function handleGoogleDriveSyncCoupleBatch(request, env) {
+  let access;
+  try {
+    access = await getValidGoogleAccess(env);
+  } catch {
+    return jsonResponse({ error: "Google 授权已失效，请重新连接账号。", needsReauth: true }, 401);
+  }
+  if (!access) return jsonResponse({ error: "请先绑定 Google 账号" }, 400);
+
+  const reqUrl = new URL(request.url);
+  const limit = Math.max(1, Math.min(25, Math.round(Number(reqUrl.searchParams.get("limit")) || 15)));
+  const syncArchives = reqUrl.searchParams.get("archives") !== "0";
+
+  const { folders } = await ensureCoupleDriveFolders(env, access);
+  const existingMapRes = await env.DB
+    .prepare("SELECT entity_key, local_updated_at FROM google_drive_map WHERE entity_key LIKE 'wn_%' OR entity_key LIKE 'gym_%'")
+    .all();
+  const syncedMap = new Map((existingMapRes.results || []).map((r) => [r.entity_key, r.local_updated_at || ""]));
+
+  let opsUsed = 0;
+  let syncedWnPhotos = 0;
+  let syncedGymPhotos = 0;
+  let syncedChatMedia = 0;
+  let syncedLetters = 0;
+  let remainingPhotos = 0;
+
+  // 1. Incremental Cottage Photos (with full image_data decoded to real image files in Drive)
+  const wnPhotoMeta = await env.DB
+    .prepare("SELECT id, updated_at, created_at FROM wn_photos ORDER BY taken_date DESC, created_at DESC")
+    .all()
+    .catch(() => ({ results: [] }));
+  for (const meta of wnPhotoMeta.results || []) {
+    const key = `wn_photo:${meta.id}`;
+    const stamp = meta.updated_at || meta.created_at || "";
+    if (syncedMap.has(key) && syncedMap.get(key) >= stamp) continue;
+    if (opsUsed >= limit) {
+      remainingPhotos++;
+      continue;
+    }
+    const fullRow = await env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(meta.id).first();
+    const parsed = fullRow ? parseDataUrlToBinary(fullRow.image_data || fullRow.thumb_data || "") : null;
+    if (parsed) {
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: key,
+        folderKey: "WithNanaPhotos",
+        fileName: buildWithNanaPhotoFileName(fullRow, parsed.ext),
+        mimeType: parsed.mimeType,
+        bytes: parsed.bytes,
+        localUpdatedAt: stamp,
+        useCoupleFolders: true
+      });
+      syncedWnPhotos++;
+      opsUsed++;
+    }
+  }
+
+  // 2. Incremental Gym Physique Photos
+  const gymPhotoMeta = await env.DB
+    .prepare("SELECT id, updated_at, created_at FROM gym_photos ORDER BY taken_date DESC, created_at DESC")
+    .all()
+    .catch(() => ({ results: [] }));
+  for (const meta of gymPhotoMeta.results || []) {
+    const key = `gym_photo:${meta.id}`;
+    const stamp = meta.updated_at || meta.created_at || "";
+    if (syncedMap.has(key) && syncedMap.get(key) >= stamp) continue;
+    if (opsUsed >= limit) {
+      remainingPhotos++;
+      continue;
+    }
+    const fullRow = await env.DB.prepare("SELECT * FROM gym_photos WHERE id = ?").bind(meta.id).first();
+    const parsed = fullRow ? parseDataUrlToBinary(fullRow.image_data || fullRow.thumb_data || "") : null;
+    if (parsed) {
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: key,
+        folderKey: "KineticPhotos",
+        fileName: buildGymPhotoFileName(fullRow, parsed.ext),
+        mimeType: parsed.mimeType,
+        bytes: parsed.bytes,
+        localUpdatedAt: stamp,
+        useCoupleFolders: true
+      });
+      syncedGymPhotos++;
+      opsUsed++;
+    }
+  }
+
+  // 3. Incremental Gym Companion Chat Media (photos & voice notes)
+  const chatMediaRows = await env.DB
+    .prepare("SELECT id, from_role, msg_type, payload_json, created_at, updated_at FROM gym_messages WHERE msg_type IN ('photo', 'voice') AND recalled = 0 ORDER BY created_at DESC")
+    .all()
+    .catch(() => ({ results: [] }));
+  for (const mRow of chatMediaRows.results || []) {
+    const key = `gym_media:${mRow.id}`;
+    const stamp = mRow.updated_at || mRow.created_at || "";
+    if (syncedMap.has(key) && syncedMap.get(key) >= stamp) continue;
+    if (opsUsed >= limit) {
+      remainingPhotos++;
+      continue;
+    }
+    const up = await mirrorGymChatMediaToDrive(env, mRow, access);
+    if (up) {
+      syncedChatMedia++;
+      opsUsed++;
+    }
+  }
+
+  // 4. Incremental Cottage Letters
+  const letterRows = await env.DB
+    .prepare("SELECT * FROM wn_letters ORDER BY created_at DESC")
+    .all()
+    .catch(() => ({ results: [] }));
+  for (const lRow of letterRows.results || []) {
+    const key = `wn_letter:${lRow.id}`;
+    const stamp = lRow.updated_at || lRow.created_at || "";
+    if (syncedMap.has(key) && syncedMap.get(key) >= stamp) continue;
+    if (opsUsed >= limit) {
+      remainingPhotos++;
+      continue;
+    }
+    await upsertMappedDriveBinary(env, access, {
+      entityKey: key,
+      folderKey: "WithNanaLetters",
+      fileName: `${String(lRow.created_at || "").slice(0, 10) || "letter"}-${roleDisplayZh(lRow.author)}-${sanitizeFileSegment(lRow.title || "信笺", "letter")}-${lRow.id.slice(-4)}.md`,
+      mimeType: "text/markdown; charset=utf-8",
+      bytes: textEncoder.encode(formatWithNanaLetterMarkdown(lRow)),
+      localUpdatedAt: stamp,
+      useCoupleFolders: true
+    });
+    syncedLetters++;
+    opsUsed++;
+  }
+
+  // 5. Sync all Cottage & Gym Markdown + JSON memory/workout/chat archives when media batch finishes or requested
+  let syncedArchives = false;
+  if (syncArchives && remainingPhotos === 0) {
+    await mirrorWithNanaRecordsToDrive(env, "all", access);
+    await mirrorGymRecordsToDrive(env, "all", access);
+    syncedArchives = true;
+  }
+
+  return jsonResponse({
+    ok: true,
+    account: access.conn.email,
+    syncedWnPhotos,
+    syncedGymPhotos,
+    syncedChatMedia,
+    syncedLetters,
+    syncedArchives,
+    remainingPhotos,
+    done: remainingPhotos === 0,
+    folders: {
+      WithNana: folders.WithNana,
+      WithNanaPhotos: folders.WithNanaPhotos,
+      WithNanaLetters: folders.WithNanaLetters,
+      WithNanaMemories: folders.WithNanaMemories,
+      KineticRoom: folders.KineticRoom,
+      KineticPhotos: folders.KineticPhotos,
+      KineticWorkouts: folders.KineticWorkouts,
+      KineticChat: folders.KineticChat,
+      KineticChatMedia: folders.KineticChatMedia
+    },
+    syncedAt: new Date().toISOString()
+  });
+}
+
+let lastCatchUpAttemptMs = 0;
+export async function catchUpCoupleDriveInBackground(env, batchLimit = 10) {
+  try {
+    const now = Date.now();
+    if (now - lastCatchUpAttemptMs < 20_000) return false;
+    lastCatchUpAttemptMs = now;
+
+    const access = await getValidGoogleAccess(env);
+    if (!access || !access.conn.settings?.autoDriveSync) return false;
+
+    // Fast O(1) check: are there any unsynced photos or missing archive markers?
+    const counts = await env.DB
+      .prepare(
+        `SELECT
+          (SELECT COUNT(*) FROM wn_photos p WHERE NOT EXISTS (SELECT 1 FROM google_drive_map m WHERE m.entity_key = 'wn_photo:' || p.id)) AS unsynced_wn,
+          (SELECT COUNT(*) FROM gym_photos g WHERE NOT EXISTS (SELECT 1 FROM google_drive_map m WHERE m.entity_key = 'gym_photo:' || g.id)) AS unsynced_gym,
+          (SELECT COUNT(*) FROM google_drive_map WHERE entity_key IN ('wn_archive:reunions-md','gym_archive:workouts-md')) AS archives_ok`
+      )
+      .first()
+      .catch(() => null);
+    if (!counts) return false;
+    const unsyncedTotal = Number(counts.unsynced_wn || 0) + Number(counts.unsynced_gym || 0);
+    if (unsyncedTotal === 0 && Number(counts.archives_ok || 0) >= 2) {
+      return false; // Everything already synced — zero Drive API calls!
+    }
+
+    const fakeReq = new Request(`https://internal/api/journal/google/drive/sync-couple?limit=${batchLimit}`);
+    await handleGoogleDriveSyncCoupleBatch(fakeReq, env);
+    return true;
+  } catch (err) {
+    console.warn("[google-drive-catchup]", err?.message || err);
+    return false;
+  }
 }

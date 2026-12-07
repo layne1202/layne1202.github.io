@@ -700,7 +700,7 @@
         picked.push(p);
       };
       allPhotos.forEach((p) => { if (p && pinnedIds.has(p.id)) pushUnique(p); });
-      allPhotos.forEach((p) => { if (picked.length < 6) pushUnique(p); });
+      allPhotos.forEach((p) => { if (picked.length < 80) pushUnique(p); });
 
       const lightPhotos = picked.map((p) => {
         const isWallFrame = pinnedIds.has(p.id);
