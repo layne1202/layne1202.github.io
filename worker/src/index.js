@@ -4157,6 +4157,15 @@ export default {
         return withCors(
           await handleWithNanaRequest(request, env, path, method, {
             checkOwnerAuth: () => (isServerConfigured(env) ? checkAuth(request, env) : Promise.resolve(null)),
+            issueOwnerJournalCookie: async () => {
+              if (!isServerConfigured(env)) return "";
+              const { token } = await createSessionToken(
+                env.JOURNAL_USERNAME.trim(),
+                env.SESSION_SECRET,
+                REMEMBER_SESSION_SECONDS
+              );
+              return buildScopedSessionCookie(request, env, token, REMEMBER_SESSION_SECONDS);
+            },
             readJsonBody,
             derivePasswordHash,
             createSessionToken,

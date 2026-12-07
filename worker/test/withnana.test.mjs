@@ -605,3 +605,77 @@ test("With Nana (/withnana/) — Dual-Role Isolation, Reunions, Gallery 3D Notes
   const himStillAlive = await fetchWithCodes("/api/journal/withnana/bootstrap", { headers: { Cookie: himTokenCookie } });
   assert.equal(himStillAlive.status, 200);
 });
+
+test("owner tri-space SSO issues journal_session & studySummary strictly for owner, zero leak for partner", async (t) => {
+  const ctx = await startLocalServer({
+    port: 0,
+    dbPath: ":memory:",
+    username: "layne",
+    password: "SuperSecureTestPassword#2026"
+  });
+  t.after(async () => {
+    await ctx.close();
+  });
+  const envWithPhones = {
+    ...ctx.env,
+    WITHNANA_HIM_PHONE: "13800001111",
+    WITHNANA_HER_PHONE: "13800002222"
+  };
+  const call = (path, init = {}) => {
+    const headers = new Headers(init.headers || {});
+    headers.set("Origin", "https://zhenguowang.dpdns.org");
+    return worker.fetch(new Request(`https://zhenguowang.dpdns.org${path}`, { ...init, headers }), envWithPhones);
+  };
+
+  // 1. Register & login owner via whitelisted phone + password
+  const himReg = await call("/api/journal/withnana/auth/phone-register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: "13800001111", password: "OwnerTestPass!2026" })
+  });
+  assert.equal(himReg.status, 200);
+  const himCookies = typeof himReg.headers.getSetCookie === "function"
+    ? himReg.headers.getSetCookie()
+    : [himReg.headers.get("set-cookie") || ""];
+  const himWnCookie = (himCookies.find((c) => c.startsWith("withnana_session=")) || "").split(";")[0];
+  const himStudyCookie = (himCookies.find((c) => c.startsWith("journal_session=")) || "").split(";")[0];
+  assert.ok(himWnCookie.startsWith("withnana_session="), "owner phone login must issue withnana_session");
+  assert.ok(himStudyCookie.startsWith("journal_session="), "owner phone login must issue journal_session for zero-relogin Study SSO");
+
+  // Owner can immediately open Study (/api/journal/bootstrap) without re-authenticating
+  const himStudyRes = await call("/api/journal/bootstrap", { headers: { Cookie: himStudyCookie } });
+  assert.equal(himStudyRes.status, 200);
+
+  // Owner Cottage bootstrap includes live studySummary
+  const himBootRes = await call("/api/journal/withnana/bootstrap", { headers: { Cookie: `${himWnCookie}; ${himStudyCookie}` } });
+  assert.equal(himBootRes.status, 200);
+  const himBoot = await himBootRes.json();
+  assert.equal(himBoot.viewer.isOwner, true);
+  assert.ok(himBoot.studySummary && typeof himBoot.studySummary.totalEntries === "number");
+
+  // 2. Register & login partner via whitelisted phone + password -> STRICT ISOLATION!
+  const herReg = await call("/api/journal/withnana/auth/phone-register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone: "13800002222", password: "PartnerTestPass!2026" })
+  });
+  assert.equal(herReg.status, 200);
+  const herCookies = typeof herReg.headers.getSetCookie === "function"
+    ? herReg.headers.getSetCookie()
+    : [herReg.headers.get("set-cookie") || ""];
+  const herWnCookie = (herCookies.find((c) => c.startsWith("withnana_session=")) || "").split(";")[0];
+  const herStudyCookie = herCookies.find((c) => c.startsWith("journal_session="));
+  assert.ok(herWnCookie.startsWith("withnana_session="), "partner phone login must issue withnana_session");
+  assert.equal(herStudyCookie, undefined, "partner MUST NEVER receive journal_session cookie");
+
+  // Partner Cottage bootstrap MUST NOT return studySummary
+  const herBootRes = await call("/api/journal/withnana/bootstrap", { headers: { Cookie: herWnCookie } });
+  assert.equal(herBootRes.status, 200);
+  const herBoot = await herBootRes.json();
+  assert.equal(herBoot.viewer.isOwner, false);
+  assert.equal(herBoot.studySummary, null);
+
+  // Partner CANNOT access Study API
+  const herStudyBlocked = await call("/api/journal/bootstrap", { headers: { Cookie: herWnCookie } });
+  assert.equal(herStudyBlocked.status, 401);
+});

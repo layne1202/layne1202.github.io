@@ -3564,15 +3564,61 @@ body.is-candlelight .wn-pet-svg {
   display: none !important;
 }
 
-/* Prominent Live-Linked Kinetic Room (Gym) Entry Bar on Home & Header */
-.wn-home-gym-bar {
-  display: flex;
+/* Prominent Live-Linked Tri-Space Corridor (Kinetic Room + Owner-Only Study) */
+.wn-study-top-btn {
+  display: inline-flex;
   align-items: center;
-  gap: 0.72rem;
+  gap: 0.3rem;
+  height: 36px;
+  padding: 0 0.72rem;
+  border-radius: 999px;
+  text-decoration: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #7A4E27;
+  background: linear-gradient(135deg, rgba(182, 130, 67, 0.14), rgba(164, 92, 68, 0.12));
+  border: 0.5px solid rgba(182, 130, 67, 0.36);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.wn-study-top-btn[hidden] {
+  display: none !important;
+}
+.wn-study-top-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.wn-study-top-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(182, 130, 67, 0.6);
+  background: linear-gradient(135deg, rgba(182, 130, 67, 0.22), rgba(164, 92, 68, 0.18));
+}
+body.is-candlelight .wn-study-top-btn {
+  color: #EBC894;
+  background: linear-gradient(135deg, rgba(214, 162, 94, 0.18), rgba(184, 108, 82, 0.15));
+  border-color: rgba(235, 200, 148, 0.34);
+}
+.wn-home-spaces-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.58rem;
   width: 100%;
   max-width: 760px;
   margin: 0.68rem auto 0;
-  padding: 0.72rem 0.92rem;
+}
+.wn-home-spaces-grid.has-study {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wn-home-gym-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.68rem;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0.72rem 0.88rem;
   border-radius: 18px;
   text-decoration: none;
   color: var(--text-strong);
@@ -3580,6 +3626,35 @@ body.is-candlelight .wn-pet-svg {
   border: 0.5px solid rgba(46, 134, 108, 0.30);
   box-shadow: 0 10px 26px -18px rgba(32, 68, 56, 0.25);
   transition: transform 0.18s ease, border-color 0.18s ease;
+}
+.wn-home-gym-bar[hidden] {
+  display: none !important;
+}
+.wn-home-study-bar {
+  background: linear-gradient(135deg, rgba(182, 130, 67, 0.12), rgba(166, 94, 72, 0.10));
+  border-color: rgba(182, 130, 67, 0.34);
+  box-shadow: 0 10px 26px -18px rgba(96, 56, 28, 0.24);
+}
+.wn-home-study-bar:hover {
+  border-color: rgba(182, 130, 67, 0.58);
+}
+body.is-candlelight .wn-home-study-bar {
+  background: linear-gradient(135deg, rgba(204, 150, 82, 0.18), rgba(168, 92, 70, 0.14));
+  border-color: rgba(232, 192, 132, 0.30);
+}
+.wn-hgb-icon.is-study {
+  background: linear-gradient(135deg, #B68243, #9B533F);
+  box-shadow: 0 6px 14px -6px rgba(155, 83, 63, 0.52);
+}
+.wn-hgb-cta.is-study {
+  color: #7A4E27;
+  background: rgba(182, 130, 67, 0.14);
+  border-color: rgba(182, 130, 67, 0.32);
+}
+body.is-candlelight .wn-hgb-cta.is-study {
+  color: #EBC894;
+  background: rgba(235, 200, 148, 0.15);
+  border-color: rgba(235, 200, 148, 0.32);
 }
 .wn-home-gym-bar:hover {
   transform: translateY(-1px);
@@ -3660,21 +3735,54 @@ body.is-candlelight .wn-hgb-cta {
   display: inline-grid;
   place-items: center;
 }
-/* Make top header Gym button stand out cleanly on mobile too */
+/* Make top header Study & Gym pills crisp and zero-overflow on 360-430px mobile */
 @media (max-width: 760px) {
+  body.is-owner-mode .wn-brand-mark {
+    display: none !important;
+  }
+  body.is-owner-mode #wn-header-title {
+    font-size: 0.9rem !important;
+  }
+  body.is-owner-mode .wn-header-actions {
+    gap: 0.26rem !important;
+  }
+  body.is-owner-mode .wn-header-actions .wn-icon-btn,
+  body.is-owner-mode .wn-wedding-btn {
+    width: 31px !important;
+    height: 31px !important;
+  }
+  #wn-header-study-link {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.2rem !important;
+    padding: 0 0.5rem !important;
+    height: 31px !important;
+    font-size: 0.72rem !important;
+  }
+  #wn-header-study-link[hidden] {
+    display: none !important;
+  }
+  #wn-header-study-link svg {
+    width: 13px !important;
+    height: 13px !important;
+  }
   #wn-header-gym-link {
     display: inline-flex !important;
     align-items: center !important;
-    gap: 0.24rem !important;
-    padding: 0 0.58rem !important;
+    gap: 0.22rem !important;
+    padding: 0 0.52rem !important;
     width: auto !important;
-    height: 36px !important;
+    height: 31px !important;
     border-radius: 999px !important;
     background: linear-gradient(135deg, rgba(46, 134, 108, 0.14), rgba(196, 138, 66, 0.14)) !important;
     border: 0.5px solid rgba(46, 134, 108, 0.34) !important;
     color: #246E58 !important;
-    font-size: 0.74rem !important;
+    font-size: 0.72rem !important;
     font-weight: 600 !important;
+  }
+  #wn-header-gym-link svg {
+    width: 13px !important;
+    height: 13px !important;
   }
   #wn-header-gym-link span {
     display: inline !important;
@@ -3686,10 +3794,16 @@ body.is-candlelight .wn-hgb-cta {
   .wn-gallery-toolbar.is-filter-only {
     padding: 0.5rem 0.56rem !important;
   }
-  .wn-home-gym-bar {
-    padding: 0.64rem 0.76rem;
-    border-radius: 16px;
+  .wn-home-spaces-grid {
     margin-top: 0.58rem;
+    gap: 0.48rem;
+  }
+  .wn-home-spaces-grid.has-study {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wn-home-gym-bar {
+    padding: 0.62rem 0.76rem;
+    border-radius: 16px;
   }
   .wn-hgb-icon {
     width: 34px;

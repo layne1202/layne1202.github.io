@@ -716,6 +716,52 @@ const VALID_FESTIVAL_THEMES = [
   "christmas", "newyear", "birthday", "reunion"
 ];
 
+async function appendOwnerJournalSso(resp, isOwner, helpers) {
+  if (!isOwner || typeof helpers?.issueOwnerJournalCookie !== "function") return resp;
+  try {
+    const jCookie = await helpers.issueOwnerJournalCookie();
+    if (!jCookie) return resp;
+    const headers = new Headers(resp.headers);
+    headers.append("Set-Cookie", jCookie);
+    return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers });
+  } catch {
+    return resp;
+  }
+}
+
+async function getStudySummaryForOwner(db) {
+  try {
+    const today = getBeijingToday();
+    const [todayRow, datesRes, totalRow, habitsRow, logsRow] = await Promise.all([
+      db.prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(word_count), 0) AS words FROM entries WHERE entry_date = ?").bind(today).first(),
+      db.prepare("SELECT DISTINCT entry_date FROM entries ORDER BY entry_date DESC LIMIT 60").all(),
+      db.prepare("SELECT COUNT(*) AS cnt FROM entries").first(),
+      db.prepare("SELECT COUNT(*) AS cnt FROM habits WHERE archived = 0").first(),
+      db.prepare("SELECT COUNT(*) AS cnt FROM habit_logs WHERE log_date = ? AND completed = 1").bind(today).first()
+    ]);
+    const dateSet = new Set((datesRes?.results || []).map((r) => String(r.entry_date || "")));
+    const todayWritten = Number(todayRow?.cnt || 0) > 0;
+    let streakDays = 0;
+    const baseMs = Date.parse(`${today}T12:00:00+08:00`);
+    const startOffset = todayWritten ? 0 : 1;
+    for (let i = startOffset; i < 60; i++) {
+      const iso = new Date(baseMs - i * 86400 * 1000 + 8 * 3600 * 1000).toISOString().slice(0, 10);
+      if (dateSet.has(iso)) streakDays++;
+      else break;
+    }
+    return {
+      todayWritten,
+      todayWordCount: Number(todayRow?.words || 0),
+      streakDays,
+      habitsDone: Number(logsRow?.cnt || 0),
+      habitsTotal: Number(habitsRow?.cnt || 0),
+      totalEntries: Number(totalRow?.cnt || 0)
+    };
+  } catch {
+    return null;
+  }
+}
+
 function hydrateCottageV2(row) {
   const cupsRaw = parseJsonSafe(row?.cups_json, {});
   const nowMs = Date.now();
@@ -1649,12 +1695,13 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     );
     const rawName = matchedRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
     const displayName = matchedRole === "him" && rawName === "振国" ? "王振国" : rawName;
-    return jsonResponse(
+    const pkResp = jsonResponse(
       {
         ok: true,
         role: matchedRole,
         isOwner: matchedRole === "him",
         authVia: "passkey",
+        hasJournalSso: matchedRole === "him",
         name: rawName,
         displayName,
         sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
@@ -1663,6 +1710,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       200,
       { "Set-Cookie": buildPartnerCookie(issued.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain) }
     );
+    return appendOwnerJournalSso(pkResp, matchedRole === "him", helpers);
   }
 
   // ==================== WHITELISTED COUPLE PHONE REGISTER & LOGIN (PLAN A) ====================
@@ -1753,12 +1801,13 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     );
     const rawName = matchedRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
     const displayName = matchedRole === "him" ? (/^王/.test(rawName) ? rawName : `王${rawName}`) : rawName;
-    return jsonResponse(
+    const regResp = jsonResponse(
       {
         ok: true,
         role: matchedRole,
         isOwner: matchedRole === "him",
         authVia: "phone",
+        hasJournalSso: matchedRole === "him",
         name: rawName,
         displayName,
         sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
@@ -1768,6 +1817,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       200,
       { "Set-Cookie": buildPartnerCookie(issued.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain) }
     );
+    return appendOwnerJournalSso(regResp, matchedRole === "him", helpers);
   }
 
   if (subPath === "/auth/phone-login" && method === "POST") {
@@ -1830,12 +1880,13 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     );
     const rawName = matchedRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
     const displayName = matchedRole === "him" ? (/^王/.test(rawName) ? rawName : `王${rawName}`) : rawName;
-    return jsonResponse(
+    const phoneResp = jsonResponse(
       {
         ok: true,
         role: matchedRole,
         isOwner: matchedRole === "him",
         authVia: "phone",
+        hasJournalSso: matchedRole === "him",
         name: rawName,
         displayName,
         sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
@@ -1844,6 +1895,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       200,
       { "Set-Cookie": buildPartnerCookie(issued.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain) }
     );
+    return appendOwnerJournalSso(phoneResp, matchedRole === "him", helpers);
   }
 
   // Unified Dual-Role Couple Keyhole Login (PIN / Passphrase -> 30-day tracked device cookie!)
@@ -1950,12 +2002,13 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     );
     const rawName = matchedRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
     const displayName = matchedRole === "him" && rawName === "振国" ? "王振国" : rawName;
-    return jsonResponse(
+    const tokResp = jsonResponse(
       {
         ok: true,
         role: matchedRole,
         isOwner: matchedRole === "him",
         authVia: via,
+        hasJournalSso: matchedRole === "him",
         name: rawName,
         displayName,
         sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
@@ -1964,6 +2017,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       200,
       { "Set-Cookie": buildPartnerCookie(issued.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain) }
     );
+    return appendOwnerJournalSso(tokResp, matchedRole === "him", helpers);
   }
 
   if (subPath === "/auth/invite" && method === "POST") {
@@ -2399,10 +2453,10 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       subPath === "/gym/bootstrap" && method === "GET"
         ? await renewTrackedSessionIfNeeded(env.DB, auth, env.SESSION_SECRET, profileRow.partner_token_version, helpers, isHttps, crossSubdomain)
         : "";
-    return handleGymRequest(request, env, subPath, method, {
+    const gymResp = await handleGymRequest(request, env, subPath, method, {
       viewerRole,
       isOwner,
-      auth,
+      auth: isOwner ? { ...auth, hasJournalSso: true } : auth,
       profileRow,
       renewedCookie,
       securityMeta: {
@@ -2416,11 +2470,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       jsonResponse,
       rewardCottage
     });
+    if (subPath === "/gym/bootstrap" && method === "GET" && isOwner && !auth.hasJournalSso) {
+      return appendOwnerJournalSso(gymResp, true, helpers);
+    }
+    return gymResp;
   }
 
   /* ==================== 3. FULL BOOTSTRAP (WITH SLIDING 30-DAY COOKIE RENEWAL) ==================== */
   if (subPath === "/bootstrap" && method === "GET") {
-    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes, v2Row, gymSummary, pkStats] = await Promise.all([
+    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes, v2Row, gymSummary, pkStats, studySummary] = await Promise.all([
       loadProfileRaw(env.DB),
       env.DB.prepare("SELECT * FROM wn_reunions ORDER BY start_date DESC, episode_num DESC").all(),
       env.DB
@@ -2440,7 +2498,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all(),
       loadCottageV2Raw(env.DB),
       getGymSummaryForCottage(env.DB, viewerRole).catch(() => null),
-      getPasskeyStats(env.DB, viewerRole)
+      getPasskeyStats(env.DB, viewerRole),
+      isOwner ? getStudySummaryForOwner(env.DB) : Promise.resolve(null)
     ]);
 
     // Sliding 30-day renewal directly on /bootstrap so 1-RTT boot never skips renewal!
@@ -2457,14 +2516,14 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const hydratedReunions = (reunionsRes.results || []).map(hydrateReunion);
     const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
 
-    return jsonResponse(
+    const bootResp = jsonResponse(
       {
         ok: true,
         viewer: {
           role: viewerRole,
           isOwner,
           authVia: auth.authVia || "token",
-          hasJournalSso: Boolean(auth.hasJournalSso),
+          hasJournalSso: Boolean(auth.hasJournalSso || isOwner),
           sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
           currentSessionId: auth.sid || "",
           myPasskeyCount: pkStats.myPasskeys,
@@ -2489,11 +2548,16 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         petLogs: (logsRes.results || []).map(hydratePetLog),
         souvenirs: deriveCitySouvenirs(hydratedReunions),
         cottageV2: hydrateCottageV2(v2Row),
-        gymSummary
+        gymSummary,
+        studySummary: isOwner ? studySummary : null
       },
       200,
       renewedCookie ? { "Set-Cookie": renewedCookie } : {}
     );
+    if (isOwner && !auth.hasJournalSso) {
+      return appendOwnerJournalSso(bootResp, true, helpers);
+    }
+    return bootResp;
   }
 
   /* ==================== 3.5. LIGHTWEIGHT 30S FOREGROUND LIVE PULSE (LEAN SQL AGGREGATES) ==================== */

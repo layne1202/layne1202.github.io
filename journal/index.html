@@ -12,20 +12,13 @@
     <title>午后书房 · 反思手札 | Warm Study Sanctuary</title>
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="manifest" href="manifest.json">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&display=swap"
-      rel="stylesheet"
-      media="print"
-      onload="this.media='all'"
-    >
-    <noscript>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&display=swap"
-        rel="stylesheet"
-      >
-    </noscript>
+    <link rel="prefetch" href="../withnana/">
+    <link rel="prefetch" href="../gym/">
+    <script>
+      if ("serviceWorker" in navigator && location.protocol === "https:") {
+        navigator.serviceWorker.register("/sw.js").catch(function () {});
+      }
+    </script>
     <script>
       (function () {
         try {
@@ -62,7 +55,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261207d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261207d">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261207zf">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261206p">
     <link rel="stylesheet" href="sanctuary-motion.css?v=20261206p">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261206p" media="print" onload="this.media='all'">
@@ -780,6 +773,10 @@
           </button>
           <span class="mobile-dot" id="mobile-sync-dot" title="已与云端同步"></span>
           <span class="mobile-brand" id="mobile-view-title">今日手札</span>
+          <nav class="study-mob-space-pills" aria-label="快捷切换暖居与运动间">
+            <a class="study-quick-space-pill is-cottage" href="../withnana/" title="一键前往千里暖居 · 栖光小屋">暖居</a>
+            <a class="study-quick-space-pill is-gym" href="../gym/" title="一键前往栖光运动间">运动间</a>
+          </nav>
         </div>
         <div class="mobile-header-actions">
           <button class="icon-btn" type="button" data-open-cmd aria-label="搜索与命令">
@@ -832,6 +829,15 @@
               <small>上海 ⇄ 太原 · 千里共一盏暖灯</small>
             </span>
           </a>
+          <a class="study-space-item" href="../gym/" role="menuitem">
+            <span class="study-space-ico is-gym" aria-hidden="true" style="background:rgba(36,120,86,0.14);color:#247856;">
+              <svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>
+            </span>
+            <span class="study-space-copy">
+              <strong>栖光运动间</strong>
+              <small>双人运动打卡 · 体态蜕变与陪练</small>
+            </span>
+          </a>
           <a class="study-space-item" href="../resume/" role="menuitem">
             <span class="study-space-ico is-resume" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
@@ -856,6 +862,16 @@
       <!-- Top-Right Ambient Light, Study Desk Tools & Privacy Veil Controls -->
       <div class="ambient-light-dock" id="ambient-light-dock">
         <div class="study-corner-pills">
+          <nav class="study-desk-space-pills" aria-label="三空间快捷切换">
+            <a class="study-quick-space-pill is-cottage" href="../withnana/" title="一键前往千里暖居 · 栖光小屋">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+              <span>暖居</span>
+            </a>
+            <a class="study-quick-space-pill is-gym" href="../gym/" title="一键前往栖光运动间">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M6.5 12h11"/></svg>
+              <span>运动间</span>
+            </a>
+          </nav>
           <button
             class="corner-tool-btn"
             id="privacy-veil-btn"

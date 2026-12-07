@@ -644,6 +644,7 @@
     state.petLogs = d.petLogs || [];
     state.souvenirs = d.souvenirs || [];
     state.gymSummary = d.gymSummary || null;
+    state.studySummary = state.viewer.isOwner ? (d.studySummary || null) : null;
     if (resetFmnTab) state.fmnTab = state.viewer.role === "her" ? "forHim" : "forHer";
   }
 
@@ -681,6 +682,8 @@
           pets: data.pets,
           reunions: data.reunions,
           souvenirs: data.souvenirs,
+          gymSummary: data.gymSummary || null,
+          studySummary: data.viewer?.isOwner ? (data.studySummary || null) : null,
           photos: lightPhotos,
           letters: (data.letters || []).map(({ body: _b, ...rest }) => rest),
           prompts: [],
@@ -840,13 +843,25 @@
             ? `当前身份：${displayName} · 书房主理人联动登录`
             : `当前身份：${displayName} · 专属伴侣通行`;
     }
-    // Strictly hide owner-only controls from Nana!
-    const studyLink = $("wn-owner-study-link");
-    if (studyLink) studyLink.hidden = !state.viewer.isOwner;
+    // Strictly hide owner-only Study & Security controls from Nana!
+    const isOwner = Boolean(state.viewer.isOwner);
+    document.body.classList.toggle("is-owner-mode", isOwner);
+    const hdrStudyLink = $("wn-header-study-link");
+    if (hdrStudyLink) hdrStudyLink.hidden = !isOwner;
+    const homeStudyBar = $("wn-home-study-bar");
+    if (homeStudyBar) homeStudyBar.hidden = !isOwner;
+    const spacesGrid = $("wn-home-spaces-grid");
+    if (spacesGrid) spacesGrid.classList.toggle("has-study", isOwner);
     const mobStudyLink = $("wn-mob-study-link");
-    if (mobStudyLink) mobStudyLink.hidden = !state.viewer.isOwner;
+    if (mobStudyLink) mobStudyLink.hidden = !isOwner;
     const secCard = $("wn-partner-security-card");
-    if (secCard) secCard.hidden = !state.viewer.isOwner;
+    if (secCard) secCard.hidden = !isOwner;
+    if (isOwner && !window.__WN_STUDY_WARMED) {
+      window.__WN_STUDY_WARMED = true;
+      window.setTimeout(() => {
+        fetch("../journal/", { credentials: "same-origin" }).catch(() => {});
+      }, 1400);
+    }
   }
 
   function performLocalLogoutCleanup() {
@@ -1758,6 +1773,27 @@
       const unreadGym = Number(gs?.unreadChatCount || 0) + (latestWk && latestWk.workoutDate === today && state.cheeredGymWorkoutId !== latestWk.id ? 1 : 0);
       gymBadgeEl.hidden = unreadGym <= 0;
       if (unreadGym > 0) gymBadgeEl.textContent = String(unreadGym);
+    }
+
+    // Update Owner-Only Live-Linked Study Corridor Card (strictly hidden for partner)
+    const studySubEl = $("wn-home-study-sub");
+    const studyCtaEl = $("wn-home-study-cta");
+    if (state.viewer.isOwner && studySubEl) {
+      const ss = state.studySummary;
+      if (ss) {
+        const habitTxt = ss.habitsTotal > 0 ? ` · 习惯 ${ss.habitsDone}/${ss.habitsTotal}` : "";
+        if (ss.todayWritten) {
+          studySubEl.textContent = `今日格志已写${ss.streakDays > 0 ? ` · 连记 ${ss.streakDays} 天` : ""}${habitTxt}`;
+        } else if (ss.streakDays > 0) {
+          studySubEl.textContent = `连记 ${ss.streakDays} 天${habitTxt} · 去写今日格志`;
+        } else {
+          studySubEl.textContent = `共藏 ${ss.totalEntries || 0} 篇格志${habitTxt} · 推门入书房`;
+        }
+        if (studyCtaEl) studyCtaEl.textContent = ss.todayWritten ? "入书房 →" : "去书写 →";
+      } else {
+        studySubEl.textContent = "格志反思 · 书架与灵感漫游";
+        if (studyCtaEl) studyCtaEl.textContent = "进入 →";
+      }
     }
 
     // 5. Gentle Ribbons (Milestones / Gym Cheer Linkage / On-This-Day / Unread Back Notes / Unopened Letter)

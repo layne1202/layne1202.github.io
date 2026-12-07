@@ -5,26 +5,26 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20261207ze";
+const SW_VERSION = "20261207zf";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [
   "/withnana/",
   "/withnana/withnana.css?v=20261207n",
   "/withnana/withnana-cottage.css?v=20261207m",
-  "/withnana/withnana-luxury.css?v=20261207ze",
+  "/withnana/withnana-luxury.css?v=20261207zf",
   "/withnana/withnana-data.js?v=20261207x",
   "/withnana/withnana-vista.js?v=20261207s",
   "/withnana/withnana-cottage-data.js?v=20261207ze",
   "/withnana/withnana-cottage.js?v=20261207ze",
   "/withnana/withnana-delight.js?v=20261207y",
-  "/withnana/withnana.js?v=20261207z",
+  "/withnana/withnana.js?v=20261207zf",
   "/withnana/art/living-day.webp?v=20261207s",
   "/withnana/art/living-night.webp?v=20261207s",
   "/gym/",
-  "/gym/gym.css?v=20261207za",
+  "/gym/gym.css?v=20261207zf",
   "/gym/gym-chat.css?v=20261207y",
-  "/gym/gym.js?v=20261207za",
+  "/gym/gym.js?v=20261207zf",
   "/gym/gym-chat.js?v=20261207za",
   "/assets/site-sso.js?v=20261207k",
   "/assets/withnana-security.js?v=20261207k",
@@ -63,6 +63,8 @@ function isAppShellPath(pathname) {
     pathname === "/withnana" ||
     pathname.startsWith("/gym/") ||
     pathname === "/gym" ||
+    pathname.startsWith("/journal/") ||
+    pathname === "/journal" ||
     pathname.startsWith("/assets/")
   );
 }
@@ -76,7 +78,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
   if (!isAppShellPath(url.pathname)) return;
 
-  const isNav = req.mode === "navigate" || url.pathname === "/withnana/" || url.pathname === "/gym/" || url.pathname.endsWith(".html");
+  const isNav = req.mode === "navigate" || url.pathname === "/withnana/" || url.pathname === "/gym/" || url.pathname === "/journal/" || url.pathname.endsWith(".html");
 
   if (isNav) {
     // Stale-While-Revalidate for HTML: ~2ms instant local disk response + silent background refresh!

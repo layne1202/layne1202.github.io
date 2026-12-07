@@ -725,8 +725,17 @@
       badge.textContent = state.viewer.name;
       badge.classList.toggle("is-her", myRole() === "her");
     }
+    const isOwner = Boolean(state.viewer.isOwner);
     const studyLink = $("kr-owner-study-link");
-    if (studyLink) studyLink.hidden = !(state.viewer.isOwner && state.viewer.hasJournalSso);
+    if (studyLink) studyLink.hidden = !isOwner;
+    const hdrStudyBtn = $("kr-header-study-btn");
+    if (hdrStudyBtn) hdrStudyBtn.hidden = !isOwner;
+    if (isOwner && !window.__KR_STUDY_WARMED) {
+      window.__KR_STUDY_WARMED = true;
+      window.setTimeout(() => {
+        fetch("../journal/", { credentials: "same-origin" }).catch(() => {});
+      }, 1400);
+    }
 
     showAppShell();
     if (isFinal) syncPasskeyNudgeUi();

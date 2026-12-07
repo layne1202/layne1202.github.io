@@ -47,11 +47,11 @@
     </script>
     <link rel="stylesheet" href="withnana.css?v=20261207n">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261207ze">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261207zf">
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
-    <link rel="prefetch" href="../gym/gym.css?v=20261207za">
-    <link rel="prefetch" href="../gym/gym.js?v=20261207za">
+    <link rel="prefetch" href="../gym/gym.css?v=20261207zf">
+    <link rel="prefetch" href="../gym/gym.js?v=20261207zf">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -277,6 +277,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.4 5.2L20 10.5l-4.2 3.8 1 5.7L12 17.2 7.2 20l1-5.7L4 10.5l5.6-2.3L12 3z"/></svg>
               <span>典藏</span>
             </button>
+            <a href="../journal/" class="wn-study-top-btn" id="wn-header-study-link" title="主理人专属 · 推门进入午后书房" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.5A2.5 2.5 0 014.5 3H10a2 2 0 012 2v14a1.5 1.5 0 00-1.5-1.5H4.5A2.5 2.5 0 012 15V5.5z"/><path d="M22 5.5A2.5 2.5 0 0019.5 3H14a2 2 0 00-2 2v14a1.5 1.5 0 011.5-1.5h6A2.5 2.5 0 0022 15V5.5z"/></svg>
+              <span>书房</span>
+            </a>
             <a href="../gym/" class="wn-gym-top-btn" id="wn-header-gym-link" data-door-target="gym" title="推门进入栖光运动间 · 双人健身打卡与陪练">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h2.5l1.4-3.3 2.1 6.6 1.4-3.3h2.1"/></svg>
               <span>运动间</span>
@@ -291,10 +295,6 @@
             <button type="button" class="wn-icon-btn wn-desk-action" id="wn-settings-btn" title="双人设定与密语" aria-label="双人设定">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </button>
-            <!-- Owner-only subtle link back to Study (Strictly hidden for Nana!) -->
-            <a id="wn-owner-study-link" class="wn-icon-btn wn-desk-action" href="../journal/" title="返回午后书房" aria-label="返回午后书房" hidden>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5A2.5 2.5 0 014.5 3H10a2 2 0 012 2v14a1.5 1.5 0 00-1.5-1.5H4.5A2.5 2.5 0 012 15V5.5z"/><path d="M22 5.5A2.5 2.5 0 0019.5 3H14a2 2 0 00-2 2v14a1.5 1.5 0 011.5-1.5h6A2.5 2.5 0 0022 15V5.5z"/></svg>
-            </a>
             <button type="button" class="wn-icon-btn wn-desk-action" id="wn-logout-btn" title="退出登录" aria-label="退出登录">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
             </button>
@@ -425,20 +425,36 @@
             </div>
           </div>
 
-          <!-- Prominent Live-Linked Kinetic Room (Gym) Instant Doorway Strip -->
-          <a href="../gym/" class="wn-home-gym-bar" id="wn-home-gym-bar" data-door-target="gym">
-            <span class="wn-hgb-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h2.5l1.4-3.3 2.1 6.6 1.4-3.3h2.1"/></svg>
-            </span>
-            <span class="wn-hgb-copy">
-              <strong>栖光运动间</strong>
-              <small id="wn-home-gym-sub">双人运动打卡 · 实时联动</small>
-            </span>
-            <span class="wn-hgb-cta">
-              <em class="wn-hgb-badge" id="wn-home-gym-badge" hidden>0</em>
-              <span>进入 →</span>
-            </span>
-          </a>
+          <!-- Live-Linked Tri-Space Architectural Corridor (Gym + Owner-Only Study) -->
+          <div class="wn-home-spaces-grid" id="wn-home-spaces-grid">
+            <a href="../gym/" class="wn-home-gym-bar" id="wn-home-gym-bar" data-door-target="gym">
+              <span class="wn-hgb-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h2.5l1.4-3.3 2.1 6.6 1.4-3.3h2.1"/></svg>
+              </span>
+              <span class="wn-hgb-copy">
+                <strong>栖光运动间</strong>
+                <small id="wn-home-gym-sub">双人运动打卡 · 实时联动</small>
+              </span>
+              <span class="wn-hgb-cta">
+                <em class="wn-hgb-badge" id="wn-home-gym-badge" hidden>0</em>
+                <span>进入 →</span>
+              </span>
+            </a>
+
+            <!-- Owner-Only Live-Linked Study Corridor Card (100% Hidden from Partner!) -->
+            <a href="../journal/" class="wn-home-gym-bar wn-home-study-bar" id="wn-home-study-bar" hidden>
+              <span class="wn-hgb-icon is-study" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5A2.5 2.5 0 014.5 3H10a2 2 0 012 2v14a1.5 1.5 0 00-1.5-1.5H4.5A2.5 2.5 0 012 15V5.5z"/><path d="M22 5.5A2.5 2.5 0 0019.5 3H14a2 2 0 00-2 2v14a1.5 1.5 0 011.5-1.5h6A2.5 2.5 0 0022 15V5.5z"/></svg>
+              </span>
+              <span class="wn-hgb-copy">
+                <strong>午后书房</strong>
+                <small id="wn-home-study-sub">格志反思 · 书架与灵感漫游</small>
+              </span>
+              <span class="wn-hgb-cta is-study">
+                <span id="wn-home-study-cta">进入 →</span>
+              </span>
+            </a>
+          </div>
 
           <!-- Optional Contextual Ribbons (Milestones / Gym Cheer / On-This-Day / Unread Back Notes / Unopened Letter) -->
           <div id="wn-now-ribbons" class="wn-now-ribbons" hidden></div>
@@ -1301,6 +1317,6 @@
     <script src="withnana-cottage-data.js?v=20261207ze" defer></script>
     <script src="withnana-cottage.js?v=20261207ze" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
-    <script src="withnana.js?v=20261207z" defer></script>
+    <script src="withnana.js?v=20261207zf" defer></script>
   </body>
 </html>

@@ -459,6 +459,28 @@ html.is-kinetic-dark .kr-glow {
   background: var(--kr-amber-soft);
   transform: translateX(-2px);
 }
+.kr-study-pill {
+  color: #7A4E27;
+  border-color: rgba(182, 130, 67, 0.38);
+  background: linear-gradient(135deg, rgba(182, 130, 67, 0.13), rgba(164, 92, 68, 0.10));
+}
+.kr-study-pill[hidden] {
+  display: none !important;
+}
+.kr-study-pill svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+.kr-study-pill:hover {
+  transform: translateY(-1px);
+  border-color: rgba(182, 130, 67, 0.65);
+}
+[data-theme="dark"] .kr-study-pill {
+  color: #EBC894;
+  border-color: rgba(235, 200, 148, 0.34);
+  background: linear-gradient(135deg, rgba(214, 162, 94, 0.18), rgba(184, 108, 82, 0.14));
+}
 
 .kr-brand {
   display: flex;
@@ -2400,6 +2422,7 @@ body.is-privacy-blur .kr-physique-photo.is-peeking {
   .kr-brand-sub { display: none; }
   .kr-brand-title { font-size: 0.92rem; white-space: nowrap; }
   .kr-back-cottage { padding: 5px 8px; font-size: 0.74rem; }
+  .kr-study-pill { padding: 5px 7px; font-size: 0.72rem; gap: 3px; }
   .kr-role-pill { padding: 2px 6px; font-size: 0.66rem; }
   .kr-header-actions { gap: 5px; flex-shrink: 0; }
   .kr-icon-btn { width: 34px; height: 34px; border-radius: 11px; }
