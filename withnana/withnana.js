@@ -690,11 +690,11 @@
         return String(raw.id || "");
       };
       const pinnedIds = new Set();
-      [readSlotId(wf.frame1), readSlotId(wf.frame2), readSlotId(wf.frame3)].forEach((id) => {
+      [readSlotId(wf.frame1), readSlotId(wf.frame2)].forEach((id) => {
         if (id && id !== "__none__") pinnedIds.add(id);
       });
-      // Always include top-3 fallback photos too so all 3 wall frames render at 0ms
-      starredFirst.slice(0, 3).forEach((p) => { if (p?.id) pinnedIds.add(p.id); });
+      // Always include top-2 fallback photos too so both right-wall photo frames render at 0ms
+      starredFirst.slice(0, 2).forEach((p) => { if (p?.id) pinnedIds.add(p.id); });
 
       const picked = [];
       const seen = new Set();
@@ -1057,7 +1057,7 @@
 
   async function refreshLivePulse() {
     if (!state.authenticated) return;
-    const res = await apiFetch("/bootstrap");
+    const res = await apiFetch("/bootstrap?silent=1");
     if (!res.ok || !res.data?.ok) return;
     hydrateBootData(res.data, false);
     ALL_TABS.forEach((t) => dirtyTabs.add(t));

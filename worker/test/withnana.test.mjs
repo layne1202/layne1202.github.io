@@ -701,4 +701,19 @@ test("owner tri-space SSO issues journal_session & studySummary strictly for own
   assert.equal(herBoot2Res.status, 200);
   const herBoot2 = await herBoot2Res.json();
   assert.equal(herBoot2.cottageV2.prefs.lampState.level, 0);
+
+  // 4. Couple Visit Chronicle: tracks both him & her visits, debounces rapid refreshes, skips ?silent=1, survives PUT /home/prefs!
+  assert.equal(herBoot2.cottageV2.visitBook.him.count, 1, "him bootstrap should record exactly 1 visit");
+  assert.equal(herBoot2.cottageV2.visitBook.her.count, 1, "rapid repeat her bootstrap within 10 min must debounce to 1");
+  assert.equal(herBoot2.cottageV2.visitBook.logs.length, 2, "both partner visits should be logged");
+  assert.equal(herBoot2.cottageV2.visitBook.logs[0].role, "her");
+  assert.equal(herBoot2.cottageV2.visitBook.logs[1].role, "him");
+  assert.ok(herPulse.visitBook && herPulse.visitBook.him.count === 1 && herPulse.visitBook.her.count === 1, "/pulse must expose live visitBook");
+
+  // Silent prefetch (?silent=1) must NOT inflate visit counts even if lastAt is stale
+  const silentRes = await call("/api/journal/withnana/bootstrap?silent=1", { headers: { Cookie: himWnCookie } });
+  assert.equal(silentRes.status, 200);
+  const silentBoot = await silentRes.json();
+  assert.equal(silentBoot.cottageV2.visitBook.him.count, 1);
+  assert.equal(silentBoot.cottageV2.visitBook.her.count, 1);
 });

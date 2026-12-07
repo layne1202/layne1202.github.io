@@ -240,7 +240,7 @@
                 <!-- Layer 2: Mid-Depth Interactive Objects (Real Wall Frames + 14 Tactile Living Room Objects) -->
                 <div class="wn-layer-mid">
                   <button type="button" class="wn-wall-frame wn-wf-1" id="wn-wf-1" data-frame-slot="frame1" aria-label="右墙左画框 · 点击选照片"></button>
-                  <button type="button" class="wn-wall-frame wn-wf-2" id="wn-wf-2" data-frame-slot="frame3" aria-label="窗左侧竖画框 · 点击选照片"></button>
+                  <button type="button" class="wn-wall-frame wn-wf-2 is-visitbook" id="wn-wf-2" aria-label="双城来访手札 · 点击查看双方来访时间与次数"></button>
                   <button type="button" class="wn-wall-frame wn-wf-3" id="wn-wf-3" data-frame-slot="frame2" aria-label="右墙右画框 · 点击选照片"></button>
 
                   <button type="button" class="wn-hotspot wn-hs-left-art" data-cottage-action="fortune" aria-label="左侧挂画 · 抽一支双城今日幸运签">
@@ -989,8 +989,7 @@
         Boolean(p && typeof p.thumbData === "string" && (p.thumbData.startsWith("data:image/") || p.thumbData.startsWith("/api/")));
       [
         { sel: "#wn-wf-1", slot: "frame1", fbIdx: 1, label: "右墙左画框" },
-        { sel: "#wn-wf-3", slot: "frame2", fbIdx: 0, label: "右墙右画框" },
-        { sel: "#wn-wf-2", slot: "frame3", fbIdx: 2, label: "窗左侧竖画框" }
+        { sel: "#wn-wf-3", slot: "frame2", fbIdx: 0, label: "右墙右画框" }
       ].forEach(({ sel, slot, fbIdx, label }) => {
         const frameEl = shell.querySelector(sel);
         if (!frameEl) return;
@@ -1039,6 +1038,43 @@
           };
         }
       });
+
+      // Patch Left-of-Window Archival Visit Chronicle Plaque (#wn-wf-2 — no longer a photo frame)
+      const visitFrameEl = shell.querySelector("#wn-wf-2");
+      if (visitFrameEl) {
+        const vb = v2.visitBook || { him: { count: 0, todayCount: 0, lastAt: "" }, her: { count: 0, todayCount: 0, lastAt: "" }, logs: [] };
+        const himCount = Math.max(0, Number(vb.him?.count) || 0);
+        const herCount = Math.max(0, Number(vb.her?.count) || 0);
+        const himToday = Math.max(0, Number(vb.him?.todayCount) || 0);
+        const herToday = Math.max(0, Number(vb.her?.todayCount) || 0);
+        const bothToday = himToday > 0 && herToday > 0;
+        const himName = st.profile?.him?.name || "振国";
+        const herName = st.profile?.her?.name || "娜娜";
+        const himShort = himName.slice(-1) || "国";
+        const herShort = herName.slice(0, 1) || "娜";
+        const vbSig = `vb:${himCount}:${herCount}:${himToday}:${herToday}:${himShort}:${herShort}`;
+        visitFrameEl.hidden = false;
+        visitFrameEl.classList.add("is-visitbook");
+        visitFrameEl.classList.remove("is-empty", "is-loading");
+        visitFrameEl.title = `小屋来访手札 · ${himName} ${himCount} 次 · ${herName} ${herCount} 次 · 点击查看来访记录`;
+        visitFrameEl.setAttribute("aria-label", `小屋来访手札 · ${himName}来访${himCount}次，${herName}来访${herCount}次`);
+        if (visitFrameEl.dataset.sig !== vbSig) {
+          visitFrameEl.dataset.sig = vbSig;
+          visitFrameEl.innerHTML = `
+            <span class="wn-vb-plaque${bothToday ? " is-both-today" : ""}" aria-hidden="true">
+              <span class="wn-vb-plaque-title">来访记</span>
+              <span class="wn-vb-plaque-rule"></span>
+              <span class="wn-vb-plaque-row is-him">
+                <i class="wn-vb-dot"></i><em>${esc(himShort)}</em><b>${himCount}</b>
+              </span>
+              <span class="wn-vb-plaque-row is-her">
+                <i class="wn-vb-dot"></i><em>${esc(herShort)}</em><b>${herCount}</b>
+              </span>
+              <span class="wn-vb-plaque-mark">${bothToday ? "✦" : "·"}</span>
+            </span>
+          `;
+        }
+      }
 
       // Patch Corkboard Mini Sticky Notes
       const corkEl = shell.querySelector("#wn-cork-sticky-layer");
@@ -1239,15 +1275,17 @@
         else if (act === "cups") this.openCupsModal();
       });
 
-      // Three custom-selectable walnut wall frames (#wn-wf-1 = frame1, #wn-wf-3 = frame2, #wn-wf-2 = frame3 left of window)
+      // Two right-wall walnut photo frames (#wn-wf-1 = frame1, #wn-wf-3 = frame2) + Left-of-Window Visit Chronicle (#wn-wf-2)
       [
         { id: "#wn-wf-1", slot: "frame1" },
-        { id: "#wn-wf-3", slot: "frame2" },
-        { id: "#wn-wf-2", slot: "frame3" }
+        { id: "#wn-wf-3", slot: "frame2" }
       ].forEach(({ id, slot }) => {
         shell.querySelector(id)?.addEventListener("click", () => {
           this.openWallFramePicker(slot);
         });
+      });
+      shell.querySelector("#wn-wf-2")?.addEventListener("click", () => {
+        this.openVisitChronicleModal();
       });
 
       // Real living room object interactions (direct tactile feedback across every corner!)
@@ -1558,6 +1596,18 @@
         CD.CottageAudio.playFoley("clink");
         this.spawnClinkSparks();
       }
+      // Real-time Couple Visit Chronicle sync
+      if (d.visitBook && st.cottageV2) {
+        const prevOtherAt = prev.visitBook?.[otherRole]?.lastAt || "";
+        const nextOtherAt = d.visitBook?.[otherRole]?.lastAt || "";
+        st.cottageV2.visitBook = d.visitBook;
+        if (nextOtherAt && nextOtherAt !== prevOtherAt) {
+          this.syncState(false);
+          const otherName = otherRole === "him" ? (st.profile?.him?.name || "振国") : (st.profile?.her?.name || "娜娜");
+          const todayCnt = Number(d.visitBook?.[otherRole]?.todayCount || 1);
+          this.host.showToast(`🚪 ${otherName}刚刚推门回到小屋 · 今日第 ${todayCnt} 次来访`, 2600);
+        }
+      }
       // Real-time dual-partner table lamp sync
       const lampNow = d.lampState;
       const lampPrev = prev.lampState;
@@ -1712,9 +1762,145 @@
       this.host.showToast(`🪟 ${himStr} ⇄ ${herStr} · 双城天光已同步`, 2400);
     }
 
+    openVisitChronicleModal() {
+      const st = this.host.getState();
+      const titleEl = document.getElementById("wn-simple-title");
+      const bodyEl = document.getElementById("wn-simple-body");
+      if (!titleEl || !bodyEl) return;
+      const vb = st.cottageV2?.visitBook || {
+        him: { count: 0, todayCount: 0, todayDate: "", lastAt: "" },
+        her: { count: 0, todayCount: 0, todayDate: "", lastAt: "" },
+        logs: []
+      };
+      const himName = st.profile?.him?.name || "振国";
+      const herName = st.profile?.her?.name || "娜娜";
+      const himCity = st.profile?.him?.city || "上海";
+      const herCity = st.profile?.her?.city || "太原";
+      const himCount = Math.max(0, Number(vb.him?.count) || 0);
+      const herCount = Math.max(0, Number(vb.her?.count) || 0);
+      const himToday = Math.max(0, Number(vb.him?.todayCount) || 0);
+      const herToday = Math.max(0, Number(vb.her?.todayCount) || 0);
+      const totalVisits = himCount + herCount;
+      const todayTotal = himToday + herToday;
+      const bothToday = himToday > 0 && herToday > 0;
+
+      const bjDateKey = (ms) => new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10);
+      const nowMs = Date.now();
+      const todayKey = bjDateKey(nowMs);
+      const yestKey = bjDateKey(nowMs - 86400000);
+      const fmtVisit = (iso) => {
+        if (!iso) return { exact: "尚未留痕", rel: "" };
+        const ms = Date.parse(iso);
+        if (!Number.isFinite(ms)) return { exact: "尚未留痕", rel: "" };
+        const bj = new Date(ms + 8 * 3600 * 1000);
+        const dKey = bj.toISOString().slice(0, 10);
+        const hhmm = bj.toISOString().slice(11, 16);
+        let exact = `${dKey.slice(5)} ${hhmm}`;
+        if (dKey === todayKey) exact = `今天 ${hhmm}`;
+        else if (dKey === yestKey) exact = `昨天 ${hhmm}`;
+        const diffSec = Math.max(0, Math.floor((nowMs - ms) / 1000));
+        let rel = "刚刚";
+        if (diffSec >= 86400 * 2) rel = `${Math.floor(diffSec / 86400)} 天前`;
+        else if (diffSec >= 86400) rel = "1 天前";
+        else if (diffSec >= 3600) rel = `${Math.floor(diffSec / 3600)} 小时前`;
+        else if (diffSec >= 60) rel = `${Math.floor(diffSec / 60)} 分钟前`;
+        return { exact, rel };
+      };
+
+      const himLast = fmtVisit(vb.him?.lastAt);
+      const herLast = fmtVisit(vb.her?.lastAt);
+      const logs = Array.isArray(vb.logs) ? vb.logs : [];
+
+      titleEl.textContent = "小屋来访手札 · 双城归家记";
+      bodyEl.innerHTML = `
+        <div class="wn-vb-modal">
+          <div class="wn-vb-hero">
+            <div class="wn-vb-hero-main">
+              <span class="wn-vb-hero-kicker">COTTAGE GUESTBOOK · 归家档案</span>
+              <div class="wn-vb-hero-total">累计共同推门 <strong>${totalVisits}</strong> 次</div>
+            </div>
+            <span class="wn-vb-hero-pill${bothToday ? " is-both" : ""}">
+              ${bothToday ? "✦ 今日双人都回过小屋" : todayTotal > 0 ? `今日来访 ${todayTotal} 次` : "静候今日归来"}
+            </span>
+          </div>
+
+          <div class="wn-vb-cards">
+            <div class="wn-vb-card is-him">
+              <div class="wn-vb-card-head">
+                <span class="wn-vb-card-who"><i class="wn-vb-dot"></i>${esc(himName)}</span>
+                <span class="wn-vb-card-city">${esc(himCity)}</span>
+              </div>
+              <div class="wn-vb-card-num">
+                <strong>${himCount}</strong><span>次来访</span>
+                ${himToday > 0 ? `<em class="wn-vb-today-tag">今日 +${himToday}</em>` : ""}
+              </div>
+              <div class="wn-vb-card-last">
+                <span>最近：${esc(himLast.exact)}</span>
+                ${himLast.rel ? `<em>${esc(himLast.rel)}</em>` : ""}
+              </div>
+            </div>
+
+            <div class="wn-vb-card is-her">
+              <div class="wn-vb-card-head">
+                <span class="wn-vb-card-who"><i class="wn-vb-dot"></i>${esc(herName)}</span>
+                <span class="wn-vb-card-city">${esc(herCity)}</span>
+              </div>
+              <div class="wn-vb-card-num">
+                <strong>${herCount}</strong><span>次来访</span>
+                ${herToday > 0 ? `<em class="wn-vb-today-tag">今日 +${herToday}</em>` : ""}
+              </div>
+              <div class="wn-vb-card-last">
+                <span>最近：${esc(herLast.exact)}</span>
+                ${herLast.rel ? `<em>${esc(herLast.rel)}</em>` : ""}
+              </div>
+            </div>
+          </div>
+
+          <div class="wn-vb-log-section">
+            <div class="wn-vb-log-head">
+              <strong>最近来访时间轴</strong>
+              <span>共 ${logs.length} 条记录</span>
+            </div>
+            ${
+              logs.length
+                ? `<div class="wn-vb-log-list">
+                    ${logs
+                      .map((entry) => {
+                        const isHer = entry.role === "her";
+                        const who = isHer ? herName : himName;
+                        const city = entry.city || (isHer ? herCity : himCity);
+                        const ft = fmtVisit(entry.at);
+                        return `
+                          <div class="wn-vb-log-item ${isHer ? "is-her" : "is-him"}">
+                            <span class="wn-vb-log-left">
+                              <i class="wn-vb-dot"></i>
+                              <strong>${esc(who)}</strong>
+                              <span class="wn-vb-log-city">${esc(city)}</span>
+                            </span>
+                            <span class="wn-vb-log-right">
+                              <b>${esc(ft.exact)}</b>
+                              ${ft.rel ? `<em>${esc(ft.rel)}</em>` : ""}
+                            </span>
+                          </div>
+                        `;
+                      })
+                      .join("")}
+                  </div>`
+                : `<div class="wn-empty" style="padding:1.2rem;"><p>刚刚启用小屋来访手札，每一次推门回家都会温柔记在这里 ✦</p></div>`
+            }
+          </div>
+          <p class="wn-vb-footnote">每次打开小屋自动记一笔（10 分钟内重复刷新不重复计数），数据双向同步并归档至云盘。</p>
+        </div>
+      `;
+      this.host.openModal("wn-simple-modal");
+    }
+
     openWallFramePicker(slotKey = "frame2") {
       const st = this.host.getState();
-      const photos = (st.photos || []).filter((p) => !p.isSealed);
+      const rawPhotos = (st.photos || []).filter((p) => !p.isSealed);
+      const photos = typeof window.WithNanaData?.sortPhotosNewestFirst === "function"
+        ? window.WithNanaData.sortPhotosNewestFirst(rawPhotos)
+        : rawPhotos;
       const wf = st.cottageV2?.prefs?.wallFrames || {};
       const parsePref = (raw) => {
         if (!raw) return { id: "", x: 50, y: 26, zoom: 1 };
@@ -1726,10 +1912,8 @@
           zoom: Number.isFinite(Number(raw.zoom)) ? Math.max(1, Math.min(2.4, Number(raw.zoom))) : 1
         };
       };
-      const isPortraitSlot = slotKey === "frame3";
-      const selEl = this.container?.querySelector(
-        slotKey === "frame1" ? "#wn-wf-1" : slotKey === "frame3" ? "#wn-wf-2" : "#wn-wf-3"
-      );
+      const isPortraitSlot = false;
+      const selEl = this.container?.querySelector(slotKey === "frame1" ? "#wn-wf-1" : "#wn-wf-3");
       const initPref = parsePref(wf[slotKey]);
       let draft = {
         id: selEl?.dataset.photoId || initPref.id || (photos[0]?.id || ""),
@@ -1737,11 +1921,7 @@
         y: Number.isFinite(Number(selEl?.dataset.cropY)) ? Number(selEl.dataset.cropY) : initPref.y,
         zoom: Number.isFinite(Number(selEl?.dataset.cropZoom)) ? Number(selEl.dataset.cropZoom) : initPref.zoom
       };
-      const slotLabel = slotKey === "frame1"
-        ? "右墙左胡桃木画框"
-        : slotKey === "frame3"
-          ? "窗左侧竖幅画框"
-          : "右墙右胡桃木画框";
+      const slotLabel = slotKey === "frame1" ? "右墙左胡桃木画框" : "右墙右胡桃木画框";
 
       const titleEl = document.getElementById("wn-simple-title");
       const bodyEl = document.getElementById("wn-simple-body");
@@ -1851,6 +2031,7 @@
                 : ""
             }
             <div class="wn-wf-picker-top">
+              <span class="wn-wf-picker-count">共 ${photos.length} 张 · 上滑浏览选图</span>
               <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-wfp-upload">+ 上传新照片</button>
             </div>
             ${
@@ -1861,7 +2042,7 @@
                         (ph) => `
                       <button type="button" class="wn-wf-pick-tile${ph.id === draft.id ? " is-picked" : ""}" data-pick-pid="${esc(ph.id)}">
                         <img src="${ph.thumbData}" alt="${esc(ph.caption || ph.city || "照片")}" loading="lazy" decoding="async">
-                        <span>${ph.id === draft.id ? "✓ 已选" : esc(ph.city || ph.takenDate || "选这张")}</span>
+                        <span>${ph.id === draft.id ? "✓ 已选" : esc(ph.city || (ph.takenDate || "").slice(5) || "选这张")}</span>
                       </button>
                     `
                       )
@@ -1956,6 +2137,7 @@
             const auto = computeSmartAutoCrop(ph);
             draft = { id: ph.id, x: auto.x, y: auto.y, zoom: auto.zoom };
             renderPickerBody();
+            try { bodyEl.scrollTo({ top: 0, behavior: "smooth" }); } catch {}
           });
         });
       };

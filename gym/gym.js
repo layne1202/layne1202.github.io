@@ -338,7 +338,7 @@
   function warmCottageSwrCache() {
     if (cottagePrefetchStarted || !state.authenticated) return;
     cottagePrefetchStarted = true;
-    fetch("/api/journal/withnana/bootstrap", { credentials: "include" })
+    fetch("/api/journal/withnana/bootstrap?silent=1", { credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!data || !data.ok || !data.profile) return;
@@ -351,10 +351,10 @@
         const wf = data.cottageV2?.prefs?.wallFrames || {};
         const readSlotId = (raw) => (!raw ? "" : typeof raw === "string" ? raw : String(raw.id || ""));
         const pinnedIds = new Set();
-        [readSlotId(wf.frame1), readSlotId(wf.frame2), readSlotId(wf.frame3)].forEach((id) => {
+        [readSlotId(wf.frame1), readSlotId(wf.frame2)].forEach((id) => {
           if (id && id !== "__none__") pinnedIds.add(id);
         });
-        starredFirst.slice(0, 3).forEach((p) => { if (p?.id) pinnedIds.add(p.id); });
+        starredFirst.slice(0, 2).forEach((p) => { if (p?.id) pinnedIds.add(p.id); });
         const picked = [];
         const seen = new Set();
         const pushUnique = (p) => {

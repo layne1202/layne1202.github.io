@@ -772,6 +772,78 @@ async function getStudySummaryForOwner(db) {
   }
 }
 
+const COTTAGE_VISIT_DEBOUNCE_MS = 10 * 60 * 1000;
+
+function normalizeVisitBook(raw, today) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const cleanSide = (s) => {
+    const count = Math.max(0, Math.floor(Number(s?.count) || 0));
+    const todayDate = cleanDate(s?.todayDate || "");
+    const todayCount = todayDate === today ? Math.max(0, Math.floor(Number(s?.todayCount) || 0)) : 0;
+    const lastAt = typeof s?.lastAt === "string" && s.lastAt.length <= 40 ? s.lastAt : "";
+    return { count, todayCount, todayDate: todayDate === today ? today : todayDate, lastAt };
+  };
+  const rawLogs = Array.isArray(src.logs) ? src.logs : [];
+  const logs = rawLogs
+    .slice(0, 60)
+    .map((item) => ({
+      role: item?.role === "her" ? "her" : "him",
+      at: typeof item?.at === "string" && item.at.length <= 40 ? item.at : "",
+      city: cleanStr(item?.city || "", 24)
+    }))
+    .filter((item) => item.at);
+  return {
+    him: cleanSide(src.him),
+    her: cleanSide(src.her),
+    logs
+  };
+}
+
+async function recordCottageVisit(db, v2Row, viewerRole, city = "") {
+  try {
+    const role = viewerRole === "her" ? "her" : "him";
+    const today = getBeijingToday();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const existingRaw = parseJsonSafe(v2Row?.prefs_json, {});
+    const book = normalizeVisitBook(existingRaw?.visitBook, today);
+    const side = book[role];
+    const lastMs = side.lastAt ? Date.parse(side.lastAt) : NaN;
+    const isNewDay = side.todayDate !== today;
+    const shouldIncrement = !side.lastAt || !Number.isFinite(lastMs) || isNewDay || nowMs - lastMs >= COTTAGE_VISIT_DEBOUNCE_MS;
+    if (!shouldIncrement) {
+      return { v2Row, recorded: false };
+    }
+    const nextSide = {
+      count: side.count + 1,
+      todayCount: isNewDay ? 1 : side.todayCount + 1,
+      todayDate: today,
+      lastAt: nowIso
+    };
+    const nextLogs = [{ role, at: nowIso, city: cleanStr(city || "", 24) }, ...book.logs].slice(0, 60);
+    const nextBook = {
+      him: role === "him" ? nextSide : book.him,
+      her: role === "her" ? nextSide : book.her,
+      logs: nextLogs
+    };
+    const nextPrefs = {
+      ...(existingRaw && typeof existingRaw === "object" ? existingRaw : {}),
+      visitBook: nextBook
+    };
+    const nextPrefsJson = JSON.stringify(nextPrefs);
+    await db
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(nextPrefsJson, nowIso)
+      .run();
+    return {
+      v2Row: { ...(v2Row || { id: "cottage_v2_main" }), prefs_json: nextPrefsJson, updated_at: nowIso },
+      recorded: true
+    };
+  } catch {
+    return { v2Row, recorded: false };
+  }
+}
+
 function hydrateCottageV2(row, opts = {}) {
   const includeAudio = opts.includeAudio !== false;
   const cupsRaw = parseJsonSafe(row?.cups_json, {});
@@ -889,6 +961,7 @@ function hydrateCottageV2(row, opts = {}) {
     signals,
     datePocket,
     todaySignalsCount,
+    visitBook: normalizeVisitBook(prefsRaw?.visitBook, today),
     prefs: {
       curtainsOpen: prefsRaw?.curtainsOpen !== false,
       windowMode: ["split", "him", "her"].includes(prefsRaw?.windowMode) ? prefsRaw.windowMode : "split",
@@ -2544,6 +2617,18 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       isOwner ? getStudySummaryForOwner(env.DB) : Promise.resolve(null)
     ]);
 
+    // Record couple visit into Cottage Visit Chronicle (debounced 10 min per partner; skip silent background prefetches)
+    const isSilentBoot = new URL(request.url).searchParams.get("silent") === "1";
+    let effectiveV2Row = v2Row;
+    if (!isSilentBoot) {
+      const viewerCity = viewerRole === "him" ? profileRow?.him_city || "上海" : profileRow?.her_city || "太原";
+      const visitRes = await recordCottageVisit(env.DB, v2Row, viewerRole, viewerCity);
+      effectiveV2Row = visitRes.v2Row;
+      if (visitRes.recorded) {
+        scheduleBg(mirrorWithNanaRecordsToDrive(env, "cottage"));
+      }
+    }
+
     // Zero-touch background backfill: automatically archives any pre-existing D1 photos/records into owner's Google Drive
     scheduleBg(catchUpCoupleDriveInBackground(env, 12));
 
@@ -2559,7 +2644,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     );
 
     const hydratedReunions = (reunionsRes.results || []).map(hydrateReunion);
-    const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const v2Prefs = parseJsonSafe(effectiveV2Row?.prefs_json, {});
 
     const bootResp = jsonResponse(
       {
@@ -2592,7 +2677,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         pets: (petsRes.results || []).map(hydratePet),
         petLogs: (logsRes.results || []).map(hydratePetLog),
         souvenirs: deriveCitySouvenirs(hydratedReunions),
-        cottageV2: hydrateCottageV2(v2Row),
+        cottageV2: hydrateCottageV2(effectiveV2Row),
         gymSummary,
         studySummary: isOwner ? studySummary : null
       },
@@ -2645,6 +2730,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       goodnight: home.goodnight,
       focus: home.focus,
       cups: v2.cups,
+      visitBook: v2.visitBook,
       lampState: v2.prefs.lampState || null,
       notesCount: v2.notes.length,
       unreadMailCount: unreadLetters,
