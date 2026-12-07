@@ -1596,34 +1596,21 @@
       ? `共度 ${totalDaysTogether} 天 · ${state.photos.length} 帧`
       : "累计里程";
 
-    // 4. Daily Twin-City Mood Check-In Streak + Heartbeat Note
+    // 4. Heartbeat & Partner Name
     const otherHb = state.viewer.role === "him" ? p.her.heartbeatAt : p.him.heartbeatAt;
     const otherName = state.viewer.role === "him" ? p.her.name : p.him.name;
-    $("wn-heartbeat-note").textContent = otherHb
-      ? `${otherName} ${relativeTimeZh(otherHb)} 想了你 ✦`
-      : "";
+    const hbEl = $("wn-heartbeat-note");
+    if (hbEl) hbEl.textContent = otherHb ? `${otherName} ${relativeTimeZh(otherHb)} 想了你 ✦` : "";
 
-    const ck = state.cottageV2?.dailyCheckin || {};
-    const streak = Number(ck.streak) || 0;
-    const myChecked = (state.viewer.role === "him" ? ck.himDate : ck.herDate) === today;
-    const otherChecked = (state.viewer.role === "him" ? ck.herDate : ck.himDate) === today;
-    const myMood = state.viewer.role === "him" ? ck.himMood : ck.herMood;
-    const streakEl = $("wn-checkin-streak");
-    if (streakEl) {
-      if (myChecked && otherChecked) {
-        streakEl.textContent = `✦ 默契 ${Math.max(1, streak)} 天`;
-      } else if (streak > 0) {
-        streakEl.textContent = `✦ 连续 ${streak} 天`;
-      } else if (otherChecked) {
-        streakEl.textContent = `✦ ${otherName}已签到`;
-      } else {
-        streakEl.textContent = "✦ 今日心情";
-      }
-    }
-    document.querySelectorAll("#wn-mood-pills .wn-mood-btn").forEach((btn) => {
-      const [emoji] = (btn.dataset.mood || "").split("|");
-      btn.classList.toggle("is-active", myChecked && emoji === myMood);
-    });
+    // Mark clickable self city (1-tap GPS sync) & self status (1-tap edit)
+    const myCityEl = state.viewer.role === "him" ? $("now-him-city") : $("now-her-city");
+    const otherCityEl = state.viewer.role === "him" ? $("now-her-city") : $("now-him-city");
+    const myStatusEl = state.viewer.role === "him" ? $("now-him-status") : $("now-her-status");
+    const otherStatusEl = state.viewer.role === "him" ? $("now-her-status") : $("now-him-status");
+    if (myCityEl) { myCityEl.classList.add("is-tap-target"); myCityEl.title = "点击同步我的实时定位与天气"; }
+    if (otherCityEl) { otherCityEl.classList.remove("is-tap-target"); otherCityEl.title = ""; }
+    if (myStatusEl) { myStatusEl.classList.add("is-tap-target"); myStatusEl.title = "点击更新我的此刻状态"; }
+    if (otherStatusEl) { otherStatusEl.classList.remove("is-tap-target"); otherStatusEl.title = ""; }
 
     // 5. Gentle Ribbons (Milestones / Gym Cheer Linkage / On-This-Day / Unread Back Notes / Unopened Letter)
     const ribbons = [];
@@ -1708,49 +1695,9 @@
       ribBox.innerHTML = "";
     }
 
-    // 6. Featured Curated Memory & Live Gym Side-Door Summary
+    // 6. Featured Curated Memory & Topbar Gym Unread Badge
     renderGymDoorwayCard();
     renderFeaturedMemory();
-
-    // 7. Upcoming/Latest Ticket Preview
-    const ticketSlot = $("wn-now-ticket-slot");
-    const targetReu = nextInfo.reunion;
-    $("now-ticket-heading").textContent = nextInfo.mode === "planned" ? "待检票 · 下一次奔赴" : nextInfo.mode === "active" ? "正在相聚中" : "最近一次相聚";
-    if (targetReu) {
-      ticketSlot.innerHTML = buildTicketCardHtml(targetReu, true);
-      ticketSlot.querySelector("[data-open-dossier]")?.addEventListener("click", () => openReunionDossier(targetReu.id));
-    } else {
-      ticketSlot.innerHTML = `
-        <div class="wn-empty">
-          <strong>添上第一张相聚票根</strong>
-          <p>无论是过去已走过的上海⇄太原奔赴，还是期待中的下一次重逢，都可以做成精致车票。</p>
-          <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-empty-add-reu">+ 添一张相聚车票</button>
-        </div>
-      `;
-      $("wn-empty-add-reu")?.addEventListener("click", () => openReunionModal(null));
-    }
-
-    // 8. Recent Moments Strip
-    const momentsSlot = $("wn-moments-strip");
-    const moments = state.photos.filter((ph) => !ph.isSealed && ph.isMoment).slice(0, 6);
-    const fallbackMoments = moments.length ? moments : state.photos.filter((ph) => !ph.isSealed).slice(0, 6);
-    if (fallbackMoments.length) {
-      momentsSlot.innerHTML = fallbackMoments
-        .map(
-          (ph) => `
-        <button type="button" class="wn-moment-tile" data-open-photo="${escapeHtml(ph.id)}" title="${escapeHtml(ph.caption || ph.city || ph.takenDate)}">
-          <img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(ph.caption || "回忆片段")}" loading="lazy">
-          <span>${escapeHtml(ph.city || ph.takenDate || "此刻")}</span>
-        </button>
-      `
-        )
-        .join("");
-      momentsSlot.querySelectorAll("[data-open-photo]").forEach((btn) => {
-        btn.addEventListener("click", () => openLightboxById(btn.dataset.openPhoto));
-      });
-    } else {
-      momentsSlot.innerHTML = `<div class="wn-empty" style="grid-column:1/-1;padding:1.4rem;"><p>随手拍下此刻的晚霞、咖啡或街景，让另一座城市的 Ta 也能看见你的日常。</p></div>`;
-    }
   }
 
   function renderFeaturedMemory() {
@@ -2156,27 +2103,29 @@
       b.classList.toggle("is-active", b.dataset.galleryLayout === state.galleryLayout);
     });
 
-    // Annual Color Spectrum Ribbon
-    const uniqueColors = [...new Set(state.photos.filter((p) => !p.isSealed && p.dominantColor).map((p) => p.dominantColor))].slice(0, 24);
+    // Annual Color Spectrum Ribbon (optional if mounted)
     const specBar = $("wn-spectrum-bar");
-    const specSwatches = $("wn-spectrum-swatches");
-    const specClear = $("wn-spectrum-clear");
-    if (uniqueColors.length >= 1) {
-      specBar.hidden = false;
-      specClear.hidden = !state.filterColor;
-      specSwatches.innerHTML = uniqueColors
-        .map(
-          (hex) => `<button type="button" class="wn-swatch-dot${state.filterColor === hex ? " is-active" : ""}" data-color-pick="${hex}" style="background:${hex};" title="筛选色调 ${hex}"></button>`
-        )
-        .join("");
-      specSwatches.querySelectorAll("[data-color-pick]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.filterColor = state.filterColor === btn.dataset.colorPick ? "" : btn.dataset.colorPick;
-          renderGalleryView();
+    if (specBar) {
+      const uniqueColors = [...new Set(state.photos.filter((p) => !p.isSealed && p.dominantColor).map((p) => p.dominantColor))].slice(0, 24);
+      const specSwatches = $("wn-spectrum-swatches");
+      const specClear = $("wn-spectrum-clear");
+      if (uniqueColors.length >= 1 && specSwatches && specClear) {
+        specBar.hidden = false;
+        specClear.hidden = !state.filterColor;
+        specSwatches.innerHTML = uniqueColors
+          .map(
+            (hex) => `<button type="button" class="wn-swatch-dot${state.filterColor === hex ? " is-active" : ""}" data-color-pick="${hex}" style="background:${hex};" title="筛选色调 ${hex}"></button>`
+          )
+          .join("");
+        specSwatches.querySelectorAll("[data-color-pick]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.filterColor = state.filterColor === btn.dataset.colorPick ? "" : btn.dataset.colorPick;
+            renderGalleryView();
+          });
         });
-      });
-    } else {
-      specBar.hidden = true;
+      } else {
+        specBar.hidden = true;
+      }
     }
 
     const list = getFilteredPhotos();
@@ -2308,7 +2257,8 @@
     $("wn-up-tags").value = "";
     $("wn-up-seal-date").value = "";
     $("wn-up-starred").checked = false;
-    $("wn-up-moment").checked = Boolean(isMoment);
+    const momChk = $("wn-up-moment");
+    if (momChk) momChk.checked = Boolean(isMoment);
 
     // Populate reunion & wish dropdowns
     const reuSel = $("wn-up-reunion");
@@ -3694,7 +3644,15 @@
       }
     });
     $("wn-edit-status-btn")?.addEventListener("click", openStatusModal);
+    $("now-him-status")?.addEventListener("click", () => { if (state.viewer?.role === "him") openStatusModal(); });
+    $("now-her-status")?.addEventListener("click", () => { if (state.viewer?.role === "her") openStatusModal(); });
+    $("now-him-city")?.addEventListener("click", () => { if (state.viewer?.role === "him") syncMyGeolocation(false); });
+    $("now-her-city")?.addEventListener("click", () => { if (state.viewer?.role === "her") syncMyGeolocation(false); });
     $("wn-sync-geo-btn")?.addEventListener("click", () => syncMyGeolocation(false));
+    $("wn-settings-pwa-btn")?.addEventListener("click", () => {
+      closeModal("wn-settings-modal");
+      window.WithNanaDelight?.openPwaInstallGuideModal?.({ openModal, closeModal });
+    });
     $("wn-together-toggle-btn")?.addEventListener("click", () => {
       if (!window.WithNanaDelight) return;
       const cur = window.WithNanaDelight.isManualTogetherOn();
@@ -3734,6 +3692,8 @@
     });
     const pwaTile = $("wn-mob-pwa-tile");
     if (pwaTile && window.WithNanaSecurity?.isStandalonePwa?.()) pwaTile.hidden = true;
+    const pwaSetBtn = $("wn-settings-pwa-btn");
+    if (pwaSetBtn && window.WithNanaSecurity?.isStandalonePwa?.()) pwaSetBtn.hidden = true;
     $("wn-si-reply-btn")?.addEventListener("click", () => {
       const btn = $("wn-si-reply-btn");
       sendCoupleSignal(
@@ -3906,7 +3866,7 @@
           backNote: $("wn-up-backnote").value.trim(),
           sealUnlockDate: $("wn-up-seal-date").value || "",
           isStarred: $("wn-up-starred").checked,
-          isMoment: $("wn-up-moment").checked
+          isMoment: Boolean($("wn-up-moment")?.checked)
         })
       });
       btn.disabled = false;
@@ -4474,14 +4434,21 @@
   }
 
   function renderGymDoorwayCard() {
+    const hdrBadge = $("wn-header-gym-badge");
+    const gs = state.gymSummary;
+    const unread = Number(gs?.unreadChatCount || 0);
+    const pendingInv = Number(gs?.pendingInviteCount || 0);
+    const totalAlert = Math.max(unread, pendingInv);
+    if (hdrBadge) {
+      hdrBadge.hidden = !gs || totalAlert <= 0;
+      hdrBadge.textContent = totalAlert > 99 ? "99+" : String(totalAlert);
+    }
     const titleEl = $("wn-gym-door-title");
     const metaEl = $("wn-gym-door-meta");
-    const hdrBadge = $("wn-header-gym-badge");
     const chatShortcut = $("wn-gym-door-chat-link");
     const chatLbl = $("wn-gym-door-chat-lbl");
     const chatUnreadEl = $("wn-gym-door-unread");
     if (!titleEl || !metaEl) return;
-    const gs = state.gymSummary;
     const p = state.profile;
     const himNm = p?.him?.name || "振国";
     const herNm = p?.her?.name || "娜娜";
@@ -4511,13 +4478,6 @@
         : " · 陪练与体态时间线";
     metaEl.textContent = `${himTxt} · ${herTxt}${statusChunk}`;
 
-    const unread = Number(gs.unreadChatCount || 0);
-    const pendingInv = Number(gs.pendingInviteCount || 0);
-    const totalAlert = Math.max(unread, pendingInv);
-    if (hdrBadge) {
-      hdrBadge.hidden = totalAlert <= 0;
-      hdrBadge.textContent = totalAlert > 99 ? "99+" : String(totalAlert);
-    }
     if (chatShortcut) {
       chatShortcut.hidden = totalAlert <= 0;
       if (chatLbl) chatLbl.textContent = pendingInv > 0 ? "💌 约练" : "💬 陪练";

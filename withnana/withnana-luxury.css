@@ -1557,3 +1557,45 @@ body.is-clean-frame .wn-main {
   list-style: none;
 }
 .wn-ms-add-fold > summary::-webkit-details-marker { display: none; }
+
+/* ==========================================================================
+   Quiet-Luxury Subtraction Polish (Serene Cottage Dock, 1-Row Signal Bar & Bedside Frame)
+   ========================================================================== */
+.wn-cottage-dock.is-serene {
+  justify-content: center;
+  padding: 0.52rem 0.72rem;
+}
+.wn-cottage-dock.is-serene .wn-dock-primary {
+  justify-content: center;
+  gap: 0.48rem;
+  width: 100%;
+}
+.wn-cottage-dock.is-serene .wn-dock-btn {
+  flex: 0 1 auto;
+  min-width: 84px;
+  padding: 0.46rem 0.92rem;
+}
+.wn-checkin-bar.is-serene {
+  justify-content: center;
+  padding-top: 0.78rem;
+  border-top: 0.5px solid var(--lux-hairline);
+}
+.wn-checkin-bar.is-serene .wn-poke-strip {
+  justify-content: center;
+  width: 100%;
+  gap: 0.42rem;
+}
+.wn-now-single {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+.wn-city-tag.is-tap-target,
+.wn-city-status.is-tap-target {
+  cursor: pointer;
+  transition: opacity 0.18s ease, color 0.18s ease;
+}
+.wn-city-tag.is-tap-target:hover,
+.wn-city-status.is-tap-target:hover {
+  opacity: 0.78;
+}

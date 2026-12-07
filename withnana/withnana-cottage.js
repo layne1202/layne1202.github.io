@@ -185,42 +185,21 @@
                 <!-- Layer 1: Architectural Room, Arched Window Frame, Curtains, Rug & Furniture -->
                 <div class="wn-room-svg-layer" id="wn-room-svg-layer"></div>
 
-                <!-- Layer 2: Mid-Depth Interactive Objects (Wall Frames, Hotspots, Corkboard) -->
+                <!-- Layer 2: Mid-Depth Interactive Objects (Wall Frames + 3 Serene Hotspots) -->
                 <div class="wn-layer-mid">
                   <button type="button" class="wn-wall-frame wn-wf-1" id="wn-wf-1" aria-label="客厅画框 1"></button>
                   <button type="button" class="wn-wall-frame wn-wf-2" id="wn-wf-2" aria-label="客厅画框 2"></button>
                   <button type="button" class="wn-wall-frame wn-wf-3" id="wn-wf-3" aria-label="客厅画框 3"></button>
 
-                  <div class="wn-cork-sticky-layer" id="wn-cork-sticky-layer"></div>
-
                   <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="window" aria-label="双城窗景与亚麻窗帘">
                     <span class="wn-hotspot-tip" id="wn-tip-window">窗景与纱帘</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-fireplace" data-cottage-action="decor-fireplace" aria-label="壁炉与城市纪念摆件">
-                    <span class="wn-hotspot-tip" id="wn-tip-fireplace">壁炉摆件</span>
+                  <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="晚安留灯">
+                    <span class="wn-hotspot-tip">晚安灯</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-vinyl" data-cottage-action="mixer" aria-label="黑胶留声机混音台">
-                    <span class="wn-hotspot-tip" id="wn-tip-vinyl">黑胶音箱</span>
-                  </button>
-                  <button type="button" class="wn-hotspot wn-hs-plant" data-cottage-action="plant" aria-label="花架绿植">
-                    <div id="wn-plant-slot" style="width:100%;height:100%;"></div>
-                    <span class="wn-hotspot-tip" id="wn-tip-plant">共同绿植</span>
-                  </button>
-                  <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="晚安灯与台灯云自习">
-                    <span class="wn-hotspot-tip">暖光台灯</span>
-                  </button>
-                  <button type="button" class="wn-hotspot wn-hs-cups" data-cottage-action="cups" aria-label="双城陶瓷杯云干杯">
-                    <span class="wn-hotspot-tip" id="wn-tip-cups">双城干杯</span>
-                  </button>
-                  <button type="button" class="wn-hotspot wn-hs-fortune" data-cottage-action="fortune" aria-label="黄铜幸运签筒">
-                    <span class="wn-hotspot-tip">幸运签</span>
-                  </button>
-                  <button type="button" class="wn-hotspot wn-hs-corkboard" data-cottage-action="notes" aria-label="玄关软木便利贴板">
-                    <span class="wn-hotspot-tip" id="wn-tip-notes">便利贴</span>
-                  </button>
-                  <button type="button" class="wn-hotspot wn-hs-mailbox" data-cottage-action="mailbox" aria-label="玄关黄铜信架">
+                  <button type="button" class="wn-hotspot wn-hs-mailbox" data-cottage-action="mailbox" aria-label="火漆信笺">
                     <span class="wn-hotspot-badge" id="wn-mail-badge" hidden>0</span>
-                    <span class="wn-hotspot-tip" id="wn-tip-mailbox">火漆信架</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-mailbox">火漆信笺</span>
                   </button>
                 </div>
 
@@ -259,18 +238,12 @@
             </div>
           </div>
 
-          <!-- Streamlined 4-Button Single-Row Glass Action Dock -->
-          <div class="wn-cottage-dock">
+          <!-- Serene 3-Pill Quiet-Luxury Cottage Dock -->
+          <div class="wn-cottage-dock is-serene">
             <div class="wn-dock-primary">
               <button type="button" class="wn-dock-btn is-warm" data-cottage-action="star">✦ 思念星</button>
-              <button type="button" class="wn-dock-btn" data-cottage-action="cups">☕ 云干杯</button>
-              <button type="button" class="wn-dock-btn" data-cottage-action="toss">🎾 逗双宠</button>
-              <button type="button" class="wn-dock-btn wn-dock-more-btn" id="wn-cottage-more-btn" data-cottage-action="more">··· 更多</button>
-            </div>
-            <div class="wn-dock-utils wn-dock-desk-only">
-              <button type="button" class="wn-dock-ico" id="wn-decor-desk-btn" data-cottage-action="decor" title="软装" aria-label="软装">🏡</button>
-              <button type="button" class="wn-dock-ico" id="wn-lamp-desk-btn" data-cottage-action="lamp" title="晚安灯" aria-label="晚安灯">🕯</button>
-              <button type="button" class="wn-dock-ico" id="wn-mixer-btn" data-cottage-action="mixer" title="白噪音" aria-label="白噪音">♫</button>
+              <button type="button" class="wn-dock-btn" id="wn-lamp-dock-btn" data-cottage-action="lamp">🌙 晚安灯</button>
+              <button type="button" class="wn-dock-btn" data-cottage-action="window">🪟 窗景</button>
             </div>
           </div>
         </div>
@@ -860,40 +833,15 @@
           : "☕ 倒一杯热饮 · 跨越千里云干杯";
       }
 
-      // Patch Top HUD Pills (Ultra-compact for mobile readability)
+      // Patch Top HUD Pills (Quiet Luxury: zero RPG points/stats, only emotional evening lamp & festival)
       const hudLeft = shell.querySelector("#wn-hud-left");
-      if (hudLeft) {
-        hudLeft.innerHTML = `
-          <button type="button" class="wn-hud-pill is-warmth" data-hud-act="decor"><span>✦ ${Number(home?.warmth || 0)}</span></button>
-          <button type="button" class="wn-hud-pill" data-hud-act="pets"><span>🐾 ${esc(cat.name)}·${esc(dog.name)}</span></button>
-        `;
-      }
+      if (hudLeft) hudLeft.innerHTML = "";
       const hudRight = shell.querySelector("#wn-hud-right");
       if (hudRight) {
         const pills = [];
-        const incomingVisitPet = pets.find((p) => p.visit?.active && p.visit.toRole === myRole);
-        const outgoingVisitPet = pets.find((p) => p.visit?.active && p.visit.fromRole === myRole);
-        const otherRole = myRole === "him" ? "her" : "him";
-        const otherName = otherRole === "him" ? profile?.him?.name || "振国" : profile?.her?.name || "娜娜";
-        const otherFocus = home?.focus?.[otherRole];
-        const myFocus = home?.focus?.[myRole];
         const gn = home?.goodnight;
-
-        if (incomingVisitPet) {
-          pills.push(`<button type="button" class="wn-hud-pill is-accent" data-hud-act="receive-visit" data-pet-id="${esc(incomingVisitPet.id)}">🎒 ${esc(incomingVisitPet.name)}从${esc(incomingVisitPet.visit.fromCity)}串门来啦 · 点此迎进屋</button>`);
-        } else if (outgoingVisitPet) {
-          pills.push(`<button type="button" class="wn-hud-pill" data-hud-act="visit">🚄 ${esc(outgoingVisitPet.name)}正在去${esc(outgoingVisitPet.visit.toCity)}串门…</button>`);
-        }
         if (festival.label) {
           pills.push(`<span class="wn-hud-pill is-warmth" style="cursor:default;">${esc(festival.label)}</span>`);
-        }
-        if (v2.cups?.bothSteaming) {
-          pills.push(`<button type="button" class="wn-hud-pill is-warmth" data-hud-act="cups">🥂 云干杯达成</button>`);
-        }
-        if (otherFocus?.active) {
-          pills.push(`<button type="button" class="wn-hud-pill is-night" data-hud-act="lamp">📖 ${esc(otherName)}正在台灯下：${esc(otherFocus.label)}</button>`);
-        } else if (myFocus?.active) {
-          pills.push(`<button type="button" class="wn-hud-pill is-night" data-hud-act="lamp">🕯 云自习进行中</button>`);
         }
         if (gn?.active && isEveningOrNight) {
           const gnBy = gn.by === "him" ? profile?.him?.name || "振国" : profile?.her?.name || "娜娜";
@@ -901,11 +849,7 @@
         }
         hudRight.innerHTML = pills.join("");
       }
-
-      // Patch Active Audio State on Mixer & More Trigger
-      const soundOn = CD.CottageAudio.hasActiveSound();
-      shell.querySelector("#wn-mixer-btn")?.classList.toggle("is-active", soundOn);
-      shell.querySelector("#wn-cottage-more-btn")?.classList.toggle("is-active", soundOn);
+      shell.querySelector("#wn-lamp-dock-btn")?.classList.toggle("is-active", Boolean(home?.goodnight?.active && isEveningOrNight));
 
       // Patch Living Pet SVG Art ONLY when pose/breed/accessory/mail/rim changes!
       const today = CD.getBeijingNow().toISOString().slice(0, 10);
@@ -1125,9 +1069,10 @@
           dragging = false;
           try { el.releasePointerCapture(ev.pointerId); } catch {}
           if (strokeDist < 14) {
-            this.showPetRadial(pid);
-            this.spawnBurst(pid, "♡", 2);
+            this.hidePetRadial();
+            this.spawnBurst(pid, "♡", 3);
             CD.CottageAudio.playFoley("purr_stroke");
+            this.interactWithPet(pid, "pet", true);
           }
         };
         el.addEventListener("pointerup", finishPointer);
@@ -2363,19 +2308,19 @@
       const rp = this.resolveCitySkyPhase(st.twinWeather?.her);
       const canUseGoodnight = lp === "night" || rp === "night" || lp === "dusk" || rp === "dusk";
 
-      document.getElementById("wn-simple-title").textContent = canUseGoodnight ? "晚安留灯 & 台灯云自习" : "台灯云自习 & 晚安灯";
+      document.getElementById("wn-simple-title").textContent = "🌙 为彼此留一盏晚安灯";
       const body = document.getElementById("wn-simple-body");
       body.innerHTML = `
         <div class="wn-form-stack">
           <div class="wn-security-card" style="margin-top:0;">
             <div class="wn-sec-head">
-              <strong>🌙 为彼此留一盏晚安小夜灯</strong>
+              <strong>🌙 晚安小夜灯</strong>
               <small>${
                 !canUseGoodnight
                   ? "☀️ 现在是白天，晚安小夜灯已自动熄灭；日落傍晚后可再次为彼此留灯"
                   : gn.active
-                    ? `${esc(gnByName)}已留灯：“${esc(gn.note)}”`
-                    : "点亮后小屋渐入温柔暖夜光锥，猫狗盘成小毛球在暖窝安心入睡"
+                    ? `${esc(gnByName)}已留灯：“${esc(gn.note || "晚安，好梦")}”`
+                    : "点亮后小屋渐入温柔暖夜光锥，糯米和豆包盘成小毛球安心入睡"
               }</small>
             </div>
             ${
@@ -2387,24 +2332,6 @@
                    </div>`
                 : `<div style="display:flex;gap:0.5rem;"><button type="button" class="wn-ghost-btn" disabled>☀️ 日落后自动开放晚安留灯</button></div>`
             }
-          </div>
-          <div class="wn-pet-panel-card">
-            <div class="wn-sec-head">
-              <strong>📖 台灯云自习 / 专注陪伴</strong>
-              <small>点亮后另一半打开小屋就能看见你在认真忙事情，小猫会安静趴在手边陪你</small>
-            </div>
-            <div class="wn-field-row-2">
-              <input id="wn-focus-label" type="text" maxlength="40" value="${esc(myFocus.label || (myRole === "him" ? "在书房推进科研" : "安静专注手头的事"))}">
-              <select id="wn-focus-min">
-                <option value="25">25 分钟番茄钟</option>
-                <option value="45" selected>45 分钟深度陪伴</option>
-                <option value="90">90 分钟深潜模式</option>
-              </select>
-            </div>
-            <div style="display:flex;gap:0.5rem;">
-              <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-focus-start-btn">${myFocus.active ? "更新陪伴状态" : "开启台灯陪伴 ✦"}</button>
-              ${myFocus.active ? `<button type="button" class="wn-ghost-btn" id="wn-focus-stop-btn">结束本次专注</button>` : ""}
-            </div>
           </div>
         </div>`;
 
