@@ -826,7 +826,7 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261207h");
+          await loadScriptOnce("withnana-map.js?v=20261207i");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
@@ -1211,7 +1211,8 @@
       setTimeout(() => { if (statusEl) statusEl.hidden = true; }, 3200);
     }
     if (okCount) {
-      renderNavCounts();
+      updateNavBadges();
+      dirtyTabs.add("now");
       renderGalleryView();
       realMap?.renderData?.();
       cottage?.syncState?.(false);
@@ -2487,7 +2488,7 @@
         } catch {}
       }
       if (uploaded > 0) {
-        updateNavCounts();
+        updateNavBadges();
         dirtyTabs.add("gallery");
         dirtyTabs.add("now");
         realMap?.renderData();
@@ -3109,28 +3110,45 @@
       showToast("已安全退出千里暖居");
     });
 
-    // Wedding Keepsake Suite (Clean Frame + 5-Act Story Cinema + 3x Poster Exporter)
-    const weddingSuite =
-      typeof window.WithNanaWeddingSuite === "function"
-        ? new window.WithNanaWeddingSuite({
-            getState: () => state,
-            openModal,
-            closeModal,
-            showToast
-          })
-        : null;
-    $("wn-wedding-suite-btn")?.addEventListener("click", () => weddingSuite?.openKeepsakeStudio?.());
+    // Lazy-Loaded Wedding Keepsake Suite (0 KB initial boot cost — loads strictly on demand!)
+    let weddingSuite = null;
+    async function ensureWeddingSuite() {
+      if (weddingSuite) return weddingSuite;
+      if (typeof window.WithNanaWeddingSuite !== "function") {
+        await loadScriptOnce("withnana-wedding.js?v=20261207i");
+      }
+      if (typeof window.WithNanaWeddingSuite === "function") {
+        weddingSuite = new window.WithNanaWeddingSuite({
+          getState: () => state,
+          openModal,
+          closeModal,
+          showToast
+        });
+      }
+      return weddingSuite;
+    }
+    $("wn-wedding-suite-btn")?.addEventListener("click", async () => {
+      const ws = await ensureWeddingSuite();
+      ws?.openKeepsakeStudio?.();
+    });
 
     // Mobile More Tools Bottom Sheet
     $("wn-mob-more-btn")?.addEventListener("click", () => openModal("wn-mob-more-sheet"));
     document.querySelectorAll("[data-mob-act]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
         closeModal("wn-mob-more-sheet");
         const act = btn.dataset.mobAct;
         if (act === "upload") switchTab("gallery");
-        else if (act === "wedding") weddingSuite?.openKeepsakeStudio?.();
+        else if (act === "wedding") {
+          const ws = await ensureWeddingSuite();
+          ws?.openKeepsakeStudio?.();
+        }
         else if (act === "postcard") $("wn-postcard-btn")?.click();
-        else if (act === "cinema") weddingSuite ? weddingSuite.openStoryCinema() : $("wn-cinema-trigger-btn")?.click();
+        else if (act === "cinema") {
+          const ws = await ensureWeddingSuite();
+          if (ws) ws.openStoryCinema();
+          else $("wn-cinema-trigger-btn")?.click();
+        }
         else if (act === "geo-sync") syncMyGeolocation(false);
         else if (act === "settings") openSettingsModal();
         else if (act === "logout") $("wn-logout-btn")?.click();
@@ -3706,8 +3724,12 @@
     $("wn-filter-unread")?.addEventListener("click", () => { state.filterUnread = !state.filterUnread; resetAndRenderGallery(); });
     $("wn-spectrum-clear")?.addEventListener("click", () => { state.filterColor = ""; resetAndRenderGallery(); });
 
-    // Cinema controls (Header Play launches 5-Act 《我们的故事》 Wedding Cinema!)
-    $("wn-cinema-trigger-btn")?.addEventListener("click", () => (weddingSuite ? weddingSuite.openStoryCinema() : openCinema(null)));
+    // Cinema controls (Header Play lazy-loads and launches 5-Act 《我们的故事》 Wedding Cinema!)
+    $("wn-cinema-trigger-btn")?.addEventListener("click", async () => {
+      const ws = await ensureWeddingSuite();
+      if (ws) ws.openStoryCinema();
+      else openCinema(null);
+    });
     $("wn-gallery-cinema-btn")?.addEventListener("click", () => openCinema(getFilteredPhotos()));
     $("wn-cinema-close-btn")?.addEventListener("click", closeCinema);
     $("wn-cinema-prev")?.addEventListener("click", () => stepCinema(-1));

@@ -105,25 +105,33 @@
     };
   }
 
+  /* Explicit Performance & VRAM Boundaries */
+  const VISTA_BOUNDS = Object.freeze({
+    MAX_CACHED_ART_SLOTS: 1, // Keep ONLY the active solar phase WebP in GPU VRAM (-67% VRAM, -75% startup bandwidth)
+    ART_VERSION: "20261207i",
+    NIGHT_STAR_COUNT: 20
+  });
+
   class TwinCityVistaPainter {
-    constructor() {
+    constructor(onArtReady = null) {
+      this.onArtReady = typeof onArtReady === "function" ? onArtReady : null;
       const rand = seeded(20261207);
-      this.stars = Array.from({ length: 48 }, () => ({
+      this.stars = Array.from({ length: 32 }, () => ({
         x: rand(),
         y: 0.04 + rand() * 0.52,
         r: 0.55 + rand() * 1.15,
         phase: rand() * Math.PI * 2,
         speed: 0.0012 + rand() * 0.0022
       }));
-      this.clouds = Array.from({ length: 7 }, (_, i) => ({
-        x: (i / 7) * 1.3 - 0.15,
+      this.clouds = Array.from({ length: 6 }, (_, i) => ({
+        x: (i / 6) * 1.3 - 0.15,
         y: 0.16 + (i % 3) * 0.11 + rand() * 0.05,
         w: 0.24 + rand() * 0.22,
         h: 0.07 + rand() * 0.045,
         speed: 0.000008 + rand() * 0.000012,
         seed: i * 13 + 5
       }));
-      this.cityLights = Array.from({ length: 56 }, () => ({
+      this.cityLights = Array.from({ length: 42 }, () => ({
         x: rand(),
         y: 0.72 + rand() * 0.18,
         w: 1.2 + rand() * 1.8,
@@ -131,32 +139,58 @@
         warm: rand() > 0.25,
         phase: rand() * Math.PI * 2
       }));
+      // Strict single-slot demand cache (evicts stale phase bitmap immediately when phase transitions!)
       this.art = { day: null, night: null, dusk: null };
-      this._loadArt("day", "art/vista-day.webp?v=20261207h");
-      this._loadArt("night", "art/vista-night.webp?v=20261207h");
-      this._loadArt("dusk", "art/vista-dusk.webp?v=20261207h");
+      this.artLoading = { day: false, night: false, dusk: false };
+      this.artFailed = { day: false, night: false, dusk: false };
+      this.lastDrawSig = "";
     }
 
-    _loadArt(key, src) {
+    _ensurePhaseArt(phase) {
+      const targetKey = phase === "night" ? "night" : phase === "dusk" ? "dusk" : "day";
+      if (this.art[targetKey] || this.artLoading[targetKey] || this.artFailed[targetKey]) return targetKey;
+      this.artLoading[targetKey] = true;
       try {
         const img = new Image();
         img.decoding = "async";
-        img.onload = () => { this.art[key] = img; };
-        img.onerror = () => { this.art[key] = null; };
+        img.fetchPriority = "low";
+        const src = `art/vista-${targetKey}.webp?v=${VISTA_BOUNDS.ART_VERSION}`;
+        const commit = () => {
+          this.artLoading[targetKey] = false;
+          // Evict inactive solar phases from RAM/VRAM so max decoded textures === 1
+          for (const k of Object.keys(this.art)) {
+            if (k !== targetKey && this.art[k]) {
+              this.art[k].src = "";
+              this.art[k] = null;
+            }
+          }
+          this.art[targetKey] = img;
+          this.lastDrawSig = "";
+          this.onArtReady?.();
+        };
+        img.onload = () => {
+          if (typeof img.decode === "function") img.decode().then(commit, commit);
+          else commit();
+        };
+        img.onerror = () => {
+          this.artLoading[targetKey] = false;
+          this.artFailed[targetKey] = true;
+        };
         img.src = src;
-      } catch {}
+      } catch {
+        this.artLoading[targetKey] = false;
+      }
+      return targetKey;
     }
 
     _drawPaintedCrop(ctx, img, { x, y, w, h, cityKind, alpha = 1, panX = 0 }) {
       if (!img || !img.naturalWidth) return false;
       const iw = img.naturalWidth;
       const ih = img.naturalHeight;
-      // Left 50% of painting = Shanghai, Right 50% = Taiyuan; crop cleanly with subtle parallax pan
       const srcW = iw * 0.5;
-      const maxPan = iw * 0.02;
+      const maxPan = iw * 0.018;
       const baseSx = cityKind === "shanghai" ? 0 : iw * 0.5;
       const sx = clamp(baseSx + panX * maxPan, 0, iw - srcW);
-      // Cover-fit srcW x ih into destination w x h preserving natural aspect ratio (zero stretching!)
       const dstAspect = w / Math.max(1, h);
       const srcAspect = srcW / Math.max(1, ih);
       let cw = srcW, ch = ih, cx = sx, cy = 0;
@@ -179,47 +213,26 @@
       const solar = resolveSolarContext(weather);
       const stops = getSkyStops(solar.phase, wc);
 
+      // Demand-load ONLY the needed solar phase painting (zero unused downloads!)
+      const activeKey = this._ensurePhaseArt(solar.phase);
+      const activeImg = this.art[activeKey] || this.art.day || this.art.dusk || this.art.night;
+
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, y, w, h);
       ctx.clip();
 
-      const panX = Math.sin(ts * 0.00018) * 0.45;
-      const hasDayArt = Boolean(this.art.day);
-      const hasNightArt = Boolean(this.art.night);
-      const hasDuskArt = Boolean(this.art.dusk);
+      const panX = Math.sin(ts * 0.00018) * 0.42;
 
-      if (hasDayArt || hasNightArt) {
-        // Hybrid Ghibli Fine-Art Painting Base + Real Astronomical Optical Grading!
-        if (solar.phase === "night" && hasNightArt) {
-          this._drawPaintedCrop(ctx, this.art.night, { x, y, w, h, cityKind, alpha: 1, panX });
-        } else if (solar.phase === "dusk") {
-          if (hasDuskArt) {
-            this._drawPaintedCrop(ctx, this.art.dusk, { x, y, w, h, cityKind, alpha: 1, panX });
-          } else {
-            if (hasDayArt) this._drawPaintedCrop(ctx, this.art.day, { x, y, w, h, cityKind, alpha: 1, panX });
-            if (hasNightArt) this._drawPaintedCrop(ctx, this.art.night, { x, y, w, h, cityKind, alpha: 0.34, panX });
-            // Romantic Golden-Coral Sunset Optical Wash
-            const wg = ctx.createLinearGradient(x, y, x, y + h);
-            wg.addColorStop(0, "rgba(62, 46, 98, 0.36)");
-            wg.addColorStop(0.55, "rgba(222, 118, 92, 0.34)");
-            wg.addColorStop(1, "rgba(255, 186, 112, 0.28)");
-            ctx.fillStyle = wg;
-            ctx.fillRect(x, y, w, h);
-          }
-        } else if (solar.phase === "dawn") {
-          if (hasDayArt) this._drawPaintedCrop(ctx, this.art.day, { x, y, w, h, cityKind, alpha: 1, panX });
-          // Delicate Rose-Apricot Morning Mist Wash
+      if (activeImg) {
+        this._drawPaintedCrop(ctx, activeImg, { x, y, w, h, cityKind, alpha: 1, panX });
+        if (solar.phase === "dawn") {
           const dg = ctx.createLinearGradient(x, y, x, y + h);
-          dg.addColorStop(0, "rgba(110, 134, 186, 0.22)");
-          dg.addColorStop(0.6, "rgba(246, 178, 158, 0.28)");
-          dg.addColorStop(1, "rgba(255, 232, 198, 0.32)");
+          dg.addColorStop(0, "rgba(110, 134, 186, 0.20)");
+          dg.addColorStop(0.6, "rgba(246, 178, 158, 0.26)");
+          dg.addColorStop(1, "rgba(255, 232, 198, 0.30)");
           ctx.fillStyle = dg;
           ctx.fillRect(x, y, w, h);
-        } else if (hasDayArt) {
-          this._drawPaintedCrop(ctx, this.art.day, { x, y, w, h, cityKind, alpha: 1, panX });
-        } else {
-          this._drawPaintedCrop(ctx, this.art.night, { x, y, w, h, cityKind, alpha: 1, panX });
         }
 
         // Optical Weather Atmosphere Veil on top of the fine-art painting
@@ -243,9 +256,8 @@
           ctx.fillRect(x, y, w, h);
         }
 
-        // Live twinkling micro-stars overlay on starry night painting
         if (solar.isNight && !wc.isRain && !wc.isSnow) {
-          for (let i = 0; i < 24; i++) {
+          for (let i = 0; i < VISTA_BOUNDS.NIGHT_STAR_COUNT; i++) {
             const st = this.stars[i];
             const tw = 0.25 + 0.75 * Math.sin(ts * st.speed * 1.4 + st.phase);
             ctx.fillStyle = `rgba(255, 250, 232, ${(tw * 0.72).toFixed(2)})`;
@@ -255,7 +267,6 @@
           }
         }
 
-        // Subtle Diagonal Window Glass Specular Sheen
         if (curtainsOpen) {
           const sheen = ctx.createLinearGradient(x, y, x + w * 0.72, y + h * 0.65);
           sheen.addColorStop(0, "rgba(255, 255, 255, 0.11)");
@@ -269,7 +280,7 @@
         return { solar, wc };
       }
 
-      // Procedural Painterly Fallback (while WebP loads)
+      // Procedural Painterly Fallback (instant 0ms first paint while WebP decodes off-thread)
       const skyGrad = ctx.createLinearGradient(x, y, x, y + h);
       skyGrad.addColorStop(0, stops[0]);
       skyGrad.addColorStop(0.42, stops[1]);

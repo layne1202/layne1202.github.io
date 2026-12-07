@@ -194,33 +194,33 @@
                   <div class="wn-cork-sticky-layer" id="wn-cork-sticky-layer"></div>
 
                   <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="window" aria-label="双城窗景与亚麻窗帘">
-                    <span class="wn-hotspot-tip" id="wn-tip-window">🪟 轻触开关纱帘 / 切换上海·太原窗景</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-window">窗景与纱帘</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-fireplace" data-cottage-action="decor-fireplace" aria-label="壁炉与城市纪念摆件">
-                    <span class="wn-hotspot-tip" id="wn-tip-fireplace">🔥 暖炉与城市纪念架</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-fireplace">壁炉摆件</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-vinyl" data-cottage-action="mixer" aria-label="黑胶留声机混音台">
-                    <span class="wn-hotspot-tip" id="wn-tip-vinyl">♫ 黑胶留声机 & 4 轨 Lo-Fi 混音台</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-vinyl">黑胶音箱</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-plant" data-cottage-action="plant" aria-label="花架绿植">
                     <div id="wn-plant-slot" style="width:100%;height:100%;"></div>
-                    <span class="wn-hotspot-tip" id="wn-tip-plant">🌱 共同绿植</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-plant">共同绿植</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="晚安灯与台灯云自习">
-                    <span class="wn-hotspot-tip">🕯 晚安留灯 / 台灯云自习</span>
+                    <span class="wn-hotspot-tip">暖光台灯</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-cups" data-cottage-action="cups" aria-label="双城陶瓷杯云干杯">
-                    <span class="wn-hotspot-tip" id="wn-tip-cups">☕ 倒一杯热饮 · 跨城云干杯</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-cups">双城干杯</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-fortune" data-cottage-action="fortune" aria-label="黄铜幸运签筒">
-                    <span class="wn-hotspot-tip">🎋 摇一摇 · 今日约会幸运签</span>
+                    <span class="wn-hotspot-tip">幸运签</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-corkboard" data-cottage-action="notes" aria-label="玄关软木便利贴板">
-                    <span class="wn-hotspot-tip" id="wn-tip-notes">📌 软木便利贴 · 3 秒留小叮嘱</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-notes">便利贴</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-mailbox" data-cottage-action="mailbox" aria-label="玄关黄铜信架">
                     <span class="wn-hotspot-badge" id="wn-mail-badge" hidden>0</span>
-                    <span class="wn-hotspot-tip" id="wn-tip-mailbox">✉ 黄铜信架 · 火漆情书与时光胶囊</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-mailbox">火漆信架</span>
                   </button>
                 </div>
 
@@ -1597,6 +1597,8 @@
       if (!this.isVisuallyRunning()) { this.fxRaf = 0; return; }
       let lastTs = performance.now();
       let lastDrawTs = 0;
+      let lastVistaTs = 0;
+      let lastVistaSig = "";
       const tick = (ts) => {
         if (!this.isVisuallyRunning()) { this.fxRaf = 0; return; }
         const cv = this.container?.querySelector("#wn-cottage-fx");
@@ -1614,9 +1616,11 @@
         const leftSnow = curtainsOpen && leftC.isSnow;
         const rightSnow = curtainsOpen && rightC.isSnow;
         const highMotion = Boolean(this.shootingStars.length || this.clinkSparks.length || leftRain || rightRain || leftSnow || rightSnow);
+        const fireLit = Boolean(this.container?.querySelector("#wn-cottage-shell")?.classList.contains("is-fire-lit"));
 
-        // Adaptive frame pacing: full 60/120Hz for shooting stars/sparks/weather, 30Hz for gentle dust/embers (~50% lower GPU energy!)
-        if (!highMotion && ts - lastDrawTs < 32) {
+        // Adaptive 3-tier frame pacing: 60fps for weather/stars/sparks, 30fps for embers, 15fps for calm daytime dust (~75% GPU savings!)
+        const minInterval = highMotion ? 0 : fireLit ? 33 : 66;
+        if (minInterval > 0 && ts - lastDrawTs < minInterval) {
           this.fxRaf = requestAnimationFrame(tick);
           return;
         }
@@ -1625,27 +1629,36 @@
         lastTs = ts;
 
         if (cv && cv.width > 0) {
-          // Render 2x HiDPI Studio-Ghibli Real Painted Twin-City Window Vista behind arched frame
+          // Dirty-checked 2x HiDPI Window Vista Painter (avoids redundant 60fps full-canvas bitmap blits!)
           const vcv = this.container?.querySelector("#wn-window-vista-canvas");
           if (vcv && vcv.width > 0 && this.vistaPainter) {
-            const vctx = vcv.getContext("2d");
-            const vw = vcv.width;
-            const vh = vcv.height;
-            vctx.clearRect(0, 0, vw, vh);
-            if (wMode === "him") {
-              this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "shanghai", weather: st.twinWeather?.him, ts, curtainsOpen });
-            } else if (wMode === "her") {
-              this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "taiyuan", weather: st.twinWeather?.her, ts, curtainsOpen });
-            } else {
-              const half = Math.floor(vw / 2);
-              this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: half, h: vh, cityKind: "shanghai", weather: st.twinWeather?.him, ts, curtainsOpen });
-              this.vistaPainter.drawPane(vctx, { x: half, y: 0, w: vw - half, h: vh, cityKind: "taiyuan", weather: st.twinWeather?.her, ts, curtainsOpen });
+            const lp = this.resolveCitySkyPhase(leftW);
+            const rp = this.resolveCitySkyPhase(rightW);
+            const isNightVista = lp === "night" || rp === "night";
+            const vistaCadence = isNightVista ? 90 : 2800;
+            const artLoadedSig = `${Boolean(this.vistaPainter.art?.day)}|${Boolean(this.vistaPainter.art?.dusk)}|${Boolean(this.vistaPainter.art?.night)}`;
+            const curVistaSig = `${vcv.width}x${vcv.height}|${wMode}|${curtainsOpen}|${lp}|${rp}|${leftW?.fx}|${rightW?.fx}|${artLoadedSig}`;
+            if (curVistaSig !== lastVistaSig || ts - lastVistaTs >= vistaCadence) {
+              lastVistaSig = curVistaSig;
+              lastVistaTs = ts;
+              const vctx = vcv.getContext("2d");
+              const vw = vcv.width;
+              const vh = vcv.height;
+              vctx.clearRect(0, 0, vw, vh);
+              if (wMode === "him") {
+                this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "shanghai", weather: st.twinWeather?.him, ts, curtainsOpen });
+              } else if (wMode === "her") {
+                this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "taiyuan", weather: st.twinWeather?.her, ts, curtainsOpen });
+              } else {
+                const half = Math.floor(vw / 2);
+                this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: half, h: vh, cityKind: "shanghai", weather: st.twinWeather?.him, ts, curtainsOpen });
+                this.vistaPainter.drawPane(vctx, { x: half, y: 0, w: vw - half, h: vh, cityKind: "taiyuan", weather: st.twinWeather?.her, ts, curtainsOpen });
+              }
             }
           }
           const ctx = cv.getContext("2d");
           const w = cv.width, h = cv.height;
           ctx.clearRect(0, 0, w, h);
-          const fireLit = this.container?.querySelector("#wn-cottage-shell")?.classList.contains("is-fire-lit");
 
           for (const p of this.particles) {
             if (p.kind === "dust") {

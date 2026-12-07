@@ -37,9 +37,9 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="withnana.css?v=20261207h">
-    <link rel="stylesheet" href="withnana-cottage.css?v=20261207h">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261207h">
+    <link rel="stylesheet" href="withnana.css?v=20261207i">
+    <link rel="stylesheet" href="withnana-cottage.css?v=20261207i">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261207i">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -449,7 +449,6 @@
             <article class="wn-panel wn-featured-panel">
               <div class="wn-panel-head">
                 <div>
-                  <span class="wn-kicker">CURATED MEMORY</span>
                   <h2>今日定格</h2>
                 </div>
                 <div class="wn-head-actions">
@@ -464,7 +463,6 @@
               <article class="wn-panel">
                 <div class="wn-panel-head">
                   <div>
-                    <span class="wn-kicker">BOARDING PASS</span>
                     <h2 id="now-ticket-heading">下一次奔赴</h2>
                   </div>
                   <button type="button" class="wn-text-link" data-wn-jump="reunions">全部 →</button>
@@ -476,7 +474,6 @@
               <article class="wn-panel">
                 <div class="wn-panel-head">
                   <div>
-                    <span class="wn-kicker">RECENT MOMENTS</span>
                     <h2>最新影像</h2>
                   </div>
                   <button type="button" class="wn-text-link" data-wn-jump="gallery">去影壁 →</button>
@@ -491,9 +488,8 @@
         <section id="wn-view-reunions" class="wn-view" hidden>
           <div class="wn-section-hero">
             <div>
-              <span class="wn-kicker">REUNION ARCHIVE</span>
-              <h1>相聚票根</h1>
-              <p id="reunion-hero-summary">每一次跨越山海的见面记录。</p>
+              <h1>相聚</h1>
+              <p id="reunion-hero-summary" class="wn-subtle-summary"></p>
             </div>
             <div class="wn-hero-actions">
               <button type="button" class="wn-btn-primary" id="wn-new-reunion-btn">+ 记相聚</button>
@@ -509,9 +505,7 @@
         <section id="wn-view-gallery" class="wn-view" hidden>
           <div class="wn-section-hero">
             <div>
-              <span class="wn-kicker">QUIET GALLERY</span>
               <h1>影壁</h1>
-              <p>点开照片可翻面写背面手记。</p>
             </div>
             <div class="wn-hero-actions">
               <button type="button" class="wn-ghost-btn wn-desk-only-act" id="wn-postcard-btn">✦ 印明信片</button>
@@ -1302,14 +1296,13 @@
     <!-- Built-in City Autocomplete Datalist -->
     <datalist id="wn-city-datalist"></datalist>
 
-    <!-- Leaflet + Map engine (~196 KB) are lazy-loaded on demand when entering 足迹 tab -->
-    <script src="../assets/site-sso.js?v=20261207h" defer></script>
-    <script src="../assets/withnana-security.js?v=20261207h" defer></script>
-    <script src="withnana-data.js?v=20261207h" defer></script>
-    <script src="withnana-vista.js?v=20261207h" defer></script>
-    <script src="withnana-cottage-data.js?v=20261207h" defer></script>
-    <script src="withnana-cottage.js?v=20261207h" defer></script>
-    <script src="withnana-wedding.js?v=20261207h" defer></script>
-    <script src="withnana.js?v=20261207h" defer></script>
+    <!-- Leaflet + Map engine + Wedding Suite are lazy-loaded strictly on demand for instant startup -->
+    <script src="../assets/site-sso.js?v=20261207i" defer></script>
+    <script src="../assets/withnana-security.js?v=20261207i" defer></script>
+    <script src="withnana-data.js?v=20261207i" defer></script>
+    <script src="withnana-vista.js?v=20261207i" defer></script>
+    <script src="withnana-cottage-data.js?v=20261207i" defer></script>
+    <script src="withnana-cottage.js?v=20261207i" defer></script>
+    <script src="withnana.js?v=20261207i" defer></script>
   </body>
 </html>

@@ -193,33 +193,34 @@ body.is-candlelight .wn-ticket-card {
 .wn-ticket-card::before { left: -10px; }
 .wn-ticket-card::after { right: -10px; }
 
-/* Vintage Z & N circular postmark watermark on boarding pass */
+/* Vintage Z & N circular postmark watermark on boarding pass (bottom-right, zero overlap!) */
 .wn-ticket-postmark {
   position: absolute;
-  top: 12px;
-  right: 16px;
-  width: 56px;
-  height: 56px;
+  bottom: 10px;
+  right: 12px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
-  border: 1.2px dashed rgba(176, 134, 75, 0.42);
+  border: 1.2px dashed rgba(176, 134, 75, 0.36);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   transform: rotate(-12deg);
   pointer-events: none;
-  color: rgba(176, 134, 75, 0.55);
+  color: rgba(176, 134, 75, 0.46);
   font-family: var(--font-display);
-  font-size: 0.68rem;
+  font-size: 0.62rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   line-height: 1.1;
+  z-index: 1;
 }
-.wn-ticket-postmark span { font-size: 0.52rem; opacity: 0.8; }
+.wn-ticket-postmark span { font-size: 0.48rem; opacity: 0.8; }
 
 /* 7. Physical Craft — Leica Acid-Free Mat Gallery & Editorial Masonry */
 .wn-gallery-grid.is-editorial {
-  display: columns;
+  display: block;
   column-count: 3;
   column-gap: 1.15rem;
 }
@@ -352,9 +353,229 @@ body.is-candlelight .wn-atlas-stage .leaflet-tile-pane {
   box-shadow: 0 12px 28px -16px rgba(42, 26, 14, 0.2) !important;
 }
 
-/* 10. iOS 26 Liquid Glass Floating Capsule Mobile Bottom Bar */
+/* 10. iOS 26 Liquid Glass Floating Capsule Mobile Bottom Bar + Zero-Overflow Mobile Architecture */
+html, body, .wn-app, .wn-main, .wn-view {
+  max-width: 100%;
+  overflow-x: clip;
+}
+.wn-photo-card,
+.wn-ticket-card,
+.wn-envelope-card,
+.wn-album-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+.wn-subtle-summary {
+  margin: 0.22rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* Hide noisy floating hotspot tooltips on touch screens so they never linger or clip outside screen */
+@media (hover: none), (max-width: 760px) {
+  .wn-hotspot-tip,
+  .wn-discover-tip {
+    display: none !important;
+  }
+}
+
 @media (max-width: 760px) {
-  .wn-mob-nav {
+  /* Crisp single-line mobile header with ZERO right-edge crowding even on 360px phones */
+  .wn-header-inner {
+    padding: 0.46rem 0.72rem !important;
+    gap: 0.36rem !important;
+    max-width: 100%;
+  }
+  .wn-brand-monogram,
+  .wn-role-badge,
+  .wn-brand-copy small {
+    display: none !important;
+  }
+  .wn-brand-copy strong {
+    font-size: 0.94rem !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wn-wedding-btn {
+    width: 34px !important;
+    height: 34px !important;
+    padding: 0 !important;
+    justify-content: center;
+  }
+  .wn-wedding-btn span,
+  .wn-gym-top-btn span {
+    display: none !important;
+  }
+  .wn-gym-top-btn {
+    width: 34px !important;
+    height: 34px !important;
+    padding: 0 !important;
+    justify-content: center;
+  }
+
+  /* Fix Horizon Card: 2-col cities on top + full-width golden arc & geo/care row below (ZERO squeezing!) */
+  .wn-horizon-card {
+    padding: 0.92rem 0.85rem !important;
+  }
+  .wn-horizon-top {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    gap: 0.5rem 0.65rem !important;
+    align-items: start !important;
+    padding-bottom: 0.65rem !important;
+  }
+  .wn-city-col {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  .wn-city-col.is-him {
+    text-align: left !important;
+    justify-items: start !important;
+  }
+  .wn-city-col.is-her {
+    text-align: right !important;
+    justify-items: end !important;
+  }
+  .wn-city-person {
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 0.28rem !important;
+  }
+  .wn-city-weather {
+    font-size: 0.82rem !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .wn-city-status {
+    font-size: 0.74rem !important;
+    line-height: 1.38;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .wn-arc-col {
+    grid-column: 1 / -1 !important;
+    order: 3 !important;
+    width: 100% !important;
+    padding-top: 0.5rem;
+    border-top: 0.5px dashed var(--lux-hairline);
+    text-align: center;
+  }
+  .wn-arc-svg {
+    height: 36px !important;
+    max-width: 210px;
+    margin: 0 auto;
+  }
+  .wn-arc-dist {
+    font-size: 1.28rem !important;
+    line-height: 1.15;
+  }
+  .wn-arc-whisper {
+    font-size: 0.75rem !important;
+    white-space: normal !important;
+    line-height: 1.4;
+    max-width: 100%;
+    padding: 0 0.25rem;
+  }
+  .wn-care-pill {
+    white-space: normal !important;
+    text-align: center;
+    line-height: 1.35;
+    max-width: 100%;
+  }
+
+  /* Compact 3-column metrics strip on mobile (clean, scannable, never tall vertical bloat) */
+  .wn-horizon-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.42rem !important;
+  }
+  .wn-metric-pill {
+    padding: 0.55rem 0.4rem !important;
+    min-width: 0;
+    text-align: center;
+  }
+  .wn-metric-kicker {
+    font-size: 0.66rem !important;
+  }
+  .wn-metric-val {
+    font-size: 0.96rem !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wn-metric-pill small {
+    font-size: 0.64rem !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+  }
+
+  /* Boarding Pass Mobile Anti-Overflow */
+  .wn-ticket-main {
+    min-width: 0;
+    padding: 0.95rem 0.95rem 0.85rem !important;
+  }
+  .wn-ticket-top {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .wn-ticket-route {
+    font-size: 1.06rem !important;
+    gap: 0.42rem !important;
+    flex-wrap: wrap;
+  }
+  .wn-ticket-meta {
+    flex-wrap: wrap;
+    gap: 0.35rem 0.65rem !important;
+    font-size: 0.74rem !important;
+  }
+  .wn-ticket-postmark {
+    width: 42px;
+    height: 42px;
+    font-size: 0.56rem;
+    bottom: 8px;
+    right: 10px;
+  }
+
+  /* Gallery & Letters Mobile Anti-Overflow */
+  .wn-section-hero {
+    flex-wrap: wrap;
+    gap: 0.55rem;
+  }
+  .wn-hero-actions {
+    flex-wrap: wrap;
+    gap: 0.42rem;
+    max-width: 100%;
+  }
+  .wn-gallery-toolbar,
+  .wn-filter-group {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .wn-filter-group select {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .wn-clean-frame-bar {
+    max-width: calc(100vw - 20px);
+    padding: 0.45rem 0.82rem;
+    gap: 0.55rem;
+  }
+  .wn-cf-signature {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.7rem;
+  }
+  .wn-cf-line { display: none; }
+
+  /* Floating iOS 26 Liquid Glass Capsule Bottom Nav Bar */
+  .wn-mobile-bar {
     left: 12px !important;
     right: 12px !important;
     bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
@@ -365,9 +586,9 @@ body.is-candlelight .wn-atlas-stage .leaflet-tile-pane {
     backdrop-filter: blur(26px) saturate(1.6) !important;
     -webkit-backdrop-filter: blur(26px) saturate(1.6) !important;
     box-shadow: 0 16px 38px -12px rgba(34, 22, 12, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
-    padding: 0.36rem 0.45rem !important;
+    padding: 0.34rem 0.42rem !important;
   }
-  body.is-candlelight .wn-mob-nav {
+  body.is-candlelight .wn-mobile-bar {
     background: rgba(26, 21, 17, 0.84) !important;
     border-color: rgba(236, 204, 158, 0.18) !important;
     box-shadow: 0 18px 42px -10px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 232, 196, 0.12) !important;
@@ -379,7 +600,7 @@ body.is-candlelight .wn-atlas-stage .leaflet-tile-pane {
 
 /* 11. CLEAN FRAME WEDDING SCREENSHOT MODE (ZERO CLUTTER 4K CAPTURE) */
 body.is-clean-frame .wn-header,
-body.is-clean-frame .wn-mob-nav,
+body.is-clean-frame .wn-mobile-bar,
 body.is-clean-frame .wn-passkey-nudge,
 body.is-clean-frame .wn-checkin-bar,
 body.is-clean-frame .wn-geo-sync-btn,
