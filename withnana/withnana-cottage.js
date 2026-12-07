@@ -1796,7 +1796,7 @@
             const meta = themes.find((x) => x.id === picked);
             this.host.showToast(picked === "auto" ? "✦ 已切回自动按真实节日换装" : `✦ 小屋已换上「${meta?.short || picked}」主题装扮`, 2300);
           } else {
-            this.host.showToast("切换失败，请稍后重试");
+            this.host.showToast(res.data?.error || "切换失败，请稍后重试");
           }
         });
       });

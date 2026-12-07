@@ -762,7 +762,8 @@ async function getStudySummaryForOwner(db) {
   }
 }
 
-function hydrateCottageV2(row) {
+function hydrateCottageV2(row, opts = {}) {
+  const includeAudio = opts.includeAudio !== false;
   const cupsRaw = parseJsonSafe(row?.cups_json, {});
   const nowMs = Date.now();
   const sixHoursMs = 6 * 3600 * 1000;
@@ -825,7 +826,10 @@ function hydrateCottageV2(row) {
       kind: ["kiss", "miss", "hug", "meal", "sleep", "note", "voice"].includes(s?.kind) ? s.kind : "miss",
       emoji: cleanStr(s?.emoji || "💕", 8),
       text: cleanStr(s?.text || "", 80),
-      audioData: typeof s?.audioData === "string" && s.audioData.startsWith("data:audio/") && s.audioData.length <= 280000 ? s.audioData : "",
+      audioData:
+        includeAudio && !s?.readAt && typeof s?.audioData === "string" && s.audioData.startsWith("data:audio/") && s.audioData.length <= 280000
+          ? s.audioData
+          : "",
       audioDuration: Number.isFinite(Number(s?.audioDuration)) ? Math.max(1, Math.min(20, Math.round(Number(s.audioDuration)))) : 0,
       replyToId: cleanStr(s?.replyToId || "", 40),
       createdAt: s?.createdAt || "",
@@ -2861,11 +2865,10 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       actionType: "signal",
       logMessage: `${actorName}悄悄传来心意：${emoji} ${text}`
     });
-    const updatedV2 = hydrateCottageV2(await loadCottageV2Raw(env.DB));
+    const updatedV2 = hydrateCottageV2(await loadCottageV2Raw(env.DB), { includeAudio: false });
     return jsonResponse({
       ok: true,
-      signal: newSig,
-      signals: updatedV2.signals,
+      signal: { ...newSig, audioData: "" },
       todaySignalsCount: updatedV2.todaySignalsCount,
       home,
       cottageV2: updatedV2
@@ -4299,7 +4302,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .bind(JSON.stringify(nextNotes), now)
       .run();
     const updatedV2 = await loadCottageV2Raw(env.DB);
-    return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2) });
+    return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2, { includeAudio: false }) });
   }
 
   if (subPath === "/home/prefs" && method === "PUT") {
@@ -4342,7 +4345,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .bind(JSON.stringify(nextPrefs), now)
       .run();
     const updatedV2 = await loadCottageV2Raw(env.DB);
-    return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2) });
+    return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2, { includeAudio: false }) });
   }
 
   // Real Geographic Footprints — Light up visited cities, pin wishlist cities & save per-city notes!

@@ -5,7 +5,7 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20261207zl";
+const SW_VERSION = "20261207zm";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -13,10 +13,10 @@ const PRECACHE_URLS = [
   "/withnana/withnana.css?v=20261207n",
   "/withnana/withnana-cottage.css?v=20261207m",
   "/withnana/withnana-luxury.css?v=20261207zl",
-  "/withnana/withnana-data.js?v=20261207x",
+  "/withnana/withnana-data.js?v=20261207zm",
   "/withnana/withnana-vista.js?v=20261207s",
   "/withnana/withnana-cottage-data.js?v=20261207ze",
-  "/withnana/withnana-cottage.js?v=20261207zl",
+  "/withnana/withnana-cottage.js?v=20261207zm",
   "/withnana/withnana-delight.js?v=20261207y",
   "/withnana/withnana.js?v=20261207zj",
   "/withnana/art/living-day.webp?v=20261207s",
@@ -25,7 +25,7 @@ const PRECACHE_URLS = [
   "/gym/",
   "/gym/gym.css?v=20261207zl",
   "/gym/gym-chat.css?v=20261207y",
-  "/gym/gym.js?v=20261207zf",
+  "/gym/gym.js?v=20261207zm",
   "/gym/gym-chat.js?v=20261207za",
   "/assets/site-sso.js?v=20261207k",
   "/assets/withnana-security.js?v=20261207k",

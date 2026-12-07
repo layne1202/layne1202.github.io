@@ -9,7 +9,7 @@
   const GYM_CLIENT_CONSTRAINTS = Object.freeze({
     API_BASE: "/api/journal/withnana",
     GYM_BASE: "/api/journal/withnana/gym",
-    API_TIMEOUT_MS: 15000,
+    API_TIMEOUT_MS: 25000,
     PHOTO_CACHE_MAX_BYTES: 6 * 1024 * 1024,
     MAX_UPLOAD_SIDE: 1280,
     MAX_THUMB_SIDE: 360,
@@ -468,7 +468,11 @@
             onClearError: () => showAuthBanner(""),
             onSuccess: async () => {
               showAuthBanner("");
-              await bootGym();
+              window.SanctuarySSO?.broadcastLogin?.();
+              await bootKineticRoom();
+              if (state.authenticated) {
+                showToast(`欢迎来到栖光运动间，${state.viewer.name} ✦`, 1900);
+              }
             }
           });
         } else {
@@ -762,7 +766,11 @@
         window.__KR_EARLY_BOOT = null;
         try { res = await early; } catch { res = null; }
       }
-      if (!res) {
+      if (!res || res.status === 0 || res.status >= 502) {
+        res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/bootstrap`);
+      }
+      if (!res || res.status === 0 || res.status >= 502) {
+        await new Promise((r) => setTimeout(r, 550));
         res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/bootstrap`);
       }
       if (res.status === 401) {
