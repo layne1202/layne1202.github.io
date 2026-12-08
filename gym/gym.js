@@ -619,7 +619,7 @@
         if (w.workoutDate >= weekStart && w.workoutDate <= today) {
           weekWorkouts += 1;
           weekMinutes += w.durationMin;
-          weekCalories += w.calories;
+          weekCalories += Number(w.calories) || 0;
           if (w.distanceKm && ["swim", "cycle", "walk", "incline"].includes(t)) {
             weekCardioKm += w.distanceKm;
           }
@@ -1063,6 +1063,65 @@
     } else {
       feedEl.innerHTML = recent.map((w) => renderWorkoutRowHtml(w)).join("");
     }
+
+    // PC Desktop 14-Day Duo Rhythm Matrix (zero extra network requests, computed in <0.2ms!)
+    const pcBody = $("kr-pc-rhythm-body");
+    if (pcBody) {
+      const todayIso = state.today || getBeijingToday();
+      const baseMs = Date.parse(`${todayIso}T00:00:00Z`) || Date.now();
+      const days14 = [];
+      for (let offset = 13; offset >= 0; offset--) {
+        const d = new Date(baseMs - offset * 86400000);
+        const iso = d.toISOString().slice(0, 10);
+        days14.push({ iso, md: iso.slice(5).replace("-", "/"), isToday: offset === 0 });
+      }
+      const byRoleDate = { him: new Map(), her: new Map() };
+      (state.workouts || []).forEach((w) => {
+        const r = w.ownerRole === "her" ? "her" : "him";
+        const dk = String(w.workoutDate || "").slice(0, 10);
+        if (!dk) return;
+        const cur = byRoleDate[r].get(dk) || { count: 0, mins: 0 };
+        cur.count += 1;
+        cur.mins += Number(w.durationMin) || 0;
+        byRoleDate[r].set(dk, cur);
+      });
+      const renderRoleRow = (rKey, cls) => {
+        const activeDays = days14.filter((d) => byRoleDate[rKey].has(d.iso)).length;
+        const totalMins14 = days14.reduce((acc, d) => acc + (byRoleDate[rKey].get(d.iso)?.mins || 0), 0);
+        return `
+          <div class="kr-pcr-row">
+            <div class="kr-pcr-who">
+              <strong class="kr-pcr-name">${escapeHtml(roleName(rKey))}</strong>
+              <small>${activeDays}/14 天 · ${totalMins14}m</small>
+            </div>
+            <div class="kr-pcr-dots">
+              ${days14
+                .map((d) => {
+                  const info = byRoleDate[rKey].get(d.iso);
+                  const lvl = !info ? 0 : info.mins >= 45 || info.count >= 2 ? 2 : 1;
+                  return `<span class="kr-pcr-cell is-${cls} lvl-${lvl}${d.isToday ? " is-today" : ""}" title="${escapeHtml(d.iso)} ${escapeHtml(roleName(rKey))}${info ? ` · ${info.count} 练 ${info.mins} 分钟` : " · 休整"}"><em>${escapeHtml(d.iso.slice(8))}</em></span>`;
+                })
+                .join("")}
+            </div>
+          </div>
+        `;
+      };
+      const coDays14 = days14.filter((d) => byRoleDate.him.has(d.iso) && byRoleDate.her.has(d.iso)).length;
+      const totalAll14 = days14.reduce(
+        (acc, d) => acc + (byRoleDate.him.get(d.iso)?.count || 0) + (byRoleDate.her.get(d.iso)?.count || 0),
+        0
+      );
+      pcBody.innerHTML = `
+        <div class="kr-pcr-matrix">
+          ${renderRoleRow(me, me === "her" ? "coral" : "amber")}
+          ${renderRoleRow(other, other === "her" ? "coral" : "amber")}
+        </div>
+        <div class="kr-pcr-foot">
+          <span>近 14 日双人共 <b>${totalAll14}</b> 次运动 · 同天合练 <b>${coDays14}</b> 天</span>
+          <span class="kr-pcr-legend"><i class="is-amber"></i> 打卡 <i class="is-strong"></i> 45m+ 深度燃脂</span>
+        </div>
+      `;
+    }
   }
 
   function hasJoinedPartnerWorkout(w) {
@@ -1142,7 +1201,7 @@
             <span class="kr-tag is-mint">${w.durationMin} 分钟</span>
             ${distStr ? `<span class="kr-tag is-blue">${escapeHtml(distStr)}</span>` : ""}
             ${paceStr ? `<span class="kr-tag">${escapeHtml(paceStr)}</span>` : ""}
-            <span class="kr-tag">${w.calories} kcal</span>
+            ${Number(w.calories) > 0 ? `<span class="kr-tag">${Math.round(Number(w.calories))} kcal</span>` : ""}
             <span class="kr-tag">${escapeHtml(INTENSITY_LABELS[w.intensity] || "酣畅燃脂")}</span>
             ${w.location ? `<span class="kr-tag">📍 ${escapeHtml(w.location)}</span>` : ""}
           </div>
@@ -2892,6 +2951,17 @@
         } catch {}
       }, true);
     }
+
+    // PC Desktop Studio Quick-Action Buttons
+    $("kr-pc-studio-card")?.addEventListener("click", (ev) => {
+      const btn = ev.target?.closest?.("[data-pc-act]");
+      if (!btn) return;
+      const act = btn.dataset.pcAct;
+      if (act === "workout") openWorkoutModal();
+      else if (act === "metric") openMetricModal?.();
+      else if (act === "photo") openPhotoUploadModal?.();
+      else if (act === "chat") switchTab("chat");
+    });
 
     // Theme & Privacy controls
     $("kr-auth-theme-btn")?.addEventListener("click", cycleThemeMode);

@@ -1976,7 +1976,7 @@
   }
 
   /* ==================== 4-TRACK AMBIENT MIXER + GENERATIVE LO-FI RHODES PIANO ==================== */
-  const MUSIC_PREFS_LS_KEY = "withnana-music-prefs-v1";
+  const MUSIC_PREFS_LS_KEY = "withnana-music-prefs-v2";
   const DEFAULT_MUSIC_VOL = 0.28;
 
   function loadLocalMusicPrefs() {
@@ -1987,12 +1987,25 @@
           volume: Number.isFinite(Number(raw.volume)) ? Math.max(0, Math.min(1, Number(raw.volume))) : DEFAULT_MUSIC_VOL,
           loopMode: ["list", "single", "shuffle"].includes(raw.loopMode) ? raw.loopMode : "shuffle",
           backgroundPlay: raw.backgroundPlay !== false,
-          autoPlayDaily: raw.autoPlayDaily !== false,
+          autoPlayDaily: raw.autoPlayDaily === true,
           hasLocal: true
         };
       }
+      // Migrate volume/loop/backgroundPlay from v1 while forcing autoPlayDaily OFF by default
+      const legacy = JSON.parse(localStorage.getItem("withnana-music-prefs-v1") || "null");
+      if (legacy && typeof legacy === "object") {
+        const migrated = {
+          volume: Number.isFinite(Number(legacy.volume)) ? Math.max(0, Math.min(1, Number(legacy.volume))) : DEFAULT_MUSIC_VOL,
+          loopMode: ["list", "single", "shuffle"].includes(legacy.loopMode) ? legacy.loopMode : "shuffle",
+          backgroundPlay: legacy.backgroundPlay !== false,
+          autoPlayDaily: false,
+          hasLocal: true
+        };
+        saveLocalMusicPrefs(migrated);
+        return migrated;
+      }
     } catch {}
-    return { volume: DEFAULT_MUSIC_VOL, loopMode: "shuffle", backgroundPlay: true, autoPlayDaily: true, hasLocal: false };
+    return { volume: DEFAULT_MUSIC_VOL, loopMode: "shuffle", backgroundPlay: true, autoPlayDaily: false, hasLocal: false };
   }
 
   function saveLocalMusicPrefs(prefs) {
@@ -2003,7 +2016,7 @@
           volume: Math.max(0, Math.min(1, Number(prefs.volume ?? DEFAULT_MUSIC_VOL))),
           loopMode: ["list", "single", "shuffle"].includes(prefs.loopMode) ? prefs.loopMode : "shuffle",
           backgroundPlay: prefs.backgroundPlay !== false,
-          autoPlayDaily: prefs.autoPlayDaily !== false
+          autoPlayDaily: prefs.autoPlayDaily === true
         })
       );
     } catch {}
@@ -2117,9 +2130,8 @@
         if (serverMusic.backgroundPlay !== undefined) {
           this.backgroundPlay = Boolean(serverMusic.backgroundPlay);
         }
-        if (serverMusic.autoPlayDaily !== undefined) {
-          this.autoPlayDaily = Boolean(serverMusic.autoPlayDaily);
-        }
+        // Never resurrect legacy server autoPlayDaily:true unless explicitly opted in locally
+        this.autoPlayDaily = false;
         this.applyEffectiveVolume(this.musicVolume, false);
         saveLocalMusicPrefs({
           volume: this.musicVolume,

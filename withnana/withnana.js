@@ -523,7 +523,18 @@
     el.hidden = true;
     if (id === "wn-city-album-modal" && realMap) {
       realMap.selectMode = false;
+      realMap.coverPickMode = false;
       realMap.selectedPhotoIds?.clear?.();
+    } else if (id === "wn-lightbox-modal") {
+      // Release high-res decoded GPU image buffer immediately when lightbox closes
+      const lbImg = $("wn-lb-img");
+      if (lbImg) lbImg.removeAttribute("src");
+    } else if (id === "wn-postcard-modal") {
+      const pc = $("wn-postcard-canvas");
+      if (pc) { pc.width = 0; pc.height = 0; }
+    } else if (id === "wn-footprint-report-modal") {
+      const rc = $("wn-rep-canvas");
+      if (rc) { rc.width = 0; rc.height = 0; }
     }
     const anyOpen = [...document.querySelectorAll(".wn-modal")].some((m) => !m.hidden);
     if (!anyOpen && $("wn-cinema-overlay")?.hidden) {
@@ -1262,9 +1273,14 @@
     const p = state.profile;
     if (p) {
       const title = p.siteTitle || "千里暖居 · 栖光";
+      const himName = p.him?.name || "振国";
+      const herName = p.her?.name || "娜娜";
+      const himCity = p.him?.city || "上海";
+      const herCity = p.her?.city || "太原";
+      const distKm = Number(p.distanceKm || 0);
       $("wn-header-title").textContent = title;
-      document.title = `${title} — ${p.him.name}与${p.her.name}的双城小屋`;
-      $("wn-header-sub").textContent = `${p.him.city} ⇄ ${p.her.city} · ${p.distanceKm.toLocaleString()} km`;
+      document.title = `${title} — ${himName}与${herName}的双城小屋`;
+      $("wn-header-sub").textContent = `${himCity} ⇄ ${herCity} · ${distKm.toLocaleString()} km`;
     }
     $("nav-cnt-reunions").textContent = String(state.reunions.length);
     $("nav-cnt-photos").textContent = String(state.photos.length);
@@ -1317,7 +1333,7 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261208m");
+          await loadScriptOnce("withnana-map.js?v=20261208n");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
@@ -1396,28 +1412,40 @@
     }
   }
 
-  async function refreshLivePulse() {
-    if (!state.authenticated) return;
-    const res = await apiFetch("/bootstrap?silent=1");
-    if (!res.ok || !res.data?.ok) return;
-    hydrateBootData(res.data, false);
-    ALL_TABS.forEach((t) => dirtyTabs.add(t));
-    updateNavBadges();
+  let livePulseInFlight = null;
+  let lastLivePulseAt = 0;
 
-    if (state.activeTab === "now") {
-      flushTab("now");
-    } else if (state.activeTab === "reunions") {
-      flushTab("reunions");
-    } else if (state.activeTab === "gallery") {
-      flushTab("gallery");
-    } else if (state.activeTab === "letters") {
-      const activeEl = document.activeElement;
-      const editingPrompt = Boolean(activeEl && activeEl.closest?.("#wn-prompts-list"));
-      if (!editingPrompt) flushTab("letters");
-    } else if (state.activeTab === "footprints") {
-      realMap?.renderData();
-      if (!state.fmnDirty) flushTab("footprints");
-    }
+  async function refreshLivePulse(force = false) {
+    if (!state.authenticated) return;
+    const now = Date.now();
+    if (!force && livePulseInFlight) return livePulseInFlight;
+    if (!force && now - lastLivePulseAt < 1200) return;
+    lastLivePulseAt = now;
+    livePulseInFlight = (async () => {
+      const res = await apiFetch("/bootstrap?silent=1");
+      if (!res.ok || !res.data?.ok) return;
+      hydrateBootData(res.data, false);
+      ALL_TABS.forEach((t) => dirtyTabs.add(t));
+      updateNavBadges();
+
+      if (state.activeTab === "now") {
+        flushTab("now");
+      } else if (state.activeTab === "reunions") {
+        flushTab("reunions");
+      } else if (state.activeTab === "gallery") {
+        flushTab("gallery");
+      } else if (state.activeTab === "letters") {
+        const activeEl = document.activeElement;
+        const editingPrompt = Boolean(activeEl && activeEl.closest?.("#wn-prompts-list"));
+        if (!editingPrompt) flushTab("letters");
+      } else if (state.activeTab === "footprints") {
+        realMap?.renderData();
+        if (!state.fmnDirty) flushTab("footprints");
+      }
+    })().finally(() => {
+      livePulseInFlight = null;
+    });
+    return livePulseInFlight;
   }
 
   async function fetchTwinCityWeather(force = false) {
@@ -6364,7 +6392,7 @@
       }, 190);
     }
 
-    if (state.activeTab === "cottage") {
+    if (state.activeTab === "now") {
       try { cottage?.setActive?.(true); } catch {}
     }
     if (state.authenticated) {
@@ -6413,6 +6441,12 @@
       ev.preventDefault();
       playDoorTransitionToStudy(link.getAttribute("href"));
     });
+  });
+  // Trim decoded high-res photo LRU cache when backgrounded to keep idle tab memory minimal
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && state.fullPhotoCache.size > 2) {
+      state.fullPhotoCache.clear();
+    }
   });
   checkSessionOnBoot();
 })();

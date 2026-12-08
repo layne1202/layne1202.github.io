@@ -1012,7 +1012,7 @@ function hydrateCottageV2(row, opts = {}) {
         loopMode: ["list", "single", "shuffle"].includes(prefsRaw?.music?.loopMode) ? prefsRaw.music.loopMode : "shuffle",
         volume: clampVol(prefsRaw?.music?.volume, 0.28),
         backgroundPlay: prefsRaw?.music?.backgroundPlay !== false,
-        autoPlayDaily: prefsRaw?.music?.autoPlayDaily !== false
+        autoPlayDaily: prefsRaw?.music?.autoPlayDaily === true
       },
       songNotes: (Array.isArray(prefsRaw?.songNotes) ? prefsRaw.songNotes : [])
         .slice(0, 60)
@@ -4706,7 +4706,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         loopMode: ["list", "single", "shuffle"].includes(d.music?.loopMode) ? d.music.loopMode : (cur.music?.loopMode || "shuffle"),
         volume: Number.isFinite(Number(d.music?.volume)) ? Math.max(0, Math.min(1, Number(d.music.volume))) : (cur.music?.volume ?? 0.28),
         backgroundPlay: d.music?.backgroundPlay !== undefined ? Boolean(d.music.backgroundPlay) : (cur.music?.backgroundPlay !== false),
-        autoPlayDaily: d.music?.autoPlayDaily !== undefined ? Boolean(d.music.autoPlayDaily) : (cur.music?.autoPlayDaily !== false)
+        autoPlayDaily: d.music?.autoPlayDaily !== undefined ? Boolean(d.music.autoPlayDaily) : (cur.music?.autoPlayDaily === true)
       },
       songNotes: Array.isArray(cur.songNotes) ? cur.songNotes : []
     };
@@ -4725,7 +4725,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const v2 = hydrateCottageV2(v2Row, { includeAudio: false });
     return jsonResponse({
       ...musicRes,
-      prefs: v2.prefs?.music || { trackId: "", trackTitle: "", loopMode: "shuffle", volume: 0.28, backgroundPlay: true, autoPlayDaily: true },
+      prefs: v2.prefs?.music || { trackId: "", trackTitle: "", loopMode: "shuffle", volume: 0.28, backgroundPlay: true, autoPlayDaily: false },
       songNotes: v2.prefs?.songNotes || []
     });
   }

@@ -43,7 +43,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="gym.css?v=20261208b">
+    <link rel="stylesheet" href="gym.css?v=20261208n">
     <link rel="stylesheet" href="gym-chat.css?v=20261207zp">
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
@@ -252,6 +252,35 @@
               <button type="button" class="kr-text-btn" data-kr-jump="logs">全部 →</button>
             </div>
             <div id="kr-recent-feed" class="kr-feed-list"></div>
+          </article>
+
+          <!-- PC Desktop Studio Command & 14-Day Duo Rhythm Card (Strictly PC >=1024px; Mobile 100% Untouched!) -->
+          <article class="kr-card kr-pc-studio-card" id="kr-pc-studio-card" aria-label="双人14日运动节律与快捷操作">
+            <div class="kr-card-head">
+              <div>
+                <span class="kr-kicker">14-DAY DUO RHYTHM · STUDIO COMMAND</span>
+                <h2>双人近 14 日自律节律</h2>
+              </div>
+              <div class="kr-pc-quick-acts">
+                <button type="button" class="kr-pc-qbtn is-primary" data-pc-act="workout">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  <span>记一练</span>
+                </button>
+                <button type="button" class="kr-pc-qbtn" data-pc-act="metric">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                  <span>记体征</span>
+                </button>
+                <button type="button" class="kr-pc-qbtn" data-pc-act="photo">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  <span>拍体态</span>
+                </button>
+                <button type="button" class="kr-pc-qbtn" data-pc-act="chat">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  <span>陪练室</span>
+                </button>
+              </div>
+            </div>
+            <div id="kr-pc-rhythm-body" class="kr-pc-rhythm-body"></div>
           </article>
         </section>
 
@@ -1147,7 +1176,7 @@
 
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261207zs" defer></script>
-    <script src="gym.js?v=20261208k" defer></script>
+    <script src="gym.js?v=20261208n" defer></script>
     <script src="gym-chat.js?v=20261207zp" defer></script>
   </body>
 </html>

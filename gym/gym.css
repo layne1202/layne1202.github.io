@@ -3185,6 +3185,7 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
   }
   #kr-view-today > .kr-hero-bento {
     grid-column: 1;
+    grid-row: span 3;
     position: sticky;
     top: 82px;
     margin: 0 !important;
@@ -3298,6 +3299,170 @@ button, [role="button"], .kr-dock-btn, .kr-dock-fab, .kr-num-key, .kr-sport-tile
     max-height: 780px !important;
     border-radius: 24px !important;
   }
+
+  /* 5. PC Desktop Right-Column 14-Day Duo Rhythm & Studio Command Card */
+  #kr-view-today > .kr-pc-studio-card {
+    display: block !important;
+    grid-column: 2;
+    margin: 0 !important;
+    padding: 1.25rem 1.4rem !important;
+    border-radius: 24px !important;
+  }
+  .kr-pc-quick-acts {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .kr-pc-qbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--kr-border);
+    background: var(--kr-surface);
+    color: var(--kr-ink);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 160ms var(--kr-ease), border-color 160ms ease, background 160ms ease;
+  }
+  .kr-pc-qbtn svg {
+    width: 14px;
+    height: 14px;
+  }
+  .kr-pc-qbtn:hover {
+    transform: translateY(-1.5px);
+    border-color: var(--kr-border-strong);
+  }
+  .kr-pc-qbtn.is-primary {
+    border: none;
+    background: linear-gradient(135deg, #D97A5E, #BC543F);
+    color: #FFFDF9;
+    box-shadow: 0 6px 14px -8px rgba(188, 84, 63, 0.55);
+  }
+  .kr-pcr-matrix {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .kr-pcr-row {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+  }
+  .kr-pcr-who {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .kr-pcr-name {
+    font-size: 0.84rem;
+    color: var(--kr-ink);
+  }
+  .kr-pcr-who small {
+    font-size: 0.7rem;
+    color: var(--kr-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .kr-pcr-dots {
+    display: grid;
+    grid-template-columns: repeat(14, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .kr-pcr-cell {
+    aspect-ratio: 1 / 1;
+    border-radius: 9px;
+    background: var(--kr-surface-muted);
+    border: 1px solid var(--kr-border);
+    display: grid;
+    place-items: center;
+    font-size: 0.68rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--kr-muted);
+    transition: transform 150ms ease;
+  }
+  .kr-pcr-cell em {
+    font-style: normal;
+  }
+  .kr-pcr-cell:hover {
+    transform: scale(1.08);
+  }
+  .kr-pcr-cell.is-today {
+    box-shadow: 0 0 0 1.5px var(--kr-amber);
+  }
+  .kr-pcr-cell.is-amber.lvl-1 {
+    background: rgba(214, 128, 72, 0.24);
+    border-color: rgba(214, 128, 72, 0.42);
+    color: var(--kr-ink);
+    font-weight: 700;
+  }
+  .kr-pcr-cell.is-amber.lvl-2 {
+    background: linear-gradient(135deg, #DD8458, #C45C42);
+    border-color: transparent;
+    color: #FFFDF9;
+    font-weight: 700;
+  }
+  .kr-pcr-cell.is-coral.lvl-1 {
+    background: rgba(54, 152, 112, 0.22);
+    border-color: rgba(54, 152, 112, 0.42);
+    color: var(--kr-ink);
+    font-weight: 700;
+  }
+  .kr-pcr-cell.is-coral.lvl-2 {
+    background: linear-gradient(135deg, #3FA87C, #247856);
+    border-color: transparent;
+    color: #FFFDF9;
+    font-weight: 700;
+  }
+  .kr-pcr-foot {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--kr-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    color: var(--kr-muted);
+  }
+  .kr-pcr-foot b {
+    color: var(--kr-ink);
+  }
+  .kr-pcr-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .kr-pcr-legend i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+  .kr-pcr-legend i.is-amber {
+    background: rgba(214, 128, 72, 0.32);
+  }
+  .kr-pcr-legend i.is-strong {
+    background: #C45C42;
+  }
+}
+
+/* Hide PC-only Studio Rhythm card cleanly on Mobile (< 1024px) & apply CSS containment */
+.kr-pc-studio-card {
+  display: none;
+}
+.kr-log-item,
+.kr-feed-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 138px;
+}
+.kr-hero-bento,
+.kr-card {
+  contain: layout style;
 }
 
 /* ==================== iOS 26 STANDALONE PWA ANTI-TOP-BLUR HARD BOUNDARY ==================== */

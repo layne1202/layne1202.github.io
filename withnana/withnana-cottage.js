@@ -1454,23 +1454,23 @@
     }
 
     computeDepthScale(yPct, zone = "rug") {
-      if (zone === "sofa") return 0.78;
-      // Smooth linear perspective depth scale from wall-base bowls (y=80 -> 0.84) to foreground rug (y=94.5 -> 1.02)
-      const t = Math.max(0, Math.min(1, (yPct - 80) / 14.5));
-      return Number((0.84 + t * 0.18).toFixed(3));
+      if (zone === "sofa") return 0.76;
+      // Smooth linear perspective depth scale from wall-base bowls (y=80 -> 0.84) to foreground rug (y=96 -> 1.03)
+      const t = Math.max(0, Math.min(1, (yPct - 80) / 16));
+      return Number((0.84 + t * 0.19).toFixed(3));
     }
 
     applyPetTransforms(instant = false) {
       const scene = this.container?.querySelector("#wn-cottage-scene");
       if (!scene) return;
       ["pet_cat", "pet_dog"].forEach((pid) => {
-        if (this.petJumpRafs[pid]) return; // Jump arc RAF drives left/top/transform directly
+        if (this.petJumpRafs[pid]) return; // Active curved walk or jump arc RAF drives left/top/transform directly
         const el = scene.querySelector(pid === "pet_cat" ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
         const pos = this.petPositions[pid];
         if (!el || !pos) return;
         const isSofa = pos.zone === "sofa";
-        const clampedX = isSofa ? Math.max(35.5, Math.min(63.5, pos.x)) : Math.max(18.5, Math.min(82.5, pos.x));
-        const clampedY = isSofa ? Math.max(70.5, Math.min(73.2, pos.y)) : Math.max(82.0, Math.min(94.6, pos.y));
+        const clampedX = isSofa ? Math.max(36.0, Math.min(62.8, pos.x)) : Math.max(15.6, Math.min(81.5, pos.x));
+        const clampedY = isSofa ? Math.max(73.6, Math.min(75.8, pos.y)) : Math.max(82.0, Math.min(96.8, pos.y));
         const scale = Number.isFinite(Number(pos.scale)) ? Number(pos.scale) : this.computeDepthScale(clampedY, pos.zone);
         const moveMs = Math.max(450, Math.min(2400, Number(pos.moveMs) || 1200));
         // Pure CSS percentage positioning: immune to display:none tab switches, resizes & mobile rotation!
@@ -2848,9 +2848,10 @@
     getCatRightSofaSpot() {
       const festId = this.container?.querySelector("#wn-cottage-shell")?.dataset.festival || "none";
       const centerBusy = festId === "valentine" || festId === "birthday" || festId === "reunion" || festId === "christmas";
-      const minX = centerBusy ? 59.6 : 56.8;
-      const maxX = centerBusy ? 61.6 : 60.6;
-      return { x: Number((minX + Math.random() * (maxX - minX)).toFixed(1)), y: 71.2 };
+      const minX = centerBusy ? 59.4 : 56.6;
+      const maxX = centerBusy ? 61.4 : 60.4;
+      // Grounded firmly into the plush center of the bouclé sofa cushion (zero floating!)
+      return { x: Number((minX + Math.random() * (maxX - minX)).toFixed(1)), y: 74.8 };
     }
 
     getDogHearthSpot() {
@@ -2868,7 +2869,7 @@
       const now = Date.now();
       const def = {
         pet_cat: {
-          x: 58.6, y: 71.2, facingLeft: true, pose: catDefaultPose, zone: "sofa", scale: 0.78, moveMs: 1200,
+          x: 58.4, y: 74.8, facingLeft: true, pose: catDefaultPose, zone: "sofa", scale: 0.76, moveMs: 1200,
           holdUntil: now + computePoseHoldMs(catDefaultPose, bjHr)
         },
         pet_dog: {
@@ -2887,7 +2888,10 @@
             if (!Number.isFinite(Number(s.holdUntil)) || Number(s.holdUntil) <= now) return;
             if (["walk", "eat", "drink"].includes(s.pose)) return;
             const nextZone = pid === "pet_cat" && s.zone === "sofa" ? "sofa" : "rug";
-            const safePt = nextZone === "rug" ? this.clampClearRugPoint(Number(s.x), Number(s.y), false) : { x: Number(s.x), y: Number(s.y) };
+            const safePt =
+              nextZone === "rug"
+                ? this.clampClearRugPoint(Number(s.x), Number(s.y), false)
+                : { x: Math.max(36.0, Math.min(62.8, Number(s.x))), y: 74.8 };
             def[pid] = {
               ...def[pid],
               x: safePt.x,
@@ -3277,111 +3281,111 @@
       }
     }
 
-    // Exact Furniture Exclusion Box for the Travertine Coffee Table (with pet body radius padding!)
-    getCoffeeTableObstacle() {
-      return { minX: 34.5, maxX: 65.5, minY: 75.0, maxY: 93.4 };
+    // Organic Elliptical Exclusion Zone matching the real oval travertine coffee table (replaces stiff rectangular box!)
+    getCoffeeTableEllipse() {
+      return { cx: 50.2, cy: 84.4, rx: 14.8, ry: 7.4 };
     }
 
-    // Clamp any rug coordinate outside the Coffee Table, Fireplace Marble, Right Sideboard & Bowls!
+    pointInEllipse(x, y, el, pad = 1.0) {
+      const dx = (x - el.cx) / (el.rx * pad);
+      const dy = (y - el.cy) / (el.ry * pad);
+      return dx * dx + dy * dy < 1.0;
+    }
+
+    // Clamp any rug coordinate smoothly outside the oval coffee table, fireplace hearth, sideboard & bowls
     clampClearRugPoint(x, y, allowBowls = false) {
-      let cx = Math.max(15.6, Math.min(80.5, Number(x) || 50));
-      let cy = Math.max(83.6, Math.min(97.0, Number(y) || 95.0));
-      // Keep out of fireplace marble base on far left & sideboard/olive pot on far right
+      let cx = Math.max(15.6, Math.min(80.8, Number(x) || 50));
+      let cy = Math.max(83.6, Math.min(96.6, Number(y) || 95.0));
       if (cy < 91.5 && cx < 18.2) cx = 18.6;
       if (cy < 90.0 && cx > 76.2) cx = 75.8;
-      // Keep out of shared pet bowls unless explicitly heading to eat/drink
       if (!allowBowls && cx >= 19.5 && cx <= 28.0 && cy < 86.8) {
         cy = 87.2;
       }
-      // Strictly push out of Coffee Table exclusion box
-      const tb = this.getCoffeeTableObstacle();
-      if (cx > tb.minX && cx < tb.maxX && cy > tb.minY && cy < tb.maxY) {
-        const dFront = tb.maxY - cy;
-        const dLeft = cx - tb.minX;
-        const dRight = tb.maxX - cx;
-        if (dFront <= dLeft && dFront <= dRight) {
-          cy = tb.maxY + 1.0;
-        } else if (dLeft <= dRight) {
-          cx = tb.minX - 1.5;
-        } else {
-          cx = tb.maxX + 1.5;
-        }
+      const el = this.getCoffeeTableEllipse();
+      const nx = (cx - el.cx) / el.rx;
+      const ny = (cy - el.cy) / el.ry;
+      const r2 = nx * nx + ny * ny;
+      if (r2 < 1.04 * 1.04) {
+        const ang = r2 < 1e-4 ? Math.PI * 0.5 : Math.atan2(Math.max(0.18, ny), nx);
+        cx = el.cx + Math.cos(ang) * el.rx * 1.08;
+        cy = Math.min(96.5, el.cy + Math.sin(ang) * el.ry * 1.08);
       }
       return { x: Number(cx.toFixed(1)), y: Number(cy.toFixed(1)) };
     }
 
-    // Exact Liang-Barsky Segment-vs-AABB intersection test so NO diagonal walk can EVER clip through the coffee table!
-    segmentIntersectsRect(x1, y1, x2, y2, rect) {
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      let t0 = 0;
-      let t1 = 1;
-      const clip = (p, q) => {
-        if (Math.abs(p) < 1e-6) return q >= 0;
-        const r = q / p;
-        if (p < 0) {
-          if (r > t1) return false;
-          if (r > t0) t0 = r;
-        } else {
-          if (r < t0) return false;
-          if (r < t1) t1 = r;
-        }
-        return true;
-      };
-      if (
-        clip(-dx, x1 - rect.minX) &&
-        clip(dx, rect.maxX - x1) &&
-        clip(-dy, y1 - rect.minY) &&
-        clip(dy, rect.maxY - y1)
-      ) {
-        return t0 <= t1;
+    // Check if a straight line segment clips the oval coffee table
+    segmentIntersectsEllipse(x1, y1, x2, y2, el, pad = 1.02) {
+      const samples = 20;
+      for (let i = 1; i < samples; i++) {
+        const t = i / samples;
+        if (this.pointInEllipse(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, el, pad)) return true;
       }
       return false;
     }
 
-    // Plan a collision-free perimeter path around the Coffee Table (returns intermediate waypoints array)
-    planRugWaypoints(x1, y1, x2, y2) {
-      const tb = this.getCoffeeTableObstacle();
-      if (!this.segmentIntersectsRect(x1, y1, x2, y2, tb)) return [];
-
-      const leftCorner = { x: 31.2, y: 94.8 };
-      const rightCorner = { x: 68.8, y: 94.8 };
-      const midFront = { x: 50.0, y: 95.4 };
-
-      const candidates = [
-        [leftCorner],
-        [rightCorner],
-        [midFront],
-        [leftCorner, rightCorner],
-        [rightCorner, leftCorner]
-      ];
-      let best = null;
-      let bestLen = Infinity;
-      for (const wps of candidates) {
-        const pts = [{ x: x1, y: y1 }, ...wps, { x: x2, y: y2 }];
-        let blocked = false;
-        let total = 0;
-        for (let i = 0; i < pts.length - 1; i++) {
-          if (this.segmentIntersectsRect(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, tb)) {
-            blocked = true;
-            break;
-          }
-          total += Math.hypot(pts[i + 1].x - pts[i].x, (pts[i + 1].y - pts[i].y) * 1.35);
-        }
-        if (!blocked && total < bestLen) {
-          bestLen = total;
-          best = wps;
-        }
-      }
-      return best || (x1 <= x2 ? [leftCorner, rightCorner] : [rightCorner, leftCorner]);
+    // Evaluate a smooth Quadratic Bezier curve at parameter t in [0, 1]
+    evalQuadBezier(p0, p1, p2, t) {
+      const u = 1 - t;
+      return {
+        x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+        y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
+      };
     }
 
-    movePetSmooth(petId, { x, y, zone = "rug", arrivalPose = "cozy", arrivalFacingLeft = null, bubble = "", onArrive = null, _detoured = false, movePose = "walk", speedFactor = 1 }) {
+    // Plan a natural organic curved path (Quadratic Bezier) around the oval coffee table — zero robotic 90° corners!
+    planOrganicCurveControl(x1, y1, x2, y2) {
+      const el = this.getCoffeeTableEllipse();
+      const p0 = { x: x1, y: y1 };
+      const p2 = { x: x2, y: y2 };
+      const midX = (x1 + x2) * 0.5;
+      const midY = (y1 + y2) * 0.5;
+      const dist = Math.hypot(x2 - x1, y2 - y1);
+
+      const curveClearsTable = (ctrl) => {
+        for (let i = 1; i < 24; i++) {
+          const pt = this.evalQuadBezier(p0, ctrl, p2, i / 24);
+          if (pt.x < 15.2 || pt.x > 81.5 || pt.y < 83.2 || pt.y > 96.8) return false;
+          if (this.pointInEllipse(pt.x, pt.y, el, 1.0)) return false;
+        }
+        return true;
+      };
+
+      // If direct path is clear, add a subtle organic pet-stroll arc so motion feels alive rather than ruler-straight
+      if (!this.segmentIntersectsEllipse(x1, y1, x2, y2, el, 1.02)) {
+        if (dist > 6) {
+          const perpX = -(y2 - y1) / dist;
+          const perpY = (x2 - x1) / dist;
+          const sway = (Math.random() < 0.5 ? 1 : -1) * Math.min(2.2, dist * 0.08);
+          const organicCtrl = {
+            x: Math.max(16, Math.min(80.5, midX + perpX * sway)),
+            y: Math.max(84.2, Math.min(96.4, midY + perpY * sway * 0.6))
+          };
+          if (curveClearsTable(organicCtrl)) return organicCtrl;
+        }
+        return { x: midX, y: midY };
+      }
+
+      // Path crosses the oval coffee table -> sweep gracefully along a smooth foreground arc hugging the table's oval!
+      const swayX = (Math.random() - 0.5) * 3.2;
+      const candidateCtrls = [
+        { x: midX + swayX, y: 97.6 },
+        { x: el.cx + swayX, y: 98.4 },
+        { x: x1 < el.cx ? el.cx - 8 : el.cx + 8, y: 98.8 },
+        { x: el.cx, y: 99.6 },
+        { x: el.cx, y: 101.2 }
+      ];
+      for (const ctrl of candidateCtrls) {
+        if (curveClearsTable(ctrl)) return ctrl;
+      }
+      return { x: el.cx, y: 100.8 };
+    }
+
+    movePetSmooth(petId, { x, y, zone = "rug", arrivalPose = "cozy", arrivalFacingLeft = null, bubble = "", onArrive = null, movePose = "walk", speedFactor = 1 }) {
       const pos = this.petPositions[petId];
       if (!pos) return;
       if (this.petActionTimers[petId]) { clearTimeout(this.petActionTimers[petId]); this.petActionTimers[petId] = 0; }
+      if (this.petJumpRafs[petId]) { cancelAnimationFrame(this.petJumpRafs[petId]); this.petJumpRafs[petId] = 0; }
 
-      // Strictly clamp rug destination outside coffee table, fireplace & sideboard (allow bowl coordinates when eating/drinking)
       const isBowlTarget = arrivalPose === "eat" || arrivalPose === "drink";
       if (zone === "rug") {
         const safe = this.clampClearRugPoint(x, y, isBowlTarget);
@@ -3389,40 +3393,13 @@
         y = safe.y;
       }
 
-      // True Geometric Coffee-Table Collision Avoidance: routes ANY intersecting straight or diagonal path cleanly around the front corners!
-      if (!_detoured && pos.zone === "rug" && zone === "rug") {
-        const wps = this.planRugWaypoints(pos.x, pos.y, x, y);
-        if (wps.length > 0) {
-          const runLeg = (idx) => {
-            if (!this.mounted) return;
-            if (idx < wps.length) {
-              const wp = wps[idx];
-              this.movePetSmooth(petId, {
-                x: wp.x,
-                y: wp.y,
-                zone: "rug",
-                arrivalPose: movePose,
-                movePose,
-                speedFactor,
-                _detoured: true,
-                onArrive: () => runLeg(idx + 1)
-              });
-            } else {
-              this.movePetSmooth(petId, {
-                x, y, zone, arrivalPose, arrivalFacingLeft, bubble, onArrive, movePose, speedFactor, _detoured: true
-              });
-            }
-          };
-          runLeg(0);
-          return;
-        }
-      }
+      const startX = pos.x;
+      const startY = pos.y;
+      const dist = Math.hypot(x - startX, (y - startY) * 1.4);
+      const endScale = this.computeDepthScale(y, zone);
 
-      const dist = Math.hypot(x - pos.x, (y - pos.y) * 1.4);
-      const scale = this.computeDepthScale(y, zone);
-
-      if (dist < 1.8 && pos.zone === zone) {
-        pos.x = x; pos.y = y; pos.zone = zone; pos.scale = scale;
+      if (dist < 1.6 && pos.zone === zone) {
+        pos.x = x; pos.y = y; pos.zone = zone; pos.scale = endScale;
         pos.pose = arrivalPose;
         if (arrivalFacingLeft !== null) pos.facingLeft = arrivalFacingLeft;
         this.syncState(false);
@@ -3431,12 +3408,82 @@
         return;
       }
 
+      const scene = this.container?.querySelector("#wn-cottage-scene");
+      const el = scene?.querySelector(petId === "pet_cat" ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
+
+      // Single continuous smooth curved walk via RAF (zero robotic 90° stops!)
+      if (pos.zone === "rug" && zone === "rug" && el) {
+        const p0 = { x: startX, y: startY };
+        const p2 = { x, y };
+        const p1 = this.planOrganicCurveControl(startX, startY, x, y);
+        let arcLen = 0;
+        let prevPt = p0;
+        for (let i = 1; i <= 12; i++) {
+          const cur = this.evalQuadBezier(p0, p1, p2, i / 12);
+          arcLen += Math.hypot(cur.x - prevPt.x, (cur.y - prevPt.y) * 1.4);
+          prevPt = cur;
+        }
+        const moveMs = Math.round(Math.max(540, Math.min(2400, (arcLen * 48) / Math.max(0.5, speedFactor))));
+        pos.pose = movePose;
+        pos.zone = "rug";
+        pos.facingLeft = x < startX;
+        this.syncState(false);
+
+        el.style.transition = "none";
+        el.style.zIndex = "15";
+        el.style.transformOrigin = "50% 100%";
+        const t0 = performance.now();
+        let lastX = startX;
+
+        const step = (now) => {
+          if (!this.mounted) { this.petJumpRafs[petId] = 0; return; }
+          const rawT = Math.min(1, (now - t0) / moveMs);
+          const ease = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+          const pt = this.evalQuadBezier(p0, p1, p2, ease);
+          const cy = Math.max(82.0, Math.min(96.8, pt.y));
+          const cx = Math.max(15.2, Math.min(81.5, pt.x));
+          const sc = this.computeDepthScale(cy, "rug");
+          if (Math.abs(cx - lastX) > 0.08) {
+            const fl = cx < lastX;
+            if (fl !== pos.facingLeft) {
+              pos.facingLeft = fl;
+              el.classList.toggle("is-facing-left", fl);
+            }
+            lastX = cx;
+          }
+          el.style.left = `${cx.toFixed(2)}%`;
+          el.style.top = `${cy.toFixed(2)}%`;
+          el.style.transform = `translate3d(-50%, -100%, 0) scale(${sc.toFixed(3)})`;
+          pos.x = cx;
+          pos.y = cy;
+          pos.scale = sc;
+
+          if (rawT < 1) {
+            this.petJumpRafs[petId] = requestAnimationFrame(step);
+          } else {
+            this.petJumpRafs[petId] = 0;
+            pos.x = x;
+            pos.y = y;
+            pos.zone = "rug";
+            pos.scale = endScale;
+            pos.pose = arrivalPose;
+            if (arrivalFacingLeft !== null) pos.facingLeft = arrivalFacingLeft;
+            el.style.transition = "";
+            this.syncState(false);
+            if (bubble) this.showPetBubble(petId, bubble, 3000);
+            if (onArrive) onArrive();
+          }
+        };
+        this.petJumpRafs[petId] = requestAnimationFrame(step);
+        return;
+      }
+
       const moveMs = Math.round(Math.max(520, Math.min(2200, (dist * 50) / Math.max(0.5, speedFactor))));
-      pos.facingLeft = x < pos.x;
+      pos.facingLeft = x < startX;
       pos.x = x;
       pos.y = y;
       pos.zone = zone;
-      pos.scale = scale;
+      pos.scale = endScale;
       pos.moveMs = moveMs;
       pos.pose = movePose;
       this.syncState(false);
