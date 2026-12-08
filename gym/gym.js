@@ -1173,14 +1173,15 @@
       minByDate.set(w.workoutDate, (minByDate.get(w.workoutDate) || 0) + w.durationMin);
     }
 
-    // 26 weeks (182 days) compact mobile-and-desktop crisp matrix ending today
-    const weeks = 26;
+    // 13 weeks (~3 months / 91 days) compact crisp matrix ending today
+    const weeks = 13;
     const today = state.today || getBeijingToday();
     const endDt = new Date(`${today}T00:00:00Z`);
     const endDow = (endDt.getUTCDay() + 6) % 7; // Mon=0 .. Sun=6
     const totalCells = (weeks - 1) * 7 + (endDow + 1);
     const startStr = shiftDate(today, -(totalCells - 1));
 
+    const recentWorkouts = filtered.filter((w) => w.workoutDate >= startStr && w.workoutDate <= today).length;
     let activeDays = 0;
     const cells = [];
     for (let i = 0; i < totalCells; i++) {
@@ -1196,7 +1197,7 @@
     wrap.innerHTML = `<div class="kr-hm-grid">${cells.join("")}</div>`;
     if (foot) {
       foot.innerHTML = `
-        <span>近半年累计流汗 <strong>${activeDays}</strong> 天 · 共 <strong>${filtered.length}</strong> 次打卡</span>
+        <span>近 3 个月累计流汗 <strong>${activeDays}</strong> 天 · 共 <strong>${recentWorkouts}</strong> 次打卡</span>
         <span class="kr-hm-legend">少 <i class="kr-hm-cell" data-lv="0"></i><i class="kr-hm-cell" data-lv="1"></i><i class="kr-hm-cell" data-lv="2"></i><i class="kr-hm-cell" data-lv="3"></i><i class="kr-hm-cell" data-lv="4"></i> 多</span>
       `;
     }

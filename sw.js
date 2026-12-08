@@ -5,18 +5,18 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20261208a";
+const SW_VERSION = "20261208b";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [
   "/withnana/",
   "/withnana/withnana.css?v=20261207zv",
   "/withnana/withnana-cottage.css?v=20261207m",
-  "/withnana/withnana-luxury.css?v=20261208a",
+  "/withnana/withnana-luxury.css?v=20261208b",
   "/withnana/withnana-data.js?v=20261207zu",
   "/withnana/withnana-vista.js?v=20261207zz",
-  "/withnana/withnana-cottage-data.js?v=20261207zz",
-  "/withnana/withnana-cottage.js?v=20261208a",
+  "/withnana/withnana-cottage-data.js?v=20261208b",
+  "/withnana/withnana-cottage.js?v=20261208b",
   "/withnana/withnana-delight.js?v=20261207y",
   "/withnana/withnana.js?v=20261208a",
   "/withnana/withnana-map.js?v=20261208a",
@@ -24,9 +24,9 @@ const PRECACHE_URLS = [
   "/withnana/art/living-night.webp?v=20261207s",
   "/withnana/art/lamp-off-patch.webp?v=20261207zg",
   "/gym/",
-  "/gym/gym.css?v=20261207zs",
+  "/gym/gym.css?v=20261208b",
   "/gym/gym-chat.css?v=20261207zp",
-  "/gym/gym.js?v=20261207zv",
+  "/gym/gym.js?v=20261208b",
   "/gym/gym-chat.js?v=20261207zp",
   "/assets/site-sso.js?v=20261207m",
   "/assets/withnana-security.js?v=20261207zs"
