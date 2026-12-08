@@ -5069,6 +5069,35 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       } else if (act === "delete_cycle") {
         const cid = cleanStr(pcReq.id || "", 40);
         if (cid) pc.cycles = pc.cycles.filter((c) => c.id !== cid);
+      } else if (act === "set_cycles" && Array.isArray(pcReq.cycles)) {
+        // Atomic batch sync from Apple-Health-style direct calendar tap-to-mark mode!
+        pc.cycles = pcReq.cycles
+          .map((c) => {
+            const sd = cleanDate(c?.startDate || "");
+            if (!sd) return null;
+            const edRaw = cleanDate(c?.endDate || "");
+            const ed = edRaw && edRaw >= sd ? edRaw : "";
+            return {
+              id: cleanStr(c?.id || genId("cyc"), 40),
+              startDate: sd,
+              endDate: ed,
+              pain: Number.isFinite(Number(c?.pain)) ? Math.max(0, Math.min(3, Math.round(Number(c.pain)))) : 0,
+              mood: cleanStr(c?.mood || "", 24),
+              note: cleanStr(c?.note || "", 120)
+            };
+          })
+          .filter(Boolean)
+          .sort((a, b) => b.startDate.localeCompare(a.startDate))
+          .slice(0, 36);
+      } else if (act === "toggle_cramp") {
+        const cd = cleanDate(pcReq.date || "") || todayStr;
+        const idx = pc.crampLogs.findIndex((x) => x.date === cd);
+        if (idx !== -1) {
+          pc.crampLogs.splice(idx, 1);
+        } else {
+          pc.crampLogs.unshift({ id: genId("crmp"), date: cd, note: cleanStr(pcReq.note || "", 120) });
+          pc.crampCheckSnoozeUntil = "";
+        }
       } else if (act === "mark_cramp") {
         const cd = cleanDate(pcReq.date || "") || todayStr;
         const note = cleanStr(pcReq.note || "", 120);
