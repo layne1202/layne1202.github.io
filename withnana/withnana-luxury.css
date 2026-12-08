@@ -3154,8 +3154,8 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   pointer-events: auto;
 }
 .wn-pet-bowl-wrap.is-shared {
-  left: 23.2%;
-  top: 81.2%;
+  left: 19.6%;
+  top: 81.8%;
   width: 5.6%;
 }
 /* Minimalist Shallow-Perspective Walnut Vinyl Deck (Harmonized Flat on Coffee Table Right + Festival Adaptive) */
@@ -3257,21 +3257,35 @@ body.is-candlelight .wn-table-turntable { filter: brightness(0.76) sepia(0.18); 
 .wn-cottage-shell.is-lamp-lit .wn-table-turntable { filter: brightness(0.92) sepia(0.10) !important; }
 .wn-cottage-shell.is-lamp-off-night .wn-table-turntable { filter: brightness(0.56) sepia(0.22) !important; }
 
-/* Per-Festival Zero-Clipping Turntable Coordinates (Audited Across All 14 Festival Plates!) */
+/* Per-Festival Zero-Floating Grounded Turntable Coordinates (Audited Pixel-by-Pixel Across All 14 Festival Plates!) */
+/* Open Coffee Table Festivals (Christmas & New Year): Turntable rests cleanly on open left marble coffee table */
+.wn-cottage-shell[data-festival="christmas"] .wn-table-turntable {
+  left: 43.2%;
+  top: 77.6%;
+  width: 7.0%;
+}
+.wn-cottage-shell[data-festival="newyear"] .wn-table-turntable {
+  left: 42.6%;
+  top: 77.8%;
+  width: 6.8%;
+}
+/* Birthday: Coffee table holds cake & plates, right desk edge has balloons -> grounded flat between lamp & balloons */
 .wn-cottage-shell[data-festival="birthday"] .wn-table-turntable {
-  left: 59.0%;
-  top: 77.8%;
-  width: 6.8%;
+  left: 84.8%;
+  top: 62.0%;
+  width: 7.0%;
+  filter: drop-shadow(0 3px 5px rgba(22, 12, 6, 0.52));
 }
-.wn-cottage-shell[data-festival="christmas"] .wn-table-turntable,
-.wn-cottage-shell[data-festival="newyear"] .wn-table-turntable,
-.wn-cottage-shell[data-festival="lantern"] .wn-table-turntable {
-  left: 42.3%;
-  top: 77.8%;
-  width: 6.8%;
+/* Spring Festival: Kumquat branches frame far right edge -> grounded flat over brass letter tray spot at x=88.2% */
+.wn-cottage-shell[data-festival="spring"] .wn-table-turntable {
+  left: 88.2%;
+  top: 62.1%;
+  width: 7.4%;
+  filter: drop-shadow(0 3px 5px rgba(22, 12, 6, 0.56));
 }
+/* All Other Occupied-Coffee-Table Festivals: Grounded flat squarely over the right-desk mailbox letter tray spot! */
+.wn-cottage-shell[data-festival="lantern"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="valentine"] .wn-table-turntable,
-.wn-cottage-shell[data-festival="spring"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="dragonboat"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="halloween"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="midautumn"] .wn-table-turntable,
@@ -3280,9 +3294,26 @@ body.is-candlelight .wn-table-turntable { filter: brightness(0.76) sepia(0.18); 
 .wn-cottage-shell[data-festival="qixi"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="reunion"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="solstice"] .wn-table-turntable {
-  left: 84.4%;
-  top: 60.2%;
-  width: 6.0%;
+  left: 89.2%;
+  top: 62.1%;
+  width: 7.6%;
+  filter: drop-shadow(0 3px 5px rgba(22, 12, 6, 0.56));
+}
+/* Temporarily hide desk mailbox hotspot whenever turntable occupies the desk letter-tray spot during these festivals */
+.wn-cottage-shell[data-festival="birthday"] .wn-hs-mailbox,
+.wn-cottage-shell[data-festival="spring"] .wn-hs-mailbox,
+.wn-cottage-shell[data-festival="lantern"] .wn-hs-mailbox,
+.wn-cottage-shell[data-festival="valentine"] .wn-hs-mailbox,
+.wn-cottage-shell[data-festival="dragonboat"] .wn-hs-mailbox,
+.wn-cottage-shell[data-festival="halloween"] .wn-hs-mailbox,
+.wn-cottage-shell[data-festival="midautumn"] .wn-hs-mailbox,
+.wn-cottage-shell[data-festival="national"] .wn-hs-mailbox,
+.wn-cottage-shell[data-festival="qingming"] .wn-hs-mailbox,
+.wn-cottage-shell[data-festival="qixi"] .wn-hs-mailbox,
+.wn-cottage-shell[data-festival="reunion"] .wn-hs-mailbox,
+.wn-cottage-shell[data-festival="solstice"] .wn-hs-mailbox {
+  display: none !important;
+  pointer-events: none !important;
 }
 
 /* Vinyl Record Player & Cloud MP3 Studio Modal */

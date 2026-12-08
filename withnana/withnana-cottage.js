@@ -4129,9 +4129,9 @@
       this.activeEaterUntil = Date.now() + 26000;
       this.lastEaterPetId = petId;
 
-      // Left-of-window floor-grounded shared bowl sits at left: 23.2%, top: 81.2% -> snout aligns directly in front of food/water bowl
-      const bowlX = isFood ? 24.4 : 26.0;
-      const bowlY = 83.8;
+      // Left-of-window floor-grounded shared bowl sits at left: 19.6%, top: 81.8% -> snout aligns directly in front of food/water bowl
+      const bowlX = isFood ? 20.8 : 22.4;
+      const bowlY = 84.2;
       const pose = isFood ? "eat" : "drink";
       const pool = CD.PET_WHISPERS[sp]?.[pose] || ["好香呀 ✦"];
       const line = pool[Math.floor(Math.random() * pool.length)];
