@@ -1976,6 +1976,41 @@
   }
 
   /* ==================== 4-TRACK AMBIENT MIXER + GENERATIVE LO-FI RHODES PIANO ==================== */
+  const MUSIC_PREFS_LS_KEY = "withnana-music-prefs-v1";
+  const DEFAULT_MUSIC_VOL = 0.28;
+
+  function loadLocalMusicPrefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(MUSIC_PREFS_LS_KEY) || "null");
+      if (raw && typeof raw === "object") {
+        return {
+          volume: Number.isFinite(Number(raw.volume)) ? Math.max(0, Math.min(1, Number(raw.volume))) : DEFAULT_MUSIC_VOL,
+          loopMode: ["list", "single", "shuffle"].includes(raw.loopMode) ? raw.loopMode : "shuffle",
+          backgroundPlay: raw.backgroundPlay !== false,
+          autoPlayDaily: raw.autoPlayDaily !== false,
+          hasLocal: true
+        };
+      }
+    } catch {}
+    return { volume: DEFAULT_MUSIC_VOL, loopMode: "shuffle", backgroundPlay: true, autoPlayDaily: true, hasLocal: false };
+  }
+
+  function saveLocalMusicPrefs(prefs) {
+    try {
+      localStorage.setItem(
+        MUSIC_PREFS_LS_KEY,
+        JSON.stringify({
+          volume: Math.max(0, Math.min(1, Number(prefs.volume ?? DEFAULT_MUSIC_VOL))),
+          loopMode: ["list", "single", "shuffle"].includes(prefs.loopMode) ? prefs.loopMode : "shuffle",
+          backgroundPlay: prefs.backgroundPlay !== false,
+          autoPlayDaily: prefs.autoPlayDaily !== false
+        })
+      );
+    } catch {}
+  }
+
+  const _initMusicPrefs = loadLocalMusicPrefs();
+
   const CottageAudio = {
     ctx: null,
     isPlaying: false,
@@ -1986,11 +2021,69 @@
     musicEl: null,
     musicTrack: null,
     musicPlaying: false,
-    musicVolume: 0.72,
-    musicLoopMode: "list",
+    musicVolume: _initMusicPrefs.volume,
+    lastNonZeroVol: _initMusicPrefs.volume > 0.02 ? _initMusicPrefs.volume : DEFAULT_MUSIC_VOL,
+    musicLoopMode: _initMusicPrefs.loopMode,
+    backgroundPlay: _initMusicPrefs.backgroundPlay,
+    autoPlayDaily: _initMusicPrefs.autoPlayDaily,
+    hasLocalPrefs: _initMusicPrefs.hasLocal,
+    pausedByBackground: false,
+    fadeRaf: 0,
     musicListeners: new Set(),
     musicEndedHandler: null,
     musicNavHandler: null,
+
+    hydrateServerMusicPrefs(serverMusic) {
+      if (!serverMusic || typeof serverMusic !== "object") return;
+      if (!this.hasLocalPrefs) {
+        if (Number.isFinite(Number(serverMusic.volume))) {
+          this.musicVolume = Math.max(0, Math.min(1, Number(serverMusic.volume)));
+          if (this.musicVolume > 0.02) this.lastNonZeroVol = this.musicVolume;
+        }
+        if (["list", "single", "shuffle"].includes(serverMusic.loopMode)) {
+          this.musicLoopMode = serverMusic.loopMode;
+        }
+        if (serverMusic.backgroundPlay !== undefined) {
+          this.backgroundPlay = Boolean(serverMusic.backgroundPlay);
+        }
+        if (serverMusic.autoPlayDaily !== undefined) {
+          this.autoPlayDaily = Boolean(serverMusic.autoPlayDaily);
+        }
+        if (this.musicEl) this.musicEl.volume = this.musicVolume;
+        saveLocalMusicPrefs({
+          volume: this.musicVolume,
+          loopMode: this.musicLoopMode,
+          backgroundPlay: this.backgroundPlay,
+          autoPlayDaily: this.autoPlayDaily
+        });
+        this.hasLocalPrefs = true;
+        this.notifyMusicListeners("state");
+      }
+    },
+
+    persistLocalPrefs() {
+      this.hasLocalPrefs = true;
+      saveLocalMusicPrefs({
+        volume: this.musicVolume,
+        loopMode: this.musicLoopMode,
+        backgroundPlay: this.backgroundPlay,
+        autoPlayDaily: this.autoPlayDaily
+      });
+    },
+
+    handleVisibilityChange(isHidden) {
+      if (isHidden) {
+        if (!this.backgroundPlay && this.musicPlaying) {
+          this.pausedByBackground = true;
+          this.pauseCloudTrack();
+        }
+      } else if (this.pausedByBackground) {
+        this.pausedByBackground = false;
+        if (this.musicTrack) {
+          this.playCloudTrack(this.musicTrack, { fadeIn: true }).catch(() => {});
+        }
+      }
+    },
 
     updateMediaSession() {
       try {
@@ -2003,7 +2096,7 @@
           });
         }
         navigator.mediaSession.playbackState = this.musicPlaying ? "playing" : "paused";
-        navigator.mediaSession.setActionHandler("play", () => { if (this.musicTrack) this.playCloudTrack(this.musicTrack); });
+        navigator.mediaSession.setActionHandler("play", () => { if (this.musicTrack) this.playCloudTrack(this.musicTrack, { fadeIn: true }); });
         navigator.mediaSession.setActionHandler("pause", () => this.pauseCloudTrack());
         navigator.mediaSession.setActionHandler("previoustrack", () => { if (typeof this.musicNavHandler === "function") this.musicNavHandler(-1); });
         navigator.mediaSession.setActionHandler("nexttrack", () => { if (typeof this.musicNavHandler === "function") this.musicNavHandler(1); });
@@ -2052,63 +2145,119 @@
         currentTime: a && Number.isFinite(a.currentTime) ? a.currentTime : 0,
         duration: a && Number.isFinite(a.duration) ? a.duration : 0,
         volume: this.musicVolume,
-        loopMode: this.musicLoopMode
+        loopMode: this.musicLoopMode,
+        backgroundPlay: this.backgroundPlay,
+        autoPlayDaily: this.autoPlayDaily
       };
     },
 
-    async playCloudTrack(track) {
+    fadeVolumeTo(targetVol, durationMs = 550) {
+      if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
+      const a = this.musicEl;
+      if (!a) return;
+      const startVol = a.volume;
+      const t0 = performance.now();
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / durationMs);
+        const eased = 1 - Math.pow(1 - p, 2);
+        a.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * eased));
+        if (p < 1 && this.musicPlaying) {
+          this.fadeRaf = requestAnimationFrame(step);
+        } else {
+          a.volume = targetVol;
+          this.fadeRaf = 0;
+        }
+      };
+      this.fadeRaf = requestAnimationFrame(step);
+    },
+
+    async playCloudTrack(track, opts = {}) {
       if (!track || !track.streamUrl) return false;
       const a = this.ensureMusicEl();
       const same = this.musicTrack && this.musicTrack.id === track.id && a.src;
       this.musicTrack = track;
+      this.pausedByBackground = false;
       if (!same) {
         a.src = track.streamUrl;
         a.load();
       }
-      a.volume = this.musicVolume;
+      const targetVol = this.musicVolume;
+      const useFade = Boolean(opts.fadeIn) && targetVol > 0.04;
+      a.volume = useFade ? Math.min(0.03, targetVol) : targetVol;
       try {
         await a.play();
         this.musicPlaying = true;
-        this.notifyMusicListeners();
+        if (useFade) this.fadeVolumeTo(targetVol, 600);
+        this.notifyMusicListeners("state");
         return true;
       } catch {
+        a.volume = targetVol;
         this.musicPlaying = false;
-        this.notifyMusicListeners();
+        this.notifyMusicListeners("state");
         return false;
       }
     },
 
     pauseCloudTrack() {
+      if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
       if (this.musicEl) {
         try { this.musicEl.pause(); } catch {}
       }
       this.musicPlaying = false;
-      this.notifyMusicListeners();
+      this.notifyMusicListeners("state");
     },
 
     stopCloudTrack() {
+      if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
       if (this.musicEl) {
         try { this.musicEl.pause(); this.musicEl.currentTime = 0; } catch {}
       }
       this.musicPlaying = false;
-      this.notifyMusicListeners();
+      this.pausedByBackground = false;
+      this.notifyMusicListeners("state");
     },
 
     setMusicVolume(v) {
+      if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
       this.musicVolume = Math.max(0, Math.min(1, Number(v) || 0));
+      if (this.musicVolume > 0.02) this.lastNonZeroVol = this.musicVolume;
       if (this.musicEl) this.musicEl.volume = this.musicVolume;
-      this.notifyMusicListeners();
+      this.persistLocalPrefs();
+      this.notifyMusicListeners("state");
+    },
+
+    toggleMute() {
+      if (this.musicVolume > 0.01) {
+        this.lastNonZeroVol = this.musicVolume;
+        this.setMusicVolume(0);
+      } else {
+        this.setMusicVolume(this.lastNonZeroVol > 0.05 ? this.lastNonZeroVol : DEFAULT_MUSIC_VOL);
+      }
+      return this.musicVolume;
     },
 
     setMusicLoopMode(mode) {
       if (["list", "single", "shuffle"].includes(mode)) this.musicLoopMode = mode;
-      this.notifyMusicListeners();
+      this.persistLocalPrefs();
+      this.notifyMusicListeners("state");
+    },
+
+    setBackgroundPlay(enabled) {
+      this.backgroundPlay = Boolean(enabled);
+      this.persistLocalPrefs();
+      this.notifyMusicListeners("state");
+    },
+
+    setAutoPlayDaily(enabled) {
+      this.autoPlayDaily = Boolean(enabled);
+      this.persistLocalPrefs();
+      this.notifyMusicListeners("state");
     },
 
     seekCloudTrack(sec) {
       if (!this.musicEl || !Number.isFinite(this.musicEl.duration)) return;
       this.musicEl.currentTime = Math.max(0, Math.min(this.musicEl.duration, Number(sec) || 0));
-      this.notifyMusicListeners();
+      this.notifyMusicListeners("time");
     },
 
     ensureCtx() {

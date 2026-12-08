@@ -832,4 +832,45 @@ test("owner tri-space SSO issues journal_session & studySummary strictly for own
   const verifyBoot2 = await (await call("/api/journal/withnana/bootstrap?silent=1", { headers: { Cookie: himWnCookie } })).json();
   assert.equal(verifyBoot2.photos.find((x) => x.id === p1.id)?.reunionId, null);
   assert.equal(verifyBoot2.photos.find((x) => x.id === p2.id)?.reunionId, createdReu.id);
+
+  // Music preferences (default low volume 0.28, backgroundPlay, autoPlayDaily) & Song Request Notes CRUD
+  assert.equal(verifyBoot2.cottageV2?.prefs?.music?.volume, 0.28);
+  assert.equal(verifyBoot2.cottageV2?.prefs?.music?.backgroundPlay, true);
+  assert.equal(verifyBoot2.cottageV2?.prefs?.music?.autoPlayDaily, true);
+
+  const prefMusicRes = await call("/api/journal/withnana/home/prefs", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: herWnCookie },
+    body: JSON.stringify({ music: { volume: 0.34, backgroundPlay: false, autoPlayDaily: true, loopMode: "shuffle" } })
+  });
+  assert.equal(prefMusicRes.status, 200);
+  const prefMusicJson = await prefMusicRes.json();
+  assert.equal(prefMusicJson.cottageV2.prefs.music.volume, 0.34);
+  assert.equal(prefMusicJson.cottageV2.prefs.music.backgroundPlay, false);
+
+  const addNoteRes = await call("/api/journal/withnana/music/notes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herWnCookie },
+    body: JSON.stringify({ song: "2.35AM", artist: "郑润泽", message: "下雨天想和你一起听这首" })
+  });
+  assert.equal(addNoteRes.status, 201);
+  const addedNote = (await addNoteRes.json()).note;
+  assert.equal(addedNote.by, "her");
+  assert.equal(addedNote.status, "wish");
+
+  const markPlayedRes = await call(`/api/journal/withnana/music/notes/${encodeURIComponent(addedNote.id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: himWnCookie },
+    body: JSON.stringify({ status: "played" })
+  });
+  assert.equal(markPlayedRes.status, 200);
+  const playedList = (await markPlayedRes.json()).songNotes;
+  assert.equal(playedList[0]?.status, "played");
+
+  const delNoteRes = await call(`/api/journal/withnana/music/notes/${encodeURIComponent(addedNote.id)}`, {
+    method: "DELETE",
+    headers: { Cookie: himWnCookie }
+  });
+  assert.equal(delNoteRes.status, 200);
+  assert.equal((await delNoteRes.json()).songNotes.length, 0);
 });

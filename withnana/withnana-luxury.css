@@ -6536,3 +6536,469 @@ body.is-candlelight .wn-ca-sticky-head {
     justify-content: center;
   }
 }
+
+/* ==================== 2026-12-08e: BOUTIQUE VINYL STUDIO · MINI PLAYER · SONG REQUEST NOTES ==================== */
+.wn-vt-note-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #D95E4A;
+  border: 1.5px solid #FFFDF9;
+  box-shadow: 0 0 0 3px rgba(217, 94, 74, 0.25);
+  pointer-events: none;
+  z-index: 6;
+}
+.wn-vt-note-dot[hidden] {
+  display: none !important;
+}
+
+/* Floating Frosted-Glass Mini Vinyl Bar inside Cottage Stage */
+.wn-vinyl-mini-bar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: min(310px, calc(100% - 24px));
+  padding: 5px 8px 5px 6px;
+  border-radius: 999px;
+  background: rgba(28, 22, 18, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 0.5px solid rgba(255, 240, 214, 0.26);
+  color: #FFF9EF;
+  box-shadow: 0 8px 24px rgba(18, 12, 8, 0.28);
+}
+.wn-vinyl-mini-bar[hidden] {
+  display: none !important;
+}
+.wn-vinyl-mini-bar.is-armed {
+  background: linear-gradient(135deg, rgba(168, 86, 62, 0.90), rgba(112, 56, 42, 0.88));
+  border-color: rgba(255, 234, 204, 0.42);
+}
+.wn-vmini-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+@keyframes wnMiniSpin {
+  to { transform: rotate(360deg); }
+}
+.wn-vmini-disc {
+  font-size: 1rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.wn-vmini-disc.is-spin {
+  animation: wnMiniSpin 5.5s linear infinite;
+}
+.wn-vmini-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+.wn-vmini-txt strong {
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wn-vmini-txt em {
+  font-style: normal;
+  font-size: 0.62rem;
+  opacity: 0.78;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wn-vmini-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 246, 232, 0.16);
+  color: #FFFDF9;
+  font-size: 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.wn-vmini-btn:active {
+  transform: scale(0.92);
+}
+
+/* Volume Card + Quick Presets */
+.wn-vs-vol-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(164, 134, 96, 0.08);
+  border: 0.5px solid var(--lux-hairline);
+}
+body.is-candlelight .wn-vs-vol-card {
+  background: rgba(255, 240, 218, 0.06);
+}
+.wn-vs-vol-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wn-vs-mute-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card, #FFFDF9);
+  font-size: 0.88rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.wn-vs-vol-top input[type="range"] {
+  flex: 1 1 auto;
+  accent-color: #C46252;
+}
+.wn-vs-vol-val {
+  min-width: 36px;
+  text-align: right;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+.wn-vs-vol-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.wn-vs-vp {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card, #FFFDF9);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wn-vs-vp.is-active {
+  background: rgba(196, 98, 82, 0.14);
+  border-color: rgba(196, 98, 82, 0.45);
+  color: #B44D3E;
+}
+.wn-vs-vol-hint {
+  margin-left: auto;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+/* iOS-Style Playback Preference Switches */
+.wn-vs-switches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.wn-vs-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: var(--lux-card, #FFFDF9);
+  border: 0.5px solid var(--lux-hairline);
+  cursor: pointer;
+  user-select: none;
+}
+body.is-candlelight .wn-vs-switch {
+  background: rgba(255, 240, 218, 0.05);
+}
+.wn-vs-switch span {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.wn-vs-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.wn-vs-sw-track {
+  position: relative;
+  width: 36px;
+  height: 21px;
+  border-radius: 999px;
+  background: rgba(140, 122, 102, 0.28);
+  transition: background 180ms ease;
+  flex-shrink: 0;
+}
+.wn-vs-sw-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #FFFDF9;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.22);
+  transition: transform 180ms ease;
+}
+.wn-vs-switch input:checked + .wn-vs-sw-track {
+  background: linear-gradient(135deg, #D47258, #B85242);
+}
+.wn-vs-switch input:checked + .wn-vs-sw-track::after {
+  transform: translateX(15px);
+}
+
+/* 2-Tab Switcher: Library vs Song Request Notes */
+.wn-vs-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 13px;
+  background: rgba(120, 96, 72, 0.08);
+  border: 0.5px solid var(--lux-hairline);
+}
+.wn-vs-tab {
+  border: none;
+  border-radius: 9px;
+  padding: 7px 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+.wn-vs-tab.is-active {
+  background: var(--lux-card, #FFFDF9);
+  color: var(--text-strong);
+  box-shadow: 0 2px 8px rgba(72, 50, 32, 0.10);
+}
+body.is-candlelight .wn-vs-tab.is-active {
+  background: rgba(255, 244, 226, 0.14);
+  color: #FFF7EB;
+}
+
+/* Search, Bulk Folder Import & Live Progress Bar */
+.wn-vs-lib-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.wn-vs-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card, #FFFDF9);
+  color: var(--text);
+  font-size: 0.8rem;
+  outline: none;
+}
+.wn-vs-search:focus {
+  border-color: var(--lux-gold, #B88746);
+}
+.wn-vs-import-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.wn-vs-upload-lbl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  text-align: center;
+}
+.wn-vs-upload-lbl.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.wn-vs-upload-box {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(196, 98, 82, 0.08);
+  border: 0.5px solid rgba(196, 98, 82, 0.24);
+  margin-bottom: 8px;
+}
+.wn-vs-upload-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(196, 98, 82, 0.16);
+  overflow: hidden;
+  margin-top: 6px;
+}
+.wn-vs-upload-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #D87B5A, #C45846);
+  transition: width 180ms ease;
+}
+
+/* Song Request Little Notes Panel */
+.wn-vs-notes-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wn-vs-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(196, 145, 75, 0.08);
+  border: 0.5px dashed rgba(178, 129, 66, 0.42);
+}
+.wn-vs-note-row2 {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 7px;
+}
+.wn-vs-note-form input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card, #FFFDF9);
+  color: var(--text);
+  font-size: 0.8rem;
+  outline: none;
+}
+.wn-vs-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.wn-vs-note-card {
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--lux-card, #FFFDF9);
+  border: 0.5px solid var(--lux-hairline);
+  border-left: 3px solid #C46252;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.wn-vs-note-card.is-him {
+  border-left-color: #5D859B;
+}
+.wn-vs-note-card.is-played {
+  opacity: 0.68;
+}
+.wn-vsn-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+.wn-vsn-who {
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.wn-vsn-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.wn-vsn-title strong {
+  font-size: 0.9rem;
+  color: var(--text-strong);
+}
+.wn-vsn-title em {
+  font-style: normal;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.wn-vsn-msg {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text);
+  line-height: 1.45;
+}
+.wn-vsn-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.wn-vsn-play-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: linear-gradient(135deg, #D47258, #B85242);
+  color: #FFFDF9;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.wn-vsn-act-btn {
+  border: 0.5px solid var(--lux-hairline);
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wn-vsn-del-btn {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .wn-vs-switches {
+    grid-template-columns: 1fr;
+  }
+  .wn-vs-vol-hint {
+    width: 100%;
+    margin-left: 0;
+  }
+  .wn-vs-note-row2 {
+    grid-template-columns: 1fr;
+  }
+}

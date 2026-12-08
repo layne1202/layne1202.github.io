@@ -109,9 +109,15 @@
       this.lastEaterPetId = "";
       this.bowlQueue = null;
       this.cloudTracks = [];
+      this.songNotes = [];
       this.musicLoaded = false;
+      this.musicLoadingPromise = null;
       this.musicUnsub = null;
       this.turntableUnsub = null;
+      this.pendingAutoPlayTrack = null;
+      this.autoPlayTried = false;
+      this.autoPlayGestureCleanup = null;
+      this.volSyncTimer = 0;
       this.bubbleTimers = {};
       this.userPannedMobile = false;
       this.mobileCenteredOnce = false;
@@ -126,6 +132,7 @@
       this.showWindowWeather = false;
 
       document.addEventListener("visibilitychange", () => {
+        try { CD.CottageAudio.handleVisibilityChange?.(document.hidden); } catch {}
         if (document.hidden) {
           this.hiddenAt = Date.now();
           this.pauseVisualLoops();
@@ -209,6 +216,7 @@
       this.turntableUnsub = CD.CottageAudio.onMusicChange((_snap, reason) => {
         if (reason === "state") this.syncTurntableVisual();
       });
+      this.initMusicSystem();
     }
 
     setupViewportObserver() {
@@ -237,6 +245,8 @@
       if (this.ioObserver) { try { this.ioObserver.disconnect(); } catch {} this.ioObserver = null; }
       if (this.musicUnsub) { try { this.musicUnsub(); } catch {} this.musicUnsub = null; }
       if (this.turntableUnsub) { try { this.turntableUnsub(); } catch {} this.turntableUnsub = null; }
+      if (this.autoPlayGestureCleanup) { try { this.autoPlayGestureCleanup(); } catch {} this.autoPlayGestureCleanup = null; }
+      if (this.volSyncTimer) { clearTimeout(this.volSyncTimer); this.volSyncTimer = 0; }
       Object.values(this.bubbleTimers).forEach((id) => clearTimeout(id));
       this.bubbleTimers = {};
       ["pet_cat", "pet_dog"].forEach((pid) => {
@@ -265,20 +275,192 @@
       if (!shell) return;
       const vtBtn = shell.querySelector("#wn-table-turntable");
       const vtTip = shell.querySelector("#wn-tip-turntable");
+      const noteDot = shell.querySelector("#wn-vt-note-dot");
+      const miniBar = shell.querySelector("#wn-vinyl-mini-bar");
       const curMusic = CD.CottageAudio.getMusicState?.();
       const vinylPlaying = CD.CottageAudio.hasActiveSound();
+      const st = this.host.getState?.() || {};
+      const myRole = st.viewer?.role || "him";
+      const notes = Array.isArray(st.cottageV2?.prefs?.songNotes) ? st.cottageV2.prefs.songNotes : this.songNotes;
+      const partnerWish = notes.some((n) => n && n.status !== "played" && n.by !== myRole);
+
       shell.classList.toggle("is-vinyl-playing", vinylPlaying);
+      if (noteDot) noteDot.hidden = !partnerWish;
       if (vtBtn) {
         vtBtn.classList.toggle("is-playing", vinylPlaying);
         vtBtn.title = curMusic?.playing && curMusic?.track
           ? `正在播放：${curMusic.track.title}`
-          : vinylPlaying
-            ? "黑胶暖音播放中 · 点击切歌或设置"
-            : "客厅黑胶唱片机 · 点击播放或设置音乐";
+          : partnerWish
+            ? "对方留了新的点歌小纸条 · 点击打开黑胶唱片机"
+            : vinylPlaying
+              ? "黑胶暖音播放中 · 点击切歌或设置"
+              : "客厅黑胶唱片机 · 点击播放或设置音乐";
       }
       if (vtTip) {
-        vtTip.textContent = curMusic?.playing && curMusic?.track ? `♫ ${curMusic.track.title}` : "💿 黑胶唱片 · 设置音乐";
+        vtTip.textContent = curMusic?.playing && curMusic?.track
+          ? `♫ ${curMusic.track.title}`
+          : partnerWish
+            ? "💌 有新点歌小纸条"
+            : "💿 黑胶唱片 · 设置音乐";
       }
+      if (miniBar) {
+        const pendingTr = this.pendingAutoPlayTrack;
+        if (curMusic?.track && curMusic.playing) {
+          miniBar.hidden = false;
+          miniBar.classList.remove("is-armed");
+          miniBar.innerHTML = `
+            <button type="button" class="wn-vmini-main" data-vmini-act="open" title="打开黑胶唱片机">
+              <span class="wn-vmini-disc is-spin" aria-hidden="true">💿</span>
+              <span class="wn-vmini-txt"><strong>${esc(curMusic.track.title)}</strong><em>${esc(curMusic.track.artist || "")}</em></span>
+            </button>
+            <button type="button" class="wn-vmini-btn" data-vmini-act="toggle" aria-label="暂停">⏸</button>
+            <button type="button" class="wn-vmini-btn" data-vmini-act="next" aria-label="下一首随机">⏭</button>
+          `;
+        } else if (pendingTr) {
+          miniBar.hidden = false;
+          miniBar.classList.add("is-armed");
+          miniBar.innerHTML = `
+            <button type="button" class="wn-vmini-main" data-vmini-act="unlock" title="轻点立刻播放今日随机唱片">
+              <span class="wn-vmini-disc" aria-hidden="true">💿</span>
+              <span class="wn-vmini-txt"><strong>今日黑胶《${esc(pendingTr.title)}》</strong><em>轻点开启</em></span>
+            </button>
+            <button type="button" class="wn-vmini-btn" data-vmini-act="dismiss" aria-label="暂不播放">×</button>
+          `;
+        } else {
+          miniBar.hidden = true;
+          miniBar.innerHTML = "";
+        }
+      }
+    }
+
+    initMusicSystem() {
+      const st = this.host.getState?.() || {};
+      if (st.cottageV2?.prefs?.music) {
+        CD.CottageAudio.hydrateServerMusicPrefs?.(st.cottageV2.prefs.music);
+      }
+      if (Array.isArray(st.cottageV2?.prefs?.songNotes)) {
+        this.songNotes = st.cottageV2.prefs.songNotes;
+      }
+      CD.CottageAudio.musicEndedHandler = () => { this.playTrackByOffset(1); };
+      CD.CottageAudio.musicNavHandler = (delta) => { this.playTrackByOffset(delta); };
+      this.syncTurntableVisual();
+      if (!this.autoPlayTried) {
+        this.autoPlayTried = true;
+        window.setTimeout(() => {
+          if (this.mounted) this.maybeAutoPlayDailyMusic();
+        }, 650);
+      }
+    }
+
+    async ensureCloudTracksLoaded(force = false) {
+      if (this.musicLoaded && !force) return this.cloudTracks;
+      if (this.musicLoadingPromise && !force) return this.musicLoadingPromise;
+      this.musicLoadingPromise = (async () => {
+        const res = await this.host.apiFetch(force ? "/music?refresh=1" : "/music");
+        this.musicLoaded = true;
+        if (res.ok) {
+          if (Array.isArray(res.data?.tracks)) this.cloudTracks = res.data.tracks;
+          if (Array.isArray(res.data?.songNotes)) {
+            this.songNotes = res.data.songNotes;
+            const st = this.host.getState?.();
+            if (st?.cottageV2?.prefs) st.cottageV2.prefs.songNotes = res.data.songNotes;
+          }
+          if (res.data?.prefs) CD.CottageAudio.hydrateServerMusicPrefs?.(res.data.prefs);
+        }
+        return this.cloudTracks;
+      })().finally(() => {
+        this.musicLoadingPromise = null;
+      });
+      return this.musicLoadingPromise;
+    }
+
+    async playTrackByOffset(delta = 1) {
+      if (!this.cloudTracks.length) await this.ensureCloudTracksLoaded(false);
+      if (!this.cloudTracks.length) return false;
+      const ms = CD.CottageAudio.getMusicState();
+      const curIdx = this.cloudTracks.findIndex((t) => t.id === ms.track?.id);
+      let nextIdx = 0;
+      if ((ms.loopMode === "shuffle" || delta === 0) && this.cloudTracks.length > 1) {
+        do { nextIdx = Math.floor(Math.random() * this.cloudTracks.length); } while (nextIdx === curIdx);
+      } else {
+        nextIdx = curIdx === -1 ? 0 : (curIdx + delta + this.cloudTracks.length) % this.cloudTracks.length;
+      }
+      const target = this.cloudTracks[nextIdx];
+      if (!target) return false;
+      this.pendingAutoPlayTrack = null;
+      const ok = await CD.CottageAudio.playCloudTrack(target, { fadeIn: false });
+      this.host.apiFetch("/home/prefs", {
+        method: "PUT",
+        body: JSON.stringify({
+          music: {
+            trackId: target.id,
+            trackTitle: target.title,
+            loopMode: CD.CottageAudio.musicLoopMode,
+            volume: CD.CottageAudio.musicVolume,
+            backgroundPlay: CD.CottageAudio.backgroundPlay,
+            autoPlayDaily: CD.CottageAudio.autoPlayDaily
+          }
+        })
+      }).catch(() => {});
+      this.syncState(false);
+      this.syncTurntableVisual();
+      return ok;
+    }
+
+    async maybeAutoPlayDailyMusic() {
+      if (!this.mounted || !CD.CottageAudio.autoPlayDaily) return;
+      if (CD.CottageAudio.hasActiveSound()) return;
+      const bjToday = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+      const lsKey = "withnana-music-autoplay-day";
+      try {
+        if (localStorage.getItem(lsKey) === bjToday) return;
+      } catch {}
+
+      await this.ensureCloudTracksLoaded(false);
+      if (!this.mounted || !this.cloudTracks.length || CD.CottageAudio.hasActiveSound()) return;
+
+      const pick = this.cloudTracks[Math.floor(Math.random() * this.cloudTracks.length)];
+      if (!pick) return;
+      CD.CottageAudio.setMusicLoopMode("shuffle");
+      const ok = await CD.CottageAudio.playCloudTrack(pick, { fadeIn: true });
+      if (ok) {
+        try { localStorage.setItem(lsKey, bjToday); } catch {}
+        this.pendingAutoPlayTrack = null;
+        this.syncTurntableVisual();
+        this.host.showToast(`💿 今日随机黑胶《${pick.title}》已轻声响起 ✦`, 2600);
+        return;
+      }
+
+      // Browser blocked unmuted autoplay before first user gesture -> arm instant 1-tap seamless unlock!
+      this.pendingAutoPlayTrack = pick;
+      this.syncTurntableVisual();
+      const cleanup = () => {
+        document.removeEventListener("pointerdown", unlockOnce, true);
+        document.removeEventListener("keydown", unlockOnce, true);
+        this.autoPlayGestureCleanup = null;
+      };
+      const unlockOnce = (ev) => {
+        if (ev?.target?.closest?.('[data-vmini-act="dismiss"]')) {
+          this.pendingAutoPlayTrack = null;
+          try { localStorage.setItem(lsKey, bjToday); } catch {}
+          cleanup();
+          this.syncTurntableVisual();
+          return;
+        }
+        const tr = this.pendingAutoPlayTrack;
+        this.pendingAutoPlayTrack = null;
+        cleanup();
+        if (!tr || !this.mounted) return;
+        try { localStorage.setItem(lsKey, bjToday); } catch {}
+        CD.CottageAudio.playCloudTrack(tr, { fadeIn: true }).then((started) => {
+          this.syncTurntableVisual();
+          if (started) this.host.showToast(`💿 今日随机黑胶《${tr.title}》已轻声响起 ✦`, 2200);
+        });
+      };
+      if (this.autoPlayGestureCleanup) { try { this.autoPlayGestureCleanup(); } catch {} }
+      document.addEventListener("pointerdown", unlockOnce, true);
+      document.addEventListener("keydown", unlockOnce, true);
+      this.autoPlayGestureCleanup = cleanup;
     }
 
     render() {
@@ -302,6 +484,8 @@
               <div class="wn-hud-left" id="wn-hud-left"></div>
               <div class="wn-hud-right" id="wn-hud-right"></div>
             </div>
+            <!-- Floating Mini Vinyl Player Pill (Shown only while playing or armed for daily autoplay) -->
+            <div class="wn-vinyl-mini-bar" id="wn-vinyl-mini-bar" hidden></div>
 
             <!-- Panoramic Viewport (Persistent across all state updates!) -->
             <div class="wn-cottage-viewport" id="wn-cottage-viewport">
@@ -355,6 +539,7 @@
                   </button>
                   <button type="button" class="wn-table-turntable" id="wn-table-turntable" data-cottage-action="turntable" aria-label="客厅黑胶唱片机 · 点击播放或设置音乐">
                     <span class="wn-vt-art-slot" id="wn-vt-art-slot"></span>
+                    <span class="wn-vt-note-dot" id="wn-vt-note-dot" hidden aria-hidden="true"></span>
                     <span class="wn-vt-notes" aria-hidden="true"><i>♪</i><i>♫</i></span>
                     <span class="wn-hotspot-tip" id="wn-tip-turntable">💿 黑胶唱片 · 设置音乐</span>
                   </button>
@@ -1388,7 +1573,39 @@
         });
       });
 
-      // Unified Left-Wall Shared Pet Feeding Station (Tap -> 2-button Refill Food / Refill Water popover)
+      // Floating Mini Vinyl Bar Controls (Pause / Next Random / Open Studio / Unlock Daily Autoplay)
+      shell.querySelector("#wn-vinyl-mini-bar")?.addEventListener("click", async (ev) => {
+        const btn = ev.target?.closest?.("[data-vmini-act]");
+        if (!btn) return;
+        ev.stopPropagation();
+        const act = btn.dataset.vminiAct;
+        if (act === "open") {
+          this.openMixerModal();
+        } else if (act === "toggle") {
+          const ms = CD.CottageAudio.getMusicState();
+          if (ms.playing) CD.CottageAudio.pauseCloudTrack();
+          else if (ms.track) await CD.CottageAudio.playCloudTrack(ms.track, { fadeIn: true });
+          this.syncTurntableVisual();
+        } else if (act === "next") {
+          await this.playTrackByOffset(1);
+        } else if (act === "unlock" && this.pendingAutoPlayTrack) {
+          const tr = this.pendingAutoPlayTrack;
+          this.pendingAutoPlayTrack = null;
+          if (this.autoPlayGestureCleanup) { try { this.autoPlayGestureCleanup(); } catch {} }
+          const bjToday = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+          try { localStorage.setItem("withnana-music-autoplay-day", bjToday); } catch {}
+          await CD.CottageAudio.playCloudTrack(tr, { fadeIn: true });
+          this.syncTurntableVisual();
+        } else if (act === "dismiss") {
+          this.pendingAutoPlayTrack = null;
+          if (this.autoPlayGestureCleanup) { try { this.autoPlayGestureCleanup(); } catch {} }
+          const bjToday = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+          try { localStorage.setItem("withnana-music-autoplay-day", bjToday); } catch {}
+          this.syncTurntableVisual();
+        }
+      });
+
+      // Unified Left-Wall Shared Pet Feeding Station (Tap -> 3-button Refill Both / Food / Water popover)
       shell.querySelector("#wn-bowl-shared")?.addEventListener("click", (ev) => {
         ev.stopPropagation();
         this.hidePetRadial();
@@ -4118,10 +4335,12 @@
       const st = this.host.getState();
       const vinyl = st.home?.vinyl || { trackTitle: "客厅黑胶留声" };
       const savedMix = st.cottageV2?.prefs?.mixer || { fireplace: 0.45, rain: 0, purr: 0, piano: 0.35 };
-      const savedMusic = st.cottageV2?.prefs?.music || { trackId: "", trackTitle: "", loopMode: "list", volume: 0.72 };
+      const savedMusic = st.cottageV2?.prefs?.music || {};
       const curLevels = CD.CottageAudio.isPlaying ? { ...CD.CottageAudio.levels } : { ...savedMix };
-      CD.CottageAudio.setMusicVolume(savedMusic.volume ?? 0.72);
-      CD.CottageAudio.setMusicLoopMode(savedMusic.loopMode || "list");
+      CD.CottageAudio.hydrateServerMusicPrefs?.(savedMusic);
+      if (Array.isArray(st.cottageV2?.prefs?.songNotes)) {
+        this.songNotes = st.cottageV2.prefs.songNotes;
+      }
 
       const channels = [
         { key: "fireplace", label: "🔥 壁炉柴火" },
@@ -4140,26 +4359,25 @@
       const titleEl = document.getElementById("wn-simple-title");
       const body = document.getElementById("wn-simple-body");
       if (!titleEl || !body) return;
-      titleEl.textContent = "客厅黑胶唱片机 · 云盘音乐与环境音";
+      titleEl.textContent = "客厅黑胶唱片机 · 云盘歌单与点歌纸条";
+
+      const persistMusicPrefsCloud = (extra = {}) => {
+        const msNow = CD.CottageAudio.getMusicState();
+        const payload = {
+          trackId: msNow.track?.id || savedMusic.trackId || "",
+          trackTitle: msNow.track?.title || savedMusic.trackTitle || "",
+          loopMode: msNow.loopMode || "shuffle",
+          volume: msNow.volume ?? 0.28,
+          backgroundPlay: msNow.backgroundPlay !== false,
+          autoPlayDaily: msNow.autoPlayDaily !== false,
+          ...extra
+        };
+        if (st.cottageV2?.prefs) st.cottageV2.prefs.music = { ...(st.cottageV2.prefs.music || {}), ...payload };
+        this.host.apiFetch("/home/prefs", { method: "PUT", body: JSON.stringify({ music: payload }) }).catch(() => {});
+      };
 
       const playByOffset = async (delta) => {
-        if (!this.cloudTracks.length) return;
-        const ms = CD.CottageAudio.getMusicState();
-        const curIdx = this.cloudTracks.findIndex((t) => t.id === ms.track?.id);
-        let nextIdx = 0;
-        if (ms.loopMode === "shuffle" && this.cloudTracks.length > 1) {
-          do { nextIdx = Math.floor(Math.random() * this.cloudTracks.length); } while (nextIdx === curIdx);
-        } else {
-          nextIdx = curIdx === -1 ? 0 : (curIdx + delta + this.cloudTracks.length) % this.cloudTracks.length;
-        }
-        const target = this.cloudTracks[nextIdx];
-        if (!target) return;
-        await CD.CottageAudio.playCloudTrack(target);
-        this.host.apiFetch("/home/prefs", {
-          method: "PUT",
-          body: JSON.stringify({ music: { trackId: target.id, trackTitle: target.title, loopMode: CD.CottageAudio.musicLoopMode, volume: CD.CottageAudio.musicVolume } })
-        }).catch(() => {});
-        this.syncState(false);
+        await this.playTrackByOffset(delta);
         renderStudio();
       };
 
@@ -4167,15 +4385,142 @@
       CD.CottageAudio.musicNavHandler = (delta) => { playByOffset(delta); };
 
       const loopLabels = { list: "🔁 列表循环", single: "🔂 单曲循环", shuffle: "🔀 随机播放" };
+      const AUDIO_EXT_RE = /\.(mp3|m4a|aac|ogg|wav|flac)$/i;
+      const himName = st.profile?.him?.name || "振国";
+      const herName = st.profile?.her?.name || "娜娜";
+      const myRole = st.viewer?.role || "him";
+      const otherName = myRole === "him" ? herName : himName;
+
       let loadingCloud = !this.musicLoaded;
       let uploadingMsg = "";
+      let uploadPct = 0;
+      let isUploadingBatch = false;
       let isSeeking = false;
+      let activeTab = "library"; // "library" | "notes"
+      let searchQuery = "";
+
+      const findMatchingTrack = (songName, artistName = "") => {
+        const qSong = String(songName || "").trim().toLowerCase();
+        if (!qSong || !this.cloudTracks.length) return null;
+        const qArtist = String(artistName || "").trim().toLowerCase();
+        return (
+          this.cloudTracks.find((t) => {
+            const tt = String(t.title || "").toLowerCase();
+            const ta = String(t.artist || "").toLowerCase();
+            const songHit = tt === qSong || tt.includes(qSong) || qSong.includes(tt);
+            if (!songHit) return false;
+            if (!qArtist) return true;
+            return ta.includes(qArtist) || qArtist.includes(ta);
+          }) ||
+          this.cloudTracks.find((t) => {
+            const tt = String(t.title || "").toLowerCase();
+            return tt.includes(qSong) || qSong.includes(tt);
+          }) ||
+          null
+        );
+      };
+
+      const runAudioBatchUpload = async (rawFiles) => {
+        const audioFiles = [...(rawFiles || [])].filter((f) => f && AUDIO_EXT_RE.test(f.name || ""));
+        const ignoredCount = (rawFiles?.length || 0) - audioFiles.length;
+        if (!audioFiles.length) {
+          this.host.showToast("所选目录中未发现 MP3/M4A/FLAC/WAV 音频文件", 2400);
+          return;
+        }
+        isUploadingBatch = true;
+        const existingNames = new Set(this.cloudTracks.map((t) => String(t.fileName || "").trim()));
+        const total = audioFiles.length;
+        let done = 0;
+        let uploaded = 0;
+        let skipped = 0;
+        let failed = 0;
+
+        const updateProgressUi = () => {
+          uploadPct = Math.round((done / total) * 100);
+          uploadingMsg = `正在同步云盘唱片架：${done} / ${total} 首（新增 ${uploaded} · 已跳过 ${skipped}${failed ? ` · 失败 ${failed}` : ""}${ignoredCount ? ` · 已忽略 ${ignoredCount} 个非音频` : ""}）`;
+          const stEl = body.querySelector("#wn-vs-upload-status");
+          const barEl = body.querySelector("#wn-vs-upload-bar-fill");
+          if (stEl) stEl.textContent = uploadingMsg;
+          if (barEl) barEl.style.width = `${uploadPct}%`;
+        };
+        uploadingMsg = `准备上传 ${total} 首音频${ignoredCount ? `（已自动过滤 ${ignoredCount} 个 .lrc/非音频文件）` : ""}…`;
+        uploadPct = 2;
+        renderStudio();
+
+        let cursor = 0;
+        const CONCURRENCY = 3;
+        const worker = async () => {
+          while (cursor < audioFiles.length) {
+            const f = audioFiles[cursor++];
+            const cleanName = f.name.trim();
+            if (existingNames.has(cleanName)) {
+              skipped += 1;
+              done += 1;
+              updateProgressUi();
+              continue;
+            }
+            let ok = false;
+            for (let attempt = 0; attempt < 2 && !ok; attempt++) {
+              try {
+                const res = await fetch(
+                  `/api/journal/withnana/music/upload?fileName=${encodeURIComponent(cleanName)}&skipExisting=1`,
+                  {
+                    method: "POST",
+                    credentials: "include",
+                    headers: { "Content-Type": f.type || "audio/mpeg" },
+                    body: f
+                  }
+                );
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data?.track) {
+                  ok = true;
+                  existingNames.add(cleanName);
+                  if (data.skipped) skipped += 1;
+                  else uploaded += 1;
+                  this.cloudTracks = [data.track, ...this.cloudTracks.filter((x) => x.id !== data.track.id)];
+                }
+              } catch {}
+            }
+            if (!ok) failed += 1;
+            done += 1;
+            updateProgressUi();
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(CONCURRENCY, audioFiles.length) }, worker));
+
+        isUploadingBatch = false;
+        uploadingMsg = "";
+        uploadPct = 0;
+        this.cloudTracks.sort((a, b) => String(a.fileName || a.title || "").localeCompare(String(b.fileName || b.title || ""), "zh-Hans-CN"));
+        this.host.showToast(
+          `✦ 导入完成：新增 ${uploaded} 首${skipped ? `，跳过已存在 ${skipped} 首` : ""}${failed ? `，${failed} 首未成功` : ""}`,
+          3400
+        );
+        renderStudio();
+      };
 
       const renderStudio = () => {
         const ms = CD.CottageAudio.getMusicState();
         const activeTrack = ms.track || this.cloudTracks.find((t) => t.id === savedMusic.trackId) || this.cloudTracks[0] || null;
         const anyPlaying = CD.CottageAudio.hasActiveSound();
         const pct = ms.duration > 0 ? Math.min(100, (ms.currentTime / ms.duration) * 100) : 0;
+        const volPct = Math.round((ms.volume ?? 0.28) * 100);
+        const volIcon = volPct <= 0 ? "🔇" : volPct <= 35 ? "🔉" : "🔊";
+
+        const q = searchQuery.trim().toLowerCase();
+        const filteredTracks = q
+          ? this.cloudTracks.filter(
+              (tr) =>
+                String(tr.title || "").toLowerCase().includes(q) ||
+                String(tr.artist || "").toLowerCase().includes(q) ||
+                String(tr.fileName || "").toLowerCase().includes(q)
+            )
+          : this.cloudTracks;
+        const wishNotesCount = this.songNotes.filter((n) => n.status !== "played").length;
+        const sortedNotes = [...this.songNotes].sort((a, b) => {
+          if ((a.status === "played") !== (b.status === "played")) return a.status === "played" ? 1 : -1;
+          return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+        });
 
         body.innerHTML = `
           <div class="wn-vinyl-studio">
@@ -4193,7 +4538,7 @@
                   <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-prev" ${this.cloudTracks.length < 2 ? "disabled" : ""} aria-label="上一首">⏮</button>
                   <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-vs-play">${ms.playing || (!activeTrack && anyPlaying) ? "⏸ 暂停" : "▶ 播放"}</button>
                   <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-next" ${this.cloudTracks.length < 2 ? "disabled" : ""} aria-label="下一首">⏭</button>
-                  <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-loop">${loopLabels[ms.loopMode || "list"]}</button>
+                  <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-loop">${loopLabels[ms.loopMode || "shuffle"]}</button>
                 </div>
               </div>
             </div>
@@ -4208,50 +4553,147 @@
                 : ""
             }
 
-            <label class="wn-mixer-row wn-vs-vol-row">
-              <span>🔊 唱片音量</span>
-              <input id="wn-vs-vol" type="range" min="0" max="100" value="${Math.round((ms.volume ?? 0.72) * 100)}">
-              <span id="wn-vs-vol-val">${Math.round((ms.volume ?? 0.72) * 100)}%</span>
-            </label>
-
-            <div class="wn-vs-lib">
-              <div class="wn-vs-lib-head">
-                <strong>☁️ 云盘唱片架（${this.cloudTracks.length} 首）</strong>
-                <div class="wn-vs-lib-acts">
-                  <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-refresh">刷新</button>
-                  <label class="wn-btn-primary wn-btn-sm wn-vs-upload-lbl">
-                    + 上传 MP3
-                    <input id="wn-vs-file" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" multiple hidden>
-                  </label>
-                </div>
+            <!-- Persistent Low-Default Volume Bar + Quick Soft/Mid/Full Presets -->
+            <div class="wn-vs-vol-card">
+              <div class="wn-vs-vol-top">
+                <button type="button" class="wn-vs-mute-btn" id="wn-vs-mute" title="静音 / 恢复音量">${volIcon}</button>
+                <input id="wn-vs-vol" type="range" min="0" max="100" value="${volPct}" aria-label="唱片音量">
+                <span class="wn-vs-vol-val" id="wn-vs-vol-val">${volPct}%</span>
               </div>
-              ${uploadingMsg ? `<div class="wn-vs-status">${esc(uploadingMsg)}</div>` : ""}
-              ${
-                loadingCloud
-                  ? `<div class="wn-vs-empty">正在读取 Google 云盘 WithNana/Music 唱片架…</div>`
-                  : this.cloudTracks.length
-                    ? `<div class="wn-vs-track-list">
-                        ${this.cloudTracks
-                          .map((tr) => {
-                            const isCur = ms.track?.id === tr.id;
-                            return `
-                              <div class="wn-vs-track${isCur ? " is-active" : ""}">
-                                <button type="button" class="wn-vs-track-main" data-play-track="${esc(tr.id)}">
-                                  <span class="wn-vs-track-ico">${isCur && ms.playing ? "♫" : "💿"}</span>
-                                  <span class="wn-vs-track-meta">
-                                    <strong>${esc(tr.title)}</strong>
-                                    <small>${esc(tr.artist)}</small>
-                                  </span>
-                                </button>
-                                <button type="button" class="wn-vs-track-del" data-del-track="${esc(tr.id)}" aria-label="删除唱片" title="从云盘移除">×</button>
-                              </div>
-                            `;
-                          })
-                          .join("")}
-                      </div>`
-                    : `<div class="wn-vs-empty">云盘唱片架已就绪（<code>WarmStudySanctuary/WithNana/Music</code>）。<br>点右上角「+ 上传 MP3」或稍后发我 MP3 导入即可黑胶播放，现在也可直接开启下方内置暖音 ✦</div>`
-              }
+              <div class="wn-vs-vol-presets">
+                <button type="button" class="wn-vs-vp${volPct > 0 && volPct <= 26 ? " is-active" : ""}" data-vol-preset="20">轻柔 20%</button>
+                <button type="button" class="wn-vs-vp${volPct > 26 && volPct <= 50 ? " is-active" : ""}" data-vol-preset="40">适中 40%</button>
+                <button type="button" class="wn-vs-vp${volPct > 50 ? " is-active" : ""}" data-vol-preset="65">沉浸 65%</button>
+                <span class="wn-vs-vol-hint">下次进入自动保持此音量</span>
+              </div>
             </div>
+
+            <!-- Background Play & Daily First-Entry Auto-Shuffle Toggles -->
+            <div class="wn-vs-switches">
+              <label class="wn-vs-switch">
+                <span>🌙 退到后台继续播放</span>
+                <input type="checkbox" id="wn-vs-bg-toggle" ${ms.backgroundPlay !== false ? "checked" : ""}>
+                <i class="wn-vs-sw-track"></i>
+              </label>
+              <label class="wn-vs-switch">
+                <span>✨ 每日首进自动随机播放</span>
+                <input type="checkbox" id="wn-vs-auto-toggle" ${ms.autoPlayDaily !== false ? "checked" : ""}>
+                <i class="wn-vs-sw-track"></i>
+              </label>
+            </div>
+
+            <!-- 2-Tab Studio Switcher: Cloud Library vs Song Request Little Notes -->
+            <div class="wn-vs-tabs" role="tablist">
+              <button type="button" class="wn-vs-tab${activeTab === "library" ? " is-active" : ""}" data-vs-tab="library" role="tab">
+                💿 云盘唱片架 (${this.cloudTracks.length})
+              </button>
+              <button type="button" class="wn-vs-tab${activeTab === "notes" ? " is-active" : ""}" data-vs-tab="notes" role="tab">
+                💌 点歌小纸条${wishNotesCount > 0 ? ` (${wishNotesCount})` : ""}
+              </button>
+            </div>
+
+            ${
+              activeTab === "library"
+                ? `<div class="wn-vs-lib">
+                    <div class="wn-vs-lib-toolbar">
+                      <input id="wn-vs-search" class="wn-vs-search" type="search" value="${esc(searchQuery)}" placeholder="🔍 搜索歌名 / 歌手（共 ${this.cloudTracks.length} 首）">
+                      <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-shuffle-one" ${this.cloudTracks.length ? "" : "disabled"} title="随机切一首">🔀</button>
+                      <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-refresh" title="刷新云盘曲库">↻</button>
+                    </div>
+                    <div class="wn-vs-import-bar">
+                      <label class="wn-btn-primary wn-btn-sm wn-vs-upload-lbl${isUploadingBatch ? " is-disabled" : ""}">
+                        📁 导入整文件夹
+                        <input id="wn-vs-folder" type="file" webkitdirectory directory multiple hidden ${isUploadingBatch ? "disabled" : ""}>
+                      </label>
+                      <label class="wn-ghost-btn wn-btn-sm wn-vs-upload-lbl${isUploadingBatch ? " is-disabled" : ""}">
+                        + 传单曲 MP3
+                        <input id="wn-vs-file" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" multiple hidden ${isUploadingBatch ? "disabled" : ""}>
+                      </label>
+                    </div>
+                    ${
+                      uploadingMsg
+                        ? `<div class="wn-vs-upload-box">
+                             <div class="wn-vs-status" id="wn-vs-upload-status">${esc(uploadingMsg)}</div>
+                             <div class="wn-vs-upload-bar"><i id="wn-vs-upload-bar-fill" style="width:${uploadPct}%"></i></div>
+                           </div>`
+                        : ""
+                    }
+                    ${
+                      loadingCloud
+                        ? `<div class="wn-vs-empty">正在读取 Google 云盘 WithNana/Music 唱片架…</div>`
+                        : filteredTracks.length
+                          ? `<div class="wn-vs-track-list">
+                              ${filteredTracks
+                                .map((tr) => {
+                                  const isCur = ms.track?.id === tr.id;
+                                  return `
+                                    <div class="wn-vs-track${isCur ? " is-active" : ""}">
+                                      <button type="button" class="wn-vs-track-main" data-play-track="${esc(tr.id)}">
+                                        <span class="wn-vs-track-ico">${isCur && ms.playing ? "♫" : "💿"}</span>
+                                        <span class="wn-vs-track-meta">
+                                          <strong>${esc(tr.title)}</strong>
+                                          <small>${esc(tr.artist)}</small>
+                                        </span>
+                                      </button>
+                                      <button type="button" class="wn-vs-track-del" data-del-track="${esc(tr.id)}" aria-label="删除唱片" title="从云盘移除">×</button>
+                                    </div>
+                                  `;
+                                })
+                                .join("")}
+                            </div>`
+                          : searchQuery
+                            ? `<div class="wn-vs-empty">没有搜到「${esc(searchQuery)}」，可以切到「💌 点歌小纸条」记下来哦 ✦</div>`
+                            : `<div class="wn-vs-empty">云盘唱片架已就绪（<code>WarmStudySanctuary/WithNana/Music</code>）。<br>点上方「📁 导入整文件夹」选中本地 MP3 目录即可 3 路并发导入（自动过滤 .lrc 并支持断点续传）✦</div>`
+                    }
+                  </div>`
+                : `<div class="wn-vs-notes-panel">
+                    <form id="wn-vs-note-form" class="wn-vs-note-form">
+                      <div class="wn-vs-note-row2">
+                        <input id="wn-vsn-song" type="text" maxlength="72" placeholder="想听的歌名（如：晴天 / 2.35AM）" required>
+                        <input id="wn-vsn-artist" type="text" maxlength="48" placeholder="歌手（选填）">
+                      </div>
+                      <input id="wn-vsn-msg" type="text" maxlength="160" placeholder="给${esc(otherName)}留句小纸条（选填，如：下雨天想一起听）">
+                      <button type="submit" class="wn-btn-primary wn-btn-sm wn-btn-full">💌 贴一张点歌小纸条</button>
+                    </form>
+                    ${
+                      sortedNotes.length
+                        ? `<div class="wn-vs-note-list">
+                            ${sortedNotes
+                              .map((n) => {
+                                const who = n.by === "her" ? herName : himName;
+                                const isPlayed = n.status === "played";
+                                const matched = findMatchingTrack(n.song, n.artist);
+                                return `
+                                  <div class="wn-vs-note-card${isPlayed ? " is-played" : ""}${n.by === "her" ? " is-her" : " is-him"}">
+                                    <div class="wn-vsn-top">
+                                      <span class="wn-vsn-who">${esc(who)}点歌</span>
+                                      <span class="wn-vsn-status">${isPlayed ? "✦ 已一起听过" : "♪ 想听"}</span>
+                                    </div>
+                                    <div class="wn-vsn-title">
+                                      <strong>《${esc(n.song)}》</strong>
+                                      ${n.artist ? `<em>${esc(n.artist)}</em>` : ""}
+                                    </div>
+                                    ${n.message ? `<p class="wn-vsn-msg">“${esc(n.message)}”</p>` : ""}
+                                    <div class="wn-vsn-acts">
+                                      ${
+                                        matched
+                                          ? `<button type="button" class="wn-vsn-play-btn" data-note-play="${esc(matched.id)}" data-note-id="${esc(n.id)}">▶ 曲库已有 · 立即播放</button>`
+                                          : ""
+                                      }
+                                      <button type="button" class="wn-vsn-act-btn" data-note-toggle="${esc(n.id)}" data-next-status="${isPlayed ? "wish" : "played"}">
+                                        ${isPlayed ? "↺ 再听一次" : "✓ 标记已听"}
+                                      </button>
+                                      <button type="button" class="wn-vsn-del-btn" data-note-del="${esc(n.id)}" aria-label="删除小纸条">×</button>
+                                    </div>
+                                  </div>
+                                `;
+                              })
+                              .join("")}
+                          </div>`
+                        : `<div class="wn-vs-empty">还没有点歌小纸条～写下一首想和${esc(otherName)}一起听的歌吧 ✦</div>`
+                    }
+                  </div>`
+            }
 
             <details class="wn-vs-ambient">
               <summary>🌿 叠加客厅环境白噪音（壁炉 / 细雨 / 呼噜 / 内置电钢）</summary>
@@ -4269,18 +4711,19 @@
               </div>
               <div style="display:flex;gap:0.5rem;margin-top:0.55rem;">
                 <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-mix-master-btn" style="flex:1;">${CD.CottageAudio.isPlaying ? "🔇 关闭环境音" : "▶ 开启环境白噪音"}</button>
-                <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-mix-save-btn" style="flex:1;">保存音乐设置 ✦</button>
+                <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-mix-save-btn" style="flex:1;">保存环境音配方 ✦</button>
               </div>
             </details>
           </div>
         `;
 
+        // Playback controls
         body.querySelector("#wn-vs-play")?.addEventListener("click", async () => {
           if (activeTrack) {
             if (ms.playing && ms.track?.id === activeTrack.id) {
               CD.CottageAudio.pauseCloudTrack();
             } else {
-              const ok = await CD.CottageAudio.playCloudTrack(activeTrack);
+              const ok = await CD.CottageAudio.playCloudTrack(activeTrack, { fadeIn: true });
               if (!ok) this.host.showToast("音频加载失败，请检查云盘连接或稍后重试");
             }
           } else {
@@ -4293,17 +4736,23 @@
             }
           }
           this.syncState(false);
+          this.syncTurntableVisual();
           renderStudio();
         });
         body.querySelector("#wn-vs-prev")?.addEventListener("click", () => playByOffset(-1));
         body.querySelector("#wn-vs-next")?.addEventListener("click", () => playByOffset(1));
+        body.querySelector("#wn-vs-shuffle-one")?.addEventListener("click", () => {
+          CD.CottageAudio.setMusicLoopMode("shuffle");
+          playByOffset(0);
+        });
         body.querySelector("#wn-vs-loop")?.addEventListener("click", () => {
-          const order = ["list", "single", "shuffle"];
-          const next = order[(order.indexOf(CD.CottageAudio.musicLoopMode || "list") + 1) % order.length];
+          const order = ["shuffle", "list", "single"];
+          const next = order[(order.indexOf(CD.CottageAudio.musicLoopMode || "shuffle") + 1) % order.length];
           CD.CottageAudio.setMusicLoopMode(next);
-          this.host.apiFetch("/home/prefs", { method: "PUT", body: JSON.stringify({ music: { loopMode: next } }) }).catch(() => {});
+          persistMusicPrefsCloud({ loopMode: next });
           renderStudio();
         });
+
         const seekInput = body.querySelector("#wn-vs-seek");
         if (seekInput) {
           seekInput.addEventListener("pointerdown", () => { isSeeking = true; });
@@ -4315,44 +4764,87 @@
             if (dur > 0) CD.CottageAudio.seekCloudTrack((Number(ev.target.value) / 1000) * dur);
           });
         }
+
+        // Volume slider, mute toggle & quick presets (instant local persist + debounced cloud sync!)
+        const scheduleCloudVolSync = (v) => {
+          if (this.volSyncTimer) clearTimeout(this.volSyncTimer);
+          this.volSyncTimer = window.setTimeout(() => {
+            this.volSyncTimer = 0;
+            persistMusicPrefsCloud({ volume: v });
+          }, 350);
+        };
         const volInput = body.querySelector("#wn-vs-vol");
         if (volInput) {
           volInput.addEventListener("input", (ev) => {
-            const v = Number(ev.target.value) / 100;
+            const pctVal = Number(ev.target.value);
+            const v = pctVal / 100;
             CD.CottageAudio.setMusicVolume(v);
             const lbl = body.querySelector("#wn-vs-vol-val");
-            if (lbl) lbl.textContent = `${ev.target.value}%`;
-          });
-          volInput.addEventListener("change", (ev) => {
-            const v = Number(ev.target.value) / 100;
-            this.host.apiFetch("/home/prefs", { method: "PUT", body: JSON.stringify({ music: { volume: v } }) }).catch(() => {});
+            if (lbl) lbl.textContent = `${pctVal}%`;
+            const mBtn = body.querySelector("#wn-vs-mute");
+            if (mBtn) mBtn.textContent = pctVal <= 0 ? "🔇" : pctVal <= 35 ? "🔉" : "🔊";
+            scheduleCloudVolSync(v);
           });
         }
-        body.querySelector("#wn-vs-refresh")?.addEventListener("click", () => fetchCloudTracks(true));
-
-        body.querySelector("#wn-vs-file")?.addEventListener("change", async (ev) => {
-          const files = [...(ev.target.files || [])];
-          if (!files.length) return;
-          for (let i = 0; i < files.length; i++) {
-            const f = files[i];
-            uploadingMsg = `正在上传 (${i + 1}/${files.length})：${f.name} → Google 云盘…`;
-            renderStudio();
-            const res = await fetch(`/api/journal/withnana/music/upload?fileName=${encodeURIComponent(f.name)}`, {
-              method: "POST",
-              credentials: "include",
-              headers: { "Content-Type": f.type || "audio/mpeg" },
-              body: f
-            });
-            const data = await res.json().catch(() => ({}));
-            if (res.ok && data?.track) {
-              this.cloudTracks = [data.track, ...this.cloudTracks.filter((x) => x.id !== data.track.id)];
-            } else {
-              this.host.showToast(data?.error || `上传 ${f.name} 失败`, 2600);
-            }
-          }
-          uploadingMsg = "";
-          this.host.showToast("✦ 唱片已存入 Google 云盘曲库", 2200);
+        body.querySelector("#wn-vs-mute")?.addEventListener("click", () => {
+          const nextV = CD.CottageAudio.toggleMute();
+          scheduleCloudVolSync(nextV);
           renderStudio();
+        });
+        body.querySelectorAll("[data-vol-preset]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const v = Number(btn.dataset.volPreset) / 100;
+            CD.CottageAudio.setMusicVolume(v);
+            scheduleCloudVolSync(v);
+            renderStudio();
+          });
+        });
+
+        // Background Play & Daily Auto-Shuffle Toggles
+        body.querySelector("#wn-vs-bg-toggle")?.addEventListener("change", (ev) => {
+          const on = Boolean(ev.target.checked);
+          CD.CottageAudio.setBackgroundPlay(on);
+          persistMusicPrefsCloud({ backgroundPlay: on });
+          this.host.showToast(on ? "🌙 已开启：退到后台继续播放" : "⏸ 已设置：切到后台时自动暂停音乐", 2200);
+        });
+        body.querySelector("#wn-vs-auto-toggle")?.addEventListener("change", (ev) => {
+          const on = Boolean(ev.target.checked);
+          CD.CottageAudio.setAutoPlayDaily(on);
+          persistMusicPrefsCloud({ autoPlayDaily: on });
+          this.host.showToast(on ? "✨ 已开启：每天首次进暖居自动随机开播" : "已关闭每日首进自动播放", 2200);
+        });
+
+        // Studio tabs
+        body.querySelectorAll("[data-vs-tab]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeTab = btn.dataset.vsTab === "notes" ? "notes" : "library";
+            renderStudio();
+          });
+        });
+
+        // Search box (preserves cursor focus seamlessly without losing typing!)
+        const searchInp = body.querySelector("#wn-vs-search");
+        if (searchInp) {
+          searchInp.addEventListener("input", (ev) => {
+            searchQuery = ev.target.value;
+            const pos = ev.target.selectionStart || searchQuery.length;
+            renderStudio();
+            const nextInp = body.querySelector("#wn-vs-search");
+            if (nextInp) {
+              nextInp.focus();
+              try { nextInp.setSelectionRange(pos, pos); } catch {}
+            }
+          });
+        }
+
+        body.querySelector("#wn-vs-refresh")?.addEventListener("click", () => fetchCloudTracks(true));
+        body.querySelector("#wn-vs-folder")?.addEventListener("change", (ev) => {
+          if (ev.target.files?.length) runAudioBatchUpload(ev.target.files);
+          ev.target.value = "";
+        });
+        body.querySelector("#wn-vs-file")?.addEventListener("change", (ev) => {
+          if (ev.target.files?.length) runAudioBatchUpload(ev.target.files);
+          ev.target.value = "";
         });
 
         body.querySelectorAll("[data-play-track]").forEach((btn) => {
@@ -4362,13 +4854,11 @@
             if (ms.track?.id === tr.id && ms.playing) {
               CD.CottageAudio.pauseCloudTrack();
             } else {
-              await CD.CottageAudio.playCloudTrack(tr);
-              this.host.apiFetch("/home/prefs", {
-                method: "PUT",
-                body: JSON.stringify({ music: { trackId: tr.id, trackTitle: tr.title, loopMode: CD.CottageAudio.musicLoopMode, volume: CD.CottageAudio.musicVolume } })
-              }).catch(() => {});
+              await CD.CottageAudio.playCloudTrack(tr, { fadeIn: false });
+              persistMusicPrefsCloud({ trackId: tr.id, trackTitle: tr.title });
             }
             this.syncState(false);
+            this.syncTurntableVisual();
             renderStudio();
           });
         });
@@ -4390,6 +4880,75 @@
           });
         });
 
+        // Song Request Little Notes Form & Actions
+        body.querySelector("#wn-vs-note-form")?.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const song = body.querySelector("#wn-vsn-song")?.value?.trim() || "";
+          const artist = body.querySelector("#wn-vsn-artist")?.value?.trim() || "";
+          const message = body.querySelector("#wn-vsn-msg")?.value?.trim() || "";
+          if (!song) return;
+          const res = await this.host.apiFetch("/music/notes", {
+            method: "POST",
+            body: JSON.stringify({ song, artist, message })
+          });
+          if (res.ok && Array.isArray(res.data?.songNotes)) {
+            this.songNotes = res.data.songNotes;
+            if (res.data.cottageV2) st.cottageV2 = res.data.cottageV2;
+            const matched = findMatchingTrack(song, artist);
+            this.host.showToast(
+              matched ? `💌 已记下《${song}》，曲库里正好有这首，可直接播放 ✦` : `💌 已贴好点歌小纸条《${song}》✦`,
+              2600
+            );
+            this.syncTurntableVisual();
+            renderStudio();
+          } else {
+            this.host.showToast(res.data?.error || "保存点歌纸条失败");
+          }
+        });
+
+        body.querySelectorAll("[data-note-play]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const tr = this.cloudTracks.find((x) => x.id === btn.dataset.notePlay);
+            if (!tr) return;
+            await CD.CottageAudio.playCloudTrack(tr, { fadeIn: true });
+            persistMusicPrefsCloud({ trackId: tr.id, trackTitle: tr.title });
+            this.host.showToast(`♫ 正在为你播放《${tr.title}》✦`, 2200);
+            this.syncTurntableVisual();
+            renderStudio();
+          });
+        });
+
+        body.querySelectorAll("[data-note-toggle]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const nid = btn.dataset.noteToggle;
+            const nextStatus = btn.dataset.nextStatus || "played";
+            const res = await this.host.apiFetch(`/music/notes/${encodeURIComponent(nid)}`, {
+              method: "PUT",
+              body: JSON.stringify({ status: nextStatus })
+            });
+            if (res.ok && Array.isArray(res.data?.songNotes)) {
+              this.songNotes = res.data.songNotes;
+              if (res.data.cottageV2) st.cottageV2 = res.data.cottageV2;
+              this.syncTurntableVisual();
+              renderStudio();
+            }
+          });
+        });
+
+        body.querySelectorAll("[data-note-del]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const nid = btn.dataset.noteDel;
+            const res = await this.host.apiFetch(`/music/notes/${encodeURIComponent(nid)}`, { method: "DELETE" });
+            if (res.ok && Array.isArray(res.data?.songNotes)) {
+              this.songNotes = res.data.songNotes;
+              if (res.data.cottageV2) st.cottageV2 = res.data.cottageV2;
+              this.syncTurntableVisual();
+              renderStudio();
+            }
+          });
+        });
+
+        // Ambient white noise mixer
         const masterBtn = body.querySelector("#wn-mix-master-btn");
         masterBtn?.addEventListener("click", () => {
           if (CD.CottageAudio.isPlaying) {
@@ -4434,13 +4993,15 @@
               music: {
                 trackId: msNow.track?.id || savedMusic.trackId || "",
                 trackTitle: msNow.track?.title || savedMusic.trackTitle || "",
-                loopMode: msNow.loopMode || "list",
-                volume: msNow.volume ?? 0.72
+                loopMode: msNow.loopMode || "shuffle",
+                volume: msNow.volume ?? 0.28,
+                backgroundPlay: msNow.backgroundPlay !== false,
+                autoPlayDaily: msNow.autoPlayDaily !== false
               }
             })
           });
           if (pRes.ok && pRes.data?.cottageV2) st.cottageV2 = pRes.data.cottageV2;
-          this.host.showToast("✦ 黑胶音乐与环境音配方已保存", 2000);
+          this.host.showToast("✦ 黑胶设置与环境音配方已保存", 2000);
           this.syncState(false);
         });
       };
@@ -4449,12 +5010,8 @@
         if (this.musicLoaded && !force) return;
         loadingCloud = true;
         renderStudio();
-        const res = await this.host.apiFetch(force ? "/music?refresh=1" : "/music");
+        await this.ensureCloudTracksLoaded(force);
         loadingCloud = false;
-        this.musicLoaded = true;
-        if (res.ok && Array.isArray(res.data?.tracks)) {
-          this.cloudTracks = res.data.tracks;
-        }
         renderStudio();
       };
 

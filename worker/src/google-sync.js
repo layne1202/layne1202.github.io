@@ -2695,10 +2695,21 @@ async function assertTrackInWithNanaMusic(env, access, safeId) {
 }
 
 function parseAudioTrackMeta(fileName = "") {
-  const base = String(fileName || "").replace(ALLOWED_AUDIO_EXT, "").trim() || "未命名唱片";
-  const parts = base.split(/\s+[-–—]\s+/);
-  if (parts.length >= 2) {
-    return { artist: parts[0].trim().slice(0, 48), title: parts.slice(1).join(" - ").trim().slice(0, 72) };
+  let base = String(fileName || "").replace(ALLOWED_AUDIO_EXT, "").trim() || "未命名唱片";
+  // Strip leading 2-3 digit chart prefixes like "001 2.35AM-郑润泽" or "006Beside Me-Spylent"
+  base = base.replace(/^\d{3}[\s._-]*(?=\S)/, "").trim() || base;
+  const spaced = base.split(/\s+[-–—]\s+/);
+  if (spaced.length >= 2) {
+    return { artist: spaced[0].trim().slice(0, 48), title: spaced.slice(1).join(" - ").trim().slice(0, 72) };
+  }
+  // NetEase style "歌名-歌手" (split on last hyphen so titles like "2.35AM" or "A-B-歌手" stay intact)
+  const lastDash = base.lastIndexOf("-");
+  if (lastDash > 0 && lastDash < base.length - 1) {
+    const title = base.slice(0, lastDash).trim();
+    const artist = base.slice(lastDash + 1).trim();
+    if (title && artist) {
+      return { title: title.slice(0, 72), artist: artist.slice(0, 48) };
+    }
   }
   return { artist: "云盘黑胶", title: base.slice(0, 72) };
 }
@@ -2715,7 +2726,7 @@ function guessAudioMime(fileName = "", fallback = "audio/mpeg") {
 
 export async function listWithNanaDriveMusic(env, opts = {}) {
   const force = Boolean(opts?.force);
-  if (!force && musicListCache.data && Date.now() - musicListCache.ts < 15_000) {
+  if (!force && musicListCache.data && Date.now() - musicListCache.ts < 45_000) {
     return musicListCache.data;
   }
   await ensureGoogleTables(env.DB);
@@ -2731,13 +2742,16 @@ export async function listWithNanaDriveMusic(env, opts = {}) {
   const folderId = folders.WithNanaMusic;
   const fetcher = getGoogleFetcher(env);
   const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
-  const listRes = await fetcher(
-    `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,size,modifiedTime)&orderBy=createdTime%20desc&pageSize=100`,
-    { headers: { Authorization: `Bearer ${access.accessToken}` } }
-  );
   const byId = new Map();
-  if (listRes.ok) {
-    const data = await listRes.json();
+  let pageToken = "";
+  for (let page = 0; page < 4; page++) {
+    const tokenPart = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "";
+    const listRes = await fetcher(
+      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime)&orderBy=name&pageSize=500${tokenPart}`,
+      { headers: { Authorization: `Bearer ${access.accessToken}` } }
+    );
+    if (!listRes.ok) break;
+    const data = await listRes.json().catch(() => ({}));
     const files = Array.isArray(data?.files) ? data.files : [];
     for (const f of files) {
       if (!f || !f.id) continue;
@@ -2754,6 +2768,8 @@ export async function listWithNanaDriveMusic(env, opts = {}) {
         streamUrl: `/api/journal/withnana/music/${encodeURIComponent(f.id)}/stream`
       });
     }
+    pageToken = typeof data?.nextPageToken === "string" ? data.nextPageToken : "";
+    if (!pageToken) break;
   }
   // Merge D1 google_drive_map so freshly uploaded tracks appear instantaneously with zero Drive index lag
   const rows = await env.DB
@@ -2795,6 +2811,32 @@ export async function uploadWithNanaDriveMusic(request, env) {
   const fileName = sanitizeFileSegment(decodedName, "track.mp3");
   if (!ALLOWED_AUDIO_EXT.test(fileName)) {
     return jsonResponse({ error: "目前支持 mp3 / m4a / aac / ogg / wav / flac 音频文件" }, 400);
+  }
+  const skipExisting = reqUrl.searchParams.get("skipExisting") === "1";
+  if (skipExisting) {
+    await ensureGoogleTables(env.DB);
+    const existing = await env.DB
+      .prepare("SELECT drive_file_id, file_name, drive_modified_time FROM google_drive_map WHERE folder_name = 'WithNanaMusic' AND file_name = ? LIMIT 1")
+      .bind(fileName)
+      .first()
+      .catch(() => null);
+    if (existing?.drive_file_id) {
+      const meta = parseAudioTrackMeta(existing.file_name || fileName);
+      return jsonResponse({
+        ok: true,
+        skipped: true,
+        track: {
+          id: existing.drive_file_id,
+          fileName: existing.file_name || fileName,
+          title: meta.title,
+          artist: meta.artist,
+          mimeType: guessAudioMime(fileName),
+          size: 0,
+          modifiedTime: existing.drive_modified_time || "",
+          streamUrl: `/api/journal/withnana/music/${encodeURIComponent(existing.drive_file_id)}/stream`
+        }
+      });
+    }
   }
   const buf = await request.arrayBuffer();
   if (!buf.byteLength) return jsonResponse({ error: "音频文件内容为空" }, 400);

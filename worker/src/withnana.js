@@ -1009,9 +1009,24 @@ function hydrateCottageV2(row, opts = {}) {
       music: {
         trackId: cleanStr(prefsRaw?.music?.trackId || "", 96),
         trackTitle: cleanStr(prefsRaw?.music?.trackTitle || "", 80),
-        loopMode: ["list", "single", "shuffle"].includes(prefsRaw?.music?.loopMode) ? prefsRaw.music.loopMode : "list",
-        volume: clampVol(prefsRaw?.music?.volume, 0.72)
-      }
+        loopMode: ["list", "single", "shuffle"].includes(prefsRaw?.music?.loopMode) ? prefsRaw.music.loopMode : "shuffle",
+        volume: clampVol(prefsRaw?.music?.volume, 0.28),
+        backgroundPlay: prefsRaw?.music?.backgroundPlay !== false,
+        autoPlayDaily: prefsRaw?.music?.autoPlayDaily !== false
+      },
+      songNotes: (Array.isArray(prefsRaw?.songNotes) ? prefsRaw.songNotes : [])
+        .slice(0, 60)
+        .map((n) => ({
+          id: cleanStr(n?.id || "", 48),
+          song: cleanStr(n?.song || "", 72),
+          artist: cleanStr(n?.artist || "", 48),
+          message: cleanStr(n?.message || "", 160),
+          by: n?.by === "her" ? "her" : "him",
+          status: n?.status === "played" ? "played" : "wish",
+          createdAt: cleanStr(n?.createdAt || "", 40),
+          playedAt: cleanStr(n?.playedAt || "", 40)
+        }))
+        .filter((n) => n.id && n.song)
     },
     updatedAt: row?.updated_at || ""
   };
@@ -4688,9 +4703,12 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       music: {
         trackId: d.music?.trackId !== undefined ? cleanStr(d.music.trackId, 96) : (cur.music?.trackId || ""),
         trackTitle: d.music?.trackTitle !== undefined ? cleanStr(d.music.trackTitle, 80) : (cur.music?.trackTitle || ""),
-        loopMode: ["list", "single", "shuffle"].includes(d.music?.loopMode) ? d.music.loopMode : (cur.music?.loopMode || "list"),
-        volume: Number.isFinite(Number(d.music?.volume)) ? Math.max(0, Math.min(1, Number(d.music.volume))) : (cur.music?.volume ?? 0.72)
-      }
+        loopMode: ["list", "single", "shuffle"].includes(d.music?.loopMode) ? d.music.loopMode : (cur.music?.loopMode || "shuffle"),
+        volume: Number.isFinite(Number(d.music?.volume)) ? Math.max(0, Math.min(1, Number(d.music.volume))) : (cur.music?.volume ?? 0.28),
+        backgroundPlay: d.music?.backgroundPlay !== undefined ? Boolean(d.music.backgroundPlay) : (cur.music?.backgroundPlay !== false),
+        autoPlayDaily: d.music?.autoPlayDaily !== undefined ? Boolean(d.music.autoPlayDaily) : (cur.music?.autoPlayDaily !== false)
+      },
+      songNotes: Array.isArray(cur.songNotes) ? cur.songNotes : []
     };
     await env.DB
       .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
@@ -4707,8 +4725,68 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const v2 = hydrateCottageV2(v2Row, { includeAudio: false });
     return jsonResponse({
       ...musicRes,
-      prefs: v2.prefs?.music || { trackId: "", trackTitle: "", loopMode: "list", volume: 0.72 }
+      prefs: v2.prefs?.music || { trackId: "", trackTitle: "", loopMode: "shuffle", volume: 0.28, backgroundPlay: true, autoPlayDaily: true },
+      songNotes: v2.prefs?.songNotes || []
     });
+  }
+
+  if (subPath === "/music/notes" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const song = cleanStr(parsed.data?.song || "", 72);
+    const artist = cleanStr(parsed.data?.artist || "", 48);
+    const message = cleanStr(parsed.data?.message || "", 160);
+    if (!song) return jsonResponse({ error: "请写下想听的歌名" }, 400);
+    const v2Row = await loadCottageV2Raw(env.DB);
+    const existingRaw = parseJsonSafe(v2Row?.prefs_json, {});
+    const cur = hydrateCottageV2(v2Row, { includeAudio: false }).prefs;
+    const nowIso = new Date().toISOString();
+    const note = {
+      id: genId("snote"),
+      song,
+      artist,
+      message,
+      by: viewerRole,
+      status: "wish",
+      createdAt: nowIso,
+      playedAt: ""
+    };
+    const nextNotes = [note, ...(Array.isArray(cur.songNotes) ? cur.songNotes : [])].slice(0, 60);
+    const nextPrefs = { ...existingRaw, songNotes: nextNotes };
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), nowIso)
+      .run();
+    const updatedV2 = await loadCottageV2Raw(env.DB);
+    return jsonResponse({ ok: true, note, songNotes: nextNotes, cottageV2: hydrateCottageV2(updatedV2, { includeAudio: false }) }, 201);
+  }
+
+  const songNoteMatch = subPath.match(/^\/music\/notes\/([^/]+)$/);
+  if (songNoteMatch && (method === "PUT" || method === "DELETE")) {
+    const nid = decodeURIComponent(songNoteMatch[1]);
+    const v2Row = await loadCottageV2Raw(env.DB);
+    const existingRaw = parseJsonSafe(v2Row?.prefs_json, {});
+    const cur = hydrateCottageV2(v2Row, { includeAudio: false }).prefs;
+    const list = Array.isArray(cur.songNotes) ? cur.songNotes : [];
+    const nowIso = new Date().toISOString();
+    let nextNotes = list;
+    if (method === "DELETE") {
+      nextNotes = list.filter((n) => n.id !== nid);
+    } else {
+      const parsed = await readJsonBody(request);
+      if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+      const nextStatus = parsed.data?.status === "played" ? "played" : "wish";
+      nextNotes = list.map((n) =>
+        n.id === nid ? { ...n, status: nextStatus, playedAt: nextStatus === "played" ? nowIso : "" } : n
+      );
+    }
+    const nextPrefs = { ...existingRaw, songNotes: nextNotes };
+    await env.DB
+      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+      .bind(JSON.stringify(nextPrefs), nowIso)
+      .run();
+    const updatedV2 = await loadCottageV2Raw(env.DB);
+    return jsonResponse({ ok: true, songNotes: nextNotes, cottageV2: hydrateCottageV2(updatedV2, { includeAudio: false }) });
   }
 
   if (subPath === "/music/upload" && method === "POST") {
