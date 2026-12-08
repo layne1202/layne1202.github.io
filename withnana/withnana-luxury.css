@@ -1845,7 +1845,9 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
 .wn-cottage-shell.is-lamp-off-night .wn-lamp-off-veil {
   opacity: 1;
 }
-.wn-cottage-shell[data-lamp-level="1"] .wn-lamp-off-veil {
+.wn-cottage-shell.is-night-glow[data-lamp-level="1"] .wn-lamp-off-veil,
+.wn-cottage-shell.is-dusk-glow[data-lamp-level="1"] .wn-lamp-off-veil,
+body.is-candlelight .wn-cottage-shell[data-lamp-level="1"] .wn-lamp-off-veil {
   opacity: 0.32;
 }
 /* Festival-plate optical extinguish fallback when a festival scene is active & user turns off the lamp */
@@ -1858,16 +1860,17 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
 .wn-lamp-cone {
   opacity: 0 !important;
   background:
-    radial-gradient(ellipse 26% 36% at 79.0% 51%, rgba(255, 232, 168, 0.52) 0%, rgba(255, 204, 122, 0.22) 44%, transparent 76%),
+    radial-gradient(ellipse 6.5% 7.5% at 78.7% 49.5%, rgba(255, 245, 206, 0.88) 0%, rgba(255, 218, 138, 0.52) 55%, transparent 100%),
+    radial-gradient(ellipse 26% 36% at 79.0% 51%, rgba(255, 232, 168, 0.56) 0%, rgba(255, 204, 122, 0.26) 44%, transparent 76%),
     radial-gradient(ellipse 78% 74% at 72% 52%, rgba(255, 224, 158, 0.24) 0%, rgba(255, 198, 120, 0.10) 52%, transparent 86%) !important;
   mix-blend-mode: screen;
   transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 .wn-cottage-shell[data-lamp-level="1"] .wn-lamp-cone {
-  opacity: 0.28 !important;
+  opacity: 0.42 !important;
 }
 .wn-cottage-shell[data-lamp-level="2"] .wn-lamp-cone {
-  opacity: 0.66 !important;
+  opacity: 0.74 !important;
 }
 .wn-cottage-shell[data-lamp-level="3"] .wn-lamp-cone {
   opacity: 1 !important;
