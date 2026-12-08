@@ -871,6 +871,116 @@ async function recordCottageVisit(db, v2Row, viewerRole, city = "") {
   }
 }
 
+const COTTAGE_PRESENCE_TTL_MS = 22 * 1000;
+
+function normalizePresenceSide(raw, nowMs = Date.now()) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const activeAtMs = Math.max(0, Math.floor(Number(src.activeAtMs) || 0));
+  const enteredAtMs = Math.max(0, Math.floor(Number(src.enteredAtMs) || 0));
+  const waveAtMs = Math.max(0, Math.floor(Number(src.waveAtMs) || 0));
+  const waveCount = Math.max(0, Math.floor(Number(src.waveCount) || 0));
+  const sessionId = cleanStr(src.sessionId || "", 48);
+  const online = activeAtMs > 0 && nowMs - activeAtMs <= COTTAGE_PRESENCE_TTL_MS;
+  return { activeAtMs, enteredAtMs, sessionId, waveAtMs, waveCount, online };
+}
+
+function deriveCottagePresence(prefsRaw, viewerRole = "", nowMs = Date.now()) {
+  const src = prefsRaw && typeof prefsRaw === "object" ? prefsRaw : {};
+  const him = normalizePresenceSide(src.presenceHim, nowMs);
+  const her = normalizePresenceSide(src.presenceHer, nowMs);
+  const role = viewerRole === "her" ? "her" : viewerRole === "him" ? "him" : "";
+  const partnerRole = role ? (role === "him" ? "her" : "him") : "";
+  const mySide = role === "her" ? her : role === "him" ? him : null;
+  const partnerSide = partnerRole === "her" ? her : partnerRole === "him" ? him : null;
+  return {
+    him,
+    her,
+    bothOnline: Boolean(him.online && her.online),
+    partnerRole,
+    partnerOnline: Boolean(partnerSide?.online),
+    partnerEnteredAtMs: partnerSide?.enteredAtMs || 0,
+    partnerSessionId: partnerSide?.sessionId || "",
+    partnerWaveAtMs: partnerSide?.waveAtMs || 0,
+    partnerWaveCount: partnerSide?.waveCount || 0,
+    myOnline: Boolean(mySide?.online),
+    serverNowMs: nowMs
+  };
+}
+
+async function touchCottagePresence(db, v2Row, viewerRole, { state = "heartbeat", sessionId = "" } = {}) {
+  const nowMs = Date.now();
+  const role = viewerRole === "her" ? "her" : "him";
+  const key = role === "her" ? "presenceHer" : "presenceHim";
+  const jsonPath = role === "her" ? "$.presenceHer" : "$.presenceHim";
+  try {
+    const existingRaw = parseJsonSafe(v2Row?.prefs_json, {});
+    const cur = normalizePresenceSide(existingRaw?.[key], nowMs);
+    const cleanSid = cleanStr(sessionId || "", 48) || cur.sessionId || genId("cp");
+    let nextSide;
+    if (state === "leave") {
+      nextSide = {
+        activeAtMs: 0,
+        enteredAtMs: cur.enteredAtMs,
+        sessionId: cur.sessionId,
+        waveAtMs: cur.waveAtMs,
+        waveCount: cur.waveCount
+      };
+    } else if (state === "wave") {
+      nextSide = {
+        activeAtMs: nowMs,
+        enteredAtMs: cur.online && cur.enteredAtMs ? cur.enteredAtMs : nowMs,
+        sessionId: cleanSid,
+        waveAtMs: nowMs,
+        waveCount: cur.waveCount + 1
+      };
+    } else if (state === "enter") {
+      const isFreshSession = !cur.online || (sessionId && cleanSid !== cur.sessionId);
+      nextSide = {
+        activeAtMs: nowMs,
+        enteredAtMs: isFreshSession ? nowMs : (cur.enteredAtMs || nowMs),
+        sessionId: cleanSid,
+        waveAtMs: cur.waveAtMs,
+        waveCount: cur.waveCount
+      };
+    } else {
+      // heartbeat: preserve active sessionId & enteredAtMs while continuously online so partner never gets duplicate arrival alerts
+      nextSide = {
+        activeAtMs: nowMs,
+        enteredAtMs: cur.online && cur.enteredAtMs ? cur.enteredAtMs : nowMs,
+        sessionId: cur.online && cur.sessionId ? cur.sessionId : cleanSid,
+        waveAtMs: cur.waveAtMs,
+        waveCount: cur.waveCount
+      };
+    }
+    // Atomic per-role JSON field update so concurrent him/her heartbeats NEVER clobber each other or periodCare/rugSecret!
+    await db
+      .prepare(
+        `UPDATE wn_cottage_v2
+         SET prefs_json = json_set(
+           CASE WHEN json_valid(prefs_json) AND json_type(prefs_json) = 'object' THEN prefs_json ELSE '{}' END,
+           '${jsonPath}',
+           json(?)
+         )
+         WHERE id = 'cottage_v2_main'`
+      )
+      .bind(JSON.stringify(nextSide))
+      .run();
+    const freshRow = await db.prepare("SELECT * FROM wn_cottage_v2 WHERE id = 'cottage_v2_main'").first();
+    const effectiveRow = freshRow || v2Row;
+    const freshPrefs = parseJsonSafe(effectiveRow?.prefs_json, {});
+    return {
+      v2Row: effectiveRow,
+      presence: deriveCottagePresence(freshPrefs, role, nowMs)
+    };
+  } catch {
+    const fallbackPrefs = parseJsonSafe(v2Row?.prefs_json, {});
+    return {
+      v2Row,
+      presence: deriveCottagePresence(fallbackPrefs, role, nowMs)
+    };
+  }
+}
+
 const DEFAULT_TAKEOUT_TEMPLATES = [
   {
     id: "tpl_ginger",
@@ -1223,6 +1333,7 @@ function hydrateCottageV2(row, opts = {}) {
         .filter((h) => h.id && h.title),
       periodCare: normalizePeriodCare(prefsRaw?.periodCare)
     },
+    presence: deriveCottagePresence(prefsRaw, "", Date.now()),
     updatedAt: row?.updated_at || ""
   };
 }
@@ -2862,8 +2973,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     ]);
 
     // Record couple visit into Cottage Visit Chronicle (debounced 10 min per partner; skip silent background prefetches)
-    const isSilentBoot = new URL(request.url).searchParams.get("silent") === "1";
+    const bootUrl = new URL(request.url);
+    const isSilentBoot = bootUrl.searchParams.get("silent") === "1";
+    const bootSid = cleanStr(bootUrl.searchParams.get("sid") || "", 48);
     let effectiveV2Row = v2Row;
+    let bootPresence = null;
     if (!isSilentBoot) {
       const viewerCity = viewerRole === "him" ? profileRow?.him_city || "上海" : profileRow?.her_city || "太原";
       const visitRes = await recordCottageVisit(env.DB, v2Row, viewerRole, viewerCity);
@@ -2871,6 +2985,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       if (visitRes.recorded) {
         scheduleBg(mirrorWithNanaRecordsToDrive(env, "cottage"));
       }
+      const presRes = await touchCottagePresence(env.DB, effectiveV2Row, viewerRole, { state: "enter", sessionId: bootSid });
+      effectiveV2Row = presRes.v2Row;
+      bootPresence = presRes.presence;
+    } else {
+      bootPresence = deriveCottagePresence(parseJsonSafe(effectiveV2Row?.prefs_json, {}), viewerRole, Date.now());
     }
 
     // Zero-touch background backfill: automatically archives any pre-existing D1 photos/records into owner's Google Drive
@@ -2923,6 +3042,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         petLogs: (logsRes.results || []).map(hydratePetLog),
         souvenirs: deriveCitySouvenirs(hydratedReunions),
         cottageV2: hydrateCottageV2(effectiveV2Row),
+        presence: bootPresence,
         gymSummary,
         studySummary: isOwner ? studySummary : null
       },
@@ -2958,13 +3078,23 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       env.DB.prepare(waitPromptSql).first()
     ]);
     let effectiveV2Row = v2Row;
-    if (new URL(request.url).searchParams.get("visit") === "1") {
+    const pulseUrl = new URL(request.url);
+    if (pulseUrl.searchParams.get("visit") === "1") {
       const viewerCity = viewerRole === "him" ? profileRow?.him_city || "上海" : profileRow?.her_city || "太原";
       const visitRes = await recordCottageVisit(env.DB, v2Row, viewerRole, viewerCity);
       effectiveV2Row = visitRes.v2Row;
       if (visitRes.recorded) {
         scheduleBg(mirrorWithNanaRecordsToDrive(env, "cottage"));
       }
+    }
+    let pulsePresence = null;
+    if (pulseUrl.searchParams.get("inCottage") === "1") {
+      const pSid = cleanStr(pulseUrl.searchParams.get("sid") || "", 48);
+      const presRes = await touchCottagePresence(env.DB, effectiveV2Row, viewerRole, { state: "heartbeat", sessionId: pSid });
+      effectiveV2Row = presRes.v2Row;
+      pulsePresence = presRes.presence;
+    } else {
+      pulsePresence = deriveCottagePresence(parseJsonSafe(effectiveV2Row?.prefs_json, {}), viewerRole, Date.now());
     }
     const home = hydrateHome(homeRow);
     const v2 = hydrateCottageV2(effectiveV2Row);
@@ -2985,6 +3115,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       focus: home.focus,
       cups: v2.cups,
       visitBook: v2.visitBook,
+      presence: pulsePresence,
       lampState: v2.prefs.lampState || null,
       musicLive: v2.prefs.music?.liveSync || null,
       musicFavorites: v2.prefs.music?.favorites || [],
@@ -2998,6 +3129,26 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       todaySignalsCount: v2.todaySignalsCount || 0,
       incomingVisitPetId: incomingPet ? incomingPet.id : "",
       updatedAt: [profileRow?.updated_at, home.updatedAt, v2.updatedAt].filter(Boolean).sort().pop() || ""
+    });
+  }
+
+  /* ==================== 3.6. REAL-TIME COTTAGE PRESENCE (ENTER / LEAVE / WAVE) ==================== */
+  if (subPath === "/presence" && method === "POST") {
+    let payload = {};
+    try {
+      const txt = await request.text();
+      if (txt) payload = JSON.parse(txt);
+    } catch {
+      payload = {};
+    }
+    const state = ["enter", "heartbeat", "leave", "wave"].includes(payload?.state) ? payload.state : "heartbeat";
+    const sessionId = cleanStr(payload?.sessionId || "", 48);
+    const v2Row = await loadCottageV2Raw(env.DB);
+    const presRes = await touchCottagePresence(env.DB, v2Row, viewerRole, { state, sessionId });
+    return jsonResponse({
+      ok: true,
+      presence: presRes.presence,
+      serverNowMs: Date.now()
     });
   }
 

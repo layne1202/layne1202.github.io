@@ -957,6 +957,9 @@
     state.wishes = d.wishes || [];
     state.home = d.home || null;
     state.cottageV2 = d.cottageV2 || null;
+    if (d.presence && typeof d.presence === "object") {
+      state.presence = d.presence;
+    }
     state.serverNowMs = Number(d.serverNowMs) || Date.now();
     state.pets = d.pets || [];
     state.petLogs = d.petLogs || [];
@@ -1132,6 +1135,9 @@
     syncPasskeyNudgeUi();
     renderAll();
     cottage?.setActive(state.activeTab === "now");
+    if (res.data?.presence && state.activeTab === "now") {
+      cottage?.applyPresenceSnapshot?.(res.data.presence, { isBoot: true, source: "boot" });
+    }
     fetchTwinCityWeather(false);
     maybeAutoSyncGeolocation(!silentAuthGate);
     scheduleIdleMapPrefetch();

@@ -328,24 +328,40 @@
       this.breezeBoostUntil = 0;
       this.hiddenAt = 0;
       this.showWindowWeather = false;
+      this.presenceSessionId = `cp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      this.presenceBooted = false;
+      this.partnerOnlineNow = false;
+      this.partnerWasOnline = false;
+      this.lastNotifiedPartnerKey = "";
+      this.lastSeenPartnerWaveAtMs = 0;
+      this.presenceBannerTimer = 0;
+      this.presenceSweepTimer = 0;
+      this.presenceWaveCooldownUntil = 0;
+      this.lastPresenceArrivalHandledAt = 0;
 
       document.addEventListener("visibilitychange", () => {
         try { CD.CottageAudio.handleVisibilityChange?.(document.hidden); } catch {}
         if (document.hidden) {
           this.hiddenAt = Date.now();
           this.pauseVisualLoops();
+          if (this.mounted) this.notifyPresenceLeave();
         } else if (this.mounted) {
           const awayMs = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
           this.hiddenAt = 0;
           if (this.isVisuallyRunning()) this.resumeVisualLoops();
+          if (this.tabActive) this.notifyPresenceEnter();
           // Returning from background after >=60 minutes counts as a fresh visit to the Cottage!
           this.runLivePulse(awayMs >= 60 * 60 * 1000);
         }
       });
       window.addEventListener("pageshow", (ev) => {
         if (ev.persisted && this.mounted) {
+          if (this.tabActive) this.notifyPresenceEnter();
           this.runLivePulse(true);
         }
+      });
+      window.addEventListener("pagehide", () => {
+        if (this.mounted) this.notifyPresenceLeave();
       });
     }
 
@@ -380,10 +396,12 @@
       this.tabActive = next;
       if (!next) {
         this.pauseVisualLoops();
+        if (this.mounted) this.notifyPresenceLeave();
       } else if (this.mounted) {
         this.cachedSceneRect = null;
         this.cachedSceneSize = null;
         this.applyPetTransforms(true);
+        if (this.presenceBooted) this.notifyPresenceEnter();
         requestAnimationFrame(() => {
           if (!this.mounted || !this.tabActive) return;
           this.resizeFxCanvas();
@@ -415,6 +433,10 @@
         if (reason === "state") this.syncTurntableVisual();
       });
       this.initMusicSystem();
+      const bootPres = this.host.getState?.()?.presence;
+      if (bootPres && typeof bootPres === "object") {
+        this.applyPresenceSnapshot(bootPres, { isBoot: true, source: "boot" });
+      }
     }
 
     setupViewportObserver() {
@@ -436,8 +458,15 @@
 
     destroy() {
       this.mounted = false;
+      this.notifyPresenceLeave();
       this.pauseVisualLoops();
       if (this.pulseTimer) { clearInterval(this.pulseTimer); this.pulseTimer = 0; }
+      if (this.presenceBannerTimer) { clearTimeout(this.presenceBannerTimer); this.presenceBannerTimer = 0; }
+      if (this.presenceSweepTimer) { clearTimeout(this.presenceSweepTimer); this.presenceSweepTimer = 0; }
+      this.presenceBooted = false;
+      this.partnerOnlineNow = false;
+      this.partnerWasOnline = false;
+      this.lastNotifiedPartnerKey = "";
       if (this.lookUpTimer) { clearTimeout(this.lookUpTimer); this.lookUpTimer = 0; }
       if (this.resizeRaf) { cancelAnimationFrame(this.resizeRaf); this.resizeRaf = 0; }
       if (this.ioObserver) { try { this.ioObserver.disconnect(); } catch {} this.ioObserver = null; }
@@ -945,6 +974,8 @@
             </div>
             <!-- Floating Mini Vinyl Player Pill (Shown only while playing or armed for daily autoplay) -->
             <div class="wn-vinyl-mini-bar" id="wn-vinyl-mini-bar" hidden></div>
+            <!-- Romantic Real-Time Co-Presence Arrival Ribbon Banner -->
+            <div class="wn-presence-banner" id="wn-presence-banner" hidden role="status" aria-live="polite"></div>
 
             <!-- Panoramic Viewport (Persistent across all state updates!) -->
             <div class="wn-cottage-viewport" id="wn-cottage-viewport">
@@ -1024,6 +1055,8 @@
                   <div class="wn-ambient-vignette"></div>
                   <div class="wn-lamp-off-veil" aria-hidden="true"></div>
                   <div class="wn-together-glow" aria-hidden="true"></div>
+                  <div class="wn-presence-aura" aria-hidden="true"></div>
+                  <div class="wn-presence-sweep" id="wn-presence-sweep" aria-hidden="true"></div>
                   <div class="wn-fire-bounce"></div>
                   <div class="wn-lamp-cone"></div>
                 </div>
@@ -1816,10 +1849,9 @@
           : "☕ 倒一杯热饮 · 跨越千里云干杯";
       }
 
-      // Patch Top-Left Minimal HUD Pill (Strict Zero-Occlusion: Festival / Together Bliss Badge Only)
+      // Patch Top-Left Minimal HUD Pill (Festival / Together) & Top-Right Live Co-Presence Pill
       const hudLeft = shell.querySelector("#wn-hud-left");
-      const hudRight = shell.querySelector("#wn-hud-right");
-      if (hudRight) hudRight.innerHTML = "";
+      this.syncPresenceVisual(shell);
       if (hudLeft) {
         const pills = [];
         const festPillText = festival.pill || festival.label;
@@ -1984,6 +2016,20 @@
         else if (act === "lamp") this.toggleLamp();
         else if (act === "festival") this.openFestivalDecorModal();
         else if (act === "cups") this.openCupsModal();
+        else if (act === "presence-wave") this.sendPresenceWave();
+      });
+
+      // Delegated Co-Presence Arrival Ribbon Banner Controls
+      shell.querySelector("#wn-presence-banner")?.addEventListener("click", (ev) => {
+        const btn = ev.target?.closest?.("[data-pres-act]");
+        if (!btn) return;
+        ev.stopPropagation();
+        const act = btn.dataset.presAct;
+        if (act === "wave") {
+          this.sendPresenceWave();
+        } else if (act === "dismiss") {
+          this.dismissPresenceBanner();
+        }
       });
 
       // Two right-wall walnut photo frames (#wn-wf-1 = frame1, #wn-wf-3 = frame2) + Left-of-Window Visit Chronicle (#wn-wf-2)
@@ -2340,16 +2386,284 @@
     startPulseLoop() {
       if (this.pulseTimer) clearInterval(this.pulseTimer);
       this.pulseTimer = window.setInterval(() => {
-        if (!document.hidden && this.mounted) this.runLivePulse();
-      }, 8000);
+        if (!document.hidden && this.mounted && this.tabActive) this.runLivePulse();
+      }, 5000);
+    }
+
+    syncPresenceVisual(shellEl = null) {
+      const shell = shellEl || this.container?.querySelector("#wn-cottage-shell");
+      if (!shell) return;
+      const st = this.host.getState?.() || {};
+      const myRole = st.viewer?.role || "him";
+      const partnerName = myRole === "him" ? (st.profile?.her?.name || "娜娜") : (st.profile?.him?.name || "振国");
+      const online = Boolean(this.partnerOnlineNow);
+      shell.classList.toggle("is-partner-here", online);
+      const hudRight = shell.querySelector("#wn-hud-right");
+      if (!hudRight) return;
+      const sig = online ? `on:${partnerName}` : "off";
+      if (hudRight.dataset.presSig === sig) return;
+      hudRight.dataset.presSig = sig;
+      if (online) {
+        hudRight.innerHTML = `
+          <button type="button" class="wn-hud-pill wn-presence-pill" id="wn-presence-pill" data-hud-act="presence-wave" title="${esc(partnerName)}此刻也在小屋里 · 点击隔空挥手抱抱">
+            <span class="wn-pres-dot" aria-hidden="true"></span>
+            <span class="wn-pres-label">${esc(partnerName)}在小屋</span>
+            <span class="wn-pres-wave-ico" aria-hidden="true">👋</span>
+          </button>
+        `;
+      } else {
+        hudRight.innerHTML = "";
+      }
+    }
+
+    dismissPresenceBanner() {
+      const banner = this.container?.querySelector("#wn-presence-banner");
+      if (this.presenceBannerTimer) {
+        clearTimeout(this.presenceBannerTimer);
+        this.presenceBannerTimer = 0;
+      }
+      if (!banner) return;
+      banner.classList.remove("is-show");
+      window.setTimeout(() => {
+        if (!banner.classList.contains("is-show")) {
+          banner.hidden = true;
+          banner.innerHTML = "";
+        }
+      }, 320);
+    }
+
+    triggerPresenceCelebration(mode = "just_arrived") {
+      const shell = this.container?.querySelector("#wn-cottage-shell");
+      const banner = shell?.querySelector("#wn-presence-banner");
+      const st = this.host.getState?.() || {};
+      const myRole = st.viewer?.role || "him";
+      const partnerName = myRole === "him" ? (st.profile?.her?.name || "娜娜") : (st.profile?.him?.name || "振国");
+
+      // 1. Soft crystalline audio + tactile haptic feedback
+      try { CD.CottageAudio.playFoley(mode === "wave" ? "star" : "chime"); } catch {}
+      if (navigator.vibrate) {
+        try { navigator.vibrate(mode === "wave" ? [14, 36, 18] : [18, 42, 24]); } catch {}
+      }
+
+      // 2. Warm champagne-gold doorway light sweep across the living room
+      const sweep = shell?.querySelector("#wn-presence-sweep");
+      if (sweep) {
+        sweep.classList.remove("is-active");
+        void sweep.offsetWidth;
+        sweep.classList.add("is-active");
+        if (this.presenceSweepTimer) clearTimeout(this.presenceSweepTimer);
+        this.presenceSweepTimer = window.setTimeout(() => sweep.classList.remove("is-active"), 1850);
+      }
+
+      // 3. Romantic floating sparkles & hearts across the room
+      const fxSyms = mode === "wave" ? ["👋", "♡", "✨", "✦"] : mode === "just_arrived" ? ["🚪", "♡", "✦", "✨"] : ["🏡", "♡", "✦", "✨"];
+      this.spawnSceneFloat(50, 48, fxSyms, 8);
+      window.setTimeout(() => {
+        if (this.mounted) this.spawnSceneFloat(34, 62, ["✦", "♡"], 3);
+      }, 240);
+      window.setTimeout(() => {
+        if (this.mounted) this.spawnSceneFloat(66, 62, ["✨", "♡"], 3);
+      }, 420);
+
+      // 4. Living pets cheerfully greet the couple!
+      const now = Date.now();
+      if (mode === "just_arrived") {
+        if (now >= (this.petBusyUntil.pet_dog || 0)) {
+          this.petPositions.pet_dog.pose = "play_bow";
+          this.syncState(false);
+          this.showPetBubble("pet_dog", `汪！${partnerName}推门进屋啦 ✦`, 4200);
+        }
+        if (now >= (this.petBusyUntil.pet_cat || 0)) {
+          window.setTimeout(() => {
+            if (this.mounted) this.showPetBubble("pet_cat", `喵～欢迎${partnerName}回家 ♡`, 3800);
+          }, 650);
+        }
+      } else if (mode === "already_here") {
+        if (now >= (this.petBusyUntil.pet_cat || 0)) {
+          this.petPositions.pet_cat.pose = "purring";
+          this.syncState(false);
+          this.showPetBubble("pet_cat", `喵！${partnerName}此刻也在屋里等你呢 ♡`, 4200);
+        }
+      } else if (mode === "wave") {
+        if (now >= (this.petBusyUntil.pet_dog || 0)) {
+          this.showPetBubble("pet_dog", `收到${partnerName}的抱抱啦 ♡`, 3600);
+        }
+      }
+
+      // 5. Cinematic Frosted-Glass Arrival Ribbon Banner
+      if (!banner) return;
+      const copy =
+        mode === "just_arrived"
+          ? {
+              icon: "🚪",
+              badge: "刚刚推门",
+              title: `${partnerName}刚刚来到小屋啦`,
+              sub: "屋里的灯光都跟着暖了起来 ♡",
+              cta: "👋 挥手抱抱",
+              cls: "is-arrived"
+            }
+          : mode === "already_here"
+            ? {
+                icon: "🏡",
+                badge: "同在小屋",
+                title: `${partnerName}此时也在小屋里`,
+                sub: "隔着千里，恰好同一刻回到家里 ♡",
+                cta: "👋 打个招呼",
+                cls: "is-here"
+              }
+            : {
+                icon: "✨",
+                badge: "隔空问候",
+                title: `${partnerName}向你挥手啦 ♡`,
+                sub: "隔着千里发来一个暖暖的抱抱",
+                cta: "♡ 回个抱抱",
+                cls: "is-wave"
+              };
+
+      banner.className = `wn-presence-banner ${copy.cls}`;
+      banner.hidden = false;
+      banner.innerHTML = `
+        <span class="wn-pb-ico" aria-hidden="true">${copy.icon}</span>
+        <div class="wn-pb-copy">
+          <div class="wn-pb-top">
+            <strong>${esc(copy.title)}</strong>
+            <span class="wn-pb-tag">${esc(copy.badge)}</span>
+          </div>
+          <p>${esc(copy.sub)}</p>
+        </div>
+        <button type="button" class="wn-pb-wave-btn" data-pres-act="wave">${copy.cta}</button>
+        <button type="button" class="wn-pb-close" data-pres-act="dismiss" aria-label="收起提醒">×</button>
+      `;
+      requestAnimationFrame(() => banner.classList.add("is-show"));
+      if (this.presenceBannerTimer) clearTimeout(this.presenceBannerTimer);
+      this.presenceBannerTimer = window.setTimeout(() => this.dismissPresenceBanner(), 6800);
+    }
+
+    applyPresenceSnapshot(pres, { isBoot = false, source = "pulse" } = {}) {
+      if (!pres || typeof pres !== "object") return;
+      const st = this.host.getState?.() || {};
+      st.presence = pres;
+      const myRole = st.viewer?.role || "him";
+      const mySide = myRole === "her" ? pres.her : pres.him;
+      if (isBoot && mySide?.sessionId) {
+        this.presenceSessionId = mySide.sessionId;
+      }
+      const partnerOnline = Boolean(pres.partnerOnline);
+      const partnerKey = `${pres.partnerSessionId || ""}:${Number(pres.partnerEnteredAtMs || 0)}`;
+      const partnerWaveAt = Number(pres.partnerWaveAtMs || 0);
+
+      this.partnerOnlineNow = partnerOnline;
+      this.syncPresenceVisual();
+
+      if (isBoot || !this.presenceBooted) {
+        this.presenceBooted = true;
+        this.lastSeenPartnerWaveAtMs = partnerWaveAt;
+        if (partnerOnline) {
+          this.partnerWasOnline = true;
+          if (this.lastNotifiedPartnerKey !== partnerKey) {
+            this.lastNotifiedPartnerKey = partnerKey;
+            this.lastPresenceArrivalHandledAt = Date.now();
+            this.triggerPresenceCelebration("already_here");
+          }
+        } else {
+          this.partnerWasOnline = false;
+        }
+        return;
+      }
+
+      if (partnerOnline) {
+        const justEntered = !this.partnerWasOnline || (partnerKey && partnerKey !== this.lastNotifiedPartnerKey);
+        this.partnerWasOnline = true;
+        if (justEntered) {
+          this.lastNotifiedPartnerKey = partnerKey;
+          this.lastPresenceArrivalHandledAt = Date.now();
+          this.triggerPresenceCelebration(source === "enter" ? "already_here" : "just_arrived");
+        } else if (partnerWaveAt > this.lastSeenPartnerWaveAtMs) {
+          this.lastSeenPartnerWaveAtMs = partnerWaveAt;
+          this.triggerPresenceCelebration("wave");
+        }
+      } else {
+        this.partnerWasOnline = false;
+        if (partnerWaveAt > this.lastSeenPartnerWaveAtMs) {
+          this.lastSeenPartnerWaveAtMs = partnerWaveAt;
+        }
+      }
+    }
+
+    async notifyPresenceEnter() {
+      const st = this.host.getState?.() || {};
+      if (!st.authenticated || !this.mounted) return;
+      try {
+        const res = await this.host.apiFetch("/presence", {
+          method: "POST",
+          body: JSON.stringify({ state: "enter", sessionId: this.presenceSessionId })
+        });
+        if (res.ok && res.data?.presence) {
+          this.applyPresenceSnapshot(res.data.presence, { isBoot: false, source: "enter" });
+        }
+      } catch {}
+    }
+
+    notifyPresenceLeave() {
+      const st = this.host.getState?.() || {};
+      if (!st.authenticated) return;
+      const body = JSON.stringify({ state: "leave", sessionId: this.presenceSessionId });
+      const url = "/api/journal/withnana/presence";
+      try {
+        if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+          const blob = new Blob([body], { type: "application/json" });
+          if (navigator.sendBeacon(url, blob)) return;
+        }
+      } catch {}
+      try {
+        fetch(url, {
+          method: "POST",
+          credentials: "include",
+          keepalive: true,
+          headers: { "Content-Type": "application/json" },
+          body
+        }).catch(() => {});
+      } catch {}
+    }
+
+    async sendPresenceWave() {
+      const now = Date.now();
+      if (now < this.presenceWaveCooldownUntil) return;
+      this.presenceWaveCooldownUntil = now + 2200;
+      const st = this.host.getState?.() || {};
+      const myRole = st.viewer?.role || "him";
+      const partnerName = myRole === "him" ? (st.profile?.her?.name || "娜娜") : (st.profile?.him?.name || "振国");
+      this.dismissPresenceBanner();
+      try { CD.CottageAudio.playFoley("star"); } catch {}
+      this.spawnSceneFloat(52, 54, ["👋", "♡", "✨", "✦"], 9);
+      this.host.showToast(`👋 已向屋里的${partnerName}挥手抱抱啦 ♡`, 2400);
+      try {
+        const res = await this.host.apiFetch("/presence", {
+          method: "POST",
+          body: JSON.stringify({ state: "wave", sessionId: this.presenceSessionId })
+        });
+        if (res.ok && res.data?.presence) {
+          this.applyPresenceSnapshot(res.data.presence, { isBoot: false, source: "pulse" });
+        }
+      } catch {}
     }
 
     async runLivePulse(recordVisit = false) {
       const st = this.host.getState();
       if (!st.authenticated) return;
-      const res = await this.host.apiFetch(recordVisit ? "/pulse?visit=1" : "/pulse");
+      const qs = new URLSearchParams();
+      if (recordVisit) qs.set("visit", "1");
+      if (this.mounted && this.tabActive && !document.hidden) {
+        qs.set("inCottage", "1");
+        qs.set("sid", this.presenceSessionId);
+      }
+      const qStr = qs.toString();
+      const res = await this.host.apiFetch(qStr ? `/pulse?${qStr}` : "/pulse");
       if (!res.ok || !res.data?.ok) return;
       const d = res.data;
+      if (d.presence) {
+        this.applyPresenceSnapshot(d.presence, { isBoot: false, source: "pulse" });
+      }
       const prev = this.lastPulseSig;
       this.lastPulseSig = d;
       if (d.visitBook && st.cottageV2) {
@@ -2447,9 +2761,12 @@
         st.cottageV2.visitBook = d.visitBook;
         if (nextOtherAt && nextOtherAt !== prevOtherAt) {
           this.syncState(false);
-          const otherName = otherRole === "him" ? (st.profile?.him?.name || "振国") : (st.profile?.her?.name || "娜娜");
-          const todayCnt = Number(d.visitBook?.[otherRole]?.todayCount || 1);
-          this.host.showToast(`🚪 ${otherName}刚刚推门回到小屋 · 今日第 ${todayCnt} 次来访`, 2600);
+          // Avoid duplicate plain toast when our cinematic Co-Presence Arrival Banner just celebrated this arrival!
+          if (Date.now() - (this.lastPresenceArrivalHandledAt || 0) > 15000) {
+            const otherName = otherRole === "him" ? (st.profile?.him?.name || "振国") : (st.profile?.her?.name || "娜娜");
+            const todayCnt = Number(d.visitBook?.[otherRole]?.todayCount || 1);
+            this.host.showToast(`🚪 ${otherName}刚刚推门回到小屋 · 今日第 ${todayCnt} 次来访`, 2600);
+          }
         }
       }
       // Real-time dual-partner table lamp sync
