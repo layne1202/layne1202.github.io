@@ -3120,7 +3120,10 @@
       let showHideForm = false;
       let chosenKind = "stash_money";
       let chosenAmount = 520;
+      let draftNote = "";
+      let draftTitle = "";
       let showHistory = false;
+      let rugBusy = false;
 
       const KIND_META = {
         stash_money: {
@@ -3185,28 +3188,51 @@
               </div>
             </div>
           `;
-          const resolveFound = async (action) => {
-            const replyNote = body.querySelector("#wn-rug-reply-in")?.value?.trim() || "";
-            const res = await this.host.apiFetch("/home/prefs", {
-              method: "PUT",
-              body: JSON.stringify({ rugSecret: { action, replyNote } })
-            });
-            if (res.ok && res.data?.cottageV2) {
-              st.cottageV2 = res.data.cottageV2;
-              this.syncRugVisual();
-              CD.CottageAudio.playFoley("clink");
-              this.spawnSceneFloat(50, 86, action === "confiscate" ? ["💰", "🎉", "♡"] : ["🤭", "💌", "✦"], 8);
-              this.host.closeModal("wn-simple-modal");
-              this.host.showToast(
-                action === "confiscate"
-                  ? (isMoney ? `💰 已光荣没收 ¥${rs.amount} 转入双人甜蜜基金！${partnerName}马上会收到通知～` : `💕 已收下${partnerName}藏在地毯下的惊喜 ✦`)
-                  : `🤭 已留好小纸条放${partnerName}一马，等TA看到肯定笑出声！`,
-                3200
-              );
+          const resolveFound = async (action, triggerBtn) => {
+            if (rugBusy) return;
+            rugBusy = true;
+            const origTxt = triggerBtn?.textContent || "";
+            if (triggerBtn) {
+              triggerBtn.disabled = true;
+              triggerBtn.textContent = "处理中…";
+            }
+            try {
+              const replyNote = body.querySelector("#wn-rug-reply-in")?.value?.trim() || "";
+              const res = await this.host.apiFetch("/home/prefs", {
+                method: "PUT",
+                body: JSON.stringify({ rugSecret: { action, replyNote } })
+              });
+              if (res.ok && res.data?.cottageV2) {
+                const curSt = this.host.getState?.() || st;
+                curSt.cottageV2 = res.data.cottageV2;
+                st.cottageV2 = res.data.cottageV2;
+                this.syncRugVisual();
+                CD.CottageAudio.playFoley("clink");
+                this.spawnSceneFloat(50, 86, action === "confiscate" ? ["💰", "🎉", "♡"] : ["🤭", "💌", "✦"], 8);
+                this.host.closeModal("wn-simple-modal");
+                this.host.showToast(
+                  action === "confiscate"
+                    ? (isMoney ? `💰 已光荣没收 ¥${rs.amount} 转入双人甜蜜基金！${partnerName}马上会收到通知～` : `💕 已收下${partnerName}藏在地毯下的惊喜 ✦`)
+                    : `🤭 已留好小纸条放${partnerName}一马，等TA看到肯定笑出声！`,
+                  3200
+                );
+              } else {
+                this.host.showToast(res?.data?.error || "操作未能同步到小屋，请稍后再试", 2800);
+              }
+            } catch {
+              this.host.showToast("网络开小差了，请稍后再试", 2800);
+            } finally {
+              rugBusy = false;
+              if (triggerBtn && triggerBtn.isConnected) {
+                triggerBtn.disabled = false;
+                triggerBtn.textContent = origTxt;
+              }
             }
           };
-          body.querySelector("#wn-rug-confiscate-btn")?.addEventListener("click", () => resolveFound("confiscate"));
-          body.querySelector("#wn-rug-spare-btn")?.addEventListener("click", () => resolveFound("spare"));
+          const confiscateBtn = body.querySelector("#wn-rug-confiscate-btn");
+          const spareBtn = body.querySelector("#wn-rug-spare-btn");
+          confiscateBtn?.addEventListener("click", () => resolveFound("confiscate", confiscateBtn));
+          spareBtn?.addEventListener("click", () => resolveFound("spare", spareBtn));
           return;
         }
 
@@ -3249,7 +3275,7 @@
                      <small>还没被${esc(partnerName)}打扫发现，等TA轻点地毯就会触发抓包惊喜！</small>
                    </div>`
                 : showHideForm
-                  ? `<form id="wn-rug-hide-form" class="wn-rug-hide-form">
+                  ? `<form id="wn-rug-hide-form" class="wn-rug-hide-form" novalidate>
                        <div class="wn-rug-kind-grid">
                          ${Object.entries(KIND_META)
                            .map(
@@ -3269,14 +3295,14 @@
                                     (a) => `<button type="button" class="wn-rug-amt-chip${Number(chosenAmount) === a ? " is-active" : ""}" data-rug-amt="${a}">¥${a}</button>`
                                   )
                                   .join("")}
-                                <input id="wn-rug-amt-in" type="number" min="1" max="99999" step="0.1" value="${chosenAmount}" placeholder="金额">
+                                <input id="wn-rug-amt-in" type="number" inputmode="decimal" min="1" max="99999" step="any" value="${chosenAmount}" placeholder="金额">
                               </div>`
-                           : `<input id="wn-rug-title-in" class="wn-rug-inp" type="text" maxlength="50" value="${esc(km.defaultTitle(chosenAmount))}" placeholder="起个小标题">`
+                           : `<input id="wn-rug-title-in" class="wn-rug-inp" type="text" maxlength="50" value="${esc(draftTitle || km.defaultTitle(chosenAmount))}" placeholder="起个小标题">`
                        }
-                       <input id="wn-rug-note-in" class="wn-rug-inp" type="text" maxlength="140" placeholder="${esc(km.placeholder)}">
+                       <input id="wn-rug-note-in" class="wn-rug-inp" type="text" maxlength="140" value="${esc(draftNote)}" placeholder="${esc(km.placeholder)}">
                        <div class="wn-rug-form-acts">
                          <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-rug-cancel-hide">取消</button>
-                         <button type="submit" class="wn-btn-primary wn-btn-sm">🤫 压在地毯下面</button>
+                         <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-rug-submit-btn">🤫 压在地毯下面</button>
                        </div>
                      </form>`
                   : `<div class="wn-rug-cta-row">
@@ -3325,53 +3351,112 @@
         });
         body.querySelectorAll("[data-rug-kind]").forEach((btn) => {
           btn.addEventListener("click", () => {
+            draftNote = body.querySelector("#wn-rug-note-in")?.value ?? draftNote;
+            draftTitle = "";
             chosenKind = btn.dataset.rugKind || "stash_money";
             renderRugModal();
           });
         });
         body.querySelectorAll("[data-rug-amt]").forEach((btn) => {
           btn.addEventListener("click", () => {
+            draftNote = body.querySelector("#wn-rug-note-in")?.value ?? draftNote;
             chosenAmount = Number(btn.dataset.rugAmt) || 520;
             renderRugModal();
           });
         });
-        body.querySelector("#wn-rug-retrieve-btn")?.addEventListener("click", async () => {
-          const res = await this.host.apiFetch("/home/prefs", {
-            method: "PUT",
-            body: JSON.stringify({ rugSecret: null })
-          });
-          if (res.ok && res.data?.cottageV2) {
-            st.cottageV2 = res.data.cottageV2;
-            this.syncRugVisual();
-            this.host.showToast("🤫 已悄悄把地毯下的秘密收回口袋", 2200);
-            renderRugModal();
+        body.querySelector("#wn-rug-amt-in")?.addEventListener("input", (ev) => {
+          const val = Number(ev.target?.value);
+          if (Number.isFinite(val) && val > 0) chosenAmount = val;
+        });
+        body.querySelector("#wn-rug-note-in")?.addEventListener("input", (ev) => {
+          draftNote = ev.target?.value || "";
+        });
+        body.querySelector("#wn-rug-title-in")?.addEventListener("input", (ev) => {
+          draftTitle = ev.target?.value || "";
+        });
+        const retrieveBtn = body.querySelector("#wn-rug-retrieve-btn");
+        retrieveBtn?.addEventListener("click", async () => {
+          if (rugBusy) return;
+          rugBusy = true;
+          retrieveBtn.disabled = true;
+          retrieveBtn.textContent = "收回中…";
+          try {
+            const res = await this.host.apiFetch("/home/prefs", {
+              method: "PUT",
+              body: JSON.stringify({ rugSecret: null })
+            });
+            if (res.ok && res.data?.cottageV2) {
+              const curSt = this.host.getState?.() || st;
+              curSt.cottageV2 = res.data.cottageV2;
+              st.cottageV2 = res.data.cottageV2;
+              this.syncRugVisual();
+              this.host.showToast("🤫 已悄悄把地毯下的秘密收回口袋", 2200);
+              renderRugModal();
+            } else {
+              this.host.showToast(res?.data?.error || "收回失败，请稍后再试", 2600);
+            }
+          } catch {
+            this.host.showToast("网络开小差了，请稍后再试", 2600);
+          } finally {
+            rugBusy = false;
+            if (retrieveBtn.isConnected) {
+              retrieveBtn.disabled = false;
+              retrieveBtn.textContent = "悄悄收回";
+            }
           }
         });
-        body.querySelector("#wn-rug-hide-form")?.addEventListener("submit", async (ev) => {
-          ev.preventDefault();
+        const submitHideSecret = async (ev) => {
+          if (ev) ev.preventDefault();
+          if (rugBusy) return;
+          const submitBtn = body.querySelector("#wn-rug-submit-btn");
+          const rawAmt = Number(body.querySelector("#wn-rug-amt-in")?.value);
           const amt = chosenKind === "stash_money"
-            ? Math.max(1, Math.min(99999, Number(body.querySelector("#wn-rug-amt-in")?.value) || chosenAmount || 520))
+            ? Math.max(1, Math.min(99999, Math.round(((Number.isFinite(rawAmt) && rawAmt > 0 ? rawAmt : chosenAmount) || 520) * 100) / 100))
             : 0;
           const title = chosenKind === "stash_money"
             ? `偷藏的私房钱 ¥${amt}`
-            : (body.querySelector("#wn-rug-title-in")?.value?.trim() || km.defaultTitle(amt));
-          const note = body.querySelector("#wn-rug-note-in")?.value?.trim() || "";
-          const res = await this.host.apiFetch("/home/prefs", {
-            method: "PUT",
-            body: JSON.stringify({
-              rugSecret: { action: "hide", kind: chosenKind, amount: amt, title, note }
-            })
-          });
-          if (res.ok && res.data?.cottageV2) {
-            st.cottageV2 = res.data.cottageV2;
-            showHideForm = false;
-            this.syncRugVisual();
-            CD.CottageAudio.playFoley("chime");
-            this.spawnSceneFloat(50, 88, ["🤫", "✨", "✦"], 6);
-            this.host.showToast(`🤫 ${myName}悄悄把「${title}」压进了地毯一角，等${partnerName}打扫发现吧！`, 3000);
-            renderRugModal();
+            : (body.querySelector("#wn-rug-title-in")?.value?.trim() || draftTitle.trim() || km.defaultTitle(amt));
+          const note = (body.querySelector("#wn-rug-note-in")?.value ?? draftNote ?? "").trim();
+          rugBusy = true;
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = "正在压入毯角…";
           }
-        });
+          try {
+            const res = await this.host.apiFetch("/home/prefs", {
+              method: "PUT",
+              body: JSON.stringify({
+                rugSecret: { action: "hide", kind: chosenKind, amount: amt, title, note }
+              })
+            });
+            if (res.ok && res.data?.cottageV2) {
+              const curSt = this.host.getState?.() || st;
+              curSt.cottageV2 = res.data.cottageV2;
+              st.cottageV2 = res.data.cottageV2;
+              showHideForm = false;
+              draftNote = "";
+              draftTitle = "";
+              this.syncRugVisual();
+              try { CD.CottageAudio.playFoley("chime"); } catch {}
+              try { this.spawnSceneFloat(50, 88, ["🤫", "✨", "✦"], 6); } catch {}
+              this.host.showToast(`🤫 ${myName}悄悄把「${title}」压进了地毯一角，等${partnerName}打扫发现吧！`, 3000);
+              renderRugModal();
+            } else {
+              const errMsg = res?.data?.error || (res?.status === 401 ? "登录状态已过期，请刷新页面重新进入小屋" : `未能藏好秘密（${res?.status || "网络波动"}），请重试`);
+              this.host.showToast(errMsg, 3200);
+            }
+          } catch {
+            this.host.showToast("网络开小差了，未能把秘密压进地毯，请再点一次试试", 3000);
+          } finally {
+            rugBusy = false;
+            if (submitBtn && submitBtn.isConnected) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = "🤫 压在地毯下面";
+            }
+          }
+        };
+        body.querySelector("#wn-rug-submit-btn")?.addEventListener("click", submitHideSecret);
+        body.querySelector("#wn-rug-hide-form")?.addEventListener("submit", submitHideSecret);
       };
 
       renderRugModal();
