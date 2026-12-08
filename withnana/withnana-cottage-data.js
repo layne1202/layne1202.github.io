@@ -2244,12 +2244,14 @@
           this.ctx.resume().catch(() => {});
         }
         this.musicPlaying = true;
+        this.syncMixerDucking(true);
         this.updateMediaSession();
         this.notifyMusicListeners("state");
       });
       audio.addEventListener("pause", () => {
         if (audio !== this.musicEl) return;
         this.musicPlaying = false;
+        this.syncMixerDucking(true);
         this.updateMediaSession();
         this.notifyMusicListeners("state");
       });
@@ -2341,6 +2343,28 @@
       }
     },
 
+    computeMixerMasterTarget(v = this.musicVolume) {
+      const clamped = Math.max(0, Math.min(1, Number(v) || 0));
+      if (clamped <= 0.005) return 0.0001;
+      const gain = this.usesNativeBackgroundEngine() ? 0.85 : this.perceptualGain(clamped);
+      const base = Math.min(1.25, Math.max(0.04, gain * 0.88));
+      const musicActive = Boolean(this.musicPlaying && this.musicEl && !this.musicEl.paused);
+      // Auto-duck fireplace / ambient white noise deeply (-15 dB, 0.18x) when vinyl music is playing so it sits softly in the background!
+      return musicActive ? Math.max(0.012, Number((base * 0.18).toFixed(4))) : Number(base.toFixed(4));
+    },
+
+    syncMixerDucking(smooth = true) {
+      if (!this.mixerMasterGain || !this.ctx) return;
+      const target = this.computeMixerMasterTarget(this.musicVolume);
+      const tc = smooth ? 0.16 : 0.01;
+      try {
+        this.mixerMasterGain.gain.cancelScheduledValues(this.ctx.currentTime);
+        this.mixerMasterGain.gain.setTargetAtTime(target, this.ctx.currentTime, tc);
+      } catch {
+        this.mixerMasterGain.gain.value = target;
+      }
+    },
+
     applyEffectiveVolume(v, smooth = true) {
       const clamped = Math.max(0, Math.min(1, Number(v) || 0));
       const gain = this.perceptualGain(clamped);
@@ -2364,10 +2388,10 @@
         }
       }
       if (this.mixerMasterGain && this.ctx) {
-        const mixGain = clamped <= 0.005 ? 0.0001 : Math.min(1.45, Math.max(0.03, gain * 0.92));
+        const mixGain = this.computeMixerMasterTarget(clamped);
         try {
           this.mixerMasterGain.gain.cancelScheduledValues(this.ctx.currentTime);
-          this.mixerMasterGain.gain.setTargetAtTime(mixGain, this.ctx.currentTime, smooth ? 0.03 : 0.005);
+          this.mixerMasterGain.gain.setTargetAtTime(mixGain, this.ctx.currentTime, smooth ? 0.05 : 0.008);
         } catch {
           this.mixerMasterGain.gain.value = mixGain;
         }
@@ -2457,6 +2481,7 @@
         this.musicPlaying = true;
         if (useFade) this.fadeVolumeTo(targetVol, 550);
         else this.applyEffectiveVolume(targetVol, false);
+        this.syncMixerDucking(true);
         this.updateMediaSession();
         this.notifyMusicListeners("state");
         return true;
@@ -2474,6 +2499,7 @@
         try { this.musicEl.pause(); } catch {}
       }
       this.musicPlaying = false;
+      this.syncMixerDucking(true);
       this.notifyMusicListeners("state");
     },
 
@@ -2485,6 +2511,7 @@
       });
       this.musicPlaying = false;
       this.pausedByBackground = false;
+      this.syncMixerDucking(true);
       this.notifyMusicListeners("state");
     },
 
@@ -2591,7 +2618,7 @@
       return src;
     },
 
-    stopAll() {
+    stopMixer() {
       this.timers.forEach((id) => clearInterval(id));
       this.timers = [];
       this.nodes.forEach((n) => {
@@ -2604,6 +2631,11 @@
       this.channelGains = {};
       this.mixerMasterGain = null;
       this.isPlaying = false;
+      this.notifyMusicListeners("state");
+    },
+
+    stopAll() {
+      this.stopMixer();
       this.pauseCloudTrack();
     },
 
@@ -2618,16 +2650,16 @@
       }
       if (this.isPlaying) {
         this.applyLevels(this.levels);
-        this.applyEffectiveVolume(this.musicVolume, true);
+        this.syncMixerDucking(true);
         return true;
       }
       const ctx = this.ensureCtx();
       if (!ctx) return false;
 
       const master = ctx.createGain();
-      const targetMaster = this.musicVolume <= 0.005 ? 0.0001 : Math.min(1.15, Math.max(0.04, this.perceptualGain(this.musicVolume) * 1.35));
+      const targetMaster = this.computeMixerMasterTarget(this.musicVolume);
       master.gain.setValueAtTime(0.001, ctx.currentTime);
-      master.gain.exponentialRampToValueAtTime(targetMaster, ctx.currentTime + 0.55);
+      master.gain.exponentialRampToValueAtTime(Math.max(0.001, targetMaster), ctx.currentTime + 0.55);
       master.connect(ctx.destination);
       this.mixerMasterGain = master;
       this.nodes.push(master);
@@ -2654,8 +2686,9 @@
         const g = ctx.createGain();
         osc.type = "triangle";
         osc.frequency.value = 780 + Math.random() * 1700;
+        const musicActive = Boolean(this.musicPlaying && this.musicEl && !this.musicEl.paused);
         g.gain.setValueAtTime(0.0001, now);
-        g.gain.exponentialRampToValueAtTime(0.24, now + 0.004);
+        g.gain.exponentialRampToValueAtTime(musicActive ? 0.08 : 0.24, now + 0.004);
         g.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
         osc.connect(g);
         g.connect(fireGain);

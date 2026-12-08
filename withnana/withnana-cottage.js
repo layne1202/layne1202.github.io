@@ -2500,11 +2500,13 @@
 
     interactFireplace() {
       this.fireBoostUntil = Date.now() + 5000;
-      const playing = CD.CottageAudio.hasActiveSound();
-      if (playing) {
-        CD.CottageAudio.stopAll();
+      const firePlaying = Boolean(CD.CottageAudio.isPlaying && (CD.CottageAudio.levels?.fireplace || 0) > 0.02);
+      const musicActive = Boolean(CD.CottageAudio.getMusicState?.().playing);
+      if (firePlaying) {
+        // Stop ONLY fireplace/ambient mixer — NEVER interrupt the vinyl record!
+        CD.CottageAudio.stopMixer?.();
         this.spawnSceneFloat(10.8, 72, ["✨", "🔥"], 4);
-        this.host.showToast("🔥 炉火轻摇，已收起壁炉柴火声", 1900);
+        this.host.showToast(musicActive ? "🔥 已收起背景炉火声，唱片继续播放" : "🔥 炉火轻摇，已收起壁炉柴火声", 1900);
       } else {
         CD.CottageAudio.startMixer({ fireplace: 0.68, rain: 0, purr: 0, piano: 0 });
         this.spawnSceneFloat(10.8, 72, ["✨", "🔥", "✦"], 7);
@@ -2524,7 +2526,12 @@
         } else {
           this.showPetBubble("pet_cat", "烤烤壁炉好暖和呀~ 🔥", 2800);
         }
-        this.host.showToast("🔥 添了一块胡桃木柴，炉火窜起正噼啪作响（再点静默）", 2500);
+        this.host.showToast(
+          musicActive
+            ? "🔥 炉火已转为低声白噪伴奏，衬托黑胶音乐（再点关闭）"
+            : "🔥 添了一块胡桃木柴，炉火窜起正噼啪作响（再点静默）",
+          2500
+        );
       }
       this.syncState(false);
     }
@@ -5223,13 +5230,8 @@
         const masterBtn = body.querySelector("#wn-mix-master-btn");
         masterBtn?.addEventListener("click", () => {
           if (CD.CottageAudio.isPlaying) {
-            CD.CottageAudio.timers.forEach((id) => clearInterval(id));
-            CD.CottageAudio.timers = [];
-            CD.CottageAudio.nodes.forEach((n) => { try { n.stop?.(); n.disconnect?.(); } catch {} });
-            CD.CottageAudio.nodes = [];
-            CD.CottageAudio.channelGains = {};
-            CD.CottageAudio.isPlaying = false;
-            this.host.showToast("🔇 已关闭客厅环境白噪音");
+            CD.CottageAudio.stopMixer?.();
+            this.host.showToast("已关闭客厅环境白噪音");
           } else {
             if (!Object.values(curLevels).some((v) => v > 0.02)) { curLevels.fireplace = 0.45; curLevels.piano = 0.35; }
             CD.CottageAudio.startMixer(curLevels);
