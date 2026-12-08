@@ -982,10 +982,26 @@ function normalizePeriodCare(raw) {
     }))
     .filter((h) => h.id && (h.drink || h.message));
 
+  const crampLogs = (Array.isArray(src.crampLogs) ? src.crampLogs : [])
+    .map((x) => {
+      const date = cleanDate(x?.date || "");
+      if (!date) return null;
+      return {
+        id: cleanStr(x?.id || genId("crmp"), 40),
+        date,
+        note: cleanStr(x?.note || "", 120)
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 36);
+  const crampCheckSnoozeUntil = cleanDate(src.crampCheckSnoozeUntil || "");
+
   return {
-    cycleLength,
     periodLength,
     cycles,
+    crampLogs,
+    crampCheckSnoozeUntil,
     dailyLogs,
     sos,
     takeoutTemplates,
@@ -5043,10 +5059,26 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       } else if (act === "delete_cycle") {
         const cid = cleanStr(pcReq.id || "", 40);
         if (cid) pc.cycles = pc.cycles.filter((c) => c.id !== cid);
+      } else if (act === "mark_cramp") {
+        const cd = cleanDate(pcReq.date || "") || todayStr;
+        const note = cleanStr(pcReq.note || "", 120);
+        const existingIdx = pc.crampLogs.findIndex((x) => x.date === cd);
+        const entry = {
+          id: existingIdx !== -1 ? pc.crampLogs[existingIdx].id : genId("crmp"),
+          date: cd,
+          note
+        };
+        if (existingIdx !== -1) pc.crampLogs[existingIdx] = entry;
+        else pc.crampLogs.unshift(entry);
+        pc.crampCheckSnoozeUntil = "";
+      } else if (act === "delete_cramp") {
+        const cid = cleanStr(pcReq.id || "", 40);
+        if (cid) pc.crampLogs = pc.crampLogs.filter((x) => x.id !== cid);
+      } else if (act === "snooze_cramp_check") {
+        const days = Math.max(1, Math.min(10, Math.round(Number(pcReq.days) || 3)));
+        const dt = new Date(Date.now() + (8 * 3600 + days * 86400) * 1000);
+        pc.crampCheckSnoozeUntil = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
       } else if (act === "set_config") {
-        if (Number.isFinite(Number(pcReq.cycleLength))) {
-          pc.cycleLength = Math.max(21, Math.min(45, Math.round(Number(pcReq.cycleLength))));
-        }
         if (Number.isFinite(Number(pcReq.periodLength))) {
           pc.periodLength = Math.max(2, Math.min(10, Math.round(Number(pcReq.periodLength))));
         }
@@ -5089,6 +5121,17 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           note: note || pc.dailyLogs[todayStr]?.note || "",
           updatedAt: now
         };
+        if (pcReq.alsoMarkCramp) {
+          const existingIdx = pc.crampLogs.findIndex((x) => x.date === todayStr);
+          const entry = {
+            id: existingIdx !== -1 ? pc.crampLogs[existingIdx].id : genId("crmp"),
+            date: todayStr,
+            note
+          };
+          if (existingIdx !== -1) pc.crampLogs[existingIdx] = entry;
+          else pc.crampLogs.unshift(entry);
+          pc.crampCheckSnoozeUntil = "";
+        }
         pushSignal("him", "❤️‍🩹", note ? `肚子有点不舒服：${note}` : "肚子有点不舒服，茶杯亮起暖红光等你泡热茶～");
       } else if (act === "sos_off") {
         if (pc.sos) {

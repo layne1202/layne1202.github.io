@@ -2428,7 +2428,7 @@
     careEl.dataset.careAct = "";
 
     if (pcState && myRole === "him" && pcState.sosActive) {
-      careEl.textContent = `❤️‍🩹 ${herName}说肚子不舒服 · 点这里送暖茶卡 / 复制外卖备注`;
+      careEl.textContent = `❤️‍🩹 ${herName}说肚子不舒服 · 点这里看看并安抚她`;
       careEl.classList.add("is-period-sos");
       careEl.dataset.careAct = "period";
       careEl.hidden = false;
@@ -2436,14 +2436,21 @@
     }
     if (pcState && myRole === "him" && pcState.prePeriodAlert) {
       const dLbl = pcState.daysUntilNext > 0 ? `还有 ${pcState.daysUntilNext} 天` : "就在这两天";
-      careEl.textContent = `🤫 ${herName}经期预计${dLbl} · 提前备好关心，这两天多顺着她～`;
+      careEl.textContent = `🤫 距${herName}第 9 天姨妈期${dLbl} · 这两天多顺着她～`;
       careEl.classList.add("is-period-warn");
       careEl.dataset.careAct = "period";
       careEl.hidden = false;
       return;
     }
-    if (pcState && myRole === "her" && pcState.sosRespondedFresh && pcState.sos?.responseDrink) {
-      careEl.textContent = `${pcState.sos.responseEmoji || "🫖"} ${himName}刚给你泡了「${pcState.sos.responseDrink}」· 点开看看 ♡`;
+    if (pcState && myRole === "her" && pcState.monthlyCrampAsk) {
+      careEl.textContent = "🌷 差不多过了一个月啦 · 最近有肚子疼吗？点这里记录";
+      careEl.classList.add("is-period-warn");
+      careEl.dataset.careAct = "period";
+      careEl.hidden = false;
+      return;
+    }
+    if (pcState && myRole === "her" && pcState.sosRespondedFresh && pcState.sos?.responseText) {
+      careEl.textContent = `💌 ${himName}回应了你的不舒服提醒 · 点开看看 ♡`;
       careEl.classList.add("is-period-tea");
       careEl.dataset.careAct = "period";
       careEl.hidden = false;

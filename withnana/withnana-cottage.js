@@ -53,27 +53,27 @@
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
   }
 
-  /* ==================== WARM TEA PERIOD CARE & CYCLE ENGINE ==================== */
+  /* ==================== NANA'S CRAMP-DAY-9 PERIOD CARE ENGINE ==================== */
   const PERIOD_SYMPTOMS = [
     { id: "cramp", label: "小腹坠痛" },
     { id: "backache", label: "腰酸背痛" },
     { id: "cold", label: "手脚冰凉" },
     { id: "sleepy", label: "容易犯困" },
     { id: "sensitive", label: "情绪委屈" },
-    { id: "sweet", label: "想喝热甜饮" }
+    { id: "sweet", label: "想喝热的" }
   ];
-  const PERIOD_PAIN_LABELS = ["无不适", "轻度闷胀", "有点疼", "很需要抱抱"];
-  const WARM_TEA_CARDS = [
-    { drink: "红糖姜茶", emoji: "🫖", msg: "给你递来一杯滚烫的红糖姜茶，乖乖捂好肚子、别碰凉水哦 ♡" },
-    { drink: "桂圆红枣茶", emoji: "🍵", msg: "泡好暖宫桂圆红枣茶放在桌边啦，累了就早点靠着休息～" },
-    { drink: "热乎乎可可", emoji: "🍫", msg: "一杯甜甜热可可敬上！今天所有小情绪我都无条件接住 ♡" },
-    { drink: "暖胃热牛奶", emoji: "🥛", msg: "热牛奶端好啦，隔空抱抱我们娜娜，不舒服随时叫我" }
+  const PERIOD_PAIN_LABELS = ["无不适", "轻度闷胀", "有点疼", "很难受"];
+  const HIM_QUICK_REPLIES = [
+    "乖乖先敷暖宝宝，我马上给你打语音陪着你 ♡",
+    "今天别硬撑啦，想吃什么热的告诉我，我来安排～",
+    "隔空抱抱我们娜娜，这两天所有小情绪我都接住 ♡"
   ];
-  const DEFAULT_TAKEOUT_TPLS = [
-    { id: "tpl_ginger", label: "红糖姜茶外卖备注", text: "女生生理期喝的，麻烦一定做滚烫热的、去冰全糖，姜味暖一点，辛苦商家多套一个保温袋，谢谢！" },
-    { id: "tpl_warm_meal", label: "清淡暖胃餐备注", text: "家里女生生理期，麻烦少油少辣、完全不要冰饮和生冷配菜，如果方便麻烦多给一小碗热汤，非常感谢！" },
-    { id: "tpl_hot_milk_tea", label: "热奶茶/红豆鲜奶备注", text: "女生经期喝的，请做热饮（要烫一点不要温的）、少糖、去冰，有红豆或燕麦可以加一份，谢谢老板！" }
+  const HIM_CARE_CHECKLIST = [
+    { id: "warm_food", text: "问问她想喝/吃什么热的，顺手帮她安排好" },
+    { id: "evening_call", text: "今晚早点空出时间，打语音或视频多陪陪她" },
+    { id: "extra_gentle", text: "这两天把脾气收起来，不讲大道理，多夸多顺着她" }
   ];
+  const CARE_CHK_STORAGE_KEY = "withnana-period-care-chk-v1";
 
   function getBeijingDateStr(offsetDays = 0) {
     const d = new Date(Date.now() + (8 * 3600 + offsetDays * 86400) * 1000);
@@ -100,51 +100,18 @@
     return `${m}月${d}日`;
   }
 
-  async function copyTextSafely(text) {
-    const str = String(text || "");
-    if (!str) return false;
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-        await navigator.clipboard.writeText(str);
-        return true;
-      }
-    } catch {}
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = str;
-      ta.setAttribute("readonly", "");
-      ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      ta.setSelectionRange(0, str.length);
-      const ok = document.execCommand("copy");
-      document.body.removeChild(ta);
-      return Boolean(ok);
-    } catch {
-      return false;
-    }
-  }
-
   function computePeriodCareState(rawPc, todayOverride = "") {
     const pc = rawPc && typeof rawPc === "object" ? rawPc : {};
     const today = todayOverride || getBeijingDateStr(0);
-    const cfgCycleLen = Math.max(21, Math.min(45, Number(pc.cycleLength) || 28));
     const periodLen = Math.max(2, Math.min(10, Number(pc.periodLength) || 5));
     const cycles = (Array.isArray(pc.cycles) ? pc.cycles : [])
       .filter((c) => c && /^\d{4}-\d{2}-\d{2}$/.test(c.startDate || ""))
       .slice()
       .sort((a, b) => b.startDate.localeCompare(a.startDate));
-
-    // Rolling real average cycle length from up to 5 recent valid intervals (18..55 days)
-    const intervals = [];
-    for (let i = 0; i < Math.min(cycles.length - 1, 5); i++) {
-      const span = diffDaysIso(cycles[i + 1].startDate, cycles[i].startDate);
-      if (span !== null && span >= 18 && span <= 55) intervals.push(span);
-    }
-    const avgCycleLen = intervals.length
-      ? Math.round(intervals.reduce((a, b) => a + b, 0) / intervals.length)
-      : cfgCycleLen;
+    const crampLogs = (Array.isArray(pc.crampLogs) ? pc.crampLogs : [])
+      .filter((x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date || ""))
+      .slice()
+      .sort((a, b) => b.date.localeCompare(a.date));
 
     const latest = cycles[0] || null;
     let isOnPeriod = false;
@@ -165,26 +132,43 @@
       }
     }
 
+    // Nana's real natural pattern: Belly cramp Day 1 -> 9th day (crampDate + 8 days) = expected period start!
+    const latestCramp = crampLogs.find((x) => x.date <= today) || crampLogs[0] || null;
+    const crampSuperseded = Boolean(latestCramp && latest && latest.startDate >= latestCramp.date);
+    const crampDiff = latestCramp ? diffDaysIso(latestCramp.date, today) : null;
+    const activeCramp =
+      !isOnPeriod && latestCramp && !crampSuperseded && crampDiff !== null && crampDiff >= 0 && crampDiff <= 15
+        ? latestCramp
+        : null;
+    const crampDayIndex = activeCramp ? crampDiff + 1 : 0; // 1..16 (9 = expected period day)
+
     let predictedStart = "";
     let predictedEnd = "";
     let daysUntilNext = null;
-    let ovulationDate = "";
-    if (latest) {
-      let nextStart = addDaysIso(latest.startDate, avgCycleLen);
-      let dNext = diffDaysIso(today, nextStart);
-      if (!isOnPeriod && dNext !== null && dNext < -14) {
-        const skips = Math.floor((-dNext) / avgCycleLen);
-        nextStart = addDaysIso(nextStart, skips * avgCycleLen);
-        dNext = diffDaysIso(today, nextStart);
-      }
-      predictedStart = nextStart;
-      predictedEnd = addDaysIso(nextStart, periodLen - 1);
-      daysUntilNext = dNext;
-      ovulationDate = addDaysIso(nextStart, -14);
+    if (activeCramp) {
+      predictedStart = addDaysIso(activeCramp.date, 8); // Day 9 inclusive (Day 1 = cramp day)
+      predictedEnd = addDaysIso(predictedStart, periodLen - 1);
+      daysUntilNext = diffDaysIso(today, predictedStart); // 8 on Day 1, 2 on Day 7, 1 on Day 8, 0 on Day 9
     }
 
-    // Silent 2-day gentle pre-period alert for him (also covers 0..-5 late window when not started yet)
-    const prePeriodAlert = Boolean(!isOnPeriod && latest && daysUntilNext !== null && daysUntilNext <= 2 && daysUntilNext >= -5);
+    // Silent 2-day gentle pre-period alert for him (Day 7, 8, 9, and up to 4 days past Day 9 if not marked yet)
+    const prePeriodAlert = Boolean(!isOnPeriod && activeCramp && daysUntilNext !== null && daysUntilNext <= 2 && daysUntilNext >= -4);
+
+    // Background ~1 month gentle check-in for Nana: "差不多过了一个月啦，最近有肚子疼吗？"
+    const snoozeUntil = /^\d{4}-\d{2}-\d{2}$/.test(pc.crampCheckSnoozeUntil || "") ? pc.crampCheckSnoozeUntil : "";
+    const isSnoozed = Boolean(snoozeUntil && today < snoozeUntil);
+    const anchorCandidates = [latestCramp?.date, latest?.startDate].filter((d) => d && d <= today).sort().reverse();
+    const lastAnchorDate = anchorCandidates[0] || "";
+    const daysSinceAnchor = lastAnchorDate ? diffDaysIso(lastAnchorDate, today) : null;
+    const recentCramp = Boolean(latestCramp && crampDiff !== null && crampDiff >= 0 && crampDiff < 20);
+    const monthlyCrampAsk = Boolean(
+      !isOnPeriod &&
+      !activeCramp &&
+      !recentCramp &&
+      !isSnoozed &&
+      daysSinceAnchor !== null &&
+      daysSinceAnchor >= 26
+    );
 
     const sos = pc.sos && typeof pc.sos === "object" ? pc.sos : null;
     const nowMs = Date.now();
@@ -193,30 +177,29 @@
     const respAgeMs = sos?.respondedAt ? Math.max(0, nowMs - Date.parse(sos.respondedAt)) : Infinity;
     const sosRespondedFresh = Boolean(sos?.respondedAt && respAgeMs < 18 * 3600 * 1000);
 
-    const takeoutTemplates = Array.isArray(pc.takeoutTemplates) && pc.takeoutTemplates.length
-      ? pc.takeoutTemplates
-      : DEFAULT_TAKEOUT_TPLS;
-
     return {
       today,
-      cycleLength: cfgCycleLen,
-      avgCycleLen,
       periodLength: periodLen,
       cycles,
+      crampLogs,
       latest,
+      latestCramp,
+      activeCramp,
+      crampDayIndex,
       isOnPeriod,
       periodDay,
       activeCycle,
       predictedStart,
       predictedEnd,
       daysUntilNext,
-      ovulationDate,
       prePeriodAlert,
+      monthlyCrampAsk,
+      lastAnchorDate,
+      daysSinceAnchor,
       sos,
       sosActive,
       sosRespondedFresh,
       dailyLogs: pc.dailyLogs && typeof pc.dailyLogs === "object" ? pc.dailyLogs : {},
-      takeoutTemplates,
       careHistory: Array.isArray(pc.careHistory) ? pc.careHistory : []
     };
   }
@@ -966,9 +949,9 @@
                   <button type="button" class="wn-hotspot wn-hs-sofa" data-cottage-action="sofa" aria-label="云朵沙发与抱枕">
                     <span class="wn-hotspot-tip">🛋 拍松云朵抱枕</span>
                   </button>
-                  <button type="button" class="wn-hotspot wn-hs-cups" id="wn-hs-cups" data-cottage-action="clink" aria-label="茶几暖茶杯 · 热饮云干杯与经期贴心日历">
+                  <button type="button" class="wn-hotspot wn-hs-cups" id="wn-hs-cups" data-cottage-action="clink" aria-label="茶几暖茶杯 · 经期日历与贴心护理">
                     <span class="wn-cups-glow" id="wn-cups-glow" hidden aria-hidden="true"></span>
-                    <span class="wn-hotspot-tip" id="wn-tip-cups">☕ 热饮云干杯 · 暖茶经期日历</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-cups">🌸 暖茶经期日历</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-rug" id="wn-hs-rug" data-cottage-action="rug" aria-label="轻点客厅羊绒地毯 · 发现随机惊喜或掀地毯藏秘密">
                     <span class="wn-rug-glint" id="wn-rug-glint" hidden aria-hidden="true"></span>
@@ -2404,13 +2387,12 @@
           const herName = st.profile?.her?.name || "娜娜";
           if (myRole === "him" && nextPc.sos?.active && (nextPc.sos.id !== prevSosId || !prevSosActive)) {
             CD.CottageAudio.playFoley("chime");
-            this.spawnSceneFloat(46, 73, ["❤️‍🩹", "🫖", "♡"], 7);
-            this.host.showToast(`❤️‍🩹 ${herName}说肚子不舒服，茶杯亮起暖红光啦 · 点茶杯送暖茶卡或外卖备注`, 4200);
+            this.spawnSceneFloat(46, 73, ["❤️‍🩹", "♡", "✦"], 7);
+            this.host.showToast(`❤️‍🩹 ${herName}说肚子不舒服，茶杯亮起暖红光啦 · 点茶杯看看她`, 4000);
           } else if (myRole === "her" && nextPc.sos?.respondedAt && nextPc.sos.respondedAt !== prevRespAt) {
-            CD.CottageAudio.playFoley("clink");
-            this.spawnClinkSparks();
-            this.spawnSceneFloat(46, 73, [nextPc.sos.responseEmoji || "🫖", "♡", "✨"], 7);
-            this.host.showToast(`${nextPc.sos.responseEmoji || "🫖"} ${himName}刚给你递来「${nextPc.sos.responseDrink || "暖茶"}」♡`, 3600);
+            CD.CottageAudio.playFoley("chime");
+            this.spawnSceneFloat(46, 73, ["💌", "♡", "✨"], 7);
+            this.host.showToast(`💌 ${himName}回应了你：“${nextPc.sos.responseText || "乖乖休息，我陪着你 ♡"}”`, 3800);
           }
         }
       }
@@ -3072,7 +3054,7 @@
       const showSosCrimson = myRole === "him" && pcState.sosActive;
       const showPreWarn = myRole === "him" && !pcState.sosActive && pcState.prePeriodAlert;
       const showHerWarmTea = myRole === "her" && pcState.sosRespondedFresh;
-      const showHerSos = myRole === "her" && pcState.sosActive;
+      const showHerSos = myRole === "her" && (pcState.sosActive || pcState.monthlyCrampAsk);
 
       if (cupsBtn) {
         cupsBtn.classList.toggle("is-sos", showSosCrimson);
@@ -3084,42 +3066,26 @@
       }
       if (tipEl) {
         if (showSosCrimson) {
-          tipEl.textContent = `❤️‍🩹 ${herName}说肚子不舒服 · 点茶杯送暖茶/外卖备注`;
+          tipEl.textContent = `❤️‍🩹 ${herName}说肚子不舒服 · 点茶杯查看并安抚她`;
         } else if (showPreWarn) {
           const dLbl = pcState.daysUntilNext > 0 ? `还有 ${pcState.daysUntilNext} 天` : "就在这两天";
-          tipEl.textContent = `🤫 静默预警 · ${herName}经期预计${dLbl} · 点茶杯查看`;
+          tipEl.textContent = `🤫 静默提醒 · 距第 9 天${dLbl} · 点茶杯查看`;
         } else if (showHerWarmTea) {
-          tipEl.textContent = `${pcState.sos?.responseEmoji || "🫖"} ${himName}刚给你泡了「${pcState.sos?.responseDrink || "暖茶"}」· 点击查看`;
+          tipEl.textContent = `💌 ${himName}给你留了贴心回应 · 点茶杯看看`;
         } else if (showHerSos) {
-          tipEl.textContent = `❤️‍🩹 已亮起${himName}的暖红茶杯 · 点茶杯查看护理日历`;
-        } else if (v2.cups?.bothSteaming) {
-          tipEl.textContent = `🥂 云干杯中 · ${v2.cups.him.drink} ⇄ ${v2.cups.her.drink}`;
+          tipEl.textContent = pcState.sosActive
+            ? `❤️‍🩹 已亮起${himName}的暖红茶杯 · 点茶杯查看`
+            : "🌷 差不多过了一个月啦 · 点茶杯记一下有没有肚子疼";
         } else {
-          tipEl.textContent = "☕ 热饮云干杯 · 暖茶经期日历";
+          tipEl.textContent = "🌸 暖茶经期日历";
         }
       }
     }
 
     async interactCoffeeCups() {
-      CD.CottageAudio.playFoley("clink");
-      this.spawnClinkSparks();
-      this.spawnSceneFloat(46, 74, ["☕", "✦", "🫧"], 5);
-      const st = this.host.getState();
-      // Subtle reactive perk-up from one idle pet at the clink sound
-      const catIdle = Date.now() >= (this.petBusyUntil.pet_cat || 0);
-      const dogIdle = Date.now() >= (this.petBusyUntil.pet_dog || 0);
-      if (catIdle || dogIdle) {
-        const pick = catIdle && dogIdle ? (Math.random() < 0.5 ? "pet_cat" : "pet_dog") : catIdle ? "pet_cat" : "pet_dog";
-        this.petPositions[pick].pose = "look_up";
-        this.syncState(false);
-        window.setTimeout(() => {
-          if (this.mounted && this.petPositions[pick]?.pose === "look_up") {
-            this.petPositions[pick].pose = "cozy";
-            this.syncState(false);
-          }
-        }, 1800);
-      }
-      this.openCupsModal("auto");
+      CD.CottageAudio.playFoley("chime");
+      this.spawnSceneFloat(46, 74, ["🌸", "✦", "♡"], 5);
+      this.openCupsModal();
     }
 
     interactSofa() {
@@ -5476,26 +5442,15 @@
       this.host.openModal("wn-simple-modal");
     }
 
-    openCupsModal(initialTab = "auto") {
+    openCupsModal() {
       const initSt = this.host.getState?.() || {};
-      const initRole = initSt.viewer?.role || "him";
       const initPc = computePeriodCareState(initSt.cottageV2?.prefs?.periodCare);
-      let activeTab = initialTab;
-      if (activeTab === "auto") {
-        activeTab =
-          (initRole === "him" && (initPc.sosActive || initPc.prePeriodAlert)) ||
-          (initRole === "her" && (initPc.sosActive || initPc.isOnPeriod || initPc.sosRespondedFresh))
-            ? "period"
-            : "cups";
-      }
 
       const todayStr = getBeijingDateStr(0);
       let calYear = Number(todayStr.slice(0, 4));
       let calMonth = Number(todayStr.slice(5, 7)); // 1..12
       let selectedDay = "";
-      let showBackdate = false;
-      let showConfig = false;
-      let showTplEditor = false;
+      let showDateEditor = false;
       let showHistory = false;
       let pcBusy = false;
 
@@ -5503,6 +5458,20 @@
       let draftPain = Number(todayLog.pain || 2) || 2;
       let draftSymptoms = new Set(Array.isArray(todayLog.symptoms) ? todayLog.symptoms : []);
       let draftNote = String(todayLog.note || "");
+      let draftAlsoCramp = !initPc.isOnPeriod && !initPc.activeCramp;
+      let draftHimReply = "";
+
+      const getCareChkState = (cycleKey) => {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(CARE_CHK_STORAGE_KEY) || "{}");
+          return parsed && parsed.key === cycleKey && parsed.done ? parsed.done : {};
+        } catch { return {}; }
+      };
+      const toggleCareChk = (cycleKey, itemId) => {
+        const cur = getCareChkState(cycleKey);
+        cur[itemId] = !cur[itemId];
+        try { localStorage.setItem(CARE_CHK_STORAGE_KEY, JSON.stringify({ key: cycleKey, done: cur })); } catch {}
+      };
 
       const sendPeriodAction = async (payload, btnEl = null, busyText = "同步中…") => {
         if (pcBusy) return null;
@@ -5548,10 +5517,12 @@
           const span = Math.min(12, Math.max(0, diffDaysIso(c.startDate, end) || 0));
           for (let i = 0; i <= span; i++) periodSet.add(addDaysIso(c.startDate, i));
         }
+        const crampSet = new Set((pcState.crampLogs || []).map((x) => x.date));
         const predSet = new Set();
-        if (pcState.predictedStart) {
+        const day9Iso = pcState.predictedStart || "";
+        if (day9Iso) {
           for (let i = 0; i < pcState.periodLength; i++) {
-            const dIso = addDaysIso(pcState.predictedStart, i);
+            const dIso = addDaysIso(day9Iso, i);
             if (!periodSet.has(dIso)) predSet.add(dIso);
           }
         }
@@ -5562,8 +5533,9 @@
           const cls = ["wn-pc-cell"];
           if (iso === pcState.today) cls.push("is-today");
           if (periodSet.has(iso)) cls.push("is-period");
+          else if (crampSet.has(iso)) cls.push("is-cramp");
           else if (predSet.has(iso)) cls.push("is-predicted");
-          if (iso === pcState.ovulationDate && !periodSet.has(iso)) cls.push("is-ovul");
+          if (iso === day9Iso && !periodSet.has(iso)) cls.push("is-day9");
           if (pcState.dailyLogs?.[iso]) cls.push("has-log");
           if (iso === selectedDay) cls.push("is-selected");
           cells.push(`<button type="button" class="${cls.join(" ")}" data-pc-day="${iso}"><span>${day}</span></button>`);
@@ -5577,114 +5549,62 @@
         const isHer = myRole === "her";
         const himName = st.profile?.him?.name || "振国";
         const herName = st.profile?.her?.name || "娜娜";
-        const cups = st.cottageV2?.cups || { him: {}, her: {} };
-        const myCup = isHer ? cups.her : cups.him;
         const pcState = computePeriodCareState(st.cottageV2?.prefs?.periodCare);
-        const hasPeriodDot = pcState.sosActive || (myRole === "him" && pcState.prePeriodAlert) || (isHer && (pcState.isOnPeriod || pcState.sosRespondedFresh));
 
-        document.getElementById("wn-simple-title").textContent = "☕ 暖茶杯 · 热饮与贴心日历";
+        document.getElementById("wn-simple-title").textContent = "🌸 暖茶经期日历";
         const body = document.getElementById("wn-simple-body");
         if (!body) return;
 
-        const tabsHtml = `
-          <div class="wn-cup-tabs" role="tablist">
-            <button type="button" class="wn-cup-tab${activeTab === "cups" ? " is-active" : ""}" data-cup-tab="cups" role="tab" aria-selected="${activeTab === "cups"}">
-              ☕ 云干杯热饮
-            </button>
-            <button type="button" class="wn-cup-tab${activeTab === "period" ? " is-active" : ""}" data-cup-tab="period" role="tab" aria-selected="${activeTab === "period"}">
-              🌸 暖茶经期日历${hasPeriodDot ? `<i class="wn-cup-tab-dot${pcState.sosActive ? " is-sos" : ""}"></i>` : ""}
-            </button>
-          </div>
-        `;
+        let heroTag = "肚子疼第 9 天规律";
+        let heroTitle = isHer
+          ? "肚子疼那天点一下记录，自动标好第 9 天姨妈期 ♡"
+          : `记下${herName}肚子疼那天，自动推算第 9 天姨妈期`;
+        let heroSub = "无固定周期 · 按真实体感记录，提前 2 天静默提醒";
+        let progressHtml = "";
 
-        if (activeTab === "cups") {
-          body.innerHTML = `
-            <div class="wn-form-stack">
-              ${tabsHtml}
-              <div class="wn-dual-notes-grid">
-                <div class="wn-pet-panel-card" style="padding:0.72rem;">
-                  <strong style="font-family:var(--font-serif);font-size:0.84rem;">☕ ${esc(himName)}</strong>
-                  <div style="font-size:0.86rem;color:var(--text-strong);">${cups.him?.steaming ? `${esc(cups.him.emoji)} ${esc(cups.him.drink)}` : "空杯"}</div>
-                </div>
-                <div class="wn-pet-panel-card" style="padding:0.72rem;">
-                  <strong style="font-family:var(--font-serif);font-size:0.84rem;">🌷 ${esc(herName)}</strong>
-                  <div style="font-size:0.86rem;color:var(--text-strong);">${cups.her?.steaming ? `${esc(cups.her.emoji)} ${esc(cups.her.drink)}` : "空杯"}</div>
-                </div>
-              </div>
-              <div class="wn-ctrl-row">
-                <div class="wn-drink-grid">
-                  ${CD.DRINK_PRESETS.map(
-                    (d) => `<button type="button" class="wn-drink-chip${myCup?.steaming && myCup?.drink === d.drink ? " is-picked" : ""}" data-drink="${esc(d.drink)}" data-emoji="${esc(d.emoji)}"><span style="font-size:1.25rem;">${d.emoji}</span><span>${esc(d.drink)}</span></button>`
-                  ).join("")}
-                </div>
-              </div>
-              <button type="button" class="wn-ghost-btn wn-btn-sm wn-btn-full" id="wn-cup-quick-clink">
-                🥂 隔空轻碰一下杯，给${esc(isHer ? himName : herName)}捎句暖意
-              </button>
-            </div>
-          `;
-          body.querySelectorAll("[data-cup-tab]").forEach((b) => {
-            b.addEventListener("click", () => { activeTab = b.dataset.cupTab || "cups"; renderBody(); });
-          });
-          body.querySelector("#wn-cup-quick-clink")?.addEventListener("click", async () => {
-            CD.CottageAudio.playFoley("clink");
-            this.spawnClinkSparks();
-            this.host.showToast(`🥂 与${isHer ? himName : herName}隔空轻轻碰了一杯热饮 ✦`, 2200);
-            try {
-              await this.host.apiFetch("/signals", {
-                method: "POST",
-                body: JSON.stringify({ kind: "note", emoji: "🥂", text: "端起茶几上的热饮，隔空和你碰了一杯" })
-              });
-            } catch {}
-          });
-          body.querySelectorAll("[data-drink]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-              const res = await this.host.apiFetch("/home/cup", {
-                method: "POST",
-                body: JSON.stringify({ drink: btn.dataset.drink, emoji: btn.dataset.emoji })
-              });
-              if (!res.ok) { this.host.showToast(res.data?.error || "倒杯失败"); return; }
-              st.cottageV2 = res.data.cottageV2;
-              if (res.data.home) st.home = res.data.home;
-              if (res.data.petLogs) st.petLogs = res.data.petLogs;
-              this.syncState(false);
-              if (res.data.clinked) {
-                CD.CottageAudio.playFoley("clink");
-                this.spawnClinkSparks();
-                this.host.closeModal("wn-simple-modal");
-                this.host.showToast(`🥂 叮 ✦ 跨越 ${(st.profile?.distanceKm || 1089).toLocaleString()} 公里的云干杯达成！暖意 +18`, 3200);
-              } else {
-                CD.CottageAudio.playFoley("chime");
-                renderBody();
-                this.host.showToast(`☕ 已倒好热气腾腾的「${btn.dataset.drink}」，等另一半来碰杯 ✦`, 2400);
-              }
-            });
-          });
-          return;
-        }
-
-        // ---- TAB 2: WARM TEA PERIOD CARE & CALENDAR ----
-        let heroTag = "暖茶日历";
-        let heroTitle = "记录首次经期，开启双人贴心预测";
-        let heroSub = `默认周期 ${pcState.avgCycleLen} 天 · 经期 ${pcState.periodLength} 天`;
         if (pcState.isOnPeriod) {
           heroTag = `经期第 ${pcState.periodDay} 天`;
-          heroTitle = isHer ? "这几天好好歇着，记得多喝热乎乎的水 ♡" : `${herName}正在经期第 ${pcState.periodDay} 天 · 多哄哄她`;
-          heroSub = `本次开始 ${formatShortCnDate(pcState.activeCycle.startDate)} · 平均周期 ${pcState.avgCycleLen} 天`;
-        } else if (pcState.latest && pcState.daysUntilNext !== null) {
-          if (pcState.daysUntilNext > 2) {
-            heroTag = `距下次预计 ${pcState.daysUntilNext} 天`;
-            heroTitle = `预计 ${formatShortCnDate(pcState.predictedStart)} 来访`;
-            heroSub = `平均周期 ${pcState.avgCycleLen} 天 · 经期 ${pcState.periodLength} 天`;
-          } else if (pcState.daysUntilNext >= 0) {
-            heroTag = pcState.daysUntilNext === 0 ? "预计就是今天" : `还有 ${pcState.daysUntilNext} 天`;
-            heroTitle = isHer ? `预计 ${formatShortCnDate(pcState.predictedStart)} 来访 · 注意保暖` : `预计 ${formatShortCnDate(pcState.predictedStart)} 来访 · 静默预警已开启`;
-            heroSub = `平均周期 ${pcState.avgCycleLen} 天 · 提前备好热饮与关心`;
+          heroTitle = isHer
+            ? "这几天好好歇着，记得保暖多喝热乎乎的水 ♡"
+            : `${herName}正在经期第 ${pcState.periodDay} 天 · 多陪陪多哄哄她`;
+          heroSub = `本次开始 ${formatShortCnDate(pcState.activeCycle.startDate)}`;
+        } else if (pcState.activeCramp) {
+          const dIdx = pcState.crampDayIndex;
+          const dLeft = pcState.daysUntilNext;
+          heroTag = dIdx <= 9 ? `肚子疼第 ${dIdx} / 9 天` : `已过第 9 天（第 ${dIdx} 天）`;
+          if (dLeft > 0) {
+            heroTitle = isHer
+              ? `预计 ${formatShortCnDate(pcState.predictedStart)}（第 9 天）来姨妈 · 还有 ${dLeft} 天`
+              : `${herName} ${formatShortCnDate(pcState.activeCramp.date)} 肚子疼 · 还有 ${dLeft} 天到第 9 天`;
+          } else if (dLeft === 0) {
+            heroTitle = isHer
+              ? "今天就是第 9 天啦 · 注意保暖，来了轻点下方记录 ♡"
+              : `今天就是第 9 天啦 · 随时准备照顾${herName}`;
           } else {
-            heroTag = `已过预计 ${Math.abs(pcState.daysUntilNext)} 天`;
-            heroTitle = isHer ? "这几天注意休息别着凉，来了轻点下方记录" : `${herName}经期预计就在这两天，多留意她的状态`;
-            heroSub = `上次开始 ${formatShortCnDate(pcState.latest.startDate)} · 平均周期 ${pcState.avgCycleLen} 天`;
+            heroTitle = isHer
+              ? "预计就在这两天啦 · 注意休息别着凉 ♡"
+              : `${herName}预计就在这两天，多留意她的状态`;
           }
+          heroSub = `${formatShortCnDate(pcState.activeCramp.date)} 肚子疼 → 第 9 天 ${formatShortCnDate(pcState.predictedStart)}`;
+          const filledSteps = Math.max(1, Math.min(9, dIdx));
+          progressHtml = `
+            <div class="wn-pc-steps" aria-label="第 ${filledSteps} / 9 天进度">
+              ${Array.from({ length: 9 }, (_, i) => {
+                const n = i + 1;
+                const cls = ["wn-pc-step"];
+                if (n < filledSteps) cls.push("is-done");
+                else if (n === filledSteps) cls.push("is-now");
+                if (n === 9) cls.push("is-target");
+                return `<span class="${cls.join(" ")}">${n === 9 ? "9" : ""}</span>`;
+              }).join("")}
+            </div>
+          `;
+        } else if (pcState.lastAnchorDate) {
+          heroTag = `距上次已过 ${pcState.daysSinceAnchor} 天`;
+          heroTitle = isHer
+            ? "平时安安心心过日子，肚子疼了再轻点记录 ♡"
+            : `上次记录 ${formatShortCnDate(pcState.lastAnchorDate)} · 等待下次体感记录`;
+          heroSub = "约满一个月时会温柔问一句有没有肚子疼";
         }
 
         const symLabelMap = Object.fromEntries(PERIOD_SYMPTOMS.map((s) => [s.id, s.label]));
@@ -5692,27 +5612,38 @@
           ? new Date(Date.parse(pcState.sos.at) + 8 * 3600000).toISOString().slice(11, 16)
           : "";
         const selectedLog = selectedDay ? pcState.dailyLogs?.[selectedDay] : null;
+        const selectedIsCramp = selectedDay && (pcState.crampLogs || []).some((x) => x.date === selectedDay);
+        const careChkKey = pcState.activeCycle?.startDate || pcState.activeCramp?.date || pcState.today.slice(0, 7);
+        const careChkDone = getCareChkState(careChkKey);
+        const showHimChecklist = !isHer && (pcState.sosActive || pcState.prePeriodAlert || pcState.isOnPeriod);
 
         body.innerHTML = `
           <div class="wn-pc-wrap">
-            ${tabsHtml}
+            ${
+              isHer && pcState.monthlyCrampAsk
+                ? `<div class="wn-pc-ask-card">
+                     <div class="wn-pc-ask-head">
+                       <strong>🌷 差不多过了一个月啦 · 最近有肚子疼吗？</strong>
+                       <span>已过 ${pcState.daysSinceAnchor} 天</span>
+                     </div>
+                     <p>上次记录是 ${esc(formatShortCnDate(pcState.lastAnchorDate))}，如果这两天肚子有隐隐作痛，点一下记下来，我帮你标好第 9 天姨妈期～</p>
+                     <div class="wn-pc-ask-acts">
+                       <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-pc-ask-yes">🌷 今天肚子疼（标第9天）</button>
+                       <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-pc-ask-pick">选哪天疼的</button>
+                       <button type="button" class="wn-pc-mini-btn" id="wn-pc-ask-no">还没疼</button>
+                     </div>
+                   </div>`
+                : ""
+            }
 
             <div class="wn-pc-hero${pcState.isOnPeriod ? " is-period" : ""}${pcState.sosActive ? " is-sos" : ""}">
               <div class="wn-pc-hero-top">
                 <span class="wn-pc-pill">${esc(heroTag)}</span>
-                <button type="button" class="wn-pc-mini-btn" id="wn-pc-cfg-toggle">${showConfig ? "收起设置" : `周期 ${pcState.avgCycleLen}天 ▾`}</button>
+                <button type="button" class="wn-pc-mini-btn" id="wn-pc-date-toggle">${showDateEditor ? "收起补记" : "补记 / 改日期"}</button>
               </div>
               <strong class="wn-pc-hero-title">${esc(heroTitle)}</strong>
               <p class="wn-pc-hero-sub">${esc(heroSub)}</p>
-              ${
-                showConfig
-                  ? `<div class="wn-pc-cfg-row">
-                       <label>周期天数 <input id="wn-pc-cfg-cyc" type="number" inputmode="numeric" min="21" max="45" value="${pcState.cycleLength}"></label>
-                       <label>经期天数 <input id="wn-pc-cfg-per" type="number" inputmode="numeric" min="2" max="10" value="${pcState.periodLength}"></label>
-                       <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-pc-cfg-save">保存</button>
-                     </div>`
-                  : ""
-              }
+              ${progressHtml}
             </div>
 
             ${
@@ -5726,30 +5657,73 @@
                        体感：${esc(PERIOD_PAIN_LABELS[pcState.sos?.pain || 2] || "有点疼")}${(pcState.sos?.symptoms || []).length ? ` · ${pcState.sos.symptoms.map((s) => esc(symLabelMap[s] || s)).join(" / ")}` : ""}
                      </p>
                      ${pcState.sos?.note ? `<blockquote class="wn-pc-quote">“${esc(pcState.sos.note)}”</blockquote>` : ""}
-                     <small>点下方暖茶卡一键给她泡上热茶，或一键复制外卖备注立刻点单！</small>
+                     <div class="wn-pc-reply-box">
+                       <div class="wn-pc-quick-chips">
+                         ${HIM_QUICK_REPLIES.map((txt, i) => `<button type="button" class="wn-pc-qchip" data-pc-qreply="${i}">${esc(txt.slice(0, 14))}…</button>`).join("")}
+                       </div>
+                       <div class="wn-pc-reply-row">
+                         <input id="wn-pc-him-reply-in" class="wn-rug-inp" type="text" maxlength="120" value="${esc(draftHimReply)}" placeholder="回她一句真心话（同步发到她手机）…">
+                         <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-pc-him-reply-send">💌 安抚她</button>
+                       </div>
+                     </div>
                    </div>`
                 : !isHer && pcState.prePeriodAlert
                   ? `<div class="wn-pc-alert is-pre">
                        <div class="wn-pc-alert-head">
-                         <strong>🤫 振国专属静默温柔预警</strong>
+                         <strong>🤫 静默温柔预警</strong>
                          <span>仅你可见</span>
                        </div>
-                       <ul class="wn-pc-tips">
-                         <li>这两天${esc(herName)}容易犯困、小情绪敏感，<strong>千万别讲大道理、别惹她生气</strong>，多顺着她哄哄她～</li>
-                         <li>提前备好红糖姜茶、暖宝宝或热饮外卖，抢在她开口前把关心送到位！</li>
-                       </ul>
+                       <p class="wn-pc-alert-meta">
+                         ${esc(herName)} ${esc(formatShortCnDate(pcState.activeCramp.date))} 肚子疼，${pcState.daysUntilNext > 0 ? `<strong>还有 ${pcState.daysUntilNext} 天就是第 9 天</strong>` : "<strong>就在这两天（第 9 天）</strong>"}。这两天容易累和情绪敏感，<strong>别讲大道理、别惹生气</strong>，多哄哄她～
+                       </p>
                      </div>`
                   : ""
             }
 
             ${
-              isHer && pcState.sosRespondedFresh && pcState.sos?.responseDrink
-                ? `<div class="wn-pc-warm-reply">
-                     <div class="wn-pc-warm-ico">${esc(pcState.sos.responseEmoji || "🫖")}</div>
-                     <div class="wn-pc-warm-copy">
-                       <strong>${esc(himName)}给你递来一杯「${esc(pcState.sos.responseDrink)}」</strong>
-                       <p>“${esc(pcState.sos.responseText || "乖乖捂好肚子哦 ♡")}”</p>
+              showHimChecklist
+                ? `<div class="wn-pc-chk-card">
+                     <div class="wn-pc-sec-head"><span>💛 这几天的贴心小事（仅你可见）</span></div>
+                     <div class="wn-pc-chk-list">
+                       ${HIM_CARE_CHECKLIST.map(
+                         (item) => `<label class="wn-pc-chk-item${careChkDone[item.id] ? " is-done" : ""}">
+                           <input type="checkbox" data-pc-hchk="${item.id}"${careChkDone[item.id] ? " checked" : ""}>
+                           <span>${esc(item.text)}</span>
+                         </label>`
+                       ).join("")}
                      </div>
+                   </div>`
+                : ""
+            }
+
+            ${
+              isHer && pcState.sosRespondedFresh && pcState.sos?.responseText
+                ? `<div class="wn-pc-warm-reply">
+                     <div class="wn-pc-warm-ico">💌</div>
+                     <div class="wn-pc-warm-copy">
+                       <strong>${esc(himName)}的贴心回应</strong>
+                       <p>“${esc(pcState.sos.responseText)}”</p>
+                     </div>
+                   </div>`
+                : ""
+            }
+
+            ${
+              showDateEditor
+                ? `<div class="wn-pc-backdate">
+                     <div class="wn-pc-bd-row">
+                       <label>记录类型
+                         <select id="wn-pc-bd-kind">
+                           <option value="cramp">🌷 肚子疼那天（自动标第9天）</option>
+                           <option value="period_start">🌸 大姨妈开始日</option>
+                           <option value="period_end">✨ 大姨妈结束日</option>
+                         </select>
+                       </label>
+                       <label>选择日期
+                         <input id="wn-pc-bd-date" type="date" value="${selectedDay || pcState.today}">
+                       </label>
+                     </div>
+                     <button type="button" class="wn-btn-primary wn-btn-sm wn-btn-full" id="wn-pc-bd-save">保存这条日期记录</button>
                    </div>`
                 : ""
             }
@@ -5761,14 +5735,14 @@
                        ${
                          pcState.isOnPeriod
                            ? `<button type="button" class="wn-btn-primary wn-btn-sm wn-pc-main-btn" id="wn-pc-end-today">✨ 已经结束啦（记今日结束）</button>`
-                           : `<button type="button" class="wn-btn-primary wn-btn-sm wn-pc-main-btn" id="wn-pc-start-today">🌸 今天大姨妈来了</button>`
+                           : `<button type="button" class="wn-btn-primary wn-btn-sm wn-pc-main-btn" id="wn-pc-mark-cramp-today">🌷 今天肚子疼（标第9天）</button>
+                              <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-pc-start-today">🌸 姨妈来啦</button>`
                        }
-                       <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-pc-backdate-toggle">${showBackdate ? "收起" : "补记日期"}</button>
                      </div>
 
                      <div class="wn-pc-feel-card">
                        <div class="wn-pc-sec-head">
-                         <span>今日体感 & 情绪</span>
+                         <span>今日体感 & 告诉${esc(himName)}</span>
                          <div class="wn-pc-pain-seg">
                            ${[1, 2, 3]
                              .map((lvl) => `<button type="button" class="wn-pc-pain-btn${draftPain === lvl ? " is-active" : ""}" data-pc-pain="${lvl}">${PERIOD_PAIN_LABELS[lvl]}</button>`)
@@ -5780,7 +5754,15 @@
                            (s) => `<button type="button" class="wn-pc-sym-chip${draftSymptoms.has(s.id) ? " is-active" : ""}" data-pc-sym="${s.id}">${s.label}</button>`
                          ).join("")}
                        </div>
-                       <input id="wn-pc-note-in" class="wn-rug-inp" type="text" maxlength="120" value="${esc(draftNote)}" placeholder="写一句想对${esc(himName)}说的悄悄话（如：想喝热乎乎红糖姜茶…）">
+                       <input id="wn-pc-note-in" class="wn-rug-inp" type="text" maxlength="120" value="${esc(draftNote)}" placeholder="想对${esc(himName)}说的话（选填，如：晚上想听你声音…）">
+                       ${
+                         !pcState.isOnPeriod && !pcState.activeCramp && !pcState.sosActive
+                           ? `<label class="wn-pc-chk-row">
+                                <input id="wn-pc-also-cramp" type="checkbox"${draftAlsoCramp ? " checked" : ""}>
+                                <span>同时记今天为「肚子疼日」（自动标第 9 天姨妈期）</span>
+                              </label>`
+                           : ""
+                       }
                        <div class="wn-pc-sos-acts">
                          <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-pc-save-log">只记体感</button>
                          ${
@@ -5790,63 +5772,6 @@
                          }
                        </div>
                      </div>
-                   </div>`
-                : `<div class="wn-pc-him-kit">
-                     <div class="wn-pc-sec-head">
-                       <span>🫖 一键送出暖茶卡（同步泡进${esc(herName)}的茶杯）</span>
-                     </div>
-                     <div class="wn-pc-tea-grid">
-                       ${WARM_TEA_CARDS.map(
-                         (c, idx) => `<button type="button" class="wn-pc-tea-card" data-pc-tea="${idx}">
-                           <span>${c.emoji}</span>
-                           <strong>${esc(c.drink)}</strong>
-                         </button>`
-                       ).join("")}
-                     </div>
-
-                     <div class="wn-pc-sec-head" style="margin-top:4px;">
-                       <span>🛵 常用暖心外卖备注 · 一键复制</span>
-                       <button type="button" class="wn-pc-mini-btn" id="wn-pc-tpl-toggle">${showTplEditor ? "完成" : "+ 新增备注"}</button>
-                     </div>
-                     <div class="wn-pc-tpl-list">
-                       ${pcState.takeoutTemplates
-                         .map(
-                           (t, idx) => `<div class="wn-pc-tpl-item">
-                             <div class="wn-pc-tpl-top">
-                               <strong>${esc(t.label)}</strong>
-                               <div class="wn-pc-tpl-btns">
-                                 ${showTplEditor && pcState.takeoutTemplates.length > 1 ? `<button type="button" class="wn-pc-mini-btn is-del" data-pc-tpl-del="${idx}">删</button>` : ""}
-                                 <button type="button" class="wn-pc-copy-btn" data-pc-tpl-copy="${idx}">📋 复制备注</button>
-                               </div>
-                             </div>
-                             <p>${esc(t.text)}</p>
-                           </div>`
-                         )
-                         .join("")}
-                     </div>
-                     ${
-                       showTplEditor
-                         ? `<div class="wn-pc-tpl-add">
-                              <input id="wn-pc-tpl-lbl" class="wn-rug-inp" type="text" maxlength="24" placeholder="备注标题（如：热红豆粥外卖备注）">
-                              <input id="wn-pc-tpl-txt" class="wn-rug-inp" type="text" maxlength="200" placeholder="给商家/骑手的贴心备注内容…">
-                              <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-pc-tpl-save">保存这条常用备注</button>
-                            </div>`
-                         : ""
-                     }
-                     <div class="wn-pc-him-aux">
-                       <button type="button" class="wn-pc-mini-btn" id="wn-pc-backdate-toggle">${showBackdate ? "收起补记" : `帮${esc(herName)}补记一次经期 ▸`}</button>
-                     </div>
-                   </div>`
-            }
-
-            ${
-              showBackdate
-                ? `<div class="wn-pc-backdate">
-                     <div class="wn-pc-bd-row">
-                       <label>开始日期 <input id="wn-pc-bd-start" type="date" value="${selectedDay || pcState.today}"></label>
-                       <label>结束日期（选填） <input id="wn-pc-bd-end" type="date" value=""></label>
-                     </div>
-                     <button type="button" class="wn-btn-primary wn-btn-sm wn-btn-full" id="wn-pc-bd-save">保存这条经期记录</button>
                    </div>`
                 : ""
             }
@@ -5860,24 +5785,26 @@
               <div class="wn-pc-cal-wk"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
               <div class="wn-pc-cal-grid">${renderCalendarGrid(pcState)}</div>
               <div class="wn-pc-cal-legend">
-                <span><i class="dot-period"></i>已记录经期</span>
-                <span><i class="dot-pred"></i>预计经期</span>
-                <span><i class="dot-log"></i>有体感记录</span>
+                <span><i class="dot-cramp"></i>肚子疼日</span>
+                <span><i class="dot-pred"></i>第9天姨妈期</span>
+                <span><i class="dot-period"></i>已记经期</span>
+                <span><i class="dot-log"></i>体感</span>
               </div>
               ${
                 selectedDay
                   ? `<div class="wn-pc-day-bar">
                        <div class="wn-pc-day-info">
-                         <strong>${esc(formatShortCnDate(selectedDay))}</strong>
+                         <strong>${esc(formatShortCnDate(selectedDay))}${selectedIsCramp ? " · 肚子疼日" : ""}</strong>
                          <span>${
                            selectedLog
                              ? `${PERIOD_PAIN_LABELS[selectedLog.pain || 0]}${(selectedLog.symptoms || []).length ? ` · ${selectedLog.symptoms.map((s) => symLabelMap[s] || s).join("/")}` : ""}${selectedLog.note ? ` · “${selectedLog.note}”` : ""}`
-                             : "轻点右侧快速标记起止日"
+                             : "轻点右侧快速标记"
                          }</span>
                        </div>
                        <div class="wn-pc-day-acts">
-                         <button type="button" class="wn-pc-mini-btn" id="wn-pc-day-start">设为开始</button>
-                         <button type="button" class="wn-pc-mini-btn" id="wn-pc-day-end">设为结束</button>
+                         <button type="button" class="wn-pc-mini-btn" id="wn-pc-day-cramp">标肚子疼</button>
+                         <button type="button" class="wn-pc-mini-btn" id="wn-pc-day-start">姨妈开始</button>
+                         <button type="button" class="wn-pc-mini-btn" id="wn-pc-day-end">结束</button>
                        </div>
                      </div>`
                   : ""
@@ -5885,10 +5812,10 @@
             </div>
 
             ${
-              pcState.cycles.length || pcState.careHistory.length
+              pcState.crampLogs.length || pcState.cycles.length
                 ? `<div class="wn-pc-foot-bar">
                      <button type="button" class="wn-pc-mini-btn" id="wn-pc-hist-toggle">
-                       ${showHistory ? "收起经期与暖茶记录 ▴" : `经期与暖茶记录（${pcState.cycles.length}次周期 · ${pcState.careHistory.length}杯暖茶）▾`}
+                       ${showHistory ? "收起历史记录 ▴" : `历史记录（${pcState.crampLogs.length}次肚子疼 · ${pcState.cycles.length}次经期）▾`}
                      </button>
                    </div>`
                 : ""
@@ -5896,12 +5823,14 @@
             ${
               showHistory
                 ? `<div class="wn-pc-hist-box">
-                     ${pcState.careHistory
-                       .slice(0, 6)
-                       .map((h) => {
-                         const ts = h.at ? new Date(Date.parse(h.at) + 8 * 3600000).toISOString().slice(5, 16).replace("T", " ") : "";
-                         return `<div class="wn-pc-hist-row"><span>${esc(h.emoji)} ${esc(h.drink)} · ${esc(h.message)}</span><small>${esc(ts)}</small></div>`;
-                       })
+                     ${pcState.crampLogs
+                       .slice(0, 8)
+                       .map(
+                         (x) => `<div class="wn-pc-hist-row">
+                           <span>🌷 ${esc(x.date)} 肚子疼 → 第9天 ${esc(formatShortCnDate(addDaysIso(x.date, 8)))}</span>
+                           <button type="button" class="wn-pc-mini-btn is-del" data-pc-del-cramp="${esc(x.id)}">删除</button>
+                         </div>`
+                       )
                        .join("")}
                      ${pcState.cycles
                        .slice(0, 8)
@@ -5918,22 +5847,8 @@
           </div>
         `;
 
-        // Bind tab switchers
-        body.querySelectorAll("[data-cup-tab]").forEach((b) => {
-          b.addEventListener("click", () => { activeTab = b.dataset.cupTab || "cups"; renderBody(); });
-        });
-        body.querySelector("#wn-pc-cfg-toggle")?.addEventListener("click", () => { showConfig = !showConfig; renderBody(); });
-        body.querySelector("#wn-pc-cfg-save")?.addEventListener("click", async (ev) => {
-          const cyc = Number(body.querySelector("#wn-pc-cfg-cyc")?.value) || 28;
-          const per = Number(body.querySelector("#wn-pc-cfg-per")?.value) || 5;
-          const ok = await sendPeriodAction({ action: "set_config", cycleLength: cyc, periodLength: per }, ev.currentTarget, "保存中…");
-          if (ok) {
-            showConfig = false;
-            this.host.showToast(`✦ 已更新周期设置：${cyc}天周期 / ${per}天经期`, 2200);
-            renderBody();
-          }
-        });
-        body.querySelector("#wn-pc-backdate-toggle")?.addEventListener("click", () => { showBackdate = !showBackdate; renderBody(); });
+        // Shared controls
+        body.querySelector("#wn-pc-date-toggle")?.addEventListener("click", () => { showDateEditor = !showDateEditor; renderBody(); });
         body.querySelector("#wn-pc-hist-toggle")?.addEventListener("click", () => { showHistory = !showHistory; renderBody(); });
         body.querySelector("#wn-pc-cal-prev")?.addEventListener("click", () => {
           calMonth -= 1;
@@ -5952,11 +5867,64 @@
             renderBody();
           });
         });
+
+        // Monthly gentle check-in card actions (Her)
+        body.querySelector("#wn-pc-ask-yes")?.addEventListener("click", async (ev) => {
+          const ok = await sendPeriodAction({ action: "mark_cramp", date: pcState.today }, ev.currentTarget, "记录中…");
+          if (ok) {
+            CD.CottageAudio.playFoley("chime");
+            const d9 = formatShortCnDate(addDaysIso(pcState.today, 8));
+            this.host.showToast(`🌷 已记今天肚子疼，第 9 天（${d9}）已标好为预计姨妈期 ♡`, 3000);
+            renderBody();
+          }
+        });
+        body.querySelector("#wn-pc-ask-pick")?.addEventListener("click", () => { showDateEditor = true; renderBody(); });
+        body.querySelector("#wn-pc-ask-no")?.addEventListener("click", async (ev) => {
+          const ok = await sendPeriodAction({ action: "snooze_cramp_check", days: 3 }, ev.currentTarget, "好的…");
+          if (ok) {
+            this.host.showToast("好的呀，3 天后再轻轻问你一次 ♡", 2200);
+            renderBody();
+          }
+        });
+
+        // Date editor & calendar quick buttons
+        body.querySelector("#wn-pc-bd-save")?.addEventListener("click", async (ev) => {
+          const kind = body.querySelector("#wn-pc-bd-kind")?.value || "cramp";
+          const dt = body.querySelector("#wn-pc-bd-date")?.value || "";
+          if (!dt) { this.host.showToast("请先选择日期", 2000); return; }
+          let payload;
+          let toastMsg;
+          if (kind === "cramp") {
+            payload = { action: "mark_cramp", date: dt };
+            toastMsg = `🌷 已记 ${formatShortCnDate(dt)} 肚子疼 → 第 9 天（${formatShortCnDate(addDaysIso(dt, 8))}）预计来姨妈`;
+          } else if (kind === "period_start") {
+            payload = { action: "start_period", startDate: dt };
+            toastMsg = `🌸 已标记 ${formatShortCnDate(dt)} 为姨妈开始日`;
+          } else {
+            payload = { action: "end_period", endDate: dt };
+            toastMsg = `✨ 已标记 ${formatShortCnDate(dt)} 为姨妈结束日`;
+          }
+          const ok = await sendPeriodAction(payload, ev.currentTarget, "保存中…");
+          if (ok) {
+            showDateEditor = false;
+            this.host.showToast(toastMsg, 2800);
+            renderBody();
+          }
+        });
+        body.querySelector("#wn-pc-day-cramp")?.addEventListener("click", async (ev) => {
+          if (!selectedDay) return;
+          const ok = await sendPeriodAction({ action: "mark_cramp", date: selectedDay }, ev.currentTarget, "标记…");
+          if (ok) {
+            const d9 = formatShortCnDate(addDaysIso(selectedDay, 8));
+            this.host.showToast(`🌷 已记 ${formatShortCnDate(selectedDay)} 肚子疼，第 9 天（${d9}）已标好`, 2600);
+            renderBody();
+          }
+        });
         body.querySelector("#wn-pc-day-start")?.addEventListener("click", async (ev) => {
           if (!selectedDay) return;
           const ok = await sendPeriodAction({ action: "start_period", startDate: selectedDay }, ev.currentTarget, "保存…");
           if (ok) {
-            this.host.showToast(`🌸 已标记 ${formatShortCnDate(selectedDay)} 为经期开始日`, 2200);
+            this.host.showToast(`🌸 已标记 ${formatShortCnDate(selectedDay)} 为姨妈开始日`, 2200);
             renderBody();
           }
         });
@@ -5964,39 +5932,42 @@
           if (!selectedDay) return;
           const ok = await sendPeriodAction({ action: "end_period", endDate: selectedDay }, ev.currentTarget, "保存…");
           if (ok) {
-            this.host.showToast(`✨ 已标记 ${formatShortCnDate(selectedDay)} 为经期结束日`, 2200);
+            this.host.showToast(`✨ 已标记 ${formatShortCnDate(selectedDay)} 为姨妈结束日`, 2200);
             renderBody();
           }
         });
-        body.querySelector("#wn-pc-bd-save")?.addEventListener("click", async (ev) => {
-          const sd = body.querySelector("#wn-pc-bd-start")?.value || "";
-          const ed = body.querySelector("#wn-pc-bd-end")?.value || "";
-          if (!sd) { this.host.showToast("请先选择开始日期", 2000); return; }
-          const ok = await sendPeriodAction({ action: "upsert_cycle", startDate: sd, endDate: ed }, ev.currentTarget, "保存中…");
-          if (ok) {
-            showBackdate = false;
-            this.host.showToast(`🌸 已记录经期：${formatShortCnDate(sd)}${ed ? ` 至 ${formatShortCnDate(ed)}` : ""}`, 2400);
-            renderBody();
-          }
+        body.querySelectorAll("[data-pc-del-cramp]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            const cid = b.dataset.pcDelCramp || "";
+            if (!cid) return;
+            const ok = await sendPeriodAction({ action: "delete_cramp", id: cid }, b, "删除…");
+            if (ok) { this.host.showToast("已删除该条肚子疼记录", 1900); renderBody(); }
+          });
         });
         body.querySelectorAll("[data-pc-del-cyc]").forEach((b) => {
           b.addEventListener("click", async () => {
             const cid = b.dataset.pcDelCyc || "";
             if (!cid) return;
             const ok = await sendPeriodAction({ action: "delete_cycle", id: cid }, b, "删除…");
-            if (ok) {
-              this.host.showToast("已删除该条经期记录", 1900);
-              renderBody();
-            }
+            if (ok) { this.host.showToast("已删除该条经期记录", 1900); renderBody(); }
           });
         });
 
-        // Her side actions
+        // Her actions
+        body.querySelector("#wn-pc-mark-cramp-today")?.addEventListener("click", async (ev) => {
+          const ok = await sendPeriodAction({ action: "mark_cramp", date: pcState.today }, ev.currentTarget, "记录中…");
+          if (ok) {
+            CD.CottageAudio.playFoley("chime");
+            const d9 = formatShortCnDate(addDaysIso(pcState.today, 8));
+            this.host.showToast(`🌷 已记今天肚子疼，第 9 天（${d9}）已标好为预计姨妈期 ♡`, 3000);
+            renderBody();
+          }
+        });
         body.querySelector("#wn-pc-start-today")?.addEventListener("click", async (ev) => {
           const ok = await sendPeriodAction({ action: "start_period", startDate: pcState.today }, ev.currentTarget, "记录中…");
           if (ok) {
             CD.CottageAudio.playFoley("chime");
-            this.host.showToast("🌸 已记录今天开始，这几天乖乖保暖休息哦 ♡", 2600);
+            this.host.showToast("🌸 已记录今天来姨妈，这几天乖乖保暖休息哦 ♡", 2600);
             renderBody();
           }
         });
@@ -6025,9 +5996,8 @@
             renderBody();
           });
         });
-        body.querySelector("#wn-pc-note-in")?.addEventListener("input", (ev) => {
-          draftNote = ev.target?.value || "";
-        });
+        body.querySelector("#wn-pc-note-in")?.addEventListener("input", (ev) => { draftNote = ev.target?.value || ""; });
+        body.querySelector("#wn-pc-also-cramp")?.addEventListener("change", (ev) => { draftAlsoCramp = Boolean(ev.target?.checked); });
         body.querySelector("#wn-pc-save-log")?.addEventListener("click", async (ev) => {
           const noteVal = (body.querySelector("#wn-pc-note-in")?.value ?? draftNote ?? "").trim();
           const ok = await sendPeriodAction(
@@ -6035,88 +6005,58 @@
             ev.currentTarget,
             "保存中…"
           );
-          if (ok) {
-            this.host.showToast("🌸 已保存今天的体感与情绪记录", 2200);
-            renderBody();
-          }
+          if (ok) { this.host.showToast("🌸 已保存今天的体感记录", 2200); renderBody(); }
         });
         body.querySelector("#wn-pc-sos-on")?.addEventListener("click", async (ev) => {
           const noteVal = (body.querySelector("#wn-pc-note-in")?.value ?? draftNote ?? "").trim();
+          const alsoCramp = Boolean(body.querySelector("#wn-pc-also-cramp")?.checked);
           const ok = await sendPeriodAction(
-            { action: "sos_on", pain: draftPain, symptoms: [...draftSymptoms], note: noteVal },
+            { action: "sos_on", pain: draftPain, symptoms: [...draftSymptoms], note: noteVal, alsoMarkCramp: alsoCramp },
             ev.currentTarget,
             "点亮暖红光…"
           );
           if (ok) {
             CD.CottageAudio.playFoley("chime");
-            this.spawnSceneFloat(46, 73, ["❤️‍🩹", "🫖", "♡"], 7);
-            this.host.showToast(`❤️‍🩹 已点亮${himName}端茶杯的暖红光，等他给你送热茶和抱抱～`, 3200);
+            this.spawnSceneFloat(46, 73, ["❤️‍🩹", "♡", "✦"], 7);
+            const d9Msg = alsoCramp ? `，并自动标好了第 9 天（${formatShortCnDate(addDaysIso(pcState.today, 8))}）` : "";
+            this.host.showToast(`❤️‍🩹 已点亮${himName}端茶杯的暖红光${d9Msg}～`, 3200);
             renderBody();
           }
         });
         body.querySelector("#wn-pc-sos-off")?.addEventListener("click", async (ev) => {
           const ok = await sendPeriodAction({ action: "sos_off" }, ev.currentTarget, "熄灭中…");
-          if (ok) {
-            this.host.showToast("✨ 好多啦就好！已熄灭暖红茶杯提醒", 2200);
-            renderBody();
-          }
+          if (ok) { this.host.showToast("✨ 好多啦就好！已熄灭暖红茶杯提醒", 2200); renderBody(); }
         });
 
-        // Him side actions (Warm Tea Cards + Takeout Remarks)
-        body.querySelectorAll("[data-pc-tea]").forEach((b) => {
-          b.addEventListener("click", async () => {
-            const card = WARM_TEA_CARDS[Number(b.dataset.pcTea)];
-            if (!card) return;
-            const ok = await sendPeriodAction(
-              { action: "send_tea_card", type: "tea_card", drink: card.drink, emoji: card.emoji, message: card.msg },
-              b,
-              "递茶中…"
-            );
-            if (ok) {
-              CD.CottageAudio.playFoley("clink");
-              this.spawnClinkSparks();
-              this.spawnSceneFloat(46, 73, [card.emoji, "♡", "✨"], 8);
-              this.host.showToast(`${card.emoji} 已给${herName}送出「${card.drink}」暖茶卡，并替她倒进了茶几陶瓷杯 ♡`, 3200);
-              renderBody();
-            }
+        // Him sincere reply & practical checklist
+        body.querySelectorAll("[data-pc-qreply]").forEach((b) => {
+          b.addEventListener("click", () => {
+            const txt = HIM_QUICK_REPLIES[Number(b.dataset.pcQreply)] || "";
+            draftHimReply = txt;
+            const inp = body.querySelector("#wn-pc-him-reply-in");
+            if (inp) { inp.value = txt; inp.focus(); }
           });
         });
-        body.querySelectorAll("[data-pc-tpl-copy]").forEach((b) => {
-          b.addEventListener("click", async () => {
-            const tpl = pcState.takeoutTemplates[Number(b.dataset.pcTplCopy)];
-            if (!tpl) return;
-            const copied = await copyTextSafely(tpl.text);
-            if (copied) {
-              CD.CottageAudio.playFoley("chime");
-              this.host.showToast(`📋 已复制「${tpl.label}」，去美团/饿了么直接粘贴即可！`, 3000);
-            } else {
-              this.host.showToast("当前浏览器禁止自动复制，请长按备注文字手动复制", 2800);
-            }
-          });
-        });
-        body.querySelector("#wn-pc-tpl-toggle")?.addEventListener("click", () => { showTplEditor = !showTplEditor; renderBody(); });
-        body.querySelector("#wn-pc-tpl-save")?.addEventListener("click", async (ev) => {
-          const lbl = body.querySelector("#wn-pc-tpl-lbl")?.value?.trim() || "";
-          const txt = body.querySelector("#wn-pc-tpl-txt")?.value?.trim() || "";
-          if (!lbl || !txt) { this.host.showToast("请填写备注标题和备注内容", 2000); return; }
-          const nextList = [...pcState.takeoutTemplates, { id: `tpl_${Date.now().toString(36)}`, label: lbl, text: txt }];
-          const ok = await sendPeriodAction({ action: "save_templates", templates: nextList }, ev.currentTarget, "保存中…");
+        body.querySelector("#wn-pc-him-reply-in")?.addEventListener("input", (ev) => { draftHimReply = ev.target?.value || ""; });
+        body.querySelector("#wn-pc-him-reply-send")?.addEventListener("click", async (ev) => {
+          const msg = (body.querySelector("#wn-pc-him-reply-in")?.value ?? draftHimReply ?? "").trim() || HIM_QUICK_REPLIES[0];
+          const ok = await sendPeriodAction(
+            { action: "send_tea_card", type: "hug", drink: "暖心回应", emoji: "💌", message: msg },
+            ev.currentTarget,
+            "发送中…"
+          );
           if (ok) {
-            showTplEditor = false;
-            this.host.showToast(`✦ 已保存常用外卖备注「${lbl}」`, 2200);
+            draftHimReply = "";
+            CD.CottageAudio.playFoley("chime");
+            this.spawnSceneFloat(46, 73, ["💌", "♡", "✨"], 7);
+            this.host.showToast(`💌 已把贴心回应发给${herName}，暖红警报已转为温柔守护 ♡`, 3000);
             renderBody();
           }
         });
-        body.querySelectorAll("[data-pc-tpl-del]").forEach((b) => {
-          b.addEventListener("click", async () => {
-            const idx = Number(b.dataset.pcTplDel);
-            const nextList = pcState.takeoutTemplates.filter((_, i) => i !== idx);
-            if (!nextList.length) return;
-            const ok = await sendPeriodAction({ action: "save_templates", templates: nextList }, b, "删除…");
-            if (ok) {
-              this.host.showToast("已删除该条外卖备注", 1900);
-              renderBody();
-            }
+        body.querySelectorAll("[data-pc-hchk]").forEach((chk) => {
+          chk.addEventListener("change", () => {
+            toggleCareChk(careChkKey, chk.dataset.pcHchk);
+            renderBody();
           });
         });
       };
