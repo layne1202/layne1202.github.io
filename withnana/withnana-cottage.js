@@ -117,13 +117,23 @@
       this.lampSyncTimer = 0;
       this.fireBoostUntil = 0;
       this.breezeBoostUntil = 0;
+      this.hiddenAt = 0;
 
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
+          this.hiddenAt = Date.now();
           this.pauseVisualLoops();
         } else if (this.mounted) {
+          const awayMs = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
+          this.hiddenAt = 0;
           if (this.isVisuallyRunning()) this.resumeVisualLoops();
-          this.runLivePulse();
+          // Returning from background after >=10 minutes counts as a fresh visit to the Cottage!
+          this.runLivePulse(awayMs >= 10 * 60 * 1000);
+        }
+      });
+      window.addEventListener("pageshow", (ev) => {
+        if (ev.persisted && this.mounted) {
+          this.runLivePulse(true);
         }
       });
     }
@@ -1639,14 +1649,23 @@
       }, 8000);
     }
 
-    async runLivePulse() {
+    async runLivePulse(recordVisit = false) {
       const st = this.host.getState();
       if (!st.authenticated) return;
-      const res = await this.host.apiFetch("/pulse");
+      const res = await this.host.apiFetch(recordVisit ? "/pulse?visit=1" : "/pulse");
       if (!res.ok || !res.data?.ok) return;
       const d = res.data;
       const prev = this.lastPulseSig;
       this.lastPulseSig = d;
+      if (d.visitBook && st.cottageV2) {
+        const myRole = st.viewer?.role || "him";
+        const prevMyCount = Number(st.cottageV2.visitBook?.[myRole]?.count || 0);
+        const nextMyCount = Number(d.visitBook?.[myRole]?.count || 0);
+        st.cottageV2.visitBook = d.visitBook;
+        if (recordVisit && nextMyCount > prevMyCount) {
+          this.syncState(false);
+        }
+      }
       if (!prev) return;
 
       const otherRole = st.viewer.role === "him" ? "her" : "him";

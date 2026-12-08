@@ -716,4 +716,19 @@ test("owner tri-space SSO issues journal_session & studySummary strictly for own
   const silentBoot = await silentRes.json();
   assert.equal(silentBoot.cottageV2.visitBook.him.count, 1);
   assert.equal(silentBoot.cottageV2.visitBook.her.count, 1);
+
+  // Foreground resume after >=10min away (/pulse?visit=1) records a new visit cleanly (and debounces within 10min)
+  const quickPulseVisit = await call("/api/journal/withnana/pulse?visit=1", { headers: { Cookie: himWnCookie } });
+  assert.equal(quickPulseVisit.status, 200);
+  assert.equal((await quickPulseVisit.json()).visitBook.him.count, 1, "pulse?visit=1 within 10min must debounce");
+
+  // Simulate 15 minutes elapsed in D1 -> /pulse?visit=1 must increment count to 2!
+  const v2RawRow = await ctx.env.DB.prepare("SELECT prefs_json FROM wn_cottage_v2 WHERE id = 'cottage_v2_main'").first();
+  const v2PrefsObj = JSON.parse(v2RawRow.prefs_json || "{}");
+  v2PrefsObj.visitBook.him.lastAt = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  await ctx.env.DB.prepare("UPDATE wn_cottage_v2 SET prefs_json = ? WHERE id = 'cottage_v2_main'").bind(JSON.stringify(v2PrefsObj)).run();
+  const resumePulseVisit = await call("/api/journal/withnana/pulse?visit=1", { headers: { Cookie: himWnCookie } });
+  assert.equal(resumePulseVisit.status, 200);
+  const resumeData = await resumePulseVisit.json();
+  assert.equal(resumeData.visitBook.him.count, 2, "pulse?visit=1 after >=10min background must record a new visit");
 });

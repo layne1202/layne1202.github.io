@@ -2708,7 +2708,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         ? "SELECT COUNT(*) AS cnt FROM wn_prompts WHERE (answer_him IS NULL OR TRIM(answer_him) = '') AND (answer_her IS NOT NULL AND TRIM(answer_her) != '')"
         : "SELECT COUNT(*) AS cnt FROM wn_prompts WHERE (answer_her IS NULL OR TRIM(answer_her) = '') AND (answer_him IS NOT NULL AND TRIM(answer_him) != '')";
     const [profileRow, homeRow, petsRes, v2Row, unreadLtrRow, waitPrmRow] = await Promise.all([
-      env.DB.prepare("SELECT him_heartbeat_at, her_heartbeat_at, updated_at FROM wn_profile WHERE id = 'couple_main'").first(),
+      env.DB.prepare("SELECT him_heartbeat_at, her_heartbeat_at, him_city, her_city, updated_at FROM wn_profile WHERE id = 'couple_main'").first(),
       loadHomeRaw(env.DB),
       env.DB.prepare("SELECT id, visit_json FROM wn_pets ORDER BY id ASC").all(),
       loadCottageV2Raw(env.DB),
@@ -2722,8 +2722,17 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         .first(),
       env.DB.prepare(waitPromptSql).first()
     ]);
+    let effectiveV2Row = v2Row;
+    if (new URL(request.url).searchParams.get("visit") === "1") {
+      const viewerCity = viewerRole === "him" ? profileRow?.him_city || "上海" : profileRow?.her_city || "太原";
+      const visitRes = await recordCottageVisit(env.DB, v2Row, viewerRole, viewerCity);
+      effectiveV2Row = visitRes.v2Row;
+      if (visitRes.recorded) {
+        scheduleBg(mirrorWithNanaRecordsToDrive(env, "cottage"));
+      }
+    }
     const home = hydrateHome(homeRow);
-    const v2 = hydrateCottageV2(v2Row);
+    const v2 = hydrateCottageV2(effectiveV2Row);
     const unreadLetters = Number(unreadLtrRow?.cnt || 0);
     const incomingPet = (petsRes.results || []).find((p) => {
       const v = parseJsonSafe(p.visit_json, {});
