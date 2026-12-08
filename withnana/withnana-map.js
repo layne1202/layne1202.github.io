@@ -741,8 +741,13 @@
       const batchBar = document.getElementById("wn-ca-batch-bar");
       const selectAllBtn = document.getElementById("wn-ca-select-all-btn");
       const countEl = document.getElementById("wn-ca-batch-count");
+      const bindBtn = document.getElementById("wn-ca-batch-bind-btn");
       const delBtn = document.getElementById("wn-ca-batch-del-btn");
       if (!gridEl || !footEl) return;
+
+      const st = this.host.getState?.() || {};
+      const reunions = Array.isArray(st.reunions) ? st.reunions : [];
+      const reunionMap = new Map(reunions.map((r) => [r.id, r]));
 
       if (!this.selectedPhotoIds) this.selectedPhotoIds = new Set();
       // Prune stale IDs if photos were deleted
@@ -773,9 +778,13 @@
         if (batchBar) batchBar.hidden = !this.selectMode;
         if (selectAllBtn) selectAllBtn.textContent = allSelected ? "取消全选" : "全选";
         if (countEl) countEl.textContent = `已选 ${selCount} 张`;
+        if (bindBtn) {
+          bindBtn.disabled = selCount === 0 || Boolean(this.batchDeleting) || Boolean(this.batchBinding);
+          bindBtn.textContent = this.batchBinding ? "绑定中…" : selCount > 0 ? `🎫 关联相聚 (${selCount})` : "🎫 关联相聚";
+        }
         if (delBtn) {
-          delBtn.disabled = selCount === 0 || Boolean(this.batchDeleting);
-          delBtn.textContent = this.batchDeleting ? "正在删除…" : selCount > 0 ? `删除所选 (${selCount})` : "删除所选";
+          delBtn.disabled = selCount === 0 || Boolean(this.batchDeleting) || Boolean(this.batchBinding);
+          delBtn.textContent = this.batchDeleting ? "删除中…" : selCount > 0 ? `删除 (${selCount})` : "删除所选";
         }
       };
 
@@ -798,8 +807,27 @@
             const on = this.selectedPhotoIds.has(btn.dataset.caPhoto);
             btn.classList.toggle("is-selected", on);
             btn.setAttribute("aria-pressed", String(on));
+            const badge = btn.querySelector(".wn-ca-check-badge");
+            if (badge) badge.textContent = on ? "✓" : "";
           });
           syncBatchBarUi();
+        };
+      }
+
+      if (bindBtn) {
+        bindBtn.onclick = () => {
+          const ids = [...this.selectedPhotoIds];
+          if (!ids.length || this.batchDeleting || this.batchBinding) return;
+          this.host.openBatchBindReunionPicker?.({
+            photoIds: ids,
+            cityName: rec.name,
+            onDone: () => {
+              this.selectedPhotoIds.clear();
+              this.selectMode = false;
+              const refreshed = this.cityRecords.get(rec.key);
+              if (refreshed) this.renderCityAlbumSheet(refreshed);
+            }
+          });
         };
       }
 
@@ -843,22 +871,61 @@
         };
       }
 
+      // Render linked Reunions bar inside this City Album (direct jump to Reunion Dossier!)
+      const linkedReuCounts = new Map();
+      rec.photos.forEach((ph) => {
+        if (ph.reunionId && reunionMap.has(ph.reunionId)) {
+          linkedReuCounts.set(ph.reunionId, (linkedReuCounts.get(ph.reunionId) || 0) + 1);
+        }
+      });
+      const cityReunions = [...linkedReuCounts.entries()]
+        .map(([rid, cnt]) => ({ r: reunionMap.get(rid), cnt }))
+        .filter((x) => x.r)
+        .sort((a, b) => String(b.r.startDate || "").localeCompare(String(a.r.startDate || "")));
+      const linkedStripHtml = cityReunions.length
+        ? `<div class="wn-ca-reunion-strip" style="grid-column:1/-1;">
+             ${cityReunions
+               .map(
+                 ({ r, cnt }) =>
+                   `<button type="button" class="wn-ca-reu-pill" data-ca-open-reu="${esc(r.id)}" title="打开本次相聚卷宗">
+                      <span>🎫 第${Number(r.episodeNum) || 1}次 · ${esc(r.title || rec.name)}</span>
+                      <b>${cnt}张 ›</b>
+                    </button>`
+               )
+               .join("")}
+           </div>`
+        : "";
+
       if (rec.photos.length) {
         const years = new Set(rec.photos.map((p) => String(p.takenDate || "").slice(0, 4)).filter(Boolean));
         const multiYear = years.size > 1;
-        gridEl.innerHTML = rec.photos
-          .map((ph) => {
-            const selected = this.selectMode && this.selectedPhotoIds.has(ph.id);
-            const rawDate = String(ph.takenDate || "");
-            const dateLabel = multiYear && rawDate.length >= 10 ? rawDate.slice(2).replace(/-/g, ".") : rawDate.slice(5);
-            return `
-            <button type="button" class="wn-ca-photo${this.selectMode ? " is-selecting" : ""}${selected ? " is-selected" : ""}" data-ca-photo="${esc(ph.id)}" aria-pressed="${selected ? "true" : "false"}">
-              <img src="${ph.thumbData}" alt="${esc(ph.caption || rec.name)}" loading="lazy" decoding="async">
-              <em class="wn-ca-check-badge" aria-hidden="true">${selected ? "✓" : ""}</em>
-              <span>${esc(dateLabel)}</span>
-            </button>`;
-          })
-          .join("");
+        const resolveThumb = (ph) => this.host.getPhotoThumbSrc?.(ph) || ph.thumbData || "";
+        gridEl.innerHTML =
+          linkedStripHtml +
+          rec.photos
+            .map((ph, idx) => {
+              const selected = this.selectMode && this.selectedPhotoIds.has(ph.id);
+              const rawDate = String(ph.takenDate || "");
+              const dateLabel = multiYear && rawDate.length >= 10 ? rawDate.slice(2).replace(/-/g, ".") : rawDate.slice(5);
+              const reu = ph.reunionId ? reunionMap.get(ph.reunionId) : null;
+              const src = resolveThumb(ph);
+              const isLocalData = src.startsWith("data:");
+              return `
+              <button type="button" class="wn-ca-photo${this.selectMode ? " is-selecting" : ""}${selected ? " is-selected" : ""}" data-ca-photo="${esc(ph.id)}" aria-pressed="${selected ? "true" : "false"}" style="background:${esc(ph.dominantColor || "#E8DFD1")};">
+                <img data-thumb-pid="${esc(ph.id)}" src="${src}" alt="${esc(ph.caption || rec.name)}" loading="${idx < 12 || isLocalData ? "eager" : "lazy"}" decoding="${isLocalData ? "sync" : "async"}">
+                ${reu ? `<em class="wn-ca-reu-badge" title="已绑定：第${Number(reu.episodeNum) || 1}次 · ${esc(reu.title)}">🎫 第${Number(reu.episodeNum) || 1}次</em>` : ""}
+                <em class="wn-ca-check-badge" aria-hidden="true">${selected ? "✓" : ""}</em>
+                <span>${esc(dateLabel)}</span>
+              </button>`;
+            })
+            .join("");
+        // Trigger fast batch pre-hydration for any uncached city album thumbnails!
+        this.host.warmPhotoThumbnails?.(rec.photos.map((p) => p.id), true);
+        gridEl.querySelectorAll("[data-ca-open-reu]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            this.host.openReunionDossier?.(btn.dataset.caOpenReu);
+          });
+        });
         const cityPhotoList = rec.photos;
         gridEl.querySelectorAll("[data-ca-photo]").forEach((b) => {
           b.addEventListener("click", () => {

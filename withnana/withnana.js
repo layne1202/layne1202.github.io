@@ -91,8 +91,298 @@
     cinemaList: [],
     cinemaIdx: 0,
     cinemaTimer: 0,
-    cinemaPlaying: true
+    cinemaPlaying: true,
+
+    // City Album -> Create Reunion & Auto-Bind linkage
+    pendingBindPhotoIds: [],
+    pendingBindOnDone: null
   };
+
+  /* ==================== 100x FAST GALLERY THUMBNAIL VAULT (L1 RAM + PERSISTENT INDEXEDDB + 1-RTT BATCH HYDRATOR) ==================== */
+  const THUMB_DB_NAME = "withnana-thumb-vault-v1";
+  const THUMB_STORE_NAME = "thumbs";
+  const BLANK_THUMB_URI = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  const thumbMemCache = new Map(); // photoId -> data:image/...
+  const thumbFetchingIds = new Set();
+  const thumbFailedIds = new Set();
+  let thumbDbPromise = null;
+  let thumbVaultLoaded = false;
+  let thumbVaultHydratePromise = null;
+  let thumbIdleWarmTimer = 0;
+
+  function openThumbVaultDb() {
+    if (typeof indexedDB === "undefined") return Promise.resolve(null);
+    if (thumbDbPromise) return thumbDbPromise;
+    thumbDbPromise = new Promise((resolve) => {
+      let settled = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        resolve(val);
+      };
+      const guard = window.setTimeout(() => done(null), 1200);
+      try {
+        const req = indexedDB.open(THUMB_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(THUMB_STORE_NAME)) {
+            db.createObjectStore(THUMB_STORE_NAME, { keyPath: "id" });
+          }
+        };
+        req.onsuccess = () => { window.clearTimeout(guard); done(req.result); };
+        req.onerror = () => { window.clearTimeout(guard); done(null); };
+        req.onblocked = () => { window.clearTimeout(guard); done(null); };
+      } catch {
+        window.clearTimeout(guard);
+        done(null);
+      }
+    });
+    return thumbDbPromise;
+  }
+
+  function getPhotoThumbSrc(ph, allowDeferToBatch = false) {
+    if (!ph || ph.isSealed) return "";
+    const mem = thumbMemCache.get(ph.id);
+    if (mem) return mem;
+    if (typeof ph.thumbData === "string" && ph.thumbData.startsWith("data:image/")) {
+      thumbMemCache.set(ph.id, ph.thumbData);
+      return ph.thumbData;
+    }
+    // Avoid firing 24-48 competing individual HTTP /thumb requests while 1-RTT batch /photos/thumbs is hydrating!
+    if (allowDeferToBatch && !thumbFailedIds.has(ph.id)) {
+      return BLANK_THUMB_URI;
+    }
+    return ph.thumbData || "";
+  }
+
+  function patchMountedThumbImages(entries) {
+    if (!entries || !entries.length) return;
+    const map = new Map(entries.map((e) => [e.id, e.data]));
+    document.querySelectorAll("img[data-thumb-pid]").forEach((img) => {
+      const pid = img.dataset.thumbPid;
+      const dataUrl = map.get(pid);
+      if (dataUrl && img.getAttribute("src") !== dataUrl) {
+        img.decoding = "sync";
+        img.src = dataUrl;
+      }
+    });
+  }
+
+  function predecodeThumbUrls(urls) {
+    if (typeof Image === "undefined") return;
+    urls.slice(0, 12).forEach((src) => {
+      if (!src || !src.startsWith("data:image/")) return;
+      try {
+        const im = new Image();
+        im.decoding = "async";
+        im.src = src;
+        if (typeof im.decode === "function") im.decode().catch(() => {});
+      } catch {}
+    });
+  }
+
+  async function putThumbsIntoVault(entries) {
+    const valid = (entries || []).filter((e) => e && e.id && typeof e.data === "string" && e.data.startsWith("data:image/"));
+    if (!valid.length) return;
+    const byId = new Map();
+    valid.forEach((e) => {
+      thumbMemCache.set(e.id, e.data);
+      byId.set(e.id, e.data);
+    });
+    state.photos.forEach((ph) => {
+      const d = byId.get(ph.id);
+      if (d && !ph.isSealed) ph.thumbData = d;
+    });
+    patchMountedThumbImages(valid);
+    const db = await openThumbVaultDb();
+    if (!db) return;
+    try {
+      await new Promise((resolve) => {
+        const tx = db.transaction(THUMB_STORE_NAME, "readwrite");
+        const store = tx.objectStore(THUMB_STORE_NAME);
+        valid.forEach((e) => store.put({ id: e.id, data: e.data }));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      });
+    } catch {}
+  }
+
+  async function deleteThumbsFromVault(ids) {
+    const list = [...new Set((ids || []).filter(Boolean))];
+    if (!list.length) return;
+    list.forEach((id) => thumbMemCache.delete(id));
+    const db = await openThumbVaultDb();
+    if (!db) return;
+    try {
+      await new Promise((resolve) => {
+        const tx = db.transaction(THUMB_STORE_NAME, "readwrite");
+        const store = tx.objectStore(THUMB_STORE_NAME);
+        list.forEach((id) => store.delete(id));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    } catch {}
+  }
+
+  async function clearThumbVault() {
+    thumbMemCache.clear();
+    thumbFetchingIds.clear();
+    thumbFailedIds.clear();
+    thumbVaultLoaded = false;
+    thumbVaultHydratePromise = null;
+    if (thumbIdleWarmTimer) {
+      window.clearTimeout(thumbIdleWarmTimer);
+      thumbIdleWarmTimer = 0;
+    }
+    const db = await openThumbVaultDb();
+    if (!db) return;
+    try {
+      await new Promise((resolve) => {
+        const tx = db.transaction(THUMB_STORE_NAME, "readwrite");
+        tx.objectStore(THUMB_STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    } catch {}
+  }
+
+  function applyMemThumbsToPhotos(photos) {
+    let applied = 0;
+    (photos || []).forEach((ph) => {
+      if (!ph || ph.isSealed) return;
+      const cached = thumbMemCache.get(ph.id);
+      if (cached) {
+        ph.thumbData = cached;
+        applied++;
+      } else if (typeof ph.thumbData === "string" && ph.thumbData.startsWith("data:image/")) {
+        thumbMemCache.set(ph.id, ph.thumbData);
+      }
+    });
+    return applied;
+  }
+
+  async function hydrateThumbsFromVault(photos = state.photos) {
+    applyMemThumbsToPhotos(photos);
+    if (thumbVaultLoaded) return;
+    if (thumbVaultHydratePromise) {
+      await thumbVaultHydratePromise;
+      applyMemThumbsToPhotos(photos);
+      return;
+    }
+    thumbVaultHydratePromise = (async () => {
+      const db = await openThumbVaultDb();
+      if (!db) {
+        thumbVaultLoaded = true;
+        return;
+      }
+      try {
+        const rows = await new Promise((resolve) => {
+          const tx = db.transaction(THUMB_STORE_NAME, "readonly");
+          const req = tx.objectStore(THUMB_STORE_NAME).getAll();
+          req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+          req.onerror = () => resolve([]);
+        });
+        const patched = [];
+        rows.forEach((r) => {
+          if (r && r.id && typeof r.data === "string" && r.data.startsWith("data:image/")) {
+            thumbMemCache.set(r.id, r.data);
+            patched.push({ id: r.id, data: r.data });
+          }
+        });
+        thumbVaultLoaded = true;
+        applyMemThumbsToPhotos(state.photos);
+        if (patched.length) {
+          patchMountedThumbImages(patched);
+          // Warm GPU decode of newest 8 gallery thumbnails so switching to 影壁 is 0ms instant!
+          const topDataUrls = state.photos
+            .filter((p) => !p.isSealed && thumbMemCache.has(p.id))
+            .slice(0, 8)
+            .map((p) => thumbMemCache.get(p.id));
+          predecodeThumbUrls(topDataUrls);
+        }
+      } catch {
+        thumbVaultLoaded = true;
+      }
+    })().finally(() => {
+      thumbVaultHydratePromise = null;
+    });
+    await thumbVaultHydratePromise;
+  }
+
+  async function warmPhotoThumbnails(priorityIds = null, urgent = false) {
+    if (!state.authenticated || !state.photos.length) return;
+    await hydrateThumbsFromVault(state.photos);
+    const unsealedById = new Map();
+    state.photos.forEach((p) => {
+      if (p && !p.isSealed && p.id) unsealedById.set(p.id, p);
+    });
+    const ordered = [];
+    const seen = new Set();
+    const pushIfMissing = (id) => {
+      if (!id || seen.has(id) || !unsealedById.has(id)) return;
+      if (thumbMemCache.has(id) || thumbFetchingIds.has(id)) return;
+      seen.add(id);
+      ordered.push(id);
+    };
+    if (Array.isArray(priorityIds)) priorityIds.forEach(pushIfMissing);
+    state.photos.forEach((p) => pushIfMissing(p?.id));
+    if (!ordered.length) return;
+
+    const CHUNK = 48;
+    const chunks = [];
+    for (let i = 0; i < ordered.length; i += CHUNK) {
+      chunks.push(ordered.slice(i, i + CHUNK));
+    }
+    const fetchChunk = async (chunkIds) => {
+      chunkIds.forEach((id) => thumbFetchingIds.add(id));
+      try {
+        const res = await apiFetch(`/photos/thumbs?ids=${encodeURIComponent(chunkIds.join(","))}`);
+        if (res.ok && res.data?.thumbs) {
+          const entries = Object.entries(res.data.thumbs)
+            .map(([id, obj]) => ({ id, data: typeof obj === "string" ? obj : obj?.data || "" }))
+            .filter((e) => e.data.startsWith("data:image/"));
+          const hitSet = new Set(entries.map((e) => e.id));
+          if (entries.length) {
+            await putThumbsIntoVault(entries);
+            if (chunks[0] === chunkIds) predecodeThumbUrls(entries.map((e) => e.data));
+          }
+          // Fallback any photo missing from batch to direct /thumb URL
+          const missed = chunkIds.filter((id) => !hitSet.has(id));
+          if (missed.length) {
+            missed.forEach((id) => thumbFailedIds.add(id));
+            const fbEntries = missed
+              .map((id) => {
+                const ph = unsealedById.get(id);
+                return ph?.thumbData ? { id, data: ph.thumbData } : null;
+              })
+              .filter(Boolean);
+            patchMountedThumbImages(fbEntries);
+          }
+        } else {
+          chunkIds.forEach((id) => thumbFailedIds.add(id));
+          const fbEntries = chunkIds
+            .map((id) => {
+              const ph = unsealedById.get(id);
+              return ph?.thumbData ? { id, data: ph.thumbData } : null;
+            })
+            .filter(Boolean);
+          patchMountedThumbImages(fbEntries);
+        }
+      } finally {
+        chunkIds.forEach((id) => thumbFetchingIds.delete(id));
+      }
+    };
+
+    // Concurrency-2 ultra-fast 1-RTT batch hydration (48 thumbs per request!)
+    let cursor = 0;
+    const runWorker = async () => {
+      while (cursor < chunks.length && state.authenticated) {
+        await fetchChunk(chunks[cursor++]);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(urgent ? 2 : 1, chunks.length) }, runWorker));
+  }
 
   /* ==================== HELPERS ==================== */
   function escapeHtml(str) {
@@ -647,6 +937,8 @@
     state.profile = d.profile;
     state.reunions = d.reunions || [];
     state.photos = (d.photos || []).map(DATA.stripHeavyPhoto);
+    applyMemThumbsToPhotos(state.photos);
+    hydrateThumbsFromVault(state.photos).catch(() => {});
     state.letters = d.letters || [];
     state.prompts = d.prompts || [];
     state.wishes = d.wishes || [];
@@ -708,12 +1000,20 @@
 
       const lightPhotos = picked.map((p) => {
         const isWallFrame = pinnedIds.has(p.id);
-        const maxThumb = isWallFrame ? 140_000 : 24_000;
+        const fallbackUrl = p.isSealed
+          ? ""
+          : `/api/journal/withnana/photos/${encodeURIComponent(p.id)}/thumb?v=${encodeURIComponent(p.updatedAt || p.createdAt || "1")}`;
+        const thumbData =
+          isWallFrame && typeof p.thumbData === "string" && p.thumbData.length <= 140_000
+            ? p.thumbData
+            : fallbackUrl;
         return {
           id: p.id, city: p.city, takenDate: p.takenDate, caption: p.caption,
+          dominantColor: p.dominantColor || "#C59A5B",
           isStarred: p.isStarred, filterStyle: p.filterStyle, frameStyle: p.frameStyle,
           reunionId: p.reunionId, isSealed: p.isSealed,
-          thumbData: typeof p.thumbData === "string" && p.thumbData.length <= maxThumb ? p.thumbData : ""
+          createdAt: p.createdAt || "", updatedAt: p.updatedAt || "",
+          thumbData
         };
       });
       const snap = {
@@ -821,6 +1121,12 @@
     fetchTwinCityWeather(false);
     maybeAutoSyncGeolocation(!silentAuthGate);
     scheduleIdleMapPrefetch();
+    // 100x Gallery Pre-Warm: immediately hydrate IndexedDB + 1-RTT batch-fetch (48/req) any uncached thumbnails!
+    if (thumbIdleWarmTimer) {
+      window.clearTimeout(thumbIdleWarmTimer);
+      thumbIdleWarmTimer = 0;
+    }
+    warmPhotoThumbnails(null, true).catch(() => {});
     // Proactively pre-warm Gym SWR snapshot on idle (1.2s) so tapping "运动间" opens in <30ms!
     window.setTimeout(() => {
       if (state.authenticated && !document.hidden) warmGymSwrCache();
@@ -920,6 +1226,7 @@
     state.petLogs = [];
     state.souvenirs = [];
     state.fullPhotoCache.clear();
+    clearThumbVault().catch(() => {});
     state.filterReunion = "all";
     state.filterCity = "all";
     state.filterColor = "";
@@ -1007,7 +1314,7 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261207zu");
+          await loadScriptOnce("withnana-map.js?v=20261208a");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
@@ -1023,7 +1330,10 @@
             openAddFootprintModal,
             saveFootprintCity,
             batchUploadCityPhotos,
-            batchDeletePhotos
+            batchDeletePhotos,
+            openBatchBindReunionPicker,
+            getPhotoThumbSrc,
+            warmPhotoThumbnails
           });
         }
         return realMap;
@@ -1139,6 +1449,11 @@
 
     if (dirtyTabs.has(tab)) {
       flushTab(tab);
+    }
+
+    if (tab === "gallery") {
+      const visibleIds = getFilteredPhotos().slice(0, state.galleryLimit + CONSTRAINTS.GALLERY_PAGE_SIZE).map((p) => p.id);
+      warmPhotoThumbnails(visibleIds, true).catch(() => {});
     }
 
     if (tab === "footprints") {
@@ -1457,6 +1772,7 @@
     if (deletedSet.size > 0) {
       state.photos = state.photos.filter((x) => !deletedSet.has(x.id));
       deletedSet.forEach((id) => state.fullPhotoCache.delete(id));
+      deleteThumbsFromVault([...deletedSet]).catch(() => {});
       state.reunions.forEach((r) => { if (deletedSet.has(r.coverPhotoId)) r.coverPhotoId = null; });
       state.wishes.forEach((w) => { if (deletedSet.has(w.photoId)) w.photoId = null; });
       sortStatePhotosNewestFirst();
@@ -1479,6 +1795,152 @@
       showToast("删除未完成，请稍后重试");
     }
     return { deletedCount, failedCount };
+  }
+
+  async function batchBindPhotosToReunion(photoIds, reunionId) {
+    const uniqueIds = [...new Set((photoIds || []).filter(Boolean))];
+    if (!uniqueIds.length) return { ok: false };
+    const cleanReuId = reunionId ? String(reunionId).trim() : "";
+    const res = await apiFetch("/photos/batch-reunion", {
+      method: "PUT",
+      body: JSON.stringify({ photoIds: uniqueIds, reunionId: cleanReuId })
+    });
+    if (!res.ok || !res.data?.ok) {
+      showToast(res.data?.error || "关联相聚失败，请稍后重试");
+      return { ok: false };
+    }
+    const idSet = new Set(uniqueIds);
+    const resolvedReuId = cleanReuId || null;
+    state.photos.forEach((ph) => {
+      if (idSet.has(ph.id)) ph.reunionId = resolvedReuId;
+    });
+    if (res.data.updatedReunion) {
+      const rIdx = state.reunions.findIndex((r) => r.id === res.data.updatedReunion.id);
+      if (rIdx !== -1) state.reunions[rIdx] = res.data.updatedReunion;
+    }
+    saveSwrBootSnapshot({ ok: true, ...state });
+    dirtyTabs.add("now");
+    dirtyTabs.add("reunions");
+    dirtyTabs.add("gallery");
+    dirtyTabs.add("footprints");
+    renderNowView();
+    if (state.activeTab === "reunions") renderReunionsView();
+    if (state.activeTab === "gallery") renderGalleryView();
+    realMap?.renderData?.();
+    if (state.activeDossierReunionId && !$("wn-dossier-modal")?.hidden) {
+      openReunionDossier(state.activeDossierReunionId);
+    }
+    const targetReu = resolvedReuId ? state.reunions.find((r) => r.id === resolvedReuId) : null;
+    if (targetReu) {
+      showToast(`🎫 已将 ${uniqueIds.length} 张照片关联至「第 ${targetReu.episodeNum} 次 · ${targetReu.title}」并同步相聚卷宗 ✦`, 2800);
+    } else {
+      showToast(`已取消 ${uniqueIds.length} 张照片的相聚关联 ✦`, 2200);
+    }
+    return { ok: true, reunion: targetReu };
+  }
+
+  function openBatchBindReunionPicker({ photoIds = [], cityName = "", onDone = null } = {}) {
+    const uniqueIds = [...new Set((photoIds || []).filter(Boolean))];
+    if (!uniqueIds.length) return;
+    const pickedPhotos = state.photos.filter((p) => uniqueIds.includes(p.id));
+    const hasAnyBound = pickedPhotos.some((p) => Boolean(p.reunionId));
+    const dates = pickedPhotos.map((p) => String(p.takenDate || "").slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+    const minDate = dates[0] || "";
+    const maxDate = dates[dates.length - 1] || minDate;
+
+    const normCity = typeof DATA.normalizeCityName === "function" ? DATA.normalizeCityName(cityName) : cityName;
+    const countMap = new Map();
+    state.photos.forEach((p) => {
+      if (p.reunionId) countMap.set(p.reunionId, (countMap.get(p.reunionId) || 0) + 1);
+    });
+
+    const scoredReunions = [...state.reunions]
+      .map((r) => {
+        const rc = typeof DATA.normalizeCityName === "function" ? DATA.normalizeCityName(r.city || r.toCity) : (r.city || r.toCity || "");
+        const cityHit = Boolean(normCity && rc && rc === normCity);
+        const rStart = String(r.startDate || "").slice(0, 10);
+        const rEnd = String(r.endDate || r.startDate || "").slice(0, 10);
+        const dateOverlap = Boolean(minDate && rStart && rStart <= maxDate && rEnd >= minDate);
+        return { r, score: (dateOverlap ? 4 : 0) + (cityHit ? 2 : 0), cityHit, dateOverlap };
+      })
+      .sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return String(b.r.startDate || "").localeCompare(String(a.r.startDate || ""));
+      });
+
+    $("wn-simple-title").textContent = `关联相聚 · 已选 ${uniqueIds.length} 张照片`;
+    const body = $("wn-simple-body");
+    body.innerHTML = `
+      <div class="wn-form-stack wn-bind-reu-wrap">
+        <p class="wn-bind-reu-hint">选择要绑定的那次相聚，照片将自动联动显示在「相聚卷宗」「影壁」与「城市相册」中 ✦</p>
+        ${
+          scoredReunions.length
+            ? `<div class="wn-bind-reu-list">
+                ${scoredReunions
+                  .map(({ r, cityHit, dateOverlap }) => {
+                    const cnt = countMap.get(r.id) || 0;
+                    const range = r.endDate && r.endDate !== r.startDate ? `${r.startDate} ~ ${r.endDate}` : r.startDate || "";
+                    return `
+                      <button type="button" class="wn-bind-reu-item${cityHit || dateOverlap ? " is-recommended" : ""}" data-bind-reu-id="${escapeHtml(r.id)}">
+                        <span class="wn-bind-reu-ep">No.${String(r.episodeNum || 1).padStart(2, "0")}</span>
+                        <span class="wn-bind-reu-main">
+                          <strong>${escapeHtml(r.title || "我们的相聚")}${dateOverlap ? '<em class="wn-bind-reu-tag">日期吻合</em>' : cityHit ? '<em class="wn-bind-reu-tag">同城</em>' : ""}</strong>
+                          <small>${escapeHtml(range)} · ${escapeHtml(r.city || r.toCity || "")} · 当前 ${cnt} 张合影</small>
+                        </span>
+                        <span class="wn-bind-reu-go">绑定 ›</span>
+                      </button>`;
+                  })
+                  .join("")}
+              </div>`
+            : `<div class="wn-empty" style="padding:1.2rem;"><p>还没有记录过相聚车票，先点下方新建一次相聚，保存后会自动把这 ${uniqueIds.length} 张照片归入其中 ✦</p></div>`
+        }
+        <div class="wn-bind-reu-foot">
+          <button type="button" class="wn-btn-primary wn-btn-sm wn-flex-1" id="wn-bind-new-reu-btn">+ 新建一次相聚并自动绑定</button>
+          ${hasAnyBound ? `<button type="button" class="wn-ghost-btn wn-btn-sm is-danger" id="wn-bind-clear-reu-btn">取消关联</button>` : ""}
+        </div>
+      </div>
+    `;
+
+    body.querySelectorAll("[data-bind-reu-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const rid = btn.dataset.bindReuId;
+        if (!rid) return;
+        btn.disabled = true;
+        const result = await batchBindPhotosToReunion(uniqueIds, rid);
+        if (result.ok) {
+          closeModal("wn-simple-modal");
+          if (typeof onDone === "function") onDone(rid);
+        } else {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    body.querySelector("#wn-bind-clear-reu-btn")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      const result = await batchBindPhotosToReunion(uniqueIds, "");
+      if (result.ok) {
+        closeModal("wn-simple-modal");
+        if (typeof onDone === "function") onDone("");
+      } else {
+        btn.disabled = false;
+      }
+    });
+
+    body.querySelector("#wn-bind-new-reu-btn")?.addEventListener("click", () => {
+      state.pendingBindPhotoIds = uniqueIds;
+      state.pendingBindOnDone = typeof onDone === "function" ? onDone : null;
+      closeModal("wn-simple-modal");
+      openReunionModal(null, {
+        city: cityName,
+        startDate: minDate || getBeijingToday(),
+        endDate: maxDate || minDate || getBeijingToday(),
+        status: minDate && minDate <= getBeijingToday() ? "completed" : "planned"
+      });
+    });
+
+    openModal("wn-simple-modal");
   }
 
   async function batchUploadGalleryPhotos(fileList) {
@@ -1520,7 +1982,12 @@
           })
         });
         if (res.ok && res.data?.photo) {
-          state.photos.push(DATA.stripHeavyPhoto(res.data.photo));
+          const created = DATA.stripHeavyPhoto(res.data.photo);
+          if (processed.thumbData) {
+            created.thumbData = processed.thumbData;
+            putThumbsIntoVault([{ id: created.id, data: processed.thumbData }]).catch(() => {});
+          }
+          state.photos.push(created);
           if (res.data.home) state.home = res.data.home;
           okCount++;
         }
@@ -1703,7 +2170,12 @@
           })
         });
         if (res.ok && res.data?.photo) {
-          state.photos.push(DATA.stripHeavyPhoto(res.data.photo));
+          const created = DATA.stripHeavyPhoto(res.data.photo);
+          if (processed.thumbData) {
+            created.thumbData = processed.thumbData;
+            putThumbsIntoVault([{ id: created.id, data: processed.thumbData }]).catch(() => {});
+          }
+          state.photos.push(created);
           if (res.data.home) state.home = res.data.home;
           if (photoCity) litCities.add(photoCity);
           okCount++;
@@ -2153,7 +2625,7 @@
             : `
         <div class="wn-ticket-stub">
           <div class="wn-ticket-cover">
-            ${cover ? `<img class="${getLutClass(cover.filterStyle)}" src="${cover.thumbData}" alt="${escapeHtml(r.title)}" loading="lazy">` : "<span>待收入合影</span>"}
+            ${cover ? `<img data-thumb-pid="${escapeHtml(cover.id)}" class="${getLutClass(cover.filterStyle)}" src="${getPhotoThumbSrc(cover)}" alt="${escapeHtml(r.title)}" loading="lazy">` : "<span>待收入合影</span>"}
           </div>
           <div class="wn-ticket-stub-foot">
             <span>${escapeHtml(r.city || r.toCity || "")}</span>
@@ -2277,8 +2749,8 @@
                     .map(
                       (ph) => `
                     <div class="wn-photo-card" data-dos-photo="${escapeHtml(ph.id)}">
-                      <div class="wn-photo-media">
-                        ${ph.isSealed ? `<div class="wn-photo-sealed-box"><div><div class="wn-wax-dot">封</div><small>封存至 ${escapeHtml(ph.sealUnlockDate)}</small></div></div>` : `<img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(ph.caption || "")}">`}
+                      <div class="wn-photo-media" style="background:${escapeHtml(ph.dominantColor || "#E8DFD1")};">
+                        ${ph.isSealed ? `<div class="wn-photo-sealed-box"><div><div class="wn-wax-dot">封</div><small>封存至 ${escapeHtml(ph.sealUnlockDate)}</small></div></div>` : `<img data-thumb-pid="${escapeHtml(ph.id)}" class="${getLutClass(ph.filterStyle)}" src="${getPhotoThumbSrc(ph)}" alt="${escapeHtml(ph.caption || "")}" loading="eager" decoding="${getPhotoThumbSrc(ph).startsWith("data:") ? "sync" : "async"}">`}
                       </div>
                       <div class="wn-photo-info">
                         <div class="wn-photo-top-row"><span>${escapeHtml(ph.takenDate)}</span><span>${escapeHtml(ph.city || "")}</span></div>
@@ -2387,8 +2859,8 @@
     $("wn-reu-title").value = reunion?.title || (preCity ? `一起去${preCity}看山海` : "");
     const maxEp = state.reunions.reduce((m, r) => Math.max(m, r.episodeNum || 0), 0);
     $("wn-reu-ep").value = String(reunion?.episodeNum || maxEp + 1);
-    $("wn-reu-start").value = reunion?.startDate || getBeijingToday();
-    $("wn-reu-end").value = reunion?.endDate || reunion?.startDate || getBeijingToday();
+    $("wn-reu-start").value = reunion?.startDate || prefill?.startDate || getBeijingToday();
+    $("wn-reu-end").value = reunion?.endDate || prefill?.endDate || reunion?.startDate || prefill?.startDate || getBeijingToday();
     const fromCity = reunion?.fromCity || p?.him?.city || "上海";
     const toCity = reunion?.toCity || preCity || p?.her?.city || "太原";
     $("wn-reu-from").value = fromCity;
@@ -2404,7 +2876,7 @@
     $("wn-reu-traveler").value = reunion?.traveler || (isThirdCity ? "both" : "him");
     $("wn-reu-transport").value = reunion?.transport || "train";
     $("wn-reu-ticket").value = reunion?.ticketNo || "";
-    $("wn-reu-status").value = reunion?.status || "planned";
+    $("wn-reu-status").value = reunion?.status || prefill?.status || "planned";
     $("wn-reu-highlights").value = (reunion?.highlights || []).map((h) => h.text).join("\n");
     $("wn-reu-notehim-lbl").textContent = `${p?.him?.name || "振国"}的相聚后记`;
     $("wn-reu-noteher-lbl").textContent = `${p?.her?.name || "娜娜"}的相聚后记`;
@@ -2547,7 +3019,7 @@
       if (ph.city) g.cities.add(ph.city);
     });
 
-    const renderPhotoCard = (ph, idxInGroup) => {
+    const renderPhotoCard = (ph, idxInGroup, globalIdx = 0) => {
       const frameCls = !isPolaroid ? ` frame-${escapeHtml(ph.frameStyle || "editorial")}` : "";
       const unread = hasUnreadPartnerNote(ph);
       const reu = ph.reunionId ? reunionMap.get(ph.reunionId) : null;
@@ -2555,6 +3027,12 @@
       const noTag = `No.${String(serialNum).padStart(3, "0")}`;
       const hasNotes = Boolean(ph.backNoteHim || ph.backNoteHer);
       const gentleTilt = isPolaroid ? (idxInGroup % 2 === 0 ? -1.3 : 1.2) : 0;
+      const thumbSrc = getPhotoThumbSrc(ph, true);
+      const isLocalData = thumbSrc.startsWith("data:") && thumbSrc !== BLANK_THUMB_URI;
+      const eagerAttr = globalIdx < 12 || isLocalData ? "eager" : "lazy";
+      const decodeAttr = isLocalData ? "sync" : "async";
+      const prioAttr = globalIdx < 8 ? ' fetchpriority="high"' : "";
+      const bgStyle = ` style="background:${escapeHtml(ph.dominantColor || "#E8DFD1")};"`;
 
       if (ph.isSealed) {
         const canDel = ph.uploadedBy === state.viewer.role || state.viewer.isOwner;
@@ -2587,8 +3065,8 @@
               ${unread ? '<span class="wn-pbadge is-unread">✦ 新纸条</span>' : ""}
               ${ph.isStarred ? '<span class="wn-pbadge">★</span>' : ""}
             </div>
-            <div class="wn-photo-media">
-              <img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(ph.caption || "拍立得照片")}" loading="lazy" decoding="async">
+            <div class="wn-photo-media"${bgStyle}>
+              <img data-thumb-pid="${escapeHtml(ph.id)}" class="${getLutClass(ph.filterStyle)}" src="${thumbSrc}" alt="${escapeHtml(ph.caption || "拍立得照片")}" loading="${eagerAttr}" decoding="${decodeAttr}"${prioAttr}>
             </div>
             <div class="wn-instax-chin">
               <p class="wn-instax-hand">${escapeHtml(ph.caption || ph.title || "定格这一刻的温柔")}</p>
@@ -2610,8 +3088,8 @@
             ${ph.isStarred ? '<span class="wn-pbadge">★</span>' : ""}
             ${hasNotes && !unread ? '<span class="wn-pbadge">↺ 背面有字</span>' : ""}
           </div>
-          <div class="wn-photo-media">
-            <img class="${getLutClass(ph.filterStyle)}" src="${ph.thumbData}" alt="${escapeHtml(capText || "回忆照片")}" loading="lazy" decoding="async">
+          <div class="wn-photo-media"${bgStyle}>
+            <img data-thumb-pid="${escapeHtml(ph.id)}" class="${getLutClass(ph.filterStyle)}" src="${thumbSrc}" alt="${escapeHtml(capText || "回忆照片")}" loading="${eagerAttr}" decoding="${decodeAttr}"${prioAttr}>
           </div>
           <div class="wn-photo-info">
             <div class="wn-photo-top-row">
@@ -2631,19 +3109,20 @@
          </div>`
       : "";
 
+    let cardCursor = 0;
     const timelineHtml = monthGroups
       .map((grp, gIdx) => {
         const cityHint = [...grp.cities].slice(0, 3).join(" · ");
         return `
-          <section class="wn-tl-section${gIdx === 0 ? " is-latest" : ""}">
+          <section class="wn-tl-section${gIdx === 0 ? " is-latest" : ""}" data-tl-month="${escapeHtml(grp.key)}">
             <div class="wn-tl-head">
               <span class="wn-tl-dot" aria-hidden="true"></span>
               <h3 class="wn-tl-title">${escapeHtml(grp.label)}</h3>
-              <span class="wn-tl-meta">${grp.items.length} 帧${cityHint ? ` · ${escapeHtml(cityHint)}` : ""}</span>
+              <span class="wn-tl-meta" data-tl-meta="${escapeHtml(grp.key)}">${grp.items.length} 帧${cityHint ? ` · ${escapeHtml(cityHint)}` : ""}</span>
               ${gIdx === 0 ? '<span class="wn-tl-latest-pill">最新</span>' : ""}
             </div>
             <div class="wn-tl-cards${isPolaroid ? " is-polaroid" : " is-editorial"}">
-              ${grp.items.map((ph, idx) => renderPhotoCard(ph, idx)).join("")}
+              ${grp.items.map((ph, idx) => renderPhotoCard(ph, idx, cardCursor++)).join("")}
             </div>
           </section>
         `;
@@ -2652,6 +3131,7 @@
 
     grid.className = `wn-gallery-grid wn-gallery-timeline is-${state.galleryLayout}`;
     grid._wnCurrentList = list;
+    grid._wnRenderedCount = visibleList.length;
     grid.innerHTML =
       polaroidBarHtml +
       timelineHtml +
@@ -2660,6 +3140,58 @@
              <span class="wn-tl-auto-hint">向下滑动自动展开更多回忆…</span>
            </div>`
         : "");
+
+    // Zero-flicker incremental infinite scroll append (NEVER wipes already-painted <img> DOM nodes!)
+    const appendGallerySlice = () => {
+      const prevCount = Number(grid._wnRenderedCount) || 0;
+      const curList = grid._wnCurrentList || list;
+      if (prevCount >= curList.length) return;
+      const nextLimit = Math.min(curList.length, prevCount + CONSTRAINTS.GALLERY_PAGE_SIZE);
+      state.galleryLimit = Math.max(state.galleryLimit, nextLimit);
+      const slice = curList.slice(prevCount, nextLimit);
+      const sentEl = grid.querySelector("#wn-gallery-sentinel");
+      let gIdxCounter = prevCount;
+
+      slice.forEach((ph) => {
+        const rawDate = String(ph.takenDate || "").slice(0, 7);
+        const key = /^\d{4}-\d{2}$/.test(rawDate) ? rawDate : "undated";
+        const lastSec = grid.querySelector(".wn-tl-section:last-of-type");
+        if (lastSec && lastSec.dataset.tlMonth === key) {
+          const cardsWrap = lastSec.querySelector(".wn-tl-cards");
+          if (cardsWrap) {
+            cardsWrap.insertAdjacentHTML("beforeend", renderPhotoCard(ph, cardsWrap.children.length, gIdxCounter++));
+            const metaEl = lastSec.querySelector("[data-tl-meta]");
+            if (metaEl) metaEl.textContent = `${cardsWrap.children.length} 帧`;
+          }
+        } else {
+          const label = key === "undated" ? "更早珍藏" : `${key.slice(0, 4)}年${Number(key.slice(5, 7))}月`;
+          const cityHint = ph.city ? ` · ${escapeHtml(ph.city)}` : "";
+          const secHtml = `
+            <section class="wn-tl-section" data-tl-month="${escapeHtml(key)}">
+              <div class="wn-tl-head">
+                <span class="wn-tl-dot" aria-hidden="true"></span>
+                <h3 class="wn-tl-title">${escapeHtml(label)}</h3>
+                <span class="wn-tl-meta" data-tl-meta="${escapeHtml(key)}">1 帧${cityHint}</span>
+              </div>
+              <div class="wn-tl-cards${isPolaroid ? " is-polaroid" : " is-editorial"}">
+                ${renderPhotoCard(ph, 0, gIdxCounter++)}
+              </div>
+            </section>`;
+          if (sentEl) sentEl.insertAdjacentHTML("beforebegin", secHtml);
+          else grid.insertAdjacentHTML("beforeend", secHtml);
+        }
+      });
+
+      grid._wnRenderedCount = nextLimit;
+      warmPhotoThumbnails(slice.map((p) => p.id), true).catch(() => {});
+      if (nextLimit >= curList.length) {
+        if (grid._wnGalleryIo) {
+          try { grid._wnGalleryIo.disconnect(); } catch {}
+          grid._wnGalleryIo = null;
+        }
+        sentEl?.remove();
+      }
+    };
 
     if (grid._wnGalleryIo) {
       try { grid._wnGalleryIo.disconnect(); } catch {}
@@ -2672,20 +3204,19 @@
           (entries) => {
             if (!entries.some((e) => e.isIntersecting)) return;
             if (state.activeTab !== "gallery") return;
-            if (grid._wnGalleryIo) {
-              try { grid._wnGalleryIo.disconnect(); } catch {}
-              grid._wnGalleryIo = null;
-            }
-            state.galleryLimit += CONSTRAINTS.GALLERY_PAGE_SIZE;
-            renderGalleryView();
+            appendGallerySlice();
           },
-          { rootMargin: "360px 0px" }
+          { rootMargin: "420px 0px" }
         );
         grid._wnGalleryIo.observe(sentinel);
       } else {
-        state.galleryLimit = list.length;
-        renderGalleryView();
+        appendGallerySlice();
       }
+    }
+
+    // Prioritize hydrating any visible thumbnails not yet in L1 RAM / IndexedDB
+    if (state.activeTab === "gallery") {
+      warmPhotoThumbnails(visibleList.map((p) => p.id), true).catch(() => {});
     }
 
     if (!grid._wnDelegated) {
@@ -2711,6 +3242,7 @@
           if (res.ok) {
             state.photos = state.photos.filter((x) => x.id !== pid);
             state.fullPhotoCache.delete(pid);
+            deleteThumbsFromVault([pid]).catch(() => {});
             renderAll();
             showToast("已撤回该封存相纸");
           }
@@ -2903,7 +3435,7 @@
     const imgEl = $("wn-lb-img");
     imgEl.className = getLutClass(ph.filterStyle);
     const cachedFull = state.fullPhotoCache.get(ph.id);
-    imgEl.src = cachedFull || ph.imageData || ph.thumbData;
+    imgEl.src = cachedFull || ph.imageData || getPhotoThumbSrc(ph);
 
     $("wn-lb-caption").textContent = ph.caption || ph.title || "点击「翻转背面手记」写下此刻的心事";
     const chips = [];
@@ -3241,6 +3773,10 @@
           });
           if (res.ok && res.data?.photo) {
             const created = DATA.stripHeavyPhoto(res.data.photo);
+            if (processed.thumbData) {
+              created.thumbData = processed.thumbData;
+              putThumbsIntoVault([{ id: created.id, data: processed.thumbData }]).catch(() => {});
+            }
             state.photos.push(created);
             if (res.data.home) state.home = res.data.home;
             uploaded += 1;
@@ -4394,6 +4930,10 @@
         return;
       }
       const created = DATA.stripHeavyPhoto(res.data.photo);
+      if (!created.isSealed && state.uploadDraft?.thumbData) {
+        created.thumbData = state.uploadDraft.thumbData;
+        putThumbsIntoVault([{ id: created.id, data: state.uploadDraft.thumbData }]).catch(() => {});
+      }
       state.photos.push(created);
       sortStatePhotosNewestFirst();
       saveSwrBootSnapshot({ ok: true, ...state });
@@ -4549,6 +5089,7 @@
       if (res.ok) {
         state.photos = state.photos.filter((x) => x.id !== ph.id);
         state.fullPhotoCache.delete(ph.id);
+        deleteThumbsFromVault([ph.id]).catch(() => {});
         state.reunions.forEach((r) => { if (r.coverPhotoId === ph.id) r.coverPhotoId = null; });
         state.wishes.forEach((w) => { if (w.photoId === ph.id) w.photoId = null; });
         state.lightboxList = state.lightboxList.filter((x) => x.id !== ph.id);
@@ -4638,6 +5179,15 @@
       if (res.data.home) state.home = res.data.home;
       if (res.data.souvenirs) state.souvenirs = res.data.souvenirs;
       closeModal("wn-reunion-modal");
+      if (!id && state.pendingBindPhotoIds.length > 0) {
+        const bindIds = [...state.pendingBindPhotoIds];
+        const doneCb = state.pendingBindOnDone;
+        state.pendingBindPhotoIds = [];
+        state.pendingBindOnDone = null;
+        await batchBindPhotosToReunion(bindIds, res.data.reunion.id);
+        if (typeof doneCb === "function") doneCb(res.data.reunion.id);
+        return;
+      }
       invalidateTabs("now", "reunions", "gallery", "footprints");
       if (id && !$("wn-dossier-modal").hidden) openReunionDossier(id);
       showToast(payload.status === "planned" ? "✦ 已预约下一次相聚，首页倒计时已点亮！" : "✦ 相聚票根已收入卷宗！", 2400);

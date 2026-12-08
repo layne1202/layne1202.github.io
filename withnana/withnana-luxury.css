@@ -3151,9 +3151,9 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   pointer-events: auto;
 }
 .wn-pet-bowl-wrap.is-shared {
-  left: 25.8%;
+  left: 23.2%;
   top: 81.2%;
-  width: 5.8%;
+  width: 5.6%;
 }
 /* Minimalist Shallow-Perspective Walnut Vinyl Deck (Harmonized Flat on Coffee Table Right + Festival Adaptive) */
 .wn-table-turntable {
@@ -5392,9 +5392,12 @@ body.is-candlelight .wn-hms-days {
 }
 
 /* ==================== MODAL STACKING ORDER, CITY ALBUM BATCH DELETE & MUSEUM LIGHTBOX POLISH (20261207zu) ==================== */
-/* Explicit stacking hierarchy: Lightbox (170) ALWAYS rises cleanly above City Album Sheet (140), and secondary editors/postcards (190) sit above Lightbox! */
+/* Explicit stacking hierarchy: Lightbox (170) & Dossier (160) ALWAYS rise cleanly above City Album Sheet (140), and secondary editors/pickers (190-195) sit cleanly on top! */
 #wn-city-album-modal {
   z-index: 140 !important;
+}
+#wn-dossier-modal {
+  z-index: 160 !important;
 }
 #wn-lightbox-modal {
   z-index: 170 !important;
@@ -5404,6 +5407,9 @@ body.is-candlelight .wn-hms-days {
 #wn-simple-modal,
 #wn-quick-photo-sheet {
   z-index: 190 !important;
+}
+#wn-reunion-modal {
+  z-index: 195 !important;
 }
 
 /* City Album Header & Batch Select / Delete Experience */
@@ -5525,24 +5531,209 @@ body.is-candlelight .wn-ca-batch-bar {
 .wn-ca-batch-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+}
+.wn-ca-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
 }
 .wn-ca-batch-count {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-strong);
+  white-space: nowrap;
+}
+.wn-ca-batch-bind-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 8px 13px;
+  background: linear-gradient(135deg, #C78A47, #A86A31);
+  color: #FFFDF9;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 8px 18px -8px rgba(168, 106, 49, 0.52);
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+.wn-ca-batch-bind-btn:active {
+  transform: scale(0.96);
+}
+.wn-ca-batch-bind-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 .wn-ca-batch-del-btn {
   border: none;
   border-radius: 999px;
-  padding: 8px 16px;
+  padding: 8px 13px;
   background: linear-gradient(135deg, #D25648, #B23E34);
   color: #FFFDF9;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
   box-shadow: 0 8px 18px -8px rgba(178, 62, 52, 0.55);
   transition: transform 140ms ease, opacity 140ms ease;
+}
+/* City Album Linked Reunions Strip & Subtle Per-Photo Reunion Badge */
+.wn-ca-reunion-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.wn-ca-reu-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(182, 130, 67, 0.34);
+  background: rgba(182, 130, 67, 0.10);
+  color: var(--text-strong);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms ease, background 140ms ease;
+}
+.wn-ca-reu-pill:hover {
+  background: rgba(182, 130, 67, 0.18);
+}
+.wn-ca-reu-pill:active {
+  transform: scale(0.97);
+}
+.wn-ca-reu-pill b {
+  color: #9A602B;
+  font-weight: 700;
+}
+body.is-candlelight .wn-ca-reu-pill {
+  background: rgba(212, 160, 94, 0.14);
+  border-color: rgba(212, 160, 94, 0.32);
+}
+body.is-candlelight .wn-ca-reu-pill b {
+  color: #E7BE82;
+}
+.wn-ca-reu-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(28, 22, 17, 0.68);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #FFE7C2;
+  font-style: normal;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.25;
+  pointer-events: none;
+  max-width: calc(100% - 36px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Batch Bind Reunion Picker Dialog */
+.wn-bind-reu-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.wn-bind-reu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.wn-bind-reu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(154, 128, 102, 0.22);
+  background: rgba(250, 246, 238, 0.8);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.wn-bind-reu-item.is-recommended {
+  border-color: rgba(182, 130, 67, 0.48);
+  background: linear-gradient(135deg, rgba(199, 138, 71, 0.11), rgba(184, 93, 75, 0.06));
+}
+.wn-bind-reu-item:hover {
+  border-color: rgba(182, 130, 67, 0.65);
+}
+.wn-bind-reu-item:active {
+  transform: scale(0.985);
+}
+body.is-candlelight .wn-bind-reu-item {
+  background: rgba(38, 30, 24, 0.78);
+  border-color: rgba(255, 240, 218, 0.12);
+}
+.wn-bind-reu-ep {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(182, 130, 67, 0.14);
+  color: #9A602B;
+  font-family: var(--font-serif);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+body.is-candlelight .wn-bind-reu-ep {
+  color: #E7BE82;
+}
+.wn-bind-reu-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wn-bind-reu-main strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.88rem;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wn-bind-reu-main small {
+  font-size: 0.73rem;
+  color: var(--muted);
+}
+.wn-bind-reu-tag {
+  font-style: normal;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(184, 93, 75, 0.14);
+  color: #B85D4B;
+}
+.wn-bind-reu-go {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #A86A31;
+}
+.wn-bind-reu-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
 }
 .wn-ca-batch-del-btn:active {
   transform: scale(0.96);

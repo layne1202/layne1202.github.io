@@ -731,4 +731,86 @@ test("owner tri-space SSO issues journal_session & studySummary strictly for own
   assert.equal(resumePulseVisit.status, 200);
   const resumeData = await resumePulseVisit.json();
   assert.equal(resumeData.visitBook.him.count, 2, "pulse?visit=1 after >=10min background must record a new visit");
+
+  // 5. Batch Thumbnails (1-RTT) & Batch Bind/Unbind Photos to Reunion
+  const reuCreateRes = await call("/api/journal/withnana/reunions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himWnCookie },
+    body: JSON.stringify({
+      title: "上海秋日重逢",
+      startDate: "2026-10-28",
+      endDate: "2026-10-30",
+      city: "上海",
+      fromCity: "太原",
+      toCity: "上海",
+      status: "completed"
+    })
+  });
+  assert.equal(reuCreateRes.status, 201);
+  const createdReu = (await reuCreateRes.json()).reunion;
+  assert.ok(createdReu?.id);
+
+  const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+  const p1Res = await call("/api/journal/withnana/photos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: himWnCookie },
+    body: JSON.stringify({ imageData: tinyPng, thumbData: tinyPng, city: "上海", takenDate: "2026-10-28" })
+  });
+  const p2Res = await call("/api/journal/withnana/photos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: herWnCookie },
+    body: JSON.stringify({ imageData: tinyPng, thumbData: tinyPng, city: "上海", takenDate: "2026-10-29" })
+  });
+  assert.equal(p1Res.status, 201);
+  assert.equal(p2Res.status, 201);
+  const p1 = (await p1Res.json()).photo;
+  const p2 = (await p2Res.json()).photo;
+
+  // Batch thumbs endpoint returns both thumbnails in 1 RTT
+  const thumbsRes = await call(
+    `/api/journal/withnana/photos/thumbs?ids=${encodeURIComponent(`${p1.id},${p2.id}`)}`,
+    { headers: { Cookie: herWnCookie } }
+  );
+  assert.equal(thumbsRes.status, 200);
+  const thumbsJson = await thumbsRes.json();
+  assert.equal(thumbsJson.ok, true);
+  assert.equal(thumbsJson.thumbs[p1.id]?.data, tinyPng);
+  assert.equal(thumbsJson.thumbs[p2.id]?.data, tinyPng);
+
+  // Batch bind to non-existent reunion must return 404
+  const badBindRes = await call("/api/journal/withnana/photos/batch-reunion", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: himWnCookie },
+    body: JSON.stringify({ photoIds: [p1.id, p2.id], reunionId: "reu_nonexistent" })
+  });
+  assert.equal(badBindRes.status, 404);
+
+  // Batch bind both photos to createdReu & auto-populate coverPhotoId
+  const bindRes = await call("/api/journal/withnana/photos/batch-reunion", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: herWnCookie },
+    body: JSON.stringify({ photoIds: [p1.id, p2.id], reunionId: createdReu.id })
+  });
+  assert.equal(bindRes.status, 200);
+  const bindJson = await bindRes.json();
+  assert.equal(bindJson.ok, true);
+  assert.equal(bindJson.reunionId, createdReu.id);
+  assert.ok(bindJson.updatedReunion?.coverPhotoId, "binding photos to a coverless reunion should set coverPhotoId");
+
+  const verifyBoot = await (await call("/api/journal/withnana/bootstrap?silent=1", { headers: { Cookie: himWnCookie } })).json();
+  const bp1 = verifyBoot.photos.find((x) => x.id === p1.id);
+  const bp2 = verifyBoot.photos.find((x) => x.id === p2.id);
+  assert.equal(bp1?.reunionId, createdReu.id);
+  assert.equal(bp2?.reunionId, createdReu.id);
+
+  // Batch unbind p1
+  const unbindRes = await call("/api/journal/withnana/photos/batch-reunion", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: himWnCookie },
+    body: JSON.stringify({ photoIds: [p1.id], reunionId: "" })
+  });
+  assert.equal(unbindRes.status, 200);
+  const verifyBoot2 = await (await call("/api/journal/withnana/bootstrap?silent=1", { headers: { Cookie: himWnCookie } })).json();
+  assert.equal(verifyBoot2.photos.find((x) => x.id === p1.id)?.reunionId, null);
+  assert.equal(verifyBoot2.photos.find((x) => x.id === p2.id)?.reunionId, createdReu.id);
 });

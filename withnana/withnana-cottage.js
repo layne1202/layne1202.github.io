@@ -14,7 +14,7 @@
   const DISCOVER_KEY = "withnana-cottage-tip-v2";
   const LAMP_STORAGE_KEY = "withnana-lamp-state-v2";
   const BOWL_STORAGE_KEY = "withnana-pet-bowls-v2";
-  const PET_LIFE_STORAGE_KEY = "withnana-pet-life-v2";
+  const PET_LIFE_STORAGE_KEY = "withnana-pet-life-v3";
 
   function randRange(min, max) {
     return Math.round(min + Math.random() * (max - min));
@@ -22,20 +22,23 @@
 
   function computePoseHoldMs(pose, bjHr) {
     const isLateNight = bjHr >= 23 || bjHr < 6.5;
-    const isSiesta = bjHr >= 12.5 && bjHr < 16;
+    // Resting / lounging poses: ~5 minutes (4.5 - 5.5 min) daytime; 30 - 60 min deep late-night sleep
     if (pose === "curled_sleep") {
-      // Shortened realistic sleep holds: Late night 25-50 min, Siesta 3-10 min, Daytime nap 2-5 min
-      if (isLateNight) return randRange(25 * 60 * 1000, 50 * 60 * 1000);
-      if (isSiesta) return randRange(3 * 60 * 1000, 10 * 60 * 1000);
-      return randRange(2 * 60 * 1000, 5 * 60 * 1000);
+      if (isLateNight) return randRange(30 * 60 * 1000, 60 * 60 * 1000);
+      return randRange(270 * 1000, 330 * 1000);
     }
-    if (pose === "loaf") return randRange(22 * 1000, 65 * 1000);
-    if (pose === "cozy") return randRange(15 * 1000, 38 * 1000);
-    if (pose === "groom") return randRange(12 * 1000, 26 * 1000);
-    if (pose === "purring" || pose === "playful" || pose === "excited") return randRange(10 * 1000, 20 * 1000);
-    if (pose === "play_bow" || pose === "sniff" || pose === "look_up") return randRange(8 * 1000, 16 * 1000);
-    if (pose === "stretch") return randRange(6 * 1000, 11 * 1000);
-    return randRange(12 * 1000, 30 * 1000);
+    if (pose === "loaf") {
+      return randRange(270 * 1000, 330 * 1000);
+    }
+    // Active / playful / expressive poses: genuinely short & lively like real cats & dogs!
+    if (pose === "stretch") return randRange(2600, 4500);
+    if (pose === "play_bow") return randRange(2800, 5000);
+    if (pose === "sniff" || pose === "look_up") return randRange(2800, 5200);
+    if (pose === "playful" || pose === "excited") return randRange(3200, 5800);
+    if (pose === "purring") return randRange(4500, 8000);
+    if (pose === "groom") return randRange(5500, 10000);
+    if (pose === "cozy") return randRange(5000, 9500);
+    return randRange(4000, 7500);
   }
   const LAMP_LEVEL_META = {
     0: { name: "已关灯", toast: "🌙 台灯已关闭 · 静享炉火与夜色", tip: "🌙 台灯已关闭 · 轻点开启柔光" },
@@ -96,6 +99,7 @@
       this.petActionTimers = { pet_cat: 0, pet_dog: 0 };
       this.petBusyUntil = { pet_cat: 0, pet_dog: 0 };
       this.petJumpRafs = { pet_cat: 0, pet_dog: 0 };
+      this.petBurstLeft = { pet_cat: 0, pet_dog: 2 };
       this.catSofaTurns = 0;
       this.bowls = this.loadBowlState();
       this.openBowlMenu = false;
@@ -1112,7 +1116,7 @@
         frameEl.title = `${ph.caption || ph.city || label} · 点击更换照片或微调裁剪`;
         const lutCls = ph.filterStyle && ph.filterStyle !== "original" ? `lut-${esc(ph.filterStyle)}` : "";
         const imgStyle = `object-position:${x}% ${y}%;transform:scale(${zoom});transform-origin:${x}% ${y}%;`;
-        frameEl.innerHTML = `<span class="wn-wf-clip"><img class="${lutCls}" src="${ph.thumbData}" alt="${esc(ph.caption || label)}" style="${imgStyle}" loading="eager" decoding="sync" draggable="false"></span>`;
+        frameEl.innerHTML = `<span class="wn-wf-clip"><img data-thumb-pid="${esc(ph.id)}" class="${lutCls}" src="${ph.thumbData}" alt="${esc(ph.caption || label)}" style="${imgStyle}" loading="eager" decoding="sync" draggable="false"></span>`;
         const newImg = frameEl.querySelector("img");
         if (newImg) {
           newImg.onerror = () => {
@@ -2602,8 +2606,10 @@
       const nextPose = action === "pet" ? "purring" : action === "play" ? "playful" : "excited";
       this.releaseBowlLock(petId);
       this.petPositions[petId].pose = nextPose;
+      this.petBurstLeft[petId] = Math.max(this.petBurstLeft[petId] || 0, 2);
       this.setPetPoseHold(petId, nextPose);
       this.syncState(false);
+      this.schedulePetBrain(petId);
       this.showPetBubble(petId, line);
 
       if (res.data?.pet?.name) {
@@ -2622,8 +2628,8 @@
 
     getDogHearthSpot() {
       return {
-        x: Number((19.5 + Math.random() * 2.6).toFixed(1)),
-        y: Number((89.4 + Math.random() * 2.6).toFixed(1))
+        x: Number((15.6 + Math.random() * 2.0).toFixed(1)),
+        y: Number((92.8 + Math.random() * 1.6).toFixed(1))
       };
     }
 
@@ -2631,16 +2637,17 @@
       const bjHr = CD.getBeijingHour ? CD.getBeijingHour() : 20;
       const isLateNight = bjHr >= 23 || bjHr < 6.5;
       const isSiesta = bjHr >= 12.5 && bjHr < 16;
-      const defaultPose = isLateNight || isSiesta ? "curled_sleep" : "loaf";
+      const catDefaultPose = isLateNight || isSiesta ? "curled_sleep" : "loaf";
+      const dogDefaultPose = isLateNight ? "curled_sleep" : isSiesta ? "loaf" : "cozy";
       const now = Date.now();
       const def = {
         pet_cat: {
-          x: 58.6, y: 71.2, facingLeft: true, pose: defaultPose, zone: "sofa", scale: 0.78, moveMs: 1200,
-          holdUntil: now + computePoseHoldMs(defaultPose, bjHr)
+          x: 58.6, y: 71.2, facingLeft: true, pose: catDefaultPose, zone: "sofa", scale: 0.78, moveMs: 1200,
+          holdUntil: now + computePoseHoldMs(catDefaultPose, bjHr)
         },
         pet_dog: {
-          x: 20.4, y: 90.4, facingLeft: true, pose: defaultPose, zone: "rug", scale: 0.96, moveMs: 1200,
-          holdUntil: now + computePoseHoldMs(defaultPose, bjHr)
+          x: 16.4, y: 93.4, facingLeft: true, pose: dogDefaultPose, zone: "rug", scale: 0.96, moveMs: 1200,
+          holdUntil: now + computePoseHoldMs(dogDefaultPose, bjHr)
         }
       };
       let restoredAny = false;
@@ -2767,7 +2774,7 @@
 
       CD.CottageAudio.playFoley(isFood ? "kibble" : "water");
       if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
-      this.spawnSceneFloat(25.8, 77.4, isFood ? ["🥣", "🐟", "🦴", "✨"] : ["💧", "✨", "🫧"], 5);
+      this.spawnSceneFloat(23.2, 77.4, isFood ? ["🥣", "🐟", "🦴", "✨"] : ["💧", "✨", "🫧"], 5);
 
       // Strictly dispatch ONE pet first and politely queue the second pet so cat & dog NEVER eat at the same time!
       const firstId = this.activeEaterPetId
@@ -2827,13 +2834,13 @@
       this.activeEaterUntil = Date.now() + 26000;
       this.lastEaterPetId = petId;
 
-      // Left-of-window floor-grounded shared bowl sits at left: 25.8%, top: 81.2% -> snout aligns directly in front of food/water bowl
-      const bowlX = isFood ? 26.8 : 28.4;
+      // Left-of-window floor-grounded shared bowl sits at left: 23.2%, top: 81.2% -> snout aligns directly in front of food/water bowl
+      const bowlX = isFood ? 24.4 : 26.0;
       const bowlY = 83.8;
       const pose = isFood ? "eat" : "drink";
       const pool = CD.PET_WHISPERS[sp]?.[pose] || ["好香呀 ✦"];
       const line = pool[Math.floor(Math.random() * pool.length)];
-      const eatDurationMs = randRange(7500, 10500);
+      const eatDurationMs = randRange(6000, 8500);
       this.petBusyUntil[petId] = Date.now() + eatDurationMs + 4200;
 
       const finishMeal = () => {
@@ -3137,7 +3144,6 @@
 
       const bjHr = CD.getBeijingHour ? CD.getBeijingHour() : 20;
       const isLateNight = bjHr >= 23 || bjHr < 6.5;
-      const isSiesta = bjHr >= 12.5 && bjHr < 16;
       const roll = Math.random();
 
       if (isLateNight) {
@@ -3145,7 +3151,7 @@
           this.jumpCatToSofa("夜深了，回沙发右侧蜷着睡觉去啦 🌙");
           return;
         }
-        const nextPose = roll < 0.88 ? "curled_sleep" : "groom";
+        const nextPose = roll < 0.9 ? "curled_sleep" : "groom";
         pos.pose = nextPose;
         pos.facingLeft = true;
         this.setPetPoseHold("pet_cat", nextPose);
@@ -3153,81 +3159,81 @@
         return;
       }
 
-      if (pos.zone === "sofa") {
-        this.catSofaTurns += 1;
-        if (this.catSofaTurns >= 5 && roll < 0.24) {
-          this.jumpCatOffSofa(() => {
-            if (!this.mounted) return;
-            const spot = this.pickClearFloorSpot("pet_cat");
-            this.movePetSmooth("pet_cat", {
-              x: spot.x, y: spot.y, zone: "rug", arrivalPose: "cozy",
-              onArrive: () => this.setPetPoseHold("pet_cat", "cozy")
+      // Authentic Cat Rhythm: wake from 5-min rest -> brisk 3-4 action play/explore burst -> hop back to sofa right & rest ~5 min!
+      const wasResting = pos.pose === "loaf" || pos.pose === "curled_sleep";
+      if (wasResting) {
+        this.petBurstLeft.pet_cat = randRange(3, 5);
+        pos.pose = "stretch";
+        this.setPetPoseHold("pet_cat", "stretch");
+        this.syncState(false);
+        return;
+      }
+
+      if ((this.petBurstLeft.pet_cat || 0) > 0) {
+        this.petBurstLeft.pet_cat -= 1;
+        if (pos.zone === "sofa") {
+          if (roll < 0.58) {
+            // Hop down onto the rug to explore / play / eat!
+            this.jumpCatOffSofa(() => {
+              if (!this.mounted) return;
+              if (!this.activeEaterPetId && (this.bowls.food > 0 || this.bowls.water > 0) && Math.random() < 0.4) {
+                const kind = this.bowls.food > 0 && (Math.random() < 0.6 || this.bowls.water === 0) ? "food" : "water";
+                this.sendPetToBowl("pet_cat", kind);
+                return;
+              }
+              const spot = this.pickClearFloorSpot("pet_cat");
+              const arrive = Math.random() < 0.55 ? "sniff" : "playful";
+              this.movePetSmooth("pet_cat", {
+                x: spot.x, y: spot.y, zone: "rug", arrivalPose: arrive,
+                onArrive: () => this.setPetPoseHold("pet_cat", arrive)
+              });
             });
-          });
+            return;
+          }
+          // Brief playful / grooming / shift on sofa before hopping down or settling
+          const actPose = roll < 0.78 ? "groom" : roll < 0.9 ? "playful" : "look_up";
+          pos.pose = actPose;
+          this.setPetPoseHold("pet_cat", actPose);
+          this.syncState(false);
+          if (actPose === "groom" && Math.random() < 0.35) {
+            this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.groom[Math.floor(Math.random() * CD.PET_WHISPERS.cat.groom.length)], 2600);
+          }
           return;
         }
-        if (!this.activeEaterPetId && (this.bowls.food > 0 || this.bowls.water > 0) && roll < 0.14) {
+
+        // On the rug during active burst: crisp short explore / snack / play actions
+        if (!this.activeEaterPetId && (this.bowls.food > 0 || this.bowls.water > 0) && roll < 0.25) {
           const kind = this.bowls.food > 0 && (Math.random() < 0.6 || this.bowls.water === 0) ? "food" : "water";
           this.sendPetToBowl("pet_cat", kind);
-          return;
-        }
-        if (isSiesta && roll < 0.62) {
-          pos.pose = "curled_sleep";
-          pos.facingLeft = true;
-          this.setPetPoseHold("pet_cat", "curled_sleep");
-          this.syncState(false);
-        } else if (roll < 0.42) {
-          const rightSpot = this.getCatRightSofaSpot();
-          const arrive = Math.random() < 0.65 ? "loaf" : "cozy";
+        } else if (roll < 0.65) {
+          const spot = this.pickClearFloorSpot("pet_cat");
+          const arrive = roll < 0.38 ? "sniff" : roll < 0.52 ? "playful" : "cozy";
           this.movePetSmooth("pet_cat", {
-            x: rightSpot.x, y: rightSpot.y, zone: "sofa", arrivalPose: arrive, arrivalFacingLeft: true,
+            x: spot.x, y: spot.y, zone: "rug", arrivalPose: arrive,
             onArrive: () => this.setPetPoseHold("pet_cat", arrive)
           });
-        } else if (roll < 0.64) {
+        } else if (roll < 0.85) {
           pos.pose = "groom";
           this.setPetPoseHold("pet_cat", "groom");
           this.syncState(false);
-          if (Math.random() < 0.35) this.showPetBubble("pet_cat", CD.PET_WHISPERS.cat.groom[Math.floor(Math.random() * CD.PET_WHISPERS.cat.groom.length)], 2800);
-        } else if (roll < 0.76) {
+        } else {
           pos.pose = "stretch";
           this.setPetPoseHold("pet_cat", "stretch");
-          this.syncState(false);
-        } else if (roll < 0.88) {
-          pos.pose = "curled_sleep";
-          this.setPetPoseHold("pet_cat", "curled_sleep");
-          this.syncState(false);
-        } else {
-          pos.pose = "loaf";
-          this.setPetPoseHold("pet_cat", "loaf");
           this.syncState(false);
         }
         return;
       }
 
-      if (roll < 0.48) {
+      // Burst finished -> return to favorite right side of sofa & settle into a calm ~5-minute rest!
+      const restPose = Math.random() < 0.55 ? "loaf" : "curled_sleep";
+      if (pos.zone !== "sofa") {
         this.jumpCatToSofa();
-      } else if (roll < 0.64 && !this.activeEaterPetId && (this.bowls.food > 0 || this.bowls.water > 0)) {
-        const kind = this.bowls.food > 0 && (Math.random() < 0.6 || this.bowls.water === 0) ? "food" : "water";
-        this.sendPetToBowl("pet_cat", kind);
-      } else if (roll < 0.78) {
-        const spot = this.pickClearFloorSpot("pet_cat");
-        const arrive = Math.random() < 0.55 ? "loaf" : "cozy";
-        this.movePetSmooth("pet_cat", {
-          x: spot.x, y: spot.y, zone: "rug", arrivalPose: arrive,
-          onArrive: () => this.setPetPoseHold("pet_cat", arrive)
-        });
-      } else if (roll < 0.88) {
-        pos.pose = "groom";
-        this.setPetPoseHold("pet_cat", "groom");
-        this.syncState(false);
-      } else if (roll < 0.94) {
-        pos.pose = "stretch";
-        this.setPetPoseHold("pet_cat", "stretch");
-        this.syncState(false);
       } else {
-        pos.pose = "cozy";
-        this.setPetPoseHold("pet_cat", "cozy");
-        this.syncState(false);
+        const rightSpot = this.getCatRightSofaSpot();
+        this.movePetSmooth("pet_cat", {
+          x: rightSpot.x, y: rightSpot.y, zone: "sofa", arrivalPose: restPose, arrivalFacingLeft: true,
+          onArrive: () => this.setPetPoseHold("pet_cat", restPose)
+        });
       }
     }
 
@@ -3247,8 +3253,7 @@
 
       const bjHr = CD.getBeijingHour ? CD.getBeijingHour() : 20;
       const isLateNight = bjHr >= 23 || bjHr < 6.5;
-      const isSiesta = bjHr >= 12.5 && bjHr < 16;
-      const nearHearth = pos.x <= 28.5 && pos.y >= 84.5;
+      const nearHearth = pos.x <= 26.5 && pos.y >= 88.5;
       const roll = Math.random();
 
       if (isLateNight) {
@@ -3261,7 +3266,7 @@
           });
           return;
         }
-        const nextPose = roll < 0.88 ? "curled_sleep" : "loaf";
+        const nextPose = roll < 0.9 ? "curled_sleep" : "loaf";
         pos.pose = nextPose;
         pos.facingLeft = true;
         this.setPetPoseHold("pet_dog", nextPose);
@@ -3269,53 +3274,58 @@
         return;
       }
 
-      if (isSiesta && roll < 0.58) {
-        if (!nearHearth) {
-          const hs = this.getDogHearthSpot();
+      // Authentic Dog Rhythm: wake from 5-min hearth rest -> brisk 3-5 action play/patrol burst -> return to fireplace & rest ~5 min!
+      const wasResting = pos.pose === "loaf" || pos.pose === "curled_sleep";
+      if (wasResting) {
+        this.petBurstLeft.pet_dog = randRange(3, 5);
+        pos.pose = "stretch";
+        this.setPetPoseHold("pet_dog", "stretch");
+        this.syncState(false);
+        return;
+      }
+
+      if ((this.petBurstLeft.pet_dog || 0) > 0) {
+        this.petBurstLeft.pet_dog -= 1;
+        if (!this.activeEaterPetId && (this.bowls.food > 0 || this.bowls.water > 0) && roll < 0.24) {
+          const kind = this.bowls.food > 0 && (Math.random() < 0.6 || this.bowls.water === 0) ? "food" : "water";
+          this.sendPetToBowl("pet_dog", kind);
+        } else if (roll < 0.68) {
+          const spot = this.pickClearFloorSpot("pet_dog");
+          const arrive = roll < 0.36 ? "play_bow" : roll < 0.54 ? "sniff" : "playful";
           this.movePetSmooth("pet_dog", {
-            x: hs.x, y: hs.y, zone: "rug", arrivalPose: "curled_sleep", arrivalFacingLeft: true,
-            onArrive: () => this.setPetPoseHold("pet_dog", "curled_sleep")
+            x: spot.x, y: spot.y, zone: "rug", arrivalPose: arrive,
+            onArrive: () => {
+              this.setPetPoseHold("pet_dog", arrive);
+              if (arrive === "play_bow" && Math.random() < 0.35) {
+                this.showPetBubble("pet_dog", CD.PET_WHISPERS.dog.play_bow[Math.floor(Math.random() * CD.PET_WHISPERS.dog.play_bow.length)], 2600);
+              }
+            }
           });
+        } else if (roll < 0.86) {
+          pos.pose = "play_bow";
+          this.setPetPoseHold("pet_dog", "play_bow");
+          this.syncState(false);
         } else {
-          pos.pose = "curled_sleep";
-          pos.facingLeft = true;
-          this.setPetPoseHold("pet_dog", "curled_sleep");
+          pos.pose = "look_up";
+          this.setPetPoseHold("pet_dog", "look_up");
           this.syncState(false);
         }
         return;
       }
 
-      if (!nearHearth && roll < 0.46) {
+      // Burst finished -> trot back beside the warm fireplace hearth & settle into a ~5-minute rest!
+      const restPose = Math.random() < 0.6 ? "loaf" : "curled_sleep";
+      if (!nearHearth) {
         const hs = this.getDogHearthSpot();
-        const arrive = Math.random() < 0.72 ? "loaf" : "cozy";
         this.movePetSmooth("pet_dog", {
-          x: hs.x, y: hs.y, zone: "rug", arrivalPose: arrive, arrivalFacingLeft: true,
-          bubble: Math.random() < 0.4 ? CD.PET_WHISPERS.dog.hearth[0] : "",
-          onArrive: () => this.setPetPoseHold("pet_dog", arrive)
+          x: hs.x, y: hs.y, zone: "rug", arrivalPose: restPose, arrivalFacingLeft: true,
+          bubble: Math.random() < 0.35 ? CD.PET_WHISPERS.dog.hearth[0] : "",
+          onArrive: () => this.setPetPoseHold("pet_dog", restPose)
         });
-      } else if (roll < 0.58 && !this.activeEaterPetId && (this.bowls.food > 0 || this.bowls.water > 0)) {
-        const kind = this.bowls.food > 0 && (Math.random() < 0.6 || this.bowls.water === 0) ? "food" : "water";
-        this.sendPetToBowl("pet_dog", kind);
-      } else if (roll < 0.72) {
-        const spot = this.pickClearFloorSpot("pet_dog");
-        const arrive = Math.random() < 0.5 ? "cozy" : "sniff";
-        this.movePetSmooth("pet_dog", {
-          x: spot.x, y: spot.y, zone: "rug", arrivalPose: arrive,
-          onArrive: () => this.setPetPoseHold("pet_dog", arrive)
-        });
-      } else if (roll < 0.80) {
-        pos.pose = "play_bow";
-        this.setPetPoseHold("pet_dog", "play_bow");
-        this.syncState(false);
-        if (Math.random() < 0.35) this.showPetBubble("pet_dog", CD.PET_WHISPERS.dog.play_bow[Math.floor(Math.random() * CD.PET_WHISPERS.dog.play_bow.length)], 2800);
-      } else if (roll < 0.92) {
-        pos.pose = "loaf";
-        if (nearHearth) pos.facingLeft = true;
-        this.setPetPoseHold("pet_dog", "loaf");
-        this.syncState(false);
       } else {
-        pos.pose = "cozy";
-        this.setPetPoseHold("pet_dog", "cozy");
+        pos.pose = restPose;
+        pos.facingLeft = true;
+        this.setPetPoseHold("pet_dog", restPose);
         this.syncState(false);
       }
     }
@@ -3325,7 +3335,7 @@
       if (!this.isVisuallyRunning()) return;
       const pos = this.petPositions[petId];
       const remHold = Math.max(0, (pos?.holdUntil || 0) - Date.now());
-      const wait = delayMs > 0 ? delayMs : Math.min(8000, Math.max(4500, remHold + 250));
+      const wait = delayMs > 0 ? delayMs : Math.min(8000, Math.max(900, remHold + 150));
       this.petBrainTimers[petId] = setTimeout(() => {
         this.petBrainTimers[petId] = 0;
         if (!this.isVisuallyRunning()) return;
@@ -3336,8 +3346,8 @@
     }
 
     startAiLoop() {
-      this.schedulePetBrain("pet_cat", 5200);
-      this.schedulePetBrain("pet_dog", 7400);
+      this.schedulePetBrain("pet_cat", 2400);
+      this.schedulePetBrain("pet_dog", 3600);
     }
 
     /* ==================== 7. CANVAS ATMOSPHERIC FX + SHOOTING STARS ==================== */

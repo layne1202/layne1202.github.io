@@ -3539,6 +3539,100 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     );
   }
 
+  // Single-RTT Batch Thumbnail Hydration (1 D1 query for up to 48 thumbnails — 100x faster Gallery & City Album loading!)
+  if (subPath === "/photos/thumbs" && method === "GET") {
+    const rawIds = new URL(request.url).searchParams.get("ids") || "";
+    const ids = [...new Set(rawIds.split(",").map((s) => cleanStr(s, 60)).filter(Boolean))].slice(0, 48);
+    if (!ids.length) {
+      return jsonResponse({ ok: true, thumbs: {} }, 200, { "Cache-Control": "private, max-age=300", Vary: "Cookie" });
+    }
+    const placeholders = ids.map(() => "?").join(", ");
+    const rowsRes = await env.DB
+      .prepare(`SELECT id, thumb_data, seal_unlock_date, updated_at, created_at FROM wn_photos WHERE id IN (${placeholders})`)
+      .bind(...ids)
+      .all();
+    const today = getBeijingToday();
+    const thumbs = {};
+    for (const r of rowsRes.results || []) {
+      if (!r || !r.id) continue;
+      if (r.seal_unlock_date && r.seal_unlock_date > today) continue;
+      if (typeof r.thumb_data === "string" && r.thumb_data.startsWith("data:image/")) {
+        thumbs[r.id] = {
+          data: r.thumb_data,
+          v: r.updated_at || r.created_at || "1"
+        };
+      }
+    }
+    return jsonResponse(
+      { ok: true, thumbs },
+      200,
+      { "Cache-Control": "private, max-age=300", Vary: "Cookie" }
+    );
+  }
+
+  // Atomic Batch Bind / Unbind Photos to a Reunion (Footprints City Album <-> Reunions <-> Gallery Linkage!)
+  if (subPath === "/photos/batch-reunion" && method === "PUT") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const rawList = Array.isArray(d.photoIds) ? d.photoIds : [];
+    const photoIds = [...new Set(rawList.map((x) => cleanStr(x, 60)).filter(Boolean))].slice(0, 200);
+    if (!photoIds.length) {
+      return jsonResponse({ error: "请先选择至少一张照片" }, 400);
+    }
+    const reunionId = cleanStr(d.reunionId || "", 60) || null;
+    let targetReu = null;
+    if (reunionId) {
+      targetReu = await env.DB.prepare("SELECT * FROM wn_reunions WHERE id = ?").bind(reunionId).first();
+      if (!targetReu) {
+        return jsonResponse({ error: "未找到指定的相聚记录，请刷新后重试" }, 404);
+      }
+    }
+    const now = new Date().toISOString();
+    const placeholders = photoIds.map(() => "?").join(", ");
+    const updRes = await env.DB
+      .prepare(`UPDATE wn_photos SET reunion_id = ?, updated_at = ? WHERE id IN (${placeholders})`)
+      .bind(reunionId, now, ...photoIds)
+      .run();
+
+    let updatedReunion = null;
+    if (reunionId && targetReu) {
+      if (!targetReu.cover_photo_id) {
+        const today = getBeijingToday();
+        const firstUnsealed = await env.DB
+          .prepare(
+            `SELECT id FROM wn_photos
+             WHERE id IN (${placeholders}) AND (seal_unlock_date IS NULL OR seal_unlock_date = '' OR seal_unlock_date <= ?)
+             ORDER BY taken_date DESC, created_at DESC LIMIT 1`
+          )
+          .bind(...photoIds, today)
+          .first();
+        if (firstUnsealed?.id) {
+          await env.DB
+            .prepare("UPDATE wn_reunions SET cover_photo_id = ?, updated_at = ? WHERE id = ? AND cover_photo_id IS NULL")
+            .bind(firstUnsealed.id, now, reunionId)
+            .run();
+        }
+      }
+      const reuRow = await env.DB.prepare("SELECT * FROM wn_reunions WHERE id = ?").bind(reunionId).first();
+      if (reuRow) updatedReunion = hydrateReunion(reuRow);
+    }
+
+    scheduleBg(
+      mirrorWithNanaRecordsToDrive(env, "photos-index").then(() =>
+        updatedReunion ? mirrorWithNanaRecordsToDrive(env, "reunions") : null
+      )
+    );
+
+    return jsonResponse({
+      ok: true,
+      updatedCount: Number(updRes?.meta?.changes ?? photoIds.length),
+      photoIds,
+      reunionId,
+      ...(updatedReunion ? { updatedReunion } : {})
+    });
+  }
+
   // Ultra-fast immutable binary thumbnail & full-media streaming endpoints (170x smaller /bootstrap + browser disk cache!)
   const photoBinMatch = subPath.match(/^\/photos\/([^/]+)\/(thumb|media)$/);
   if (photoBinMatch && method === "GET") {
