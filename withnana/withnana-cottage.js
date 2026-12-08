@@ -154,20 +154,22 @@
     // Silent 2-day gentle pre-period alert for him (Day 7, 8, 9, and up to 4 days past Day 9 if not marked yet)
     const prePeriodAlert = Boolean(!isOnPeriod && activeCramp && daysUntilNext !== null && daysUntilNext <= 2 && daysUntilNext >= -4);
 
-    // Background ~1 month gentle check-in for Nana: "差不多过了一个月啦，最近有肚子疼吗？"
+    // Exact Day-26 gentle check-in for Nana (Day 1 = last period startDate -> Day 26 = startDate + 25 days!)
     const snoozeUntil = /^\d{4}-\d{2}-\d{2}$/.test(pc.crampCheckSnoozeUntil || "") ? pc.crampCheckSnoozeUntil : "";
     const isSnoozed = Boolean(snoozeUntil && today < snoozeUntil);
-    const anchorCandidates = [latestCramp?.date, latest?.startDate].filter((d) => d && d <= today).sort().reverse();
-    const lastAnchorDate = anchorCandidates[0] || "";
-    const daysSinceAnchor = lastAnchorDate ? diffDaysIso(lastAnchorDate, today) : null;
+    const latestPastPeriod = cycles.find((c) => c.startDate <= today) || null;
+    const anchorDate = latestPastPeriod?.startDate || (latestCramp && latestCramp.date <= today ? latestCramp.date : "");
+    const anchorDiff = anchorDate ? diffDaysIso(anchorDate, today) : null;
+    const dayFromLastPeriod = anchorDiff !== null ? anchorDiff + 1 : null; // Day 1 = anchorDate, Day 26 = anchorDate + 25
+    const day26Date = anchorDate ? addDaysIso(anchorDate, 25) : "";
     const recentCramp = Boolean(latestCramp && crampDiff !== null && crampDiff >= 0 && crampDiff < 20);
     const monthlyCrampAsk = Boolean(
       !isOnPeriod &&
       !activeCramp &&
       !recentCramp &&
       !isSnoozed &&
-      daysSinceAnchor !== null &&
-      daysSinceAnchor >= 26
+      dayFromLastPeriod !== null &&
+      dayFromLastPeriod >= 26
     );
 
     const sos = pc.sos && typeof pc.sos === "object" ? pc.sos : null;
@@ -194,8 +196,10 @@
       daysUntilNext,
       prePeriodAlert,
       monthlyCrampAsk,
-      lastAnchorDate,
-      daysSinceAnchor,
+      lastAnchorDate: anchorDate,
+      dayFromLastPeriod,
+      day26Date,
+      daysSinceAnchor: anchorDiff,
       sos,
       sosActive,
       sosRespondedFresh,
@@ -5511,11 +5515,15 @@
       const renderCalendarGrid = (pcState) => {
         const firstDow = new Date(Date.UTC(calYear, calMonth - 1, 1)).getUTCDay();
         const daysInMonth = new Date(Date.UTC(calYear, calMonth, 0)).getUTCDate();
-        const periodSet = new Set();
+        const periodMap = new Map(); // iso -> "start" | "mid" | "end" | "single"
         for (const c of pcState.cycles) {
           const end = c.endDate || (c.id === pcState.activeCycle?.id ? pcState.today : addDaysIso(c.startDate, pcState.periodLength - 1));
           const span = Math.min(12, Math.max(0, diffDaysIso(c.startDate, end) || 0));
-          for (let i = 0; i <= span; i++) periodSet.add(addDaysIso(c.startDate, i));
+          for (let i = 0; i <= span; i++) {
+            const dIso = addDaysIso(c.startDate, i);
+            const role = span === 0 ? "single" : i === 0 ? "start" : i === span ? "end" : "mid";
+            periodMap.set(dIso, role);
+          }
         }
         const crampSet = new Set((pcState.crampLogs || []).map((x) => x.date));
         const predSet = new Set();
@@ -5523,22 +5531,46 @@
         if (day9Iso) {
           for (let i = 0; i < pcState.periodLength; i++) {
             const dIso = addDaysIso(day9Iso, i);
-            if (!periodSet.has(dIso)) predSet.add(dIso);
+            if (!periodMap.has(dIso)) predSet.add(dIso);
           }
         }
+        const ask26Iso = !pcState.activeCramp && pcState.day26Date && !periodMap.has(pcState.day26Date) ? pcState.day26Date : "";
         const cells = [];
         for (let i = 0; i < firstDow; i++) cells.push(`<span class="wn-pc-cell is-pad"></span>`);
         for (let day = 1; day <= daysInMonth; day++) {
           const iso = `${calYear}-${String(calMonth).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
           const cls = ["wn-pc-cell"];
+          let subTag = "";
           if (iso === pcState.today) cls.push("is-today");
-          if (periodSet.has(iso)) cls.push("is-period");
-          else if (crampSet.has(iso)) cls.push("is-cramp");
-          else if (predSet.has(iso)) cls.push("is-predicted");
-          if (iso === day9Iso && !periodSet.has(iso)) cls.push("is-day9");
+          if (periodMap.has(iso)) {
+            const pRole = periodMap.get(iso);
+            cls.push("is-period");
+            if (pRole === "start") cls.push("is-p-start");
+            if (pRole === "end") cls.push("is-p-end");
+            subTag = pRole === "start" ? "姨妈" : pRole === "end" ? "结束" : "经期";
+          } else if (crampSet.has(iso)) {
+            cls.push("is-cramp");
+            subTag = "疼";
+          } else if (predSet.has(iso)) {
+            cls.push("is-predicted");
+            if (iso === day9Iso) {
+              cls.push("is-day9");
+              subTag = "第9天";
+            } else {
+              subTag = "预计";
+            }
+          } else if (iso === ask26Iso) {
+            cls.push("is-ask26");
+            subTag = "26天";
+          }
           if (pcState.dailyLogs?.[iso]) cls.push("has-log");
           if (iso === selectedDay) cls.push("is-selected");
-          cells.push(`<button type="button" class="${cls.join(" ")}" data-pc-day="${iso}"><span>${day}</span></button>`);
+          cells.push(
+            `<button type="button" class="${cls.join(" ")}" data-pc-day="${iso}">
+               <span class="wn-pc-dnum">${day}</span>
+               ${subTag ? `<em class="wn-pc-dtag">${subTag}</em>` : ""}
+             </button>`
+          );
         }
         return cells.join("");
       };
@@ -5600,11 +5632,14 @@
             </div>
           `;
         } else if (pcState.lastAnchorDate) {
-          heroTag = `距上次已过 ${pcState.daysSinceAnchor} 天`;
+          heroTag = `距上次经期第 ${pcState.dayFromLastPeriod} 天`;
+          const d26Left = pcState.day26Date ? diffDaysIso(pcState.today, pcState.day26Date) : null;
           heroTitle = isHer
-            ? "平时安安心心过日子，肚子疼了再轻点记录 ♡"
-            : `上次记录 ${formatShortCnDate(pcState.lastAnchorDate)} · 等待下次体感记录`;
-          heroSub = "约满一个月时会温柔问一句有没有肚子疼";
+            ? (d26Left !== null && d26Left > 0
+                ? `第 26 天（${formatShortCnDate(pcState.day26Date)}）会轻轻问你肚子疼没 ♡`
+                : "如果肚子开始疼了，轻点下方自动标第 9 天 ♡")
+            : `上次经期 ${formatShortCnDate(pcState.lastAnchorDate)} · ${d26Left !== null && d26Left > 0 ? `第 26 天（${formatShortCnDate(pcState.day26Date)}）自动提醒${herName}` : `已到第 ${pcState.dayFromLastPeriod} 天，已提醒${herName}留意肚子疼`}`;
+          heroSub = `上次记录 ${formatShortCnDate(pcState.lastAnchorDate)} · 第 26 天提醒日 ${formatShortCnDate(pcState.day26Date)}`;
         }
 
         const symLabelMap = Object.fromEntries(PERIOD_SYMPTOMS.map((s) => [s.id, s.label]));
@@ -5623,10 +5658,10 @@
               isHer && pcState.monthlyCrampAsk
                 ? `<div class="wn-pc-ask-card">
                      <div class="wn-pc-ask-head">
-                       <strong>🌷 差不多过了一个月啦 · 最近有肚子疼吗？</strong>
-                       <span>已过 ${pcState.daysSinceAnchor} 天</span>
+                       <strong>🌷 距上次经期第 ${pcState.dayFromLastPeriod} 天啦 · 肚子疼了吗？</strong>
+                       <span>第 26 天提醒</span>
                      </div>
-                     <p>上次记录是 ${esc(formatShortCnDate(pcState.lastAnchorDate))}，如果这两天肚子有隐隐作痛，点一下记下来，我帮你标好第 9 天姨妈期～</p>
+                     <p>上次经期是 ${esc(formatShortCnDate(pcState.lastAnchorDate))}，如果这两天肚子有隐隐作痛，点一下记下来，我帮你标好第 9 天姨妈期～</p>
                      <div class="wn-pc-ask-acts">
                        <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-pc-ask-yes">🌷 今天肚子疼（标第9天）</button>
                        <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-pc-ask-pick">选哪天疼的</button>
@@ -5714,16 +5749,20 @@
                      <div class="wn-pc-bd-row">
                        <label>记录类型
                          <select id="wn-pc-bd-kind">
+                           <option value="period_range">🌸 记一次经期（含过往经期）</option>
                            <option value="cramp">🌷 肚子疼那天（自动标第9天）</option>
-                           <option value="period_start">🌸 大姨妈开始日</option>
-                           <option value="period_end">✨ 大姨妈结束日</option>
                          </select>
                        </label>
-                       <label>选择日期
+                       <label>开始日期
                          <input id="wn-pc-bd-date" type="date" value="${selectedDay || pcState.today}">
                        </label>
                      </div>
-                     <button type="button" class="wn-btn-primary wn-btn-sm wn-btn-full" id="wn-pc-bd-save">保存这条日期记录</button>
+                     <div class="wn-pc-bd-end-row" id="wn-pc-bd-end-wrap">
+                       <label>结束日期（选填 · 留空默认日历标 5 天）
+                         <input id="wn-pc-bd-end" type="date" value="">
+                       </label>
+                     </div>
+                     <button type="button" class="wn-btn-primary wn-btn-sm wn-btn-full" id="wn-pc-bd-save">保存并标记到日历</button>
                    </div>`
                 : ""
             }
@@ -5785,10 +5824,10 @@
               <div class="wn-pc-cal-wk"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
               <div class="wn-pc-cal-grid">${renderCalendarGrid(pcState)}</div>
               <div class="wn-pc-cal-legend">
+                <span><i class="dot-period"></i>已记经期</span>
                 <span><i class="dot-cramp"></i>肚子疼日</span>
                 <span><i class="dot-pred"></i>第9天姨妈期</span>
-                <span><i class="dot-period"></i>已记经期</span>
-                <span><i class="dot-log"></i>体感</span>
+                <span><i class="dot-ask26"></i>第26天问询</span>
               </div>
               ${
                 selectedDay
@@ -5888,26 +5927,38 @@
         });
 
         // Date editor & calendar quick buttons
+        const bdKindSel = body.querySelector("#wn-pc-bd-kind");
+        const bdEndWrap = body.querySelector("#wn-pc-bd-end-wrap");
+        if (bdKindSel && bdEndWrap) {
+          bdKindSel.addEventListener("change", () => {
+            bdEndWrap.hidden = bdKindSel.value !== "period_range";
+          });
+        }
         body.querySelector("#wn-pc-bd-save")?.addEventListener("click", async (ev) => {
-          const kind = body.querySelector("#wn-pc-bd-kind")?.value || "cramp";
+          const kind = body.querySelector("#wn-pc-bd-kind")?.value || "period_range";
           const dt = body.querySelector("#wn-pc-bd-date")?.value || "";
+          const ed = body.querySelector("#wn-pc-bd-end")?.value || "";
           if (!dt) { this.host.showToast("请先选择日期", 2000); return; }
           let payload;
           let toastMsg;
           if (kind === "cramp") {
             payload = { action: "mark_cramp", date: dt };
             toastMsg = `🌷 已记 ${formatShortCnDate(dt)} 肚子疼 → 第 9 天（${formatShortCnDate(addDaysIso(dt, 8))}）预计来姨妈`;
-          } else if (kind === "period_start") {
-            payload = { action: "start_period", startDate: dt };
-            toastMsg = `🌸 已标记 ${formatShortCnDate(dt)} 为姨妈开始日`;
           } else {
-            payload = { action: "end_period", endDate: dt };
-            toastMsg = `✨ 已标记 ${formatShortCnDate(dt)} 为姨妈结束日`;
+            payload = { action: "upsert_cycle", startDate: dt, endDate: ed && ed >= dt ? ed : "" };
+            const d26 = formatShortCnDate(addDaysIso(dt, 25));
+            toastMsg = `🌸 已标记经期 ${formatShortCnDate(dt)}${ed && ed >= dt ? ` 至 ${formatShortCnDate(ed)}` : ""} · 将在第 26 天（${d26}）提醒娜娜`;
           }
           const ok = await sendPeriodAction(payload, ev.currentTarget, "保存中…");
           if (ok) {
             showDateEditor = false;
-            this.host.showToast(toastMsg, 2800);
+            // Jump calendar directly to the logged month so past periods appear immediately!
+            if (/^\d{4}-\d{2}-\d{2}$/.test(dt)) {
+              calYear = Number(dt.slice(0, 4));
+              calMonth = Number(dt.slice(5, 7));
+              selectedDay = dt;
+            }
+            this.host.showToast(toastMsg, 3200);
             renderBody();
           }
         });

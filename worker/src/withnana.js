@@ -5029,9 +5029,19 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       } else if (act === "end_period") {
         const ed = cleanDate(pcReq.endDate || "") || todayStr;
         const targetId = cleanStr(pcReq.cycleId || "", 40);
-        const idx = targetId
+        let idx = targetId
           ? pc.cycles.findIndex((c) => c.id === targetId)
           : pc.cycles.findIndex((c) => !c.endDate && c.startDate <= ed);
+        if (idx === -1) {
+          // Also allow setting/updating endDate for a past period whose startDate is within 12 days before ed!
+          idx = pc.cycles.findIndex((c) => {
+            if (!c.startDate || c.startDate > ed) return false;
+            const [y1, m1, d1] = c.startDate.split("-").map(Number);
+            const [y2, m2, d2] = ed.split("-").map(Number);
+            const diff = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+            return diff >= 0 && diff <= 12;
+          });
+        }
         if (idx !== -1) {
           pc.cycles[idx] = { ...pc.cycles[idx], endDate: ed >= pc.cycles[idx].startDate ? ed : pc.cycles[idx].startDate };
         }

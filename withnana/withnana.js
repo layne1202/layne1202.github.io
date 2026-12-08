@@ -2443,7 +2443,7 @@
       return;
     }
     if (pcState && myRole === "her" && pcState.monthlyCrampAsk) {
-      careEl.textContent = "🌷 差不多过了一个月啦 · 最近有肚子疼吗？点这里记录";
+      careEl.textContent = `🌷 距上次经期第 ${pcState.dayFromLastPeriod} 天啦 · 肚子疼了吗？点这里记录`;
       careEl.classList.add("is-period-warn");
       careEl.dataset.careAct = "period";
       careEl.hidden = false;
