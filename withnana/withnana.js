@@ -2415,6 +2415,50 @@
     return `${himCity}与${herCity}隔空相望，心意零时差`;
   }
 
+  function refreshNowCareTip() {
+    const p = state.profile;
+    const careEl = $("now-care-tip");
+    if (!p || !careEl) return;
+    const myRole = state.viewer?.role || "him";
+    const himName = p.him?.name || "振国";
+    const herName = p.her?.name || "娜娜";
+    const pcState = window.WithNanaCottageController?.computePeriodCareState?.(state.cottageV2?.prefs?.periodCare);
+
+    careEl.classList.remove("is-period-sos", "is-period-warn", "is-period-tea");
+    careEl.dataset.careAct = "";
+
+    if (pcState && myRole === "him" && pcState.sosActive) {
+      careEl.textContent = `❤️‍🩹 ${herName}说肚子不舒服 · 点这里送暖茶卡 / 复制外卖备注`;
+      careEl.classList.add("is-period-sos");
+      careEl.dataset.careAct = "period";
+      careEl.hidden = false;
+      return;
+    }
+    if (pcState && myRole === "him" && pcState.prePeriodAlert) {
+      const dLbl = pcState.daysUntilNext > 0 ? `还有 ${pcState.daysUntilNext} 天` : "就在这两天";
+      careEl.textContent = `🤫 ${herName}经期预计${dLbl} · 提前备好关心，这两天多顺着她～`;
+      careEl.classList.add("is-period-warn");
+      careEl.dataset.careAct = "period";
+      careEl.hidden = false;
+      return;
+    }
+    if (pcState && myRole === "her" && pcState.sosRespondedFresh && pcState.sos?.responseDrink) {
+      careEl.textContent = `${pcState.sos.responseEmoji || "🫖"} ${himName}刚给你泡了「${pcState.sos.responseDrink}」· 点开看看 ♡`;
+      careEl.classList.add("is-period-tea");
+      careEl.dataset.careAct = "period";
+      careEl.hidden = false;
+      return;
+    }
+    if (state.twinWeather?.him && state.twinWeather?.her) {
+      const careTip = buildWeatherCareTip(state.twinWeather, p.him.city, p.her.city, herName, himName);
+      careEl.textContent = careTip;
+      careEl.hidden = !careTip;
+    } else {
+      careEl.textContent = "";
+      careEl.hidden = true;
+    }
+  }
+
   function renderNowView() {
     const p = state.profile;
     if (!p) return;
@@ -2463,13 +2507,8 @@
       $("now-him-weather").textContent = `${hw.label || "晴朗"}${typeof hw.tempC === "number" ? ` · ${hw.tempC}°C` : ""}`;
       $("now-her-weather").textContent = `${rw.label || "晴朗"}${typeof rw.tempC === "number" ? ` · ${rw.tempC}°C` : ""}`;
       $("now-weather-whisper").textContent = buildWeatherWhisper(state.twinWeather, p.him.city, p.her.city, p.her.name, p.him.name);
-      const careTip = buildWeatherCareTip(state.twinWeather, p.him.city, p.her.city, p.her.name, p.him.name);
-      const careEl = $("now-care-tip");
-      if (careEl) {
-        careEl.textContent = careTip;
-        careEl.hidden = !careTip;
-      }
     }
+    refreshNowCareTip();
 
     // 1. Together Days (concise date sub-label so 3-col mobile KPI never truncates!)
     const togetherDays = p.startDate ? daysBetween(p.startDate, today) : null;
@@ -5000,6 +5039,11 @@
     $("now-her-status")?.addEventListener("click", () => { if (state.viewer?.role === "her") openStatusModal(); });
     $("now-him-city")?.addEventListener("click", () => { if (state.viewer?.role === "him") syncMyGeolocation(false); });
     $("now-her-city")?.addEventListener("click", () => { if (state.viewer?.role === "her") syncMyGeolocation(false); });
+    $("now-care-tip")?.addEventListener("click", () => {
+      if ($("now-care-tip")?.dataset.careAct === "period") {
+        cottage?.openCupsModal?.("period");
+      }
+    });
     $("wn-sync-geo-btn")?.addEventListener("click", () => syncMyGeolocation(false));
     $("wn-settings-pwa-btn")?.addEventListener("click", () => {
       closeModal("wn-settings-modal");
@@ -5849,7 +5893,8 @@
         refreshTwinWeather: () => fetchTwinCityWeather(true),
         switchTab,
         refreshAll: bootWorkspace,
-        refreshLivePulse
+        refreshLivePulse,
+        refreshCareTip: refreshNowCareTip
       })
     : null;
 

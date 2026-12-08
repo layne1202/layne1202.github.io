@@ -871,6 +871,129 @@ async function recordCottageVisit(db, v2Row, viewerRole, city = "") {
   }
 }
 
+const DEFAULT_TAKEOUT_TEMPLATES = [
+  {
+    id: "tpl_ginger",
+    label: "红糖姜茶外卖备注",
+    text: "女生生理期喝的，麻烦一定做滚烫热的、去冰全糖，姜味暖一点，辛苦商家多套一个保温袋，谢谢！"
+  },
+  {
+    id: "tpl_warm_meal",
+    label: "清淡暖胃餐备注",
+    text: "家里女生生理期，麻烦少油少辣、完全不要冰饮和生冷配菜，如果方便麻烦多给一小碗热汤，非常感谢！"
+  },
+  {
+    id: "tpl_hot_milk_tea",
+    label: "热奶茶/红豆鲜奶备注",
+    text: "女生经期喝的，请做热饮（要烫一点不要温的）、少糖、去冰，有红豆或燕麦可以加一份，谢谢老板！"
+  }
+];
+
+function normalizePeriodCare(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const cycleLength = Number.isFinite(Number(src.cycleLength))
+    ? Math.max(21, Math.min(45, Math.round(Number(src.cycleLength))))
+    : 28;
+  const periodLength = Number.isFinite(Number(src.periodLength))
+    ? Math.max(2, Math.min(10, Math.round(Number(src.periodLength))))
+    : 5;
+  const rawCycles = Array.isArray(src.cycles) ? src.cycles : [];
+  const cycles = rawCycles
+    .map((c) => {
+      const startDate = cleanDate(c?.startDate || "");
+      const endDateRaw = cleanDate(c?.endDate || "");
+      const endDate = endDateRaw && startDate && endDateRaw >= startDate ? endDateRaw : "";
+      if (!startDate) return null;
+      return {
+        id: cleanStr(c?.id || genId("cyc"), 40),
+        startDate,
+        endDate,
+        pain: Number.isFinite(Number(c?.pain)) ? Math.max(0, Math.min(3, Math.round(Number(c.pain)))) : 0,
+        mood: cleanStr(c?.mood || "", 24),
+        note: cleanStr(c?.note || "", 120)
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.startDate.localeCompare(a.startDate))
+    .slice(0, 36);
+
+  const dailyLogs = {};
+  if (src.dailyLogs && typeof src.dailyLogs === "object" && !Array.isArray(src.dailyLogs)) {
+    const entries = Object.entries(src.dailyLogs)
+      .filter(([k]) => Boolean(cleanDate(k)))
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 90);
+    for (const [dateKey, v] of entries) {
+      if (!v || typeof v !== "object") continue;
+      dailyLogs[dateKey] = {
+        pain: Number.isFinite(Number(v.pain)) ? Math.max(0, Math.min(3, Math.round(Number(v.pain)))) : 0,
+        mood: cleanStr(v.mood || "", 24),
+        symptoms: Array.isArray(v.symptoms)
+          ? [...new Set(v.symptoms.map((s) => cleanStr(s || "", 18)).filter(Boolean))].slice(0, 8)
+          : [],
+        note: cleanStr(v.note || "", 120),
+        updatedAt: cleanStr(v.updatedAt || "", 40)
+      };
+    }
+  }
+
+  const rawSos = src.sos && typeof src.sos === "object" ? src.sos : null;
+  const sos =
+    rawSos && cleanStr(rawSos.id || "", 48)
+      ? {
+          id: cleanStr(rawSos.id || "", 48),
+          active: Boolean(rawSos.active),
+          at: cleanStr(rawSos.at || "", 40),
+          pain: Number.isFinite(Number(rawSos.pain)) ? Math.max(0, Math.min(3, Math.round(Number(rawSos.pain)))) : 2,
+          mood: cleanStr(rawSos.mood || "", 24),
+          symptoms: Array.isArray(rawSos.symptoms)
+            ? [...new Set(rawSos.symptoms.map((s) => cleanStr(s || "", 18)).filter(Boolean))].slice(0, 8)
+            : [],
+          note: cleanStr(rawSos.note || "", 140),
+          respondedAt: cleanStr(rawSos.respondedAt || "", 40),
+          responseDrink: cleanStr(rawSos.responseDrink || "", 32),
+          responseEmoji: cleanStr(rawSos.responseEmoji || "", 8),
+          responseText: cleanStr(rawSos.responseText || "", 140),
+          updatedAtMs: Math.max(0, Math.floor(Number(rawSos.updatedAtMs) || 0))
+        }
+      : null;
+
+  const rawTemplates = Array.isArray(src.takeoutTemplates) ? src.takeoutTemplates : [];
+  const cleanedTemplates = rawTemplates
+    .slice(0, 8)
+    .map((t, idx) => ({
+      id: cleanStr(t?.id || `tpl_${idx + 1}`, 36),
+      label: cleanStr(t?.label || "", 28),
+      text: cleanStr(t?.text || "", 220)
+    }))
+    .filter((t) => t.label && t.text);
+  const takeoutTemplates = cleanedTemplates.length ? cleanedTemplates : DEFAULT_TAKEOUT_TEMPLATES.map((t) => ({ ...t }));
+
+  const careHistory = (Array.isArray(src.careHistory) ? src.careHistory : [])
+    .slice(0, 20)
+    .map((h) => ({
+      id: cleanStr(h?.id || "", 48),
+      at: cleanStr(h?.at || "", 40),
+      by: h?.by === "her" ? "her" : "him",
+      type: ["tea_card", "takeout", "hug"].includes(h?.type) ? h.type : "tea_card",
+      drink: cleanStr(h?.drink || "", 32),
+      emoji: cleanStr(h?.emoji || "🫖", 8),
+      message: cleanStr(h?.message || "", 140)
+    }))
+    .filter((h) => h.id && (h.drink || h.message));
+
+  return {
+    cycleLength,
+    periodLength,
+    cycles,
+    dailyLogs,
+    sos,
+    takeoutTemplates,
+    careHistory,
+    updatedAtMs: Math.max(0, Math.floor(Number(src.updatedAtMs) || 0))
+  };
+}
+
 function hydrateCottageV2(row, opts = {}) {
   const includeAudio = opts.includeAudio !== false;
   const cupsRaw = parseJsonSafe(row?.cups_json, {});
@@ -1081,7 +1204,8 @@ function hydrateCottageV2(row, opts = {}) {
           foundAt: cleanStr(h?.foundAt || "", 40),
           replyNote: cleanStr(h?.replyNote || "", 160)
         }))
-        .filter((h) => h.id && h.title)
+        .filter((h) => h.id && h.title),
+      periodCare: normalizePeriodCare(prefsRaw?.periodCare)
     },
     updatedAt: row?.updated_at || ""
   };
@@ -2850,6 +2974,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       musicFavorites: v2.prefs.music?.favorites || [],
       rugSecret: v2.prefs.rugSecret || null,
       rugFund: v2.prefs.rugFund || 0,
+      periodCare: v2.prefs.periodCare || null,
       serverNowMs: Date.now(),
       notesCount: v2.notes.length,
       unreadMailCount: unreadLetters,
@@ -4788,7 +4913,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       songNotes: Array.isArray(cur.songNotes) ? cur.songNotes : [],
       rugSecret: cur.rugSecret || null,
       rugFund: cur.rugFund || 0,
-      rugHistory: Array.isArray(cur.rugHistory) ? cur.rugHistory : []
+      rugHistory: Array.isArray(cur.rugHistory) ? cur.rugHistory : [],
+      periodCare: normalizePeriodCare(cur.periodCare)
     };
     // Rug Secret Stash Updates (hide / confiscate / spare / retrieve)
     if (d.rugSecret !== undefined) {
@@ -4846,10 +4972,171 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         }
       }
     }
-    await env.DB
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(JSON.stringify(nextPrefs), now)
-      .run();
+    // Period Care & Warm Tea Calendar Updates (start/end/log/sos/tea_card/templates)
+    let updatedCupsJson = null;
+    if (d.periodCare && typeof d.periodCare === "object") {
+      const pcReq = d.periodCare;
+      const pc = normalizePeriodCare(cur.periodCare);
+      const act = cleanStr(pcReq.action || "", 28);
+      const todayStr = getBeijingToday();
+      const pushSignal = (toRole, emoji, text) => {
+        const list = Array.isArray(nextPrefs.signals) ? [...nextPrefs.signals] : [];
+        list.unshift({
+          id: genId("sig"),
+          from: viewerRole,
+          to: toRole,
+          kind: "note",
+          emoji: cleanStr(emoji || "🫖", 8),
+          text: cleanStr(text || "", 80),
+          audioData: "",
+          audioDuration: 0,
+          replyToId: "",
+          createdAt: now,
+          readAt: ""
+        });
+        nextPrefs.signals = list.slice(0, 24);
+      };
+
+      if (act === "start_period") {
+        const sd = cleanDate(pcReq.startDate || "") || todayStr;
+        const existingIdx = pc.cycles.findIndex((c) => c.startDate === sd);
+        const entry = {
+          id: existingIdx !== -1 ? pc.cycles[existingIdx].id : genId("cyc"),
+          startDate: sd,
+          endDate: cleanDate(pcReq.endDate || ""),
+          pain: Number.isFinite(Number(pcReq.pain)) ? Math.max(0, Math.min(3, Math.round(Number(pcReq.pain)))) : 1,
+          mood: cleanStr(pcReq.mood || "", 24),
+          note: cleanStr(pcReq.note || "", 120)
+        };
+        if (existingIdx !== -1) pc.cycles[existingIdx] = entry;
+        else pc.cycles.unshift(entry);
+      } else if (act === "end_period") {
+        const ed = cleanDate(pcReq.endDate || "") || todayStr;
+        const targetId = cleanStr(pcReq.cycleId || "", 40);
+        const idx = targetId
+          ? pc.cycles.findIndex((c) => c.id === targetId)
+          : pc.cycles.findIndex((c) => !c.endDate && c.startDate <= ed);
+        if (idx !== -1) {
+          pc.cycles[idx] = { ...pc.cycles[idx], endDate: ed >= pc.cycles[idx].startDate ? ed : pc.cycles[idx].startDate };
+        }
+        if (pc.sos?.active) {
+          pc.sos = { ...pc.sos, active: false, updatedAtMs: Date.now() };
+        }
+      } else if (act === "upsert_cycle") {
+        const sd = cleanDate(pcReq.startDate || "");
+        if (sd) {
+          const edRaw = cleanDate(pcReq.endDate || "");
+          const ed = edRaw && edRaw >= sd ? edRaw : "";
+          const cid = cleanStr(pcReq.id || "", 40);
+          const idx = cid ? pc.cycles.findIndex((c) => c.id === cid) : pc.cycles.findIndex((c) => c.startDate === sd);
+          const entry = {
+            id: idx !== -1 ? pc.cycles[idx].id : genId("cyc"),
+            startDate: sd,
+            endDate: ed,
+            pain: Number.isFinite(Number(pcReq.pain)) ? Math.max(0, Math.min(3, Math.round(Number(pcReq.pain)))) : 0,
+            mood: cleanStr(pcReq.mood || "", 24),
+            note: cleanStr(pcReq.note || "", 120)
+          };
+          if (idx !== -1) pc.cycles[idx] = entry;
+          else pc.cycles.unshift(entry);
+        }
+      } else if (act === "delete_cycle") {
+        const cid = cleanStr(pcReq.id || "", 40);
+        if (cid) pc.cycles = pc.cycles.filter((c) => c.id !== cid);
+      } else if (act === "set_config") {
+        if (Number.isFinite(Number(pcReq.cycleLength))) {
+          pc.cycleLength = Math.max(21, Math.min(45, Math.round(Number(pcReq.cycleLength))));
+        }
+        if (Number.isFinite(Number(pcReq.periodLength))) {
+          pc.periodLength = Math.max(2, Math.min(10, Math.round(Number(pcReq.periodLength))));
+        }
+      } else if (act === "log_day") {
+        const dk = cleanDate(pcReq.date || "") || todayStr;
+        pc.dailyLogs[dk] = {
+          pain: Number.isFinite(Number(pcReq.pain)) ? Math.max(0, Math.min(3, Math.round(Number(pcReq.pain)))) : 0,
+          mood: cleanStr(pcReq.mood || "", 24),
+          symptoms: Array.isArray(pcReq.symptoms)
+            ? [...new Set(pcReq.symptoms.map((s) => cleanStr(s || "", 18)).filter(Boolean))].slice(0, 8)
+            : [],
+          note: cleanStr(pcReq.note || "", 120),
+          updatedAt: now
+        };
+      } else if (act === "sos_on") {
+        const symptoms = Array.isArray(pcReq.symptoms)
+          ? [...new Set(pcReq.symptoms.map((s) => cleanStr(s || "", 18)).filter(Boolean))].slice(0, 8)
+          : [];
+        const pain = Number.isFinite(Number(pcReq.pain)) ? Math.max(1, Math.min(3, Math.round(Number(pcReq.pain)))) : 2;
+        const mood = cleanStr(pcReq.mood || "", 24);
+        const note = cleanStr(pcReq.note || "", 140);
+        pc.sos = {
+          id: genId("sos"),
+          active: true,
+          at: now,
+          pain,
+          mood,
+          symptoms,
+          note,
+          respondedAt: "",
+          responseDrink: "",
+          responseEmoji: "",
+          responseText: "",
+          updatedAtMs: Date.now()
+        };
+        pc.dailyLogs[todayStr] = {
+          pain,
+          mood: mood || pc.dailyLogs[todayStr]?.mood || "",
+          symptoms: symptoms.length ? symptoms : (pc.dailyLogs[todayStr]?.symptoms || []),
+          note: note || pc.dailyLogs[todayStr]?.note || "",
+          updatedAt: now
+        };
+        pushSignal("him", "❤️‍🩹", note ? `肚子有点不舒服：${note}` : "肚子有点不舒服，茶杯亮起暖红光等你泡热茶～");
+      } else if (act === "sos_off") {
+        if (pc.sos) {
+          pc.sos = { ...pc.sos, active: false, updatedAtMs: Date.now() };
+        }
+      } else if (act === "send_tea_card") {
+        const drink = cleanStr(pcReq.drink || "红糖姜茶", 32);
+        const emoji = cleanStr(pcReq.emoji || "🫖", 8);
+        const message = cleanStr(pcReq.message || `给你递来一杯滚烫的${drink}，乖乖捂好肚子哦 ♡`, 140);
+        const type = ["tea_card", "takeout", "hug"].includes(pcReq.type) ? pcReq.type : "tea_card";
+        pc.careHistory = [
+          { id: genId("care"), at: now, by: viewerRole, type, drink, emoji, message },
+          ...pc.careHistory
+        ].slice(0, 20);
+        if (pc.sos) {
+          pc.sos = {
+            ...pc.sos,
+            active: false,
+            respondedAt: now,
+            responseDrink: drink,
+            responseEmoji: emoji,
+            responseText: message,
+            updatedAtMs: Date.now()
+          };
+        }
+        // Automatically pour the steaming warm drink into her ceramic mug on the coffee table!
+        const cups = parseJsonSafe(v2Row?.cups_json, { him: {}, her: {}, lastClinkAt: "" });
+        cups.her = { drink, emoji, at: now };
+        updatedCupsJson = JSON.stringify(cups);
+        pushSignal("her", emoji, message);
+      } else if (act === "save_templates" && Array.isArray(pcReq.templates)) {
+        pc.takeoutTemplates = pcReq.templates;
+      }
+
+      pc.updatedAtMs = Date.now();
+      nextPrefs.periodCare = normalizePeriodCare(pc);
+    }
+    if (updatedCupsJson !== null) {
+      await env.DB
+        .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, cups_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+        .bind(JSON.stringify(nextPrefs), updatedCupsJson, now)
+        .run();
+    } else {
+      await env.DB
+        .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+        .bind(JSON.stringify(nextPrefs), now)
+        .run();
+    }
     const updatedV2 = await loadCottageV2Raw(env.DB);
     return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2, { includeAudio: false }) });
   }

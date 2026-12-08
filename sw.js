@@ -5,20 +5,20 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20261208v";
+const SW_VERSION = "20261208w";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [
   "/withnana/",
   "/withnana/withnana.css?v=20261207zv",
   "/withnana/withnana-cottage.css?v=20261208n",
-  "/withnana/withnana-luxury.css?v=20261208u",
+  "/withnana/withnana-luxury.css?v=20261208w",
   "/withnana/withnana-data.js?v=20261207zu",
   "/withnana/withnana-vista.js?v=20261208u",
   "/withnana/withnana-cottage-data.js?v=20261208q",
-  "/withnana/withnana-cottage.js?v=20261208v",
+  "/withnana/withnana-cottage.js?v=20261208w",
   "/withnana/withnana-delight.js?v=20261207y",
-  "/withnana/withnana.js?v=20261208q",
+  "/withnana/withnana.js?v=20261208w",
   "/withnana/withnana-map.js?v=20261208n",
   "/withnana/withnana-report.js?v=20261208i",
   "/withnana/art/living-day.webp?v=20261207s",
@@ -40,7 +40,7 @@ self.addEventListener("install", (event) => {
       // Fault-tolerant parallel precache so one slow/missing asset never blocks installation
       await Promise.allSettled(
         PRECACHE_URLS.map((u) =>
-          fetch(u, { credentials: "same-origin" })
+          fetch(u, { credentials: "same-origin", cache: u.endsWith("/") ? "no-store" : "default" })
             .then((res) => (res && res.ok ? cache.put(u, res) : null))
             .catch(() => null)
         )
@@ -82,8 +82,7 @@ self.addEventListener("fetch", (event) => {
   const isNav = req.mode === "navigate" || url.pathname === "/withnana/" || url.pathname === "/gym/" || url.pathname === "/journal/" || url.pathname.endsWith(".html");
 
   if (isNav) {
-    // Stale-While-Revalidate for HTML: ~2ms instant local disk response + silent background refresh!
-    // Skip SWR if ?invite= query is present so invite links always hit fresh
+    // Network-First (1.8s fast timeout fallback to cache) with no-store so iOS Safari always picks up fresh HTML immediately!
     if (url.searchParams.has("invite")) return;
     const cacheKey = url.pathname.endsWith(".html")
       ? url.pathname.replace(/index\.html$/, "")
@@ -93,7 +92,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = (await cache.match(cacheKey)) || (await cache.match(req));
-        const netPromise = fetch(req)
+        const netPromise = fetch(req, { cache: "no-store" })
           .then((res) => {
             if (res && res.ok && res.status === 200) {
               cache.put(cacheKey, res.clone()).catch(() => {});
@@ -101,11 +100,14 @@ self.addEventListener("fetch", (event) => {
             return res;
           })
           .catch(() => null);
-        if (cached) {
-          event.waitUntil(netPromise);
-          return cached;
-        }
-        return (await netPromise) || fetch(req);
+        if (!cached) return (await netPromise) || fetch(req);
+        const fast = await Promise.race([
+          netPromise,
+          new Promise((r) => setTimeout(() => r(null), 1800))
+        ]);
+        if (fast) return fast;
+        event.waitUntil(netPromise);
+        return cached;
       })
     );
     return;
