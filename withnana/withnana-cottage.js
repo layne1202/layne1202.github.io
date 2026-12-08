@@ -4764,7 +4764,7 @@
         };
         const volInput = body.querySelector("#wn-vs-vol");
         if (volInput) {
-          volInput.addEventListener("input", (ev) => {
+          const handleVolEv = (ev) => {
             const pctVal = Number(ev.target.value);
             const v = pctVal / 100;
             CD.CottageAudio.setMusicVolume(v);
@@ -4772,8 +4772,15 @@
             if (lbl) lbl.textContent = `${pctVal}%`;
             const mBtn = body.querySelector("#wn-vs-mute");
             if (mBtn) mBtn.textContent = pctVal <= 0 ? "🔇" : pctVal <= 35 ? "🔉" : "🔊";
+            body.querySelectorAll("[data-vol-preset]").forEach((b) => {
+              const pv = Number(b.dataset.volPreset);
+              const active = (pv === 20 && pctVal > 0 && pctVal <= 26) || (pv === 40 && pctVal > 26 && pctVal <= 50) || (pv === 65 && pctVal > 50);
+              b.classList.toggle("is-active", active);
+            });
             scheduleCloudVolSync(v);
-          });
+          };
+          volInput.addEventListener("input", handleVolEv);
+          volInput.addEventListener("change", handleVolEv);
         }
         body.querySelector("#wn-vs-mute")?.addEventListener("click", () => {
           const nextV = CD.CottageAudio.toggleMute();

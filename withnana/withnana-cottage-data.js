@@ -2019,6 +2019,9 @@
     nodes: [],
     timers: [],
     musicEl: null,
+    musicSourceNode: null,
+    musicGainNode: null,
+    mixerMasterGain: null,
     musicTrack: null,
     musicPlaying: false,
     musicVolume: _initMusicPrefs.volume,
@@ -2049,7 +2052,7 @@
         if (serverMusic.autoPlayDaily !== undefined) {
           this.autoPlayDaily = Boolean(serverMusic.autoPlayDaily);
         }
-        if (this.musicEl) this.musicEl.volume = this.musicVolume;
+        this.applyEffectiveVolume(this.musicVolume, false);
         saveLocalMusicPrefs({
           volume: this.musicVolume,
           loopMode: this.musicLoopMode,
@@ -2107,8 +2110,13 @@
       if (this.musicEl) return this.musicEl;
       const audio = new Audio();
       audio.preload = "metadata";
-      audio.volume = this.musicVolume;
-      audio.addEventListener("play", () => { this.musicPlaying = true; this.updateMediaSession(); this.notifyMusicListeners("state"); });
+      audio.volume = this.perceptualGain(this.musicVolume);
+      audio.addEventListener("play", () => {
+        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+        this.musicPlaying = true;
+        this.updateMediaSession();
+        this.notifyMusicListeners("state");
+      });
       audio.addEventListener("pause", () => { this.musicPlaying = false; this.updateMediaSession(); this.notifyMusicListeners("state"); });
       audio.addEventListener("timeupdate", () => this.notifyMusicListeners("time"));
       audio.addEventListener("loadedmetadata", () => this.notifyMusicListeners("time"));
@@ -2124,6 +2132,67 @@
       });
       this.musicEl = audio;
       return audio;
+    },
+
+    perceptualGain(v) {
+      const clamped = Math.max(0, Math.min(1, Number(v) || 0));
+      if (clamped <= 0.005) return 0;
+      // Logarithmic-like human loudness curve so 20% feels genuinely soft and 40%/65%/100% scale naturally
+      return Number(Math.pow(clamped, 1.65).toFixed(4));
+    },
+
+    ensureMusicGainChain() {
+      const a = this.ensureMusicEl();
+      if (this.musicGainNode && this.musicSourceNode) {
+        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+        return true;
+      }
+      const ctx = this.ensureCtx();
+      if (!ctx || typeof ctx.createMediaElementSource !== "function") return false;
+      try {
+        const src = ctx.createMediaElementSource(a);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(this.perceptualGain(this.musicVolume), ctx.currentTime);
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        this.musicSourceNode = src;
+        this.musicGainNode = gain;
+        // Keep native element volume at 1.0 when GainNode controls loudness (works on iOS Safari where audio.volume is read-only!)
+        try { a.volume = 1; } catch {}
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    applyEffectiveVolume(v, smooth = true) {
+      const clamped = Math.max(0, Math.min(1, Number(v) || 0));
+      const gain = this.perceptualGain(clamped);
+      const a = this.musicEl;
+      if (a) {
+        a.muted = clamped <= 0.005;
+        if (this.musicGainNode && this.ctx) {
+          if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+          try {
+            this.musicGainNode.gain.cancelScheduledValues(this.ctx.currentTime);
+            this.musicGainNode.gain.setTargetAtTime(gain, this.ctx.currentTime, smooth ? 0.025 : 0.004);
+          } catch {
+            this.musicGainNode.gain.value = gain;
+          }
+          try { a.volume = 1; } catch {}
+        } else {
+          try { a.volume = gain; } catch {}
+        }
+      }
+      if (this.mixerMasterGain && this.ctx) {
+        const mixGain = clamped <= 0.005 ? 0.0001 : Math.min(1.15, Math.max(0.02, gain * 1.35));
+        try {
+          this.mixerMasterGain.gain.cancelScheduledValues(this.ctx.currentTime);
+          this.mixerMasterGain.gain.setTargetAtTime(mixGain, this.ctx.currentTime, smooth ? 0.03 : 0.005);
+        } catch {
+          this.mixerMasterGain.gain.value = mixGain;
+        }
+      }
     },
 
     onMusicChange(fn) {
@@ -2155,16 +2224,17 @@
       if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
       const a = this.musicEl;
       if (!a) return;
-      const startVol = a.volume;
+      const startVol = Math.min(0.04, targetVol);
       const t0 = performance.now();
       const step = (now) => {
         const p = Math.min(1, (now - t0) / durationMs);
         const eased = 1 - Math.pow(1 - p, 2);
-        a.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * eased));
+        const curV = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * eased));
+        this.applyEffectiveVolume(curV, false);
         if (p < 1 && this.musicPlaying) {
           this.fadeRaf = requestAnimationFrame(step);
         } else {
-          a.volume = targetVol;
+          this.applyEffectiveVolume(targetVol, false);
           this.fadeRaf = 0;
         }
       };
@@ -2174,6 +2244,10 @@
     async playCloudTrack(track, opts = {}) {
       if (!track || !track.streamUrl) return false;
       const a = this.ensureMusicEl();
+      this.ensureMusicGainChain();
+      if (this.ctx && this.ctx.state === "suspended") {
+        try { await this.ctx.resume(); } catch {}
+      }
       const same = this.musicTrack && this.musicTrack.id === track.id && a.src;
       this.musicTrack = track;
       this.pausedByBackground = false;
@@ -2183,15 +2257,17 @@
       }
       const targetVol = this.musicVolume;
       const useFade = Boolean(opts.fadeIn) && targetVol > 0.04;
-      a.volume = useFade ? Math.min(0.03, targetVol) : targetVol;
+      this.applyEffectiveVolume(useFade ? Math.min(0.04, targetVol) : targetVol, false);
       try {
         await a.play();
+        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
         this.musicPlaying = true;
         if (useFade) this.fadeVolumeTo(targetVol, 600);
+        else this.applyEffectiveVolume(targetVol, false);
         this.notifyMusicListeners("state");
         return true;
       } catch {
-        a.volume = targetVol;
+        this.applyEffectiveVolume(targetVol, false);
         this.musicPlaying = false;
         this.notifyMusicListeners("state");
         return false;
@@ -2221,7 +2297,8 @@
       if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
       this.musicVolume = Math.max(0, Math.min(1, Number(v) || 0));
       if (this.musicVolume > 0.02) this.lastNonZeroVol = this.musicVolume;
-      if (this.musicEl) this.musicEl.volume = this.musicVolume;
+      if (this.musicEl) this.ensureMusicGainChain();
+      this.applyEffectiveVolume(this.musicVolume, true);
       this.persistLocalPrefs();
       this.notifyMusicListeners("state");
     },
@@ -2296,6 +2373,7 @@
       });
       this.nodes = [];
       this.channelGains = {};
+      this.mixerMasterGain = null;
       this.isPlaying = false;
       this.pauseCloudTrack();
     },
@@ -2311,15 +2389,18 @@
       }
       if (this.isPlaying) {
         this.applyLevels(this.levels);
+        this.applyEffectiveVolume(this.musicVolume, true);
         return true;
       }
       const ctx = this.ensureCtx();
       if (!ctx) return false;
 
       const master = ctx.createGain();
+      const targetMaster = this.musicVolume <= 0.005 ? 0.0001 : Math.min(1.15, Math.max(0.04, this.perceptualGain(this.musicVolume) * 1.35));
       master.gain.setValueAtTime(0.001, ctx.currentTime);
-      master.gain.exponentialRampToValueAtTime(0.85, ctx.currentTime + 0.6);
+      master.gain.exponentialRampToValueAtTime(targetMaster, ctx.currentTime + 0.55);
       master.connect(ctx.destination);
+      this.mixerMasterGain = master;
       this.nodes.push(master);
 
       // 1. Fireplace channel
