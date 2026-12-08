@@ -936,6 +936,18 @@
         metaEl.textContent = `${prov}${rec.photos.length} 张`;
       }
 
+      const monthNavEl = document.getElementById("wn-ca-month-nav");
+      const bodyEl = gridEl.closest(".wn-ca-body");
+      const syncGroupSelectBtns = () => {
+        gridEl.querySelectorAll("[data-ca-sel-group]").forEach((btn) => {
+          const gKey = btn.dataset.caSelGroup;
+          const groupPhotos = gridEl.querySelectorAll(`.wn-ca-group[data-ca-group="${gKey}"] [data-ca-photo]`);
+          const allOn = groupPhotos.length > 0 && [...groupPhotos].every((p) => this.selectedPhotoIds.has(p.dataset.caPhoto));
+          btn.textContent = allOn ? "取消本月" : "选本月";
+          btn.classList.toggle("is-all", allOn);
+        });
+      };
+
       const syncBatchBarUi = () => {
         const selCount = this.selectedPhotoIds.size;
         const allSelected = rec.photos.length > 0 && selCount === rec.photos.length;
@@ -960,6 +972,7 @@
           delBtn.disabled = selCount === 0 || Boolean(this.batchDeleting) || Boolean(this.batchBinding);
           delBtn.textContent = this.batchDeleting ? "删除中…" : selCount > 0 ? `删除 (${selCount})` : "删除所选";
         }
+        syncGroupSelectBtns();
       };
 
       if (coverBtn) {
@@ -1093,27 +1106,183 @@
         const years = new Set(rec.photos.map((p) => String(p.takenDate || "").slice(0, 4)).filter(Boolean));
         const multiYear = years.size > 1;
         const resolveThumb = (ph) => this.host.getPhotoThumbSrc?.(ph) || ph.thumbData || "";
-        gridEl.innerHTML =
-          linkedStripHtml +
-          rec.photos
-            .map((ph, idx) => {
-              const selected = this.selectMode && this.selectedPhotoIds.has(ph.id);
-              const isCover = Boolean(activeCoverId && ph.id === activeCoverId);
-              const rawDate = String(ph.takenDate || "");
-              const dateLabel = multiYear && rawDate.length >= 10 ? rawDate.slice(2).replace(/-/g, ".") : rawDate.slice(5);
-              const reu = ph.reunionId ? reunionMap.get(ph.reunionId) : null;
-              const src = resolveThumb(ph);
-              const isLocalData = src.startsWith("data:");
-              return `
-              <button type="button" class="wn-ca-photo${this.selectMode ? " is-selecting" : ""}${selected ? " is-selected" : ""}${isCover ? " is-cover" : ""}" data-ca-photo="${esc(ph.id)}" aria-pressed="${selected ? "true" : "false"}" style="background:${esc(ph.dominantColor || "#E8DFD1")};">
-                <img data-thumb-pid="${esc(ph.id)}" src="${src}" alt="${esc(ph.caption || rec.name)}" loading="${idx < 12 || isLocalData ? "eager" : "lazy"}" decoding="${isLocalData ? "sync" : "async"}">
-                ${isCover ? `<em class="wn-ca-cover-badge" title="当前城市相册封面">★ 封面</em>` : ""}
-                ${reu ? `<em class="wn-ca-reu-badge${isCover ? " has-cover-above" : ""}" title="已绑定：第${Number(reu.episodeNum) || 1}次 · ${esc(reu.title)}">🎫 第${Number(reu.episodeNum) || 1}次</em>` : ""}
-                <em class="wn-ca-check-badge" aria-hidden="true">${selected ? "✓" : ""}</em>
-                <span>${esc(dateLabel)}</span>
-              </button>`;
-            })
-            .join("");
+
+        // Group newest-first photos by YYYY-MM for Editorial Sticky Section Headers & Month Jump Scrubber!
+        const groupMap = new Map();
+        rec.photos.forEach((ph, flatIdx) => {
+          const d = String(ph.takenDate || "").slice(0, 10);
+          const key = /^\d{4}-\d{2}/.test(d) ? d.slice(0, 7) : "undated";
+          if (!groupMap.has(key)) groupMap.set(key, { key, photos: [], minDay: "", maxDay: "", reuTitles: new Set() });
+          const g = groupMap.get(key);
+          g.photos.push({ ph, flatIdx });
+          if (d.length >= 10) {
+            if (!g.maxDay || d > g.maxDay) g.maxDay = d;
+            if (!g.minDay || d < g.minDay) g.minDay = d;
+          }
+          const reu = ph.reunionId ? reunionMap.get(ph.reunionId) : null;
+          if (reu?.title) g.reuTitles.add(reu.title);
+        });
+        const groups = [...groupMap.values()];
+        const useStickyGroups = groups.length >= 2 || rec.photos.length >= 12;
+
+        const renderPhotoTile = (ph, idx) => {
+          const selected = this.selectMode && this.selectedPhotoIds.has(ph.id);
+          const isCover = Boolean(activeCoverId && ph.id === activeCoverId);
+          const rawDate = String(ph.takenDate || "");
+          const dateLabel = useStickyGroups
+            ? (rawDate.length >= 10 ? rawDate.slice(5).replace(/-/g, ".") : "")
+            : (multiYear && rawDate.length >= 10 ? rawDate.slice(2).replace(/-/g, ".") : rawDate.slice(5));
+          const reu = ph.reunionId ? reunionMap.get(ph.reunionId) : null;
+          const src = resolveThumb(ph);
+          const isLocalData = src.startsWith("data:");
+          return `
+            <button type="button" class="wn-ca-photo${this.selectMode ? " is-selecting" : ""}${selected ? " is-selected" : ""}${isCover ? " is-cover" : ""}" data-ca-photo="${esc(ph.id)}" aria-pressed="${selected ? "true" : "false"}" style="background:${esc(ph.dominantColor || "#E8DFD1")};">
+              <img data-thumb-pid="${esc(ph.id)}" src="${src}" alt="${esc(ph.caption || rec.name)}" loading="${idx < 12 || isLocalData ? "eager" : "lazy"}" decoding="${isLocalData ? "sync" : "async"}">
+              ${isCover ? `<em class="wn-ca-cover-badge" title="当前城市相册封面">★ 封面</em>` : ""}
+              ${reu ? `<em class="wn-ca-reu-badge${isCover ? " has-cover-above" : ""}" title="已绑定：第${Number(reu.episodeNum) || 1}次 · ${esc(reu.title)}">🎫 第${Number(reu.episodeNum) || 1}次</em>` : ""}
+              <em class="wn-ca-check-badge" aria-hidden="true">${selected ? "✓" : ""}</em>
+              <span>${esc(dateLabel)}</span>
+            </button>`;
+        };
+
+        const fmtMonthTitle = (key) => {
+          if (key === "undated") return "往昔时光";
+          const [y, m] = key.split("-");
+          return `${y}年${Number(m)}月`;
+        };
+        const fmtShortPill = (key) => {
+          if (key === "undated") return "往昔";
+          const [y, m] = key.split("-");
+          return multiYear ? `${y.slice(2)}年${Number(m)}月` : `${Number(m)}月`;
+        };
+
+        gridEl.classList.toggle("is-grouped", useStickyGroups);
+        if (useStickyGroups) {
+          gridEl.innerHTML =
+            linkedStripHtml +
+            groups
+              .map((g) => {
+                const spanTxt =
+                  g.minDay && g.maxDay
+                    ? g.minDay === g.maxDay
+                      ? g.maxDay.slice(5).replace(/-/g, ".")
+                      : `${g.minDay.slice(5).replace(/-/g, ".")} — ${g.maxDay.slice(5).replace(/-/g, ".")}`
+                    : "";
+                const reuTxt = [...g.reuTitles].slice(0, 1).join("");
+                const subParts = [spanTxt, reuTxt].filter(Boolean).join(" · ");
+                return `
+                  <section class="wn-ca-group" data-ca-group="${esc(g.key)}">
+                    <div class="wn-ca-sticky-head">
+                      <div class="wn-ca-sticky-left">
+                        <strong>${esc(fmtMonthTitle(g.key))}</strong>
+                        ${subParts ? `<small>${esc(subParts)}</small>` : ""}
+                      </div>
+                      <div class="wn-ca-sticky-right">
+                        <span class="wn-ca-sticky-cnt">${g.photos.length} 帧</span>
+                        ${
+                          this.selectMode
+                            ? `<button type="button" class="wn-ca-group-sel-btn" data-ca-sel-group="${esc(g.key)}">选本月</button>`
+                            : ""
+                        }
+                      </div>
+                    </div>
+                    <div class="wn-ca-group-grid">
+                      ${g.photos.map(({ ph, flatIdx }) => renderPhotoTile(ph, flatIdx)).join("")}
+                    </div>
+                  </section>
+                `;
+              })
+              .join("");
+        } else {
+          gridEl.innerHTML =
+            linkedStripHtml +
+            rec.photos.map((ph, idx) => renderPhotoTile(ph, idx)).join("");
+        }
+
+        // Render compact Month Quick-Jump Scrubber whenever >= 2 year-months exist!
+        if (monthNavEl) {
+          if (groups.length >= 2) {
+            monthNavEl.hidden = false;
+            monthNavEl.innerHTML = groups
+              .map(
+                (g, gi) =>
+                  `<button type="button" class="wn-ca-month-pill${gi === 0 ? " is-active" : ""}" data-ca-jump-group="${esc(g.key)}">
+                    <span>${esc(fmtShortPill(g.key))}</span><em>${g.photos.length}</em>
+                  </button>`
+              )
+              .join("");
+
+            const setActiveMonthPill = (key) => {
+              let activeBtn = null;
+              monthNavEl.querySelectorAll("[data-ca-jump-group]").forEach((b) => {
+                const on = b.dataset.caJumpGroup === key;
+                b.classList.toggle("is-active", on);
+                if (on) activeBtn = b;
+              });
+              if (activeBtn && typeof activeBtn.scrollIntoView === "function") {
+                activeBtn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+              }
+            };
+
+            monthNavEl.querySelectorAll("[data-ca-jump-group]").forEach((btn) => {
+              btn.addEventListener("click", () => {
+                const gKey = btn.dataset.caJumpGroup;
+                const sec = gridEl.querySelector(`.wn-ca-group[data-ca-group="${gKey}"]`);
+                if (sec && bodyEl) {
+                  const targetTop = Math.max(0, sec.offsetTop - 6);
+                  bodyEl.scrollTo({ top: targetTop, behavior: "smooth" });
+                }
+                setActiveMonthPill(gKey);
+              });
+            });
+
+            if (bodyEl) {
+              let scrollRaf = 0;
+              bodyEl.onscroll = () => {
+                if (scrollRaf) return;
+                scrollRaf = requestAnimationFrame(() => {
+                  scrollRaf = 0;
+                  const secs = [...gridEl.querySelectorAll(".wn-ca-group")];
+                  if (!secs.length) return;
+                  const stTop = bodyEl.scrollTop + 26;
+                  let curKey = secs[0].dataset.caGroup;
+                  for (const s of secs) {
+                    if (s.offsetTop <= stTop) curKey = s.dataset.caGroup;
+                    else break;
+                  }
+                  const curActive = monthNavEl.querySelector(".wn-ca-month-pill.is-active")?.dataset?.caJumpGroup;
+                  if (curKey && curKey !== curActive) setActiveMonthPill(curKey);
+                });
+              };
+            }
+          } else {
+            monthNavEl.hidden = true;
+            monthNavEl.innerHTML = "";
+            if (bodyEl) bodyEl.onscroll = null;
+          }
+        }
+
+        // Bind one-tap "选本月 / 取消本月" group selectors in manage mode!
+        gridEl.querySelectorAll("[data-ca-sel-group]").forEach((btn) => {
+          btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const gKey = btn.dataset.caSelGroup;
+            const tiles = [...gridEl.querySelectorAll(`.wn-ca-group[data-ca-group="${gKey}"] [data-ca-photo]`)];
+            const allOn = tiles.length > 0 && tiles.every((t) => this.selectedPhotoIds.has(t.dataset.caPhoto));
+            tiles.forEach((t) => {
+              const pid = t.dataset.caPhoto;
+              if (allOn) this.selectedPhotoIds.delete(pid);
+              else this.selectedPhotoIds.add(pid);
+              const on = !allOn;
+              t.classList.toggle("is-selected", on);
+              t.setAttribute("aria-pressed", String(on));
+              const badge = t.querySelector(".wn-ca-check-badge");
+              if (badge) badge.textContent = on ? "✓" : "";
+            });
+            syncBatchBarUi();
+          });
+        });
+
         // Trigger fast batch pre-hydration for any uncached city album thumbnails!
         this.host.warmPhotoThumbnails?.(rec.photos.map((p) => p.id), true);
         gridEl.querySelectorAll("[data-ca-open-reu]").forEach((btn) => {
@@ -1140,6 +1309,9 @@
           });
         });
       } else {
+        gridEl.classList.remove("is-grouped");
+        if (monthNavEl) { monthNavEl.hidden = true; monthNavEl.innerHTML = ""; }
+        if (bodyEl) bodyEl.onscroll = null;
         gridEl.innerHTML = `
           <div class="wn-ca-empty">
             <p>「${esc(rec.name)}」相册还没有照片</p>

@@ -48,7 +48,7 @@
     </script>
     <link rel="stylesheet" href="withnana.css?v=20261207zv">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261208c">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261208d">
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
     <link rel="prefetch" href="../gym/gym.css?v=20261208b">
@@ -591,7 +591,10 @@
           <!-- Dedicated Per-City Photo Albums Wall -->
           <section class="wn-city-albums-section" id="wn-city-albums-section" aria-label="城市相册">
             <div class="wn-albums-head">
-              <h2>城市相册 <span class="wn-count-pill" id="wn-albums-count">0</span></h2>
+              <div class="wn-albums-head-left">
+                <h2>城市相册 <span class="wn-count-pill" id="wn-albums-count">0</span></h2>
+                <button type="button" class="wn-report-launch-btn" id="wn-open-report-btn" title="一键生成双城年度足迹长图海报">✦ 年度报告卡</button>
+              </div>
               <div class="wn-mini-tabs" id="wn-album-filter-tabs" role="tablist">
                 <button type="button" class="wn-mini-tab is-active" data-album-filter="all">全部</button>
                 <button type="button" class="wn-mini-tab" data-album-filter="visited">已点亮</button>
@@ -1243,6 +1246,7 @@
           </div>
         </div>
         <div id="wn-ca-upload-status" class="wn-ca-upload-status" hidden></div>
+        <div id="wn-ca-month-nav" class="wn-ca-month-nav" role="tablist" aria-label="按年月快速跳转" hidden></div>
         <div class="wn-modal-body wn-ca-body">
           <div id="wn-ca-grid" class="wn-ca-grid"></div>
           <div id="wn-ca-footer" class="wn-ca-footer"></div>
@@ -1257,6 +1261,34 @@
             <button type="button" class="wn-ca-batch-bind-btn" id="wn-ca-batch-bind-btn" disabled>🎫 关联相聚</button>
             <button type="button" class="wn-ca-batch-del-btn" id="wn-ca-batch-del-btn" disabled>删除所选</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Annual Twin-City Footprint Report Poster Studio (Collector's Editorial Edition) -->
+    <div id="wn-footprint-report-modal" class="wn-modal" hidden>
+      <div class="wn-modal-backdrop" data-close-modal="wn-footprint-report-modal"></div>
+      <div class="wn-modal-dialog wn-modal-lg wn-report-dialog" role="dialog" aria-modal="true" aria-label="双城年度足迹报告卡">
+        <div class="wn-modal-head wn-rep-head">
+          <div>
+            <h3>双城年度足迹报告卡</h3>
+            <small class="wn-rep-sub">高清矢量轨迹 · 城市封面长图海报</small>
+          </div>
+          <button type="button" class="wn-modal-close" data-close-modal="wn-footprint-report-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="wn-rep-controls">
+          <div class="wn-rep-year-tabs" id="wn-rep-year-tabs" role="tablist" aria-label="选择年份"></div>
+          <div class="wn-rep-theme-tabs" id="wn-rep-theme-tabs" role="tablist" aria-label="选择画册主题"></div>
+        </div>
+        <div class="wn-modal-body wn-rep-body">
+          <div id="wn-rep-loading" class="wn-rep-loading" hidden>正在绘制高清矢量双城轨迹与封面长图…</div>
+          <div class="wn-rep-preview-stage">
+            <img id="wn-rep-preview-img" class="wn-rep-preview-img" alt="双城年度足迹报告卡预览" hidden>
+          </div>
+        </div>
+        <div class="wn-rep-footer">
+          <span class="wn-rep-tip">手机端也可长按上方长图直接存入相册</span>
+          <button type="button" class="wn-btn-primary wn-rep-save-btn" id="wn-rep-save-btn">✦ 保存高清报告卡</button>
         </div>
       </div>
     </div>
@@ -1409,6 +1441,6 @@
     <script src="withnana-cottage-data.js?v=20261208b" defer></script>
     <script src="withnana-cottage.js?v=20261208c" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
-    <script src="withnana.js?v=20261208c" defer></script>
+    <script src="withnana.js?v=20261208d" defer></script>
   </body>
 </html>

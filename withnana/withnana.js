@@ -31,6 +31,8 @@
 
   // Lazy-loaded real map controller & deduplicated asset loader promise
   let realMap = null;
+  let footprintReport = null;
+  let reportLoadPromise = null;
   let mapEngineLoadPromise = null;
   const dirtyTabs = new Set(ALL_TABS);
 
@@ -1314,7 +1316,7 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261208c");
+          await loadScriptOnce("withnana-map.js?v=20261208d");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
@@ -1344,6 +1346,33 @@
       });
     }
     return mapEngineLoadPromise;
+  }
+
+  async function ensureFootprintReportLoaded() {
+    if (footprintReport) return footprintReport;
+    if (!reportLoadPromise) {
+      reportLoadPromise = (async () => {
+        if (typeof window.WithNanaFootprintReport === "undefined") {
+          await loadScriptOnce("withnana-report.js?v=20261208d");
+        }
+        if (!footprintReport && window.WithNanaFootprintReport) {
+          footprintReport = new window.WithNanaFootprintReport({
+            getState: () => state,
+            getProvinceGeo: () => realMap?.provinceGeoRaw || null,
+            getPhotoThumbSrc,
+            warmPhotoThumbnails,
+            openModal,
+            closeModal,
+            showToast
+          });
+        }
+        return footprintReport;
+      })().catch((err) => {
+        reportLoadPromise = null;
+        throw err;
+      });
+    }
+    return reportLoadPromise;
   }
 
   function flushTab(tab) {
@@ -5603,6 +5632,14 @@
     $("wn-map-tour-btn")?.addEventListener("click", () => realMap?.toggleTour());
     $("wn-map-pick-btn")?.addEventListener("click", () => realMap?.setPickMode(!realMap.pickMode));
     $("wn-map-add-btn")?.addEventListener("click", () => openAddFootprintModal());
+    $("wn-open-report-btn")?.addEventListener("click", async () => {
+      try {
+        const rep = await ensureFootprintReportLoaded();
+        await rep?.openModal();
+      } catch {
+        showToast("报告卡引擎加载失败，请稍后重试");
+      }
+    });
     document.querySelectorAll("[data-album-filter]").forEach((btn) => {
       btn.addEventListener("click", () => realMap?.setAlbumFilter(btn.dataset.albumFilter));
     });
