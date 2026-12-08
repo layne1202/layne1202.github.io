@@ -1042,7 +1042,46 @@ function hydrateCottageV2(row, opts = {}) {
           createdAt: cleanStr(n?.createdAt || "", 40),
           playedAt: cleanStr(n?.playedAt || "", 40)
         }))
-        .filter((n) => n.id && n.song)
+        .filter((n) => n.id && n.song),
+      rugSecret:
+        prefsRaw?.rugSecret && typeof prefsRaw.rugSecret === "object" && cleanStr(prefsRaw.rugSecret.id || "", 48)
+          ? {
+              id: cleanStr(prefsRaw.rugSecret.id || "", 48),
+              kind: ["stash_money", "love_note", "coupon", "candy"].includes(prefsRaw.rugSecret.kind)
+                ? prefsRaw.rugSecret.kind
+                : "stash_money",
+              amount: Number.isFinite(Number(prefsRaw.rugSecret.amount))
+                ? Math.max(0, Math.min(99999, Math.round(Number(prefsRaw.rugSecret.amount) * 100) / 100))
+                : 0,
+              title: cleanStr(prefsRaw.rugSecret.title || "", 60),
+              note: cleanStr(prefsRaw.rugSecret.note || "", 160),
+              by: prefsRaw.rugSecret.by === "her" ? "her" : "him",
+              createdAt: cleanStr(prefsRaw.rugSecret.createdAt || "", 40),
+              status: ["hidden", "confiscated", "spared"].includes(prefsRaw.rugSecret.status)
+                ? prefsRaw.rugSecret.status
+                : "hidden",
+              foundBy: prefsRaw.rugSecret.foundBy === "her" ? "her" : prefsRaw.rugSecret.foundBy === "him" ? "him" : "",
+              foundAt: cleanStr(prefsRaw.rugSecret.foundAt || "", 40),
+              replyNote: cleanStr(prefsRaw.rugSecret.replyNote || "", 160),
+              updatedAtMs: Math.max(0, Math.floor(Number(prefsRaw.rugSecret.updatedAtMs) || 0))
+            }
+          : null,
+      rugFund: Math.max(0, Math.min(999999, Math.round((Number(prefsRaw?.rugFund) || 0) * 100) / 100)),
+      rugHistory: (Array.isArray(prefsRaw?.rugHistory) ? prefsRaw.rugHistory : [])
+        .slice(0, 16)
+        .map((h) => ({
+          id: cleanStr(h?.id || "", 48),
+          kind: ["stash_money", "love_note", "coupon", "candy"].includes(h?.kind) ? h.kind : "stash_money",
+          amount: Number.isFinite(Number(h?.amount)) ? Math.max(0, Math.min(99999, Number(h.amount))) : 0,
+          title: cleanStr(h?.title || "", 60),
+          note: cleanStr(h?.note || "", 160),
+          by: h?.by === "her" ? "her" : "him",
+          status: h?.status === "spared" ? "spared" : "confiscated",
+          foundBy: h?.foundBy === "her" ? "her" : "him",
+          foundAt: cleanStr(h?.foundAt || "", 40),
+          replyNote: cleanStr(h?.replyNote || "", 160)
+        }))
+        .filter((h) => h.id && h.title)
     },
     updatedAt: row?.updated_at || ""
   };
@@ -2809,6 +2848,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       lampState: v2.prefs.lampState || null,
       musicLive: v2.prefs.music?.liveSync || null,
       musicFavorites: v2.prefs.music?.favorites || [],
+      rugSecret: v2.prefs.rugSecret || null,
+      rugFund: v2.prefs.rugFund || 0,
       serverNowMs: Date.now(),
       notesCount: v2.notes.length,
       unreadMailCount: unreadLetters,
@@ -4744,8 +4785,67 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
               }
             : (cur.music?.liveSync || null)
       },
-      songNotes: Array.isArray(cur.songNotes) ? cur.songNotes : []
+      songNotes: Array.isArray(cur.songNotes) ? cur.songNotes : [],
+      rugSecret: cur.rugSecret || null,
+      rugFund: cur.rugFund || 0,
+      rugHistory: Array.isArray(cur.rugHistory) ? cur.rugHistory : []
     };
+    // Rug Secret Stash Updates (hide / confiscate / spare / retrieve)
+    if (d.rugSecret !== undefined) {
+      if (d.rugSecret === null) {
+        nextPrefs.rugSecret = null;
+      } else if (typeof d.rugSecret === "object") {
+        const rs = d.rugSecret;
+        const action = cleanStr(rs.action || "hide", 24);
+        if (action === "hide") {
+          nextPrefs.rugSecret = {
+            id: cleanStr(rs.id || genId("rug"), 48),
+            kind: ["stash_money", "love_note", "coupon", "candy"].includes(rs.kind) ? rs.kind : "stash_money",
+            amount: Number.isFinite(Number(rs.amount))
+              ? Math.max(0, Math.min(99999, Math.round(Number(rs.amount) * 100) / 100))
+              : 0,
+            title: cleanStr(rs.title || "地毯下的小秘密", 60),
+            note: cleanStr(rs.note || "", 160),
+            by: viewerRole,
+            createdAt: now,
+            status: "hidden",
+            foundBy: "",
+            foundAt: "",
+            replyNote: "",
+            updatedAtMs: Date.now()
+          };
+        } else if ((action === "confiscate" || action === "spare") && cur.rugSecret && cur.rugSecret.status === "hidden") {
+          const nextStatus = action === "confiscate" ? "confiscated" : "spared";
+          const updatedSecret = {
+            ...cur.rugSecret,
+            status: nextStatus,
+            foundBy: viewerRole,
+            foundAt: now,
+            replyNote: cleanStr(rs.replyNote || "", 160),
+            updatedAtMs: Date.now()
+          };
+          nextPrefs.rugSecret = updatedSecret;
+          if (nextStatus === "confiscated" && cur.rugSecret.kind === "stash_money" && cur.rugSecret.amount > 0) {
+            nextPrefs.rugFund = Math.round(((cur.rugFund || 0) + cur.rugSecret.amount) * 100) / 100;
+          }
+          nextPrefs.rugHistory = [
+            {
+              id: updatedSecret.id,
+              kind: updatedSecret.kind,
+              amount: updatedSecret.amount,
+              title: updatedSecret.title,
+              note: updatedSecret.note,
+              by: updatedSecret.by,
+              status: nextStatus,
+              foundBy: viewerRole,
+              foundAt: now,
+              replyNote: updatedSecret.replyNote
+            },
+            ...(cur.rugHistory || []).filter((h) => h.id !== updatedSecret.id)
+          ].slice(0, 16);
+        }
+      }
+    }
     await env.DB
       .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
       .bind(JSON.stringify(nextPrefs), now)

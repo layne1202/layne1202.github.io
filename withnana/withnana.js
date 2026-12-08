@@ -3584,6 +3584,14 @@
     openModal("wn-lightbox-modal");
   }
 
+  function setLbBtnLabel(btn, text, active = false) {
+    if (!btn) return;
+    const lbl = btn.querySelector(".wn-lb-lbl");
+    if (lbl) lbl.textContent = text;
+    else btn.textContent = text;
+    btn.classList.toggle("is-active", Boolean(active));
+  }
+
   function setLightboxEditMode(editing) {
     state.lightboxEditing = Boolean(editing);
     const ph = state.lightboxList[state.lightboxIndex];
@@ -3594,7 +3602,7 @@
       if (state.lightboxFlipped) {
         state.lightboxFlipped = false;
         $("wn-lb-flip-card")?.classList.remove("is-flipped");
-        if ($("wn-lb-flip-btn")) $("wn-lb-flip-btn").textContent = "↺ 翻转背面手记";
+        setLbBtnLabel($("wn-lb-flip-btn"), "手记", false);
       }
       $("wn-lbe-caption").value = ph.caption || ph.title || "";
       $("wn-lbe-city").value = ph.city || "";
@@ -3604,7 +3612,7 @@
     }
     if (form) form.hidden = !state.lightboxEditing;
     if (meta) meta.hidden = state.lightboxEditing;
-    if (editBtn) editBtn.textContent = state.lightboxEditing ? "取消编辑" : "编辑信息";
+    setLbBtnLabel(editBtn, state.lightboxEditing ? "取消" : "编辑", state.lightboxEditing);
   }
 
   async function renderLightboxCurrent() {
@@ -3617,7 +3625,7 @@
     const masterIdx = state.photos.findIndex((x) => x.id === ph.id);
     const noPrefix = masterIdx !== -1 ? `No.${String(state.photos.length - masterIdx).padStart(3, "0")} · ` : "";
     $("wn-lb-stamp").textContent = `${noPrefix}${ph.takenDate || ""}${ph.city ? ` · ${ph.city}` : ""}${reu ? ` · ${formatReunionLabel(reu)}` : ""}`;
-    $("wn-lb-star-btn").textContent = ph.isStarred ? "★ 已精选" : "☆ 精选";
+    setLbBtnLabel($("wn-lb-star-btn"), ph.isStarred ? "已精选" : "精选", Boolean(ph.isStarred));
     const lbCoverBtn = $("wn-lb-cover-btn");
     if (lbCoverBtn) {
       const cityKey = typeof DATA.normalizeCityName === "function" ? DATA.normalizeCityName(ph.city || "") : String(ph.city || "").trim();
@@ -3625,15 +3633,14 @@
         const covers = state.cottageV2?.prefs?.cityCovers || {};
         const isCurrentCover = covers[cityKey] === ph.id || covers[ph.city] === ph.id;
         lbCoverBtn.hidden = false;
-        lbCoverBtn.textContent = isCurrentCover ? "★ 当前封面" : "☆ 设为封面";
+        setLbBtnLabel(lbCoverBtn, isCurrentCover ? "已封面" : "封面", isCurrentCover);
         lbCoverBtn.title = isCurrentCover ? `已是「${cityKey}」城市相册与地图封面` : `将这张照片设为「${cityKey}」城市相册与地图封面`;
-        lbCoverBtn.classList.toggle("is-active", isCurrentCover);
       } else {
         lbCoverBtn.hidden = true;
       }
     }
     $("wn-lb-flip-card").classList.toggle("is-flipped", state.lightboxFlipped);
-    $("wn-lb-flip-btn").textContent = state.lightboxFlipped ? "↩ 翻回正面" : "↺ 翻转背面手记";
+    setLbBtnLabel($("wn-lb-flip-btn"), state.lightboxFlipped ? "正面" : "手记", Boolean(state.lightboxFlipped));
 
     const imgEl = $("wn-lb-img");
     imgEl.className = getLutClass(ph.filterStyle);

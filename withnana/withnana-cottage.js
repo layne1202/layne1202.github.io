@@ -801,6 +801,10 @@
                   <button type="button" class="wn-hotspot wn-hs-cups" data-cottage-action="clink" aria-label="茶几陶瓷杯隔空碰杯">
                     <span class="wn-hotspot-tip">🥂 隔空碰一杯热饮</span>
                   </button>
+                  <button type="button" class="wn-hotspot wn-hs-rug" id="wn-hs-rug" data-cottage-action="rug" aria-label="轻点客厅羊绒地毯 · 发现随机惊喜或掀地毯藏秘密">
+                    <span class="wn-rug-glint" id="wn-rug-glint" hidden aria-hidden="true"></span>
+                    <span class="wn-hotspot-tip" id="wn-tip-rug">✨ 轻点地毯 · 发现惊喜或藏秘密</span>
+                  </button>
                   <button type="button" class="wn-table-turntable" id="wn-table-turntable" data-cottage-action="turntable" aria-label="客厅黑胶唱片机 · 点击播放或设置音乐">
                     <span class="wn-vt-art-slot" id="wn-vt-art-slot"></span>
                     <span class="wn-vt-note-dot" id="wn-vt-note-dot" hidden aria-hidden="true"></span>
@@ -1685,6 +1689,7 @@
 
       this.applyPetTransforms(instantPets);
       if (instantPets) requestAnimationFrame(() => this.applyPetTransforms(true));
+      this.syncRugVisual(shell);
       this.centerMobileViewport(false);
     }
 
@@ -1735,7 +1740,7 @@
         if (!el || !pos) return;
         const isSofa = pos.zone === "sofa";
         const clampedX = isSofa ? Math.max(36.0, Math.min(62.8, pos.x)) : Math.max(15.6, Math.min(81.5, pos.x));
-        const clampedY = isSofa ? Math.max(73.6, Math.min(75.8, pos.y)) : Math.max(82.0, Math.min(96.8, pos.y));
+        const clampedY = isSofa ? Math.max(72.0, Math.min(74.2, pos.y)) : Math.max(82.0, Math.min(96.8, pos.y));
         const scale = Number.isFinite(Number(pos.scale)) ? Number(pos.scale) : this.computeDepthScale(clampedY, pos.zone);
         const moveMs = Math.max(450, Math.min(2400, Number(pos.moveMs) || 1200));
         // Pure CSS percentage positioning: immune to display:none tab switches, resizes & mobile rotation!
@@ -1807,6 +1812,7 @@
           if (act === "window-weather") this.refreshWindowWeather();
           else if (act === "fireplace") this.interactFireplace();
           else if (act === "sofa") this.interactSofa();
+          else if (act === "rug") this.interactRug(ev);
           else if (act === "clink") this.interactCoffeeCups();
           else if (act === "turntable") this.openMixerModal();
           else if (act === "olive") this.interactOliveTree();
@@ -2171,6 +2177,29 @@
       if (d.musicLive && d.musicLive.trackId) {
         if (st.cottageV2?.prefs?.music) st.cottageV2.prefs.music.liveSync = d.musicLive;
         this.handleRemoteLiveSync(d.musicLive, d.serverNowMs || Date.now());
+      }
+      // Real-time Rug Secret Stash & Caught Notification sync
+      if (d.rugSecret !== undefined && st.cottageV2?.prefs) {
+        const prevRs = st.cottageV2.prefs.rugSecret || null;
+        const nextRs = d.rugSecret || null;
+        const myRole = st.viewer?.role || "him";
+        const partnerName = myRole === "him" ? (st.profile?.her?.name || "娜娜") : (st.profile?.him?.name || "振国");
+        const prevTs = Number(prevRs?.updatedAtMs || 0);
+        const nextTs = Number(nextRs?.updatedAtMs || 0);
+        st.cottageV2.prefs.rugSecret = nextRs;
+        if (Number.isFinite(Number(d.rugFund))) st.cottageV2.prefs.rugFund = Number(d.rugFund);
+        this.syncRugVisual();
+        if (prev && nextRs && nextTs > prevTs) {
+          if (nextRs.status === "hidden" && nextRs.by !== myRole) {
+            this.host.showToast(`✨ 客厅羊绒地毯的一角好像微微鼓起了一点点… 点地毯看看？`, 3400);
+          } else if (nextRs.status === "confiscated" && nextRs.by === myRole && nextRs.foundBy !== myRole) {
+            const replyTxt = nextRs.replyNote ? ` · TA留言：“${nextRs.replyNote}”` : "";
+            this.host.showToast(`😱 糟糕！${partnerName}打扫地毯发现了你藏的「${nextRs.title}」，已光荣没收充公${replyTxt}`, 4600);
+          } else if (nextRs.status === "spared" && nextRs.by === myRole && nextRs.foundBy !== myRole) {
+            const replyTxt = nextRs.replyNote ? `：“${nextRs.replyNote}”` : "，假装没看见还留了张小纸条～";
+            this.host.showToast(`🤭 ${partnerName}掀地毯发现了你的「${nextRs.title}」${replyTxt}`, 4200);
+          }
+        }
       }
       if (!prev) return;
 
@@ -2887,6 +2916,468 @@
       this.host.showToast(whispers[Math.floor(Math.random() * whispers.length)], 2400);
     }
 
+    syncRugVisual(shellEl = null) {
+      const shell = shellEl || this.container?.querySelector("#wn-cottage-shell");
+      if (!shell) return;
+      const st = this.host.getState?.() || {};
+      const myRole = st.viewer?.role || "him";
+      const rs = st.cottageV2?.prefs?.rugSecret || null;
+      const hasPartnerHidden = Boolean(rs && rs.status === "hidden" && rs.by !== myRole);
+      const hasOwnHidden = Boolean(rs && rs.status === "hidden" && rs.by === myRole);
+      const glint = shell.querySelector("#wn-rug-glint");
+      const tip = shell.querySelector("#wn-tip-rug");
+      const rugBtn = shell.querySelector("#wn-hs-rug");
+      if (glint) glint.hidden = !hasPartnerHidden;
+      if (rugBtn) rugBtn.classList.toggle("has-secret", hasPartnerHidden);
+      if (tip) {
+        tip.textContent = hasPartnerHidden
+          ? "✨ 毯角鼓起了一小块 · 轻点掀开看看"
+          : hasOwnHidden
+            ? "🤫 轻点地毯 · 偷看藏好的小秘密或触发奇遇"
+            : "✨ 轻点地毯 · 发现随机惊喜或藏个秘密";
+      }
+    }
+
+    interactRug(ev) {
+      const st = this.host.getState?.() || {};
+      const myRole = st.viewer?.role || "him";
+      const himName = st.profile?.him?.name || "振国";
+      const herName = st.profile?.her?.name || "娜娜";
+      const partnerName = myRole === "him" ? herName : himName;
+      const catName = (st.pets || []).find((p) => p.species === "cat")?.name || "糯米";
+      const dogName = (st.pets || []).find((p) => p.species === "dog")?.name || "豆包";
+      const rs = st.cottageV2?.prefs?.rugSecret || null;
+
+      // Compute tap location inside scene for localized sparkle burst
+      let fxX = 50;
+      let fxY = 89;
+      const scene = this.container?.querySelector("#wn-cottage-scene");
+      if (ev && scene) {
+        const sr = scene.getBoundingClientRect();
+        if (sr.width > 0 && sr.height > 0) {
+          fxX = Math.max(20, Math.min(80, ((ev.clientX - sr.left) / sr.width) * 100));
+          fxY = Math.max(82, Math.min(96, ((ev.clientY - sr.top) / sr.height) * 100));
+        }
+      }
+
+      // Case A: Partner hid a secret under the rug -> Dramatic Caught-Red-Handed Reveal!
+      if (rs && rs.status === "hidden" && rs.by !== myRole) {
+        CD.CottageAudio.playFoley("chime");
+        this.spawnSceneFloat(fxX, fxY - 3, ["✨", "💰", "💌", "✦"], 7);
+        if (Date.now() >= (this.petBusyUntil.pet_dog || 0)) {
+          this.showPetBubble("pet_dog", `汪汪！我就看见${partnerName}刚才鬼鬼祟祟蹲这儿！`, 3400);
+        } else if (Date.now() >= (this.petBusyUntil.pet_cat || 0)) {
+          this.showPetBubble("pet_cat", "喵！被我盯了好久，终于掀开啦 🐾", 3400);
+        }
+        this.openRugSecretModal("found", null);
+        return;
+      }
+
+      // Case B: Trigger a delightful non-repeating random rug discovery event!
+      const events = [
+        {
+          icon: "🐟",
+          tag: "萌宠私藏",
+          title: `摸到${catName}偷藏的小鱼干`,
+          desc: `掀开羊绒毯角，发现一根咬了一半的小鱼干！${catName}立刻竖起耳朵，一脸「你怎么找到我小金库了」的表情。`,
+          pet: "pet_cat",
+          petPose: "curious_tilt",
+          petBubble: "喵？！那是我的宵夜储备！",
+          floats: ["🐟", "🐾", "✦"]
+        },
+        {
+          icon: "🎾",
+          tag: "绒毯奇遇",
+          title: `滚出${dogName}埋了三天的网球`,
+          desc: `轻拍地毯时咕噜噜滚出一颗沾着毛绒的小网球，${dogName}瞬间摇着尾巴冲过来邀功，想让你再陪它玩一局！`,
+          pet: "pet_dog",
+          petPose: "fetch_hop",
+          petBubble: "汪！找到啦，快丢给我！🎾",
+          floats: ["🎾", "✨", "🐾"]
+        },
+        {
+          icon: "🧦",
+          tag: "双城生活",
+          title: `翻出一只${partnerName}落下的单只袜子`,
+          desc: `地毯边角下居然压着一只软乎乎的袜子——一定是${partnerName}上次来住时走得太急忘带走的，先替TA收好吧。`,
+          pet: "pet_dog",
+          petPose: "sniff",
+          petBubble: `嗅嗅… 是${partnerName}的味道 ♡`,
+          floats: ["🧦", "♡", "✦"]
+        },
+        {
+          icon: "🪙",
+          tag: "今日小幸运",
+          title: "叮当！绒毛里卡着一枚亮晶晶的一元硬币",
+          desc: "扫地时指尖碰到一个冰凉的小圆片，原来是一枚闪亮的一元硬币！今日双城好运值悄悄 +1。",
+          pet: "pet_cat",
+          petPose: "pounce",
+          petBubble: "亮晶晶的！借我拍一下～",
+          floats: ["🪙", "✨", "✦"]
+        },
+        {
+          icon: "🧹",
+          tag: "认真打扫",
+          title: "把羊绒地毯拍松理平了",
+          desc: "认认真真把地毯拍松、抚平了每一道褶皱，窗外天光洒下来暖烘烘的，屋里顿时亮堂了不少。",
+          pet: "pet_cat",
+          petPose: "purring",
+          petBubble: "地毯软乎乎的，好想打滚 ♡",
+          floats: ["✨", "☁", "✦"]
+        },
+        {
+          icon: "🍬",
+          tag: "甜蜜彩蛋",
+          title: "摸到一颗还没拆封的奶糖",
+          desc: "在茶几旁的地毯边捡到一颗圆滚滚的大白兔奶糖，糖纸还崭新着，偷偷留到下次见面一人咬一半。",
+          pet: "pet_dog",
+          petPose: "head_tilt",
+          petBubble: "汪？小狗能闻闻甜甜的味吗",
+          floats: ["🍬", "♡", "✨"]
+        },
+        {
+          icon: "📸",
+          tag: "时光碎片",
+          title: "拾起一张滑落的小拍立得便签",
+          desc: `地毯缝隙里夹着一张微微卷边的便签纸，上面写着一行小字：“无论相隔 1,089 公里，今天也比昨天更想你。”`,
+          pet: "pet_cat",
+          petPose: "cozy",
+          petBubble: "我也帮主人想你了 ✦",
+          floats: ["📸", "♡", "✦"]
+        },
+        {
+          icon: "🌸",
+          tag: "跨城来风",
+          title: "毯角粘着一片窗外飘来的花瓣",
+          desc: `一片极轻的花瓣静静落在地毯纹理间，像是从${partnerName}所在的那座城市随晚风捎来的问候。`,
+          pet: "pet_cat",
+          petPose: "look_up",
+          petBubble: "风里飘来香香的味道 🌸",
+          floats: ["🌸", "🍃", "✨"]
+        },
+        {
+          icon: "🔑",
+          tag: "秘密信物",
+          title: "发现一枚刻着 Z & N 的黄铜小挂件",
+          desc: "指尖蹭过绒面摸到一枚温润的黄铜钥匙扣，背面细细刻着 Z & N，在客厅暖光里泛着柔光。",
+          pet: "pet_dog",
+          petPose: "cozy",
+          petBubble: "守好咱们的小家钥匙！",
+          floats: ["🔑", "✦", "✨"]
+        },
+        {
+          icon: "🧶",
+          tag: "慵懒午后",
+          title: `踢到一团散开的奶油色毛线球`,
+          desc: `地毯边滚出一小团蓬松毛线，${catName}立刻压低身子摆出蓄力扑击架势，客厅瞬间热闹起来！`,
+          pet: "pet_cat",
+          petPose: "bat_yarn",
+          petBubble: "看我无影猫猫拳！🧶",
+          floats: ["🧶", "🐾", "✦"]
+        }
+      ];
+
+      let idx = Math.floor(Math.random() * events.length);
+      if (idx === this._lastRugEventIdx && events.length > 1) {
+        idx = (idx + 1 + Math.floor(Math.random() * (events.length - 1))) % events.length;
+      }
+      this._lastRugEventIdx = idx;
+      const picked = events[idx];
+
+      CD.CottageAudio.playFoley(picked.pet === "pet_cat" ? "purr_stroke" : "chime");
+      this.spawnSceneFloat(fxX, fxY - 2, picked.floats || ["✨", "✦"], 5);
+      if (picked.pet && Date.now() >= (this.petBusyUntil[picked.pet] || 0)) {
+        if (picked.pet === "pet_dog" && this.petPositions.pet_dog?.zone === "rug") {
+          this.movePetSmooth("pet_dog", {
+            x: Math.max(20, Math.min(76, fxX + (fxX > 50 ? -8 : 8))),
+            y: Math.max(84, Math.min(94, fxY)),
+            zone: "rug",
+            arrivalPose: picked.petPose || "play_bow",
+            arrivalFacingLeft: fxX < (this.petPositions.pet_dog?.x || 50),
+            bubble: picked.petBubble
+          });
+        } else {
+          this.petPositions[picked.pet].pose = picked.petPose || "cozy";
+          this.syncState(false);
+          this.showPetBubble(picked.pet, picked.petBubble, 2800);
+        }
+      }
+      this.openRugSecretModal("event", picked);
+    }
+
+    openRugSecretModal(initialMode = "event", randomEvent = null) {
+      const st = this.host.getState?.() || {};
+      const myRole = st.viewer?.role || "him";
+      const himName = st.profile?.him?.name || "振国";
+      const herName = st.profile?.her?.name || "娜娜";
+      const myName = myRole === "him" ? himName : herName;
+      const partnerName = myRole === "him" ? herName : himName;
+
+      const titleEl = document.getElementById("wn-simple-title");
+      const body = document.getElementById("wn-simple-body");
+      if (!titleEl || !body) return;
+
+      let showHideForm = false;
+      let chosenKind = "stash_money";
+      let chosenAmount = 520;
+      let showHistory = false;
+
+      const KIND_META = {
+        stash_money: {
+          icon: "💰",
+          label: "偷藏私房钱",
+          defaultTitle: (amt) => `偷藏的私房钱 ¥${amt}`,
+          placeholder: myRole === "him" ? `求生欲备注（如：存着给${herName}买花和大闸蟹的！）` : `悄悄话备注（如：偷偷攒着和${himName}去旅行的基金！）`
+        },
+        love_note: {
+          icon: "💌",
+          label: "毯下小情书",
+          defaultTitle: () => "压在地毯下的小情书",
+          placeholder: `写一句只有${partnerName}打扫掀地毯才会看到的悄悄话…`
+        },
+        coupon: {
+          icon: "🎫",
+          label: "专属兑换券",
+          defaultTitle: () => myRole === "him" ? "无条件听话按摩券" : "下次见面超级贴贴券",
+          placeholder: myRole === "him" ? "例如：凭此券随时召唤肩颈按摩30分钟 + 奶茶一杯" : "例如：凭此券下次见面直接解锁十个抱抱"
+        },
+        candy: {
+          icon: "🍬",
+          label: "藏颗小零食",
+          defaultTitle: () => "地毯角私藏的小甜点",
+          placeholder: "藏了一颗舍不得吃的糖/曲奇，留给发现它的幸运儿～"
+        }
+      };
+
+      const renderRugModal = () => {
+        const prefs = st.cottageV2?.prefs || {};
+        const rs = prefs.rugSecret || null;
+        const rugFund = Number(prefs.rugFund || 0);
+        const rugHistory = Array.isArray(prefs.rugHistory) ? prefs.rugHistory : [];
+        const isPartnerHidden = Boolean(rs && rs.status === "hidden" && rs.by !== myRole);
+        const isOwnHidden = Boolean(rs && rs.status === "hidden" && rs.by === myRole);
+        const mode = isPartnerHidden ? "found" : initialMode;
+
+        titleEl.textContent = mode === "found" ? "🧹 掀开地毯 · 抓包成功！" : "客厅羊绒地毯 · 秘密与奇遇";
+
+        if (mode === "found" && rs) {
+          const isMoney = rs.kind === "stash_money";
+          const km = KIND_META[rs.kind] || KIND_META.stash_money;
+          body.innerHTML = `
+            <div class="wn-rug-modal">
+              <div class="wn-rug-caught-card">
+                <div class="wn-rug-caught-badge">${km.icon} ${isMoney ? "打扫地毯 · 抓到私房钱！" : "打扫地毯 · 发现隐藏惊喜！"}</div>
+                <h4 class="wn-rug-caught-title">${esc(rs.title)}</h4>
+                <p class="wn-rug-caught-who">${esc(partnerName)}偷偷压在地毯一角</p>
+                ${rs.note ? `<blockquote class="wn-rug-caught-note">“${esc(rs.note)}”</blockquote>` : ""}
+                <label class="wn-rug-reply-field">
+                  <span>给${esc(partnerName)}留句现场抓包小纸条（选填）</span>
+                  <input id="wn-rug-reply-in" type="text" maxlength="120" placeholder="${isMoney ? `哼，抓个正着！这笔 ¥${rs.amount} 光荣充公请喝奶茶～` : `哈哈被我发现啦，好开心 ♡`}">
+                </label>
+                <div class="wn-rug-caught-acts">
+                  <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-rug-confiscate-btn">
+                    ${isMoney ? `💰 没收充公 (+¥${rs.amount})` : "💕 开心收下这份惊喜"}
+                  </button>
+                  <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-rug-spare-btn">
+                    ${isMoney ? `🤭 放${rs.by === "her" ? "她" : "他"}一马 · 留纸条` : "🤭 悄悄留张回信"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+          const resolveFound = async (action) => {
+            const replyNote = body.querySelector("#wn-rug-reply-in")?.value?.trim() || "";
+            const res = await this.host.apiFetch("/home/prefs", {
+              method: "PUT",
+              body: JSON.stringify({ rugSecret: { action, replyNote } })
+            });
+            if (res.ok && res.data?.cottageV2) {
+              st.cottageV2 = res.data.cottageV2;
+              this.syncRugVisual();
+              CD.CottageAudio.playFoley("clink");
+              this.spawnSceneFloat(50, 86, action === "confiscate" ? ["💰", "🎉", "♡"] : ["🤭", "💌", "✦"], 8);
+              this.host.closeModal("wn-simple-modal");
+              this.host.showToast(
+                action === "confiscate"
+                  ? (isMoney ? `💰 已光荣没收 ¥${rs.amount} 转入双人甜蜜基金！${partnerName}马上会收到通知～` : `💕 已收下${partnerName}藏在地毯下的惊喜 ✦`)
+                  : `🤭 已留好小纸条放${partnerName}一马，等TA看到肯定笑出声！`,
+                3200
+              );
+            }
+          };
+          body.querySelector("#wn-rug-confiscate-btn")?.addEventListener("click", () => resolveFound("confiscate"));
+          body.querySelector("#wn-rug-spare-btn")?.addEventListener("click", () => resolveFound("spare"));
+          return;
+        }
+
+        const km = KIND_META[chosenKind] || KIND_META.stash_money;
+        body.innerHTML = `
+          <div class="wn-rug-modal">
+            ${
+              randomEvent
+                ? `<div class="wn-rug-event-card">
+                     <div class="wn-rug-event-ico" aria-hidden="true">${randomEvent.icon}</div>
+                     <div class="wn-rug-event-copy">
+                       <span class="wn-rug-event-tag">${esc(randomEvent.tag)}</span>
+                       <strong>${esc(randomEvent.title)}</strong>
+                       <p>${esc(randomEvent.desc)}</p>
+                     </div>
+                   </div>`
+                : ""
+            }
+
+            <div class="wn-rug-fund-bar">
+              <div class="wn-rug-fund-left">
+                <span>💰 双人地毯甜蜜基金</span>
+                <strong>¥${rugFund.toLocaleString("zh-CN")}</strong>
+              </div>
+              ${
+                rugHistory.length
+                  ? `<button type="button" class="wn-rug-mini-link" id="wn-rug-hist-toggle">${showHistory ? "收起档案" : `抓包档案 (${rugHistory.length})`}</button>`
+                  : `<span class="wn-rug-fund-hint">抓到私房钱自动累计</span>`
+              }
+            </div>
+
+            ${
+              isOwnHidden
+                ? `<div class="wn-rug-own-card">
+                     <div class="wn-rug-own-top">
+                       <strong>🤫 你藏好的秘密还在毯下安安静静躺着</strong>
+                       <button type="button" class="wn-rug-mini-link is-danger" id="wn-rug-retrieve-btn">悄悄收回</button>
+                     </div>
+                     <p class="wn-rug-own-detail">${esc(rs.title)}${rs.note ? ` · “${esc(rs.note)}”` : ""}</p>
+                     <small>还没被${esc(partnerName)}打扫发现，等TA轻点地毯就会触发抓包惊喜！</small>
+                   </div>`
+                : showHideForm
+                  ? `<form id="wn-rug-hide-form" class="wn-rug-hide-form">
+                       <div class="wn-rug-kind-grid">
+                         ${Object.entries(KIND_META)
+                           .map(
+                             ([k, m]) => `
+                           <button type="button" class="wn-rug-kind-btn${chosenKind === k ? " is-active" : ""}" data-rug-kind="${k}">
+                             <span>${m.icon}</span>
+                             <em>${m.label}</em>
+                           </button>`
+                           )
+                           .join("")}
+                       </div>
+                       ${
+                         chosenKind === "stash_money"
+                           ? `<div class="wn-rug-amt-row">
+                                ${[52, 131.4, 520, 666]
+                                  .map(
+                                    (a) => `<button type="button" class="wn-rug-amt-chip${Number(chosenAmount) === a ? " is-active" : ""}" data-rug-amt="${a}">¥${a}</button>`
+                                  )
+                                  .join("")}
+                                <input id="wn-rug-amt-in" type="number" min="1" max="99999" step="0.1" value="${chosenAmount}" placeholder="金额">
+                              </div>`
+                           : `<input id="wn-rug-title-in" class="wn-rug-inp" type="text" maxlength="50" value="${esc(km.defaultTitle(chosenAmount))}" placeholder="起个小标题">`
+                       }
+                       <input id="wn-rug-note-in" class="wn-rug-inp" type="text" maxlength="140" placeholder="${esc(km.placeholder)}">
+                       <div class="wn-rug-form-acts">
+                         <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-rug-cancel-hide">取消</button>
+                         <button type="submit" class="wn-btn-primary wn-btn-sm">🤫 压在地毯下面</button>
+                       </div>
+                     </form>`
+                  : `<div class="wn-rug-cta-row">
+                       <button type="button" class="wn-btn-primary wn-btn-sm wn-btn-full" id="wn-rug-open-hide">
+                         🤫 掀开地毯一角，偷偷藏个秘密（私房钱 / 情书 / 兑换券）
+                       </button>
+                     </div>`
+            }
+
+            ${
+              showHistory && rugHistory.length
+                ? `<div class="wn-rug-hist-list">
+                     ${rugHistory
+                       .slice(0, 8)
+                       .map((h) => {
+                         const hider = h.by === "her" ? herName : himName;
+                         const finder = h.foundBy === "her" ? herName : himName;
+                         const badge = h.status === "confiscated" ? (h.kind === "stash_money" ? "已充公" : "已收下") : "已放过";
+                         return `
+                           <div class="wn-rug-hist-item">
+                             <div class="wn-rug-hist-head">
+                               <strong>${esc(h.title)}</strong>
+                               <span>${badge}</span>
+                             </div>
+                             <small>${esc(hider)}偷藏 · 被${esc(finder)}打扫发现${h.replyNote ? ` · “${esc(h.replyNote)}”` : ""}</small>
+                           </div>`;
+                       })
+                       .join("")}
+                   </div>`
+                : ""
+            }
+          </div>
+        `;
+
+        body.querySelector("#wn-rug-hist-toggle")?.addEventListener("click", () => {
+          showHistory = !showHistory;
+          renderRugModal();
+        });
+        body.querySelector("#wn-rug-open-hide")?.addEventListener("click", () => {
+          showHideForm = true;
+          renderRugModal();
+        });
+        body.querySelector("#wn-rug-cancel-hide")?.addEventListener("click", () => {
+          showHideForm = false;
+          renderRugModal();
+        });
+        body.querySelectorAll("[data-rug-kind]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            chosenKind = btn.dataset.rugKind || "stash_money";
+            renderRugModal();
+          });
+        });
+        body.querySelectorAll("[data-rug-amt]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            chosenAmount = Number(btn.dataset.rugAmt) || 520;
+            renderRugModal();
+          });
+        });
+        body.querySelector("#wn-rug-retrieve-btn")?.addEventListener("click", async () => {
+          const res = await this.host.apiFetch("/home/prefs", {
+            method: "PUT",
+            body: JSON.stringify({ rugSecret: null })
+          });
+          if (res.ok && res.data?.cottageV2) {
+            st.cottageV2 = res.data.cottageV2;
+            this.syncRugVisual();
+            this.host.showToast("🤫 已悄悄把地毯下的秘密收回口袋", 2200);
+            renderRugModal();
+          }
+        });
+        body.querySelector("#wn-rug-hide-form")?.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const amt = chosenKind === "stash_money"
+            ? Math.max(1, Math.min(99999, Number(body.querySelector("#wn-rug-amt-in")?.value) || chosenAmount || 520))
+            : 0;
+          const title = chosenKind === "stash_money"
+            ? `偷藏的私房钱 ¥${amt}`
+            : (body.querySelector("#wn-rug-title-in")?.value?.trim() || km.defaultTitle(amt));
+          const note = body.querySelector("#wn-rug-note-in")?.value?.trim() || "";
+          const res = await this.host.apiFetch("/home/prefs", {
+            method: "PUT",
+            body: JSON.stringify({
+              rugSecret: { action: "hide", kind: chosenKind, amount: amt, title, note }
+            })
+          });
+          if (res.ok && res.data?.cottageV2) {
+            st.cottageV2 = res.data.cottageV2;
+            showHideForm = false;
+            this.syncRugVisual();
+            CD.CottageAudio.playFoley("chime");
+            this.spawnSceneFloat(50, 88, ["🤫", "✨", "✦"], 6);
+            this.host.showToast(`🤫 ${myName}悄悄把「${title}」压进了地毯一角，等${partnerName}打扫发现吧！`, 3000);
+            renderRugModal();
+          }
+        });
+      };
+
+      renderRugModal();
+      this.host.openModal("wn-simple-modal");
+    }
+
     interactLeftArt() {
       CD.CottageAudio.playFoley("chime");
       this.spawnSceneFloat(6.2, 26, ["🎋", "✦", "✨"], 5);
@@ -3150,8 +3641,8 @@
       const centerBusy = festId === "valentine" || festId === "birthday" || festId === "reunion" || festId === "christmas";
       const minX = centerBusy ? 59.4 : 56.6;
       const maxX = centerBusy ? 61.4 : 60.4;
-      // Grounded firmly into the plush center of the bouclé sofa cushion (zero floating!)
-      return { x: Number((minX + Math.random() * (maxX - minX)).toFixed(1)), y: 74.8 };
+      // Grounded comfortably on the plush bouclé sofa seat cushion (balanced height, zero floating or sinking)
+      return { x: Number((minX + Math.random() * (maxX - minX)).toFixed(1)), y: 73.1 };
     }
 
     getDogHearthSpot() {
@@ -3169,7 +3660,7 @@
       const now = Date.now();
       const def = {
         pet_cat: {
-          x: 58.4, y: 74.8, facingLeft: true, pose: catDefaultPose, zone: "sofa", scale: 0.76, moveMs: 1200,
+          x: 58.4, y: 73.1, facingLeft: true, pose: catDefaultPose, zone: "sofa", scale: 0.76, moveMs: 1200,
           holdUntil: now + computePoseHoldMs(catDefaultPose, bjHr)
         },
         pet_dog: {
@@ -3191,7 +3682,7 @@
             const safePt =
               nextZone === "rug"
                 ? this.clampClearRugPoint(Number(s.x), Number(s.y), false)
-                : { x: Math.max(36.0, Math.min(62.8, Number(s.x))), y: 74.8 };
+                : { x: Math.max(36.0, Math.min(62.8, Number(s.x))), y: 73.1 };
             def[pid] = {
               ...def[pid],
               x: safePt.x,
@@ -5052,10 +5543,6 @@
                        </button>`
                     : ""
                 }
-                <button type="button" class="wn-vs-mode-pill" id="wn-vs-loop" title="${curLoop.title}">
-                  <span class="wn-vs-svg">${curLoop.icon}</span>
-                  <span>${curLoop.label}</span>
-                </button>
               </div>
 
               ${
@@ -5068,9 +5555,10 @@
                   : ""
               }
 
-              <div class="wn-vs-transport">
-                <button type="button" class="wn-vs-ico-btn" id="wn-vs-shuffle-one" ${this.cloudTracks.length ? "" : "disabled"} aria-label="随机切一首" title="随机切一首">
-                  <span class="wn-vs-svg">${VS_ICO.shuffle}</span>
+              <div class="wn-vs-transport is-netease">
+                <button type="button" class="wn-vs-ico-btn is-mode" id="wn-vs-loop" aria-label="${curLoop.title}" title="${curLoop.title}">
+                  <span class="wn-vs-svg">${curLoop.icon}</span>
+                  <span class="wn-vs-ico-sub">${curLoop.label}</span>
                 </button>
                 <button type="button" class="wn-vs-ico-btn is-skip" id="wn-vs-prev" ${this.cloudTracks.length < 2 ? "disabled" : ""} aria-label="上一首" title="上一首">
                   <span class="wn-vs-svg">${VS_ICO.prev}</span>
@@ -5081,8 +5569,9 @@
                 <button type="button" class="wn-vs-ico-btn is-skip" id="wn-vs-next" ${this.cloudTracks.length < 2 ? "disabled" : ""} aria-label="下一首" title="下一首">
                   <span class="wn-vs-svg">${VS_ICO.next}</span>
                 </button>
-                <button type="button" class="wn-vs-ico-btn${showAmbientDrawer || CD.CottageAudio.isPlaying ? " is-active" : ""}" id="wn-vs-ambient-toggle" aria-label="环境白噪音混音" title="客厅环境白噪音（壁炉/细雨/呼噜）">
+                <button type="button" class="wn-vs-ico-btn is-mode${showAmbientDrawer || CD.CottageAudio.isPlaying ? " is-active" : ""}" id="wn-vs-ambient-toggle" aria-label="环境白噪音混音" title="客厅环境白噪音（壁炉/细雨/呼噜）">
                   <span class="wn-vs-svg">${VS_ICO.sliders}</span>
+                  <span class="wn-vs-ico-sub">氛围</span>
                 </button>
               </div>
 
@@ -5332,15 +5821,13 @@
         });
         body.querySelector("#wn-vs-prev")?.addEventListener("click", () => playByOffset(-1));
         body.querySelector("#wn-vs-next")?.addEventListener("click", () => playByOffset(1));
-        body.querySelector("#wn-vs-shuffle-one")?.addEventListener("click", () => {
-          CD.CottageAudio.setMusicLoopMode("shuffle");
-          playByOffset(0);
-        });
         body.querySelector("#wn-vs-loop")?.addEventListener("click", () => {
           const order = ["shuffle", "list", "single"];
           const next = order[(order.indexOf(CD.CottageAudio.musicLoopMode || "shuffle") + 1) % order.length];
           CD.CottageAudio.setMusicLoopMode(next);
           persistMusicPrefsCloud({ loopMode: next });
+          const modeLabel = next === "shuffle" ? "随机播放" : next === "list" ? "列表循环" : "单曲循环";
+          this.host.showToast(`已切换为「${modeLabel}」`, 1500);
           renderStudio();
         });
 
@@ -5669,6 +6156,7 @@
         renderStudio();
         await this.ensureCloudTracksLoaded(force);
         loadingCloud = false;
+        if (!body.querySelector(".wn-vinyl-studio")) return;
         renderStudio();
       };
 

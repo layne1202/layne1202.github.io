@@ -2354,8 +2354,8 @@
     perceptualGain(v) {
       const clamped = Math.max(0, Math.min(1, Number(v) || 0));
       if (clamped <= 0.005) return 0;
-      // Smooth human loudness curve with clean studio boost up to 1.85x (+5.3 dB) through DynamicsCompressor
-      return Number((Math.pow(clamped, 1.38) * 1.85).toFixed(4));
+      // Hearing-safe smooth perceptual loudness curve (caps cleanly at 0.92x, zero harsh overdrive!)
+      return Number((Math.pow(clamped, 1.48) * 0.92).toFixed(4));
     },
 
     ensureMusicGainChain() {
@@ -2377,11 +2377,11 @@
         src.connect(gain);
         if (typeof ctx.createDynamicsCompressor === "function") {
           const limiter = ctx.createDynamicsCompressor();
-          limiter.threshold.setValueAtTime(-6, ctx.currentTime);
-          limiter.knee.setValueAtTime(12, ctx.currentTime);
-          limiter.ratio.setValueAtTime(4, ctx.currentTime);
-          limiter.attack.setValueAtTime(0.003, ctx.currentTime);
-          limiter.release.setValueAtTime(0.12, ctx.currentTime);
+          limiter.threshold.setValueAtTime(-8, ctx.currentTime);
+          limiter.knee.setValueAtTime(18, ctx.currentTime);
+          limiter.ratio.setValueAtTime(2.5, ctx.currentTime);
+          limiter.attack.setValueAtTime(0.005, ctx.currentTime);
+          limiter.release.setValueAtTime(0.16, ctx.currentTime);
           gain.connect(limiter);
           limiter.connect(ctx.destination);
           this.musicLimiterNode = limiter;
