@@ -1317,7 +1317,7 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261208j");
+          await loadScriptOnce("withnana-map.js?v=20261208m");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
@@ -2216,6 +2216,7 @@
     }
     saveSwrBootSnapshot({ ok: true, ...state });
     realMap?.renderData?.();
+    realMap?.refreshOpenCityAlbum?.();
     showToast(`★ 已设为「${cityLabel || cityKey}」城市相册与地图封面 ✦`, 2400);
     return true;
   }
@@ -3588,6 +3589,20 @@
     const noPrefix = masterIdx !== -1 ? `No.${String(state.photos.length - masterIdx).padStart(3, "0")} · ` : "";
     $("wn-lb-stamp").textContent = `${noPrefix}${ph.takenDate || ""}${ph.city ? ` · ${ph.city}` : ""}${reu ? ` · ${formatReunionLabel(reu)}` : ""}`;
     $("wn-lb-star-btn").textContent = ph.isStarred ? "★ 已精选" : "☆ 精选";
+    const lbCoverBtn = $("wn-lb-cover-btn");
+    if (lbCoverBtn) {
+      const cityKey = typeof DATA.normalizeCityName === "function" ? DATA.normalizeCityName(ph.city || "") : String(ph.city || "").trim();
+      if (cityKey) {
+        const covers = state.cottageV2?.prefs?.cityCovers || {};
+        const isCurrentCover = covers[cityKey] === ph.id || covers[ph.city] === ph.id;
+        lbCoverBtn.hidden = false;
+        lbCoverBtn.textContent = isCurrentCover ? "★ 当前封面" : "☆ 设为封面";
+        lbCoverBtn.title = isCurrentCover ? `已是「${cityKey}」城市相册与地图封面` : `将这张照片设为「${cityKey}」城市相册与地图封面`;
+        lbCoverBtn.classList.toggle("is-active", isCurrentCover);
+      } else {
+        lbCoverBtn.hidden = true;
+      }
+    }
     $("wn-lb-flip-card").classList.toggle("is-flipped", state.lightboxFlipped);
     $("wn-lb-flip-btn").textContent = state.lightboxFlipped ? "↩ 翻回正面" : "↺ 翻转背面手记";
 
@@ -5335,6 +5350,21 @@
         invalidateTabs("now", "gallery");
         cottage?.syncState?.(false);
         showToast(ph.isStarred ? "★ 已收入精选画廊" : "已取消精选");
+      }
+    });
+
+    $("wn-lb-cover-btn")?.addEventListener("click", async () => {
+      const ph = state.lightboxList[state.lightboxIndex];
+      if (!ph || !ph.city) return;
+      const cityKey = typeof DATA.normalizeCityName === "function" ? DATA.normalizeCityName(ph.city) : String(ph.city).trim();
+      if (!cityKey) return;
+      const btn = $("wn-lb-cover-btn");
+      if (btn) btn.disabled = true;
+      try {
+        const ok = await setCityAlbumCover(cityKey, ph.id, ph.city);
+        if (ok) renderLightboxCurrent();
+      } finally {
+        if (btn) btn.disabled = false;
       }
     });
 

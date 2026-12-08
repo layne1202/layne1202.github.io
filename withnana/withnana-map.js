@@ -875,6 +875,7 @@
       if (!rec) return;
       if (this.selectedCityKey !== cityKey) {
         this.selectMode = false;
+        this.coverPickMode = false;
         this.selectedPhotoIds = new Set();
       }
       this.selectedCityKey = cityKey;
@@ -893,7 +894,15 @@
       this.selectedCityKey = "";
       this.selectMode = false;
       this.selectedPhotoIds = new Set();
+      this.coverPickMode = false;
       this.host.closeModal?.("wn-city-album-modal");
+    }
+
+    refreshOpenCityAlbum() {
+      const modal = document.getElementById("wn-city-album-modal");
+      if (!modal || modal.hidden || !this.selectedCityKey) return;
+      const rec = this.cityRecords.get(this.selectedCityKey);
+      if (rec) this.renderCityAlbumSheet(rec);
     }
 
     renderCityAlbumSheet(rec) {
@@ -904,6 +913,10 @@
       const footEl = document.getElementById("wn-ca-footer");
       const batchBtn = document.getElementById("wn-ca-batch-btn");
       const batchInp = document.getElementById("wn-ca-batch-input");
+      const coverPickBtn = document.getElementById("wn-ca-cover-btn");
+      const coverBanner = document.getElementById("wn-ca-cover-banner");
+      const coverBannerTxt = document.getElementById("wn-ca-cover-banner-txt");
+      const coverCancelBtn = document.getElementById("wn-ca-cover-cancel");
       const selectBtn = document.getElementById("wn-ca-select-btn");
       const batchBar = document.getElementById("wn-ca-batch-bar");
       const selectAllBtn = document.getElementById("wn-ca-select-all-btn");
@@ -927,8 +940,10 @@
       }
       if (!rec.photos.length) {
         this.selectMode = false;
+        this.coverPickMode = false;
         this.selectedPhotoIds.clear();
       }
+      if (this.selectMode) this.coverPickMode = false;
 
       if (titleEl) titleEl.textContent = rec.name;
       if (metaEl) {
@@ -951,12 +966,23 @@
       const syncBatchBarUi = () => {
         const selCount = this.selectedPhotoIds.size;
         const allSelected = rec.photos.length > 0 && selCount === rec.photos.length;
+        if (coverPickBtn) {
+          coverPickBtn.hidden = rec.photos.length < 2 || Boolean(this.selectMode);
+          coverPickBtn.textContent = this.coverPickMode ? "退出选封面" : "换封面";
+          coverPickBtn.classList.toggle("is-active", Boolean(this.coverPickMode));
+        }
+        if (coverBanner) {
+          coverBanner.hidden = !this.coverPickMode;
+          if (coverBannerTxt) {
+            coverBannerTxt.textContent = `★ 轻点下方任意一张照片，立即设为「${rec.name}」相册与地图封面`;
+          }
+        }
         if (selectBtn) {
-          selectBtn.hidden = rec.photos.length === 0;
+          selectBtn.hidden = rec.photos.length === 0 || Boolean(this.coverPickMode);
           selectBtn.textContent = this.selectMode ? "完成" : "管理";
           selectBtn.classList.toggle("is-active", Boolean(this.selectMode));
         }
-        if (batchBtn) batchBtn.hidden = Boolean(this.selectMode);
+        if (batchBtn) batchBtn.hidden = Boolean(this.selectMode) || Boolean(this.coverPickMode);
         if (batchBar) batchBar.hidden = !this.selectMode;
         if (selectAllBtn) selectAllBtn.textContent = allSelected ? "取消全选" : "全选";
         if (countEl) countEl.textContent = `已选 ${selCount} 张`;
@@ -994,9 +1020,27 @@
         };
       }
 
+      if (coverPickBtn) {
+        coverPickBtn.onclick = () => {
+          this.coverPickMode = !this.coverPickMode;
+          if (this.coverPickMode) {
+            this.selectMode = false;
+            this.selectedPhotoIds.clear();
+          }
+          this.renderCityAlbumSheet(rec);
+        };
+      }
+      if (coverCancelBtn) {
+        coverCancelBtn.onclick = () => {
+          this.coverPickMode = false;
+          this.renderCityAlbumSheet(rec);
+        };
+      }
+
       if (selectBtn) {
         selectBtn.onclick = () => {
           this.selectMode = !this.selectMode;
+          if (this.selectMode) this.coverPickMode = false;
           if (!this.selectMode) this.selectedPhotoIds.clear();
           this.renderCityAlbumSheet(rec);
         };
@@ -1139,7 +1183,7 @@
           const src = resolveThumb(ph);
           const isLocalData = src.startsWith("data:");
           return `
-            <button type="button" class="wn-ca-photo${this.selectMode ? " is-selecting" : ""}${selected ? " is-selected" : ""}${isCover ? " is-cover" : ""}" data-ca-photo="${esc(ph.id)}" aria-pressed="${selected ? "true" : "false"}" style="background:${esc(ph.dominantColor || "#E8DFD1")};">
+            <button type="button" class="wn-ca-photo${this.selectMode ? " is-selecting" : ""}${this.coverPickMode ? " is-cover-picking" : ""}${selected ? " is-selected" : ""}${isCover ? " is-cover" : ""}" data-ca-photo="${esc(ph.id)}" aria-pressed="${selected ? "true" : "false"}" style="background:${esc(ph.dominantColor || "#E8DFD1")};">
               <img data-thumb-pid="${esc(ph.id)}" src="${src}" alt="${esc(ph.caption || rec.name)}" loading="${idx < 12 || isLocalData ? "eager" : "lazy"}" decoding="${isLocalData ? "sync" : "async"}">
               ${isCover ? `<em class="wn-ca-cover-badge" title="当前城市相册封面">★ 封面</em>` : ""}
               <em class="wn-ca-check-badge" aria-hidden="true">${selected ? "✓" : ""}</em>
@@ -1294,8 +1338,25 @@
         });
         const cityPhotoList = rec.photos;
         gridEl.querySelectorAll("[data-ca-photo]").forEach((b) => {
-          b.addEventListener("click", () => {
+          b.addEventListener("click", async () => {
             const pid = b.dataset.caPhoto;
+            if (this.coverPickMode) {
+              if (this.settingCover) return;
+              this.settingCover = true;
+              b.style.opacity = "0.72";
+              try {
+                const ok = await this.host.setCityAlbumCover?.(rec.key, pid, rec.name);
+                if (ok) {
+                  this.coverPickMode = false;
+                  const refreshed = this.cityRecords.get(rec.key) || rec;
+                  this.renderCityAlbumSheet(refreshed);
+                }
+              } finally {
+                this.settingCover = false;
+                b.style.opacity = "";
+              }
+              return;
+            }
             if (this.selectMode) {
               if (this.selectedPhotoIds.has(pid)) this.selectedPhotoIds.delete(pid);
               else this.selectedPhotoIds.add(pid);

@@ -48,7 +48,7 @@
     </script>
     <link rel="stylesheet" href="withnana.css?v=20261207zv">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261208l">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261208m">
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
     <link rel="prefetch" href="../gym/gym.css?v=20261208b">
@@ -770,6 +770,7 @@
               <button type="button" class="wn-ghost-btn" id="wn-lb-flip-btn">↺ 背面手记</button>
               <button type="button" class="wn-ghost-btn" id="wn-lb-edit-btn">编辑信息</button>
               <button type="button" class="wn-ghost-btn" id="wn-lb-star-btn">☆ 精选</button>
+              <button type="button" class="wn-ghost-btn" id="wn-lb-cover-btn" hidden>☆ 设为封面</button>
               <button type="button" class="wn-ghost-btn" id="wn-lb-postcard-btn">✦ 印明信片</button>
               <button type="button" class="wn-ghost-btn is-danger" id="wn-lb-del-btn">删除</button>
               <button type="button" class="wn-modal-close" data-close-modal="wn-lightbox-modal" aria-label="关闭">×</button>
@@ -1240,10 +1241,15 @@
           </div>
           <div class="wn-ca-head-right">
             <input id="wn-ca-batch-input" type="file" accept="image/*" multiple hidden>
+            <button type="button" class="wn-ghost-btn wn-btn-sm wn-ca-cover-btn" id="wn-ca-cover-btn" hidden>换封面</button>
             <button type="button" class="wn-ghost-btn wn-btn-sm wn-ca-select-btn" id="wn-ca-select-btn" hidden>管理</button>
             <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-ca-batch-btn">+ 传照片</button>
             <button type="button" class="wn-modal-close" data-close-modal="wn-city-album-modal" aria-label="关闭">×</button>
           </div>
+        </div>
+        <div id="wn-ca-cover-banner" class="wn-ca-cover-banner" hidden>
+          <span id="wn-ca-cover-banner-txt">★ 轻点下方任意一张照片，设为城市相册与地图封面</span>
+          <button type="button" class="wn-ghost-btn wn-btn-xs" id="wn-ca-cover-cancel">取消</button>
         </div>
         <div id="wn-ca-upload-status" class="wn-ca-upload-status" hidden></div>
         <div id="wn-ca-month-nav" class="wn-ca-month-nav" role="tablist" aria-label="按年月快速跳转" hidden></div>
@@ -1501,6 +1507,6 @@
     <script src="withnana-cottage-data.js?v=20261208l" defer></script>
     <script src="withnana-cottage.js?v=20261208l" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
-    <script src="withnana.js?v=20261208l" defer></script>
+    <script src="withnana.js?v=20261208m" defer></script>
   </body>
 </html>
