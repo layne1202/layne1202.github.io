@@ -5971,13 +5971,22 @@
     applyPortalVinylPosition(side, bottom);
   }
 
+  const PV_SVG = {
+    play: `<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4.5 20 12 7 19.5 7 4.5"/></svg>`,
+    pause: `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="1.4"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.4"/></svg>`,
+    volMute: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>`,
+    volLow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>`,
+    volHigh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>`
+  };
+
   function syncPortalVinylUi() {
     const dock = $("wn-portal-vinyl");
     if (!dock) return;
     const audio = getCottageAudio();
-    const ms = audio?.getMusicState?.() || { track: null, playing: false, volume: 0.28, loopMode: "shuffle" };
+    const ms = audio?.getMusicState?.() || { track: null, playing: false, volume: 0.28, loopMode: "shuffle", nativeVolumeManaged: false };
     const isPlaying = Boolean(ms.playing || audio?.hasActiveSound?.());
     const volPct = Math.round((ms.volume ?? 0.28) * 100);
+    const nativeVol = Boolean(ms.nativeVolumeManaged);
 
     dock.classList.toggle("is-playing", isPlaying);
     const badge = $("wn-pv-badge");
@@ -5996,9 +6005,11 @@
     const titleEl = $("wn-pv-title");
     const subEl = $("wn-pv-sub");
     const playBtn = $("wn-pv-play-btn");
+    const playIco = $("wn-pv-play-ico");
     const volEl = $("wn-pv-vol");
     const volPctEl = $("wn-pv-vol-pct");
-    const muteBtn = $("wn-pv-mute");
+    const muteIco = $("wn-pv-mute-ico");
+    const nativeNote = $("wn-pv-native-note");
 
     if (titleEl) {
       titleEl.textContent = ms.track?.title || (isPlaying ? "客厅黑胶暖音" : "客厅黑胶唱片机");
@@ -6008,19 +6019,29 @@
         const modeTxt = ms.loopMode === "single" ? "单曲循环" : ms.loopMode === "list" ? "列表循环" : "随机播放";
         subEl.textContent = `${ms.track.artist ? `${ms.track.artist} · ` : ""}${ms.playing ? modeTxt : "已暂停"}`;
       } else {
-        subEl.textContent = isPlaying ? "环境白噪播放中 · 点歌单切换" : "轻点 ▶ 随机播放云端黑胶";
+        subEl.textContent = isPlaying ? "环境白噪播放中 · 点歌单切换" : "轻点播放云端黑胶";
       }
     }
     if (playBtn) {
-      playBtn.textContent = isPlaying ? "⏸" : "▶";
       playBtn.setAttribute("aria-label", isPlaying ? "暂停播放" : "开始播放");
     }
-    if (volEl && document.activeElement !== volEl) {
-      volEl.value = String(volPct);
+    if (playIco) {
+      playIco.innerHTML = isPlaying ? PV_SVG.pause : PV_SVG.play;
     }
-    if (volPctEl) volPctEl.textContent = `${volPct}%`;
-    if (muteBtn) {
-      muteBtn.textContent = volPct <= 0 ? "🔇" : volPct < 35 ? "🔈" : volPct < 70 ? "🔉" : "🔊";
+    if (volEl) {
+      volEl.hidden = nativeVol;
+      if (!nativeVol && document.activeElement !== volEl) volEl.value = String(volPct);
+    }
+    if (volPctEl) {
+      volPctEl.hidden = nativeVol;
+      volPctEl.textContent = `${volPct}%`;
+    }
+    if (nativeNote) {
+      nativeNote.hidden = !nativeVol;
+      nativeNote.textContent = volPct <= 0 ? "已静音 · 点左侧图标恢复" : "后台播放中 · 手机侧键调音量";
+    }
+    if (muteIco) {
+      muteIco.innerHTML = volPct <= 0 ? PV_SVG.volMute : volPct <= 40 ? PV_SVG.volLow : PV_SVG.volHigh;
     }
   }
 
@@ -6102,9 +6123,9 @@
       const pct = Math.max(0, Math.min(100, Number(ev.target.value) || 0));
       audio.setMusicVolume(pct / 100);
       const volPctEl = $("wn-pv-vol-pct");
-      const muteBtn = $("wn-pv-mute");
+      const muteIco = $("wn-pv-mute-ico");
       if (volPctEl) volPctEl.textContent = `${pct}%`;
-      if (muteBtn) muteBtn.textContent = pct <= 0 ? "🔇" : pct < 35 ? "🔈" : pct < 70 ? "🔉" : "🔊";
+      if (muteIco) muteIco.innerHTML = pct <= 0 ? PV_SVG.volMute : pct <= 40 ? PV_SVG.volLow : PV_SVG.volHigh;
       persistPortalMusicVolCloud();
     });
 

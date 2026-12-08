@@ -7418,3 +7418,576 @@ html.is-candlelight .wn-room-portal-loader {
     height: 46px;
   }
 }
+
+/* ==================== BOUTIQUE VINYL STUDIO REDESIGN (DIETER RAMS × APPLE MUSIC) ==================== */
+.wn-vinyl-studio.is-redesign {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wn-vs-svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.wn-vs-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ZONE 1: Unified Minimalist Turntable Hero Card */
+.wn-vs-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 13px 14px 11px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(255, 252, 246, 0.96), rgba(247, 239, 226, 0.86));
+  border: 0.5px solid rgba(168, 138, 102, 0.24);
+  box-shadow: 0 6px 20px rgba(72, 48, 28, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+body.is-candlelight .wn-vs-hero {
+  background: linear-gradient(155deg, rgba(40, 32, 26, 0.92), rgba(28, 22, 18, 0.94));
+  border-color: rgba(246, 218, 180, 0.16);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 240, 220, 0.08);
+}
+
+.wn-vs-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-disc-wrap {
+  width: 56px;
+  height: 56px;
+  padding: 2px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-disc {
+  width: 100%;
+  height: 100%;
+  box-shadow: 0 4px 12px rgba(26, 18, 12, 0.24), inset 0 0 0 1px rgba(242, 212, 170, 0.28);
+}
+.wn-vinyl-studio.is-redesign .wn-vs-disc-label {
+  width: 20px;
+  height: 20px;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-note-row2 {
+  grid-template-columns: 1.45fr 1fr;
+}
+
+.wn-vs-hero-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-title {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-artist {
+  font-size: 0.76rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wn-vs-mode-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0.5px solid rgba(164, 134, 96, 0.28);
+  background: rgba(255, 253, 249, 0.78);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, transform 120ms ease;
+}
+.wn-vs-mode-pill .wn-vs-svg {
+  width: 13px;
+  height: 13px;
+  color: #B85744;
+}
+.wn-vs-mode-pill:active {
+  transform: scale(0.95);
+}
+body.is-candlelight .wn-vs-mode-pill {
+  background: rgba(255, 244, 226, 0.09);
+  border-color: rgba(246, 218, 180, 0.18);
+  color: #F4E6D2;
+}
+
+/* Slim Integrated Progress Scrubber */
+.wn-vinyl-studio.is-redesign .wn-vs-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.wn-vinyl-studio.is-redesign .wn-vs-progress input[type="range"] {
+  flex: 1 1 auto;
+  height: 4px;
+  accent-color: #C4604C;
+  cursor: pointer;
+}
+
+/* Symmetric Centered Transport Bar (Zero Wrapping!) */
+.wn-vs-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 2px 0;
+}
+.wn-vs-ico-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, transform 120ms ease;
+}
+.wn-vs-ico-btn .wn-vs-svg {
+  width: 18px;
+  height: 18px;
+}
+.wn-vs-ico-btn.is-skip .wn-vs-svg {
+  width: 20px;
+  height: 20px;
+}
+.wn-vs-ico-btn:hover {
+  background: rgba(154, 122, 86, 0.12);
+}
+.wn-vs-ico-btn:active {
+  transform: scale(0.91);
+}
+.wn-vs-ico-btn.is-active {
+  background: rgba(196, 96, 76, 0.14);
+  color: #B85240;
+}
+.wn-vs-ico-btn:disabled {
+  opacity: 0.34;
+  pointer-events: none;
+}
+
+.wn-vs-play-fab {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(140deg, #D97A60, #B8513E);
+  color: #FFFDF9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 18px rgba(184, 81, 62, 0.32), inset 0 1px 0 rgba(255, 240, 224, 0.35);
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease;
+}
+.wn-vs-play-fab .wn-vs-svg {
+  width: 21px;
+  height: 21px;
+}
+.wn-vs-play-fab:active {
+  transform: scale(0.93);
+}
+
+/* Integrated Single-Line Hairline Volume Strip */
+.wn-vs-vol-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 0.5px solid rgba(154, 122, 86, 0.18);
+}
+.wn-vinyl-studio.is-redesign .wn-vs-mute-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  padding: 0;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-mute-btn:hover {
+  background: rgba(154, 122, 86, 0.12);
+}
+.wn-vinyl-studio.is-redesign .wn-vs-mute-btn.is-muted {
+  color: #C45846;
+}
+.wn-vs-vol-range {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 4px;
+  accent-color: #C4604C;
+  cursor: pointer;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-vol-val {
+  min-width: 34px;
+  text-align: right;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.wn-vs-vol-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.wn-vs-step {
+  height: 22px;
+  min-width: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 0.5px solid rgba(154, 122, 86, 0.24);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+.wn-vs-step.is-active {
+  background: rgba(196, 96, 76, 0.15);
+  border-color: rgba(196, 96, 76, 0.42);
+  color: #B44D3E;
+}
+.wn-vs-native-vol-note {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Collapsible Ambient White Noise Drawer */
+.wn-vs-drawer {
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: rgba(154, 122, 86, 0.08);
+  border: 0.5px solid var(--lux-hairline);
+}
+.wn-vs-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.wn-vs-drawer-head strong {
+  font-size: 0.8rem;
+  color: var(--text-strong);
+}
+.wn-vs-drawer-act {
+  border: 0.5px solid var(--lux-hairline);
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: var(--lux-card, #FFFDF9);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ZONE 2: Compact 1-Row Preference Pills */
+.wn-vs-pref-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.wn-vs-pref-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 11px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card, #FFFDF9);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+.wn-vs-pref-pill .wn-vs-svg {
+  width: 14px;
+  height: 14px;
+}
+.wn-vs-pref-pill em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(140, 122, 102, 0.14);
+  color: var(--muted);
+}
+.wn-vs-pref-pill.is-on {
+  border-color: rgba(196, 96, 76, 0.34);
+  background: rgba(196, 96, 76, 0.07);
+  color: var(--text-strong);
+}
+.wn-vs-pref-pill.is-on .wn-vs-svg {
+  color: #C25B47;
+}
+.wn-vs-pref-pill.is-on em {
+  background: linear-gradient(135deg, #D5765C, #B6523F);
+  color: #FFFDF9;
+}
+body.is-candlelight .wn-vs-pref-pill {
+  background: rgba(255, 244, 226, 0.05);
+}
+body.is-candlelight .wn-vs-pref-pill.is-on {
+  background: rgba(212, 118, 92, 0.16);
+}
+
+/* ZONE 3: Crisp Segmented Tabs + Single-Row Search & Tools */
+.wn-vinyl-studio.is-redesign .wn-vs-tabs {
+  padding: 3px;
+  gap: 4px;
+  border-radius: 12px;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-tab .wn-vs-svg {
+  width: 15px;
+  height: 15px;
+}
+.wn-vs-tab-cnt {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(128, 104, 80, 0.12);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.wn-vs-tab-cnt.is-accent {
+  background: #C45C48;
+  color: #FFFDF9;
+}
+
+.wn-vs-search-box {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.wn-vs-search-ico {
+  position: absolute;
+  left: 11px;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-search {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px 0 31px;
+  font-size: 0.78rem;
+}
+.wn-vs-tool-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card, #FFFDF9);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+.wn-vs-tool-btn .wn-vs-svg {
+  width: 15px;
+  height: 15px;
+}
+.wn-vs-tool-btn.is-active {
+  border-color: rgba(196, 96, 76, 0.45);
+  background: rgba(196, 96, 76, 0.12);
+  color: #B85240;
+}
+body.is-candlelight .wn-vs-tool-btn {
+  background: rgba(255, 244, 226, 0.07);
+}
+
+.wn-vs-imp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card, #FFFDF9);
+  color: var(--text-strong);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wn-vs-imp-btn .wn-vs-svg {
+  width: 14px;
+  height: 14px;
+}
+.wn-vs-imp-btn.is-primary {
+  border: none;
+  background: linear-gradient(135deg, #D5765C, #B6523F);
+  color: #FFFDF9;
+}
+.wn-vs-imp-btn.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* Airy, High-Readability Track List + Animated 3-Bar Equalizer */
+.wn-vinyl-studio.is-redesign .wn-vs-track-list {
+  max-height: 295px;
+  gap: 4px;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-track {
+  padding: 2px 4px;
+  border-radius: 11px;
+  border-color: transparent;
+  background: transparent;
+  transition: background 140ms ease;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-track:hover {
+  background: rgba(154, 122, 86, 0.08);
+}
+.wn-vinyl-studio.is-redesign .wn-vs-track.is-active {
+  background: rgba(196, 96, 76, 0.10);
+  border-color: rgba(196, 96, 76, 0.24);
+}
+.wn-vs-track-idx {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.wn-vs-track.is-active .wn-vs-track-idx {
+  color: #C25B47;
+}
+.wn-vs-track-idx .wn-vs-svg {
+  width: 13px;
+  height: 13px;
+}
+.wn-vs-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 13px;
+}
+.wn-vs-eq b {
+  width: 2.5px;
+  border-radius: 2px;
+  background: #C45C48;
+  animation: wnVsEqBar 0.9s ease-in-out infinite;
+}
+.wn-vs-eq b:nth-child(1) { height: 6px; animation-delay: 0s; }
+.wn-vs-eq b:nth-child(2) { height: 12px; animation-delay: 0.18s; }
+.wn-vs-eq b:nth-child(3) { height: 8px; animation-delay: 0.36s; }
+@keyframes wnVsEqBar {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1); }
+}
+
+.wn-vinyl-studio.is-redesign .wn-vs-track-del {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.45;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-track-del:hover {
+  opacity: 1;
+  color: #C45846;
+}
+.wn-vinyl-studio.is-redesign .wn-vs-track-del .wn-vs-svg,
+.wn-vinyl-studio.is-redesign .wn-vsn-del-btn .wn-vs-svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Portal Floating Vinyl Card SVG Sizing */
+.wn-pv-svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+.wn-pv-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.wn-pv-studio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.wn-pv-studio-btn .wn-pv-svg {
+  width: 14px;
+  height: 14px;
+}
+.wn-pv-native-note {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.7rem;
+  color: rgba(248, 228, 200, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

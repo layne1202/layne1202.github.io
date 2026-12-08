@@ -4469,7 +4469,31 @@
       const titleEl = document.getElementById("wn-simple-title");
       const body = document.getElementById("wn-simple-body");
       if (!titleEl || !body) return;
-      titleEl.textContent = "客厅黑胶唱片机 · 云盘歌单与点歌纸条";
+      titleEl.textContent = "黑胶唱片机";
+
+      const VS_ICO = {
+        prev: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20" fill="currentColor" stroke="none"/><line x1="5" y1="5" x2="5" y2="19"/></svg>`,
+        next: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none"/><line x1="19" y1="5" x2="19" y2="19"/></svg>`,
+        play: `<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4.5 20 12 7 19.5 7 4.5"/></svg>`,
+        pause: `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="1.4"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.4"/></svg>`,
+        shuffle: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`,
+        repeat: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 2 21 6 17 10"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 22 3 18 7 14"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+        repeatOne: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 2 21 6 17 10"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 22 3 18 7 14"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11 10.5l1.3-.9v5.4" stroke-width="1.7"/></svg>`,
+        volHigh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>`,
+        volLow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>`,
+        volMute: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>`,
+        moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`,
+        sparkle: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>`,
+        disc: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>`,
+        note: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6z"/><path d="M4 8l8 5 8-5"/></svg>`,
+        search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+        upload: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+        refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.5 15a9 9 0 1 1-2.1-9.4L23 10"/></svg>`,
+        sliders: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>`,
+        folder: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+        plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+        close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
+      };
 
       const persistMusicPrefsCloud = (extra = {}) => {
         const msNow = CD.CottageAudio.getMusicState();
@@ -4494,7 +4518,11 @@
       CD.CottageAudio.musicEndedHandler = () => { playByOffset(1); };
       CD.CottageAudio.musicNavHandler = (delta) => { playByOffset(delta); };
 
-      const loopLabels = { list: "🔁 列表循环", single: "🔂 单曲循环", shuffle: "🔀 随机播放" };
+      const loopMeta = {
+        shuffle: { icon: VS_ICO.shuffle, label: "随机", title: "当前：随机播放（点击切换）" },
+        list: { icon: VS_ICO.repeat, label: "循环", title: "当前：列表循环（点击切换）" },
+        single: { icon: VS_ICO.repeatOne, label: "单曲", title: "当前：单曲循环（点击切换）" }
+      };
       const AUDIO_EXT_RE = /\.(mp3|m4a|aac|ogg|wav|flac)$/i;
       const himName = st.profile?.him?.name || "振国";
       const herName = st.profile?.her?.name || "娜娜";
@@ -4508,6 +4536,8 @@
       let isSeeking = false;
       let activeTab = "library"; // "library" | "notes"
       let searchQuery = "";
+      let showImportTray = false;
+      let showAmbientDrawer = false;
 
       const findMatchingTrack = (songName, artistName = "") => {
         const qSong = String(songName || "").trim().toLowerCase();
@@ -4613,9 +4643,13 @@
         const ms = CD.CottageAudio.getMusicState();
         const activeTrack = ms.track || this.cloudTracks.find((t) => t.id === savedMusic.trackId) || this.cloudTracks[0] || null;
         const anyPlaying = CD.CottageAudio.hasActiveSound();
+        const isTrackPlaying = Boolean(ms.playing || (!activeTrack && anyPlaying));
         const pct = ms.duration > 0 ? Math.min(100, (ms.currentTime / ms.duration) * 100) : 0;
         const volPct = Math.round((ms.volume ?? 0.28) * 100);
-        const volIcon = volPct <= 0 ? "🔇" : volPct <= 35 ? "🔉" : "🔊";
+        const isMuted = volPct <= 0;
+        const volSvg = isMuted ? VS_ICO.volMute : volPct <= 40 ? VS_ICO.volLow : VS_ICO.volHigh;
+        const curLoop = loopMeta[ms.loopMode || "shuffle"] || loopMeta.shuffle;
+        const nativeVol = Boolean(ms.nativeVolumeManaged);
 
         const q = searchQuery.trim().toLowerCase();
         const filteredTracks = q
@@ -4633,72 +4667,124 @@
         });
 
         body.innerHTML = `
-          <div class="wn-vinyl-studio">
-            <div class="wn-vs-deck">
-              <div class="wn-vs-disc-wrap${anyPlaying ? " is-spinning" : ""}" aria-hidden="true">
-                <div class="wn-vs-disc">
-                  <div class="wn-vs-disc-label"></div>
+          <div class="wn-vinyl-studio is-redesign">
+            <!-- ZONE 1: Unified Minimalist Turntable Hero Card -->
+            <section class="wn-vs-hero">
+              <div class="wn-vs-hero-top">
+                <div class="wn-vs-disc-wrap${anyPlaying ? " is-spinning" : ""}" aria-hidden="true">
+                  <div class="wn-vs-disc">
+                    <div class="wn-vs-disc-label"></div>
+                  </div>
                 </div>
-              </div>
-              <div class="wn-vs-info">
-                <span class="wn-vs-kicker">CLOUD VINYL DECK · 云盘黑胶</span>
-                <strong class="wn-vs-title">${esc(activeTrack ? activeTrack.title : (vinyl.trackTitle || "内置暖音黑胶 · 客厅夜曲"))}</strong>
-                <span class="wn-vs-artist">${esc(activeTrack ? activeTrack.artist : (anyPlaying ? "内置 Lo-Fi 暖音播放中" : "点击播放云盘 MP3 或内置暖音"))}</span>
-                <div class="wn-vs-controls">
-                  <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-prev" ${this.cloudTracks.length < 2 ? "disabled" : ""} aria-label="上一首">⏮</button>
-                  <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-vs-play">${ms.playing || (!activeTrack && anyPlaying) ? "⏸ 暂停" : "▶ 播放"}</button>
-                  <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-next" ${this.cloudTracks.length < 2 ? "disabled" : ""} aria-label="下一首">⏭</button>
-                  <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-loop">${loopLabels[ms.loopMode || "shuffle"]}</button>
+                <div class="wn-vs-hero-meta">
+                  <strong class="wn-vs-title">${esc(activeTrack ? activeTrack.title : (vinyl.trackTitle || "客厅黑胶夜曲"))}</strong>
+                  <span class="wn-vs-artist">${esc(activeTrack ? (activeTrack.artist || "云盘黑胶") : (anyPlaying ? "内置 Lo-Fi 暖音播放中" : "点击播放云盘唱片或暖音"))}</span>
                 </div>
+                <button type="button" class="wn-vs-mode-pill" id="wn-vs-loop" title="${curLoop.title}">
+                  <span class="wn-vs-svg">${curLoop.icon}</span>
+                  <span>${curLoop.label}</span>
+                </button>
               </div>
-            </div>
 
+              ${
+                activeTrack
+                  ? `<div class="wn-vs-progress">
+                      <span id="wn-vs-cur">${fmtSec(ms.currentTime)}</span>
+                      <input id="wn-vs-seek" type="range" min="0" max="1000" value="${Math.round(pct * 10)}" aria-label="播放进度">
+                      <span id="wn-vs-dur">${fmtSec(ms.duration)}</span>
+                    </div>`
+                  : ""
+              }
+
+              <div class="wn-vs-transport">
+                <button type="button" class="wn-vs-ico-btn" id="wn-vs-shuffle-one" ${this.cloudTracks.length ? "" : "disabled"} aria-label="随机切一首" title="随机切一首">
+                  <span class="wn-vs-svg">${VS_ICO.shuffle}</span>
+                </button>
+                <button type="button" class="wn-vs-ico-btn is-skip" id="wn-vs-prev" ${this.cloudTracks.length < 2 ? "disabled" : ""} aria-label="上一首" title="上一首">
+                  <span class="wn-vs-svg">${VS_ICO.prev}</span>
+                </button>
+                <button type="button" class="wn-vs-play-fab${isTrackPlaying ? " is-playing" : ""}" id="wn-vs-play" aria-label="${isTrackPlaying ? "暂停" : "播放"}" title="${isTrackPlaying ? "暂停" : "播放"}">
+                  <span class="wn-vs-svg">${isTrackPlaying ? VS_ICO.pause : VS_ICO.play}</span>
+                </button>
+                <button type="button" class="wn-vs-ico-btn is-skip" id="wn-vs-next" ${this.cloudTracks.length < 2 ? "disabled" : ""} aria-label="下一首" title="下一首">
+                  <span class="wn-vs-svg">${VS_ICO.next}</span>
+                </button>
+                <button type="button" class="wn-vs-ico-btn${showAmbientDrawer || CD.CottageAudio.isPlaying ? " is-active" : ""}" id="wn-vs-ambient-toggle" aria-label="环境白噪音混音" title="客厅环境白噪音（壁炉/细雨/呼噜）">
+                  <span class="wn-vs-svg">${VS_ICO.sliders}</span>
+                </button>
+              </div>
+
+              <!-- Integrated Hairline Volume Bar -->
+              <div class="wn-vs-vol-strip">
+                <button type="button" class="wn-vs-mute-btn${isMuted ? " is-muted" : ""}" id="wn-vs-mute" aria-label="静音或恢复音量" title="静音 / 恢复">
+                  <span class="wn-vs-svg">${volSvg}</span>
+                </button>
+                ${
+                  nativeVol
+                    ? `<div class="wn-vs-native-vol-note">
+                         <span>${isMuted ? "已静音 · 点击左侧图标恢复" : "已启用系统原生后台播放 · 请用手机侧键调音量"}</span>
+                       </div>`
+                    : `<input id="wn-vs-vol" class="wn-vs-vol-range" type="range" min="0" max="100" value="${volPct}" aria-label="黑胶音量">
+                       <span class="wn-vs-vol-val" id="wn-vs-vol-val">${volPct}%</span>
+                       <div class="wn-vs-vol-steps" aria-label="快捷音量">
+                         <button type="button" class="wn-vs-step${volPct > 0 && volPct <= 30 ? " is-active" : ""}" data-vol-preset="20">轻</button>
+                         <button type="button" class="wn-vs-step${volPct > 30 && volPct <= 72 ? " is-active" : ""}" data-vol-preset="55">中</button>
+                         <button type="button" class="wn-vs-step${volPct > 72 ? " is-active" : ""}" data-vol-preset="100">满</button>
+                       </div>`
+                }
+              </div>
+            </section>
+
+            <!-- Collapsible Ambient Mixer (only opens when sliders icon is tapped) -->
             ${
-              activeTrack
-                ? `<div class="wn-vs-progress">
-                    <span id="wn-vs-cur">${fmtSec(ms.currentTime)}</span>
-                    <input id="wn-vs-seek" type="range" min="0" max="1000" value="${Math.round(pct * 10)}">
-                    <span id="wn-vs-dur">${fmtSec(ms.duration)}</span>
+              showAmbientDrawer
+                ? `<div class="wn-vs-drawer">
+                    <div class="wn-vs-drawer-head">
+                      <strong>客厅环境白噪音</strong>
+                      <button type="button" class="wn-vs-drawer-act" id="wn-mix-master-btn">${CD.CottageAudio.isPlaying ? "关闭环境音" : "开启环境音"}</button>
+                    </div>
+                    <div class="wn-mixer-list">
+                      ${channels
+                        .map(
+                          (c) => `
+                        <label class="wn-mixer-row">
+                          <span>${c.label}</span>
+                          <input type="range" min="0" max="100" value="${Math.round((curLevels[c.key] || 0) * 100)}" data-mix-ch="${c.key}">
+                          <span data-mix-val="${c.key}">${Math.round((curLevels[c.key] || 0) * 100)}%</span>
+                        </label>`
+                        )
+                        .join("")}
+                    </div>
+                    <button type="button" class="wn-btn-primary wn-btn-sm wn-btn-full" id="wn-mix-save-btn" style="margin-top:8px;">保存环境音配方</button>
                   </div>`
                 : ""
             }
 
-            <!-- Persistent Low-Default Volume Bar + Quick Soft/Mid/Full Presets -->
-            <div class="wn-vs-vol-card">
-              <div class="wn-vs-vol-top">
-                <button type="button" class="wn-vs-mute-btn" id="wn-vs-mute" title="静音 / 恢复音量">${volIcon}</button>
-                <input id="wn-vs-vol" type="range" min="0" max="100" value="${volPct}" aria-label="唱片音量">
-                <span class="wn-vs-vol-val" id="wn-vs-vol-val">${volPct}%</span>
-              </div>
-              <div class="wn-vs-vol-presets">
-                <button type="button" class="wn-vs-vp${volPct > 0 && volPct <= 26 ? " is-active" : ""}" data-vol-preset="20">轻柔 20%</button>
-                <button type="button" class="wn-vs-vp${volPct > 26 && volPct <= 50 ? " is-active" : ""}" data-vol-preset="40">适中 40%</button>
-                <button type="button" class="wn-vs-vp${volPct > 50 ? " is-active" : ""}" data-vol-preset="65">沉浸 65%</button>
-                <span class="wn-vs-vol-hint">下次进入自动保持此音量</span>
-              </div>
+            <!-- ZONE 2: Compact 1-Row Preference Pills (Saves ~75px vs stacked switch cards!) -->
+            <div class="wn-vs-pref-row">
+              <button type="button" class="wn-vs-pref-pill${ms.backgroundPlay !== false ? " is-on" : ""}" id="wn-vs-bg-pill" aria-pressed="${ms.backgroundPlay !== false}">
+                <span class="wn-vs-svg">${VS_ICO.moon}</span>
+                <span>后台播放</span>
+                <em>${ms.backgroundPlay !== false ? "开" : "关"}</em>
+              </button>
+              <button type="button" class="wn-vs-pref-pill${ms.autoPlayDaily !== false ? " is-on" : ""}" id="wn-vs-auto-pill" aria-pressed="${ms.autoPlayDaily !== false}">
+                <span class="wn-vs-svg">${VS_ICO.sparkle}</span>
+                <span>首进随机</span>
+                <em>${ms.autoPlayDaily !== false ? "开" : "关"}</em>
+              </button>
             </div>
 
-            <!-- Background Play & Daily First-Entry Auto-Shuffle Toggles -->
-            <div class="wn-vs-switches">
-              <label class="wn-vs-switch">
-                <span>🌙 退到后台继续播放</span>
-                <input type="checkbox" id="wn-vs-bg-toggle" ${ms.backgroundPlay !== false ? "checked" : ""}>
-                <i class="wn-vs-sw-track"></i>
-              </label>
-              <label class="wn-vs-switch">
-                <span>✨ 每日首进自动随机播放</span>
-                <input type="checkbox" id="wn-vs-auto-toggle" ${ms.autoPlayDaily !== false ? "checked" : ""}>
-                <i class="wn-vs-sw-track"></i>
-              </label>
-            </div>
-
-            <!-- 2-Tab Studio Switcher: Cloud Library vs Song Request Little Notes -->
+            <!-- ZONE 3: Clean Segmented Tabs + Airy Track List / Song Request Notes -->
             <div class="wn-vs-tabs" role="tablist">
               <button type="button" class="wn-vs-tab${activeTab === "library" ? " is-active" : ""}" data-vs-tab="library" role="tab">
-                💿 云盘唱片架 (${this.cloudTracks.length})
+                <span class="wn-vs-svg">${VS_ICO.disc}</span>
+                <span>唱片架</span>
+                <b class="wn-vs-tab-cnt">${this.cloudTracks.length}</b>
               </button>
               <button type="button" class="wn-vs-tab${activeTab === "notes" ? " is-active" : ""}" data-vs-tab="notes" role="tab">
-                💌 点歌小纸条${wishNotesCount > 0 ? ` (${wishNotesCount})` : ""}
+                <span class="wn-vs-svg">${VS_ICO.note}</span>
+                <span>点歌纸条</span>
+                ${wishNotesCount > 0 ? `<b class="wn-vs-tab-cnt is-accent">${wishNotesCount}</b>` : ""}
               </button>
             </div>
 
@@ -4706,20 +4792,33 @@
               activeTab === "library"
                 ? `<div class="wn-vs-lib">
                     <div class="wn-vs-lib-toolbar">
-                      <input id="wn-vs-search" class="wn-vs-search" type="search" value="${esc(searchQuery)}" placeholder="🔍 搜索歌名 / 歌手（共 ${this.cloudTracks.length} 首）">
-                      <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-shuffle-one" ${this.cloudTracks.length ? "" : "disabled"} title="随机切一首">🔀</button>
-                      <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-vs-refresh" title="刷新云盘曲库">↻</button>
+                      <div class="wn-vs-search-box">
+                        <span class="wn-vs-svg wn-vs-search-ico">${VS_ICO.search}</span>
+                        <input id="wn-vs-search" class="wn-vs-search" type="search" value="${esc(searchQuery)}" placeholder="搜索歌名或歌手…">
+                      </div>
+                      <button type="button" class="wn-vs-tool-btn${showImportTray ? " is-active" : ""}" id="wn-vs-import-toggle" aria-label="导入云盘音乐" title="导入 MP3 或整文件夹">
+                        <span class="wn-vs-svg">${VS_ICO.upload}</span>
+                      </button>
+                      <button type="button" class="wn-vs-tool-btn" id="wn-vs-refresh" aria-label="刷新云盘曲库" title="刷新云盘曲库">
+                        <span class="wn-vs-svg">${VS_ICO.refresh}</span>
+                      </button>
                     </div>
-                    <div class="wn-vs-import-bar">
-                      <label class="wn-btn-primary wn-btn-sm wn-vs-upload-lbl${isUploadingBatch ? " is-disabled" : ""}">
-                        📁 导入整文件夹
-                        <input id="wn-vs-folder" type="file" webkitdirectory directory multiple hidden ${isUploadingBatch ? "disabled" : ""}>
-                      </label>
-                      <label class="wn-ghost-btn wn-btn-sm wn-vs-upload-lbl${isUploadingBatch ? " is-disabled" : ""}">
-                        + 传单曲 MP3
-                        <input id="wn-vs-file" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" multiple hidden ${isUploadingBatch ? "disabled" : ""}>
-                      </label>
-                    </div>
+                    ${
+                      showImportTray || isUploadingBatch
+                        ? `<div class="wn-vs-import-bar">
+                            <label class="wn-vs-imp-btn is-primary${isUploadingBatch ? " is-disabled" : ""}">
+                              <span class="wn-vs-svg">${VS_ICO.folder}</span>
+                              <span>导入整文件夹</span>
+                              <input id="wn-vs-folder" type="file" webkitdirectory directory multiple hidden ${isUploadingBatch ? "disabled" : ""}>
+                            </label>
+                            <label class="wn-vs-imp-btn${isUploadingBatch ? " is-disabled" : ""}">
+                              <span class="wn-vs-svg">${VS_ICO.plus}</span>
+                              <span>传单曲 MP3</span>
+                              <input id="wn-vs-file" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" multiple hidden ${isUploadingBatch ? "disabled" : ""}>
+                            </label>
+                          </div>`
+                        : ""
+                    }
                     ${
                       uploadingMsg
                         ? `<div class="wn-vs-upload-box">
@@ -4730,40 +4829,45 @@
                     }
                     ${
                       loadingCloud
-                        ? `<div class="wn-vs-empty">正在读取 Google 云盘 WithNana/Music 唱片架…</div>`
+                        ? `<div class="wn-vs-empty">正在读取 Google 云盘唱片架…</div>`
                         : filteredTracks.length
                           ? `<div class="wn-vs-track-list">
                               ${filteredTracks
-                                .map((tr) => {
+                                .map((tr, idx) => {
                                   const isCur = ms.track?.id === tr.id;
+                                  const isEq = isCur && ms.playing;
                                   return `
                                     <div class="wn-vs-track${isCur ? " is-active" : ""}">
                                       <button type="button" class="wn-vs-track-main" data-play-track="${esc(tr.id)}">
-                                        <span class="wn-vs-track-ico">${isCur && ms.playing ? "♫" : "💿"}</span>
+                                        <span class="wn-vs-track-idx">
+                                          ${isEq ? `<i class="wn-vs-eq"><b></b><b></b><b></b></i>` : isCur ? `<span class="wn-vs-svg">${VS_ICO.play}</span>` : String(idx + 1).padStart(2, "0")}
+                                        </span>
                                         <span class="wn-vs-track-meta">
                                           <strong>${esc(tr.title)}</strong>
-                                          <small>${esc(tr.artist)}</small>
+                                          <small>${esc(tr.artist || "未知歌手")}</small>
                                         </span>
                                       </button>
-                                      <button type="button" class="wn-vs-track-del" data-del-track="${esc(tr.id)}" aria-label="删除唱片" title="从云盘移除">×</button>
+                                      <button type="button" class="wn-vs-track-del" data-del-track="${esc(tr.id)}" aria-label="删除唱片" title="从云盘移除">
+                                        <span class="wn-vs-svg">${VS_ICO.close}</span>
+                                      </button>
                                     </div>
                                   `;
                                 })
                                 .join("")}
                             </div>`
                           : searchQuery
-                            ? `<div class="wn-vs-empty">没有搜到「${esc(searchQuery)}」，可以切到「💌 点歌小纸条」记下来哦 ✦</div>`
-                            : `<div class="wn-vs-empty">云盘唱片架已就绪（<code>WarmStudySanctuary/WithNana/Music</code>）。<br>点上方「📁 导入整文件夹」选中本地 MP3 目录即可 3 路并发导入（自动过滤 .lrc 并支持断点续传）✦</div>`
+                            ? `<div class="wn-vs-empty">没有搜到「${esc(searchQuery)}」，切到「点歌纸条」记下来吧</div>`
+                            : `<div class="wn-vs-empty">云盘唱片架已就绪，点上方上传图标导入 MP3 文件夹即可</div>`
                     }
                   </div>`
                 : `<div class="wn-vs-notes-panel">
                     <form id="wn-vs-note-form" class="wn-vs-note-form">
                       <div class="wn-vs-note-row2">
-                        <input id="wn-vsn-song" type="text" maxlength="72" placeholder="想听的歌名（如：晴天 / 2.35AM）" required>
+                        <input id="wn-vsn-song" type="text" maxlength="72" placeholder="想听的歌名（如：晴天）" required>
                         <input id="wn-vsn-artist" type="text" maxlength="48" placeholder="歌手（选填）">
                       </div>
-                      <input id="wn-vsn-msg" type="text" maxlength="160" placeholder="给${esc(otherName)}留句小纸条（选填，如：下雨天想一起听）">
-                      <button type="submit" class="wn-btn-primary wn-btn-sm wn-btn-full">💌 贴一张点歌小纸条</button>
+                      <input id="wn-vsn-msg" type="text" maxlength="160" placeholder="给${esc(otherName)}留句小纸条（选填）">
+                      <button type="submit" class="wn-btn-primary wn-btn-sm wn-btn-full">贴一张点歌纸条</button>
                     </form>
                     ${
                       sortedNotes.length
@@ -4777,7 +4881,7 @@
                                   <div class="wn-vs-note-card${isPlayed ? " is-played" : ""}${n.by === "her" ? " is-her" : " is-him"}">
                                     <div class="wn-vsn-top">
                                       <span class="wn-vsn-who">${esc(who)}点歌</span>
-                                      <span class="wn-vsn-status">${isPlayed ? "✦ 已一起听过" : "♪ 想听"}</span>
+                                      <span class="wn-vsn-status">${isPlayed ? "已一起听过" : "想听"}</span>
                                     </div>
                                     <div class="wn-vsn-title">
                                       <strong>《${esc(n.song)}》</strong>
@@ -4787,43 +4891,25 @@
                                     <div class="wn-vsn-acts">
                                       ${
                                         matched
-                                          ? `<button type="button" class="wn-vsn-play-btn" data-note-play="${esc(matched.id)}" data-note-id="${esc(n.id)}">▶ 曲库已有 · 立即播放</button>`
+                                          ? `<button type="button" class="wn-vsn-play-btn" data-note-play="${esc(matched.id)}" data-note-id="${esc(n.id)}">立即播放</button>`
                                           : ""
                                       }
                                       <button type="button" class="wn-vsn-act-btn" data-note-toggle="${esc(n.id)}" data-next-status="${isPlayed ? "wish" : "played"}">
-                                        ${isPlayed ? "↺ 再听一次" : "✓ 标记已听"}
+                                        ${isPlayed ? "再听一次" : "标记已听"}
                                       </button>
-                                      <button type="button" class="wn-vsn-del-btn" data-note-del="${esc(n.id)}" aria-label="删除小纸条">×</button>
+                                      <button type="button" class="wn-vsn-del-btn" data-note-del="${esc(n.id)}" aria-label="删除小纸条">
+                                        <span class="wn-vs-svg">${VS_ICO.close}</span>
+                                      </button>
                                     </div>
                                   </div>
                                 `;
                               })
                               .join("")}
                           </div>`
-                        : `<div class="wn-vs-empty">还没有点歌小纸条～写下一首想和${esc(otherName)}一起听的歌吧 ✦</div>`
+                        : `<div class="wn-vs-empty">还没有点歌纸条，写下一首想和${esc(otherName)}一起听的歌吧</div>`
                     }
                   </div>`
             }
-
-            <details class="wn-vs-ambient">
-              <summary>🌿 叠加客厅环境白噪音（壁炉 / 细雨 / 呼噜 / 内置电钢）</summary>
-              <div class="wn-mixer-list" style="margin-top:0.55rem;">
-                ${channels
-                  .map(
-                    (c) => `
-                  <label class="wn-mixer-row">
-                    <span>${c.label}</span>
-                    <input type="range" min="0" max="100" value="${Math.round((curLevels[c.key] || 0) * 100)}" data-mix-ch="${c.key}">
-                    <span data-mix-val="${c.key}">${Math.round((curLevels[c.key] || 0) * 100)}%</span>
-                  </label>`
-                  )
-                  .join("")}
-              </div>
-              <div style="display:flex;gap:0.5rem;margin-top:0.55rem;">
-                <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-mix-master-btn" style="flex:1;">${CD.CottageAudio.isPlaying ? "🔇 关闭环境音" : "▶ 开启环境白噪音"}</button>
-                <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-mix-save-btn" style="flex:1;">保存环境音配方 ✦</button>
-              </div>
-            </details>
           </div>
         `;
 
@@ -4892,10 +4978,14 @@
             const lbl = body.querySelector("#wn-vs-vol-val");
             if (lbl) lbl.textContent = `${pctVal}%`;
             const mBtn = body.querySelector("#wn-vs-mute");
-            if (mBtn) mBtn.textContent = pctVal <= 0 ? "🔇" : pctVal <= 35 ? "🔉" : "🔊";
+            if (mBtn) {
+              mBtn.classList.toggle("is-muted", pctVal <= 0);
+              const sEl = mBtn.querySelector(".wn-vs-svg");
+              if (sEl) sEl.innerHTML = pctVal <= 0 ? VS_ICO.volMute : pctVal <= 40 ? VS_ICO.volLow : VS_ICO.volHigh;
+            }
             body.querySelectorAll("[data-vol-preset]").forEach((b) => {
               const pv = Number(b.dataset.volPreset);
-              const active = (pv === 20 && pctVal > 0 && pctVal <= 26) || (pv === 40 && pctVal > 26 && pctVal <= 50) || (pv === 65 && pctVal > 50);
+              const active = (pv === 20 && pctVal > 0 && pctVal <= 30) || (pv === 55 && pctVal > 30 && pctVal <= 72) || (pv === 100 && pctVal > 72);
               b.classList.toggle("is-active", active);
             });
             scheduleCloudVolSync(v);
@@ -4917,18 +5007,35 @@
           });
         });
 
-        // Background Play & Daily Auto-Shuffle Toggles
-        body.querySelector("#wn-vs-bg-toggle")?.addEventListener("change", (ev) => {
-          const on = Boolean(ev.target.checked);
+        // Collapsible Ambient Mixer & Import Tray toggles
+        body.querySelector("#wn-vs-ambient-toggle")?.addEventListener("click", () => {
+          showAmbientDrawer = !showAmbientDrawer;
+          renderStudio();
+        });
+        body.querySelector("#wn-vs-import-toggle")?.addEventListener("click", () => {
+          showImportTray = !showImportTray;
+          renderStudio();
+        });
+
+        // Background Play & Daily Auto-Shuffle Compact Pills
+        body.querySelector("#wn-vs-bg-pill")?.addEventListener("click", () => {
+          const on = CD.CottageAudio.backgroundPlay === false;
           CD.CottageAudio.setBackgroundPlay(on);
           persistMusicPrefsCloud({ backgroundPlay: on });
-          this.host.showToast(on ? "🌙 已开启：退到后台继续播放" : "⏸ 已设置：切到后台时自动暂停音乐", 2200);
+          this.host.showToast(
+            on
+              ? (CD.CottageAudio.isIOSDevice?.() ? "已开启后台与锁屏播放（音量请用手机侧键调节）" : "已开启退到后台继续播放")
+              : "已关闭后台播放（切到后台时自动暂停）",
+            2400
+          );
+          renderStudio();
         });
-        body.querySelector("#wn-vs-auto-toggle")?.addEventListener("change", (ev) => {
-          const on = Boolean(ev.target.checked);
+        body.querySelector("#wn-vs-auto-pill")?.addEventListener("click", () => {
+          const on = CD.CottageAudio.autoPlayDaily === false;
           CD.CottageAudio.setAutoPlayDaily(on);
           persistMusicPrefsCloud({ autoPlayDaily: on });
-          this.host.showToast(on ? "✨ 已开启：每天首次进暖居自动随机开播" : "已关闭每日首进自动播放", 2200);
+          this.host.showToast(on ? "已开启每日首次进暖居自动随机开播" : "已关闭每日首进自动播放", 2000);
+          renderStudio();
         });
 
         // Studio tabs

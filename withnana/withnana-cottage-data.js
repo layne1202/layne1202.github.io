@@ -2010,6 +2010,49 @@
   }
 
   const _initMusicPrefs = loadLocalMusicPrefs();
+  const IS_IOS_AUDIO =
+    typeof navigator !== "undefined" &&
+    (/iPad|iPhone|iPod/i.test(navigator.userAgent || "") ||
+      (navigator.platform === "MacIntel" && Number(navigator.maxTouchPoints || 0) > 1));
+
+  let _vinylArtworkUrl = "";
+  function getVinylArtworkUrl() {
+    if (_vinylArtworkUrl) return _vinylArtworkUrl;
+    try {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext("2d");
+      if (g) {
+        const bg = g.createLinearGradient(0, 0, 256, 256);
+        bg.addColorStop(0, "#FAF4E8");
+        bg.addColorStop(1, "#EDE0CE");
+        g.fillStyle = bg;
+        g.fillRect(0, 0, 256, 256);
+        g.beginPath();
+        g.arc(128, 128, 94, 0, Math.PI * 2);
+        g.fillStyle = "#1B1714";
+        g.fill();
+        [82, 70, 58].forEach((r) => {
+          g.beginPath();
+          g.arc(128, 128, r, 0, Math.PI * 2);
+          g.strokeStyle = "rgba(255,240,218,0.14)";
+          g.lineWidth = 1.5;
+          g.stroke();
+        });
+        g.beginPath();
+        g.arc(128, 128, 34, 0, Math.PI * 2);
+        g.fillStyle = "#C86752";
+        g.fill();
+        g.beginPath();
+        g.arc(128, 128, 8, 0, Math.PI * 2);
+        g.fillStyle = "#FAF4E8";
+        g.fill();
+        _vinylArtworkUrl = c.toDataURL("image/png");
+      }
+    } catch {}
+    return _vinylArtworkUrl;
+  }
 
   const CottageAudio = {
     ctx: null,
@@ -2019,8 +2062,11 @@
     nodes: [],
     timers: [],
     musicEl: null,
+    nativeMusicEl: null,
+    gainMusicEl: null,
     musicSourceNode: null,
     musicGainNode: null,
+    musicLimiterNode: null,
     mixerMasterGain: null,
     musicTrack: null,
     musicPlaying: false,
@@ -2035,6 +2081,28 @@
     musicListeners: new Set(),
     musicEndedHandler: null,
     musicNavHandler: null,
+    lastPosSyncAt: 0,
+
+    isIOSDevice() {
+      return IS_IOS_AUDIO;
+    },
+
+    usesNativeBackgroundEngine() {
+      // On iOS Safari, createMediaElementSource() hijacks audio into AudioContext which iOS suspends
+      // immediately when backgrounded or locked. Using an untainted native <audio> element with
+      // audioSession.type="playback" keeps background & lock-screen playback 100% alive like Apple Music.
+      return Boolean(IS_IOS_AUDIO && this.backgroundPlay);
+    },
+
+    ensurePlaybackAudioSession() {
+      try {
+        if (typeof navigator !== "undefined" && "audioSession" in navigator && navigator.audioSession) {
+          if (navigator.audioSession.type !== "playback") {
+            navigator.audioSession.type = "playback";
+          }
+        }
+      } catch {}
+    },
 
     hydrateServerMusicPrefs(serverMusic) {
       if (!serverMusic || typeof serverMusic !== "object") return;
@@ -2080,47 +2148,111 @@
           this.pausedByBackground = true;
           this.pauseCloudTrack();
         }
-      } else if (this.pausedByBackground) {
-        this.pausedByBackground = false;
-        if (this.musicTrack) {
-          this.playCloudTrack(this.musicTrack, { fadeIn: true }).catch(() => {});
+      } else {
+        if (this.musicPlaying && this.ctx && (this.ctx.state === "suspended" || this.ctx.state === "interrupted")) {
+          this.ctx.resume().catch(() => {});
+        }
+        if (this.pausedByBackground) {
+          this.pausedByBackground = false;
+          if (this.musicTrack) {
+            this.playCloudTrack(this.musicTrack, { fadeIn: true }).catch(() => {});
+          }
         }
       }
+    },
+
+    syncMediaPositionState(force = false) {
+      try {
+        if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function") return;
+        const a = this.musicEl;
+        if (!a || !Number.isFinite(a.duration) || a.duration <= 0) return;
+        const now = Date.now();
+        if (!force && now - this.lastPosSyncAt < 3500) return;
+        this.lastPosSyncAt = now;
+        navigator.mediaSession.setPositionState({
+          duration: a.duration,
+          playbackRate: a.playbackRate || 1,
+          position: Math.max(0, Math.min(a.duration, a.currentTime || 0))
+        });
+      } catch {}
     },
 
     updateMediaSession() {
       try {
         if (!("mediaSession" in navigator) || !this.musicTrack) return;
         if (typeof window.MediaMetadata === "function") {
+          const artUrl = getVinylArtworkUrl();
           navigator.mediaSession.metadata = new window.MediaMetadata({
             title: this.musicTrack.title || "客厅黑胶",
             artist: this.musicTrack.artist || "千里暖居 · 栖光",
-            album: "千里暖居 · 黑胶唱片机"
+            album: "千里暖居 · 黑胶唱片机",
+            artwork: artUrl ? [{ src: artUrl, sizes: "256x256", type: "image/png" }] : []
           });
         }
         navigator.mediaSession.playbackState = this.musicPlaying ? "playing" : "paused";
-        navigator.mediaSession.setActionHandler("play", () => { if (this.musicTrack) this.playCloudTrack(this.musicTrack, { fadeIn: true }); });
+        navigator.mediaSession.setActionHandler("play", () => { if (this.musicTrack) this.playCloudTrack(this.musicTrack, { fadeIn: false }); });
         navigator.mediaSession.setActionHandler("pause", () => this.pauseCloudTrack());
         navigator.mediaSession.setActionHandler("previoustrack", () => { if (typeof this.musicNavHandler === "function") this.musicNavHandler(-1); });
         navigator.mediaSession.setActionHandler("nexttrack", () => { if (typeof this.musicNavHandler === "function") this.musicNavHandler(1); });
+        navigator.mediaSession.setActionHandler("seekto", (details) => {
+          if (details && Number.isFinite(details.seekTime)) {
+            this.seekCloudTrack(details.seekTime);
+            this.syncMediaPositionState(true);
+          }
+        });
+        this.syncMediaPositionState(true);
       } catch {}
     },
 
-    ensureMusicEl() {
-      if (this.musicEl) return this.musicEl;
-      const audio = new Audio();
-      audio.preload = "metadata";
-      audio.volume = this.perceptualGain(this.musicVolume);
+    createDomAudioElement(role) {
+      const audio = document.createElement("audio");
+      audio.preload = "auto";
+      audio.playsInline = true;
+      audio.setAttribute("playsinline", "");
+      audio.setAttribute("webkit-playsinline", "");
+      audio.setAttribute("x-webkit-airplay", "allow");
+      audio.dataset.wnAudioRole = role;
+      audio.hidden = true;
+      try {
+        let host = document.getElementById("wn-audio-host");
+        if (!host && document.body) {
+          host = document.createElement("div");
+          host.id = "wn-audio-host";
+          host.hidden = true;
+          host.setAttribute("aria-hidden", "true");
+          document.body.appendChild(host);
+        }
+        if (host) host.appendChild(audio);
+      } catch {}
+
       audio.addEventListener("play", () => {
-        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+        if (audio !== this.musicEl) return;
+        this.ensurePlaybackAudioSession();
+        if (audio === this.gainMusicEl && this.ctx && (this.ctx.state === "suspended" || this.ctx.state === "interrupted")) {
+          this.ctx.resume().catch(() => {});
+        }
         this.musicPlaying = true;
         this.updateMediaSession();
         this.notifyMusicListeners("state");
       });
-      audio.addEventListener("pause", () => { this.musicPlaying = false; this.updateMediaSession(); this.notifyMusicListeners("state"); });
-      audio.addEventListener("timeupdate", () => this.notifyMusicListeners("time"));
-      audio.addEventListener("loadedmetadata", () => this.notifyMusicListeners("time"));
+      audio.addEventListener("pause", () => {
+        if (audio !== this.musicEl) return;
+        this.musicPlaying = false;
+        this.updateMediaSession();
+        this.notifyMusicListeners("state");
+      });
+      audio.addEventListener("timeupdate", () => {
+        if (audio !== this.musicEl) return;
+        this.syncMediaPositionState(false);
+        this.notifyMusicListeners("time");
+      });
+      audio.addEventListener("loadedmetadata", () => {
+        if (audio !== this.musicEl) return;
+        this.syncMediaPositionState(true);
+        this.notifyMusicListeners("time");
+      });
       audio.addEventListener("ended", () => {
+        if (audio !== this.musicEl) return;
         this.musicPlaying = false;
         if (this.musicLoopMode === "single" && this.musicTrack) {
           audio.currentTime = 0;
@@ -2130,21 +2262,42 @@
         this.notifyMusicListeners("state");
         if (typeof this.musicEndedHandler === "function") this.musicEndedHandler();
       });
-      this.musicEl = audio;
       return audio;
+    },
+
+    ensureMusicEl() {
+      const useNative = this.usesNativeBackgroundEngine();
+      if (useNative) {
+        if (!this.nativeMusicEl) this.nativeMusicEl = this.createDomAudioElement("native-bg");
+        if (this.gainMusicEl && this.musicEl === this.gainMusicEl) {
+          try { this.gainMusicEl.pause(); } catch {}
+        }
+        this.musicEl = this.nativeMusicEl;
+        return this.nativeMusicEl;
+      }
+      if (!this.gainMusicEl) this.gainMusicEl = this.createDomAudioElement("webaudio-gain");
+      if (this.nativeMusicEl && this.musicEl === this.nativeMusicEl) {
+        try { this.nativeMusicEl.pause(); } catch {}
+      }
+      this.musicEl = this.gainMusicEl;
+      return this.gainMusicEl;
     },
 
     perceptualGain(v) {
       const clamped = Math.max(0, Math.min(1, Number(v) || 0));
       if (clamped <= 0.005) return 0;
-      // Logarithmic-like human loudness curve so 20% feels genuinely soft and 40%/65%/100% scale naturally
-      return Number(Math.pow(clamped, 1.65).toFixed(4));
+      // Smooth human loudness curve with clean studio boost up to 1.85x (+5.3 dB) through DynamicsCompressor
+      return Number((Math.pow(clamped, 1.38) * 1.85).toFixed(4));
     },
 
     ensureMusicGainChain() {
+      // Never attach Web Audio MediaElementSource in iOS background mode (preserves native AVPlayer background audio!)
+      if (this.usesNativeBackgroundEngine()) return false;
       const a = this.ensureMusicEl();
       if (this.musicGainNode && this.musicSourceNode) {
-        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+        if (this.ctx && (this.ctx.state === "suspended" || this.ctx.state === "interrupted")) {
+          this.ctx.resume().catch(() => {});
+        }
         return true;
       }
       const ctx = this.ensureCtx();
@@ -2154,10 +2307,21 @@
         const gain = ctx.createGain();
         gain.gain.setValueAtTime(this.perceptualGain(this.musicVolume), ctx.currentTime);
         src.connect(gain);
-        gain.connect(ctx.destination);
+        if (typeof ctx.createDynamicsCompressor === "function") {
+          const limiter = ctx.createDynamicsCompressor();
+          limiter.threshold.setValueAtTime(-6, ctx.currentTime);
+          limiter.knee.setValueAtTime(12, ctx.currentTime);
+          limiter.ratio.setValueAtTime(4, ctx.currentTime);
+          limiter.attack.setValueAtTime(0.003, ctx.currentTime);
+          limiter.release.setValueAtTime(0.12, ctx.currentTime);
+          gain.connect(limiter);
+          limiter.connect(ctx.destination);
+          this.musicLimiterNode = limiter;
+        } else {
+          gain.connect(ctx.destination);
+        }
         this.musicSourceNode = src;
         this.musicGainNode = gain;
-        // Keep native element volume at 1.0 when GainNode controls loudness (works on iOS Safari where audio.volume is read-only!)
         try { a.volume = 1; } catch {}
         return true;
       } catch {
@@ -2171,8 +2335,10 @@
       const a = this.musicEl;
       if (a) {
         a.muted = clamped <= 0.005;
-        if (this.musicGainNode && this.ctx) {
-          if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+        if (!this.usesNativeBackgroundEngine() && a === this.gainMusicEl && this.musicGainNode && this.ctx) {
+          if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
+            this.ctx.resume().catch(() => {});
+          }
           try {
             this.musicGainNode.gain.cancelScheduledValues(this.ctx.currentTime);
             this.musicGainNode.gain.setTargetAtTime(gain, this.ctx.currentTime, smooth ? 0.025 : 0.004);
@@ -2181,11 +2347,12 @@
           }
           try { a.volume = 1; } catch {}
         } else {
-          try { a.volume = gain; } catch {}
+          // Native <audio>: full 1.0 native loudness on iOS background mode, scaled on non-iOS fallback
+          try { a.volume = IS_IOS_AUDIO ? 1 : Math.min(1, gain); } catch {}
         }
       }
       if (this.mixerMasterGain && this.ctx) {
-        const mixGain = clamped <= 0.005 ? 0.0001 : Math.min(1.15, Math.max(0.02, gain * 1.35));
+        const mixGain = clamped <= 0.005 ? 0.0001 : Math.min(1.45, Math.max(0.03, gain * 0.92));
         try {
           this.mixerMasterGain.gain.cancelScheduledValues(this.ctx.currentTime);
           this.mixerMasterGain.gain.setTargetAtTime(mixGain, this.ctx.currentTime, smooth ? 0.03 : 0.005);
@@ -2216,15 +2383,20 @@
         volume: this.musicVolume,
         loopMode: this.musicLoopMode,
         backgroundPlay: this.backgroundPlay,
-        autoPlayDaily: this.autoPlayDaily
+        autoPlayDaily: this.autoPlayDaily,
+        nativeVolumeManaged: this.usesNativeBackgroundEngine()
       };
     },
 
     fadeVolumeTo(targetVol, durationMs = 550) {
       if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
+      if (this.usesNativeBackgroundEngine()) {
+        this.applyEffectiveVolume(targetVol, false);
+        return;
+      }
       const a = this.musicEl;
       if (!a) return;
-      const startVol = Math.min(0.04, targetVol);
+      const startVol = Math.min(0.05, targetVol);
       const t0 = performance.now();
       const step = (now) => {
         const p = Math.min(1, (now - t0) / durationMs);
@@ -2243,27 +2415,37 @@
 
     async playCloudTrack(track, opts = {}) {
       if (!track || !track.streamUrl) return false;
+      this.ensurePlaybackAudioSession();
       const a = this.ensureMusicEl();
-      this.ensureMusicGainChain();
-      if (this.ctx && this.ctx.state === "suspended") {
-        try { await this.ctx.resume(); } catch {}
+      const useNative = this.usesNativeBackgroundEngine();
+      if (!useNative) {
+        this.ensureMusicGainChain();
+        if (this.ctx && (this.ctx.state === "suspended" || this.ctx.state === "interrupted")) {
+          try { await this.ctx.resume(); } catch {}
+        }
       }
-      const same = this.musicTrack && this.musicTrack.id === track.id && a.src;
+      const same = this.musicTrack && this.musicTrack.id === track.id && a.src && a.src.includes(track.streamUrl);
       this.musicTrack = track;
       this.pausedByBackground = false;
       if (!same) {
         a.src = track.streamUrl;
         a.load();
       }
+      if (Number.isFinite(opts.startTime) && opts.startTime > 0) {
+        try { a.currentTime = opts.startTime; } catch {}
+      }
       const targetVol = this.musicVolume;
-      const useFade = Boolean(opts.fadeIn) && targetVol > 0.04;
-      this.applyEffectiveVolume(useFade ? Math.min(0.04, targetVol) : targetVol, false);
+      const useFade = !useNative && Boolean(opts.fadeIn) && targetVol > 0.05;
+      this.applyEffectiveVolume(useFade ? Math.min(0.05, targetVol) : targetVol, false);
       try {
         await a.play();
-        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+        if (!useNative && this.ctx && (this.ctx.state === "suspended" || this.ctx.state === "interrupted")) {
+          this.ctx.resume().catch(() => {});
+        }
         this.musicPlaying = true;
-        if (useFade) this.fadeVolumeTo(targetVol, 600);
+        if (useFade) this.fadeVolumeTo(targetVol, 550);
         else this.applyEffectiveVolume(targetVol, false);
+        this.updateMediaSession();
         this.notifyMusicListeners("state");
         return true;
       } catch {
@@ -2285,9 +2467,10 @@
 
     stopCloudTrack() {
       if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
-      if (this.musicEl) {
-        try { this.musicEl.pause(); this.musicEl.currentTime = 0; } catch {}
-      }
+      [this.nativeMusicEl, this.gainMusicEl].forEach((el) => {
+        if (!el) return;
+        try { el.pause(); el.currentTime = 0; } catch {}
+      });
       this.musicPlaying = false;
       this.pausedByBackground = false;
       this.notifyMusicListeners("state");
@@ -2297,7 +2480,7 @@
       if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
       this.musicVolume = Math.max(0, Math.min(1, Number(v) || 0));
       if (this.musicVolume > 0.02) this.lastNonZeroVol = this.musicVolume;
-      if (this.musicEl) this.ensureMusicGainChain();
+      if (this.musicEl && !this.usesNativeBackgroundEngine()) this.ensureMusicGainChain();
       this.applyEffectiveVolume(this.musicVolume, true);
       this.persistLocalPrefs();
       this.notifyMusicListeners("state");
@@ -2320,8 +2503,25 @@
     },
 
     setBackgroundPlay(enabled) {
+      const prevNative = this.usesNativeBackgroundEngine();
       this.backgroundPlay = Boolean(enabled);
+      const nextNative = this.usesNativeBackgroundEngine();
       this.persistLocalPrefs();
+
+      // Seamless live engine handoff on iOS when toggling background mode mid-track!
+      if (IS_IOS_AUDIO && prevNative !== nextNative && this.musicTrack) {
+        const wasPlaying = this.musicPlaying;
+        const pos = this.musicEl && Number.isFinite(this.musicEl.currentTime) ? this.musicEl.currentTime : 0;
+        if (this.musicEl) { try { this.musicEl.pause(); } catch {} }
+        const nextEl = this.ensureMusicEl();
+        if (wasPlaying) {
+          this.playCloudTrack(this.musicTrack, { fadeIn: false, startTime: pos }).catch(() => {});
+          return;
+        } else if (nextEl && this.musicTrack.streamUrl) {
+          nextEl.src = this.musicTrack.streamUrl;
+          this.applyEffectiveVolume(this.musicVolume, false);
+        }
+      }
       this.notifyMusicListeners("state");
     },
 
@@ -2334,14 +2534,31 @@
     seekCloudTrack(sec) {
       if (!this.musicEl || !Number.isFinite(this.musicEl.duration)) return;
       this.musicEl.currentTime = Math.max(0, Math.min(this.musicEl.duration, Number(sec) || 0));
+      this.syncMediaPositionState(true);
       this.notifyMusicListeners("time");
     },
 
     ensureCtx() {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      if (!this.ctx) this.ctx = new AC();
-      if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+      if (!this.ctx) {
+        this.ctx = new AC();
+        try {
+          this.ctx.addEventListener("statechange", () => {
+            if (
+              !document.hidden &&
+              this.musicPlaying &&
+              !this.usesNativeBackgroundEngine() &&
+              (this.ctx.state === "suspended" || this.ctx.state === "interrupted")
+            ) {
+              this.ctx.resume().catch(() => {});
+            }
+          });
+        } catch {}
+      }
+      if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
+        this.ctx.resume().catch(() => {});
+      }
       return this.ctx;
     },
 

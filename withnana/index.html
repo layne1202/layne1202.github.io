@@ -48,7 +48,7 @@
     </script>
     <link rel="stylesheet" href="withnana.css?v=20261207zv">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261208k">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261208l">
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
     <link rel="prefetch" href="../gym/gym.css?v=20261208b">
@@ -1453,15 +1453,27 @@
             <button type="button" class="wn-pv-collapse" id="wn-pv-collapse" aria-label="收起为小黑胶圆钮" title="收起">×</button>
           </div>
           <div class="wn-pv-controls">
-            <button type="button" class="wn-pv-btn" data-pv-act="prev" aria-label="上一首" title="上一首">⏮</button>
-            <button type="button" class="wn-pv-btn is-primary" id="wn-pv-play-btn" data-pv-act="toggle" aria-label="播放或暂停" title="播放 / 暂停">▶</button>
-            <button type="button" class="wn-pv-btn" data-pv-act="next" aria-label="下一首" title="下一首">⏭</button>
-            <button type="button" class="wn-pv-studio-btn" data-pv-act="studio" title="打开完整黑胶歌单与点歌纸条">💿 歌单</button>
+            <button type="button" class="wn-pv-btn" data-pv-act="prev" aria-label="上一首" title="上一首">
+              <span class="wn-pv-svg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20" fill="currentColor" stroke="none"/><line x1="5" y1="5" x2="5" y2="19"/></svg></span>
+            </button>
+            <button type="button" class="wn-pv-btn is-primary" id="wn-pv-play-btn" data-pv-act="toggle" aria-label="播放或暂停" title="播放 / 暂停">
+              <span class="wn-pv-svg" id="wn-pv-play-ico"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4.5 20 12 7 19.5 7 4.5"/></svg></span>
+            </button>
+            <button type="button" class="wn-pv-btn" data-pv-act="next" aria-label="下一首" title="下一首">
+              <span class="wn-pv-svg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none"/><line x1="19" y1="5" x2="19" y2="19"/></svg></span>
+            </button>
+            <button type="button" class="wn-pv-studio-btn" data-pv-act="studio" title="打开完整黑胶歌单与点歌纸条">
+              <span class="wn-pv-svg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></span>
+              <span>歌单</span>
+            </button>
           </div>
           <div class="wn-pv-vol-row">
-            <button type="button" class="wn-pv-mute" id="wn-pv-mute" data-pv-act="mute" aria-label="静音或恢复音量" title="静音 / 恢复">🔉</button>
+            <button type="button" class="wn-pv-mute" id="wn-pv-mute" data-pv-act="mute" aria-label="静音或恢复音量" title="静音 / 恢复">
+              <span class="wn-pv-svg" id="wn-pv-mute-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></span>
+            </button>
             <input type="range" class="wn-pv-vol" id="wn-pv-vol" min="0" max="100" step="1" value="28" aria-label="黑胶音量">
             <span class="wn-pv-vol-pct" id="wn-pv-vol-pct">28%</span>
+            <span class="wn-pv-native-note" id="wn-pv-native-note" hidden>后台模式 · 侧键调音量</span>
           </div>
         </div>
         <button type="button" class="wn-pv-fab" id="wn-pv-fab" aria-label="随身黑胶唱片 · 点击展开播控，可拖动位置" aria-expanded="false" title="随身黑胶唱片 · 点击展开">
@@ -1486,9 +1498,9 @@
     <script src="../assets/withnana-security.js?v=20261207zs" defer></script>
     <script src="withnana-data.js?v=20261207zu" defer></script>
     <script src="withnana-vista.js?v=20261207zz" defer></script>
-    <script src="withnana-cottage-data.js?v=20261208g" defer></script>
-    <script src="withnana-cottage.js?v=20261208h" defer></script>
+    <script src="withnana-cottage-data.js?v=20261208l" defer></script>
+    <script src="withnana-cottage.js?v=20261208l" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
-    <script src="withnana.js?v=20261208k" defer></script>
+    <script src="withnana.js?v=20261208l" defer></script>
   </body>
 </html>
