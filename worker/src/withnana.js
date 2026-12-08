@@ -776,10 +776,29 @@ async function getStudySummaryForOwner(db) {
   }
 }
 
-const COTTAGE_VISIT_DEBOUNCE_MS = 10 * 60 * 1000;
+const COTTAGE_VISIT_DEBOUNCE_MS = 60 * 60 * 1000;
+const COTTAGE_VISIT_LOG_WINDOW_MS = 3 * 24 * 3600 * 1000;
+
+function normalizeCityCovers(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (count >= 120) break;
+    const ck = cleanStr(k, 32);
+    const pid = cleanStr(v || "", 60);
+    if (ck && pid) {
+      out[ck] = pid;
+      count++;
+    }
+  }
+  return out;
+}
 
 function normalizeVisitBook(raw, today) {
   const src = raw && typeof raw === "object" ? raw : {};
+  const nowMs = Date.now();
+  const cutoffMs = nowMs - COTTAGE_VISIT_LOG_WINDOW_MS;
   const cleanSide = (s) => {
     const count = Math.max(0, Math.floor(Number(s?.count) || 0));
     const todayDate = cleanDate(s?.todayDate || "");
@@ -789,13 +808,17 @@ function normalizeVisitBook(raw, today) {
   };
   const rawLogs = Array.isArray(src.logs) ? src.logs : [];
   const logs = rawLogs
-    .slice(0, 60)
     .map((item) => ({
       role: item?.role === "her" ? "her" : "him",
       at: typeof item?.at === "string" && item.at.length <= 40 ? item.at : "",
       city: cleanStr(item?.city || "", 24)
     }))
-    .filter((item) => item.at);
+    .filter((item) => {
+      if (!item.at) return false;
+      const ms = Date.parse(item.at);
+      return Number.isFinite(ms) && ms >= cutoffMs;
+    })
+    .slice(0, 60);
   return {
     him: cleanSide(src.him),
     her: cleanSide(src.her),
@@ -976,6 +999,7 @@ function hydrateCottageV2(row, opts = {}) {
         frame2: normalizeWallFrameEntry(prefsRaw?.wallFrames?.frame2),
         frame3: normalizeWallFrameEntry(prefsRaw?.wallFrames?.frame3)
       },
+      cityCovers: normalizeCityCovers(prefsRaw?.cityCovers),
       mixer: {
         fireplace: clampVol(mixRaw.fireplace, 0.45),
         rain: clampVol(mixRaw.rain, 0),
@@ -4633,6 +4657,20 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         nextLampState = { cycle: cyc, level: lvl, by: viewerRole, updatedAt: now };
       }
     }
+    const nextCityCovers =
+      d.cityCovers && typeof d.cityCovers === "object" && !Array.isArray(d.cityCovers)
+        ? (() => {
+            const merged = { ...(cur.cityCovers || {}) };
+            for (const [k, v] of Object.entries(d.cityCovers)) {
+              const ck = cleanStr(k, 32);
+              if (!ck) continue;
+              const pid = cleanStr(v || "", 60);
+              if (pid) merged[ck] = pid;
+              else delete merged[ck];
+            }
+            return normalizeCityCovers(merged);
+          })()
+        : (cur.cityCovers || {});
     const nextPrefs = {
       ...existingRaw,
       curtainsOpen: d.curtainsOpen !== undefined ? Boolean(d.curtainsOpen) : cur.curtainsOpen,
@@ -4640,6 +4678,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       festivalTheme: VALID_FESTIVAL_THEMES.includes(d.festivalTheme) ? d.festivalTheme : (cur.festivalTheme || "auto"),
       lampState: nextLampState,
       wallFrames: nextWallFrames,
+      cityCovers: nextCityCovers,
       mixer: {
         fireplace: Number.isFinite(Number(d.mixer?.fireplace)) ? Math.max(0, Math.min(1, Number(d.mixer.fireplace))) : cur.mixer.fireplace,
         rain: Number.isFinite(Number(d.mixer?.rain)) ? Math.max(0, Math.min(1, Number(d.mixer.rain))) : cur.mixer.rain,

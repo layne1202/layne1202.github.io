@@ -33,6 +33,7 @@
       this.gliderArc = null;
       this.gliderIdx = 0;
       this.gliderDir = 1;
+      this.upcomingVehicles = [];
       this.isActive = false;
       this.pickMode = false;
       this.selectedCityKey = "";
@@ -120,6 +121,7 @@
       this.markersLayer = null;
       this.gliderMarker = null;
       this.gliderArc = null;
+      this.upcomingVehicles = [];
       this.isActive = false;
       this.container = null;
     }
@@ -142,14 +144,45 @@
 
     startGliderLoop() {
       if (this.gliderTimer) window.clearInterval(this.gliderTimer);
-      if (!this.isActive || !this.gliderMarker || !this.gliderArc || this.gliderArc.length < 2) return;
+      const hasStar = Boolean(this.gliderMarker && this.gliderArc && this.gliderArc.length >= 2);
+      const hasVehicles = Array.isArray(this.upcomingVehicles) && this.upcomingVehicles.length > 0;
+      if (!this.isActive || (!hasStar && !hasVehicles)) return;
       this.gliderTimer = window.setInterval(() => {
-        if (!this.isActive || !this.gliderMarker || document.hidden) return;
-        this.gliderIdx += this.gliderDir;
-        if (this.gliderIdx >= this.gliderArc.length - 1) this.gliderDir = -1;
-        else if (this.gliderIdx <= 0) this.gliderDir = 1;
-        this.gliderMarker.setLatLng(this.gliderArc[this.gliderIdx]);
+        if (!this.isActive || document.hidden) return;
+        if (this.gliderMarker && this.gliderArc && this.gliderArc.length >= 2) {
+          this.gliderIdx += this.gliderDir;
+          if (this.gliderIdx >= this.gliderArc.length - 1) this.gliderDir = -1;
+          else if (this.gliderIdx <= 0) this.gliderDir = 1;
+          this.gliderMarker.setLatLng(this.gliderArc[this.gliderIdx]);
+        }
+        if (this.upcomingVehicles && this.upcomingVehicles.length) {
+          for (const v of this.upcomingVehicles) {
+            if (!v.marker || !v.arc || v.arc.length < 2) continue;
+            if (v.pause > 0) {
+              v.pause -= 1;
+              if (v.pause === 0) v.idx = 0;
+              continue;
+            }
+            v.idx += 1;
+            if (v.idx >= v.arc.length - 1) {
+              v.idx = v.arc.length - 1;
+              v.pause = 8; // brief warm arrival pause at destination before next glide
+            }
+            v.marker.setLatLng(v.arc[v.idx]);
+          }
+        }
       }, 95);
+    }
+
+    resolveCityCoverPhoto(rec) {
+      if (!rec || !Array.isArray(rec.photos) || !rec.photos.length) return null;
+      const covers = this.host.getState?.()?.cottageV2?.prefs?.cityCovers || {};
+      const chosenId = covers[rec.key] || covers[rec.name] || "";
+      if (chosenId) {
+        const found = rec.photos.find((p) => p.id === chosenId);
+        if (found) return found;
+      }
+      return rec.photos[0];
     }
 
     invalidate() {
@@ -508,7 +541,7 @@
       }
       this.gliderMarker = null;
 
-      // 1. Primary Twin-City Heartline Arc (Shanghai <-> Taiyuan) with Animated Star Glider!
+      // 1. Primary Twin-City Heartline Arc (Shanghai <-> Taiyuan)
       const primaryArc = this.computeGeodesicArc([himC.lat, himC.lon], [herC.lat, herC.lon], 48, 1);
       window.L.polyline(primaryArc, {
         color: "#C46252",
@@ -528,27 +561,28 @@
         className: "wn-leaflet-tip"
       });
 
-      // Animate a subtle glowing star traveling along the twin-city heartline (auto-pauses when tab is inactive!)
-      const gliderIcon = window.L.divIcon({
-        className: "wn-map-glider-wrap",
-        html: `<div class="wn-map-glider">✦</div>`,
-        iconSize: [18, 18],
-        iconAnchor: [9, 9]
-      });
-      this.gliderArc = primaryArc;
-      this.gliderIdx = 0;
-      this.gliderDir = 1;
-      this.gliderMarker = window.L.marker(primaryArc[0], { icon: gliderIcon, interactive: false, zIndexOffset: 220 }).addTo(this.arcsLayer);
-      this.startGliderLoop();
-
-      // 2. Weighted Reunion Arcs (De-duplicated so repeated routes show clean weight + count!)
+      // 2. Weighted Reunion Arcs + Animated Upcoming Reunion Train/Flight/Car Journeys!
+      this.upcomingVehicles = [];
       const routeBuckets = new Map();
+      const upcomingList = [];
+      const todayStr = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+      const calcDaysLeft = (ymd) => {
+        if (!ymd) return 0;
+        const t0 = Date.parse(`${todayStr}T00:00:00Z`);
+        const t1 = Date.parse(`${String(ymd).slice(0, 10)}T00:00:00Z`);
+        return Number.isFinite(t0) && Number.isFinite(t1) ? Math.round((t1 - t0) / 86400000) : 0;
+      };
       for (const r of st.reunions || []) {
-        const fromGeo = DATA.lookupCityCoords(r.fromCity) || { name: himC.city, lat: himC.lat, lon: himC.lon };
+        const fromGeo = DATA.lookupCityCoords(r.fromCity) || (r.traveler === "her"
+          ? { name: herC.city, lat: herC.lat, lon: herC.lon }
+          : { name: himC.city, lat: himC.lat, lon: himC.lon });
         const toGeo =
           r.cityLat !== null && r.cityLat !== undefined && Number.isFinite(Number(r.cityLat))
             ? { name: DATA.normalizeCityName(r.toCity || r.city), lat: Number(r.cityLat), lon: Number(r.cityLon) }
             : DATA.lookupCityCoords(r.toCity || r.city);
+        if (r.status === "planned" || r.status === "active") {
+          upcomingList.push({ r, fromGeo, toGeo });
+        }
         if (!fromGeo || !toGeo) continue;
         const a = DATA.normalizeCityName(fromGeo.name || r.fromCity);
         const b = DATA.normalizeCityName(toGeo.name || r.toCity || r.city);
@@ -578,11 +612,139 @@
           .addTo(this.arcsLayer);
       }
 
-      // 3. Render Custom Polaroid-Stack / Home Beacon / Star / Wishlist Markers
+      // Render glowing animated HSR / Flight / Car journeys for all Planned & Active reunions!
+      upcomingList.sort((a, b) => String(a.r.startDate || "9999").localeCompare(String(b.r.startDate || "9999")));
+      const transportMeta = (mode) => {
+        if (mode === "flight") return { emoji: "✈️", label: "航班" };
+        if (mode === "car") return { emoji: "🚗", label: "自驾" };
+        if (mode === "ship") return { emoji: "🚢", label: "邮轮" };
+        return { emoji: "🚄", label: "高铁" };
+      };
+      let primaryUpcoming = null;
+      let upcomingCoversPrimary = false;
+
+      upcomingList.slice(0, 3).forEach((item, uIdx) => {
+        const { r, fromGeo, toGeo } = item;
+        if (!toGeo) return;
+        const tm = transportMeta(r.transport);
+        const destName = DATA.normalizeCityName(toGeo.name || r.toCity || r.city || "目的地");
+        const daysLeft = calcDaysLeft(r.startDate);
+        const isActiveNow = r.status === "active" || daysLeft <= 0;
+        const shortBadge = isActiveNow ? `正在相聚 · ${destName}` : `${daysLeft}天后奔赴${destName}`;
+
+        const legs = [];
+        if (r.traveler === "both") {
+          if (DATA.normalizeCityName(himC.city) !== destName) {
+            legs.push({ from: { name: himC.city, lat: himC.lat, lon: himC.lon }, to: toGeo, curve: 1 });
+          }
+          if (DATA.normalizeCityName(herC.city) !== destName) {
+            legs.push({ from: { name: herC.city, lat: herC.lat, lon: herC.lon }, to: toGeo, curve: -1 });
+          }
+        } else if (fromGeo && DATA.normalizeCityName(fromGeo.name || r.fromCity) !== destName) {
+          legs.push({ from: fromGeo, to: toGeo, curve: 1 });
+        }
+
+        if (!primaryUpcoming) {
+          primaryUpcoming = { r, tm, destName, daysLeft, isActiveNow, toGeo, fromGeo };
+        }
+
+        legs.forEach((leg, lIdx) => {
+          const legKey = [DATA.normalizeCityName(leg.from.name), destName].sort().join("⇄");
+          if (legKey === primaryKey) upcomingCoversPrimary = true;
+          const arc = this.computeGeodesicArc([leg.from.lat, leg.from.lon], [leg.to.lat, leg.to.lon], 54, leg.curve);
+          // Warm glowing rose-gold upcoming track
+          window.L.polyline(arc, {
+            color: "#E8825A",
+            weight: 7,
+            opacity: 0.24,
+            lineCap: "round"
+          }).addTo(this.arcsLayer);
+          window.L.polyline(arc, {
+            color: "#D96643",
+            weight: 3,
+            opacity: 0.96,
+            dashArray: "9 7",
+            className: "wn-upcoming-arc-line",
+            lineCap: "round"
+          })
+            .bindTooltip(`${tm.emoji} ${leg.from.name} → ${destName} · ${shortBadge}（点击查看车票）`, {
+              sticky: true,
+              className: "wn-leaflet-tip"
+            })
+            .on("click", () => this.host.openReunionDossier?.(r.id))
+            .addTo(this.arcsLayer);
+
+          const startIdx = Math.min(arc.length - 2, (uIdx * 11 + lIdx * 15) % Math.max(2, arc.length - 4));
+          const showLabel = lIdx === 0;
+          const vehIcon = window.L.divIcon({
+            className: "wn-map-vehicle-wrap",
+            html: `<div class="wn-map-vehicle-pin${isActiveNow ? " is-active" : ""}">
+              <span class="wn-map-vehicle-ico">${tm.emoji}</span>
+              ${showLabel ? `<span class="wn-map-vehicle-badge">${esc(isActiveNow ? `正在相聚·${destName}` : `${daysLeft}天→${destName}`)}</span>` : ""}
+            </div>`,
+            iconSize: showLabel ? [126, 28] : [30, 30],
+            iconAnchor: showLabel ? [18, 14] : [15, 15]
+          });
+          const vMarker = window.L.marker(arc[startIdx], { icon: vehIcon, zIndexOffset: 420 }).addTo(this.arcsLayer);
+          vMarker.on("click", () => this.host.openReunionDossier?.(r.id));
+          this.upcomingVehicles.push({ marker: vMarker, arc, idx: startIdx, pause: 0 });
+        });
+      });
+
+      // Update floating Quick-Fly Upcoming Reunion pill on the Atlas stage
+      const upPill = document.getElementById("wn-map-upcoming-pill");
+      if (upPill) {
+        if (primaryUpcoming) {
+          const { r, tm, destName, daysLeft, isActiveNow, toGeo, fromGeo } = primaryUpcoming;
+          upPill.hidden = false;
+          upPill.innerHTML = `<span class="wn-up-ico">${tm.emoji}</span><strong>${esc(
+            isActiveNow ? `正在相聚 · ${destName}` : `还有 ${daysLeft} 天奔赴${destName}`
+          )}</strong><em>查看 ›</em>`;
+          upPill.onclick = () => {
+            if (this.map && toGeo) {
+              const pts = [this.toMapLatLng(toGeo.lat, toGeo.lon)];
+              if (fromGeo) pts.push(this.toMapLatLng(fromGeo.lat, fromGeo.lon));
+              if (pts.length > 1) {
+                this.map.flyToBounds(window.L.latLngBounds(pts).pad(0.32), { duration: 0.75, maxZoom: 7 });
+              } else {
+                this.map.flyTo(pts[0], 7, { duration: 0.75 });
+              }
+            }
+            this.host.openReunionDossier?.(r.id);
+          };
+        } else {
+          upPill.hidden = true;
+          upPill.onclick = null;
+        }
+      }
+
+      // Animate subtle twin-city star only when an upcoming train/flight isn't already gliding on that exact route
+      if (!upcomingCoversPrimary) {
+        const gliderIcon = window.L.divIcon({
+          className: "wn-map-glider-wrap",
+          html: `<div class="wn-map-glider">✦</div>`,
+          iconSize: [18, 18],
+          iconAnchor: [9, 9]
+        });
+        this.gliderArc = primaryArc;
+        this.gliderIdx = 0;
+        this.gliderDir = 1;
+        this.gliderMarker = window.L.marker(primaryArc[0], { icon: gliderIcon, interactive: false, zIndexOffset: 220 }).addTo(this.arcsLayer);
+      } else {
+        this.gliderMarker = null;
+        this.gliderArc = null;
+      }
+      this.startGliderLoop();
+
+      // 3. Render Custom Polaroid-Stack / Home Beacon / Star / Wishlist Markers (honoring custom cityCovers!)
       const tw = st.twinWeather;
+      const coverIdsToWarm = [];
       for (const rec of records.values()) {
         const pos = this.toMapLatLng(rec.lat, rec.lon);
-        const coverThumb = rec.photos[0]?.thumbData || "";
+        const coverPh = this.resolveCityCoverPhoto(rec);
+        if (coverPh?.id) coverIdsToWarm.push(coverPh.id);
+        const coverThumb = coverPh ? (this.host.getPhotoThumbSrc?.(coverPh) || coverPh.thumbData || "") : "";
+        const coverPidAttr = coverPh?.id ? ` data-thumb-pid="${esc(coverPh.id)}"` : "";
         const isSelected = this.selectedCityKey === rec.key;
         let html = "";
         let size = [44, 44];
@@ -597,7 +759,7 @@
           html = `
             <div class="wn-mpin wn-mpin-home ${isHer ? "is-her" : "is-him"}${isSelected ? " is-selected" : ""}">
               <span class="wn-mpin-pulse"></span>
-              <span class="wn-mpin-core">${coverThumb ? `<img src="${coverThumb}" alt="">` : isHer ? "🌷" : "☕"}</span>
+              <span class="wn-mpin-core">${coverThumb ? `<img${coverPidAttr} src="${coverThumb}" alt="">` : isHer ? "🌷" : "☕"}</span>
               <span class="wn-mpin-tag"><strong>${esc(rec.name)}</strong><em>${esc(roleTag)}${esc(tempStr)}</em></span>
             </div>`;
           size = [46, 46];
@@ -607,7 +769,7 @@
           html = `
             <div class="wn-mpin wn-mpin-polaroid${isSelected ? " is-selected" : ""}">
               <div class="wn-mpin-frame">
-                <img src="${coverThumb}" alt="${esc(rec.name)}">
+                <img${coverPidAttr} src="${coverThumb}" alt="${esc(rec.name)}">
                 ${rec.photos.length > 1 ? `<span class="wn-mpin-cnt">${rec.photos.length}</span>` : ""}
               </div>
               <span class="wn-mpin-label">${esc(rec.name)}</span>
@@ -644,6 +806,7 @@
         const marker = window.L.marker(pos, { icon, zIndexOffset: isSelected ? zOffset + 200 : zOffset }).addTo(this.markersLayer);
         marker.on("click", () => this.selectCity(rec.key, true));
       }
+      if (coverIdsToWarm.length) this.host.warmPhotoThumbnails?.(coverIdsToWarm, true);
 
       // Refresh open City Album Sheet if currently viewing a city
       const modal = document.getElementById("wn-city-album-modal");
@@ -667,15 +830,18 @@
       const cntEl = document.getElementById("wn-albums-count");
       if (cntEl) cntEl.textContent = String(list.length);
 
+      const coverIds = [];
       const cardsHtml = list
         .map((c) => {
-          const cover = c.photos[0]?.thumbData || "";
+          const coverPh = this.resolveCityCoverPhoto(c);
+          if (coverPh?.id) coverIds.push(coverPh.id);
+          const cover = coverPh ? (this.host.getPhotoThumbSrc?.(coverPh) || coverPh.thumbData || "") : "";
           const badge = c.status === "want" ? "♡ 想去" : `${c.photos.length} 张`;
           return `
             <button type="button" class="wn-album-card${cover ? " has-cover" : ""}${c.status === "want" ? " is-want" : ""}" data-open-album="${esc(c.key)}">
               ${
                 cover
-                  ? `<img class="wn-album-cover" src="${cover}" alt="${esc(c.name)}" loading="lazy" decoding="async">`
+                  ? `<img class="wn-album-cover" data-thumb-pid="${esc(coverPh.id)}" src="${cover}" alt="${esc(c.name)}" loading="lazy" decoding="async">`
                   : `<div class="wn-album-empty-art">${c.status === "want" ? "♡" : "📍"}</div>`
               }
               <span class="wn-album-badge">${esc(badge)}</span>
@@ -687,6 +853,7 @@
           `;
         })
         .join("");
+      if (coverIds.length) this.host.warmPhotoThumbnails?.(coverIds, true);
 
       grid.innerHTML =
         cardsHtml +
@@ -741,6 +908,7 @@
       const batchBar = document.getElementById("wn-ca-batch-bar");
       const selectAllBtn = document.getElementById("wn-ca-select-all-btn");
       const countEl = document.getElementById("wn-ca-batch-count");
+      const coverBtn = document.getElementById("wn-ca-batch-cover-btn");
       const bindBtn = document.getElementById("wn-ca-batch-bind-btn");
       const delBtn = document.getElementById("wn-ca-batch-del-btn");
       if (!gridEl || !footEl) return;
@@ -748,6 +916,8 @@
       const st = this.host.getState?.() || {};
       const reunions = Array.isArray(st.reunions) ? st.reunions : [];
       const reunionMap = new Map(reunions.map((r) => [r.id, r]));
+      const activeCoverPh = this.resolveCityCoverPhoto(rec);
+      const activeCoverId = activeCoverPh?.id || "";
 
       if (!this.selectedPhotoIds) this.selectedPhotoIds = new Set();
       // Prune stale IDs if photos were deleted
@@ -778,6 +948,10 @@
         if (batchBar) batchBar.hidden = !this.selectMode;
         if (selectAllBtn) selectAllBtn.textContent = allSelected ? "取消全选" : "全选";
         if (countEl) countEl.textContent = `已选 ${selCount} 张`;
+        if (coverBtn) {
+          coverBtn.disabled = selCount !== 1 || Boolean(this.batchDeleting) || Boolean(this.batchBinding);
+          coverBtn.title = selCount > 1 ? "请选择 1 张照片作为城市相册封面" : "将选中照片设为该城市相册与地图封面";
+        }
         if (bindBtn) {
           bindBtn.disabled = selCount === 0 || Boolean(this.batchDeleting) || Boolean(this.batchBinding);
           bindBtn.textContent = this.batchBinding ? "绑定中…" : selCount > 0 ? `🎫 关联相聚 (${selCount})` : "🎫 关联相聚";
@@ -787,6 +961,25 @@
           delBtn.textContent = this.batchDeleting ? "删除中…" : selCount > 0 ? `删除 (${selCount})` : "删除所选";
         }
       };
+
+      if (coverBtn) {
+        coverBtn.onclick = async () => {
+          const ids = [...this.selectedPhotoIds];
+          if (ids.length !== 1 || this.batchDeleting || this.batchBinding) return;
+          coverBtn.disabled = true;
+          try {
+            const ok = await this.host.setCityAlbumCover?.(rec.key, ids[0], rec.name);
+            if (ok) {
+              this.selectedPhotoIds.clear();
+              this.selectMode = false;
+              const refreshed = this.cityRecords.get(rec.key) || rec;
+              this.renderCityAlbumSheet(refreshed);
+            }
+          } finally {
+            syncBatchBarUi();
+          }
+        };
+      }
 
       if (selectBtn) {
         selectBtn.onclick = () => {
@@ -905,15 +1098,17 @@
           rec.photos
             .map((ph, idx) => {
               const selected = this.selectMode && this.selectedPhotoIds.has(ph.id);
+              const isCover = Boolean(activeCoverId && ph.id === activeCoverId);
               const rawDate = String(ph.takenDate || "");
               const dateLabel = multiYear && rawDate.length >= 10 ? rawDate.slice(2).replace(/-/g, ".") : rawDate.slice(5);
               const reu = ph.reunionId ? reunionMap.get(ph.reunionId) : null;
               const src = resolveThumb(ph);
               const isLocalData = src.startsWith("data:");
               return `
-              <button type="button" class="wn-ca-photo${this.selectMode ? " is-selecting" : ""}${selected ? " is-selected" : ""}" data-ca-photo="${esc(ph.id)}" aria-pressed="${selected ? "true" : "false"}" style="background:${esc(ph.dominantColor || "#E8DFD1")};">
+              <button type="button" class="wn-ca-photo${this.selectMode ? " is-selecting" : ""}${selected ? " is-selected" : ""}${isCover ? " is-cover" : ""}" data-ca-photo="${esc(ph.id)}" aria-pressed="${selected ? "true" : "false"}" style="background:${esc(ph.dominantColor || "#E8DFD1")};">
                 <img data-thumb-pid="${esc(ph.id)}" src="${src}" alt="${esc(ph.caption || rec.name)}" loading="${idx < 12 || isLocalData ? "eager" : "lazy"}" decoding="${isLocalData ? "sync" : "async"}">
-                ${reu ? `<em class="wn-ca-reu-badge" title="已绑定：第${Number(reu.episodeNum) || 1}次 · ${esc(reu.title)}">🎫 第${Number(reu.episodeNum) || 1}次</em>` : ""}
+                ${isCover ? `<em class="wn-ca-cover-badge" title="当前城市相册封面">★ 封面</em>` : ""}
+                ${reu ? `<em class="wn-ca-reu-badge${isCover ? " has-cover-above" : ""}" title="已绑定：第${Number(reu.episodeNum) || 1}次 · ${esc(reu.title)}">🎫 第${Number(reu.episodeNum) || 1}次</em>` : ""}
                 <em class="wn-ca-check-badge" aria-hidden="true">${selected ? "✓" : ""}</em>
                 <span>${esc(dateLabel)}</span>
               </button>`;

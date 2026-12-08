@@ -5953,3 +5953,238 @@ body.is-candlelight .wn-bind-reu-ep {
     max-height: 54dvh !important;
   }
 }
+
+/* ==================== 2026-12-08c: ONE-TAP BOWL · UPCOMING HSR MAP · CITY COVERS · DUAL PLUS HUB ==================== */
+.wn-pet-bowl-wrap:has(.wn-bowl-popover:not([hidden])) {
+  z-index: 32 !important;
+}
+.wn-bowl-popover {
+  z-index: 34;
+}
+.wn-bowl-popover button.is-both {
+  background: linear-gradient(135deg, rgba(224, 146, 86, 0.92), rgba(196, 98, 82, 0.92));
+  border-color: rgba(255, 236, 206, 0.45);
+  font-weight: 700;
+  color: #FFFDF9;
+}
+body:not(.is-owner-mode) #wn-mob-more-sheet .wn-sheet-tile.is-danger {
+  grid-column: 1 / -1;
+}
+.wn-bowl-popover button.is-both:hover {
+  background: linear-gradient(135deg, rgba(236, 158, 96, 0.98), rgba(208, 108, 90, 0.98));
+}
+
+/* Upcoming Reunion Live HSR / Flight / Car Marker & Quick-Fly Pill */
+@keyframes wnArcDashMarch {
+  to { stroke-dashoffset: -32; }
+}
+.wn-upcoming-arc-line {
+  animation: wnArcDashMarch 1.4s linear infinite;
+}
+.wn-map-vehicle-wrap {
+  background: transparent !important;
+  border: none !important;
+}
+.wn-map-vehicle-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 5px;
+  border-radius: 999px;
+  background: rgba(255, 250, 242, 0.96);
+  border: 1.5px solid rgba(217, 102, 67, 0.72);
+  box-shadow: 0 6px 18px rgba(164, 68, 42, 0.28), 0 0 0 3px rgba(232, 130, 90, 0.16);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.wn-map-vehicle-pin:hover {
+  transform: scale(1.06);
+  box-shadow: 0 8px 22px rgba(164, 68, 42, 0.36), 0 0 0 4px rgba(232, 130, 90, 0.22);
+}
+.wn-map-vehicle-pin.is-active {
+  background: linear-gradient(135deg, #FFF7EC, #FFE8DA);
+  border-color: #C46252;
+}
+.wn-map-vehicle-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #E27A54, #C45846);
+  font-size: 0.78rem;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(196, 88, 70, 0.34);
+}
+.wn-map-vehicle-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #6B2F23;
+  letter-spacing: 0.01em;
+}
+.wn-atlas-pill.is-upcoming {
+  position: absolute;
+  top: 56px;
+  left: 14px;
+  z-index: 410;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 102, 67, 0.38);
+  background: rgba(255, 249, 241, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #6A2E22;
+  font-size: 0.76rem;
+  box-shadow: 0 8px 20px rgba(145, 65, 42, 0.16);
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.wn-atlas-pill.is-upcoming:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(145, 65, 42, 0.22);
+}
+.wn-atlas-pill.is-upcoming[hidden] {
+  display: none !important;
+}
+.wn-atlas-pill.is-upcoming strong {
+  font-weight: 700;
+}
+.wn-atlas-pill.is-upcoming em {
+  font-style: normal;
+  color: #C46252;
+  font-weight: 700;
+}
+body.is-candlelight .wn-atlas-pill.is-upcoming {
+  background: rgba(34, 24, 20, 0.88);
+  border-color: rgba(232, 130, 90, 0.42);
+  color: #FBEADF;
+}
+
+/* City Album Custom Cover Badge & Action Button */
+.wn-ca-cover-badge {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  z-index: 4;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(212, 149, 64, 0.94), rgba(182, 114, 42, 0.94));
+  color: #FFFDF8;
+  font-style: normal;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 2px 8px rgba(100, 62, 18, 0.34);
+  pointer-events: none;
+}
+.wn-ca-reu-badge.has-cover-above {
+  top: 25px;
+}
+.wn-ca-batch-cover-btn {
+  border: 1px solid rgba(196, 138, 66, 0.45);
+  border-radius: 999px;
+  padding: 8px 11px;
+  background: linear-gradient(135deg, rgba(246, 224, 186, 0.96), rgba(235, 204, 152, 0.96));
+  color: #5C3A16;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+.wn-ca-batch-cover-btn:active {
+  transform: scale(0.96);
+}
+.wn-ca-batch-cover-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+body.is-candlelight .wn-ca-batch-cover-btn {
+  background: rgba(196, 145, 75, 0.24);
+  color: #F6DCAD;
+  border-color: rgba(212, 165, 96, 0.42);
+}
+
+/* Center "+" Dual-Mode Creation Hub (City Album Upload + Quick Reunion) */
+.wn-qp-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(120, 96, 72, 0.08);
+  border: 0.5px solid var(--lux-hairline);
+}
+body.is-candlelight .wn-qp-mode-tabs {
+  background: rgba(255, 240, 218, 0.07);
+}
+.wn-qp-mode-tab {
+  border: none;
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+.wn-qp-mode-tab.is-active {
+  background: var(--lux-card, #FFFDF9);
+  color: var(--text-strong);
+  box-shadow: 0 3px 10px rgba(72, 50, 32, 0.1);
+}
+body.is-candlelight .wn-qp-mode-tab.is-active {
+  background: rgba(255, 244, 226, 0.14);
+  color: #FFF7EB;
+}
+.wn-qp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.78rem;
+}
+.wn-qp-panel[hidden] {
+  display: none !important;
+}
+.wn-qp-row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+@media (max-width: 760px) {
+  .wn-atlas-pill.is-upcoming {
+    top: 48px;
+    left: 10px;
+    padding: 5px 10px;
+    font-size: 0.7rem;
+    max-width: calc(100% - 116px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wn-ca-batch-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .wn-ca-batch-actions {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .wn-ca-batch-cover-btn,
+  .wn-ca-batch-bind-btn,
+  .wn-ca-batch-del-btn {
+    padding: 7px 10px;
+    font-size: 0.74rem;
+  }
+  .wn-bowl-popover.is-left {
+    left: -24px;
+  }
+}

@@ -717,20 +717,39 @@ test("owner tri-space SSO issues journal_session & studySummary strictly for own
   assert.equal(silentBoot.cottageV2.visitBook.him.count, 1);
   assert.equal(silentBoot.cottageV2.visitBook.her.count, 1);
 
-  // Foreground resume after >=10min away (/pulse?visit=1) records a new visit cleanly (and debounces within 10min)
+  // Foreground resume within 60min must debounce; after >=60min records a new visit, and logs >3 days old are pruned!
   const quickPulseVisit = await call("/api/journal/withnana/pulse?visit=1", { headers: { Cookie: himWnCookie } });
   assert.equal(quickPulseVisit.status, 200);
-  assert.equal((await quickPulseVisit.json()).visitBook.him.count, 1, "pulse?visit=1 within 10min must debounce");
+  assert.equal((await quickPulseVisit.json()).visitBook.him.count, 1, "pulse?visit=1 within 60min must debounce");
 
-  // Simulate 15 minutes elapsed in D1 -> /pulse?visit=1 must increment count to 2!
+  // Simulate 35 minutes elapsed -> STILL within 60-minute threshold, must NOT increment!
   const v2RawRow = await ctx.env.DB.prepare("SELECT prefs_json FROM wn_cottage_v2 WHERE id = 'cottage_v2_main'").first();
   const v2PrefsObj = JSON.parse(v2RawRow.prefs_json || "{}");
-  v2PrefsObj.visitBook.him.lastAt = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  v2PrefsObj.visitBook.him.lastAt = new Date(Date.now() - 35 * 60 * 1000).toISOString();
+  v2PrefsObj.visitBook.logs.push({ role: "him", at: new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString(), city: "上海" });
+  await ctx.env.DB.prepare("UPDATE wn_cottage_v2 SET prefs_json = ? WHERE id = 'cottage_v2_main'").bind(JSON.stringify(v2PrefsObj)).run();
+  const midPulseVisit = await call("/api/journal/withnana/pulse?visit=1", { headers: { Cookie: himWnCookie } });
+  assert.equal(midPulseVisit.status, 200);
+  const midData = await midPulseVisit.json();
+  assert.equal(midData.visitBook.him.count, 1, "35min away must still debounce under 60-minute threshold");
+  assert.equal(midData.visitBook.logs.length, 2, "5-day-old visit log must be filtered out of 3-day timeline");
+
+  // Simulate 65 minutes elapsed -> /pulse?visit=1 must increment count to 2!
+  v2PrefsObj.visitBook.him.lastAt = new Date(Date.now() - 65 * 60 * 1000).toISOString();
   await ctx.env.DB.prepare("UPDATE wn_cottage_v2 SET prefs_json = ? WHERE id = 'cottage_v2_main'").bind(JSON.stringify(v2PrefsObj)).run();
   const resumePulseVisit = await call("/api/journal/withnana/pulse?visit=1", { headers: { Cookie: himWnCookie } });
   assert.equal(resumePulseVisit.status, 200);
   const resumeData = await resumePulseVisit.json();
-  assert.equal(resumeData.visitBook.him.count, 2, "pulse?visit=1 after >=10min background must record a new visit");
+  assert.equal(resumeData.visitBook.him.count, 2, "pulse?visit=1 after >=60min background must record a new visit");
+
+  // Custom City Album Cover persistence via PUT /home/prefs
+  const coverSetRes = await call("/api/journal/withnana/home/prefs", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: herWnCookie },
+    body: JSON.stringify({ cityCovers: { "上海": "pho_custom_1" } })
+  });
+  assert.equal(coverSetRes.status, 200);
+  assert.equal((await coverSetRes.json()).cottageV2.prefs.cityCovers["上海"], "pho_custom_1");
 
   // 5. Batch Thumbnails (1-RTT) & Batch Bind/Unbind Photos to Reunion
   const reuCreateRes = await call("/api/journal/withnana/reunions", {

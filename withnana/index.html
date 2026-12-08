@@ -48,7 +48,7 @@
     </script>
     <link rel="stylesheet" href="withnana.css?v=20261207zv">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261208b">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261208c">
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
     <link rel="prefetch" href="../gym/gym.css?v=20261208b">
@@ -523,7 +523,7 @@
                 <option value="all">全部城市</option>
               </select>
               <button type="button" class="wn-chip-filter" id="wn-filter-starred">★ 精选</button>
-              <button type="button" class="wn-chip-filter" id="wn-filter-unread">✦ 新留言</button>
+              <button type="button" class="wn-chip-filter" id="wn-filter-unread">↺ 背面有字</button>
             </div>
           </div>
 
@@ -565,6 +565,9 @@
 
             <!-- Top-Left Compact Glass Stat Pill -->
             <div class="wn-atlas-pill is-tl" id="wn-map-stat-pill">2 城 · 2/34 省 · 1,089km</div>
+
+            <!-- Upcoming Reunion Live Train/Flight Quick-Fly Pill (Auto-shown when planned/active reunion exists) -->
+            <button type="button" class="wn-atlas-pill is-upcoming" id="wn-map-upcoming-pill" hidden></button>
 
             <!-- Top-Right 2 Floating Circular Glass Controls -->
             <div class="wn-atlas-tr">
@@ -1250,6 +1253,7 @@
             <span class="wn-ca-batch-count" id="wn-ca-batch-count">已选 0 张</span>
           </div>
           <div class="wn-ca-batch-actions">
+            <button type="button" class="wn-ca-batch-cover-btn" id="wn-ca-batch-cover-btn" disabled>★ 设封面</button>
             <button type="button" class="wn-ca-batch-bind-btn" id="wn-ca-batch-bind-btn" disabled>🎫 关联相聚</button>
             <button type="button" class="wn-ca-batch-del-btn" id="wn-ca-batch-del-btn" disabled>删除所选</button>
           </div>
@@ -1290,36 +1294,103 @@
       </div>
     </div>
 
-    <!-- Smart Center "+" Quick Photo Upload Sheet (Linked Across Gallery · Footprints · Reunions · Cottage) -->
+    <!-- Smart Center "+" Dual-Mode Creation Hub (City Album Upload + Reunion Boarding Pass, 4-Tab Linked) -->
     <div id="wn-quick-photo-sheet" class="wn-modal" hidden>
       <div class="wn-modal-backdrop" data-close-modal="wn-quick-photo-sheet"></div>
-      <div class="wn-modal-dialog wn-modal-sm" role="dialog" aria-modal="true" aria-label="快捷上传照片">
+      <div class="wn-modal-dialog wn-modal-sm" role="dialog" aria-modal="true" aria-label="快捷记录：传城市相册或记一次相聚">
         <div class="wn-modal-head">
-          <h3>上传照片</h3>
+          <h3 id="wn-qp-sheet-title">快捷记录</h3>
           <button type="button" class="wn-modal-close" data-close-modal="wn-quick-photo-sheet" aria-label="关闭">×</button>
         </div>
         <div class="wn-modal-body wn-qp-body">
-          <div class="wn-qp-field">
-            <label for="wn-qp-city">归属城市（同步存入该城相册与足迹）</label>
-            <input id="wn-qp-city" type="text" list="wn-city-datalist" maxlength="24" placeholder="如：上海 / 太原">
-            <div class="wn-qp-chips" id="wn-qp-city-chips"></div>
+          <div class="wn-qp-mode-tabs" role="tablist" aria-label="选择记录方式">
+            <button type="button" class="wn-qp-mode-tab is-active" id="wn-qp-tab-photo" data-qp-mode="photo" role="tab" aria-selected="true">📷 传城市相册</button>
+            <button type="button" class="wn-qp-mode-tab" id="wn-qp-tab-reunion" data-qp-mode="reunion" role="tab" aria-selected="false">🎫 记一次相聚</button>
           </div>
-          <div class="wn-qp-field">
-            <label for="wn-qp-reunion">关联相聚（可选 · 同步挂入对应车票）</label>
-            <select id="wn-qp-reunion">
-              <option value="">不关联（存入影壁与城市相册）</option>
-            </select>
+
+          <!-- Mode 1: City Album Quick Multi-Photo Upload -->
+          <div id="wn-qp-panel-photo" class="wn-qp-panel">
+            <div class="wn-qp-field">
+              <label for="wn-qp-city">归属城市（同步存入该城相册与足迹）</label>
+              <input id="wn-qp-city" type="text" list="wn-city-datalist" maxlength="24" placeholder="如：上海 / 太原">
+              <div class="wn-qp-chips" id="wn-qp-city-chips"></div>
+            </div>
+            <div class="wn-qp-field">
+              <label for="wn-qp-reunion">关联相聚（可选 · 同步挂入对应车票）</label>
+              <select id="wn-qp-reunion">
+                <option value="">不关联（存入影壁与城市相册）</option>
+              </select>
+            </div>
+            <div class="wn-qp-field">
+              <label for="wn-qp-caption">一句话记录（可选）</label>
+              <input id="wn-qp-caption" type="text" maxlength="100" placeholder="可不填，直接选照片上传">
+            </div>
+            <div id="wn-qp-status" class="wn-ca-upload-status" hidden></div>
+            <input id="wn-qp-batch-input" type="file" accept="image/*" multiple hidden>
+            <div class="wn-qp-actions">
+              <button type="button" class="wn-btn-primary wn-btn-full" id="wn-qp-batch-btn">📷 从相册多选上传</button>
+              <button type="button" class="wn-ghost-btn wn-btn-full" id="wn-qp-darkroom-btn">✦ 进暗房精修（拍立得滤镜）</button>
+            </div>
           </div>
-          <div class="wn-qp-field">
-            <label for="wn-qp-caption">一句话记录（可选）</label>
-            <input id="wn-qp-caption" type="text" maxlength="100" placeholder="可不填，直接选照片上传">
-          </div>
-          <div id="wn-qp-status" class="wn-ca-upload-status" hidden></div>
-          <input id="wn-qp-batch-input" type="file" accept="image/*" multiple hidden>
-          <div class="wn-qp-actions">
-            <button type="button" class="wn-btn-primary wn-btn-full" id="wn-qp-batch-btn">📷 从相册多选上传</button>
-            <button type="button" class="wn-ghost-btn wn-btn-full" id="wn-qp-darkroom-btn">✦ 进暗房精修（拍立得滤镜）</button>
-          </div>
+
+          <!-- Mode 2: Quick Reunion Boarding Pass (Auto-links Cottage Countdown + Map Train Animation + Gallery!) -->
+          <form id="wn-qp-panel-reunion" class="wn-qp-panel" hidden>
+            <div class="wn-qp-field">
+              <label>快捷奔赴路线</label>
+              <div class="wn-qp-chips" id="wn-qpr-presets">
+                <button type="button" class="wn-qp-chip" data-qpr-preset="him-to-her">🚄 上海 → 太原</button>
+                <button type="button" class="wn-qp-chip" data-qpr-preset="her-to-him">🚄 太原 → 上海</button>
+                <button type="button" class="wn-qp-chip" data-qpr-preset="both">✈️ 双向奔赴</button>
+              </div>
+            </div>
+            <div class="wn-qp-field">
+              <label for="wn-qpr-title">本次相聚主题</label>
+              <input id="wn-qpr-title" type="text" maxlength="60" placeholder="如：周末去太原看娜娜 / 春节相聚" required>
+            </div>
+            <div class="wn-qp-row2">
+              <div class="wn-qp-field">
+                <label for="wn-qpr-from">出发城市</label>
+                <input id="wn-qpr-from" type="text" list="wn-city-datalist" maxlength="24" placeholder="上海" required>
+              </div>
+              <div class="wn-qp-field">
+                <label for="wn-qpr-to">相聚城市</label>
+                <input id="wn-qpr-to" type="text" list="wn-city-datalist" maxlength="24" placeholder="太原" required>
+              </div>
+            </div>
+            <div class="wn-qp-row2">
+              <div class="wn-qp-field">
+                <label for="wn-qpr-start">出发日期</label>
+                <input id="wn-qpr-start" type="date" required>
+              </div>
+              <div class="wn-qp-field">
+                <label for="wn-qpr-end">返程日期</label>
+                <input id="wn-qpr-end" type="date">
+              </div>
+            </div>
+            <div class="wn-qp-row2">
+              <div class="wn-qp-field">
+                <label for="wn-qpr-transport">出行方式</label>
+                <select id="wn-qpr-transport">
+                  <option value="train">🚄 高铁</option>
+                  <option value="flight">✈️ 航班</option>
+                  <option value="car">🚗 自驾</option>
+                </select>
+              </div>
+              <div class="wn-qp-field">
+                <label for="wn-qpr-status">相聚状态</label>
+                <select id="wn-qpr-status">
+                  <option value="planned">预约奔赴</option>
+                  <option value="active">正在相聚</option>
+                  <option value="completed">已圆满</option>
+                </select>
+              </div>
+            </div>
+            <input type="hidden" id="wn-qpr-traveler" value="him">
+            <div class="wn-qp-actions">
+              <button type="submit" class="wn-btn-primary wn-btn-full" id="wn-qpr-submit-btn">🎫 保存相聚并联动地图 ✦</button>
+              <button type="button" class="wn-ghost-btn wn-btn-full" id="wn-qpr-full-btn">✦ 打开完整车票与清单编辑</button>
+            </div>
+          </form>
         </div>
       </div>
     </div>
@@ -1336,8 +1407,8 @@
     <script src="withnana-data.js?v=20261207zu" defer></script>
     <script src="withnana-vista.js?v=20261207zz" defer></script>
     <script src="withnana-cottage-data.js?v=20261208b" defer></script>
-    <script src="withnana-cottage.js?v=20261208b" defer></script>
+    <script src="withnana-cottage.js?v=20261208c" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
-    <script src="withnana.js?v=20261208a" defer></script>
+    <script src="withnana.js?v=20261208c" defer></script>
   </body>
 </html>

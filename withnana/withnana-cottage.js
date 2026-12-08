@@ -133,8 +133,8 @@
           const awayMs = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
           this.hiddenAt = 0;
           if (this.isVisuallyRunning()) this.resumeVisualLoops();
-          // Returning from background after >=10 minutes counts as a fresh visit to the Cottage!
-          this.runLivePulse(awayMs >= 10 * 60 * 1000);
+          // Returning from background after >=60 minutes counts as a fresh visit to the Cottage!
+          this.runLivePulse(awayMs >= 60 * 60 * 1000);
         }
       });
       window.addEventListener("pageshow", (ev) => {
@@ -389,18 +389,19 @@
                       <span class="wn-bowl-art-slot" id="wn-bowl-art-shared"></span>
                     </button>
                     <div class="wn-bowl-popover is-left" id="wn-bowl-pop-shared" hidden>
+                      <button type="button" class="is-both" data-bowl-refill="both">🥣💧 一键添满</button>
                       <button type="button" data-bowl-refill="food">🥣 添粮食</button>
                       <button type="button" data-bowl-refill="water">💧 换清水</button>
                     </div>
                   </div>
 
                   <span class="wn-together-heart" id="wn-together-heart" hidden aria-hidden="true">♡</span>
-                  <button type="button" class="wn-pet-actor" id="wn-pet-actor-cat" data-pet-id="pet_cat" aria-label="滑动抚摸或点击小猫">
+                  <button type="button" class="wn-pet-actor" id="wn-pet-actor-cat" data-pet-id="pet_cat" aria-label="滑动抚摸、单击撒娇或双击让小猫换个地方玩">
                     <div class="wn-pet-art-slot"></div>
                     <span class="wn-pet-zzz-overlay" id="wn-pet-zzz-cat" hidden>zZz</span>
                     <span class="wn-pet-name-tag" id="wn-pet-tag-cat">糯米</span>
                   </button>
-                  <button type="button" class="wn-pet-actor" id="wn-pet-actor-dog" data-pet-id="pet_dog" aria-label="滑动抚摸或点击小狗">
+                  <button type="button" class="wn-pet-actor" id="wn-pet-actor-dog" data-pet-id="pet_dog" aria-label="滑动抚摸、单击撒娇或双击让小狗换个地方玩">
                     <div class="wn-pet-art-slot"></div>
                     <span class="wn-pet-zzz-overlay" id="wn-pet-zzz-dog" hidden>zZz</span>
                     <span class="wn-pet-name-tag" id="wn-pet-tag-dog">豆包</span>
@@ -1399,7 +1400,7 @@
           ev.stopPropagation();
           const kind = String(btn.dataset.bowlRefill || "").split(":").pop();
           this.hideBowlMenus();
-          if (kind === "food" || kind === "water") this.refillPetBowl(kind);
+          if (kind === "food" || kind === "water" || kind === "both") this.refillPetBowl(kind);
         });
       });
 
@@ -1413,7 +1414,7 @@
         }
       });
 
-      // Tactile Drag-to-Pet Stroking & Radial Tap Menu on BOTH Pets!
+      // Tactile Drag-to-Pet Stroking, Single-Tap Pet & Double-Tap Move-Elsewhere on BOTH Pets!
       ["pet_cat", "pet_dog"].forEach((pid) => {
         const el = shell.querySelector(pid === "pet_cat" ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
         if (!el) return;
@@ -1422,6 +1423,8 @@
         let strokeDist = 0;
         let strokeBurstDist = 0;
         let rewarded = false;
+        let lastTapAt = 0;
+        let singleTapTimer = 0;
 
         el.addEventListener("pointerdown", (ev) => {
           dragging = true;
@@ -1462,10 +1465,23 @@
           dragging = false;
           try { el.releasePointerCapture(ev.pointerId); } catch {}
           if (strokeDist < 14) {
+            const now = Date.now();
             this.hidePetRadial();
-            this.spawnBurst(pid, "♡", 3);
+            if (lastTapAt && now - lastTapAt <= 360) {
+              if (singleTapTimer) { clearTimeout(singleTapTimer); singleTapTimer = 0; }
+              lastTapAt = 0;
+              this.nudgePetToMove(pid);
+              return;
+            }
+            lastTapAt = now;
+            this.spawnBurst(pid, "♡", 2);
             CD.CottageAudio.playFoley("purr_stroke");
-            this.interactWithPet(pid, "pet", true);
+            if (singleTapTimer) clearTimeout(singleTapTimer);
+            singleTapTimer = window.setTimeout(() => {
+              singleTapTimer = 0;
+              if (!this.mounted) return;
+              this.interactWithPet(pid, "pet", true);
+            }, 250);
           }
         };
         el.addEventListener("pointerup", finishPointer);
@@ -1885,7 +1901,11 @@
 
       const himLast = fmtVisit(vb.him?.lastAt);
       const herLast = fmtVisit(vb.her?.lastAt);
-      const logs = Array.isArray(vb.logs) ? vb.logs : [];
+      const threeDayCutoff = nowMs - 3 * 24 * 3600 * 1000;
+      const logs = (Array.isArray(vb.logs) ? vb.logs : []).filter((entry) => {
+        const ms = Date.parse(entry?.at || "");
+        return Number.isFinite(ms) && ms >= threeDayCutoff;
+      });
 
       titleEl.textContent = "小屋来访手札 · 双城归家记";
       bodyEl.innerHTML = `
@@ -1934,8 +1954,8 @@
 
           <div class="wn-vb-log-section">
             <div class="wn-vb-log-head">
-              <strong>最近来访时间轴</strong>
-              <span>共 ${logs.length} 条记录</span>
+              <strong>近 3 天来访时间轴</strong>
+              <span>近 3 天共 ${logs.length} 条</span>
             </div>
             ${
               logs.length
@@ -1962,10 +1982,10 @@
                       })
                       .join("")}
                   </div>`
-                : `<div class="wn-empty" style="padding:1.2rem;"><p>刚刚启用小屋来访手札，每一次推门回家都会温柔记在这里 ✦</p></div>`
+                : `<div class="wn-empty" style="padding:1.2rem;"><p>近 3 天暂无新的来访记录，每一次推门回家都会温柔记在这里 ✦</p></div>`
             }
           </div>
-          <p class="wn-vb-footnote">每次打开小屋自动记一笔（10 分钟内重复刷新不重复计数），数据双向同步并归档至云盘。</p>
+          <p class="wn-vb-footnote">每次打开小屋自动记一笔（60 分钟内重复刷新不重复计数，时间轴仅显示近 3 天记录），数据双向同步并归档至云盘。</p>
         </div>
       `;
       this.host.openModal("wn-simple-modal");
@@ -2767,14 +2787,28 @@
     }
 
     refillPetBowl(kind = "food") {
-      const isFood = kind === "food";
-      this.bowls[kind] = 2;
+      const isBoth = kind === "both";
+      const isFood = kind === "food" || isBoth;
+      if (isBoth) {
+        this.bowls.food = 2;
+        this.bowls.water = 2;
+      } else {
+        this.bowls[kind] = 2;
+      }
       this.saveBowlState();
       this.renderPetBowls();
 
       CD.CottageAudio.playFoley(isFood ? "kibble" : "water");
-      if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
-      this.spawnSceneFloat(23.2, 77.4, isFood ? ["🥣", "🐟", "🦴", "✨"] : ["💧", "✨", "🫧"], 5);
+      if (isBoth) {
+        window.setTimeout(() => { try { CD.CottageAudio.playFoley("water"); } catch {} }, 260);
+      }
+      if (navigator.vibrate) try { navigator.vibrate(isBoth ? [12, 40, 12] : 12); } catch {}
+      this.spawnSceneFloat(
+        23.2,
+        77.4,
+        isBoth ? ["🥣", "💧", "🐟", "🦴", "✨"] : isFood ? ["🥣", "🐟", "🦴", "✨"] : ["💧", "✨", "🫧"],
+        isBoth ? 7 : 5
+      );
 
       // Strictly dispatch ONE pet first and politely queue the second pet so cat & dog NEVER eat at the same time!
       const firstId = this.activeEaterPetId
@@ -2784,11 +2818,15 @@
       const pets = this.host.getState()?.pets || [];
       const firstName = pets.find((p) => p.id === firstId)?.name || (firstId === "pet_cat" ? "糯米" : "豆包");
       const secondName = pets.find((p) => p.id === secondId)?.name || (secondId === "pet_cat" ? "糯米" : "豆包");
+      const dispatchKind = isBoth ? "food" : kind;
+      const queueKind = isBoth ? "food" : kind;
 
       this.host.showToast(
-        isFood
-          ? `🥣 靠墙食盆已添满新鲜口粮 · ${firstName}先过来干饭，${secondName}乖乖排队哦 ✦`
-          : `💧 靠墙水盆已换满凉白开 · ${firstName}先过去喝水，${secondName}稍后接着来 ✦`,
+        isBoth
+          ? `🥣💧 口粮与清水已一键添满 · ${firstName}先过来干饭，${secondName}乖乖排队哦 ✦`
+          : isFood
+            ? `🥣 靠墙食盆已添满新鲜口粮 · ${firstName}先过来干饭，${secondName}乖乖排队哦 ✦`
+            : `💧 靠墙水盆已换满凉白开 · ${firstName}先过去喝水，${secondName}稍后接着来 ✦`,
         2600
       );
 
@@ -2807,10 +2845,126 @@
       }
 
       if (!this.activeEaterPetId) {
-        this.bowlQueue = { petId: secondId, kind };
-        this.sendPetToBowl(firstId, kind);
+        this.bowlQueue = { petId: secondId, kind: queueKind };
+        this.sendPetToBowl(firstId, dispatchKind);
       } else {
-        this.bowlQueue = { petId: secondId, kind };
+        this.bowlQueue = { petId: secondId, kind: queueKind };
+      }
+    }
+
+    // Double-Tap Pet -> Immediately wake and send the pet hopping/trotting/zooming to a new spot!
+    nudgePetToMove(petId) {
+      const pos = this.petPositions[petId];
+      if (!pos || !this.mounted) return;
+      const isCat = petId === "pet_cat";
+      if (this.petActionTimers[petId]) { clearTimeout(this.petActionTimers[petId]); this.petActionTimers[petId] = 0; }
+      if (this.petBrainTimers[petId]) { clearTimeout(this.petBrainTimers[petId]); this.petBrainTimers[petId] = 0; }
+      if (this.petJumpRafs[petId]) { cancelAnimationFrame(this.petJumpRafs[petId]); this.petJumpRafs[petId] = 0; }
+      if (this.activeEaterPetId === petId) {
+        this.activeEaterPetId = "";
+        this.activeEaterUntil = 0;
+      }
+      pos.holdUntil = 0;
+      this.petBusyUntil[petId] = Date.now() + 2800;
+      this.petBurstLeft[petId] = Math.max(this.petBurstLeft[petId] || 0, 4);
+
+      CD.CottageAudio.playFoley(isCat ? "purr_stroke" : "fire_crack");
+      if (navigator.vibrate) try { navigator.vibrate([10, 30, 14]); } catch {}
+      this.spawnBurst(petId, "🐾", 3);
+
+      const pickFarSpot = () => {
+        for (let i = 0; i < 10; i++) {
+          const cand = this.pickClearFloorSpot(petId);
+          if (Math.hypot(cand.x - pos.x, (cand.y - pos.y) * 1.4) >= 18) return cand;
+        }
+        return pos.x < 50 ? { x: 70.5, y: 92.2 } : { x: 28.5, y: 92.2 };
+      };
+
+      if (isCat) {
+        if (pos.zone === "sofa") {
+          const roll = Math.random();
+          this.showPetBubble("pet_cat", "喵呜～跳下来换个地方溜达 🐾", 2200);
+          this.jumpCatOffSofa(() => {
+            if (!this.mounted) return;
+            if (roll < 0.34) {
+              this.runPetZoomies("pet_cat");
+              return;
+            }
+            const spot = pickFarSpot();
+            const arrive = ["pounce", "bat_yarn", "curious_tilt", "belly_roll"][Math.floor(Math.random() * 4)];
+            this.movePetSmooth("pet_cat", {
+              x: spot.x, y: spot.y, zone: "rug", speedFactor: 1.25, arrivalPose: arrive,
+              onArrive: () => {
+                this.petBusyUntil.pet_cat = 0;
+                this.setPetPoseHold("pet_cat", arrive);
+                this.schedulePetBrain("pet_cat");
+              }
+            });
+          });
+        } else if (Math.random() < 0.42) {
+          this.jumpCatToSofa("蹭一下沙发靠垫去 ✦");
+        } else if (Math.random() < 0.35) {
+          this.runPetZoomies("pet_cat");
+        } else {
+          const spot = pickFarSpot();
+          const arrive = ["pounce", "bat_yarn", "curious_tilt", "belly_roll"][Math.floor(Math.random() * 4)];
+          this.showPetBubble("pet_cat", "喵！我去那边巡逻啦 🐾", 2200);
+          this.movePetSmooth("pet_cat", {
+            x: spot.x, y: spot.y, zone: "rug", speedFactor: 1.28, arrivalPose: arrive,
+            onArrive: () => {
+              this.petBusyUntil.pet_cat = 0;
+              this.setPetPoseHold("pet_cat", arrive);
+              this.schedulePetBrain("pet_cat");
+            }
+          });
+        }
+        return;
+      }
+
+      // Dog double-tap: leave hearth -> explore rug / zoomies / invite cat; or return to opposite side / hearth!
+      const nearHearth = pos.x < 24;
+      const roll = Math.random();
+      if (nearHearth) {
+        if (roll < 0.32) {
+          this.runPetZoomies("pet_dog");
+          return;
+        }
+        const spot = { x: Number((52 + Math.random() * 22).toFixed(1)), y: Number((90.6 + Math.random() * 2.8).toFixed(1)) };
+        const arrive = ["play_bow", "tail_chase", "fetch_hop", "head_tilt"][Math.floor(Math.random() * 4)];
+        this.showPetBubble("pet_dog", "汪！烤暖啦，去客厅溜达一圈 🐾", 2200);
+        this.movePetSmooth("pet_dog", {
+          x: spot.x, y: spot.y, zone: "rug", speedFactor: 1.25, arrivalPose: arrive,
+          onArrive: () => {
+            this.petBusyUntil.pet_dog = 0;
+            this.setPetPoseHold("pet_dog", arrive);
+            this.schedulePetBrain("pet_dog");
+          }
+        });
+      } else if (roll < 0.28) {
+        const hearth = this.getDogHearthSpot();
+        this.showPetBubble("pet_dog", "回壁炉旁边烤烤小肚皮 🔥", 2200);
+        this.movePetSmooth("pet_dog", {
+          x: hearth.x, y: hearth.y, zone: "rug", speedFactor: 1.2, arrivalPose: "cozy", arrivalFacingLeft: false,
+          onArrive: () => {
+            this.petBusyUntil.pet_dog = 0;
+            this.setPetPoseHold("pet_dog", "cozy");
+            this.schedulePetBrain("pet_dog");
+          }
+        });
+      } else if (roll < 0.56) {
+        this.runPetZoomies("pet_dog");
+      } else {
+        const spot = pickFarSpot();
+        const arrive = ["play_bow", "tail_chase", "fetch_hop", "dig_rug"][Math.floor(Math.random() * 4)];
+        this.showPetBubble("pet_dog", "汪汪！换个地盘继续玩 ✦", 2200);
+        this.movePetSmooth("pet_dog", {
+          x: spot.x, y: spot.y, zone: "rug", speedFactor: 1.28, arrivalPose: arrive,
+          onArrive: () => {
+            this.petBusyUntil.pet_dog = 0;
+            this.setPetPoseHold("pet_dog", arrive);
+            this.schedulePetBrain("pet_dog");
+          }
+        });
       }
     }
 
@@ -3141,11 +3295,13 @@
               const arrivePose = isLateNight ? "curled_sleep" : "loaf";
               this.petPositions.pet_cat.pose = arrivePose;
               this.petPositions.pet_cat.facingLeft = true;
+              this.petBusyUntil.pet_cat = 0;
               this.setPetPoseHold("pet_cat", arrivePose);
               this.syncState(false);
               const pool = CD.PET_WHISPERS.cat.sofa;
               const line = customBubble || pool[Math.floor(Math.random() * pool.length)];
               if (customBubble || Math.random() < 0.55) this.showPetBubble("pet_cat", line, 3000);
+              this.schedulePetBrain("pet_cat");
             });
           }, 260);
         }
