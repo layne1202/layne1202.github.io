@@ -24,18 +24,18 @@
     const isLateNight = bjHr >= 23 || bjHr < 6.5;
     const isSiesta = bjHr >= 12.5 && bjHr < 16;
     if (pose === "curled_sleep") {
-      // Late night: 60 - 115 minutes (1 hour+); Afternoon siesta / daytime nap: 5 - 30 minutes
-      if (isLateNight) return randRange(60 * 60 * 1000, 115 * 60 * 1000);
-      if (isSiesta) return randRange(10 * 60 * 1000, 30 * 60 * 1000);
-      return randRange(5 * 60 * 1000, 18 * 60 * 1000);
+      // Shortened realistic sleep holds: Late night 25-50 min, Siesta 3-10 min, Daytime nap 2-5 min
+      if (isLateNight) return randRange(25 * 60 * 1000, 50 * 60 * 1000);
+      if (isSiesta) return randRange(3 * 60 * 1000, 10 * 60 * 1000);
+      return randRange(2 * 60 * 1000, 5 * 60 * 1000);
     }
-    if (pose === "loaf") return randRange(90 * 1000, 5 * 60 * 1000);
-    if (pose === "cozy") return randRange(45 * 1000, 3 * 60 * 1000);
-    if (pose === "groom") return randRange(35 * 1000, 130 * 1000);
-    if (pose === "purring" || pose === "playful" || pose === "excited") return randRange(18 * 1000, 55 * 1000);
-    if (pose === "play_bow" || pose === "sniff" || pose === "look_up") return randRange(15 * 1000, 42 * 1000);
-    if (pose === "stretch") return randRange(10 * 1000, 20 * 1000);
-    return randRange(25 * 1000, 90 * 1000);
+    if (pose === "loaf") return randRange(22 * 1000, 65 * 1000);
+    if (pose === "cozy") return randRange(15 * 1000, 38 * 1000);
+    if (pose === "groom") return randRange(12 * 1000, 26 * 1000);
+    if (pose === "purring" || pose === "playful" || pose === "excited") return randRange(10 * 1000, 20 * 1000);
+    if (pose === "play_bow" || pose === "sniff" || pose === "look_up") return randRange(8 * 1000, 16 * 1000);
+    if (pose === "stretch") return randRange(6 * 1000, 11 * 1000);
+    return randRange(12 * 1000, 30 * 1000);
   }
   const LAMP_LEVEL_META = {
     0: { name: "已关灯", toast: "🌙 台灯已关闭 · 静享炉火与夜色", tip: "🌙 台灯已关闭 · 轻点开启柔光" },
@@ -118,6 +118,7 @@
       this.fireBoostUntil = 0;
       this.breezeBoostUntil = 0;
       this.hiddenAt = 0;
+      this.showWindowWeather = false;
 
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
@@ -171,9 +172,14 @@
         this.pauseVisualLoops();
       } else if (this.mounted) {
         this.cachedSceneRect = null;
-        this.resizeFxCanvas();
+        this.cachedSceneSize = null;
         this.applyPetTransforms(true);
-        this.resumeVisualLoops();
+        requestAnimationFrame(() => {
+          if (!this.mounted || !this.tabActive) return;
+          this.resizeFxCanvas();
+          this.applyPetTransforms(true);
+          this.resumeVisualLoops();
+        });
       }
     }
 
@@ -326,10 +332,10 @@
                     <span class="wn-hotspot-tip">📌 客厅便利贴墙</span>
                   </button>
 
-                  <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="window-weather" aria-label="刷新双城实时天气与流星">
-                    <span class="wn-hotspot-tip" id="wn-tip-window">🪟 刷新双城天光</span>
+                  <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="window-weather" aria-label="点击窗户显示或隐藏双城实时天气">
+                    <span class="wn-hotspot-tip" id="wn-tip-window">🪟 点击查看双城天气</span>
                   </button>
-                  <div class="wn-win-weather-bar" id="wn-win-weather-bar" aria-hidden="true">
+                  <div class="wn-win-weather-bar" id="wn-win-weather-bar" hidden aria-hidden="true">
                     <span class="wn-win-badge is-left" id="wn-win-badge-him">上海 · 晴</span>
                     <span class="wn-win-badge is-right" id="wn-win-badge-her">太原 · 晴</span>
                   </div>
@@ -986,11 +992,15 @@
           : "☀ 窗外自然阳光 · 日落自动开灯";
       }
 
-      // Patch Live Twin-City Window Weather & Temp Badges (2 Compact Lines Strictly Inside Arched Glass!)
+      // Patch Live Twin-City Window Weather & Temp Badges (Hidden by default; toggle on window click!)
       const winBar = shell.querySelector("#wn-win-weather-bar");
       const badgeHim = shell.querySelector("#wn-win-badge-him");
       const badgeHer = shell.querySelector("#wn-win-badge-her");
       if (winBar && badgeHim && badgeHer) {
+        winBar.hidden = !this.showWindowWeather;
+        winBar.classList.toggle("is-visible", Boolean(this.showWindowWeather));
+        const tipWin = shell.querySelector("#wn-tip-window");
+        if (tipWin) tipWin.textContent = this.showWindowWeather ? "🪟 再次点击隐藏天气" : "🪟 点击查看双城天气";
         const himCity = profile?.him?.city || "上海";
         const herCity = profile?.her?.city || "太原";
         const buildBadgeHtml = (city, w, suffix = "") => {
@@ -1111,40 +1121,17 @@
         }
       });
 
-      // Patch Left-of-Window Archival Visit Chronicle Plaque (#wn-wf-2 — no longer a photo frame)
+      // Left-of-Window Visit Chronicle (#wn-wf-2): invisible over the original wall tapestry until clicked!
       const visitFrameEl = shell.querySelector("#wn-wf-2");
       if (visitFrameEl) {
-        const vb = v2.visitBook || { him: { count: 0, todayCount: 0, lastAt: "" }, her: { count: 0, todayCount: 0, lastAt: "" }, logs: [] };
-        const himCount = Math.max(0, Number(vb.him?.count) || 0);
-        const herCount = Math.max(0, Number(vb.her?.count) || 0);
-        const himToday = Math.max(0, Number(vb.him?.todayCount) || 0);
-        const herToday = Math.max(0, Number(vb.her?.todayCount) || 0);
-        const bothToday = himToday > 0 && herToday > 0;
-        const himName = st.profile?.him?.name || "振国";
-        const herName = st.profile?.her?.name || "娜娜";
-        const himShort = himName.slice(-1) || "国";
-        const herShort = herName.slice(0, 1) || "娜";
-        const vbSig = `vb:${himCount}:${herCount}:${himToday}:${herToday}:${himShort}:${herShort}`;
         visitFrameEl.hidden = false;
         visitFrameEl.classList.add("is-visitbook");
         visitFrameEl.classList.remove("is-empty", "is-loading");
-        visitFrameEl.title = `小屋来访手札 · ${himName} ${himCount} 次 · ${herName} ${herCount} 次 · 点击查看来访记录`;
-        visitFrameEl.setAttribute("aria-label", `小屋来访手札 · ${himName}来访${himCount}次，${herName}来访${herCount}次`);
-        if (visitFrameEl.dataset.sig !== vbSig) {
-          visitFrameEl.dataset.sig = vbSig;
-          visitFrameEl.innerHTML = `
-            <span class="wn-vb-plaque${bothToday ? " is-both-today" : ""}" aria-hidden="true">
-              <span class="wn-vb-plaque-title">来访记</span>
-              <span class="wn-vb-plaque-rule"></span>
-              <span class="wn-vb-plaque-row is-him">
-                <i class="wn-vb-dot"></i><em>${esc(himShort)}</em><b>${himCount}</b>
-              </span>
-              <span class="wn-vb-plaque-row is-her">
-                <i class="wn-vb-dot"></i><em>${esc(herShort)}</em><b>${herCount}</b>
-              </span>
-              <span class="wn-vb-plaque-mark">${bothToday ? "✦" : "·"}</span>
-            </span>
-          `;
+        visitFrameEl.title = "点击打开小屋来访手札";
+        visitFrameEl.setAttribute("aria-label", "小屋来访手札 · 点击查看来访时间与次数");
+        if (visitFrameEl.dataset.sig !== "vb-clean") {
+          visitFrameEl.dataset.sig = "vb-clean";
+          visitFrameEl.innerHTML = "";
         }
       }
 
@@ -1292,32 +1279,27 @@
     applyPetTransforms(instant = false) {
       const scene = this.container?.querySelector("#wn-cottage-scene");
       if (!scene) return;
-      if (!this.cachedSceneSize || instant) {
-        this.cachedSceneSize = { w: scene.clientWidth || 1000, h: scene.clientHeight || 625 };
-      }
-      const { w, h } = this.cachedSceneSize;
       ["pet_cat", "pet_dog"].forEach((pid) => {
-        if (this.petJumpRafs[pid]) return; // Jump arc RAF drives transform directly
+        if (this.petJumpRafs[pid]) return; // Jump arc RAF drives left/top/transform directly
         const el = scene.querySelector(pid === "pet_cat" ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
         const pos = this.petPositions[pid];
         if (!el || !pos) return;
         const isSofa = pos.zone === "sofa";
         const clampedX = isSofa ? Math.max(35.5, Math.min(63.5, pos.x)) : Math.max(18.5, Math.min(82.5, pos.x));
-        const clampedY = isSofa ? Math.max(70.5, Math.min(73.2, pos.y)) : Math.max(79.8, Math.min(94.6, pos.y));
+        const clampedY = isSofa ? Math.max(70.5, Math.min(73.2, pos.y)) : Math.max(82.0, Math.min(94.6, pos.y));
         const scale = Number.isFinite(Number(pos.scale)) ? Number(pos.scale) : this.computeDepthScale(clampedY, pos.zone);
-        const ew = el.offsetWidth || (pid === "pet_cat" ? w * 0.106 : w * 0.114);
-        const eh = el.offsetHeight || (ew * 108 / 112);
-        const px = (clampedX / 100) * w - ew / 2;
-        const py = (clampedY / 100) * h - eh;
-        const moveMs = Math.max(450, Math.min(2600, Number(pos.moveMs) || 1200));
+        const moveMs = Math.max(450, Math.min(2400, Number(pos.moveMs) || 1200));
+        // Pure CSS percentage positioning: immune to display:none tab switches, resizes & mobile rotation!
         if (instant) {
           el.style.transition = "none";
         } else {
-          el.style.transition = `transform ${moveMs}ms cubic-bezier(0.36, 0.08, 0.24, 1)`;
+          el.style.transition = `left ${moveMs}ms cubic-bezier(0.36, 0.08, 0.24, 1), top ${moveMs}ms cubic-bezier(0.36, 0.08, 0.24, 1), transform ${moveMs}ms cubic-bezier(0.36, 0.08, 0.24, 1)`;
         }
         el.style.zIndex = isSofa ? "14" : "15";
+        el.style.left = `${clampedX.toFixed(2)}%`;
+        el.style.top = `${clampedY.toFixed(2)}%`;
         el.style.transformOrigin = "50% 100%";
-        el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+        el.style.transform = `translate3d(-50%, -100%, 0) scale(${scale.toFixed(3)})`;
         if (instant) {
           void el.offsetWidth;
           el.style.transition = "";
@@ -1827,24 +1809,28 @@
 
     async refreshWindowWeather() {
       const st = this.host.getState();
+      this.showWindowWeather = !this.showWindowWeather;
+      const winBar = this.container?.querySelector("#wn-win-weather-bar");
+      if (winBar) {
+        winBar.hidden = !this.showWindowWeather;
+        winBar.classList.toggle("is-visible", this.showWindowWeather);
+      }
+      const tipWin = this.container?.querySelector("#wn-tip-window");
+      if (tipWin) tipWin.textContent = this.showWindowWeather ? "🪟 再次点击隐藏天气" : "🪟 点击查看双城天气";
+      if (!this.showWindowWeather) {
+        CD.CottageAudio.playFoley("chime");
+        return;
+      }
       const leftPhase = this.resolveCitySkyPhase(st.twinWeather?.him);
       const rightPhase = this.resolveCitySkyPhase(st.twinWeather?.her);
       if (leftPhase === "night" || rightPhase === "night" || leftPhase === "dusk" || rightPhase === "dusk") {
         this.triggerShootingStar(st.viewer?.role || "him");
       } else {
         CD.CottageAudio.playFoley("chime");
-        this.spawnSceneFloat(50, 30, ["☀", "✦", "🌤"], 5);
       }
       if (typeof this.host.refreshTwinWeather === "function") {
         await this.host.refreshTwinWeather();
       }
-      const himCity = st.profile?.him?.city || "上海";
-      const herCity = st.profile?.her?.city || "太原";
-      const hw = st.twinWeather?.him;
-      const rw = st.twinWeather?.her;
-      const himStr = `${himCity} ${typeof hw?.tempC === "number" ? `${Math.round(hw.tempC)}°C ` : ""}${hw?.label || "晴"}`;
-      const herStr = `${herCity} ${typeof rw?.tempC === "number" ? `${Math.round(rw.tempC)}°C ` : ""}${rw?.label || "晴"}`;
-      this.host.showToast(`🪟 ${himStr} ⇄ ${herStr} · 双城天光已同步`, 2400);
     }
 
     openVisitChronicleModal() {
@@ -2636,8 +2622,8 @@
 
     getDogHearthSpot() {
       return {
-        x: Number((20.5 + Math.random() * 3.8).toFixed(1)),
-        y: Number((88.2 + Math.random() * 3.0).toFixed(1))
+        x: Number((19.5 + Math.random() * 2.6).toFixed(1)),
+        y: Number((89.4 + Math.random() * 2.6).toFixed(1))
       };
     }
 
@@ -2653,7 +2639,7 @@
           holdUntil: now + computePoseHoldMs(defaultPose, bjHr)
         },
         pet_dog: {
-          x: 21.6, y: 89.4, facingLeft: true, pose: defaultPose, zone: "rug", scale: 0.96, moveMs: 1200,
+          x: 20.4, y: 90.4, facingLeft: true, pose: defaultPose, zone: "rug", scale: 0.96, moveMs: 1200,
           holdUntil: now + computePoseHoldMs(defaultPose, bjHr)
         }
       };
@@ -2781,7 +2767,7 @@
 
       CD.CottageAudio.playFoley(isFood ? "kibble" : "water");
       if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
-      this.spawnSceneFloat(22.8, 73.2, isFood ? ["🥣", "🐟", "🦴", "✨"] : ["💧", "✨", "🫧"], 5);
+      this.spawnSceneFloat(25.8, 77.4, isFood ? ["🥣", "🐟", "🦴", "✨"] : ["💧", "✨", "🫧"], 5);
 
       // Strictly dispatch ONE pet first and politely queue the second pet so cat & dog NEVER eat at the same time!
       const firstId = this.activeEaterPetId
@@ -2841,13 +2827,13 @@
       this.activeEaterUntil = Date.now() + 26000;
       this.lastEaterPetId = petId;
 
-      // Left-of-window shared bowl sits at left: 23.6%, top: 77.6% -> snout aligns directly in front of food/water bowl
-      const bowlX = isFood ? 24.4 : 26.2;
-      const bowlY = 80.6;
+      // Left-of-window floor-grounded shared bowl sits at left: 25.8%, top: 81.2% -> snout aligns directly in front of food/water bowl
+      const bowlX = isFood ? 26.8 : 28.4;
+      const bowlY = 83.8;
       const pose = isFood ? "eat" : "drink";
       const pool = CD.PET_WHISPERS[sp]?.[pose] || ["好香呀 ✦"];
       const line = pool[Math.floor(Math.random() * pool.length)];
-      const eatDurationMs = randRange(11000, 15000);
+      const eatDurationMs = randRange(7500, 10500);
       this.petBusyUntil[petId] = Date.now() + eatDurationMs + 4200;
 
       const finishMeal = () => {
@@ -2994,9 +2980,6 @@
         return;
       }
       if (this.petJumpRafs[petId]) { cancelAnimationFrame(this.petJumpRafs[petId]); this.petJumpRafs[petId] = 0; }
-      const { w, h } = this.cachedSceneSize || { w: scene.clientWidth || 1000, h: scene.clientHeight || 625 };
-      const ew = el.offsetWidth || w * 0.106;
-      const eh = el.offsetHeight || (ew * 108 / 112);
 
       const startX = pos.x;
       const startY = pos.y;
@@ -3014,21 +2997,21 @@
       el.classList.toggle("is-facing-left", facingLeft);
 
       const duration = 620;
-      const arcHeightPx = Math.max(20, h * 0.068);
+      const arcHeightPct = 6.8;
       const t0 = performance.now();
 
       const step = (now) => {
         if (!this.mounted) { this.petJumpRafs[petId] = 0; return; }
         const rawT = Math.min(1, (now - t0) / duration);
-        // Smooth ease-in-out horizontal, natural gravity parabola vertical
+        // Smooth ease-in-out horizontal, natural gravity parabola vertical (pure CSS percentages!)
         const ease = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
         const cx = startX + (targetX - startX) * ease;
         const cy = startY + (targetY - startY) * ease;
         const cs = startScale + (endScale - startScale) * ease;
-        const lift = Math.sin(rawT * Math.PI) * arcHeightPx;
-        const px = (cx / 100) * w - ew / 2;
-        const py = (cy / 100) * h - eh - lift;
-        el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) scale(${cs.toFixed(3)})`;
+        const liftPct = Math.sin(rawT * Math.PI) * arcHeightPct;
+        el.style.left = `${cx.toFixed(2)}%`;
+        el.style.top = `${(cy - liftPct).toFixed(2)}%`;
+        el.style.transform = `translate3d(-50%, -100%, 0) scale(${cs.toFixed(3)})`;
 
         if (rawT < 1) {
           this.petJumpRafs[petId] = requestAnimationFrame(step);
@@ -3342,7 +3325,7 @@
       if (!this.isVisuallyRunning()) return;
       const pos = this.petPositions[petId];
       const remHold = Math.max(0, (pos?.holdUntil || 0) - Date.now());
-      const wait = delayMs > 0 ? delayMs : Math.min(20000, Math.max(8500, remHold + 300));
+      const wait = delayMs > 0 ? delayMs : Math.min(8000, Math.max(4500, remHold + 250));
       this.petBrainTimers[petId] = setTimeout(() => {
         this.petBrainTimers[petId] = 0;
         if (!this.isVisuallyRunning()) return;
@@ -3353,8 +3336,8 @@
     }
 
     startAiLoop() {
-      this.schedulePetBrain("pet_cat", 9000);
-      this.schedulePetBrain("pet_dog", 12500);
+      this.schedulePetBrain("pet_cat", 5200);
+      this.schedulePetBrain("pet_dog", 7400);
     }
 
     /* ==================== 7. CANVAS ATMOSPHERIC FX + SHOOTING STARS ==================== */
@@ -3530,10 +3513,11 @@
             const rp = this.resolveCitySkyPhase(rightW);
             const isNightVista = lp === "night" || rp === "night";
             const hasStars = this.shootingStars.length > 0;
-            const vistaCadence = hasStars ? 0 : isNightVista ? 90 : 2800;
+            const hasPrecip = leftRain || rightRain || leftSnow || rightSnow;
+            const vistaCadence = hasStars ? 0 : hasPrecip ? 33 : isNightVista ? 90 : 2800;
             const artLoadedSig = `${Boolean(this.vistaPainter.art?.day)}|${Boolean(this.vistaPainter.art?.dusk)}|${Boolean(this.vistaPainter.art?.night)}`;
             const curVistaSig = `${vcv.width}x${vcv.height}|${wMode}|${curtainsOpen}|${lp}|${rp}|${leftW?.fx}|${rightW?.fx}|${artLoadedSig}`;
-            if (hasStars || curVistaSig !== lastVistaSig || ts - lastVistaTs >= vistaCadence) {
+            if (hasStars || hasPrecip || curVistaSig !== lastVistaSig || ts - lastVistaTs >= vistaCadence) {
               lastVistaSig = curVistaSig;
               lastVistaTs = ts;
               const vctx = vcv.getContext("2d");
@@ -3619,73 +3603,6 @@
               ctx.fillStyle = `rgba(255, ${Math.round(148 + life * 90)}, ${Math.round(48 + life * 60)}, ${(life * 0.88).toFixed(2)})`;
               ctx.beginPath(); ctx.arc(p.x * w, p.y * h, Math.max(0.9, p.r * 0.62 * (0.45 + life * 0.6)), 0, Math.PI * 2); ctx.fill();
               ctx.restore();
-            } else if (p.kind === "snow" && (leftSnow || rightSnow)) {
-              const minX = leftSnow ? 0.356 : 0.505;
-              const maxX = rightSnow ? 0.644 : 0.495;
-              if (p.x < minX || p.x > maxX || p.y < 0.10 || p.y > 0.445) {
-                p.x = minX + Math.random() * (maxX - minX);
-                p.y = 0.105 + Math.random() * 0.04;
-              }
-              const speedMul = p.depth === 0 ? 0.55 : p.depth === 1 ? 0.92 : 1.32;
-              const gust = Math.sin(ts * 0.0009 + p.phase + p.y * 14) * (0.00028 + p.depth * 0.00014);
-              p.y += 0.00095 * speedMul * dtScale;
-              p.x += gust * dtScale;
-              p.angle += p.spin * dtScale;
-              const px = p.x * w, py = p.y * h;
-              const fade = Math.min(1, (py / h - 0.10) * 16) * Math.min(1, (0.445 - py / h) * 14);
-              const alpha = Math.max(0, p.a * fade);
-              if (p.depth === 2) {
-                // Soft bokeh foreground snowflake
-                const rg = ctx.createRadialGradient(px, py, 0, px, py, p.r * 1.45);
-                rg.addColorStop(0, `rgba(255, 255, 255, ${(alpha * 0.95).toFixed(2)})`);
-                rg.addColorStop(0.55, `rgba(235, 245, 255, ${(alpha * 0.42).toFixed(2)})`);
-                rg.addColorStop(1, "rgba(235, 245, 255, 0)");
-                ctx.fillStyle = rg;
-                ctx.beginPath(); ctx.arc(px, py, p.r * 1.45, 0, Math.PI * 2); ctx.fill();
-              } else if (p.depth === 1) {
-                // Delicate tumbling 6-spoke crystal flake
-                ctx.save();
-                ctx.translate(px, py);
-                ctx.rotate(p.angle);
-                ctx.strokeStyle = `rgba(248, 252, 255, ${(alpha * 0.88).toFixed(2)})`;
-                ctx.lineWidth = 0.95;
-                for (let k = 0; k < 3; k++) {
-                  const a = (k * Math.PI) / 3;
-                  const dx = Math.cos(a) * p.r;
-                  const dy = Math.sin(a) * p.r;
-                  ctx.beginPath(); ctx.moveTo(-dx, -dy); ctx.lineTo(dx, dy); ctx.stroke();
-                }
-                ctx.restore();
-              } else {
-                // Distant fine snow grain
-                ctx.fillStyle = `rgba(242, 248, 255, ${(alpha * 0.78).toFixed(2)})`;
-                ctx.beginPath(); ctx.arc(px, py, p.r * 0.85, 0, Math.PI * 2); ctx.fill();
-              }
-            } else if (p.kind === "rain" && (leftRain || rightRain)) {
-              const minX = leftRain ? 0.356 : 0.505;
-              const maxX = rightRain ? 0.644 : 0.495;
-              if (p.x < minX || p.x > maxX || p.y < 0.10 || p.y > 0.445) {
-                p.x = minX + Math.random() * (maxX - minX);
-                p.y = 0.105 + Math.random() * 0.05;
-              }
-              if (p.depth === 1) {
-                // Glass condensation droplet gliding gently down the windowpane
-                p.y += 0.00055 * dtScale;
-                p.x += Math.sin(p.y * 50 + p.phase) * 0.00008 * dtScale;
-                const px = p.x * w, py = p.y * h;
-                ctx.fillStyle = "rgba(232, 244, 255, 0.46)";
-                ctx.beginPath(); ctx.ellipse(px, py, 1.5, 2.3, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
-                ctx.beginPath(); ctx.arc(px - 0.4, py - 0.6, 0.55, 0, Math.PI * 2); ctx.fill();
-              } else {
-                // Slanted atmospheric rain streak
-                p.y += 0.0068 * dtScale; p.x -= 0.0012 * dtScale;
-                const grad = ctx.createLinearGradient(p.x * w, p.y * h, (p.x - 0.0045) * w, (p.y + 0.024) * h);
-                grad.addColorStop(0, "rgba(218, 236, 252, 0)");
-                grad.addColorStop(1, "rgba(226, 242, 255, 0.62)");
-                ctx.strokeStyle = grad; ctx.lineWidth = 1.15;
-                ctx.beginPath(); ctx.moveTo(p.x * w, p.y * h); ctx.lineTo((p.x - 0.0045) * w, (p.y + 0.024) * h); ctx.stroke();
-              }
             }
           }
 

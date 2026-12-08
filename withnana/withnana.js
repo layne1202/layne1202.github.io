@@ -1122,12 +1122,6 @@
     }
     state.activeTab = tab;
 
-    // Gate live RAF/timer loops to 0.0% idle CPU on inactive tabs!
-    cottage?.setActive(tab === "now");
-    if (prevTab === "footprints" && tab !== "footprints") {
-      realMap?.setActive(false);
-    }
-
     document.querySelectorAll(".wn-view").forEach((sec) => {
       const active = sec.id === `wn-view-${tab}`;
       sec.hidden = !active;
@@ -1136,6 +1130,12 @@
     document.querySelectorAll("[data-wn-tab]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.wnTab === tab);
     });
+
+    // Gate live RAF/timer loops AFTER views are un-hidden so canvas & layout dimensions are valid!
+    cottage?.setActive(tab === "now");
+    if (prevTab === "footprints" && tab !== "footprints") {
+      realMap?.setActive(false);
+    }
 
     if (dirtyTabs.has(tab)) {
       flushTab(tab);
@@ -2656,10 +2656,37 @@
       polaroidBarHtml +
       timelineHtml +
       (remainingCount > 0
-        ? `<div class="wn-tl-more-wrap">
-             <button type="button" class="wn-ghost-btn" id="wn-gallery-load-more">继续翻阅过往回忆（剩余 ${remainingCount} 帧）↓</button>
+        ? `<div class="wn-tl-more-wrap" id="wn-gallery-sentinel" aria-hidden="true">
+             <span class="wn-tl-auto-hint">向下滑动自动展开更多回忆…</span>
            </div>`
         : "");
+
+    if (grid._wnGalleryIo) {
+      try { grid._wnGalleryIo.disconnect(); } catch {}
+      grid._wnGalleryIo = null;
+    }
+    const sentinel = grid.querySelector("#wn-gallery-sentinel");
+    if (sentinel && remainingCount > 0) {
+      if (typeof IntersectionObserver !== "undefined") {
+        grid._wnGalleryIo = new IntersectionObserver(
+          (entries) => {
+            if (!entries.some((e) => e.isIntersecting)) return;
+            if (state.activeTab !== "gallery") return;
+            if (grid._wnGalleryIo) {
+              try { grid._wnGalleryIo.disconnect(); } catch {}
+              grid._wnGalleryIo = null;
+            }
+            state.galleryLimit += CONSTRAINTS.GALLERY_PAGE_SIZE;
+            renderGalleryView();
+          },
+          { rootMargin: "360px 0px" }
+        );
+        grid._wnGalleryIo.observe(sentinel);
+      } else {
+        state.galleryLimit = list.length;
+        renderGalleryView();
+      }
+    }
 
     if (!grid._wnDelegated) {
       grid._wnDelegated = true;

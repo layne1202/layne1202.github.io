@@ -1922,13 +1922,19 @@ body.is-candlelight .wn-cottage-shell.is-curtains-closed .wn-curtain-veil {
   top: 28.55% !important;
   width: 7.75% !important;
   height: 15.85% !important;
-  border: 2px solid #4A3321 !important;
+  border: 0 !important;
   border-radius: 2px !important;
-  box-shadow: 0 4px 12px -3px rgba(24, 14, 6, 0.38), inset 0 1px 4px rgba(24, 14, 6, 0.42) !important;
-  container-type: size;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 .wn-wf-2.is-visitbook {
-  background: #EFE3CE !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.wn-wf-2.is-visitbook:hover {
+  transform: none !important;
+  background: radial-gradient(ellipse at center, rgba(255, 244, 222, 0.14) 0%, transparent 72%) !important;
 }
 .wn-vb-plaque {
   position: relative;
@@ -2136,6 +2142,10 @@ body.is-candlelight .wn-cottage-shell.is-fire-lit .wn-wf-2 img {
   gap: 3.4%;
   pointer-events: none;
   z-index: 12;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+.wn-win-weather-bar[hidden] {
+  display: none !important;
 }
 .wn-win-weather-bar.is-together {
   grid-template-columns: 1fr;
@@ -2482,6 +2492,12 @@ body.is-candlelight .wn-tl-cards.is-editorial .wn-photo-card {
 .wn-tl-more-wrap {
   text-align: center;
   padding: 0.45rem 0 0.9rem;
+}
+.wn-tl-auto-hint {
+  font-size: 0.74rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  opacity: 0.78;
 }
 
 /* Redesigned Handcrafted Instax Scrapbook Polaroid Mode */
@@ -3127,7 +3143,7 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   100% { transform: scale(5.4); opacity: 0; }
 }
 
-/* Perspective-Grounded Unified Left-Wall Ceramic Pet Feeding Station (Zero Clipping Across All 16 Scenes) */
+/* Floor-Grounded Unified Left-Wall Ceramic Pet Feeding Station (Planted Solidly on Herringbone Floor!) */
 .wn-pet-bowl-wrap {
   position: absolute;
   z-index: 13;
@@ -3135,16 +3151,16 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   pointer-events: auto;
 }
 .wn-pet-bowl-wrap.is-shared {
-  left: 23.6%;
-  top: 77.6%;
-  width: 6.0%;
+  left: 25.8%;
+  top: 81.2%;
+  width: 5.8%;
 }
-/* 3/4 Perspective Walnut & Brass Tabletop Vinyl Turntable (Default: Coffee Table Right + Per-Festival Zero-Clipping Placement) */
+/* Minimalist Shallow-Perspective Walnut Vinyl Deck (Harmonized Flat on Coffee Table Right + Festival Adaptive) */
 .wn-table-turntable {
   position: absolute;
   left: 55.4%;
-  top: 77.4%;
-  width: 8.0%;
+  top: 77.6%;
+  width: 7.4%;
   transform: translate(-50%, -100%);
   padding: 0;
   border: 0;
@@ -3181,12 +3197,12 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   to { transform: rotate(360deg); }
 }
 .wn-vt-arm {
-  transform-origin: 92px 24.5px;
-  transform: rotate(-16deg);
+  transform-origin: 95.5px 18.2px;
+  transform: rotate(-14deg);
   transition: transform 520ms cubic-bezier(0.24, 0.86, 0.34, 1);
 }
 .wn-table-turntable.is-playing .wn-vt-arm {
-  transform: rotate(7deg);
+  transform: rotate(6deg);
 }
 .wn-table-turntable.is-playing .wn-vt-led {
   fill: #F7BE6B;
@@ -3240,16 +3256,16 @@ body.is-candlelight .wn-table-turntable { filter: brightness(0.76) sepia(0.18); 
 
 /* Per-Festival Zero-Clipping Turntable Coordinates (Audited Across All 14 Festival Plates!) */
 .wn-cottage-shell[data-festival="birthday"] .wn-table-turntable {
-  left: 58.9%;
-  top: 78.2%;
-  width: 7.4%;
+  left: 59.0%;
+  top: 77.8%;
+  width: 6.8%;
 }
 .wn-cottage-shell[data-festival="christmas"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="newyear"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="lantern"] .wn-table-turntable {
   left: 42.3%;
-  top: 78.3%;
-  width: 7.4%;
+  top: 77.8%;
+  width: 6.8%;
 }
 .wn-cottage-shell[data-festival="valentine"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="spring"] .wn-table-turntable,
@@ -3262,8 +3278,8 @@ body.is-candlelight .wn-table-turntable { filter: brightness(0.76) sepia(0.18); 
 .wn-cottage-shell[data-festival="reunion"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="solstice"] .wn-table-turntable {
   left: 84.4%;
-  top: 60.4%;
-  width: 6.4%;
+  top: 60.2%;
+  width: 6.0%;
 }
 
 /* Vinyl Record Player & Cloud MP3 Studio Modal */

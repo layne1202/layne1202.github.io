@@ -139,6 +139,14 @@
         warm: rand() > 0.25,
         phase: rand() * Math.PI * 2
       }));
+      this.precipSeeds = Array.from({ length: 40 }, (_, i) => ({
+        x: rand(),
+        y: rand(),
+        speed: 0.55 + rand() * 0.9,
+        depth: i % 3,
+        r: 1.0 + rand() * 1.8,
+        phase: rand() * Math.PI * 2
+      }));
       // Strict single-slot demand cache (evicts stale phase bitmap immediately when phase transitions!)
       this.art = { day: null, night: null, dusk: null };
       this.artLoading = { day: false, night: false, dusk: false };
@@ -211,6 +219,62 @@
       return true;
     }
 
+    _drawPanePrecipitation(ctx, { x, y, w, h, wc, ts, isNight }) {
+      if (!wc || (!wc.isRain && !wc.isSnow)) return;
+      const t = ts * 0.001;
+      ctx.save();
+      if (wc.isRain) {
+        const count = Math.min(34, this.precipSeeds.length);
+        for (let i = 0; i < count; i++) {
+          const p = this.precipSeeds[i];
+          const fall = (p.y + t * (0.95 + p.speed * 0.65)) % 1.16 - 0.08;
+          const drift = ((p.x - t * 0.16 * p.speed + 10) % 1);
+          const px = x + drift * w;
+          const py = y + fall * h;
+          const len = (0.045 + p.depth * 0.018) * h;
+          const dx = -len * 0.22;
+          const alpha = (isNight ? 0.42 : 0.52) * (0.55 + p.depth * 0.22);
+          const grad = ctx.createLinearGradient(px, py, px + dx, py + len);
+          grad.addColorStop(0, "rgba(218, 236, 252, 0)");
+          grad.addColorStop(1, `rgba(226, 242, 255, ${alpha.toFixed(2)})`);
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = p.depth === 2 ? 1.35 : 0.95;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px + dx, py + len);
+          ctx.stroke();
+        }
+      } else if (wc.isSnow) {
+        const count = Math.min(36, this.precipSeeds.length);
+        for (let i = 0; i < count; i++) {
+          const p = this.precipSeeds[i];
+          const speedMul = p.depth === 0 ? 0.14 : p.depth === 1 ? 0.22 : 0.30;
+          const fall = (p.y + t * speedMul * p.speed) % 1.12 - 0.06;
+          const sway = Math.sin(t * (0.85 + p.depth * 0.25) + p.phase) * (0.032 + p.depth * 0.015);
+          const px = x + ((p.x + sway + 1) % 1) * w;
+          const py = y + fall * h;
+          const radius = (p.depth === 0 ? 1.1 : p.depth === 1 ? 1.85 : 2.75) * (w / 240);
+          const alpha = (isNight ? 0.72 : 0.85) * (0.55 + p.depth * 0.18);
+          if (p.depth === 2) {
+            const rg = ctx.createRadialGradient(px, py, 0, px, py, radius * 1.45);
+            rg.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(2)})`);
+            rg.addColorStop(0.6, `rgba(235, 245, 255, ${(alpha * 0.42).toFixed(2)})`);
+            rg.addColorStop(1, "rgba(235, 245, 255, 0)");
+            ctx.fillStyle = rg;
+            ctx.beginPath();
+            ctx.arc(px, py, radius * 1.45, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = `rgba(246, 251, 255, ${alpha.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(px, py, Math.max(0.85, radius), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    }
+
     drawPane(ctx, { x, y, w, h, cityKind, weather, ts, curtainsOpen }) {
       const wc = classifyWeather(weather);
       const solar = resolveSolarContext(weather);
@@ -271,6 +335,9 @@
             ctx.fill();
           }
         }
+
+        // Draw outdoor rain & snow strictly on Layer 0 so wooden window muntin bars, walls & weather text naturally occlude them!
+        this._drawPanePrecipitation(ctx, { x, y, w, h, wc, ts, isNight: solar.isNight });
 
         if (curtainsOpen) {
           const sheen = ctx.createLinearGradient(x, y, x + w * 0.72, y + h * 0.65);
@@ -384,6 +451,9 @@
       } else {
         this.drawTaiyuanVista(ctx, x, y, w, h, solar, wc, ts);
       }
+
+      // 5.5 Outdoor Rain & Snow strictly behind wooden window muntins
+      this._drawPanePrecipitation(ctx, { x, y, w, h, wc, ts, isNight: solar.isNight });
 
       // 6. Soft Diagonal Window Glass Sheen & Subtle Mist
       if (curtainsOpen) {

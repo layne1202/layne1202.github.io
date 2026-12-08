@@ -1405,80 +1405,76 @@
         : `<circle cx="20" cy="30.5" r="1.4" fill="#8C6D4F" opacity="0.58"/><circle cx="24" cy="30.5" r="1.4" fill="#8C6D4F" opacity="0.58"/><line x1="20" y1="30.5" x2="24" y2="30.5" stroke="#8C6D4F" stroke-width="1.5" opacity="0.58"/>`;
 
     return `
-      <svg class="wn-bowl-svg" viewBox="0 0 84 44" aria-hidden="true">
-        <ellipse cx="42" cy="39" rx="38" ry="4.5" fill="rgba(26, 15, 6, 0.24)"/>
-        <rect x="4" y="29" width="76" height="9" rx="4.5" fill="${trayFill}" stroke="${trayStroke}" stroke-width="1.2"/>
-        <line x1="8" y1="31.5" x2="76" y2="31.5" stroke="rgba(255,244,224,0.28)" stroke-width="1"/>
+      <svg class="wn-bowl-svg" viewBox="0 0 84 42" aria-hidden="true">
+        <!-- Soft ambient floor contact shadow + tight occlusion seam so bowls sit firmly on the hardwood floor -->
+        <ellipse cx="42" cy="38.2" rx="40" ry="3.8" fill="rgba(20, 11, 4, 0.34)"/>
+        <ellipse cx="42" cy="37.4" rx="36" ry="2.2" fill="rgba(16, 8, 3, 0.42)"/>
+        <rect x="4" y="29" width="76" height="8.5" rx="4" fill="${trayFill}" stroke="${trayStroke}" stroke-width="1"/>
+        <line x1="8" y1="31.2" x2="76" y2="31.2" stroke="rgba(255,244,224,0.24)" stroke-width="0.9"/>
         <!-- Left Food Bowl -->
-        <path d="M 9 20 L 11.5 33.5 C 12 36.2 32 36.2 32.5 33.5 L 35 20 Z" fill="${bowlBody}" stroke="${bowlShade}" stroke-width="1.15"/>
-        <ellipse cx="22" cy="20.2" rx="13" ry="5.2" fill="${bowlRim}" stroke="${bowlShade}" stroke-width="1.1"/>
-        <ellipse cx="22" cy="20.6" rx="11" ry="4.1" fill="#DDD0BE"/>
+        <path d="M 9 20 L 11.5 33.2 C 12 35.8 32 35.8 32.5 33.2 L 35 20 Z" fill="${bowlBody}" stroke="${bowlShade}" stroke-width="1.05"/>
+        <ellipse cx="22" cy="20.2" rx="13" ry="4.8" fill="${bowlRim}" stroke="${bowlShade}" stroke-width="1"/>
+        <ellipse cx="22" cy="20.5" rx="11" ry="3.8" fill="#DDD0BE"/>
         ${kibbleArt}
         ${emblem}
         <!-- Right Water Bowl -->
-        <path d="M 49 20 L 51.5 33.5 C 52 36.2 72 36.2 72.5 33.5 L 75 20 Z" fill="${bowlBody}" stroke="${bowlShade}" stroke-width="1.15"/>
-        <ellipse cx="62" cy="20.2" rx="13" ry="5.2" fill="${bowlRim}" stroke="${bowlShade}" stroke-width="1.1"/>
-        <ellipse cx="62" cy="20.6" rx="11" ry="4.1" fill="#DDD0BE"/>
+        <path d="M 49 20 L 51.5 33.2 C 52 35.8 72 35.8 72.5 33.2 L 75 20 Z" fill="${bowlBody}" stroke="${bowlShade}" stroke-width="1.05"/>
+        <ellipse cx="62" cy="20.2" rx="13" ry="4.8" fill="${bowlRim}" stroke="${bowlShade}" stroke-width="1"/>
+        <ellipse cx="62" cy="20.5" rx="11" ry="3.8" fill="#DDD0BE"/>
         ${waterArt}
         <path d="M 60 31.2 Q 62 28.4 64 31.2 Q 62 33 60 31.2 Z" fill="#5D9CB8" opacity="0.6"/>
       </svg>`;
   }
 
-  /* ==================== 3/4 PERSPECTIVE WALNUT & BRASS TABLETOP VINYL TURNTABLE ==================== */
+  /* ==================== MINIMALIST SHALLOW-PERSPECTIVE WALNUT VINYL DECK ==================== */
   function buildVinylTurntableSvg() {
     return `
-      <svg class="wn-vt-svg" viewBox="0 0 116 74" aria-hidden="true">
+      <svg class="wn-vt-svg" viewBox="0 0 120 44" aria-hidden="true">
         <defs>
           <linearGradient id="wnVtTop" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#6B472B"/>
-            <stop offset="55%" stop-color="#51341D"/>
-            <stop offset="100%" stop-color="#3E2614"/>
+            <stop offset="0%" stop-color="#765940"/>
+            <stop offset="58%" stop-color="#5B412D"/>
+            <stop offset="100%" stop-color="#483221"/>
           </linearGradient>
           <linearGradient id="wnVtFront" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#452A16"/>
-            <stop offset="100%" stop-color="#2A180B"/>
+            <stop offset="0%" stop-color="#4B3423"/>
+            <stop offset="100%" stop-color="#312014"/>
           </linearGradient>
-          <radialGradient id="wnVtVinyl" cx="44%" cy="38%" r="60%">
-            <stop offset="0%" stop-color="#383432"/>
-            <stop offset="55%" stop-color="#1A1817"/>
-            <stop offset="100%" stop-color="#0E0D0C"/>
+          <radialGradient id="wnVtVinyl" cx="42%" cy="35%" r="65%">
+            <stop offset="0%" stop-color="#35302C"/>
+            <stop offset="55%" stop-color="#1D1A18"/>
+            <stop offset="100%" stop-color="#12100F"/>
           </radialGradient>
         </defs>
-        <!-- Grounded contact shadow on travertine coffee table -->
-        <ellipse cx="58" cy="64.5" rx="51" ry="7.8" fill="rgba(22, 13, 6, 0.34)"/>
-        <!-- Walnut wooden front apron + chamfered top deck -->
-        <path d="M 10 47 L 106 47 L 104 59.5 C 103.5 62 101 63 97.5 63 L 18.5 63 C 15 63 12.5 62 12 59.5 Z" fill="url(#wnVtFront)" stroke="#24140A" stroke-width="1.1"/>
-        <path d="M 18 17 L 98 17 C 101.5 17 104 18.8 104.8 21.8 L 108 45.5 C 108.4 48.2 106 50.5 102.5 50.5 L 13.5 50.5 C 10 50.5 7.6 48.2 8 45.5 L 11.2 21.8 C 12 18.8 14.5 17 18 17 Z" fill="url(#wnVtTop)" stroke="#2C1A0D" stroke-width="1.2"/>
-        <line x1="14" y1="49.5" x2="102" y2="49.5" stroke="rgba(246, 214, 168, 0.25)" stroke-width="1"/>
-        <!-- Front brass trim + subtle warm LED indicator -->
-        <rect x="20" y="55" width="16" height="2.4" rx="1.2" fill="#C9A26B" opacity="0.72"/>
-        <circle class="wn-vt-led" cx="92" cy="56.2" r="2.2" fill="#7D5E44"/>
-        <!-- Perspective-foreshortened brass platter + rotating LP vinyl disc -->
-        <g transform="translate(49, 34) scale(1, 0.56)">
-          <circle cx="0" cy="2" r="30.5" fill="#B89158" stroke="#6E4E28" stroke-width="1.4"/>
+        <!-- Soft diffused contact shadow flush with travertine coffee table -->
+        <ellipse cx="60" cy="37.2" rx="54" ry="5.6" fill="rgba(26, 17, 9, 0.30)"/>
+        <ellipse cx="60" cy="36.2" rx="48" ry="3.2" fill="rgba(18, 11, 5, 0.32)"/>
+        <!-- Ultra-slim minimalist walnut plinth matching room camera angle -->
+        <path d="M 10 29.5 L 110 29.5 L 108.6 34.8 C 108.2 36 106.5 36.6 104 36.6 L 16 36.6 C 13.5 36.6 11.8 36 11.4 34.8 Z" fill="url(#wnVtFront)"/>
+        <path d="M 20 13.5 L 100 13.5 C 103 13.5 105 14.5 105.8 16.4 L 110.5 28.4 C 111 29.7 109.4 30.8 106.8 30.8 L 13.2 30.8 C 10.6 30.8 9 29.7 9.5 28.4 L 14.2 16.4 C 15 14.5 17 13.5 20 13.5 Z" fill="url(#wnVtTop)"/>
+        <line x1="14" y1="30.3" x2="106" y2="30.3" stroke="rgba(244, 224, 196, 0.22)" stroke-width="0.8"/>
+        <circle class="wn-vt-led" cx="98" cy="33.4" r="1.4" fill="#8A725B"/>
+        <!-- Shallow-perspective vinyl disc (ry/rx = 0.29 matches real coffee-table plane!) -->
+        <g transform="translate(50, 22.4) scale(1, 0.29)">
+          <circle cx="0" cy="3" r="32" fill="#9E825B" opacity="0.72"/>
           <g class="wn-vt-disc-spin">
-            <circle cx="0" cy="0" r="28.2" fill="url(#wnVtVinyl)" stroke="#2E2A27" stroke-width="1"/>
-            <circle cx="0" cy="0" r="23.2" fill="none" stroke="rgba(255,246,232,0.12)" stroke-width="0.9"/>
-            <circle cx="0" cy="0" r="18.6" fill="none" stroke="rgba(255,246,232,0.10)" stroke-width="0.8"/>
-            <circle cx="0" cy="0" r="14.2" fill="none" stroke="rgba(255,246,232,0.11)" stroke-width="0.8"/>
-            <!-- Subtle vinyl specular arc so rotation is unmistakably visible -->
-            <path d="M -21 -12 A 24 24 0 0 1 -6 -23" fill="none" stroke="rgba(255,245,226,0.34)" stroke-width="2.4" stroke-linecap="round"/>
-            <path d="M 10 21 A 23 23 0 0 0 22 8" fill="none" stroke="rgba(255,245,226,0.22)" stroke-width="2" stroke-linecap="round"/>
-            <!-- Warm terracotta & gold center record label -->
-            <circle cx="0" cy="0" r="9.4" fill="#B85D4B" stroke="#E5C088" stroke-width="1.2"/>
-            <circle cx="0" cy="0" r="6.2" fill="none" stroke="rgba(255,244,220,0.45)" stroke-width="0.7"/>
-            <circle cx="0" cy="-4.2" r="1.2" fill="#F6E3BC"/>
+            <circle cx="0" cy="0" r="30.2" fill="url(#wnVtVinyl)"/>
+            <circle cx="0" cy="0" r="24.5" fill="none" stroke="rgba(255,246,232,0.10)" stroke-width="1"/>
+            <circle cx="0" cy="0" r="19" fill="none" stroke="rgba(255,246,232,0.09)" stroke-width="0.9"/>
+            <path d="M -22 -14 A 26 26 0 0 1 -5 -25" fill="none" stroke="rgba(255,244,226,0.26)" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M 11 22 A 25 25 0 0 0 23 8" fill="none" stroke="rgba(255,244,226,0.16)" stroke-width="2" stroke-linecap="round"/>
+            <!-- Harmonized warm linen/oatmeal minimalist center label -->
+            <circle cx="0" cy="0" r="10" fill="#C7B296" stroke="#8C7154" stroke-width="1"/>
+            <circle cx="0" cy="-4.5" r="1.2" fill="#5A4330" opacity="0.65"/>
           </g>
-          <circle cx="0" cy="0" r="2.2" fill="#E6C996" stroke="#5A3B23" stroke-width="0.8"/>
+          <circle cx="0" cy="0" r="2.2" fill="#D8C2A2"/>
         </g>
-        <!-- Brushed brass tonearm pivot & S-arm -->
-        <ellipse cx="92" cy="24.5" rx="5.5" ry="3.4" fill="#C7A066" stroke="#5A3D1F" stroke-width="1"/>
+        <!-- Slim understated brushed-bronze tonearm -->
+        <ellipse cx="95.5" cy="18.2" rx="4.2" ry="1.8" fill="#B29670"/>
         <g class="wn-vt-arm">
-          <path d="M 92 24.5 C 91 31 87.5 37 82.5 41.5" fill="none" stroke="#E4C48B" stroke-width="2.2" stroke-linecap="round"/>
-          <rect x="78.2" y="39.8" width="5.8" height="3.4" rx="1" transform="rotate(-30 81 41.5)" fill="#34261B" stroke="#E4C48B" stroke-width="0.8"/>
+          <path d="M 95.5 18.2 L 85.5 25.4" fill="none" stroke="#CBB28D" stroke-width="1.6" stroke-linecap="round"/>
+          <rect x="81.6" y="24.2" width="4.8" height="2.2" rx="0.8" transform="rotate(-22 84 25.4)" fill="#382B20"/>
         </g>
-        <!-- Brass speed knob -->
-        <ellipse cx="94.5" cy="43.2" rx="3.4" ry="2.1" fill="#CFA96E" stroke="#5A3D1F" stroke-width="0.8"/>
       </svg>`;
   }
 
