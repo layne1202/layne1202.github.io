@@ -48,11 +48,11 @@
     </script>
     <link rel="stylesheet" href="withnana.css?v=20261207zv">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261207m">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261208f">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261208k">
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
     <link rel="prefetch" href="../gym/gym.css?v=20261208b">
-    <link rel="prefetch" href="../gym/gym.js?v=20261208b">
+    <link rel="prefetch" href="../gym/gym.js?v=20261208k">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -278,7 +278,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.4 5.2L20 10.5l-4.2 3.8 1 5.7L12 17.2 7.2 20l1-5.7L4 10.5l5.6-2.3L12 3z"/></svg>
               <span>典藏</span>
             </button>
-            <a href="../journal/" class="wn-study-top-btn" id="wn-header-study-link" title="主理人专属 · 推门进入午后书房" hidden>
+            <a href="../journal/" class="wn-study-top-btn" id="wn-header-study-link" data-door-target="journal" title="主理人专属 · 推门进入午后书房" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.5A2.5 2.5 0 014.5 3H10a2 2 0 012 2v14a1.5 1.5 0 00-1.5-1.5H4.5A2.5 2.5 0 012 15V5.5z"/><path d="M22 5.5A2.5 2.5 0 0019.5 3H14a2 2 0 00-2 2v14a1.5 1.5 0 011.5-1.5h6A2.5 2.5 0 0022 15V5.5z"/></svg>
               <span>书房</span>
             </a>
@@ -443,7 +443,7 @@
             </a>
 
             <!-- Owner-Only Live-Linked Study Corridor Card (100% Hidden from Partner!) -->
-            <a href="../journal/" class="wn-home-gym-bar wn-home-study-bar" id="wn-home-study-bar" hidden>
+            <a href="../journal/" class="wn-home-gym-bar wn-home-study-bar" id="wn-home-study-bar" data-door-target="journal" hidden>
               <span class="wn-hgb-icon is-study" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5A2.5 2.5 0 014.5 3H10a2 2 0 012 2v14a1.5 1.5 0 00-1.5-1.5H4.5A2.5 2.5 0 012 15V5.5z"/><path d="M22 5.5A2.5 2.5 0 0019.5 3H14a2 2 0 00-2 2v14a1.5 1.5 0 011.5-1.5h6A2.5 2.5 0 0022 15V5.5z"/></svg>
               </span>
@@ -1320,7 +1320,7 @@
           <button type="button" class="wn-sheet-tile" data-mob-act="wedding"><span>✦</span><strong>婚礼典藏馆</strong></button>
           <a href="../gym/" class="wn-sheet-tile" data-door-target="gym"><span>⚡</span><strong>栖光运动间</strong></a>
           <button type="button" class="wn-sheet-tile" data-mob-act="settings"><span>🛡</span><strong>安全与设定</strong></button>
-          <a href="../journal/" class="wn-sheet-tile" id="wn-mob-study-link" hidden><span>📖</span><strong>午后书房</strong></a>
+          <a href="../journal/" class="wn-sheet-tile" id="wn-mob-study-link" data-door-target="journal" hidden><span>📖</span><strong>午后书房</strong></a>
           <button type="button" class="wn-sheet-tile is-danger" data-mob-act="logout"><span>↪</span><strong>退出登录</strong></button>
         </div>
       </div>
@@ -1427,6 +1427,54 @@
       </div>
     </div>
 
+    <!-- Zero-Cut Persistent Audio Portal (Keeps Cottage Vinyl Playing Across Gym & Study) -->
+    <div id="wn-room-portal" class="wn-room-portal" hidden aria-label="跨空间无中断音乐容器">
+      <div class="wn-room-portal-loader" id="wn-room-portal-loader" aria-hidden="true">
+        <span class="wn-rp-spinner"></span>
+        <span id="wn-rp-loader-txt">正在推门进入…</span>
+      </div>
+      <iframe
+        id="wn-room-portal-frame"
+        class="wn-room-portal-frame"
+        title="栖光空间"
+        allow="autoplay; fullscreen; geolocation; clipboard-write"
+      ></iframe>
+      <!-- Floating Mini Vinyl Disc (Default Collapsed -> Tap to Expand, Draggable Edge-Snap) -->
+      <div id="wn-portal-vinyl" class="wn-portal-vinyl" data-side="right">
+        <div id="wn-pv-card" class="wn-pv-card" role="region" aria-label="随身黑胶播控" hidden>
+          <div class="wn-pv-head">
+            <span class="wn-pv-cover" id="wn-pv-cover" aria-hidden="true">
+              <span class="wn-pv-cover-label"></span>
+            </span>
+            <div class="wn-pv-meta">
+              <strong id="wn-pv-title">客厅黑胶唱片机</strong>
+              <small id="wn-pv-sub">轻点播放云端黑胶</small>
+            </div>
+            <button type="button" class="wn-pv-collapse" id="wn-pv-collapse" aria-label="收起为小黑胶圆钮" title="收起">×</button>
+          </div>
+          <div class="wn-pv-controls">
+            <button type="button" class="wn-pv-btn" data-pv-act="prev" aria-label="上一首" title="上一首">⏮</button>
+            <button type="button" class="wn-pv-btn is-primary" id="wn-pv-play-btn" data-pv-act="toggle" aria-label="播放或暂停" title="播放 / 暂停">▶</button>
+            <button type="button" class="wn-pv-btn" data-pv-act="next" aria-label="下一首" title="下一首">⏭</button>
+            <button type="button" class="wn-pv-studio-btn" data-pv-act="studio" title="打开完整黑胶歌单与点歌纸条">💿 歌单</button>
+          </div>
+          <div class="wn-pv-vol-row">
+            <button type="button" class="wn-pv-mute" id="wn-pv-mute" data-pv-act="mute" aria-label="静音或恢复音量" title="静音 / 恢复">🔉</button>
+            <input type="range" class="wn-pv-vol" id="wn-pv-vol" min="0" max="100" step="1" value="28" aria-label="黑胶音量">
+            <span class="wn-pv-vol-pct" id="wn-pv-vol-pct">28%</span>
+          </div>
+        </div>
+        <button type="button" class="wn-pv-fab" id="wn-pv-fab" aria-label="随身黑胶唱片 · 点击展开播控，可拖动位置" aria-expanded="false" title="随身黑胶唱片 · 点击展开">
+          <span class="wn-pv-disc" aria-hidden="true">
+            <span class="wn-pv-grooves"></span>
+            <span class="wn-pv-sheen"></span>
+            <span class="wn-pv-center"><span class="wn-pv-spindle"></span></span>
+          </span>
+          <span class="wn-pv-badge" id="wn-pv-badge" aria-hidden="true">♪</span>
+        </button>
+      </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="wn-toast" class="wn-toast" role="status" aria-live="polite" hidden></div>
 
@@ -1441,6 +1489,6 @@
     <script src="withnana-cottage-data.js?v=20261208g" defer></script>
     <script src="withnana-cottage.js?v=20261208h" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
-    <script src="withnana.js?v=20261208j" defer></script>
+    <script src="withnana.js?v=20261208k" defer></script>
   </body>
 </html>

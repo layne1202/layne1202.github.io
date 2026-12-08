@@ -19,6 +19,35 @@
       if ("serviceWorker" in navigator && location.protocol === "https:") {
         navigator.serviceWorker.register("/sw.js").catch(function () {});
       }
+      (function () {
+        try {
+          if (window.parent && window.parent !== window && window.parent.location.origin === window.location.origin) {
+            window.__WN_PORTAL_BRIDGE_ACTIVE = true;
+            window.parent.postMessage({ type: "wn-portal-ready" }, window.location.origin);
+            document.addEventListener("click", function (ev) {
+              if (ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+              var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+              if (!a || a.hasAttribute("download") || a.target === "_blank") return;
+              var rawHref = a.getAttribute("href") || "";
+              if (!rawHref || rawHref.charAt(0) === "#" || rawHref.indexOf("javascript:") === 0) return;
+              try {
+                var u = new URL(rawHref, window.location.href);
+                if (u.origin !== window.location.origin) return;
+                if (/^\/withnana(\/|$)/.test(u.pathname)) {
+                  ev.preventDefault();
+                  window.parent.postMessage({ type: "wn-portal-nav", target: "cottage", href: rawHref }, window.location.origin);
+                } else if (/^\/gym(\/|$)/.test(u.pathname)) {
+                  ev.preventDefault();
+                  window.parent.postMessage({ type: "wn-portal-nav", target: "gym", href: rawHref }, window.location.origin);
+                } else if (!/^\/journal(\/|$)/.test(u.pathname)) {
+                  ev.preventDefault();
+                  window.parent.postMessage({ type: "wn-portal-top", href: u.href }, window.location.origin);
+                }
+              } catch (e) {}
+            }, true);
+          }
+        } catch (e) {}
+      })();
     </script>
     <script>
       (function () {
@@ -3863,7 +3892,7 @@
     <script src="wisdom-bank.js?v=20261206p" defer></script>
     <script src="sanctuary-seal.js?v=20261206p" defer></script>
     <script src="sanctuary-motion.js?v=20261206p" defer></script>
-    <script src="journal.js?v=20261206p" defer></script>
+    <script src="journal.js?v=20261208k" defer></script>
     <script src="diary.js?v=20261206p" defer></script>
     <script src="sanctuary-window-scenes.js?v=20261206p" defer></script>
     <script src="sanctuary-atelier.js?v=20261206p" defer></script>

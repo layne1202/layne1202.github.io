@@ -1241,6 +1241,7 @@
     clearSwrBootSnapshot();
     try { sessionStorage.removeItem(WEATHER_CACHE_KEY); } catch {}
 
+    if (typeof closeRoomPortal === "function") closeRoomPortal({ fromPopState: true });
     if (typeof cottage !== "undefined" && cottage) cottage.destroy();
     if (typeof realMap !== "undefined" && realMap) realMap.destroy();
     if (!$("wn-cinema-overlay")?.hidden) closeCinema();
@@ -5882,9 +5883,454 @@
       .catch(() => {});
   }
 
+  /* ==================== ZERO-CUT PERSISTENT AUDIO PORTAL (GYM & STUDY) ==================== */
+  const PORTAL_VINYL_POS_KEY = "wn-portal-vinyl-pos-v1";
+  const portalState = {
+    open: false,
+    room: "",
+    expanded: false,
+    unsub: null,
+    volTimer: 0,
+    loaderTimer: 0,
+    clearTimer: 0,
+    baseTitle: document.title || "千里暖居 · 栖光 — 振国与娜娜的双城小屋",
+    initialized: false
+  };
+
+  function getCottageAudio() {
+    return window.WithNanaCottageData?.CottageAudio || null;
+  }
+
+  function ensurePortalAudioHooks() {
+    const audio = getCottageAudio();
+    if (!audio) return null;
+    if (state.cottageV2?.prefs?.music) {
+      audio.hydrateServerMusicPrefs?.(state.cottageV2.prefs.music);
+    }
+    if (cottage && !audio.musicEndedHandler) {
+      audio.musicEndedHandler = () => { cottage.playTrackByOffset?.(1); };
+    }
+    if (cottage && !audio.musicNavHandler) {
+      audio.musicNavHandler = (delta) => { cottage.playTrackByOffset?.(delta); };
+    }
+    return audio;
+  }
+
+  function persistPortalMusicVolCloud() {
+    const audio = getCottageAudio();
+    if (!audio || !state.authenticated) return;
+    if (portalState.volTimer) clearTimeout(portalState.volTimer);
+    portalState.volTimer = window.setTimeout(() => {
+      const ms = audio.getMusicState();
+      const payload = {
+        trackId: ms.track?.id || state.cottageV2?.prefs?.music?.trackId || "",
+        trackTitle: ms.track?.title || state.cottageV2?.prefs?.music?.trackTitle || "",
+        loopMode: ms.loopMode || "shuffle",
+        volume: ms.volume ?? 0.28,
+        backgroundPlay: ms.backgroundPlay !== false,
+        autoPlayDaily: ms.autoPlayDaily !== false
+      };
+      if (state.cottageV2?.prefs) {
+        state.cottageV2.prefs.music = { ...(state.cottageV2.prefs.music || {}), ...payload };
+      }
+      apiFetch("/home/prefs", { method: "PUT", body: JSON.stringify({ music: payload }) }).catch(() => {});
+    }, 420);
+  }
+
+  function applyPortalVinylPosition(side, bottomPx) {
+    const dock = $("wn-portal-vinyl");
+    if (!dock) return;
+    const isMobile = window.innerWidth <= 760;
+    const minBottom = isMobile ? 84 : 18;
+    const maxBottom = Math.max(minBottom + 20, window.innerHeight - 86);
+    const clampedBottom = Math.round(Math.max(minBottom, Math.min(maxBottom, Number(bottomPx) || (isMobile ? 98 : 24))));
+    const normSide = side === "left" ? "left" : "right";
+    dock.dataset.side = normSide;
+    dock.style.bottom = `${clampedBottom}px`;
+    dock.style.top = "auto";
+    if (normSide === "left") {
+      dock.style.left = isMobile ? "12px" : "18px";
+      dock.style.right = "auto";
+    } else {
+      dock.style.right = isMobile ? "12px" : "18px";
+      dock.style.left = "auto";
+    }
+  }
+
+  function restorePortalVinylPosition() {
+    const isMobile = window.innerWidth <= 760;
+    let side = "right";
+    let bottom = isMobile ? 98 : 24;
+    try {
+      const raw = JSON.parse(localStorage.getItem(PORTAL_VINYL_POS_KEY) || "null");
+      if (raw && (raw.side === "left" || raw.side === "right") && Number.isFinite(raw.bottom)) {
+        side = raw.side;
+        bottom = raw.bottom;
+      }
+    } catch {}
+    applyPortalVinylPosition(side, bottom);
+  }
+
+  function syncPortalVinylUi() {
+    const dock = $("wn-portal-vinyl");
+    if (!dock) return;
+    const audio = getCottageAudio();
+    const ms = audio?.getMusicState?.() || { track: null, playing: false, volume: 0.28, loopMode: "shuffle" };
+    const isPlaying = Boolean(ms.playing || audio?.hasActiveSound?.());
+    const volPct = Math.round((ms.volume ?? 0.28) * 100);
+
+    dock.classList.toggle("is-playing", isPlaying);
+    const badge = $("wn-pv-badge");
+    if (badge) badge.textContent = isPlaying ? "♫" : "♪";
+
+    const card = $("wn-pv-card");
+    const fab = $("wn-pv-fab");
+    if (card) card.hidden = !portalState.expanded;
+    if (fab) {
+      fab.setAttribute("aria-expanded", String(portalState.expanded));
+      fab.title = ms.track
+        ? `${isPlaying ? "正在播放" : "已暂停"}：${ms.track.title}（点击展开播控，可拖动位置）`
+        : "随身黑胶唱片 · 点击展开播放，可拖动位置";
+    }
+
+    const titleEl = $("wn-pv-title");
+    const subEl = $("wn-pv-sub");
+    const playBtn = $("wn-pv-play-btn");
+    const volEl = $("wn-pv-vol");
+    const volPctEl = $("wn-pv-vol-pct");
+    const muteBtn = $("wn-pv-mute");
+
+    if (titleEl) {
+      titleEl.textContent = ms.track?.title || (isPlaying ? "客厅黑胶暖音" : "客厅黑胶唱片机");
+    }
+    if (subEl) {
+      if (ms.track) {
+        const modeTxt = ms.loopMode === "single" ? "单曲循环" : ms.loopMode === "list" ? "列表循环" : "随机播放";
+        subEl.textContent = `${ms.track.artist ? `${ms.track.artist} · ` : ""}${ms.playing ? modeTxt : "已暂停"}`;
+      } else {
+        subEl.textContent = isPlaying ? "环境白噪播放中 · 点歌单切换" : "轻点 ▶ 随机播放云端黑胶";
+      }
+    }
+    if (playBtn) {
+      playBtn.textContent = isPlaying ? "⏸" : "▶";
+      playBtn.setAttribute("aria-label", isPlaying ? "暂停播放" : "开始播放");
+    }
+    if (volEl && document.activeElement !== volEl) {
+      volEl.value = String(volPct);
+    }
+    if (volPctEl) volPctEl.textContent = `${volPct}%`;
+    if (muteBtn) {
+      muteBtn.textContent = volPct <= 0 ? "🔇" : volPct < 35 ? "🔈" : volPct < 70 ? "🔉" : "🔊";
+    }
+  }
+
+  function setPortalVinylExpanded(expanded) {
+    portalState.expanded = Boolean(expanded);
+    syncPortalVinylUi();
+  }
+
+  function initPortalControlsOnce() {
+    if (portalState.initialized) return;
+    portalState.initialized = true;
+
+    const portalEl = $("wn-room-portal");
+    const frameEl = $("wn-room-portal-frame");
+    const dock = $("wn-portal-vinyl");
+    const fab = $("wn-pv-fab");
+    const card = $("wn-pv-card");
+    const collapseBtn = $("wn-pv-collapse");
+    const volEl = $("wn-pv-vol");
+
+    frameEl?.addEventListener("load", () => {
+      if (portalState.open) {
+        if (portalState.loaderTimer) { clearTimeout(portalState.loaderTimer); portalState.loaderTimer = 0; }
+        portalEl?.classList.add("is-loaded");
+      }
+    });
+
+    collapseBtn?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      setPortalVinylExpanded(false);
+    });
+
+    card?.addEventListener("click", async (ev) => {
+      const btn = ev.target?.closest?.("[data-pv-act]");
+      if (!btn) return;
+      ev.stopPropagation();
+      const act = btn.dataset.pvAct;
+      const audio = ensurePortalAudioHooks();
+      if (!audio) return;
+
+      if (act === "toggle") {
+        const ms = audio.getMusicState();
+        if (ms.playing) {
+          audio.pauseCloudTrack();
+        } else if (ms.track) {
+          await audio.playCloudTrack(ms.track, { fadeIn: true });
+        } else if (audio.hasActiveSound?.()) {
+          audio.stopAll?.();
+        } else if (cottage?.playTrackByOffset) {
+          const subEl = $("wn-pv-sub");
+          if (subEl) subEl.textContent = "正在调取云端黑胶…";
+          const started = await cottage.playTrackByOffset(0);
+          if (!started) {
+            showToast("💿 正在打开唱片机歌单…", 1800);
+            setPortalVinylExpanded(false);
+            cottage.openMixerModal?.();
+          }
+        }
+        syncPortalVinylUi();
+      } else if (act === "prev") {
+        await cottage?.playTrackByOffset?.(-1);
+        syncPortalVinylUi();
+      } else if (act === "next") {
+        await cottage?.playTrackByOffset?.(1);
+        syncPortalVinylUi();
+      } else if (act === "mute") {
+        audio.toggleMute?.();
+        persistPortalMusicVolCloud();
+        syncPortalVinylUi();
+      } else if (act === "studio") {
+        setPortalVinylExpanded(false);
+        cottage?.openMixerModal?.();
+      }
+    });
+
+    volEl?.addEventListener("input", (ev) => {
+      const audio = ensurePortalAudioHooks();
+      if (!audio) return;
+      const pct = Math.max(0, Math.min(100, Number(ev.target.value) || 0));
+      audio.setMusicVolume(pct / 100);
+      const volPctEl = $("wn-pv-vol-pct");
+      const muteBtn = $("wn-pv-mute");
+      if (volPctEl) volPctEl.textContent = `${pct}%`;
+      if (muteBtn) muteBtn.textContent = pct <= 0 ? "🔇" : pct < 35 ? "🔈" : pct < 70 ? "🔉" : "🔊";
+      persistPortalMusicVolCloud();
+    });
+
+    // Draggable edge-snap spinning mini vinyl disc (distinguishes <7px tap vs >=7px drag)
+    if (fab && dock) {
+      let drag = null;
+      fab.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0 && ev.pointerType === "mouse") return;
+        const rect = fab.getBoundingClientRect();
+        drag = {
+          id: ev.pointerId,
+          startX: ev.clientX,
+          startY: ev.clientY,
+          originLeft: rect.left,
+          originTop: rect.top,
+          moved: false
+        };
+        try { fab.setPointerCapture(ev.pointerId); } catch {}
+      });
+
+      fab.addEventListener("pointermove", (ev) => {
+        if (!drag || ev.pointerId !== drag.id) return;
+        const dx = ev.clientX - drag.startX;
+        const dy = ev.clientY - drag.startY;
+        if (!drag.moved && Math.hypot(dx, dy) >= 7) {
+          drag.moved = true;
+          dock.classList.add("is-dragging");
+          if (portalState.expanded) setPortalVinylExpanded(false);
+        }
+        if (!drag.moved) return;
+        const maxLeft = Math.max(8, window.innerWidth - 56);
+        const maxTop = Math.max(12, window.innerHeight - 62);
+        const nx = Math.max(8, Math.min(maxLeft, drag.originLeft + dx));
+        const ny = Math.max(12, Math.min(maxTop, drag.originTop + dy));
+        dock.style.left = `${Math.round(nx)}px`;
+        dock.style.top = `${Math.round(ny)}px`;
+        dock.style.right = "auto";
+        dock.style.bottom = "auto";
+      });
+
+      const finishDrag = (ev) => {
+        if (!drag || ev.pointerId !== drag.id) return;
+        const wasMoved = drag.moved;
+        drag = null;
+        try { fab.releasePointerCapture(ev.pointerId); } catch {}
+        dock.classList.remove("is-dragging");
+        if (wasMoved) {
+          const rect = fab.getBoundingClientRect();
+          const side = rect.left + rect.width / 2 < window.innerWidth / 2 ? "left" : "right";
+          const bottom = Math.round(window.innerHeight - rect.bottom);
+          applyPortalVinylPosition(side, bottom);
+          try {
+            localStorage.setItem(PORTAL_VINYL_POS_KEY, JSON.stringify({ side, bottom }));
+          } catch {}
+        } else {
+          setPortalVinylExpanded(!portalState.expanded);
+        }
+      };
+      fab.addEventListener("pointerup", finishDrag);
+      fab.addEventListener("pointercancel", finishDrag);
+    }
+
+    // Auto-collapse expanded mini player card when user taps inside the Gym/Study iframe or presses Escape
+    window.addEventListener("blur", () => {
+      if (!portalState.open || !portalState.expanded) return;
+      const simpleModal = $("wn-simple-modal");
+      if (simpleModal && !simpleModal.hidden) return;
+      setPortalVinylExpanded(false);
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && portalState.open && portalState.expanded) {
+        setPortalVinylExpanded(false);
+      }
+    });
+    window.addEventListener("resize", () => {
+      if (portalState.open) restorePortalVinylPosition();
+    });
+
+    // Browser Back button / iOS swipe-back returns cleanly to 暖居 without interrupting music
+    window.addEventListener("popstate", (ev) => {
+      if (portalState.open && !ev.state?.wnPortal) {
+        closeRoomPortal({ fromPopState: true });
+      }
+    });
+
+    // Same-origin cross-room doorway bridge (Gym <-> Study <-> Cottage)
+    window.addEventListener("message", (ev) => {
+      if (ev.origin !== window.location.origin) return;
+      const data = ev.data;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "wn-portal-nav") {
+        if (data.target === "cottage") {
+          closeRoomPortal();
+        } else if (data.target === "gym" || data.target === "journal") {
+          openRoomPortal(data.target, data.href, { replaceHistory: true });
+        }
+      } else if (data.type === "wn-portal-top" && typeof data.href === "string" && data.href) {
+        window.location.href = data.href;
+      } else if (data.type === "wn-portal-ready") {
+        if (portalState.open) {
+          if (portalState.loaderTimer) { clearTimeout(portalState.loaderTimer); portalState.loaderTimer = 0; }
+          $("wn-room-portal")?.classList.add("is-loaded");
+        }
+      } else if (data.type === "wn-portal-close") {
+        closeRoomPortal();
+      }
+    });
+  }
+
+  function resolvePortalRoomUrl(room, rawHref) {
+    const fallback = room === "journal" ? "../journal/" : "../gym/";
+    try {
+      const url = new URL(rawHref || fallback, window.location.href);
+      if (url.origin !== window.location.origin) return fallback;
+      url.searchParams.set("portal", "1");
+      return url.pathname + url.search + url.hash;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function openRoomPortal(room, href, { replaceHistory = false } = {}) {
+    const portalEl = $("wn-room-portal");
+    const frameEl = $("wn-room-portal-frame");
+    if (!portalEl || !frameEl) {
+      window.location.href = href || (room === "journal" ? "../journal/" : "../gym/");
+      return;
+    }
+    initPortalControlsOnce();
+    if (portalState.clearTimer) { clearTimeout(portalState.clearTimer); portalState.clearTimer = 0; }
+    if (portalState.loaderTimer) { clearTimeout(portalState.loaderTimer); portalState.loaderTimer = 0; }
+
+    // Close mobile More Sheet if open so returning to 暖居 is clean
+    const moreSheet = $("wn-mob-more-sheet");
+    if (moreSheet && !moreSheet.hidden) closeModal("wn-mob-more-sheet");
+
+    const wasOpen = portalState.open;
+    if (!wasOpen) {
+      portalState.baseTitle = document.title || portalState.baseTitle;
+    }
+    portalState.open = true;
+    portalState.room = room;
+    portalState.expanded = false; // Default collapsed into spinning mini vinyl disc!
+
+    const loaderTxt = $("wn-rp-loader-txt");
+    if (loaderTxt) loaderTxt.textContent = room === "journal" ? "正在推门进入午后书房…" : "正在推门进入栖光运动间…";
+    frameEl.title = room === "journal" ? "午后书房 · Journal" : "栖光运动间 · Kinetic Room";
+    document.title = frameEl.title;
+
+    portalEl.classList.remove("is-loaded");
+    portalEl.hidden = false;
+    document.documentElement.classList.add("wn-portal-open");
+    requestAnimationFrame(() => portalEl.classList.add("is-visible"));
+
+    // Pause Cottage visual loops (RAF/pet canvas) to save GPU while keeping CottageAudio playing!
+    try { cottage?.setActive?.(false); } catch {}
+
+    const audio = ensurePortalAudioHooks();
+    if (portalState.unsub) { try { portalState.unsub(); } catch {} portalState.unsub = null; }
+    if (audio?.onMusicChange) {
+      portalState.unsub = audio.onMusicChange((_snap, reason) => {
+        if (reason === "state") syncPortalVinylUi();
+      });
+    }
+    restorePortalVinylPosition();
+    syncPortalVinylUi();
+
+    const targetUrl = resolvePortalRoomUrl(room, href);
+    try {
+      const nextHash = `#portal-${room}`;
+      if (!wasOpen && !replaceHistory) {
+        window.history.pushState({ wnPortal: room, url: targetUrl }, "", nextHash);
+      } else {
+        window.history.replaceState({ wnPortal: room, url: targetUrl }, "", nextHash);
+      }
+    } catch {}
+
+    portalState.loaderTimer = window.setTimeout(() => {
+      portalEl.classList.add("is-loaded");
+    }, 850);
+    frameEl.src = targetUrl;
+  }
+
+  function closeRoomPortal({ fromPopState = false } = {}) {
+    if (!portalState.open) return;
+    const portalEl = $("wn-room-portal");
+    const frameEl = $("wn-room-portal-frame");
+
+    portalState.open = false;
+    portalState.room = "";
+    portalState.expanded = false;
+    if (portalState.loaderTimer) { clearTimeout(portalState.loaderTimer); portalState.loaderTimer = 0; }
+    if (portalState.unsub) { try { portalState.unsub(); } catch {} portalState.unsub = null; }
+
+    document.documentElement.classList.remove("wn-portal-open");
+    document.title = portalState.baseTitle || "千里暖居 · 栖光 — 振国与娜娜的双城小屋";
+
+    if (portalEl) {
+      portalEl.classList.remove("is-visible");
+      portalState.clearTimer = window.setTimeout(() => {
+        if (!portalState.open) {
+          portalEl.hidden = true;
+          portalEl.classList.remove("is-loaded");
+          if (frameEl) frameEl.src = "about:blank";
+        }
+      }, 190);
+    }
+
+    if (state.activeTab === "cottage") {
+      try { cottage?.setActive?.(true); } catch {}
+    }
+    if (state.authenticated) {
+      refreshLivePulse().catch(() => {});
+    }
+
+    if (!fromPopState && window.history.state?.wnPortal) {
+      try { window.history.back(); } catch {}
+    }
+  }
+
   function playDoorTransitionToGym(href) {
-    // Instant zero-delay navigation (eliminated 280ms+700ms fake curtain lag!)
-    window.location.href = href || "../gym/";
+    openRoomPortal("gym", href || "../gym/");
+  }
+
+  function playDoorTransitionToStudy(href) {
+    openRoomPortal("journal", href || "../journal/");
   }
 
   function playReturnFromGymIfNeeded() {
@@ -5905,8 +6351,16 @@
     link.addEventListener("pointerdown", warmGymSwrCache, { passive: true });
     link.addEventListener("touchstart", warmGymSwrCache, { passive: true });
     link.addEventListener("click", (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
       ev.preventDefault();
       playDoorTransitionToGym(link.getAttribute("href"));
+    });
+  });
+  document.querySelectorAll('[data-door-target="journal"]').forEach((link) => {
+    link.addEventListener("click", (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+      ev.preventDefault();
+      playDoorTransitionToStudy(link.getAttribute("href"));
     });
   });
   checkSessionOnBoot();

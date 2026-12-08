@@ -8925,6 +8925,37 @@
     showAuthBanner
   };
 
+  /* ======================== ZERO-CUT WITHNANA PORTAL BRIDGE ======================== */
+  try {
+    if (window.parent && window.parent !== window && window.parent.location?.origin === window.location.origin) {
+      window.parent.postMessage({ type: "wn-portal-ready" }, window.location.origin);
+      if (!window.__WN_PORTAL_BRIDGE_ACTIVE) {
+        window.__WN_PORTAL_BRIDGE_ACTIVE = true;
+        document.addEventListener("click", (ev) => {
+          if (ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+          const a = ev.target?.closest?.("a[href]");
+          if (!a || a.hasAttribute("download") || a.target === "_blank") return;
+          const rawHref = a.getAttribute("href") || "";
+          if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("javascript:")) return;
+          try {
+            const u = new URL(rawHref, window.location.href);
+            if (u.origin !== window.location.origin) return;
+            if (/^\/withnana(\/|$)/.test(u.pathname)) {
+              ev.preventDefault();
+              window.parent.postMessage({ type: "wn-portal-nav", target: "cottage", href: rawHref }, window.location.origin);
+            } else if (/^\/gym(\/|$)/.test(u.pathname)) {
+              ev.preventDefault();
+              window.parent.postMessage({ type: "wn-portal-nav", target: "gym", href: rawHref }, window.location.origin);
+            } else if (!/^\/journal(\/|$)/.test(u.pathname)) {
+              ev.preventDefault();
+              window.parent.postMessage({ type: "wn-portal-top", href: u.href }, window.location.origin);
+            }
+          } catch {}
+        }, true);
+      }
+    }
+  } catch {}
+
   /* ======================== INIT ======================== */
   const exportMdLink = $("export-md-link");
   const exportJsonLink = $("export-json-link");

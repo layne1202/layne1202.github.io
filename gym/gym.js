@@ -388,7 +388,21 @@
       .catch(() => {});
   }
 
+  function isEmbeddedInWithNanaPortal() {
+    try {
+      return Boolean(window.parent && window.parent !== window && window.parent.location?.origin === window.location.origin);
+    } catch {
+      return false;
+    }
+  }
+
   function navigateBackToCottage(href) {
+    if (isEmbeddedInWithNanaPortal()) {
+      try {
+        window.parent.postMessage({ type: "wn-portal-nav", target: "cottage", href: href || "../withnana/" }, window.location.origin);
+        return;
+      } catch {}
+    }
     // Instant zero-delay return to Cottage (eliminated 260ms+660ms fake curtain lag!)
     window.location.href = href || "../withnana/";
   }
@@ -2850,10 +2864,34 @@
       link.addEventListener("pointerdown", warmCottageSwrCache, { passive: true });
       link.addEventListener("touchstart", warmCottageSwrCache, { passive: true });
       link.addEventListener("click", (ev) => {
+        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
         ev.preventDefault();
         navigateBackToCottage(link.getAttribute("href"));
       });
     });
+
+    // Zero-cut cross-room navigation when embedded in WithNana Persistent Audio Portal
+    if (isEmbeddedInWithNanaPortal()) {
+      try { window.parent.postMessage({ type: "wn-portal-ready" }, window.location.origin); } catch {}
+      document.addEventListener("click", (ev) => {
+        if (ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+        const a = ev.target?.closest?.("a[href]");
+        if (!a || a.hasAttribute("download") || a.target === "_blank") return;
+        const rawHref = a.getAttribute("href") || "";
+        if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("javascript:")) return;
+        try {
+          const u = new URL(rawHref, window.location.href);
+          if (u.origin !== window.location.origin) return;
+          if (/^\/withnana(\/|$)/.test(u.pathname)) {
+            ev.preventDefault();
+            window.parent.postMessage({ type: "wn-portal-nav", target: "cottage", href: rawHref }, window.location.origin);
+          } else if (/^\/journal(\/|$)/.test(u.pathname)) {
+            ev.preventDefault();
+            window.parent.postMessage({ type: "wn-portal-nav", target: "journal", href: rawHref }, window.location.origin);
+          }
+        } catch {}
+      }, true);
+    }
 
     // Theme & Privacy controls
     $("kr-auth-theme-btn")?.addEventListener("click", cycleThemeMode);
