@@ -2136,7 +2136,7 @@ body.is-candlelight .wn-cottage-shell.is-fire-lit .wn-wf-2 img {
 .wn-win-weather-bar {
   position: absolute;
   left: 37.1%;
-  top: 43.2%;
+  top: 28.5%;
   width: 26.8%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2144,7 +2144,7 @@ body.is-candlelight .wn-cottage-shell.is-fire-lit .wn-wf-2 img {
   justify-items: center;
   gap: 3.4%;
   pointer-events: none;
-  z-index: 12;
+  z-index: 26;
   transition: opacity 220ms ease, transform 220ms ease;
 }
 .wn-win-weather-bar[hidden] {
@@ -4023,7 +4023,7 @@ body.is-candlelight .wn-pet-svg {
   }
   .wn-win-weather-bar {
     left: 36.9%;
-    top: 42.6%;
+    top: 25.5%;
     width: 27.2%;
     gap: 2.6%;
   }
@@ -8920,208 +8920,4 @@ body.is-candlelight .wn-rug-caught-card {
 .wn-rug-hist-item small {
   font-size: 0.70rem;
   color: var(--muted);
-}
-
-/* ==================== 34-PROVINCE WINDOW VISTA HUD & ATLAS GALLERY (20261208s) ==================== */
-#wn-win-weather-bar {
-  display: flex !important;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  pointer-events: none;
-  z-index: 26 !important;
-}
-.wn-win-badges-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: 100%;
-  align-items: center;
-  justify-items: center;
-  gap: 4px;
-}
-#wn-win-weather-bar.is-together .wn-win-badges-row {
-  grid-template-columns: 1fr;
-}
-.wn-win-vista-acts {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: nowrap;
-  gap: 5px;
-  width: max-content;
-  pointer-events: auto;
-}
-.wn-win-vista-btn {
-  height: 22px;
-  padding: 0 9px;
-  border-radius: 999px;
-  border: 0.5px solid rgba(255, 244, 224, 0.36);
-  background: rgba(24, 18, 14, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: #FFF9EE;
-  font-size: 0.64rem;
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-  letter-spacing: 0.01em;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(12, 8, 5, 0.28);
-  transition: transform 120ms ease, background 150ms ease;
-}
-.wn-win-vista-btn[hidden] {
-  display: none !important;
-}
-.wn-win-vista-btn:hover {
-  background: rgba(188, 92, 68, 0.86);
-}
-.wn-win-vista-btn:active {
-  transform: scale(0.93);
-}
-
-.wn-vista-atlas {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.wn-va-pane-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px;
-}
-.wn-va-pane-btn {
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 11px;
-  border: 0.5px solid var(--lux-hairline);
-  background: var(--lux-card, #FFFDF9);
-  color: var(--muted);
-  font-size: 0.76rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.wn-va-pane-btn.is-active {
-  border-color: rgba(196, 96, 76, 0.48);
-  background: rgba(196, 96, 76, 0.10);
-  color: #B44D3E;
-}
-.wn-va-meta-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 11px;
-  border-radius: 10px;
-  background: rgba(164, 134, 96, 0.08);
-  font-size: 0.74rem;
-  color: var(--muted);
-}
-.wn-va-meta-bar strong {
-  color: var(--text-strong);
-}
-.wn-va-reset-btn {
-  border: 0.5px solid rgba(196, 96, 76, 0.36);
-  border-radius: 999px;
-  padding: 2px 9px;
-  background: rgba(196, 96, 76, 0.10);
-  color: #B44D3E;
-  font-size: 0.68rem;
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.wn-va-regions {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  gap: 5px;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-.wn-va-regions::-webkit-scrollbar {
-  display: none;
-}
-.wn-va-reg-pill {
-  flex: 0 0 auto;
-  height: 27px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 0.5px solid var(--lux-hairline);
-  background: var(--lux-card, #FFFDF9);
-  color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.wn-va-reg-pill.is-active {
-  background: #C45C48;
-  border-color: #C45C48;
-  color: #FFFDF9;
-}
-.wn-va-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  max-height: 52dvh;
-  overflow-y: auto;
-  padding: 2px 1px;
-}
-.wn-va-card {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 4px;
-  border-radius: 12px;
-  border: 1px solid var(--lux-hairline);
-  background: var(--lux-card, #FFFDF9);
-  cursor: pointer;
-  text-align: left;
-  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
-}
-.wn-va-card:active {
-  transform: scale(0.96);
-}
-.wn-va-card.is-active {
-  border-color: #C45C48;
-  box-shadow: 0 0 0 1.5px rgba(196, 96, 76, 0.28);
-}
-.wn-va-thumb {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 3 / 4;
-  border-radius: 8px;
-  overflow: hidden;
-  background: rgba(164, 134, 96, 0.14);
-}
-.wn-va-thumb img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.wn-va-prov-tag {
-  position: absolute;
-  left: 5px;
-  top: 5px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(20, 16, 13, 0.64);
-  backdrop-filter: blur(6px);
-  color: #FFF9EE;
-  font-size: 0.62rem;
-  font-weight: 600;
-}
-.wn-va-lm-name {
-  font-size: 0.70rem;
-  font-weight: 600;
-  color: var(--text-strong);
-  padding: 0 3px 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }

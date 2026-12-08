@@ -303,28 +303,61 @@
     ["taiwan", ["台湾", "台", "台北", "高雄", "台中", "台南", "花莲", "垦丁", "日月潭", "阿里山", "九份", "基隆", "新竹", "澎湖"]]
   ];
 
-  function resolveProvinceKey(cityOrProvince = "", fallbackKey = "shanghai") {
-    const raw = String(cityOrProvince || "").trim();
-    if (!raw) return fallbackKey;
-    if (PROVINCE_VISTAS[raw]) return raw;
-
-    // 1. Check shared WithNanaData CITY_ATLAS exact/fuzzy province first
-    try {
-      const hit = window.WithNanaData?.lookupCityCoords?.(raw);
-      if (hit?.province) {
-        for (const [key, cfg] of Object.entries(PROVINCE_VISTAS)) {
-          if (hit.province.includes(cfg.short) || cfg.province === hit.province) return key;
-        }
-      }
-    } catch {}
-
-    // 2. Match against comprehensive 34-province + 260-city alias table
-    const norm = raw.replace(/(特别行政区|自治区|市|省|县|区)$/u, "");
-    for (const [key, tokens] of PROVINCE_MATCH_RULES) {
-      if (tokens.some((tk) => norm === tk || raw.includes(tk) || (norm.length >= 2 && tk.includes(norm)))) {
-        return key;
+  function resolveProvinceByCoords(lat, lon) {
+    const la = Number(lat);
+    const lo = Number(lon);
+    if (!Number.isFinite(la) || !Number.isFinite(lo)) return "";
+    // Reject coordinates clearly outside China bounding box
+    if (la < 17 || la > 54.5 || lo < 72.5 || lo > 136) return "";
+    const atlas = window.WithNanaData?.CITY_ATLAS;
+    if (!Array.isArray(atlas) || !atlas.length) return "";
+    let bestProv = "";
+    let bestDist2 = Infinity;
+    for (const c of atlas) {
+      if (c.region !== "cn" || !Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
+      const d2 = (c.lat - la) * (c.lat - la) + (c.lon - lo) * (c.lon - lo);
+      if (d2 < bestDist2) {
+        bestDist2 = d2;
+        bestProv = c.province || "";
       }
     }
+    if (bestProv) {
+      for (const [key, cfg] of Object.entries(PROVINCE_VISTAS)) {
+        if (bestProv.includes(cfg.short) || cfg.province === bestProv) return key;
+      }
+    }
+    return "";
+  }
+
+  function resolveProvinceKey(cityOrProvince = "", fallbackKey = "shanghai", lat = null, lon = null) {
+    const raw = String(cityOrProvince || "").trim();
+    if (raw) {
+      if (PROVINCE_VISTAS[raw]) return raw;
+
+      // 1. Check shared WithNanaData CITY_ATLAS exact/fuzzy province first
+      try {
+        const hit = window.WithNanaData?.lookupCityCoords?.(raw);
+        if (hit?.province) {
+          for (const [key, cfg] of Object.entries(PROVINCE_VISTAS)) {
+            if (hit.province.includes(cfg.short) || cfg.province === hit.province) return key;
+          }
+        }
+      } catch {}
+
+      // 2. Match against comprehensive 34-province + 260-city alias table
+      // Single-char abbreviations (e.g. 鲁/晋/沪/新/台) only match exact 1-char strings, never substrings of county names like 平鲁区!
+      const norm = raw.replace(/(特别行政区|自治区|市|省|县|区)$/u, "");
+      for (const [key, tokens] of PROVINCE_MATCH_RULES) {
+        if (tokens.some((tk) => norm === tk || (tk.length >= 2 && raw.includes(tk)) || (norm.length >= 2 && tk.length >= 2 && tk.includes(norm)))) {
+          return key;
+        }
+      }
+    }
+
+    // 3. Nearest-province GPS coordinate fallback (guarantees even rural counties/townships map accurately!)
+    const byCoord = resolveProvinceByCoords(lat, lon);
+    if (byCoord) return byCoord;
+
     return fallbackKey;
   }
 
@@ -395,57 +428,21 @@
       }));
     }
 
-    static resolveProvinceKey(cityName, fallbackKey = "shanghai") {
-      return resolveProvinceKey(cityName, fallbackKey);
+    static resolveProvinceKey(cityName, fallbackKey = "shanghai", lat = null, lon = null) {
+      return resolveProvinceKey(cityName, fallbackKey, lat, lon);
     }
 
     getCacheSig() {
       const classicSig = `${Boolean(this.art.day)}|${Boolean(this.art.dusk)}|${Boolean(this.art.night)}`;
-      const hOv = this.panePreviewOverride.him ? `${this.panePreviewOverride.him.provinceKey}:${this.panePreviewOverride.him.landmarkId}` : "";
-      const rOv = this.panePreviewOverride.her ? `${this.panePreviewOverride.her.provinceKey}:${this.panePreviewOverride.her.landmarkId}` : "";
       const hLm = this.paneLandmarkMap.him?.landmarkId || "";
       const rLm = this.paneLandmarkMap.her?.landmarkId || "";
-      return `${classicSig}|${this.plateVersionTick}|${hOv}|${rOv}|${hLm}|${rLm}`;
+      return `${classicSig}|${this.plateVersionTick}|${hLm}|${rLm}`;
     }
 
-    setPanePreview(paneId, provinceKey, landmarkId = "") {
+    resolveLandmarkForPane(paneId = "him", cityName = "", cityKind = "", lat = null, lon = null) {
       const slot = paneId === "her" ? "her" : "him";
-      if (!provinceKey) {
-        this.panePreviewOverride[slot] = null;
-        this.lastDrawSig = "";
-        this.onArtReady?.();
-        return null;
-      }
-      const cfg = PROVINCE_VISTAS[provinceKey];
-      if (!cfg) return null;
-      const lm = cfg.landmarks.find((x) => x.id === landmarkId) || cfg.landmarks[0];
-      this.panePreviewOverride[slot] = { provinceKey, landmarkId: lm.id };
-      this.paneLandmarkMap[slot] = { citySig: "__preview__", provinceKey, landmarkId: lm.id };
-      this.lastDrawSig = "";
-      this.onArtReady?.();
-      return { provinceKey, province: cfg.short, landmark: lm };
-    }
-
-    clearPreviews() {
-      this.panePreviewOverride.him = null;
-      this.panePreviewOverride.her = null;
-      this.paneLandmarkMap.him = null;
-      this.paneLandmarkMap.her = null;
-      this.lastDrawSig = "";
-      this.onArtReady?.();
-    }
-
-    resolveLandmarkForPane(paneId = "him", cityName = "", cityKind = "") {
-      const slot = paneId === "her" ? "her" : "him";
-      const ov = this.panePreviewOverride[slot];
-      if (ov && PROVINCE_VISTAS[ov.provinceKey]) {
-        const cfg = PROVINCE_VISTAS[ov.provinceKey];
-        const lm = cfg.landmarks.find((x) => x.id === ov.landmarkId) || cfg.landmarks[0];
-        return { provinceKey: ov.provinceKey, provinceShort: cfg.short, landmark: lm, isMulti: cfg.landmarks.length > 1, isPreview: true };
-      }
-
       const fallbackKey = cityKind === "taiyuan" || slot === "her" ? "shanxi" : "shanghai";
-      const provinceKey = resolveProvinceKey(cityName, fallbackKey);
+      const provinceKey = resolveProvinceKey(cityName, fallbackKey, lat, lon);
       const cfg = PROVINCE_VISTAS[provinceKey] || PROVINCE_VISTAS[fallbackKey];
       const citySig = `${provinceKey}|${String(cityName || "").trim()}`;
       const existing = this.paneLandmarkMap[slot];
@@ -453,13 +450,12 @@
       if (existing && existing.citySig === citySig) {
         const found = cfg.landmarks.find((x) => x.id === existing.landmarkId);
         if (found) {
-          return { provinceKey, provinceShort: cfg.short, landmark: found, isMulti: cfg.landmarks.length > 1, isPreview: false };
+          return { provinceKey, provinceShort: cfg.short, landmark: found, isMulti: cfg.landmarks.length > 1 };
         }
       }
 
-      // First pick for this city in the current session:
-      // - If the city matches a specific sub-landmark affinity (e.g. 平遥 -> 平遥古城, 大同 -> 悬空寺, 忻州 -> 五台山), favor it 65% of the time and rotate others 35%
-      // - For Shanghai / Taiyuan / general Shanxi, pick randomly across all 4 landmarks so every visit feels fresh!
+      // Automatic landmark selection strictly driven by real location:
+      // - Multi-landmark provinces (Shanghai 4, Shanxi 4) pick randomly per session (with affinity for Pingyao/Datong/Wutai)
       let picked = cfg.landmarks[0];
       if (cfg.landmarks.length > 1) {
         const cleanCity = String(cityName || "").trim();
@@ -473,27 +469,7 @@
         }
       }
       this.paneLandmarkMap[slot] = { citySig, provinceKey, landmarkId: picked.id };
-      return { provinceKey, provinceShort: cfg.short, landmark: picked, isMulti: cfg.landmarks.length > 1, isPreview: false };
-    }
-
-    cycleLandmark(paneId = "him", cityName = "", cityKind = "") {
-      const slot = paneId === "her" ? "her" : "him";
-      const cur = this.resolveLandmarkForPane(slot, cityName, cityKind);
-      const cfg = PROVINCE_VISTAS[cur.provinceKey];
-      if (!cfg || cfg.landmarks.length <= 1) return cur;
-      const curIdx = cfg.landmarks.findIndex((x) => x.id === cur.landmark.id);
-      const nextLm = cfg.landmarks[(curIdx + 1) % cfg.landmarks.length];
-      if (this.panePreviewOverride[slot]) {
-        this.panePreviewOverride[slot].landmarkId = nextLm.id;
-      }
-      this.paneLandmarkMap[slot] = {
-        citySig: this.paneLandmarkMap[slot]?.citySig || `${cur.provinceKey}|${String(cityName || "").trim()}`,
-        provinceKey: cur.provinceKey,
-        landmarkId: nextLm.id
-      };
-      this.lastDrawSig = "";
-      this.onArtReady?.();
-      return { ...cur, landmark: nextLm };
+      return { provinceKey, provinceShort: cfg.short, landmark: picked, isMulti: cfg.landmarks.length > 1 };
     }
 
     _ensurePhaseArt(phase) {
@@ -622,33 +598,39 @@
         cy = slack * 0.36;
       }
       ctx.save();
-      // Real-time astronomical color grading for bespoke daylight province plates
-      if (typeof ctx.filter === "string") {
-        if (phase === "night") {
-          ctx.filter = "brightness(0.42) contrast(1.14) saturate(0.68) hue-rotate(8deg)";
-        } else if (phase === "dusk") {
-          ctx.filter = "brightness(0.84) contrast(1.06) saturate(1.12) sepia(0.24)";
-        } else if (phase === "dawn") {
-          ctx.filter = "brightness(0.95) contrast(0.98) saturate(1.04) sepia(0.10)";
-        }
-      }
       ctx.drawImage(img, cx, cy, cw, ch, x, y, w, h);
-      ctx.restore();
 
-      // Layered optical atmospheric sky grading (ensures Safari & all browsers look rich at Dawn/Dusk/Night!)
+      // Hardware-accelerated Safari-safe optical time-of-day grading via native Canvas2D multiply/overlay!
       if (phase === "night") {
+        ctx.globalCompositeOperation = "multiply";
+        const mg = ctx.createLinearGradient(x, y, x, y + h);
+        mg.addColorStop(0, "#152340");
+        mg.addColorStop(0.55, "#233658");
+        mg.addColorStop(1, "#182438");
+        ctx.fillStyle = mg;
+        ctx.fillRect(x, y, w, h);
+
+        ctx.globalCompositeOperation = "source-over";
         const ng = ctx.createLinearGradient(x, y, x, y + h);
-        ng.addColorStop(0, "rgba(10, 20, 42, 0.62)");
-        ng.addColorStop(0.52, "rgba(18, 32, 60, 0.44)");
-        ng.addColorStop(1, "rgba(12, 20, 36, 0.56)");
+        ng.addColorStop(0, "rgba(8, 16, 34, 0.42)");
+        ng.addColorStop(0.6, "rgba(12, 22, 42, 0.24)");
+        ng.addColorStop(1, "rgba(10, 16, 28, 0.34)");
         ctx.fillStyle = ng;
         ctx.fillRect(x, y, w, h);
       } else if (phase === "dusk") {
+        ctx.globalCompositeOperation = "multiply";
+        const mg = ctx.createLinearGradient(x, y, x, y + h);
+        mg.addColorStop(0, "#B898B4");
+        mg.addColorStop(0.52, "#E8B088");
+        mg.addColorStop(1, "#B89680");
+        ctx.fillStyle = mg;
+        ctx.fillRect(x, y, w, h);
+
+        ctx.globalCompositeOperation = "source-over";
         const dg = ctx.createLinearGradient(x, y, x, y + h);
-        dg.addColorStop(0, "rgba(56, 48, 92, 0.30)");
-        dg.addColorStop(0.46, "rgba(218, 122, 88, 0.32)");
-        dg.addColorStop(0.78, "rgba(246, 178, 114, 0.24)");
-        dg.addColorStop(1, "rgba(42, 32, 40, 0.20)");
+        dg.addColorStop(0, "rgba(48, 42, 86, 0.24)");
+        dg.addColorStop(0.5, "rgba(226, 132, 92, 0.24)");
+        dg.addColorStop(1, "rgba(40, 28, 36, 0.16)");
         ctx.fillStyle = dg;
         ctx.fillRect(x, y, w, h);
       } else if (phase === "dawn") {
@@ -659,6 +641,7 @@
         ctx.fillStyle = rg;
         ctx.fillRect(x, y, w, h);
       }
+      ctx.restore();
       return true;
     }
 
@@ -718,12 +701,12 @@
       ctx.restore();
     }
 
-    drawPane(ctx, { x, y, w, h, cityKind, cityName = "", paneId = "him", weather, ts, curtainsOpen }) {
+    drawPane(ctx, { x, y, w, h, cityKind, cityName = "", lat = null, lon = null, paneId = "him", weather, ts, curtainsOpen }) {
       const wc = classifyWeather(weather);
       const solar = resolveSolarContext(weather);
       const stops = getSkyStops(solar.phase, wc);
 
-      const resolved = this.resolveLandmarkForPane(paneId, cityName, cityKind);
+      const resolved = this.resolveLandmarkForPane(paneId, cityName, cityKind, lat, lon);
       const lm = resolved.landmark;
       const panX = Math.sin(ts * 0.00018) * 0.42;
 
