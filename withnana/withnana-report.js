@@ -953,7 +953,8 @@
           ctx.fillStyle = T.accent;
           ctx.font = `700 16px ${MONO}`;
           ctx.textAlign = "center";
-          ctx.fillText(`NO.${String(r.episodeNum || idx + 1).padStart(2, "0")}`, mapX + 57, ry + 36.5);
+          const badgeDate = String(r.startDate || "").slice(5, 10).replace(/-/g, ".") || "✦";
+          ctx.fillText(badgeDate, mapX + 57, ry + 36.5);
 
           // Route & Title
           const fromC = window.WithNanaData.normalizeCityName(r.fromCity || ds.himCity);

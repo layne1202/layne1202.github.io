@@ -1316,7 +1316,7 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261208d");
+          await loadScriptOnce("withnana-map.js?v=20261208i");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
@@ -1353,7 +1353,7 @@
     if (!reportLoadPromise) {
       reportLoadPromise = (async () => {
         if (typeof window.WithNanaFootprintReport === "undefined") {
-          await loadScriptOnce("withnana-report.js?v=20261208d");
+          await loadScriptOnce("withnana-report.js?v=20261208i");
         }
         if (!footprintReport && window.WithNanaFootprintReport) {
           footprintReport = new window.WithNanaFootprintReport({
@@ -1862,7 +1862,7 @@
     }
     const targetReu = resolvedReuId ? state.reunions.find((r) => r.id === resolvedReuId) : null;
     if (targetReu) {
-      showToast(`🎫 已将 ${uniqueIds.length} 张照片关联至「第 ${targetReu.episodeNum} 次 · ${targetReu.title}」并同步相聚卷宗 ✦`, 2800);
+      showToast(`🎫 已将 ${uniqueIds.length} 张照片关联至「${targetReu.title || targetReu.city || "本次相聚"}」并同步相聚卷宗 ✦`, 2800);
     } else {
       showToast(`已取消 ${uniqueIds.length} 张照片的相聚关联 ✦`, 2200);
     }
@@ -1912,7 +1912,7 @@
                     const range = r.endDate && r.endDate !== r.startDate ? `${r.startDate} ~ ${r.endDate}` : r.startDate || "";
                     return `
                       <button type="button" class="wn-bind-reu-item${cityHit || dateOverlap ? " is-recommended" : ""}" data-bind-reu-id="${escapeHtml(r.id)}">
-                        <span class="wn-bind-reu-ep">No.${String(r.episodeNum || 1).padStart(2, "0")}</span>
+                        <span class="wn-bind-reu-ep">🎫 ${escapeHtml((r.startDate || "").slice(5, 10).replace(/-/g, ".") || "相聚")}</span>
                         <span class="wn-bind-reu-main">
                           <strong>${escapeHtml(r.title || "我们的相聚")}${dateOverlap ? '<em class="wn-bind-reu-tag">日期吻合</em>' : cityHit ? '<em class="wn-bind-reu-tag">同城</em>' : ""}</strong>
                           <small>${escapeHtml(range)} · ${escapeHtml(r.city || r.toCity || "")} · 当前 ${cnt} 张合影</small>
@@ -2158,7 +2158,7 @@
         (state.reunions || [])
           .map(
             (r) =>
-              `<option value="${escapeHtml(r.id)}"${r.id === defReu ? " selected" : ""}>No.${String(r.episodeNum || 1).padStart(2, "0")} · ${escapeHtml(r.city || r.toCity || "")} · ${escapeHtml(r.title || "相聚")}</option>`
+              `<option value="${escapeHtml(r.id)}"${r.id === defReu ? " selected" : ""}>${escapeHtml(r.startDate || "")}${r.startDate ? " · " : ""}${escapeHtml(r.city || r.toCity || "")} · ${escapeHtml(r.title || "相聚")}</option>`
           )
           .join("");
     }
@@ -2462,8 +2462,7 @@
       arcT = nextInfo.reunion.traveler === "her" ? 0.08 : 0.92;
     } else if (nextInfo.mode === "planned" && nextInfo.reunion) {
       const left = Math.max(0, daysBetween(today, nextInfo.reunion.startDate) || 0);
-      const epNum = Number(nextInfo.reunion.episodeNum) || (state.reunions.filter((r) => r.status !== "planned").length + 1);
-      $("now-countdown-kicker").textContent = `第 ${epNum} 次奔赴`;
+      $("now-countdown-kicker").textContent = "下次奔赴";
       $("now-countdown-val").textContent = left === 0 ? "就是今天 ✦" : `${left} 天`;
       $("now-countdown-sub").textContent = `${nextInfo.reunion.startDate} · ${nextInfo.reunion.toCity || nextInfo.reunion.city || nextInfo.reunion.title || "即将相见"}`;
       const progress = Math.max(0.12, Math.min(0.88, 1 - Math.min(45, left) / 45));
@@ -2701,7 +2700,7 @@
           <img class="${getLutClass(chosen.filterStyle)}" src="${chosen.thumbData}" alt="${escapeHtml(chosen.caption || "珍藏合影")}">
         </div>
         <div class="wn-featured-foot">
-          <span class="wn-featured-meta">${escapeHtml(chosen.takenDate || "")}${chosen.city ? ` · ${escapeHtml(chosen.city)}` : ""}${reu ? ` · 第 ${reu.episodeNum} 次相聚` : ""}</span>
+          <span class="wn-featured-meta">${escapeHtml(chosen.takenDate || "")}${chosen.city ? ` · ${escapeHtml(chosen.city)}` : ""}${reu?.title ? ` · ${escapeHtml(reu.title)}` : ""}</span>
           <p class="wn-featured-cap">${escapeHtml(chosen.caption || chosen.title || "点击放大，或 3D 翻面写下两个人的背面手记")}</p>
           ${notesPreview.length ? `<div class="wn-featured-notes-preview">${notesPreview.map((n) => `<span>${escapeHtml(n)}</span>`).join("")}</div>` : ""}
         </div>
@@ -2739,14 +2738,13 @@
       both: "双向奔赴"
     };
     const days = Math.max(1, (daysBetween(r.startDate, r.endDate || r.startDate) || 0) + 1);
-    const epStr = String(r.episodeNum || 1).padStart(2, "0");
 
     return `
       <article class="wn-ticket-card is-${escapeHtml(r.status)}${compact ? " is-compact" : ""}" data-open-dossier="${escapeHtml(r.id)}">
         <div class="wn-ticket-postmark" aria-hidden="true">Z &amp; N<span>${escapeHtml((r.startDate || "").replace(/-/g, "."))}</span></div>
         <div class="wn-ticket-main">
           <div class="wn-ticket-top">
-            <span class="wn-ticket-ep">REUNION NO.${epStr} · ${escapeHtml(transMap[r.transport] || "高铁")}${r.ticketNo ? ` ${escapeHtml(r.ticketNo)}` : ""}</span>
+            <span class="wn-ticket-ep">REUNION · ${escapeHtml(transMap[r.transport] || "高铁")}${r.ticketNo ? ` ${escapeHtml(r.ticketNo)}` : ""}</span>
             <span class="wn-ticket-badge is-${escapeHtml(r.status)}">${statusMap[r.status] || "已珍藏"}</span>
           </div>
           <div class="wn-ticket-route">
@@ -2823,7 +2821,7 @@
     const r = state.reunions.find((x) => x.id === rid);
     if (!r) return;
     state.activeDossierReunionId = rid;
-    $("wn-dos-kicker").textContent = `REUNION NO.${String(r.episodeNum).padStart(2, "0")} · ${r.fromCity} ⇄ ${r.toCity}${r.ticketNo ? ` · ${r.ticketNo}` : ""} · ${Number(r.distanceKm || 0).toLocaleString()} km`;
+    $("wn-dos-kicker").textContent = `REUNION · ${r.fromCity} ⇄ ${r.toCity}${r.ticketNo ? ` · ${r.ticketNo}` : ""} · ${Number(r.distanceKm || 0).toLocaleString()} km`;
     $("wn-dos-title").textContent = r.title;
 
     const photos = state.photos.filter((ph) => ph.reunionId === r.id);
@@ -2996,7 +2994,7 @@
 
   function openReunionModal(reunion, prefill = {}) {
     const p = state.profile;
-    $("wn-reunion-modal-title").textContent = reunion ? `编辑第 ${reunion.episodeNum} 次相聚` : "记录 / 预约一次相聚";
+    $("wn-reunion-modal-title").textContent = reunion ? `编辑相聚 · ${reunion.title || reunion.city || ""}` : "记录 / 预约一次相聚";
     $("wn-reu-id").value = reunion?.id || "";
     const preCity = !reunion && prefill?.city ? String(prefill.city).trim() : "";
     $("wn-reu-title").value = reunion?.title || (preCity ? `一起去${preCity}看山海` : "");
@@ -3063,7 +3061,7 @@
       reuSel.innerHTML =
         '<option value="all">全部时光</option>' +
         state.reunions
-          .map((r) => `<option value="${escapeHtml(r.id)}">第 ${r.episodeNum} 次相聚 · ${escapeHtml(r.city || r.title.slice(0, 8))}</option>`)
+          .map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml((r.startDate ? `${r.startDate.slice(0, 7)} · ` : "") + (r.title || r.city || "相聚"))}</option>`)
           .join("");
       reuSel.value = [...reuSel.options].some((o) => o.value === prev) ? prev : "all";
     }
@@ -3208,7 +3206,7 @@
 
       if (isPolaroid) {
         const dateDot = String(ph.takenDate || "").replace(/-/g, ".");
-        const locTxt = reu ? `第${reu.episodeNum}次相聚` : ph.city || "双城";
+        const locTxt = reu?.title ? reu.title : ph.city || "双城";
         const notePreview = (ph.backNoteHer || ph.backNoteHim || "").trim();
         return `
           <article class="wn-photo-card is-instax" style="--tilt:${gentleTilt}deg" data-photo-card="${escapeHtml(ph.id)}">
@@ -3246,7 +3244,7 @@
           <div class="wn-photo-info">
             <div class="wn-photo-top-row">
               <span>${noTag} · ${escapeHtml(ph.takenDate || "")}</span>
-              <span>${escapeHtml(reu ? `第${reu.episodeNum}次相聚` : ph.city || "")}</span>
+              <span>${escapeHtml(reu?.title || ph.city || "")}</span>
             </div>
             ${capText ? `<p class="wn-photo-cap">${escapeHtml(capText)}</p>` : ""}
           </div>
@@ -3446,7 +3444,7 @@
     reuSel.innerHTML =
       '<option value="">不绑定相聚（日常影壁）</option>' +
       state.reunions
-        .map((r) => `<option value="${escapeHtml(r.id)}">第 ${r.episodeNum} 次相聚 · ${escapeHtml(r.title)}</option>`)
+        .map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml((r.startDate ? `${r.startDate.slice(0, 7)} · ` : "") + (r.title || r.city || "相聚"))}</option>`)
         .join("");
     if (reunionId) reuSel.value = reunionId;
 
@@ -3579,7 +3577,7 @@
     setLightboxEditMode(false);
     const masterIdx = state.photos.findIndex((x) => x.id === ph.id);
     const noPrefix = masterIdx !== -1 ? `No.${String(state.photos.length - masterIdx).padStart(3, "0")} · ` : "";
-    $("wn-lb-stamp").textContent = `${noPrefix}${ph.takenDate || ""}${ph.city ? ` · ${ph.city}` : ""}${reu ? ` · 第 ${reu.episodeNum} 次相聚` : ""}`;
+    $("wn-lb-stamp").textContent = `${noPrefix}${ph.takenDate || ""}${ph.city ? ` · ${ph.city}` : ""}${reu?.title ? ` · ${reu.title}` : ""}`;
     $("wn-lb-star-btn").textContent = ph.isStarred ? "★ 已精选" : "☆ 精选";
     $("wn-lb-flip-card").classList.toggle("is-flipped", state.lightboxFlipped);
     $("wn-lb-flip-btn").textContent = state.lightboxFlipped ? "↩ 翻回正面" : "↺ 翻转背面手记";
@@ -3591,7 +3589,7 @@
 
     $("wn-lb-caption").textContent = ph.caption || ph.title || "点击「翻转背面手记」写下此刻的心事";
     const chips = [];
-    if (reu) chips.push(`🎫 第 ${reu.episodeNum} 次相聚 · ${reu.title}`);
+    if (reu) chips.push(`🎫 ${reu.title || reu.city || "相聚"}`);
     if (ph.city) chips.push(`📍 ${ph.city}`);
     (ph.tags || []).forEach((t) => chips.push(`#${t}`));
     $("wn-lb-chips").innerHTML = chips.map((c) => `<span class="wn-lb-chip">${escapeHtml(c)}</span>`).join("");

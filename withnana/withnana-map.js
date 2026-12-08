@@ -1094,7 +1094,7 @@
                .map(
                  ({ r, cnt }) =>
                    `<button type="button" class="wn-ca-reu-pill" data-ca-open-reu="${esc(r.id)}" title="打开本次相聚卷宗">
-                      <span>🎫 第${Number(r.episodeNum) || 1}次 · ${esc(r.title || rec.name)}</span>
+                      <span>🎫 ${esc(r.title || rec.name)}</span>
                       <b>${cnt}张 ›</b>
                     </button>`
                )
@@ -1132,14 +1132,12 @@
           const dateLabel = useStickyGroups
             ? (rawDate.length >= 10 ? rawDate.slice(5).replace(/-/g, ".") : "")
             : (multiYear && rawDate.length >= 10 ? rawDate.slice(2).replace(/-/g, ".") : rawDate.slice(5));
-          const reu = ph.reunionId ? reunionMap.get(ph.reunionId) : null;
           const src = resolveThumb(ph);
           const isLocalData = src.startsWith("data:");
           return `
             <button type="button" class="wn-ca-photo${this.selectMode ? " is-selecting" : ""}${selected ? " is-selected" : ""}${isCover ? " is-cover" : ""}" data-ca-photo="${esc(ph.id)}" aria-pressed="${selected ? "true" : "false"}" style="background:${esc(ph.dominantColor || "#E8DFD1")};">
               <img data-thumb-pid="${esc(ph.id)}" src="${src}" alt="${esc(ph.caption || rec.name)}" loading="${idx < 12 || isLocalData ? "eager" : "lazy"}" decoding="${isLocalData ? "sync" : "async"}">
               ${isCover ? `<em class="wn-ca-cover-badge" title="当前城市相册封面">★ 封面</em>` : ""}
-              ${reu ? `<em class="wn-ca-reu-badge${isCover ? " has-cover-above" : ""}" title="已绑定：第${Number(reu.episodeNum) || 1}次 · ${esc(reu.title)}">🎫 第${Number(reu.episodeNum) || 1}次</em>` : ""}
               <em class="wn-ca-check-badge" aria-hidden="true">${selected ? "✓" : ""}</em>
               <span>${esc(dateLabel)}</span>
             </button>`;
