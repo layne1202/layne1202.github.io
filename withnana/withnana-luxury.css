@@ -6558,7 +6558,7 @@ body.is-candlelight .wn-ca-sticky-head {
   display: none !important;
 }
 
-/* Floating Frosted-Glass Mini Vinyl Bar inside Cottage Stage */
+/* Floating Ultra-Minimal Dynamic Island Vinyl Capsule (Apple × Dieter Rams) */
 .wn-vinyl-mini-bar {
   position: absolute;
   top: 12px;
@@ -6566,28 +6566,43 @@ body.is-candlelight .wn-ca-sticky-head {
   z-index: 28;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: min(310px, calc(100% - 24px));
-  padding: 5px 8px 5px 6px;
+  gap: 8px;
+  max-width: min(296px, calc(100% - 24px));
+  height: 38px;
+  padding: 5px 6px 5px 6px;
   border-radius: 999px;
-  background: rgba(28, 22, 18, 0.72);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 0.5px solid rgba(255, 240, 214, 0.26);
-  color: #FFF9EF;
-  box-shadow: 0 8px 24px rgba(18, 12, 8, 0.28);
+  background: rgba(20, 16, 13, 0.76);
+  backdrop-filter: blur(22px) saturate(168%);
+  -webkit-backdrop-filter: blur(22px) saturate(168%);
+  border: 0.5px solid rgba(255, 241, 220, 0.18);
+  color: #FCF7EE;
+  box-shadow:
+    0 10px 28px rgba(14, 9, 6, 0.34),
+    inset 0 0.5px 0 rgba(255, 248, 236, 0.16);
+  transition: border-color 220ms ease, box-shadow 220ms ease, background 220ms ease;
 }
 .wn-vinyl-mini-bar[hidden] {
   display: none !important;
 }
+.wn-vinyl-mini-bar.is-colisten {
+  border-color: rgba(234, 132, 102, 0.42);
+  box-shadow:
+    0 10px 28px rgba(14, 9, 6, 0.36),
+    0 0 0 1px rgba(234, 132, 102, 0.14),
+    inset 0 0.5px 0 rgba(255, 248, 236, 0.18);
+}
 .wn-vinyl-mini-bar.is-armed {
-  background: linear-gradient(135deg, rgba(168, 86, 62, 0.90), rgba(112, 56, 42, 0.88));
-  border-color: rgba(255, 234, 204, 0.42);
+  background: rgba(34, 21, 17, 0.86);
+  border-color: rgba(234, 132, 102, 0.46);
+  box-shadow:
+    0 12px 30px rgba(24, 11, 7, 0.42),
+    0 0 0 1px rgba(234, 132, 102, 0.18),
+    inset 0 0.5px 0 rgba(255, 238, 218, 0.22);
 }
 .wn-vmini-main {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   border: none;
   background: transparent;
@@ -6595,55 +6610,185 @@ body.is-candlelight .wn-ca-sticky-head {
   padding: 0;
   cursor: pointer;
   text-align: left;
+  -webkit-tap-highlight-color: transparent;
 }
 @keyframes wnMiniSpin {
   to { transform: rotate(360deg); }
 }
-.wn-vmini-disc {
-  font-size: 1rem;
-  line-height: 1;
-  flex-shrink: 0;
+@keyframes wnMiniPulseRing {
+  0% { transform: scale(0.95); opacity: 0.7; }
+  100% { transform: scale(1.42); opacity: 0; }
 }
-.wn-vmini-disc.is-spin {
-  animation: wnMiniSpin 5.5s linear infinite;
+@keyframes wnHeartPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.26); }
+  100% { transform: scale(1); }
+}
+/* Sculpted 26px Matte-Black Miniature LP Disc (Zero System Emoji) */
+.wn-vmini-lp {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: radial-gradient(
+    circle at 50% 50%,
+    #25201C 0%,
+    #14110F 44%,
+    #231E1B 52%,
+    #120F0D 68%,
+    #211C19 77%,
+    #0E0C0A 100%
+  );
+  box-shadow:
+    inset 0 0 0 0.75px rgba(250, 224, 188, 0.28),
+    0 2px 6px rgba(0, 0, 0, 0.36);
+  display: grid;
+  place-items: center;
+  will-change: transform;
+}
+.wn-vmini-lp.is-spin {
+  animation: wnMiniSpin 5.2s linear infinite;
+}
+.wn-vmini-lp.is-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 1.2px solid rgba(236, 134, 102, 0.65);
+  animation: wnMiniPulseRing 2s ease-out infinite;
+  pointer-events: none;
+}
+.wn-vmini-lp-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 28deg,
+    transparent 0deg,
+    rgba(255, 245, 228, 0.22) 32deg,
+    transparent 68deg,
+    transparent 190deg,
+    rgba(255, 236, 206, 0.14) 222deg,
+    transparent 260deg
+  );
+}
+.wn-vmini-lp-label {
+  position: relative;
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #DF8166 0%, #B8523E 100%);
+  box-shadow: inset 0 0 0 0.6px rgba(255, 240, 220, 0.42);
+  display: grid;
+  place-items: center;
+}
+.wn-vmini-lp-hole {
+  width: 2.6px;
+  height: 2.6px;
+  border-radius: 50%;
+  background: #FAF3E7;
 }
 .wn-vmini-txt {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  line-height: 1.2;
+  gap: 1px;
+  line-height: 1.15;
 }
 .wn-vmini-txt strong {
   font-size: 0.74rem;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #FFF9F0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .wn-vmini-txt em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-style: normal;
-  font-size: 0.62rem;
-  opacity: 0.78;
+  font-size: 0.60rem;
+  color: rgba(246, 229, 206, 0.68);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.wn-vmini-live-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #EE886D;
+  box-shadow: 0 0 6px rgba(238, 136, 109, 0.85);
+  flex-shrink: 0;
+}
+.wn-vmini-fav-tag {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(234, 123, 102, 0.22);
+  color: #F6A694;
+  font-size: 0.54rem;
+  font-weight: 600;
+  line-height: 1.35;
+  flex-shrink: 0;
+}
+.wn-vmini-sep {
+  width: 0.5px;
+  height: 14px;
+  background: rgba(255, 242, 222, 0.16);
+  flex-shrink: 0;
+}
+.wn-vmini-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
 .wn-vmini-btn {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border-radius: 50%;
   border: none;
-  background: rgba(255, 246, 232, 0.16);
-  color: #FFFDF9;
-  font-size: 0.7rem;
+  background: transparent;
+  color: rgba(255, 248, 238, 0.86);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 150ms ease, color 150ms ease, transform 120ms ease;
+}
+.wn-vmini-btn svg {
+  width: 13.5px;
+  height: 13.5px;
+  display: block;
+}
+.wn-vmini-btn:hover {
+  background: rgba(255, 248, 236, 0.12);
+  color: #FFFFFF;
 }
 .wn-vmini-btn:active {
-  transform: scale(0.92);
+  transform: scale(0.88);
+}
+.wn-vmini-btn.is-play {
+  background: rgba(255, 246, 234, 0.13);
+  color: #FFFDF9;
+}
+.wn-vmini-btn.is-play:hover {
+  background: rgba(255, 246, 234, 0.22);
+}
+.wn-vmini-btn.is-fav {
+  color: rgba(255, 244, 232, 0.68);
+}
+.wn-vmini-btn.is-fav.is-liked {
+  color: #EE7E68;
+  animation: wnHeartPop 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Volume Card + Quick Presets */
@@ -7523,6 +7668,53 @@ body.is-candlelight .wn-vs-hero {
   cursor: pointer;
   transition: background 140ms ease, transform 120ms ease;
 }
+.wn-vs-hero-fav {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0.5px solid rgba(164, 134, 96, 0.24);
+  background: rgba(255, 253, 249, 0.76);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease, background 150ms ease, transform 120ms ease;
+}
+.wn-vs-hero-fav .wn-vs-svg {
+  width: 15px;
+  height: 15px;
+}
+.wn-vs-hero-fav.is-liked {
+  color: #D45D49;
+  border-color: rgba(212, 93, 73, 0.36);
+  background: rgba(212, 93, 73, 0.10);
+  animation: wnHeartPop 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wn-vs-hero-fav:active {
+  transform: scale(0.9);
+}
+body.is-candlelight .wn-vs-hero-fav {
+  background: rgba(255, 244, 226, 0.08);
+  border-color: rgba(246, 218, 180, 0.16);
+}
+body.is-candlelight .wn-vs-hero-fav.is-liked {
+  color: #EE846D;
+  background: rgba(238, 132, 109, 0.16);
+  border-color: rgba(238, 132, 109, 0.38);
+}
+.wn-vs-colisten-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #D96952;
+  margin-right: 5px;
+  vertical-align: 1px;
+  box-shadow: 0 0 6px rgba(217, 105, 82, 0.7);
+}
 .wn-vs-mode-pill .wn-vs-svg {
   width: 13px;
   height: 13px;
@@ -7725,6 +7917,89 @@ body.is-candlelight .wn-vs-mode-pill {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+.wn-vs-pref-row.is-triple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.wn-vs-pref-row.is-triple .wn-vs-pref-pill {
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 0.70rem;
+}
+.wn-vs-pref-row.is-triple .wn-vs-pref-pill em {
+  padding: 1px 5px;
+  font-size: 0.63rem;
+}
+.wn-vs-fav-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card, #FFFDF9);
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+.wn-vs-fav-filter .wn-vs-svg {
+  width: 13.5px;
+  height: 13.5px;
+}
+.wn-vs-fav-filter.is-active {
+  border-color: rgba(212, 93, 73, 0.44);
+  background: rgba(212, 93, 73, 0.11);
+  color: #C4523F;
+}
+body.is-candlelight .wn-vs-fav-filter {
+  background: rgba(255, 244, 226, 0.07);
+}
+body.is-candlelight .wn-vs-fav-filter.is-active {
+  color: #EE846D;
+  background: rgba(238, 132, 109, 0.16);
+}
+.wn-vs-track-fav {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.56;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: opacity 140ms ease, color 140ms ease, transform 120ms ease;
+}
+.wn-vs-track-fav .wn-vs-svg {
+  width: 14px;
+  height: 14px;
+}
+.wn-vs-track-fav:hover {
+  opacity: 1;
+  color: #D45D49;
+}
+.wn-vs-track-fav.is-liked {
+  opacity: 1;
+  color: #D45D49;
+  animation: wnHeartPop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.is-candlelight .wn-vs-track-fav.is-liked {
+  color: #EE846D;
+}
+.wn-pv-btn.is-liked {
+  color: #EE7E68;
+  border-color: rgba(238, 126, 104, 0.38);
+  background: rgba(238, 126, 104, 0.16);
 }
 .wn-vs-pref-pill {
   display: flex;

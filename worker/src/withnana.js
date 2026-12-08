@@ -1012,7 +1012,23 @@ function hydrateCottageV2(row, opts = {}) {
         loopMode: ["list", "single", "shuffle"].includes(prefsRaw?.music?.loopMode) ? prefsRaw.music.loopMode : "shuffle",
         volume: clampVol(prefsRaw?.music?.volume, 0.28),
         backgroundPlay: prefsRaw?.music?.backgroundPlay !== false,
-        autoPlayDaily: prefsRaw?.music?.autoPlayDaily === true
+        autoPlayDaily: prefsRaw?.music?.autoPlayDaily === true,
+        favorites: Array.isArray(prefsRaw?.music?.favorites)
+          ? [...new Set(prefsRaw.music.favorites.map((id) => cleanStr(id || "", 96)).filter(Boolean))].slice(0, 500)
+          : [],
+        favoritesOnly: prefsRaw?.music?.favoritesOnly === true,
+        liveSync:
+          prefsRaw?.music?.liveSync && typeof prefsRaw.music.liveSync === "object"
+            ? {
+                playing: Boolean(prefsRaw.music.liveSync.playing),
+                trackId: cleanStr(prefsRaw.music.liveSync.trackId || "", 96),
+                trackTitle: cleanStr(prefsRaw.music.liveSync.trackTitle || "", 80),
+                trackArtist: cleanStr(prefsRaw.music.liveSync.trackArtist || "", 60),
+                positionSec: Math.max(0, Math.min(7200, Number(prefsRaw.music.liveSync.positionSec) || 0)),
+                by: prefsRaw.music.liveSync.by === "her" ? "her" : "him",
+                updatedAtMs: Math.max(0, Math.floor(Number(prefsRaw.music.liveSync.updatedAtMs) || 0))
+              }
+            : null
       },
       songNotes: (Array.isArray(prefsRaw?.songNotes) ? prefsRaw.songNotes : [])
         .slice(0, 60)
@@ -2698,6 +2714,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const bootResp = jsonResponse(
       {
         ok: true,
+        serverNowMs: Date.now(),
         viewer: {
           role: viewerRole,
           isOwner,
@@ -2790,6 +2807,9 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       cups: v2.cups,
       visitBook: v2.visitBook,
       lampState: v2.prefs.lampState || null,
+      musicLive: v2.prefs.music?.liveSync || null,
+      musicFavorites: v2.prefs.music?.favorites || [],
+      serverNowMs: Date.now(),
       notesCount: v2.notes.length,
       unreadMailCount: unreadLetters,
       unreadSignal,
@@ -4706,7 +4726,23 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         loopMode: ["list", "single", "shuffle"].includes(d.music?.loopMode) ? d.music.loopMode : (cur.music?.loopMode || "shuffle"),
         volume: Number.isFinite(Number(d.music?.volume)) ? Math.max(0, Math.min(1, Number(d.music.volume))) : (cur.music?.volume ?? 0.28),
         backgroundPlay: d.music?.backgroundPlay !== undefined ? Boolean(d.music.backgroundPlay) : (cur.music?.backgroundPlay !== false),
-        autoPlayDaily: d.music?.autoPlayDaily !== undefined ? Boolean(d.music.autoPlayDaily) : (cur.music?.autoPlayDaily === true)
+        autoPlayDaily: d.music?.autoPlayDaily !== undefined ? Boolean(d.music.autoPlayDaily) : (cur.music?.autoPlayDaily === true),
+        favorites: Array.isArray(d.music?.favorites)
+          ? [...new Set(d.music.favorites.map((id) => cleanStr(id || "", 96)).filter(Boolean))].slice(0, 500)
+          : (cur.music?.favorites || []),
+        favoritesOnly: d.music?.favoritesOnly !== undefined ? Boolean(d.music.favoritesOnly) : (cur.music?.favoritesOnly === true),
+        liveSync:
+          d.music?.liveSync && typeof d.music.liveSync === "object"
+            ? {
+                playing: Boolean(d.music.liveSync.playing),
+                trackId: cleanStr(d.music.liveSync.trackId || "", 96),
+                trackTitle: cleanStr(d.music.liveSync.trackTitle || "", 80),
+                trackArtist: cleanStr(d.music.liveSync.trackArtist || "", 60),
+                positionSec: Math.max(0, Math.min(7200, Number(d.music.liveSync.positionSec) || 0)),
+                by: viewerRole,
+                updatedAtMs: Date.now()
+              }
+            : (cur.music?.liveSync || null)
       },
       songNotes: Array.isArray(cur.songNotes) ? cur.songNotes : []
     };
@@ -4725,7 +4761,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const v2 = hydrateCottageV2(v2Row, { includeAudio: false });
     return jsonResponse({
       ...musicRes,
-      prefs: v2.prefs?.music || { trackId: "", trackTitle: "", loopMode: "shuffle", volume: 0.28, backgroundPlay: true, autoPlayDaily: false },
+      prefs: v2.prefs?.music || { trackId: "", trackTitle: "", loopMode: "shuffle", volume: 0.28, backgroundPlay: true, autoPlayDaily: false, favorites: [], favoritesOnly: false, liveSync: null },
+      serverNowMs: Date.now(),
       songNotes: v2.prefs?.songNotes || []
     });
   }

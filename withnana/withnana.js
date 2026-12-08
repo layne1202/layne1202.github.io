@@ -957,6 +957,7 @@
     state.wishes = d.wishes || [];
     state.home = d.home || null;
     state.cottageV2 = d.cottageV2 || null;
+    state.serverNowMs = Number(d.serverNowMs) || Date.now();
     state.pets = d.pets || [];
     state.petLogs = d.petLogs || [];
     state.souvenirs = d.souvenirs || [];
@@ -5986,7 +5987,9 @@
         loopMode: ms.loopMode || "shuffle",
         volume: ms.volume ?? 0.28,
         backgroundPlay: ms.backgroundPlay !== false,
-        autoPlayDaily: ms.autoPlayDaily !== false
+        autoPlayDaily: Boolean(ms.autoPlayDaily),
+        favoritesOnly: Boolean(ms.favoritesOnly),
+        favorites: audio.getFavoriteTrackIds?.() || []
       };
       if (state.cottageV2?.prefs) {
         state.cottageV2.prefs.music = { ...(state.cottageV2.prefs.music || {}), ...payload };
@@ -6032,6 +6035,8 @@
   const PV_SVG = {
     play: `<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4.5 20 12 7 19.5 7 4.5"/></svg>`,
     pause: `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="1.4"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.4"/></svg>`,
+    heart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.4l-1.35-1.23C5.6 14.6 2.5 11.78 2.5 8.32 2.5 5.48 4.72 3.3 7.52 3.3c1.6 0 3.14.75 4.48 2.02 1.34-1.27 2.88-2.02 4.48-2.02 2.8 0 5.02 2.18 5.02 5.02 0 3.46-3.1 6.28-8.15 10.86L12 20.4z"/></svg>`,
+    heartFilled: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.4l-1.35-1.23C5.6 14.6 2.5 11.78 2.5 8.32 2.5 5.48 4.72 3.3 7.52 3.3c1.6 0 3.14.75 4.48 2.02 1.34-1.27 2.88-2.02 4.48-2.02 2.8 0 5.02 2.18 5.02 5.02 0 3.46-3.1 6.28-8.15 10.86L12 20.4z"/></svg>`,
     volMute: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>`,
     volLow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>`,
     volHigh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>`
@@ -6064,6 +6069,8 @@
     const subEl = $("wn-pv-sub");
     const playBtn = $("wn-pv-play-btn");
     const playIco = $("wn-pv-play-ico");
+    const favBtn = $("wn-pv-fav-btn");
+    const favIco = $("wn-pv-fav-ico");
     const volEl = $("wn-pv-vol");
     const volPctEl = $("wn-pv-vol-pct");
     const muteIco = $("wn-pv-mute-ico");
@@ -6074,11 +6081,18 @@
     }
     if (subEl) {
       if (ms.track) {
-        const modeTxt = ms.loopMode === "single" ? "单曲循环" : ms.loopMode === "list" ? "列表循环" : "随机播放";
+        const modeTxt = ms.favoritesOnly ? "只放喜欢" : ms.loopMode === "single" ? "单曲循环" : ms.loopMode === "list" ? "列表循环" : "随机播放";
         subEl.textContent = `${ms.track.artist ? `${ms.track.artist} · ` : ""}${ms.playing ? modeTxt : "已暂停"}`;
       } else {
         subEl.textContent = isPlaying ? "环境白噪播放中 · 点歌单切换" : "轻点播放云端黑胶";
       }
+    }
+    if (favBtn) {
+      const liked = Boolean(ms.track?.id && audio?.isFavoriteTrack?.(ms.track.id));
+      favBtn.hidden = !ms.track?.id;
+      favBtn.classList.toggle("is-liked", liked);
+      favBtn.setAttribute("aria-label", liked ? "取消喜欢" : "加入喜欢");
+      if (favIco) favIco.innerHTML = liked ? PV_SVG.heartFilled : PV_SVG.heart;
     }
     if (playBtn) {
       playBtn.setAttribute("aria-label", isPlaying ? "暂停播放" : "开始播放");
@@ -6144,8 +6158,10 @@
         const ms = audio.getMusicState();
         if (ms.playing) {
           audio.pauseCloudTrack();
+          cottage?.broadcastLiveSync?.({ playing: false, track: ms.track, positionSec: ms.currentTime });
         } else if (ms.track) {
-          await audio.playCloudTrack(ms.track, { fadeIn: true });
+          const ok = await audio.playCloudTrack(ms.track, { fadeIn: true });
+          if (ok) cottage?.broadcastLiveSync?.({ playing: true, track: ms.track, positionSec: ms.currentTime });
         } else if (audio.hasActiveSound?.()) {
           audio.stopAll?.();
         } else if (cottage?.playTrackByOffset) {
@@ -6153,11 +6169,15 @@
           if (subEl) subEl.textContent = "正在调取云端黑胶…";
           const started = await cottage.playTrackByOffset(0);
           if (!started) {
-            showToast("💿 正在打开唱片机歌单…", 1800);
+            showToast("正在打开唱片机歌单…", 1800);
             setPortalVinylExpanded(false);
             cottage.openMixerModal?.();
           }
         }
+        syncPortalVinylUi();
+      } else if (act === "fav") {
+        const ms = audio.getMusicState();
+        if (ms.track?.id) cottage?.toggleTrackFavorite?.(ms.track.id);
         syncPortalVinylUi();
       } else if (act === "prev") {
         await cottage?.playTrackByOffset?.(-1);

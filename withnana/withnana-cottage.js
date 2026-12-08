@@ -116,6 +116,10 @@
       this.pendingAutoPlayTrack = null;
       this.autoPlayTried = false;
       this.autoPlayGestureCleanup = null;
+      this.pendingCoListen = null;
+      this.coListenGestureCleanup = null;
+      this.coListeningWith = "";
+      this.lastAppliedLiveSyncMs = 0;
       this.volSyncTimer = 0;
       this.bubbleTimers = {};
       this.userPannedMobile = false;
@@ -245,6 +249,9 @@
       if (this.musicUnsub) { try { this.musicUnsub(); } catch {} this.musicUnsub = null; }
       if (this.turntableUnsub) { try { this.turntableUnsub(); } catch {} this.turntableUnsub = null; }
       if (this.autoPlayGestureCleanup) { try { this.autoPlayGestureCleanup(); } catch {} this.autoPlayGestureCleanup = null; }
+      if (this.coListenGestureCleanup) { try { this.coListenGestureCleanup(); } catch {} this.coListenGestureCleanup = null; }
+      this.pendingCoListen = null;
+      this.coListeningWith = "";
       if (this.volSyncTimer) { clearTimeout(this.volSyncTimer); this.volSyncTimer = 0; }
       Object.values(this.bubbleTimers).forEach((id) => clearTimeout(id));
       this.bubbleTimers = {};
@@ -303,30 +310,84 @@
             : "💿 黑胶唱片 · 设置音乐";
       }
       if (miniBar) {
+        const pendingCo = this.pendingCoListen;
         const pendingTr = this.pendingAutoPlayTrack;
+        const SVG_PAUSE = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.4"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.4"/></svg>`;
+        const SVG_PLAY = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7.5 4.8 19.5 12 7.5 19.2 7.5 4.8"/></svg>`;
+        const SVG_NEXT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5.5 5 15 12 5.5 19 5.5 5" fill="currentColor" stroke="none"/><line x1="18.5" y1="5.5" x2="18.5" y2="18.5"/></svg>`;
+        const SVG_HEART = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.4l-1.35-1.23C5.6 14.6 2.5 11.78 2.5 8.32 2.5 5.48 4.72 3.3 7.52 3.3c1.6 0 3.14.75 4.48 2.02 1.34-1.27 2.88-2.02 4.48-2.02 2.8 0 5.02 2.18 5.02 5.02 0 3.46-3.1 6.28-8.15 10.86L12 20.4z"/></svg>`;
+        const SVG_HEART_FILL = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.4l-1.35-1.23C5.6 14.6 2.5 11.78 2.5 8.32 2.5 5.48 4.72 3.3 7.52 3.3c1.6 0 3.14.75 4.48 2.02 1.34-1.27 2.88-2.02 4.48-2.02 2.8 0 5.02 2.18 5.02 5.02 0 3.46-3.1 6.28-8.15 10.86L12 20.4z"/></svg>`;
+        const SVG_CLOSE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="17.5" y1="6.5" x2="6.5" y2="17.5"/><line x1="6.5" y1="6.5" x2="17.5" y2="17.5"/></svg>`;
+        const renderMiniVinyl = (spinning, pulsing) => `
+          <span class="wn-vmini-lp${spinning ? " is-spin" : ""}${pulsing ? " is-pulse" : ""}" aria-hidden="true">
+            <span class="wn-vmini-lp-sheen"></span>
+            <span class="wn-vmini-lp-label"><span class="wn-vmini-lp-hole"></span></span>
+          </span>`;
+
         if (curMusic?.track && curMusic.playing) {
+          const isFav = Boolean(CD.CottageAudio.isFavoriteTrack?.(curMusic.track.id));
+          const subLine = this.coListeningWith
+            ? `<span class="wn-vmini-live-dot" aria-hidden="true"></span><span>与${esc(this.coListeningWith)}同频</span>`
+            : curMusic.favoritesOnly
+              ? `<span class="wn-vmini-fav-tag">喜欢</span><span>${esc(curMusic.track.artist || "云盘黑胶")}</span>`
+              : `<span>${esc(curMusic.track.artist || "云盘黑胶")}</span>`;
           miniBar.hidden = false;
-          miniBar.classList.remove("is-armed");
+          miniBar.classList.remove("is-armed", "is-colisten-armed");
+          miniBar.classList.toggle("is-colisten", Boolean(this.coListeningWith));
           miniBar.innerHTML = `
             <button type="button" class="wn-vmini-main" data-vmini-act="open" title="打开黑胶唱片机">
-              <span class="wn-vmini-disc is-spin" aria-hidden="true">💿</span>
-              <span class="wn-vmini-txt"><strong>${esc(curMusic.track.title)}</strong><em>${esc(curMusic.track.artist || "")}</em></span>
+              ${renderMiniVinyl(true, Boolean(this.coListeningWith))}
+              <span class="wn-vmini-txt">
+                <strong>${esc(curMusic.track.title)}</strong>
+                <em>${subLine}</em>
+              </span>
             </button>
-            <button type="button" class="wn-vmini-btn" data-vmini-act="toggle" aria-label="暂停">⏸</button>
-            <button type="button" class="wn-vmini-btn" data-vmini-act="next" aria-label="下一首随机">⏭</button>
+            <span class="wn-vmini-sep" aria-hidden="true"></span>
+            <div class="wn-vmini-acts">
+              <button type="button" class="wn-vmini-btn is-fav${isFav ? " is-liked" : ""}" data-vmini-act="fav" aria-label="${isFav ? "取消喜欢" : "加入喜欢"}" title="${isFav ? "已喜欢 · 点击取消" : "加入喜欢"}">${isFav ? SVG_HEART_FILL : SVG_HEART}</button>
+              <button type="button" class="wn-vmini-btn is-play" data-vmini-act="toggle" aria-label="暂停" title="暂停">${SVG_PAUSE}</button>
+              <button type="button" class="wn-vmini-btn" data-vmini-act="next" aria-label="下一首" title="${curMusic.favoritesOnly ? "下一首喜欢" : "下一首"}">${SVG_NEXT}</button>
+            </div>
+          `;
+        } else if (pendingCo?.track) {
+          miniBar.hidden = false;
+          miniBar.classList.remove("is-colisten");
+          miniBar.classList.add("is-armed", "is-colisten-armed");
+          miniBar.innerHTML = `
+            <button type="button" class="wn-vmini-main" data-vmini-act="co-unlock" title="轻点立刻与${esc(pendingCo.partnerName)}同频收听">
+              ${renderMiniVinyl(true, true)}
+              <span class="wn-vmini-txt">
+                <strong>${esc(pendingCo.partnerName)}在听《${esc(pendingCo.track.title)}》</strong>
+                <em><span class="wn-vmini-live-dot" aria-hidden="true"></span><span>轻点立刻同频</span></em>
+              </span>
+            </button>
+            <span class="wn-vmini-sep" aria-hidden="true"></span>
+            <div class="wn-vmini-acts">
+              <button type="button" class="wn-vmini-btn is-play" data-vmini-act="co-unlock" aria-label="立即同频收听">${SVG_PLAY}</button>
+              <button type="button" class="wn-vmini-btn" data-vmini-act="co-dismiss" aria-label="暂不同频">${SVG_CLOSE}</button>
+            </div>
           `;
         } else if (pendingTr) {
           miniBar.hidden = false;
+          miniBar.classList.remove("is-colisten", "is-colisten-armed");
           miniBar.classList.add("is-armed");
           miniBar.innerHTML = `
             <button type="button" class="wn-vmini-main" data-vmini-act="unlock" title="轻点立刻播放今日随机唱片">
-              <span class="wn-vmini-disc" aria-hidden="true">💿</span>
-              <span class="wn-vmini-txt"><strong>今日黑胶《${esc(pendingTr.title)}》</strong><em>轻点开启</em></span>
+              ${renderMiniVinyl(false, false)}
+              <span class="wn-vmini-txt">
+                <strong>${esc(pendingTr.title)}</strong>
+                <em><span>轻点开启今日黑胶</span></em>
+              </span>
             </button>
-            <button type="button" class="wn-vmini-btn" data-vmini-act="dismiss" aria-label="暂不播放">×</button>
+            <span class="wn-vmini-sep" aria-hidden="true"></span>
+            <div class="wn-vmini-acts">
+              <button type="button" class="wn-vmini-btn is-play" data-vmini-act="unlock" aria-label="开启播放">${SVG_PLAY}</button>
+              <button type="button" class="wn-vmini-btn" data-vmini-act="dismiss" aria-label="暂不播放">${SVG_CLOSE}</button>
+            </div>
           `;
         } else {
           miniBar.hidden = true;
+          miniBar.classList.remove("is-armed", "is-colisten", "is-colisten-armed");
           miniBar.innerHTML = "";
         }
       }
@@ -343,12 +404,217 @@
       CD.CottageAudio.musicEndedHandler = () => { this.playTrackByOffset(1); };
       CD.CottageAudio.musicNavHandler = (delta) => { this.playTrackByOffset(delta); };
       this.syncTurntableVisual();
-      if (!this.autoPlayTried) {
+
+      // Priority 1: Immediate Co-Listening Sync if partner is currently playing in the Cottage!
+      const bootLive = st.cottageV2?.prefs?.music?.liveSync;
+      const hasPartnerLive = Boolean(
+        bootLive?.playing &&
+        bootLive?.trackId &&
+        bootLive?.by &&
+        bootLive.by !== (st.viewer?.role || "him")
+      );
+      if (hasPartnerLive) {
+        this.handleRemoteLiveSync(bootLive, st.serverNowMs || Date.now());
+      } else if (!this.autoPlayTried) {
         this.autoPlayTried = true;
         window.setTimeout(() => {
-          if (this.mounted) this.maybeAutoPlayDailyMusic();
+          if (this.mounted && !this.pendingCoListen) this.maybeAutoPlayDailyMusic();
         }, 650);
       }
+    }
+
+    getActivePlayQueue() {
+      const all = Array.isArray(this.cloudTracks) ? this.cloudTracks : [];
+      if (!CD.CottageAudio.favoritesOnly) return all;
+      const favList = all.filter((t) => CD.CottageAudio.isFavoriteTrack?.(t.id));
+      return favList;
+    }
+
+    toggleTrackFavorite(trackId) {
+      const tid = String(trackId || "").trim();
+      if (!tid) return false;
+      const liked = CD.CottageAudio.toggleFavoriteTrack?.(tid);
+      const favIds = CD.CottageAudio.getFavoriteTrackIds?.() || [];
+      const ms = CD.CottageAudio.getMusicState();
+      const st = this.host.getState?.();
+      const payload = {
+        trackId: ms.track?.id || st?.cottageV2?.prefs?.music?.trackId || "",
+        trackTitle: ms.track?.title || st?.cottageV2?.prefs?.music?.trackTitle || "",
+        loopMode: ms.loopMode || "shuffle",
+        volume: ms.volume ?? 0.28,
+        backgroundPlay: ms.backgroundPlay !== false,
+        autoPlayDaily: Boolean(ms.autoPlayDaily),
+        favoritesOnly: Boolean(ms.favoritesOnly),
+        favorites: favIds
+      };
+      if (st?.cottageV2?.prefs) {
+        st.cottageV2.prefs.music = { ...(st.cottageV2.prefs.music || {}), ...payload };
+      }
+      this.host.apiFetch("/home/prefs", { method: "PUT", body: JSON.stringify({ music: payload }) }).catch(() => {});
+      this.syncTurntableVisual();
+      const tr = this.cloudTracks.find((x) => x.id === tid) || (ms.track?.id === tid ? ms.track : null);
+      const nameTxt = tr?.title ? `《${tr.title}》` : "这首唱片";
+      this.host.showToast(liked ? `♥ 已将${nameTxt}加入喜欢列表` : `已从喜欢列表移除${nameTxt}`, 1900);
+      return liked;
+    }
+
+    broadcastLiveSync({ playing, track, positionSec } = {}) {
+      const st = this.host.getState?.();
+      if (!st?.authenticated) return;
+      const ms = CD.CottageAudio.getMusicState();
+      const tr = track || ms.track || null;
+      const isPlaying = typeof playing === "boolean" ? playing : Boolean(ms.playing);
+      if (!tr?.id && isPlaying) return;
+      const pos = Number.isFinite(positionSec) ? Math.max(0, positionSec) : Math.max(0, Number(ms.currentTime) || 0);
+      const nowMs = Date.now();
+      if (!isPlaying) this.coListeningWith = "";
+      this.clearPendingCoListen();
+
+      const liveSync = {
+        playing: isPlaying,
+        trackId: tr?.id || "",
+        trackTitle: tr?.title || "",
+        trackArtist: tr?.artist || "",
+        positionSec: Math.round(pos * 10) / 10,
+        by: st.viewer?.role || "him",
+        updatedAtMs: nowMs
+      };
+      const payload = {
+        trackId: tr?.id || st.cottageV2?.prefs?.music?.trackId || "",
+        trackTitle: tr?.title || st.cottageV2?.prefs?.music?.trackTitle || "",
+        loopMode: ms.loopMode || "shuffle",
+        volume: ms.volume ?? 0.28,
+        backgroundPlay: ms.backgroundPlay !== false,
+        autoPlayDaily: Boolean(ms.autoPlayDaily),
+        favoritesOnly: Boolean(ms.favoritesOnly),
+        favorites: CD.CottageAudio.getFavoriteTrackIds?.() || [],
+        liveSync
+      };
+      if (st.cottageV2?.prefs) {
+        st.cottageV2.prefs.music = { ...(st.cottageV2.prefs.music || {}), ...payload };
+      }
+      this.host.apiFetch("/home/prefs", { method: "PUT", body: JSON.stringify({ music: payload }) })
+        .then((res) => {
+          const srvTs = Number(res?.data?.cottageV2?.prefs?.music?.liveSync?.updatedAtMs || 0);
+          if (srvTs > this.lastAppliedLiveSyncMs) this.lastAppliedLiveSyncMs = srvTs;
+        })
+        .catch(() => {});
+    }
+
+    clearPendingCoListen() {
+      this.pendingCoListen = null;
+      if (this.coListenGestureCleanup) {
+        try { this.coListenGestureCleanup(); } catch {}
+        this.coListenGestureCleanup = null;
+      }
+    }
+
+    async joinPendingCoListen() {
+      const pending = this.pendingCoListen;
+      if (!pending?.track) return false;
+      this.clearPendingCoListen();
+      const elapsedSec = Math.max(0, (Date.now() - pending.syncedAtLocalMs) / 1000);
+      const startTime = Math.max(0, (pending.basePosSec || 0) + elapsedSec);
+      const ok = await CD.CottageAudio.playCloudTrack(pending.track, { fadeIn: true, startTime });
+      if (ok) {
+        this.coListeningWith = pending.partnerName || "";
+        this.syncTurntableVisual();
+        this.host.showToast(`♫ 已与${pending.partnerName}同频聆听《${pending.track.title}》✦`, 2600);
+      } else {
+        this.syncTurntableVisual();
+      }
+      return ok;
+    }
+
+    async handleRemoteLiveSync(liveSync, serverNowMs = Date.now()) {
+      if (!liveSync || !liveSync.trackId || !liveSync.by) return false;
+      const st = this.host.getState?.() || {};
+      const myRole = st.viewer?.role || "him";
+      if (liveSync.by === myRole) return false;
+      const updatedMs = Number(liveSync.updatedAtMs) || 0;
+      if (!updatedMs || updatedMs <= this.lastAppliedLiveSyncMs) return false;
+      const nowRef = Number(serverNowMs) || Date.now();
+      const ageSec = Math.max(0, (nowRef - updatedMs) / 1000);
+      // Ignore stale playback state older than 10 minutes
+      if (ageSec > 600) return false;
+
+      this.lastAppliedLiveSyncMs = updatedMs;
+      const partnerName = liveSync.by === "him"
+        ? (st.profile?.him?.name || "振国")
+        : (st.profile?.her?.name || "娜娜");
+      const curMs = CD.CottageAudio.getMusicState();
+
+      if (!liveSync.playing) {
+        this.clearPendingCoListen();
+        if (this.coListeningWith || (curMs.playing && curMs.track?.id === liveSync.trackId)) {
+          CD.CottageAudio.pauseCloudTrack();
+          this.coListeningWith = "";
+          this.syncTurntableVisual();
+          this.host.showToast(`${partnerName}暂停了客厅黑胶`, 2000);
+        }
+        return true;
+      }
+
+      // Partner is actively playing -> cancel any daily autoplay prompt
+      this.pendingAutoPlayTrack = null;
+      if (this.autoPlayGestureCleanup) { try { this.autoPlayGestureCleanup(); } catch {} }
+
+      const track = this.cloudTracks.find((t) => t.id === liveSync.trackId) || {
+        id: liveSync.trackId,
+        title: liveSync.trackTitle || "客厅黑胶",
+        artist: liveSync.trackArtist || "",
+        streamUrl: `/api/journal/withnana/music/${encodeURIComponent(liveSync.trackId)}/stream`
+      };
+      const targetPosSec = Math.max(0, (Number(liveSync.positionSec) || 0) + ageSec);
+
+      // Avoid micro-stutter if already playing the exact same track within 4 seconds
+      if (curMs.playing && curMs.track?.id === track.id && Math.abs((curMs.currentTime || 0) - targetPosSec) <= 4.2) {
+        this.coListeningWith = partnerName;
+        this.syncTurntableVisual();
+        return true;
+      }
+
+      const ok = await CD.CottageAudio.playCloudTrack(track, { fadeIn: true, startTime: targetPosSec });
+      if (ok) {
+        this.clearPendingCoListen();
+        this.coListeningWith = partnerName;
+        this.syncTurntableVisual();
+        this.host.showToast(`♫ 已与${partnerName}同频聆听《${track.title}》✦`, 2800);
+        return true;
+      }
+
+      // Mobile Safari blocked autoplay before user gesture -> show Dynamic Island 1-tap sync pill & arm instant join!
+      this.clearPendingCoListen();
+      this.pendingCoListen = {
+        track,
+        by: liveSync.by,
+        partnerName,
+        basePosSec: Number(liveSync.positionSec) || 0,
+        syncedAtLocalMs: Date.now() - ageSec * 1000
+      };
+      this.syncTurntableVisual();
+      const cleanup = () => {
+        document.removeEventListener("pointerdown", unlockOnce, true);
+        document.removeEventListener("keydown", unlockOnce, true);
+        this.coListenGestureCleanup = null;
+      };
+      const unlockOnce = (ev) => {
+        if (ev?.target?.closest?.('[data-vmini-act="co-dismiss"]')) {
+          this.clearPendingCoListen();
+          this.syncTurntableVisual();
+          return;
+        }
+        if (ev?.target?.closest?.('[data-vmini-act="co-unlock"]')) {
+          // Let click handler handle directly without double-firing
+          cleanup();
+          return;
+        }
+        this.joinPendingCoListen();
+      };
+      document.addEventListener("pointerdown", unlockOnce, true);
+      document.addEventListener("keydown", unlockOnce, true);
+      this.coListenGestureCleanup = cleanup;
+      return false;
     }
 
     async ensureCloudTracksLoaded(force = false) {
@@ -376,31 +642,27 @@
     async playTrackByOffset(delta = 1) {
       if (!this.cloudTracks.length) await this.ensureCloudTracksLoaded(false);
       if (!this.cloudTracks.length) return false;
-      const ms = CD.CottageAudio.getMusicState();
-      const curIdx = this.cloudTracks.findIndex((t) => t.id === ms.track?.id);
-      let nextIdx = 0;
-      if ((ms.loopMode === "shuffle" || delta === 0) && this.cloudTracks.length > 1) {
-        do { nextIdx = Math.floor(Math.random() * this.cloudTracks.length); } while (nextIdx === curIdx);
-      } else {
-        nextIdx = curIdx === -1 ? 0 : (curIdx + delta + this.cloudTracks.length) % this.cloudTracks.length;
+      let queue = this.getActivePlayQueue();
+      if (!queue.length && CD.CottageAudio.favoritesOnly) {
+        this.host.showToast("喜欢列表还是空的，已暂切回全部曲库（点 ♡ 可收藏）", 2400);
+        queue = this.cloudTracks;
       }
-      const target = this.cloudTracks[nextIdx];
+      if (!queue.length) return false;
+      const ms = CD.CottageAudio.getMusicState();
+      const curIdx = queue.findIndex((t) => t.id === ms.track?.id);
+      let nextIdx = 0;
+      if ((ms.loopMode === "shuffle" || delta === 0) && queue.length > 1) {
+        do { nextIdx = Math.floor(Math.random() * queue.length); } while (nextIdx === curIdx);
+      } else {
+        nextIdx = curIdx === -1 ? 0 : (curIdx + delta + queue.length) % queue.length;
+      }
+      const target = queue[nextIdx];
       if (!target) return false;
       this.pendingAutoPlayTrack = null;
+      this.clearPendingCoListen();
+      this.coListeningWith = "";
       const ok = await CD.CottageAudio.playCloudTrack(target, { fadeIn: false });
-      this.host.apiFetch("/home/prefs", {
-        method: "PUT",
-        body: JSON.stringify({
-          music: {
-            trackId: target.id,
-            trackTitle: target.title,
-            loopMode: CD.CottageAudio.musicLoopMode,
-            volume: CD.CottageAudio.musicVolume,
-            backgroundPlay: CD.CottageAudio.backgroundPlay,
-            autoPlayDaily: CD.CottageAudio.autoPlayDaily
-          }
-        })
-      }).catch(() => {});
+      this.broadcastLiveSync({ playing: ok, track: target, positionSec: 0 });
       this.syncState(false);
       this.syncTurntableVisual();
       return ok;
@@ -408,7 +670,7 @@
 
     async maybeAutoPlayDailyMusic() {
       if (!this.mounted || !CD.CottageAudio.autoPlayDaily) return;
-      if (CD.CottageAudio.hasActiveSound()) return;
+      if (CD.CottageAudio.hasActiveSound() || this.pendingCoListen) return;
       const bjToday = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
       const lsKey = "withnana-music-autoplay-day";
       try {
@@ -416,17 +678,20 @@
       } catch {}
 
       await this.ensureCloudTracksLoaded(false);
-      if (!this.mounted || !this.cloudTracks.length || CD.CottageAudio.hasActiveSound()) return;
+      if (!this.mounted || !this.cloudTracks.length || CD.CottageAudio.hasActiveSound() || this.pendingCoListen) return;
 
-      const pick = this.cloudTracks[Math.floor(Math.random() * this.cloudTracks.length)];
+      const pool = this.getActivePlayQueue();
+      const source = pool.length ? pool : this.cloudTracks;
+      const pick = source[Math.floor(Math.random() * source.length)];
       if (!pick) return;
       CD.CottageAudio.setMusicLoopMode("shuffle");
       const ok = await CD.CottageAudio.playCloudTrack(pick, { fadeIn: true });
       if (ok) {
         try { localStorage.setItem(lsKey, bjToday); } catch {}
         this.pendingAutoPlayTrack = null;
+        this.broadcastLiveSync({ playing: true, track: pick, positionSec: 0 });
         this.syncTurntableVisual();
-        this.host.showToast(`💿 今日随机黑胶《${pick.title}》已轻声响起 ✦`, 2600);
+        this.host.showToast(`♫ 今日随机黑胶《${pick.title}》已轻声响起 ✦`, 2600);
         return;
       }
 
@@ -1566,7 +1831,7 @@
         });
       });
 
-      // Floating Mini Vinyl Bar Controls (Pause / Next Random / Open Studio / Unlock Daily Autoplay)
+      // Floating Mini Vinyl Bar Controls (Fav / Pause / Next / Open Studio / Co-Listen Sync / Daily Unlock)
       shell.querySelector("#wn-vinyl-mini-bar")?.addEventListener("click", async (ev) => {
         const btn = ev.target?.closest?.("[data-vmini-act]");
         if (!btn) return;
@@ -1574,20 +1839,34 @@
         const act = btn.dataset.vminiAct;
         if (act === "open") {
           this.openMixerModal();
+        } else if (act === "fav") {
+          const ms = CD.CottageAudio.getMusicState();
+          if (ms.track?.id) this.toggleTrackFavorite(ms.track.id);
         } else if (act === "toggle") {
           const ms = CD.CottageAudio.getMusicState();
-          if (ms.playing) CD.CottageAudio.pauseCloudTrack();
-          else if (ms.track) await CD.CottageAudio.playCloudTrack(ms.track, { fadeIn: true });
+          if (ms.playing) {
+            CD.CottageAudio.pauseCloudTrack();
+            this.broadcastLiveSync({ playing: false, track: ms.track, positionSec: ms.currentTime });
+          } else if (ms.track) {
+            const ok = await CD.CottageAudio.playCloudTrack(ms.track, { fadeIn: true });
+            if (ok) this.broadcastLiveSync({ playing: true, track: ms.track, positionSec: ms.currentTime });
+          }
           this.syncTurntableVisual();
         } else if (act === "next") {
           await this.playTrackByOffset(1);
+        } else if (act === "co-unlock") {
+          await this.joinPendingCoListen();
+        } else if (act === "co-dismiss") {
+          this.clearPendingCoListen();
+          this.syncTurntableVisual();
         } else if (act === "unlock" && this.pendingAutoPlayTrack) {
           const tr = this.pendingAutoPlayTrack;
           this.pendingAutoPlayTrack = null;
           if (this.autoPlayGestureCleanup) { try { this.autoPlayGestureCleanup(); } catch {} }
           const bjToday = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
           try { localStorage.setItem("withnana-music-autoplay-day", bjToday); } catch {}
-          await CD.CottageAudio.playCloudTrack(tr, { fadeIn: true });
+          const ok = await CD.CottageAudio.playCloudTrack(tr, { fadeIn: true });
+          if (ok) this.broadcastLiveSync({ playing: true, track: tr, positionSec: 0 });
           this.syncTurntableVisual();
         } else if (act === "dismiss") {
           this.pendingAutoPlayTrack = null;
@@ -1878,6 +2157,20 @@
         if (recordVisit && nextMyCount > prevMyCount) {
           this.syncState(false);
         }
+      }
+      // Real-time Shared Couple Favorites & Co-Listening Sync (runs on first pulse & every 8s pulse!)
+      if (Array.isArray(d.musicFavorites)) {
+        const prevFavSig = (CD.CottageAudio.getFavoriteTrackIds?.() || []).join(",");
+        const nextFavSig = d.musicFavorites.join(",");
+        if (prevFavSig !== nextFavSig) {
+          CD.CottageAudio.setFavoriteTracks?.(d.musicFavorites);
+          if (st.cottageV2?.prefs?.music) st.cottageV2.prefs.music.favorites = d.musicFavorites;
+          this.syncTurntableVisual();
+        }
+      }
+      if (d.musicLive && d.musicLive.trackId) {
+        if (st.cottageV2?.prefs?.music) st.cottageV2.prefs.music.liveSync = d.musicLive;
+        this.handleRemoteLiveSync(d.musicLive, d.serverNowMs || Date.now());
       }
       if (!prev) return;
 
@@ -4546,7 +4839,9 @@
         sliders: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>`,
         folder: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
         plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
-        close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
+        close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+        heart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.4l-1.35-1.23C5.6 14.6 2.5 11.78 2.5 8.32 2.5 5.48 4.72 3.3 7.52 3.3c1.6 0 3.14.75 4.48 2.02 1.34-1.27 2.88-2.02 4.48-2.02 2.8 0 5.02 2.18 5.02 5.02 0 3.46-3.1 6.28-8.15 10.86L12 20.4z"/></svg>`,
+        heartFilled: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.4l-1.35-1.23C5.6 14.6 2.5 11.78 2.5 8.32 2.5 5.48 4.72 3.3 7.52 3.3c1.6 0 3.14.75 4.48 2.02 1.34-1.27 2.88-2.02 4.48-2.02 2.8 0 5.02 2.18 5.02 5.02 0 3.46-3.1 6.28-8.15 10.86L12 20.4z"/></svg>`
       };
 
       const persistMusicPrefsCloud = (extra = {}) => {
@@ -4557,7 +4852,9 @@
           loopMode: msNow.loopMode || "shuffle",
           volume: msNow.volume ?? 0.28,
           backgroundPlay: msNow.backgroundPlay !== false,
-          autoPlayDaily: msNow.autoPlayDaily !== false,
+          autoPlayDaily: Boolean(msNow.autoPlayDaily),
+          favoritesOnly: Boolean(msNow.favoritesOnly),
+          favorites: CD.CottageAudio.getFavoriteTrackIds?.() || [],
           ...extra
         };
         if (st.cottageV2?.prefs) st.cottageV2.prefs.music = { ...(st.cottageV2.prefs.music || {}), ...payload };
@@ -4590,8 +4887,10 @@
       let isSeeking = false;
       let activeTab = "library"; // "library" | "notes"
       let searchQuery = "";
+      let favFilterOnly = false;
       let showImportTray = false;
       let showAmbientDrawer = false;
+      let lastRenderedTrackId = "";
 
       const findMatchingTrack = (songName, artistName = "") => {
         const qSong = String(songName || "").trim().toLowerCase();
@@ -4704,16 +5003,24 @@
         const volSvg = isMuted ? VS_ICO.volMute : volPct <= 40 ? VS_ICO.volLow : VS_ICO.volHigh;
         const curLoop = loopMeta[ms.loopMode || "shuffle"] || loopMeta.shuffle;
         const nativeVol = Boolean(ms.nativeVolumeManaged);
+        const favCount = this.cloudTracks.length
+          ? this.cloudTracks.filter((tr) => CD.CottageAudio.isFavoriteTrack?.(tr.id)).length
+          : (ms.favorites?.length || 0);
+        const activeIsFav = Boolean(activeTrack?.id && CD.CottageAudio.isFavoriteTrack?.(activeTrack.id));
+        lastRenderedTrackId = activeTrack?.id || "";
 
         const q = searchQuery.trim().toLowerCase();
+        const baseTracks = favFilterOnly
+          ? this.cloudTracks.filter((tr) => CD.CottageAudio.isFavoriteTrack?.(tr.id))
+          : this.cloudTracks;
         const filteredTracks = q
-          ? this.cloudTracks.filter(
+          ? baseTracks.filter(
               (tr) =>
                 String(tr.title || "").toLowerCase().includes(q) ||
                 String(tr.artist || "").toLowerCase().includes(q) ||
                 String(tr.fileName || "").toLowerCase().includes(q)
             )
-          : this.cloudTracks;
+          : baseTracks;
         const wishNotesCount = this.songNotes.filter((n) => n.status !== "played").length;
         const sortedNotes = [...this.songNotes].sort((a, b) => {
           if ((a.status === "played") !== (b.status === "played")) return a.status === "played" ? 1 : -1;
@@ -4732,8 +5039,19 @@
                 </div>
                 <div class="wn-vs-hero-meta">
                   <strong class="wn-vs-title">${esc(activeTrack ? activeTrack.title : (vinyl.trackTitle || "客厅黑胶夜曲"))}</strong>
-                  <span class="wn-vs-artist">${esc(activeTrack ? (activeTrack.artist || "云盘黑胶") : (anyPlaying ? "内置 Lo-Fi 暖音播放中" : "点击播放云盘唱片或暖音"))}</span>
+                  <span class="wn-vs-artist">${
+                    this.coListeningWith && isTrackPlaying
+                      ? `<i class="wn-vs-colisten-dot"></i>与${esc(this.coListeningWith)}同频 · ${esc(activeTrack?.artist || "云盘黑胶")}`
+                      : esc(activeTrack ? (activeTrack.artist || "云盘黑胶") : (anyPlaying ? "内置 Lo-Fi 暖音播放中" : "点击播放云盘唱片或暖音"))
+                  }</span>
                 </div>
+                ${
+                  activeTrack
+                    ? `<button type="button" class="wn-vs-hero-fav${activeIsFav ? " is-liked" : ""}" id="wn-vs-hero-fav" aria-label="${activeIsFav ? "取消喜欢" : "加入喜欢"}" title="${activeIsFav ? "已喜欢 · 点击取消" : "加入喜欢列表"}">
+                         <span class="wn-vs-svg">${activeIsFav ? VS_ICO.heartFilled : VS_ICO.heart}</span>
+                       </button>`
+                    : ""
+                }
                 <button type="button" class="wn-vs-mode-pill" id="wn-vs-loop" title="${curLoop.title}">
                   <span class="wn-vs-svg">${curLoop.icon}</span>
                   <span>${curLoop.label}</span>
@@ -4814,17 +5132,22 @@
                 : ""
             }
 
-            <!-- ZONE 2: Compact 1-Row Preference Pills (Saves ~75px vs stacked switch cards!) -->
-            <div class="wn-vs-pref-row">
+            <!-- ZONE 2: Compact 1-Row 3-Pill Preferences (Background / Favorites-Only / Daily Auto) -->
+            <div class="wn-vs-pref-row is-triple">
               <button type="button" class="wn-vs-pref-pill${ms.backgroundPlay !== false ? " is-on" : ""}" id="wn-vs-bg-pill" aria-pressed="${ms.backgroundPlay !== false}">
                 <span class="wn-vs-svg">${VS_ICO.moon}</span>
                 <span>后台播放</span>
                 <em>${ms.backgroundPlay !== false ? "开" : "关"}</em>
               </button>
-              <button type="button" class="wn-vs-pref-pill${ms.autoPlayDaily !== false ? " is-on" : ""}" id="wn-vs-auto-pill" aria-pressed="${ms.autoPlayDaily !== false}">
+              <button type="button" class="wn-vs-pref-pill${ms.favoritesOnly ? " is-on" : ""}" id="wn-vs-favonly-pill" aria-pressed="${Boolean(ms.favoritesOnly)}" title="开启后切歌与随机播放仅从喜欢列表挑选">
+                <span class="wn-vs-svg">${ms.favoritesOnly ? VS_ICO.heartFilled : VS_ICO.heart}</span>
+                <span>只放喜欢</span>
+                <em>${ms.favoritesOnly ? (favCount || "开") : "关"}</em>
+              </button>
+              <button type="button" class="wn-vs-pref-pill${ms.autoPlayDaily ? " is-on" : ""}" id="wn-vs-auto-pill" aria-pressed="${Boolean(ms.autoPlayDaily)}">
                 <span class="wn-vs-svg">${VS_ICO.sparkle}</span>
                 <span>首进随机</span>
-                <em>${ms.autoPlayDaily !== false ? "开" : "关"}</em>
+                <em>${ms.autoPlayDaily ? "开" : "关"}</em>
               </button>
             </div>
 
@@ -4848,8 +5171,12 @@
                     <div class="wn-vs-lib-toolbar">
                       <div class="wn-vs-search-box">
                         <span class="wn-vs-svg wn-vs-search-ico">${VS_ICO.search}</span>
-                        <input id="wn-vs-search" class="wn-vs-search" type="search" value="${esc(searchQuery)}" placeholder="搜索歌名或歌手…">
+                        <input id="wn-vs-search" class="wn-vs-search" type="search" value="${esc(searchQuery)}" placeholder="${favFilterOnly ? "在喜欢列表搜索…" : "搜索歌名或歌手…"}">
                       </div>
+                      <button type="button" class="wn-vs-fav-filter${favFilterOnly ? " is-active" : ""}" id="wn-vs-fav-filter" aria-pressed="${favFilterOnly}" title="只看喜欢列表">
+                        <span class="wn-vs-svg">${favFilterOnly ? VS_ICO.heartFilled : VS_ICO.heart}</span>
+                        <span>${favCount > 0 ? favCount : "喜欢"}</span>
+                      </button>
                       <button type="button" class="wn-vs-tool-btn${showImportTray ? " is-active" : ""}" id="wn-vs-import-toggle" aria-label="导入云盘音乐" title="导入 MP3 或整文件夹">
                         <span class="wn-vs-svg">${VS_ICO.upload}</span>
                       </button>
@@ -4890,6 +5217,7 @@
                                 .map((tr, idx) => {
                                   const isCur = ms.track?.id === tr.id;
                                   const isEq = isCur && ms.playing;
+                                  const isFav = Boolean(CD.CottageAudio.isFavoriteTrack?.(tr.id));
                                   return `
                                     <div class="wn-vs-track${isCur ? " is-active" : ""}">
                                       <button type="button" class="wn-vs-track-main" data-play-track="${esc(tr.id)}">
@@ -4901,6 +5229,9 @@
                                           <small>${esc(tr.artist || "未知歌手")}</small>
                                         </span>
                                       </button>
+                                      <button type="button" class="wn-vs-track-fav${isFav ? " is-liked" : ""}" data-fav-track="${esc(tr.id)}" aria-label="${isFav ? "取消喜欢" : "加入喜欢"}" title="${isFav ? "取消喜欢" : "加入喜欢"}">
+                                        <span class="wn-vs-svg">${isFav ? VS_ICO.heartFilled : VS_ICO.heart}</span>
+                                      </button>
                                       <button type="button" class="wn-vs-track-del" data-del-track="${esc(tr.id)}" aria-label="删除唱片" title="从云盘移除">
                                         <span class="wn-vs-svg">${VS_ICO.close}</span>
                                       </button>
@@ -4909,9 +5240,11 @@
                                 })
                                 .join("")}
                             </div>`
-                          : searchQuery
-                            ? `<div class="wn-vs-empty">没有搜到「${esc(searchQuery)}」，切到「点歌纸条」记下来吧</div>`
-                            : `<div class="wn-vs-empty">云盘唱片架已就绪，点上方上传图标导入 MP3 文件夹即可</div>`
+                          : favFilterOnly && !searchQuery
+                            ? `<div class="wn-vs-empty">喜欢列表还是空的，点曲目右侧 ♡ 即可收藏你们的专属歌单</div>`
+                            : searchQuery
+                              ? `<div class="wn-vs-empty">没有搜到「${esc(searchQuery)}」，切到「点歌纸条」记下来吧</div>`
+                              : `<div class="wn-vs-empty">云盘唱片架已就绪，点上方上传图标导入 MP3 文件夹即可</div>`
                     }
                   </div>`
                 : `<div class="wn-vs-notes-panel">
@@ -4968,13 +5301,21 @@
         `;
 
         // Playback controls
+        body.querySelector("#wn-vs-hero-fav")?.addEventListener("click", () => {
+          if (!activeTrack?.id) return;
+          this.toggleTrackFavorite(activeTrack.id);
+          renderStudio();
+        });
         body.querySelector("#wn-vs-play")?.addEventListener("click", async () => {
           if (activeTrack) {
             if (ms.playing && ms.track?.id === activeTrack.id) {
               CD.CottageAudio.pauseCloudTrack();
+              this.broadcastLiveSync({ playing: false, track: activeTrack, positionSec: ms.currentTime });
             } else {
+              this.coListeningWith = "";
               const ok = await CD.CottageAudio.playCloudTrack(activeTrack, { fadeIn: true });
               if (!ok) this.host.showToast("音频加载失败，请检查云盘连接或稍后重试");
+              else this.broadcastLiveSync({ playing: true, track: activeTrack, positionSec: CD.CottageAudio.getMusicState().currentTime });
             }
           } else {
             if (CD.CottageAudio.isPlaying) {
@@ -5006,9 +5347,17 @@
         const seekInput = body.querySelector("#wn-vs-seek");
         if (seekInput) {
           seekInput.addEventListener("pointerdown", () => { isSeeking = true; });
-          const endSeek = () => { isSeeking = false; };
+          const endSeek = () => {
+            if (!isSeeking) return;
+            isSeeking = false;
+            const msAfter = CD.CottageAudio.getMusicState();
+            if (msAfter.playing && msAfter.track) {
+              this.broadcastLiveSync({ playing: true, track: msAfter.track, positionSec: msAfter.currentTime });
+            }
+          };
           seekInput.addEventListener("pointerup", endSeek);
           seekInput.addEventListener("pointercancel", endSeek);
+          seekInput.addEventListener("change", endSeek);
           seekInput.addEventListener("input", (ev) => {
             const dur = CD.CottageAudio.getMusicState().duration;
             if (dur > 0) CD.CottageAudio.seekCloudTrack((Number(ev.target.value) / 1000) * dur);
@@ -5084,11 +5433,33 @@
           );
           renderStudio();
         });
+        body.querySelector("#wn-vs-favonly-pill")?.addEventListener("click", () => {
+          const next = !CD.CottageAudio.favoritesOnly;
+          const likedCnt = this.cloudTracks.length
+            ? this.cloudTracks.filter((tr) => CD.CottageAudio.isFavoriteTrack?.(tr.id)).length
+            : (CD.CottageAudio.getFavoriteTrackIds?.().length || 0);
+          if (next && likedCnt === 0) {
+            this.host.showToast("还没有喜欢的唱片，点 ♡ 收藏几首即可只放喜欢列表", 2400);
+            return;
+          }
+          CD.CottageAudio.setFavoritesOnly?.(next);
+          persistMusicPrefsCloud({ favoritesOnly: next });
+          this.syncTurntableVisual();
+          this.host.showToast(
+            next ? `♥ 已开启「只放喜欢」模式（共 ${likedCnt} 首）` : "已切回全部云盘曲库播放",
+            2200
+          );
+          renderStudio();
+        });
         body.querySelector("#wn-vs-auto-pill")?.addEventListener("click", () => {
-          const on = CD.CottageAudio.autoPlayDaily === false;
+          const on = !CD.CottageAudio.autoPlayDaily;
           CD.CottageAudio.setAutoPlayDaily(on);
           persistMusicPrefsCloud({ autoPlayDaily: on });
           this.host.showToast(on ? "已开启每日首次进暖居自动随机开播" : "已关闭每日首进自动播放", 2000);
+          renderStudio();
+        });
+        body.querySelector("#wn-vs-fav-filter")?.addEventListener("click", () => {
+          favFilterOnly = !favFilterOnly;
           renderStudio();
         });
 
@@ -5131,12 +5502,24 @@
             if (!tr) return;
             if (ms.track?.id === tr.id && ms.playing) {
               CD.CottageAudio.pauseCloudTrack();
+              this.broadcastLiveSync({ playing: false, track: tr, positionSec: ms.currentTime });
             } else {
-              await CD.CottageAudio.playCloudTrack(tr, { fadeIn: false });
-              persistMusicPrefsCloud({ trackId: tr.id, trackTitle: tr.title });
+              this.coListeningWith = "";
+              const ok = await CD.CottageAudio.playCloudTrack(tr, { fadeIn: false });
+              if (ok) this.broadcastLiveSync({ playing: true, track: tr, positionSec: 0 });
             }
             this.syncState(false);
             this.syncTurntableVisual();
+            renderStudio();
+          });
+        });
+
+        body.querySelectorAll("[data-fav-track]").forEach((btn) => {
+          btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const tid = btn.dataset.favTrack;
+            if (!tid) return;
+            this.toggleTrackFavorite(tid);
             renderStudio();
           });
         });
@@ -5188,8 +5571,9 @@
           btn.addEventListener("click", async () => {
             const tr = this.cloudTracks.find((x) => x.id === btn.dataset.notePlay);
             if (!tr) return;
-            await CD.CottageAudio.playCloudTrack(tr, { fadeIn: true });
-            persistMusicPrefsCloud({ trackId: tr.id, trackTitle: tr.title });
+            this.coListeningWith = "";
+            const ok = await CD.CottageAudio.playCloudTrack(tr, { fadeIn: true });
+            if (ok) this.broadcastLiveSync({ playing: true, track: tr, positionSec: 0 });
             this.host.showToast(`♫ 正在为你播放《${tr.title}》✦`, 2200);
             this.syncTurntableVisual();
             renderStudio();
@@ -5307,8 +5691,16 @@
           const playBtn = body.querySelector("#wn-vs-play");
           const discWrap = body.querySelector(".wn-vs-disc-wrap");
           const anyPlaying = CD.CottageAudio.hasActiveSound();
-          if (playBtn) playBtn.textContent = snap.playing || (!snap.track && anyPlaying) ? "⏸ 暂停" : "▶ 播放";
+          const nowTrackPlaying = Boolean(snap.playing || (!snap.track && anyPlaying));
+          if (playBtn) {
+            playBtn.classList.toggle("is-playing", nowTrackPlaying);
+            playBtn.setAttribute("aria-label", nowTrackPlaying ? "暂停" : "播放");
+            playBtn.innerHTML = `<span class="wn-vs-svg">${nowTrackPlaying ? VS_ICO.pause : VS_ICO.play}</span>`;
+          }
           if (discWrap) discWrap.classList.toggle("is-spinning", anyPlaying);
+          if (snap.track?.id && snap.track.id !== lastRenderedTrackId && document.activeElement?.id !== "wn-vs-search") {
+            renderStudio();
+          }
         }
       });
 

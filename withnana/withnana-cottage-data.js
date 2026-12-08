@@ -1988,6 +1988,8 @@
           loopMode: ["list", "single", "shuffle"].includes(raw.loopMode) ? raw.loopMode : "shuffle",
           backgroundPlay: raw.backgroundPlay !== false,
           autoPlayDaily: raw.autoPlayDaily === true,
+          favorites: Array.isArray(raw.favorites) ? [...new Set(raw.favorites.filter(Boolean))] : [],
+          favoritesOnly: raw.favoritesOnly === true,
           hasLocal: true
         };
       }
@@ -1999,13 +2001,15 @@
           loopMode: ["list", "single", "shuffle"].includes(legacy.loopMode) ? legacy.loopMode : "shuffle",
           backgroundPlay: legacy.backgroundPlay !== false,
           autoPlayDaily: false,
+          favorites: [],
+          favoritesOnly: false,
           hasLocal: true
         };
         saveLocalMusicPrefs(migrated);
         return migrated;
       }
     } catch {}
-    return { volume: DEFAULT_MUSIC_VOL, loopMode: "shuffle", backgroundPlay: true, autoPlayDaily: false, hasLocal: false };
+    return { volume: DEFAULT_MUSIC_VOL, loopMode: "shuffle", backgroundPlay: true, autoPlayDaily: false, favorites: [], favoritesOnly: false, hasLocal: false };
   }
 
   function saveLocalMusicPrefs(prefs) {
@@ -2016,7 +2020,9 @@
           volume: Math.max(0, Math.min(1, Number(prefs.volume ?? DEFAULT_MUSIC_VOL))),
           loopMode: ["list", "single", "shuffle"].includes(prefs.loopMode) ? prefs.loopMode : "shuffle",
           backgroundPlay: prefs.backgroundPlay !== false,
-          autoPlayDaily: prefs.autoPlayDaily === true
+          autoPlayDaily: prefs.autoPlayDaily === true,
+          favorites: Array.isArray(prefs.favorites) ? [...new Set(prefs.favorites.filter(Boolean))].slice(0, 500) : [],
+          favoritesOnly: prefs.favoritesOnly === true
         })
       );
     } catch {}
@@ -2088,6 +2094,8 @@
     musicLoopMode: _initMusicPrefs.loopMode,
     backgroundPlay: _initMusicPrefs.backgroundPlay,
     autoPlayDaily: _initMusicPrefs.autoPlayDaily,
+    favoriteIds: new Set(_initMusicPrefs.favorites || []),
+    favoritesOnly: _initMusicPrefs.favoritesOnly === true,
     hasLocalPrefs: _initMusicPrefs.hasLocal,
     pausedByBackground: false,
     fadeRaf: 0,
@@ -2119,6 +2127,10 @@
 
     hydrateServerMusicPrefs(serverMusic) {
       if (!serverMusic || typeof serverMusic !== "object") return;
+      // Always merge shared couple favorites from server so both partners stay synced!
+      if (Array.isArray(serverMusic.favorites)) {
+        this.favoriteIds = new Set(serverMusic.favorites.filter(Boolean));
+      }
       if (!this.hasLocalPrefs) {
         if (Number.isFinite(Number(serverMusic.volume))) {
           this.musicVolume = Math.max(0, Math.min(1, Number(serverMusic.volume)));
@@ -2130,18 +2142,23 @@
         if (serverMusic.backgroundPlay !== undefined) {
           this.backgroundPlay = Boolean(serverMusic.backgroundPlay);
         }
+        if (serverMusic.favoritesOnly !== undefined) {
+          this.favoritesOnly = serverMusic.favoritesOnly === true;
+        }
         // Never resurrect legacy server autoPlayDaily:true unless explicitly opted in locally
         this.autoPlayDaily = false;
         this.applyEffectiveVolume(this.musicVolume, false);
-        saveLocalMusicPrefs({
-          volume: this.musicVolume,
-          loopMode: this.musicLoopMode,
-          backgroundPlay: this.backgroundPlay,
-          autoPlayDaily: this.autoPlayDaily
-        });
         this.hasLocalPrefs = true;
-        this.notifyMusicListeners("state");
       }
+      saveLocalMusicPrefs({
+        volume: this.musicVolume,
+        loopMode: this.musicLoopMode,
+        backgroundPlay: this.backgroundPlay,
+        autoPlayDaily: this.autoPlayDaily,
+        favorites: [...this.favoriteIds],
+        favoritesOnly: this.favoritesOnly
+      });
+      this.notifyMusicListeners("state");
     },
 
     persistLocalPrefs() {
@@ -2150,8 +2167,45 @@
         volume: this.musicVolume,
         loopMode: this.musicLoopMode,
         backgroundPlay: this.backgroundPlay,
-        autoPlayDaily: this.autoPlayDaily
+        autoPlayDaily: this.autoPlayDaily,
+        favorites: [...this.favoriteIds],
+        favoritesOnly: this.favoritesOnly
       });
+    },
+
+    isFavoriteTrack(trackId) {
+      return Boolean(trackId && this.favoriteIds.has(String(trackId)));
+    },
+
+    getFavoriteTrackIds() {
+      return [...this.favoriteIds];
+    },
+
+    setFavoriteTracks(ids, silent = false) {
+      if (!Array.isArray(ids)) return;
+      const next = new Set(ids.filter(Boolean).map(String));
+      const changed = next.size !== this.favoriteIds.size || [...next].some((x) => !this.favoriteIds.has(x));
+      if (!changed) return;
+      this.favoriteIds = next;
+      this.persistLocalPrefs();
+      if (!silent) this.notifyMusicListeners("state");
+    },
+
+    toggleFavoriteTrack(trackId) {
+      const id = String(trackId || "").trim();
+      if (!id) return false;
+      const nowFav = !this.favoriteIds.has(id);
+      if (nowFav) this.favoriteIds.add(id);
+      else this.favoriteIds.delete(id);
+      this.persistLocalPrefs();
+      this.notifyMusicListeners("state");
+      return nowFav;
+    },
+
+    setFavoritesOnly(enabled) {
+      this.favoritesOnly = Boolean(enabled);
+      this.persistLocalPrefs();
+      this.notifyMusicListeners("state");
     },
 
     handleVisibilityChange(isHidden) {
@@ -2420,6 +2474,8 @@
         loopMode: this.musicLoopMode,
         backgroundPlay: this.backgroundPlay,
         autoPlayDaily: this.autoPlayDaily,
+        favorites: [...this.favoriteIds],
+        favoritesOnly: this.favoritesOnly,
         nativeVolumeManaged: this.usesNativeBackgroundEngine()
       };
     },
@@ -2467,8 +2523,23 @@
         a.src = track.streamUrl;
         a.load();
       }
-      if (Number.isFinite(opts.startTime) && opts.startTime > 0) {
-        try { a.currentTime = opts.startTime; } catch {}
+      const desiredStart = Number.isFinite(opts.startTime) && opts.startTime > 0 ? opts.startTime : 0;
+      if (desiredStart > 0) {
+        const applyStartSeek = () => {
+          try {
+            const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : 0;
+            const targetSec = dur > 0 ? (desiredStart % dur) : desiredStart;
+            if (Math.abs((a.currentTime || 0) - targetSec) > 1.2) {
+              a.currentTime = Math.max(0, dur > 0 ? Math.min(dur - 0.5, targetSec) : targetSec);
+            }
+          } catch {}
+        };
+        if (same && a.readyState >= 1) {
+          applyStartSeek();
+        } else {
+          try { a.currentTime = desiredStart; } catch {}
+          a.addEventListener("loadedmetadata", applyStartSeek, { once: true });
+        }
       }
       const targetVol = this.musicVolume;
       const useFade = !useNative && Boolean(opts.fadeIn) && targetVol > 0.05;
