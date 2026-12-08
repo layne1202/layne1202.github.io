@@ -1092,11 +1092,15 @@
         ? `<div class="wn-ca-reunion-strip" style="grid-column:1/-1;">
              ${cityReunions
                .map(
-                 ({ r, cnt }) =>
-                   `<button type="button" class="wn-ca-reu-pill" data-ca-open-reu="${esc(r.id)}" title="打开本次相聚卷宗">
-                      <span>🎫 ${esc(r.title || rec.name)}</span>
+                 ({ r, cnt }) => {
+                   const base = String(r.title || rec.name || "相聚").trim();
+                   const ym = String(r.startDate || "").replace(/[^0-9]/g, "").slice(0, 6);
+                   const label = ym.length === 6 && !base.includes(ym) ? `${base}${ym}` : base;
+                   return `<button type="button" class="wn-ca-reu-pill" data-ca-open-reu="${esc(r.id)}" title="打开本次相聚卷宗">
+                      <span>🎫 ${esc(label)}</span>
                       <b>${cnt}张 ›</b>
-                    </button>`
+                    </button>`;
+                 }
                )
                .join("")}
            </div>`
