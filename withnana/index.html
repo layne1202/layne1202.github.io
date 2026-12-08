@@ -39,9 +39,18 @@
               })
               .catch(function () { return null; });
           }
-          // Register Instant App-Shell Service Worker immediately (never wait for slow Google Fonts!)
+          // Register Instant App-Shell Service Worker immediately & auto-refresh seamlessly when a new version activates!
           if ("serviceWorker" in navigator) {
-            navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+            var hadSwCtrl = Boolean(navigator.serviceWorker.controller);
+            navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
+              .then(function (reg) { try { reg.update(); } catch (e) {} })
+              .catch(function () {});
+            navigator.serviceWorker.addEventListener("controllerchange", function () {
+              if (hadSwCtrl && !window.__WN_SW_RELOADING) {
+                window.__WN_SW_RELOADING = true;
+                location.reload();
+              }
+            });
           }
         } catch (e) {}
       })();
@@ -1528,7 +1537,7 @@
     <script src="withnana-data.js?v=20261207zu" defer></script>
     <script src="withnana-vista.js?v=20261207zz" defer></script>
     <script src="withnana-cottage-data.js?v=20261208q" defer></script>
-    <script src="withnana-cottage.js?v=20261208q" defer></script>
+    <script src="withnana-cottage.js?v=20261208r" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
     <script src="withnana.js?v=20261208q" defer></script>
   </body>

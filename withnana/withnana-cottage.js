@@ -307,7 +307,7 @@
           ? `♫ ${curMusic.track.title}`
           : partnerWish
             ? "💌 有新点歌小纸条"
-            : "💿 黑胶唱片 · 设置音乐";
+            : "♫ 黑胶唱片 · 设置音乐";
       }
       if (miniBar) {
         const pendingCo = this.pendingCoListen;
@@ -718,7 +718,7 @@
         try { localStorage.setItem(lsKey, bjToday); } catch {}
         CD.CottageAudio.playCloudTrack(tr, { fadeIn: true }).then((started) => {
           this.syncTurntableVisual();
-          if (started) this.host.showToast(`💿 今日随机黑胶《${tr.title}》已轻声响起 ✦`, 2200);
+          if (started) this.host.showToast(`♫ 今日随机黑胶《${tr.title}》已轻声响起 ✦`, 2200);
         });
       };
       if (this.autoPlayGestureCleanup) { try { this.autoPlayGestureCleanup(); } catch {} }
@@ -809,7 +809,7 @@
                     <span class="wn-vt-art-slot" id="wn-vt-art-slot"></span>
                     <span class="wn-vt-note-dot" id="wn-vt-note-dot" hidden aria-hidden="true"></span>
                     <span class="wn-vt-notes" aria-hidden="true"><i>♪</i><i>♫</i></span>
-                    <span class="wn-hotspot-tip" id="wn-tip-turntable">💿 黑胶唱片 · 设置音乐</span>
+                    <span class="wn-hotspot-tip" id="wn-tip-turntable">♫ 黑胶唱片 · 设置音乐</span>
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-lamp" data-cottage-action="lamp" aria-label="点击调节客厅台灯亮度或关灯">
                     <span class="wn-hotspot-tip" id="wn-tip-lamp">💡 轻点调光或关灯</span>
