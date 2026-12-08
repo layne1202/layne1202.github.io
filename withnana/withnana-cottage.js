@@ -789,8 +789,14 @@
                     <span class="wn-hotspot-tip" id="wn-tip-window">🪟 点击查看双城天气</span>
                   </button>
                   <div class="wn-win-weather-bar" id="wn-win-weather-bar" hidden aria-hidden="true">
-                    <span class="wn-win-badge is-left" id="wn-win-badge-him">上海 · 晴</span>
-                    <span class="wn-win-badge is-right" id="wn-win-badge-her">太原 · 晴</span>
+                    <div class="wn-win-badges-row">
+                      <span class="wn-win-badge is-left" id="wn-win-badge-him">上海 · 晴</span>
+                      <span class="wn-win-badge is-right" id="wn-win-badge-her">太原 · 晴</span>
+                    </div>
+                    <div class="wn-win-vista-acts" id="wn-win-vista-acts">
+                      <button type="button" class="wn-win-vista-btn" id="wn-win-vista-cycle" title="切换上海 / 山西等多地标窗外实景">换窗景</button>
+                      <button type="button" class="wn-win-vista-btn" id="wn-win-vista-atlas" title="浏览与预览中国全部 34 省窗外实景">34省窗景</button>
+                    </div>
                   </div>
                   <button type="button" class="wn-hotspot wn-hs-fireplace" data-cottage-action="fireplace" aria-label="拨旺壁炉柴火与壁炉白噪音">
                     <span class="wn-hotspot-tip" id="wn-tip-fireplace">🔥 添柴拨旺炉火</span>
@@ -1456,31 +1462,40 @@
         if (tipWin) tipWin.textContent = this.showWindowWeather ? "🪟 再次点击隐藏天气" : "🪟 点击查看双城天气";
         const himCity = profile?.him?.city || "上海";
         const herCity = profile?.her?.city || "太原";
-        const buildBadgeHtml = (city, w, suffix = "") => {
+        const himVista = this.vistaPainter?.resolveLandmarkForPane?.("him", togetherActive ? (st.togetherMode?.city || himCity) : himCity, "shanghai");
+        const herVista = this.vistaPainter?.resolveLandmarkForPane?.("her", togetherActive ? (st.togetherMode?.city || herCity) : herCity, "taiyuan");
+        const cycleBtn = shell.querySelector("#wn-win-vista-cycle");
+        if (cycleBtn) {
+          cycleBtn.hidden = !(himVista?.isMulti || herVista?.isMulti);
+        }
+        const buildBadgeHtml = (city, w, vistaInfo, suffix = "") => {
           const temp = typeof w?.tempC === "number" ? `${Math.round(w.tempC)}°C` : "";
           const lbl = w?.label ? String(w.label).slice(0, 3) : "";
+          const lmName = vistaInfo?.landmark?.name || "";
+          const displayCity = vistaInfo?.isPreview ? `${vistaInfo.provinceShort}·${lmName}` : lmName ? `${city}·${lmName}` : city;
           const meta = [temp, lbl].filter(Boolean).join(" ");
-          return `<span class="wn-wb-city">${esc(city)}${suffix}</span>${meta ? `<span class="wn-wb-meta">${esc(meta)}</span>` : ""}`;
+          return `<span class="wn-wb-city">${esc(displayCity)}${suffix}</span>${meta ? `<span class="wn-wb-meta">${esc(meta)}</span>` : ""}`;
         };
         const wMode = togetherActive ? "together" : (v2.prefs?.windowMode || "split");
         winBar.classList.toggle("is-together", wMode !== "split");
         if (togetherActive) {
           const activeCity = st.togetherMode?.city || (st.viewer?.role === "her" ? herCity : himCity);
           const activeW = st.viewer?.role === "her" ? weather?.her : weather?.him;
-          const html = buildBadgeHtml(activeCity, activeW, " ✦");
+          const activeVista = st.viewer?.role === "her" ? herVista : himVista;
+          const html = buildBadgeHtml(activeCity, activeW, activeVista, " ✦");
           if (badgeHim.dataset.html !== html) { badgeHim.dataset.html = html; badgeHim.innerHTML = html; }
           badgeHer.hidden = true;
         } else if (wMode === "him") {
-          const html = buildBadgeHtml(himCity, weather?.him, " · 全景");
+          const html = buildBadgeHtml(himCity, weather?.him, himVista, " · 全景");
           if (badgeHim.dataset.html !== html) { badgeHim.dataset.html = html; badgeHim.innerHTML = html; }
           badgeHer.hidden = true;
         } else if (wMode === "her") {
-          const html = buildBadgeHtml(herCity, weather?.her, " · 全景");
+          const html = buildBadgeHtml(herCity, weather?.her, herVista, " · 全景");
           if (badgeHim.dataset.html !== html) { badgeHim.dataset.html = html; badgeHim.innerHTML = html; }
           badgeHer.hidden = true;
         } else {
-          const hHtml = buildBadgeHtml(himCity, weather?.him);
-          const rHtml = buildBadgeHtml(herCity, weather?.her);
+          const hHtml = buildBadgeHtml(himCity, weather?.him, himVista);
+          const rHtml = buildBadgeHtml(herCity, weather?.her, herVista);
           if (badgeHim.dataset.html !== hHtml) { badgeHim.dataset.html = hHtml; badgeHim.innerHTML = hHtml; }
           if (badgeHer.dataset.html !== rHtml) { badgeHer.dataset.html = rHtml; badgeHer.innerHTML = rHtml; }
           badgeHer.hidden = false;
@@ -1822,6 +1837,14 @@
           else if (act === "vase") this.interactVase();
           else if (act === "notes") this.interactTapestry();
         });
+      });
+      shell.querySelector("#wn-win-vista-cycle")?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this.cycleWindowVista();
+      });
+      shell.querySelector("#wn-win-vista-atlas")?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this.openVistaAtlasModal();
       });
 
       // Mobile 3-Stop Dot Navigation + Scroll Sync
@@ -2384,6 +2407,121 @@
       if (typeof this.host.refreshTwinWeather === "function") {
         await this.host.refreshTwinWeather();
       }
+    }
+
+    cycleWindowVista() {
+      if (!this.vistaPainter) return;
+      const st = this.host.getState?.() || {};
+      const himCity = st.togetherMode?.active ? (st.togetherMode.city || st.profile?.him?.city || "上海") : (st.profile?.him?.city || "上海");
+      const herCity = st.togetherMode?.active ? (st.togetherMode.city || st.profile?.her?.city || "太原") : (st.profile?.her?.city || "太原");
+      const leftRes = this.vistaPainter.cycleLandmark("him", himCity, "shanghai");
+      const rightRes = this.vistaPainter.cycleLandmark("her", herCity, "taiyuan");
+      CD.CottageAudio.playFoley("curtain");
+      this.syncState(false);
+      const parts = [];
+      if (leftRes?.landmark?.name) parts.push(`${leftRes.provinceShort}·${leftRes.landmark.name}`);
+      if (!st.togetherMode?.active && rightRes?.landmark?.name) parts.push(`${rightRes.provinceShort}·${rightRes.landmark.name}`);
+      this.host.showToast(`🪟 窗外已换景：${parts.join(" ⇄ ")}`, 2400);
+    }
+
+    openVistaAtlasModal() {
+      const VP = window.WithNanaVistaPainter;
+      if (!VP?.getProvinceCatalog || !this.vistaPainter) return;
+      const st = this.host.getState?.() || {};
+      const himName = st.profile?.him?.name || "振国";
+      const herName = st.profile?.her?.name || "娜娜";
+      const himCity = st.profile?.him?.city || "上海";
+      const herCity = st.profile?.her?.city || "太原";
+      const catalog = VP.getProvinceCatalog();
+      const titleEl = document.getElementById("wn-simple-title");
+      const body = document.getElementById("wn-simple-body");
+      if (!titleEl || !body) return;
+      titleEl.textContent = "中国 34 省窗外实景图鉴";
+
+      let targetPane = st.viewer?.role === "her" ? "her" : "him";
+      let activeRegion = "全部";
+      const REGIONS = ["全部", "沪晋专属", "华东", "华北", "东北", "华中", "华南", "西南", "西北", "港澳台"];
+
+      const renderAtlas = () => {
+        const curOv = this.vistaPainter.panePreviewOverride?.[targetPane] || null;
+        const curLive = this.vistaPainter.resolveLandmarkForPane(targetPane, targetPane === "him" ? himCity : herCity, targetPane === "him" ? "shanghai" : "taiyuan");
+        const items = [];
+        catalog.forEach((prov) => {
+          if (activeRegion === "沪晋专属" && prov.key !== "shanghai" && prov.key !== "shanxi") return;
+          if (activeRegion !== "全部" && activeRegion !== "沪晋专属" && prov.region !== activeRegion) return;
+          prov.landmarks.forEach((lm) => {
+            items.push({ prov, lm });
+          });
+        });
+
+        body.innerHTML = `
+          <div class="wn-vista-atlas">
+            <div class="wn-va-pane-row">
+              <button type="button" class="wn-va-pane-btn${targetPane === "him" ? " is-active" : ""}" data-va-pane="him">左窗 · ${esc(himName)}（${esc(himCity)}）</button>
+              <button type="button" class="wn-va-pane-btn${targetPane === "her" ? " is-active" : ""}" data-va-pane="her">右窗 · ${esc(herName)}（${esc(herCity)}）</button>
+            </div>
+            <div class="wn-va-meta-bar">
+              <span>当前窗景：<strong>${esc(curLive.provinceShort)} · ${esc(curLive.landmark.name)}</strong>${curOv ? "（预览中）" : "（随真实城市自动切换）"}</span>
+              ${curOv ? `<button type="button" class="wn-va-reset-btn" id="wn-va-reset">恢复随城市</button>` : ""}
+            </div>
+            <div class="wn-va-regions">
+              ${REGIONS.map((rg) => `<button type="button" class="wn-va-reg-pill${activeRegion === rg ? " is-active" : ""}" data-va-reg="${rg}">${rg}</button>`).join("")}
+            </div>
+            <div class="wn-va-grid">
+              ${items
+                .map(({ prov, lm }, idx) => {
+                  const isAct = curLive.provinceKey === prov.key && curLive.landmark.id === lm.id;
+                  const objPos = lm.id === "shanghai_bund" ? "20% 50%" : lm.id === "shanxi_yongzuo" ? "82% 50%" : "50% 42%";
+                  return `
+                    <button type="button" class="wn-va-card${isAct ? " is-active" : ""}" data-va-prov="${esc(prov.key)}" data-va-lm="${esc(lm.id)}">
+                      <div class="wn-va-thumb">
+                        <img src="${esc(lm.src)}" alt="${esc(prov.short)} ${esc(lm.name)}" style="object-position:${objPos};" loading="${idx < 9 ? "eager" : "lazy"}" decoding="async">
+                        <span class="wn-va-prov-tag">${esc(prov.short)}</span>
+                      </div>
+                      <span class="wn-va-lm-name">${esc(lm.name)}</span>
+                    </button>`;
+                })
+                .join("")}
+            </div>
+          </div>
+        `;
+
+        body.querySelectorAll("[data-va-pane]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            targetPane = btn.dataset.vaPane === "her" ? "her" : "him";
+            renderAtlas();
+          });
+        });
+        body.querySelectorAll("[data-va-reg]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeRegion = btn.dataset.vaReg || "全部";
+            renderAtlas();
+          });
+        });
+        body.querySelector("#wn-va-reset")?.addEventListener("click", () => {
+          this.vistaPainter.setPanePreview(targetPane, null);
+          CD.CottageAudio.playFoley("curtain");
+          this.syncState(false);
+          this.host.showToast("🪟 已恢复自动跟随所在城市窗外风景", 2000);
+          renderAtlas();
+        });
+        body.querySelectorAll("[data-va-prov]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const pk = btn.dataset.vaProv;
+            const lmId = btn.dataset.vaLm;
+            const picked = this.vistaPainter.setPanePreview(targetPane, pk, lmId);
+            if (picked) {
+              CD.CottageAudio.playFoley("curtain");
+              this.syncState(false);
+              this.host.showToast(`🪟 ${targetPane === "him" ? "左窗" : "右窗"}已切换为：${picked.province} · ${picked.landmark.name}`, 2200);
+              renderAtlas();
+            }
+          });
+        });
+      };
+
+      renderAtlas();
+      this.host.openModal("wn-simple-modal");
     }
 
     openVisitChronicleModal() {
@@ -4961,8 +5099,10 @@
             const hasStars = this.shootingStars.length > 0;
             const hasPrecip = leftRain || rightRain || leftSnow || rightSnow;
             const vistaCadence = hasStars ? 0 : hasPrecip ? 33 : isNightVista ? 90 : 2800;
-            const artLoadedSig = `${Boolean(this.vistaPainter.art?.day)}|${Boolean(this.vistaPainter.art?.dusk)}|${Boolean(this.vistaPainter.art?.night)}`;
-            const curVistaSig = `${vcv.width}x${vcv.height}|${wMode}|${curtainsOpen}|${lp}|${rp}|${leftW?.fx}|${rightW?.fx}|${artLoadedSig}`;
+            const himCityName = st.togetherMode?.active ? (st.togetherMode.city || st.profile?.him?.city || "上海") : (st.profile?.him?.city || "上海");
+            const herCityName = st.togetherMode?.active ? (st.togetherMode.city || st.profile?.her?.city || "太原") : (st.profile?.her?.city || "太原");
+            const artLoadedSig = this.vistaPainter.getCacheSig ? this.vistaPainter.getCacheSig() : "";
+            const curVistaSig = `${vcv.width}x${vcv.height}|${wMode}|${curtainsOpen}|${lp}|${rp}|${leftW?.fx}|${rightW?.fx}|${himCityName}|${herCityName}|${artLoadedSig}`;
             if (hasStars || hasPrecip || curVistaSig !== lastVistaSig || ts - lastVistaTs >= vistaCadence) {
               lastVistaSig = curVistaSig;
               lastVistaTs = ts;
@@ -4971,13 +5111,13 @@
               const vh = vcv.height;
               vctx.clearRect(0, 0, vw, vh);
               if (wMode === "him") {
-                this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "shanghai", weather: st.twinWeather?.him, ts, curtainsOpen });
+                this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "shanghai", cityName: himCityName, paneId: "him", weather: st.twinWeather?.him, ts, curtainsOpen });
               } else if (wMode === "her") {
-                this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "taiyuan", weather: st.twinWeather?.her, ts, curtainsOpen });
+                this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "taiyuan", cityName: herCityName, paneId: "her", weather: st.twinWeather?.her, ts, curtainsOpen });
               } else {
                 const half = Math.floor(vw / 2);
-                this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: half, h: vh, cityKind: "shanghai", weather: st.twinWeather?.him, ts, curtainsOpen });
-                this.vistaPainter.drawPane(vctx, { x: half, y: 0, w: vw - half, h: vh, cityKind: "taiyuan", weather: st.twinWeather?.her, ts, curtainsOpen });
+                this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: half, h: vh, cityKind: "shanghai", cityName: himCityName, paneId: "him", weather: st.twinWeather?.him, ts, curtainsOpen });
+                this.vistaPainter.drawPane(vctx, { x: half, y: 0, w: vw - half, h: vh, cityKind: "taiyuan", cityName: herCityName, paneId: "her", weather: st.twinWeather?.her, ts, curtainsOpen });
               }
               // Draw shooting stars strictly on Layer 0 (behind opaque wall, window mullions & center wall pillar!)
               if (hasStars) {
