@@ -5819,6 +5819,8 @@
       const todayStr = getBeijingDateStr(0);
       let calYear = Number(todayStr.slice(0, 4));
       let calMonth = Number(todayStr.slice(5, 7)); // 1..12
+      let calSlideDir = ""; // "" | "prev" | "next"
+      let suppressNextDayClickUntil = 0;
       let selectedDay = todayStr;
       let editMode = false;
       let editDaySet = new Set();
@@ -6129,13 +6131,15 @@
               ${
                 editMode
                   ? `<div class="wn-pc-edit-hint">
-                       <span>直接点击日期勾选 / 取消经期（可点 ‹ 翻到上月补记）</span>
+                       <span>直接点击日期勾选 / 取消经期（左右滑动日历可切换月份）</span>
                      </div>`
                   : ""
               }
 
-              <div class="wn-pc-cal-wk"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
-              <div class="wn-pc-cal-grid">${renderCalendarGrid(pcState)}</div>
+              <div class="wn-pc-cal-stage" id="wn-pc-cal-stage">
+                <div class="wn-pc-cal-wk"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+                <div class="wn-pc-cal-grid${calSlideDir ? ` is-slide-${calSlideDir}` : ""}" id="wn-pc-cal-grid">${renderCalendarGrid(pcState)}</div>
+              </div>
 
               ${
                 editMode
@@ -6275,23 +6279,110 @@
           </div>
         `;
 
-        // Calendar navigation & Apple-Health Edit Mode
-        body.querySelector("#wn-pc-cal-prev")?.addEventListener("click", () => {
-          calMonth -= 1;
+        // Consume one-shot directional slide animation flag
+        calSlideDir = "";
+
+        const stepCalendarMonth = (delta) => {
+          if (!delta) return;
+          calMonth += delta;
           if (calMonth < 1) { calMonth = 12; calYear -= 1; }
+          else if (calMonth > 12) { calMonth = 1; calYear += 1; }
+          calSlideDir = delta > 0 ? "next" : "prev";
+          if (navigator.vibrate) try { navigator.vibrate(10); } catch {}
           renderBody();
-        });
-        body.querySelector("#wn-pc-cal-next")?.addEventListener("click", () => {
-          calMonth += 1;
-          if (calMonth > 12) { calMonth = 1; calYear += 1; }
-          renderBody();
-        });
+        };
+
+        // Calendar navigation, axis-locked horizontal swipe & Apple-Health Edit Mode
+        body.querySelector("#wn-pc-cal-prev")?.addEventListener("click", () => stepCalendarMonth(-1));
+        body.querySelector("#wn-pc-cal-next")?.addEventListener("click", () => stepCalendarMonth(1));
         body.querySelector("#wn-pc-cal-today")?.addEventListener("click", () => {
-          calYear = Number(todayStr.slice(0, 4));
-          calMonth = Number(todayStr.slice(5, 7));
+          const curY = Number(todayStr.slice(0, 4));
+          const curM = Number(todayStr.slice(5, 7));
+          const curVal = calYear * 12 + calMonth;
+          const tgtVal = curY * 12 + curM;
+          calSlideDir = tgtVal > curVal ? "next" : tgtVal < curVal ? "prev" : "";
+          calYear = curY;
+          calMonth = curM;
           selectedDay = todayStr;
           renderBody();
         });
+
+        // Axis-locked horizontal swipe on calendar stage (swipe left -> next month, swipe right -> prev month)
+        const calStage = body.querySelector("#wn-pc-cal-stage");
+        const calGridEl = body.querySelector("#wn-pc-cal-grid");
+        if (calStage && calGridEl) {
+          let dragActive = false;
+          let dragAxis = "";
+          let dragPid = null;
+          let startX = 0;
+          let startY = 0;
+          let startTs = 0;
+          let curDx = 0;
+
+          const finishSwipe = (cancelled = false) => {
+            if (!dragActive) return;
+            dragActive = false;
+            if (dragPid !== null) {
+              try { calStage.releasePointerCapture(dragPid); } catch {}
+              dragPid = null;
+            }
+            if (dragAxis !== "x") {
+              dragAxis = "";
+              return;
+            }
+            suppressNextDayClickUntil = Date.now() + 220;
+            const dt = Math.max(16, performance.now() - startTs);
+            const vx = curDx / dt;
+            const shouldStep = !cancelled && (Math.abs(curDx) >= 42 || (Math.abs(vx) >= 0.32 && Math.abs(curDx) >= 18));
+            dragAxis = "";
+            if (shouldStep) {
+              stepCalendarMonth(curDx < 0 ? 1 : -1);
+            } else {
+              calGridEl.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease";
+              calGridEl.style.transform = "translate3d(0, 0, 0)";
+              calGridEl.style.opacity = "1";
+            }
+          };
+
+          calStage.addEventListener("pointerdown", (ev) => {
+            if (ev.pointerType === "mouse" && ev.button !== 0) return;
+            dragActive = true;
+            dragAxis = "";
+            dragPid = ev.pointerId;
+            startX = ev.clientX;
+            startY = ev.clientY;
+            startTs = performance.now();
+            curDx = 0;
+          });
+          calStage.addEventListener("pointermove", (ev) => {
+            if (!dragActive || (dragPid !== null && ev.pointerId !== dragPid)) return;
+            const dx = ev.clientX - startX;
+            const dy = ev.clientY - startY;
+            if (!dragAxis) {
+              if (Math.hypot(dx, dy) < 8) return;
+              if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+                dragAxis = "x";
+                try { calStage.setPointerCapture(ev.pointerId); } catch {}
+                calGridEl.style.transition = "none";
+                calGridEl.classList.remove("is-slide-next", "is-slide-prev");
+              } else {
+                dragAxis = "y";
+                dragActive = false;
+                return;
+              }
+            }
+            if (dragAxis === "x") {
+              ev.preventDefault();
+              curDx = dx;
+              const tx = Math.max(-96, Math.min(96, dx * 0.48));
+              const op = Math.max(0.55, 1 - Math.abs(tx) / 220);
+              calGridEl.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0)`;
+              calGridEl.style.opacity = op.toFixed(3);
+            }
+          });
+          calStage.addEventListener("pointerup", () => finishSwipe(false));
+          calStage.addEventListener("pointercancel", () => finishSwipe(true));
+        }
         body.querySelector("#wn-pc-edit-enter")?.addEventListener("click", () => {
           editMode = true;
           editDaySet = expandCyclesToDaySet(pcState.cycles, pcState.today, pcState.periodLength);
@@ -6319,6 +6410,7 @@
         // Tap any day on calendar: in editMode toggles directly at 60fps; in normal mode selects day!
         body.querySelectorAll("[data-pc-day]").forEach((b) => {
           b.addEventListener("click", () => {
+            if (Date.now() < suppressNextDayClickUntil) return;
             const iso = b.dataset.pcDay || "";
             if (!iso) return;
             if (editMode) {

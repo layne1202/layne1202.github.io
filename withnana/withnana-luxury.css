@@ -9517,9 +9517,34 @@ body.is-candlelight .wn-pc-edit-bar strong {
   font-size: 0.66rem;
   color: var(--muted);
 }
+.wn-pc-cal-stage {
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
 .wn-pc-cal-grid {
   row-gap: 5px;
   column-gap: 0;
+  will-change: transform, opacity;
+}
+.wn-pc-cal-grid.is-slide-next {
+  animation: wnPcSlideNext 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.wn-pc-cal-grid.is-slide-prev {
+  animation: wnPcSlidePrev 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes wnPcSlideNext {
+  from { opacity: 0.32; transform: translate3d(28px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes wnPcSlidePrev {
+  from { opacity: 0.32; transform: translate3d(-28px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wn-pc-cal-grid.is-slide-next,
+  .wn-pc-cal-grid.is-slide-prev { animation: none; }
 }
 .wn-pc-cell {
   position: relative;
