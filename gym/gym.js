@@ -750,6 +750,12 @@
     state.today = d.today || getBeijingToday();
     state.weekStart = d.weekStart || computeWeekStart(state.today);
     state.workouts = (d.workouts || []).map((w) => ({ ...w, type: normalizeSportType(w.type) }));
+    // Sync latest partner workout ID into shared localStorage so Cottage doorway badge clears even after direct /gym/ visits!
+    try {
+      const otherKey = (d.viewer?.role || state.viewer?.role) === "her" ? "him" : "her";
+      const latestPartnerWk = state.workouts.find((w) => w.ownerRole === otherKey && w.id);
+      if (latestPartnerWk?.id) localStorage.setItem("withnana-seen-gym-wk-v1", latestPartnerWk.id);
+    } catch {}
     state.photos = d.photos || [];
     state.metrics = d.metrics || [];
     state.goals = d.goals || state.goals;

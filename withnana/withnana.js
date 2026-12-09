@@ -2596,20 +2596,32 @@
     if (myStatusEl) { myStatusEl.classList.add("is-tap-target"); myStatusEl.title = "点击更新我的此刻状态"; }
     if (otherStatusEl) { otherStatusEl.classList.remove("is-tap-target"); otherStatusEl.title = ""; }
 
+    const SEEN_GYM_WK_KEY = "withnana-seen-gym-wk-v1";
+    let seenGymWkId = "";
+    try { seenGymWkId = localStorage.getItem(SEEN_GYM_WK_KEY) || ""; } catch {}
     const otherRoleKey = state.viewer.role === "him" ? "her" : "him";
     const latestWk = state.gymSummary?.[otherRoleKey]?.latestWorkout;
+    const isUnseenPartnerToday = Boolean(
+      latestWk &&
+      latestWk.workoutDate === today &&
+      latestWk.id &&
+      latestWk.id !== seenGymWkId &&
+      state.cheeredGymWorkoutId !== latestWk.id
+    );
 
     // Update live-linked Kinetic Room (Gym) Home Doorway Strip & Header Badge
     const gymSubEl = $("wn-home-gym-sub");
     const gymBadgeEl = $("wn-home-gym-badge");
     const gs = state.gymSummary || null;
     if (gymSubEl) {
-      const himCnt = Number(gs?.him?.weekCount ?? gs?.him?.weeklyCount ?? 0);
-      const herCnt = Number(gs?.her?.weekCount ?? gs?.her?.weeklyCount ?? 0);
+      const himCnt = Number(gs?.him?.weekWorkouts ?? gs?.him?.weekCount ?? gs?.him?.weeklyCount ?? 0);
+      const herCnt = Number(gs?.her?.weekWorkouts ?? gs?.her?.weekCount ?? gs?.her?.weeklyCount ?? 0);
       const latestPartner = latestWk;
       const latestMine = gs?.[state.viewer.role]?.latestWorkout;
       if (latestPartner && latestPartner.workoutDate === today) {
-        gymSubEl.textContent = `${otherName}今天刚练了 ${latestPartner.durationMin || 30} 分钟${latestPartner.label || "训练"} · 去互动`;
+        gymSubEl.textContent = isUnseenPartnerToday
+          ? `${otherName}今天刚练了 ${latestPartner.durationMin || 30} 分钟${latestPartner.label || "训练"} · 去互动`
+          : `${otherName}今天已练 ${latestPartner.durationMin || 30} 分钟${latestPartner.label || "训练"}${himCnt + herCnt > 0 ? ` · 本周共 ${himCnt + herCnt} 次` : ""}`;
       } else if (latestMine && latestMine.workoutDate === today) {
         gymSubEl.textContent = `今日已打卡 ${latestMine.durationMin || 30} 分钟 · 本周共 ${himCnt + herCnt} 次`;
       } else if (himCnt + herCnt > 0) {
@@ -2619,9 +2631,12 @@
       }
     }
     if (gymBadgeEl) {
-      const unreadGym = Number(gs?.unreadChatCount || 0) + (latestWk && latestWk.workoutDate === today && state.cheeredGymWorkoutId !== latestWk.id ? 1 : 0);
+      const unreadGym =
+        Number(gs?.unreadChatCount || 0) +
+        Number(gs?.pendingInviteCount || 0) +
+        (isUnseenPartnerToday ? 1 : 0);
       gymBadgeEl.hidden = unreadGym <= 0;
-      if (unreadGym > 0) gymBadgeEl.textContent = String(unreadGym);
+      if (unreadGym > 0) gymBadgeEl.textContent = unreadGym > 99 ? "99+" : String(unreadGym);
     }
 
     // Update Owner-Only Live-Linked Study Corridor Card (strictly hidden for partner)
@@ -6413,6 +6428,17 @@
     portalState.room = room;
     portalState.expanded = false; // Default collapsed into spinning mini vinyl disc!
 
+    // Entering Kinetic Room marks the partner's latest workout as seen so returning clears the red dot!
+    if (room === "gym") {
+      const otherKey = state.viewer?.role === "him" ? "her" : "him";
+      const seenId = state.gymSummary?.[otherKey]?.latestWorkout?.id || "";
+      if (seenId) {
+        state.cheeredGymWorkoutId = seenId;
+        try { localStorage.setItem("withnana-seen-gym-wk-v1", seenId); } catch {}
+        renderNowView();
+      }
+    }
+
     const loaderTxt = $("wn-rp-loader-txt");
     if (loaderTxt) loaderTxt.textContent = room === "journal" ? "正在推门进入午后书房…" : "正在推门进入栖光运动间…";
     frameEl.title = room === "journal" ? "午后书房 · Journal" : "栖光运动间 · Kinetic Room";
@@ -6457,9 +6483,20 @@
     const portalEl = $("wn-room-portal");
     const frameEl = $("wn-room-portal-frame");
 
+    const closingRoom = portalState.room;
     portalState.open = false;
     portalState.room = "";
     portalState.expanded = false;
+    if (closingRoom === "gym") {
+      const otherKey = state.viewer?.role === "him" ? "her" : "him";
+      const seenId = state.gymSummary?.[otherKey]?.latestWorkout?.id || "";
+      if (seenId) {
+        state.cheeredGymWorkoutId = seenId;
+        try { localStorage.setItem("withnana-seen-gym-wk-v1", seenId); } catch {}
+      }
+      renderNowView();
+      renderGymDoorwayCard();
+    }
     if (portalState.loaderTimer) { clearTimeout(portalState.loaderTimer); portalState.loaderTimer = 0; }
     if (portalState.unsub) { try { portalState.unsub(); } catch {} portalState.unsub = null; }
 
@@ -6481,7 +6518,7 @@
       try { cottage?.setActive?.(true); } catch {}
     }
     if (state.authenticated) {
-      refreshLivePulse().catch(() => {});
+      refreshLivePulse(closingRoom === "gym").catch(() => {});
     }
 
     if (!fromPopState && window.history.state?.wnPortal) {
