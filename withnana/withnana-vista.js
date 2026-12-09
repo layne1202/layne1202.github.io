@@ -105,12 +105,15 @@
 
   /* ==================== COMPLETE 34-PROVINCE + 40-LANDMARK CHINA VISTA ATLAS ==================== */
   const VISTA_BOUNDS = Object.freeze({
-    MAX_CACHED_CLASSIC: 2,
+    MAX_CACHED_CLASSIC: 3,
     MAX_CACHED_PLATES: 5,
     CLASSIC_VERSION: "20261207s",
+    NEAR_VERSION: "20261209c",
     PLATE_VERSION: "20261208s",
     NIGHT_STAR_COUNT: 22
   });
+
+  const VISTA_TIER_STORAGE_KEY = "withnana-vista-tier-v1";
 
   const PROVINCE_VISTAS = Object.freeze({
     shanghai: {
@@ -118,10 +121,8 @@
       short: "上海",
       region: "华东",
       landmarks: [
-        { id: "shanghai_bund", name: "陆家嘴外滩", type: "classic", side: "shanghai", affinity: ["外滩", "陆家嘴", "浦东"] },
-        { id: "shanghai_wukang", name: "武康大楼", src: "art/vistas/shanghai_wukang.webp", affinity: ["徐汇", "武康", "法租界"] },
-        { id: "shanghai_yuyuan", name: "豫园九曲桥", src: "art/vistas/shanghai_yuyuan.webp", affinity: ["豫园", "城隍庙", "黄浦"] },
-        { id: "shanghai_suzhoucreek", name: "苏州河外白渡桥", src: "art/vistas/shanghai_suzhoucreek.webp", affinity: ["虹口", "苏州河", "静安"] }
+        { id: "shanghai_far", name: "陆家嘴外滩远眺", type: "suite", suite: "far", side: "shanghai" },
+        { id: "shanghai_near", name: "武康大楼梧桐近景", type: "suite", suite: "near", side: "shanghai" }
       ]
     },
     shanxi: {
@@ -129,10 +130,8 @@
       short: "山西",
       region: "华北",
       landmarks: [
-        { id: "shanxi_yongzuo", name: "永祚寺双塔", type: "classic", side: "taiyuan", affinity: ["太原", "晋源", "迎泽"] },
-        { id: "shanxi_pingyao", name: "平遥古城", src: "art/vistas/shanxi_pingyao.webp", affinity: ["平遥", "晋中", "介休"] },
-        { id: "shanxi_xuankong", name: "恒山悬空寺", src: "art/vistas/shanxi_xuankong.webp", affinity: ["大同", "浑源", "恒山"] },
-        { id: "shanxi_wutaishan", name: "五台山大白塔", src: "art/vistas/shanxi_wutaishan.webp", affinity: ["忻州", "五台", "五台山"] }
+        { id: "shanxi_far", name: "永祚寺双塔远眺", type: "suite", suite: "far", side: "taiyuan" },
+        { id: "shanxi_near", name: "山西古建飞檐灯笼", type: "suite", suite: "near", side: "taiyuan" }
       ]
     },
     beijing: {
@@ -397,20 +396,56 @@
         phase: rand() * Math.PI * 2
       }));
 
-      // Classic 3-phase Bund + Yongzuo Twin Pagodas cache
-      this.art = { day: null, night: null, dusk: null };
-      this.artLoading = { day: false, night: false, dusk: false };
-      this.artFailed = { day: false, night: false, dusk: false };
+      // Two curated matched twin-city suites: "far" (Bund <-> Twin Pagodas) & "near" (Wukang Mansion <-> Shanxi Lantern Pavilion)
+      this.suiteArt = {
+        far: { day: null, dusk: null, night: null },
+        near: { day: null, dusk: null, night: null }
+      };
+      this.suiteLoading = {
+        far: { day: false, dusk: false, night: false },
+        near: { day: false, dusk: false, night: false }
+      };
+      this.suiteFailed = {
+        far: { day: false, dusk: false, night: false },
+        near: { day: false, dusk: false, night: false }
+      };
+      // Offscreen scratch canvas for silky feathered cross-window transitions (allocated lazily once)
+      this.blendCanvas = null;
 
-      // Bounded LRU cache for all 38 bespoke province & extra SH/SX WebP plates
+      // Bounded LRU cache for all 32 travel province WebP plates
       this.plateCache = new Map(); // id -> { img, loaded, failed, lastUsed }
       this.plateVersionTick = 0;
 
-      // Per-pane session landmark selection + optional manual province override preview
-      // Randomize Shanghai & Shanxi landmarks freshly on every session open!
+      // Locked session depth tier ("far" | "near") — alternates smoothly on each visit so BOTH windows ALWAYS match scale!
+      this.sessionVistaTier = this._initSessionTier();
       this.paneLandmarkMap = { him: null, her: null };
-      this.panePreviewOverride = { him: null, her: null }; // { provinceKey, landmarkId } | null
+      this.panePreviewOverride = { him: null, her: null };
       this.lastDrawSig = "";
+    }
+
+    _initSessionTier() {
+      try {
+        const prev = localStorage.getItem(VISTA_TIER_STORAGE_KEY);
+        const next = prev === "far" ? "near" : "far";
+        localStorage.setItem(VISTA_TIER_STORAGE_KEY, next);
+        return next;
+      } catch {
+        return Math.random() < 0.5 ? "far" : "near";
+      }
+    }
+
+    getSuiteTier() {
+      return this.sessionVistaTier;
+    }
+
+    setSuiteTier(tier) {
+      const next = tier === "near" ? "near" : "far";
+      this.sessionVistaTier = next;
+      this.paneLandmarkMap = { him: null, her: null };
+      this.lastDrawSig = "";
+      this.plateVersionTick += 1;
+      try { localStorage.setItem(VISTA_TIER_STORAGE_KEY, next); } catch {}
+      this.onArtReady?.();
     }
 
     static getProvinceCatalog() {
@@ -422,8 +457,9 @@
         landmarks: cfg.landmarks.map((l) => ({
           id: l.id,
           name: l.name,
-          isClassic: l.type === "classic",
-          src: l.src || `art/vista-day.webp?v=${VISTA_BOUNDS.CLASSIC_VERSION}`
+          isSuite: l.type === "suite",
+          suite: l.suite || "",
+          src: l.src || (l.suite === "near" ? `art/vista-near-day.webp?v=${VISTA_BOUNDS.NEAR_VERSION}` : `art/vista-day.webp?v=${VISTA_BOUNDS.CLASSIC_VERSION}`)
         }))
       }));
     }
@@ -433,10 +469,12 @@
     }
 
     getCacheSig() {
-      const classicSig = `${Boolean(this.art.day)}|${Boolean(this.art.dusk)}|${Boolean(this.art.night)}`;
+      const f = this.suiteArt.far;
+      const n = this.suiteArt.near;
+      const suiteSig = `${this.sessionVistaTier}:${Boolean(f.day)}${Boolean(f.dusk)}${Boolean(f.night)}:${Boolean(n.day)}${Boolean(n.dusk)}${Boolean(n.night)}`;
       const hLm = this.paneLandmarkMap.him?.landmarkId || "";
       const rLm = this.paneLandmarkMap.her?.landmarkId || "";
-      return `${classicSig}|${this.plateVersionTick}|${hLm}|${rLm}`;
+      return `${suiteSig}|${this.plateVersionTick}|${hLm}|${rLm}`;
     }
 
     resolveLandmarkForPane(paneId = "him", cityName = "", cityKind = "", lat = null, lon = null) {
@@ -444,7 +482,7 @@
       const fallbackKey = cityKind === "taiyuan" || slot === "her" ? "shanxi" : "shanghai";
       const provinceKey = resolveProvinceKey(cityName, fallbackKey, lat, lon);
       const cfg = PROVINCE_VISTAS[provinceKey] || PROVINCE_VISTAS[fallbackKey];
-      const citySig = `${provinceKey}|${String(cityName || "").trim()}`;
+      const citySig = `${provinceKey}|${this.sessionVistaTier}|${String(cityName || "").trim()}`;
       const existing = this.paneLandmarkMap[slot];
 
       if (existing && existing.citySig === citySig) {
@@ -454,45 +492,31 @@
         }
       }
 
-      // Automatic landmark selection strictly driven by real location:
-      // - Multi-landmark provinces (Shanghai 4, Shanxi 4) pick randomly per session (with affinity for Pingyao/Datong/Wutai)
-      let picked = cfg.landmarks[0];
-      if (cfg.landmarks.length > 1) {
-        const cleanCity = String(cityName || "").trim();
-        const affinityHit = cleanCity
-          ? cfg.landmarks.find((lm) => (lm.affinity || []).some((a) => cleanCity.includes(a) && a !== "上海" && a !== "太原"))
-          : null;
-        if (affinityHit && Math.random() < 0.7) {
-          picked = affinityHit;
-        } else {
-          picked = cfg.landmarks[Math.floor(Math.random() * cfg.landmarks.length)];
-        }
-      }
+      // Strictly lock both panes to the SAME depth tier ("far" or "near") when matched suite landmarks exist!
+      let picked = cfg.landmarks.find((lm) => lm.type === "suite" && lm.suite === this.sessionVistaTier) || cfg.landmarks[0];
       this.paneLandmarkMap[slot] = { citySig, provinceKey, landmarkId: picked.id };
       return { provinceKey, provinceShort: cfg.short, landmark: picked, isMulti: cfg.landmarks.length > 1 };
     }
 
-    _ensurePhaseArt(phase) {
+    _ensureSuiteArt(suite = "far", phase = "day") {
+      const sKey = suite === "near" ? "near" : "far";
       const targetKey = phase === "night" ? "night" : phase === "dusk" ? "dusk" : "day";
-      if (this.art[targetKey] || this.artLoading[targetKey] || this.artFailed[targetKey]) return targetKey;
-      this.artLoading[targetKey] = true;
+      if (this.suiteArt[sKey][targetKey] || this.suiteLoading[sKey][targetKey] || this.suiteFailed[sKey][targetKey]) {
+        return targetKey;
+      }
+      this.suiteLoading[sKey][targetKey] = true;
       try {
         const img = new Image();
         img.decoding = "async";
         img.fetchPriority = "high";
-        const src = `art/vista-${targetKey}.webp?v=${VISTA_BOUNDS.CLASSIC_VERSION}`;
+        const src =
+          sKey === "near"
+            ? `art/vista-near-${targetKey}.webp?v=${VISTA_BOUNDS.NEAR_VERSION}`
+            : `art/vista-${targetKey}.webp?v=${VISTA_BOUNDS.CLASSIC_VERSION}`;
         const commit = () => {
-          this.artLoading[targetKey] = false;
-          this.art[targetKey] = img;
-          const loadedKeys = Object.keys(this.art).filter((k) => Boolean(this.art[k]));
-          if (loadedKeys.length > VISTA_BOUNDS.MAX_CACHED_CLASSIC) {
-            const evictKey = loadedKeys.find((k) => k !== targetKey && k !== this.prevActiveKey);
-            if (evictKey && this.art[evictKey]) {
-              this.art[evictKey].src = "";
-              this.art[evictKey] = null;
-            }
-          }
-          this.prevActiveKey = targetKey;
+          this.suiteLoading[sKey][targetKey] = false;
+          this.suiteArt[sKey][targetKey] = img;
+          this.plateVersionTick += 1;
           this.lastDrawSig = "";
           this.onArtReady?.();
         };
@@ -501,14 +525,70 @@
           else commit();
         };
         img.onerror = () => {
-          this.artLoading[targetKey] = false;
-          this.artFailed[targetKey] = true;
+          this.suiteLoading[sKey][targetKey] = false;
+          this.suiteFailed[sKey][targetKey] = true;
         };
         img.src = src;
       } catch {
-        this.artLoading[targetKey] = false;
+        this.suiteLoading[sKey][targetKey] = false;
       }
       return targetKey;
+    }
+
+    _getBlendScratch(w, h) {
+      if (!this.blendCanvas) {
+        this.blendCanvas = document.createElement("canvas");
+      }
+      if (this.blendCanvas.width !== w || this.blendCanvas.height !== h) {
+        this.blendCanvas.width = w;
+        this.blendCanvas.height = h;
+      }
+      return this.blendCanvas;
+    }
+
+    // Draws a continuous 16:9 paired diptych undistorted across BOTH arched windows with seamless sky crown extension!
+    _drawContinuousSuite(ctx, img, { x, y, w, h, suite = "far", phase = "day", panX = 0 }) {
+      if (!img || !img.naturalWidth) return false;
+      const iw = img.naturalWidth;
+      const ih = img.naturalHeight;
+      const cropFrac = suite === "near" ? 0.88 : 0.86;
+      const sw = iw * cropFrac;
+      const maxPan = iw * 0.016;
+      const sx = clamp((iw - sw) * 0.5 + panX * maxPan, 0, iw - sw);
+
+      // Keep 1:1 photographic aspect ratio (zero skinny vertical stretching!)
+      const drawH = Math.min(h * 0.92, w * (ih / sw));
+      const topGap = Math.max(0, h - drawH);
+      const drawY = y + topGap * (suite === "near" ? 0.72 : 0.68);
+      const drawBot = drawY + drawH;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+
+      // 1. Seamless upper-arch sky extension: sample exact top 6% sky band of the diptych so hue & clouds match 100%!
+      if (drawY > y) {
+        ctx.drawImage(img, sx, 0, sw, Math.max(8, ih * 0.06), x, y, w, drawY - y + 3);
+      }
+      // 2. Seamless lower-edge continuation (sits cleanly behind sofa backrest)
+      if (drawBot < y + h) {
+        const botSliceH = Math.max(8, ih * 0.05);
+        ctx.drawImage(img, sx, ih - botSliceH, sw, botSliceH, x, drawBot - 2, w, y + h - drawBot + 3);
+      }
+      // 3. Main undistorted panoramic diptych spanning left arch -> center transition -> right arch seamlessly!
+      ctx.drawImage(img, sx, 0, sw, ih, x, drawY, w, drawH);
+
+      if (phase === "dawn") {
+        const dg = ctx.createLinearGradient(x, y, x, y + h);
+        dg.addColorStop(0, "rgba(110, 134, 186, 0.18)");
+        dg.addColorStop(0.58, "rgba(246, 178, 158, 0.24)");
+        dg.addColorStop(1, "rgba(255, 232, 198, 0.26)");
+        ctx.fillStyle = dg;
+        ctx.fillRect(x, y, w, h);
+      }
+      ctx.restore();
+      return true;
     }
 
     _ensureLandmarkPlate(landmark) {
@@ -701,6 +781,159 @@
       ctx.restore();
     }
 
+    _drawPaneAtmosphereOverlays(ctx, { x, y, w, h, wc, solar, lm, ts, curtainsOpen }) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+
+      if (wc.isRain) {
+        const rg = ctx.createLinearGradient(x, y, x, y + h);
+        rg.addColorStop(0, solar.isNight ? "rgba(14, 22, 36, 0.42)" : "rgba(84, 106, 128, 0.44)");
+        rg.addColorStop(1, solar.isNight ? "rgba(22, 34, 52, 0.32)" : "rgba(148, 166, 184, 0.34)");
+        ctx.fillStyle = rg;
+        ctx.fillRect(x, y, w, h);
+      } else if (wc.isSnow) {
+        const sg = ctx.createLinearGradient(x, y, x, y + h);
+        sg.addColorStop(0, solar.isNight ? "rgba(32, 48, 76, 0.26)" : "rgba(218, 232, 244, 0.40)");
+        sg.addColorStop(1, solar.isNight ? "rgba(74, 96, 126, 0.28)" : "rgba(242, 248, 255, 0.44)");
+        ctx.fillStyle = sg;
+        ctx.fillRect(x, y, w, h);
+      } else if (wc.isFog) {
+        ctx.fillStyle = solar.isNight ? "rgba(34, 46, 66, 0.34)" : "rgba(226, 234, 240, 0.42)";
+        ctx.fillRect(x, y, w, h);
+      } else if (wc.isCloudy && !solar.isNight) {
+        ctx.fillStyle = "rgba(174, 194, 212, 0.18)";
+        ctx.fillRect(x, y, w, h);
+      }
+
+      if (solar.isNight && !wc.isRain && !wc.isSnow) {
+        const starN = Math.min(VISTA_BOUNDS.NIGHT_STAR_COUNT, this.stars.length);
+        for (let i = 0; i < starN; i++) {
+          const st = this.stars[i];
+          const tw = 0.28 + 0.72 * Math.sin(ts * st.speed * 1.4 + st.phase);
+          ctx.fillStyle = `rgba(255, 250, 232, ${(tw * 0.72).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(x + st.x * w, y + st.y * h * 0.72, st.r * 0.88, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (lm?.type !== "suite") {
+          for (let i = 0; i < 18; i++) {
+            const l = this.cityLights[i];
+            const flick = 0.55 + 0.45 * Math.sin(ts * 0.002 + l.phase);
+            ctx.fillStyle = l.warm
+              ? `rgba(255, 214, 138, ${(flick * 0.48).toFixed(2)})`
+              : `rgba(220, 236, 255, ${(flick * 0.32).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(x + l.x * w, y + l.y * h, l.w * 0.75, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      this._drawPanePrecipitation(ctx, { x, y, w, h, wc, ts, isNight: solar.isNight });
+
+      if (curtainsOpen) {
+        const sheen = ctx.createLinearGradient(x, y, x + w * 0.72, y + h * 0.65);
+        sheen.addColorStop(0, "rgba(255, 255, 255, 0.10)");
+        sheen.addColorStop(0.32, "rgba(255, 255, 255, 0.02)");
+        sheen.addColorStop(1, "rgba(255, 255, 255, 0)");
+        ctx.fillStyle = sheen;
+        ctx.fillRect(x, y, w, h);
+      }
+      ctx.restore();
+    }
+
+    _drawCenterAtmosphericBridge(ctx, w, h, leftSolar, rightSolar) {
+      // Soft atmospheric mist/light transition behind the center window mullion so both panes harmonize organically
+      const isBothNight = leftSolar.isNight && rightSolar.isNight;
+      const isAnyDusk = leftSolar.phase === "dusk" || rightSolar.phase === "dusk";
+      const midCol = isBothNight
+        ? "rgba(18, 28, 48, 0.24)"
+        : isAnyDusk
+          ? "rgba(244, 198, 162, 0.16)"
+          : "rgba(246, 244, 238, 0.16)";
+      const bridge = ctx.createLinearGradient(w * 0.40, 0, w * 0.60, 0);
+      bridge.addColorStop(0, "rgba(0, 0, 0, 0)");
+      bridge.addColorStop(0.5, midCol);
+      bridge.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.save();
+      ctx.fillStyle = bridge;
+      ctx.fillRect(w * 0.40, 0, w * 0.20, h);
+      ctx.restore();
+    }
+
+    drawTwinPanes(ctx, { w, h, left, right, ts, curtainsOpen }) {
+      const leftRes = this.resolveLandmarkForPane(left.paneId || "him", left.cityName, left.cityKind, left.lat, left.lon);
+      const rightRes = this.resolveLandmarkForPane(right.paneId || "her", right.cityName, right.cityKind, right.lat, right.lon);
+      const leftLm = leftRes.landmark;
+      const rightLm = rightRes.landmark;
+      const leftSolar = resolveSolarContext(left.weather);
+      const rightSolar = resolveSolarContext(right.weather);
+      const leftWc = classifyWeather(left.weather);
+      const rightWc = classifyWeather(right.weather);
+      const panX = Math.sin(ts * 0.00018) * 0.42;
+
+      // Case 1: Matched Twin-City Suite (Shanghai <-> Shanxi, both "far" OR both "near") -> ONE CONTINUOUS SEAMLESS DIAPTYCH!
+      if (leftLm?.type === "suite" && rightLm?.type === "suite" && leftLm.suite === rightLm.suite) {
+        const suite = leftLm.suite;
+        const lKey = this._ensureSuiteArt(suite, leftSolar.phase);
+        const rKey = this._ensureSuiteArt(suite, rightSolar.phase);
+        const lImg = this.suiteArt[suite][lKey] || this.suiteArt[suite].day || this.suiteArt[suite].dusk || this.suiteArt[suite].night;
+        const rImg = this.suiteArt[suite][rKey] || this.suiteArt[suite].day || this.suiteArt[suite].dusk || this.suiteArt[suite].night;
+
+        if (lImg && rImg) {
+          if (lKey === rKey && leftSolar.phase === rightSolar.phase) {
+            this._drawContinuousSuite(ctx, lImg, { x: 0, y: 0, w, h, suite, phase: leftSolar.phase, panX });
+          } else {
+            // Different real-time solar phases between Shanghai & Taiyuan (e.g., dusk vs night):
+            // Draw left's full continuous panorama, then feather right's continuous panorama smoothly across 36%..64%!
+            this._drawContinuousSuite(ctx, lImg, { x: 0, y: 0, w, h, suite, phase: leftSolar.phase, panX });
+            const scratch = this._getBlendScratch(w, h);
+            const sctx = scratch.getContext("2d");
+            sctx.clearRect(0, 0, w, h);
+            this._drawContinuousSuite(sctx, rImg, { x: 0, y: 0, w, h, suite, phase: rightSolar.phase, panX });
+            sctx.save();
+            sctx.globalCompositeOperation = "destination-in";
+            const mask = sctx.createLinearGradient(w * 0.36, 0, w * 0.64, 0);
+            mask.addColorStop(0, "rgba(0,0,0,0)");
+            mask.addColorStop(1, "rgba(0,0,0,1)");
+            sctx.fillStyle = mask;
+            sctx.fillRect(0, 0, w, h);
+            sctx.restore();
+            ctx.drawImage(scratch, 0, 0);
+          }
+
+          const half = Math.floor(w / 2);
+          this._drawPaneAtmosphereOverlays(ctx, { x: 0, y: 0, w: half, h, wc: leftWc, solar: leftSolar, lm: leftLm, ts, curtainsOpen });
+          this._drawPaneAtmosphereOverlays(ctx, { x: half, y: 0, w: w - half, h, wc: rightWc, solar: rightSolar, lm: rightLm, ts, curtainsOpen });
+          this._drawCenterAtmosphericBridge(ctx, w, h, leftSolar, rightSolar);
+          return;
+        }
+      }
+
+      // Case 2: Cross-Province Travel Pair (e.g., Beijing / Sichuan / Tibet) -> Smooth 18% Feathered Center Blend!
+      const bleed = Math.round(w * 0.09);
+      const half = Math.floor(w / 2);
+      // Draw left pane slightly past center (0 .. half + bleed)
+      this.drawPane(ctx, { ...left, x: 0, y: 0, w: half + bleed, h, ts, curtainsOpen });
+      // Draw right pane onto scratch canvas (half - bleed .. w) and soft-feather its left edge across [half - bleed .. half + bleed]
+      const scratch = this._getBlendScratch(w, h);
+      const sctx = scratch.getContext("2d");
+      sctx.clearRect(0, 0, w, h);
+      this.drawPane(sctx, { ...right, x: half - bleed, y: 0, w: w - (half - bleed), h, ts, curtainsOpen });
+      sctx.save();
+      sctx.globalCompositeOperation = "destination-in";
+      const mask = sctx.createLinearGradient(half - bleed, 0, half + bleed, 0);
+      mask.addColorStop(0, "rgba(0,0,0,0)");
+      mask.addColorStop(1, "rgba(0,0,0,1)");
+      sctx.fillStyle = mask;
+      sctx.fillRect(0, 0, w, h);
+      sctx.restore();
+      ctx.drawImage(scratch, 0, 0);
+      this._drawCenterAtmosphericBridge(ctx, w, h, leftSolar, rightSolar);
+    }
+
     drawPane(ctx, { x, y, w, h, cityKind, cityName = "", lat = null, lon = null, paneId = "him", weather, ts, curtainsOpen }) {
       const wc = classifyWeather(weather);
       const solar = resolveSolarContext(weather);
@@ -716,9 +949,10 @@
       ctx.clip();
 
       let painted = false;
-      if (lm?.type === "classic") {
-        const activeKey = this._ensurePhaseArt(solar.phase);
-        const activeImg = this.art[activeKey] || this.art.day || this.art.dusk || this.art.night;
+      if (lm?.type === "suite") {
+        const suite = lm.suite || "far";
+        const activeKey = this._ensureSuiteArt(suite, solar.phase);
+        const activeImg = this.suiteArt[suite][activeKey] || this.suiteArt[suite].day || this.suiteArt[suite].dusk || this.suiteArt[suite].night;
         if (activeImg) {
           painted = this._drawClassicSplitCrop(ctx, activeImg, { x, y, w, h, side: lm.side || "shanghai", alpha: 1, panX });
           if (solar.phase === "dawn") {
@@ -738,64 +972,7 @@
       }
 
       if (painted) {
-        // Optical Weather Atmosphere Veil on top of real landmark photograph
-        if (wc.isRain) {
-          const rg = ctx.createLinearGradient(x, y, x, y + h);
-          rg.addColorStop(0, solar.isNight ? "rgba(14, 22, 36, 0.42)" : "rgba(84, 106, 128, 0.44)");
-          rg.addColorStop(1, solar.isNight ? "rgba(22, 34, 52, 0.32)" : "rgba(148, 166, 184, 0.34)");
-          ctx.fillStyle = rg;
-          ctx.fillRect(x, y, w, h);
-        } else if (wc.isSnow) {
-          const sg = ctx.createLinearGradient(x, y, x, y + h);
-          sg.addColorStop(0, solar.isNight ? "rgba(32, 48, 76, 0.26)" : "rgba(218, 232, 244, 0.40)");
-          sg.addColorStop(1, solar.isNight ? "rgba(74, 96, 126, 0.28)" : "rgba(242, 248, 255, 0.44)");
-          ctx.fillStyle = sg;
-          ctx.fillRect(x, y, w, h);
-        } else if (wc.isFog) {
-          ctx.fillStyle = solar.isNight ? "rgba(34, 46, 66, 0.34)" : "rgba(226, 234, 240, 0.42)";
-          ctx.fillRect(x, y, w, h);
-        } else if (wc.isCloudy && !solar.isNight) {
-          ctx.fillStyle = "rgba(174, 194, 212, 0.18)";
-          ctx.fillRect(x, y, w, h);
-        }
-
-        // Subtle stars & crescent moon + warm city bokeh lights at Night
-        if (solar.isNight && !wc.isRain && !wc.isSnow) {
-          const starN = Math.min(VISTA_BOUNDS.NIGHT_STAR_COUNT, this.stars.length);
-          for (let i = 0; i < starN; i++) {
-            const st = this.stars[i];
-            const tw = 0.28 + 0.72 * Math.sin(ts * st.speed * 1.4 + st.phase);
-            ctx.fillStyle = `rgba(255, 250, 232, ${(tw * 0.72).toFixed(2)})`;
-            ctx.beginPath();
-            ctx.arc(x + st.x * w, y + st.y * h * 0.75, st.r * 0.9, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          if (lm?.type !== "classic") {
-            // Subtle warm lantern/city bokeh highlights in the lower third for non-classic plates at night
-            for (let i = 0; i < 18; i++) {
-              const l = this.cityLights[i];
-              const flick = 0.55 + 0.45 * Math.sin(ts * 0.002 + l.phase);
-              ctx.fillStyle = l.warm
-                ? `rgba(255, 214, 138, ${(flick * 0.48).toFixed(2)})`
-                : `rgba(220, 236, 255, ${(flick * 0.32).toFixed(2)})`;
-              ctx.beginPath();
-              ctx.arc(x + l.x * w, y + l.y * h, l.w * 0.75, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-        }
-
-        this._drawPanePrecipitation(ctx, { x, y, w, h, wc, ts, isNight: solar.isNight });
-
-        if (curtainsOpen) {
-          const sheen = ctx.createLinearGradient(x, y, x + w * 0.72, y + h * 0.65);
-          sheen.addColorStop(0, "rgba(255, 255, 255, 0.11)");
-          sheen.addColorStop(0.32, "rgba(255, 255, 255, 0.025)");
-          sheen.addColorStop(1, "rgba(255, 255, 255, 0)");
-          ctx.fillStyle = sheen;
-          ctx.fillRect(x, y, w, h);
-        }
-
+        this._drawPaneAtmosphereOverlays(ctx, { x, y, w, h, wc, solar, lm, ts, curtainsOpen });
         ctx.restore();
         return { solar, wc, resolved };
       }

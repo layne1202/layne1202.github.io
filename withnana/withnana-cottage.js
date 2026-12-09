@@ -5626,6 +5626,15 @@
                 this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "shanghai", cityName: himCityName, lat: himLat, lon: himLon, paneId: "him", weather: st.twinWeather?.him, ts, curtainsOpen });
               } else if (wMode === "her") {
                 this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: vw, h: vh, cityKind: "taiyuan", cityName: herCityName, lat: herLat, lon: herLon, paneId: "her", weather: st.twinWeather?.her, ts, curtainsOpen });
+              } else if (typeof this.vistaPainter.drawTwinPanes === "function") {
+                this.vistaPainter.drawTwinPanes(vctx, {
+                  w: vw,
+                  h: vh,
+                  left: { cityKind: "shanghai", cityName: himCityName, lat: himLat, lon: himLon, paneId: "him", weather: st.twinWeather?.him },
+                  right: { cityKind: "taiyuan", cityName: herCityName, lat: herLat, lon: herLon, paneId: "her", weather: st.twinWeather?.her },
+                  ts,
+                  curtainsOpen
+                });
               } else {
                 const half = Math.floor(vw / 2);
                 this.vistaPainter.drawPane(vctx, { x: 0, y: 0, w: half, h: vh, cityKind: "shanghai", cityName: himCityName, lat: himLat, lon: himLon, paneId: "him", weather: st.twinWeather?.him, ts, curtainsOpen });
