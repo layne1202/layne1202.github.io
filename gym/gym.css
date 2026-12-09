@@ -666,6 +666,12 @@ html.is-kinetic-dark .kr-glow {
   color: var(--kr-coral);
   border-color: rgba(206, 92, 74, 0.35);
 }
+.kr-btn-ghost.is-danger.is-armed {
+  background: var(--kr-coral);
+  border-color: var(--kr-coral);
+  color: #FFFDF9;
+  box-shadow: 0 6px 16px -6px rgba(206, 92, 74, 0.55);
+}
 
 .kr-btn-full {
   width: 100%;
@@ -1183,6 +1189,21 @@ html.is-kinetic-dark .kr-glow {
   background: var(--kr-coral-soft);
   border-color: var(--kr-coral);
   color: var(--kr-coral);
+}
+
+.kr-mini-btn.is-danger {
+  color: var(--kr-coral);
+  border-color: color-mix(in srgb, var(--kr-coral) 34%, transparent);
+}
+.kr-mini-btn.is-danger:hover {
+  border-color: var(--kr-coral);
+  background: var(--kr-coral-soft);
+}
+.kr-mini-btn.is-danger.is-armed {
+  background: var(--kr-coral);
+  border-color: var(--kr-coral);
+  color: #FFFDF9;
+  box-shadow: 0 4px 12px -4px rgba(206, 92, 74, 0.52);
 }
 
 .kr-mini-btn:hover {

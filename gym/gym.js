@@ -1211,6 +1211,7 @@
               isMine
                 ? `<button type="button" class="kr-mini-btn" data-edit-wk="${escapeHtml(w.id)}">编辑</button>
                    <button type="button" class="kr-mini-btn" data-share-wk="${escapeHtml(w.id)}">💬 晒到陪练</button>
+                   <button type="button" class="kr-mini-btn is-danger" data-del-wk="${escapeHtml(w.id)}">删除</button>
                    ${w.cheeredByPartner ? `<span class="kr-mini-btn is-cheered">👏 ${escapeHtml(roleName(partnerRole()))}：${escapeHtml(w.cheerNote || "加油！")}</span>` : ""}`
                 : `${
                      isRecentPartner
@@ -1841,7 +1842,16 @@
       $("kr-wk-title").value = editWorkout.title || "";
       $("kr-wk-location").value = editWorkout.location || "";
       $("kr-wk-note").value = editWorkout.note || "";
-      $("kr-wk-delete-btn").hidden = false;
+      const delBtn = $("kr-wk-delete-btn");
+      if (delBtn) {
+        if (delBtn._armTimer) { clearTimeout(delBtn._armTimer); delBtn._armTimer = 0; }
+        delBtn.hidden = false;
+        delBtn.disabled = false;
+        delBtn.dataset.armed = "";
+        delBtn.dataset.deleting = "";
+        delBtn.classList.remove("is-armed");
+        delBtn.textContent = "删除";
+      }
       $("kr-wk-submit-btn").textContent = "保存修改 ✓";
       if ($("kr-wk-share-wrap")) $("kr-wk-share-wrap").hidden = true;
       const optDetails = $("kr-wk-opt-details");
@@ -3200,12 +3210,89 @@
       }
     });
 
-    // Delegated Workout Edit, 1-Tap Co-Workout Join, Cheer & Share to 「陪练」
+    // Shared Workout Deletion Helper (syncs D1, client rings/streaks/heatmap & SWR cache cleanly)
+    const deleteWorkoutById = async (id, btnEl = null, closeEditSheet = false) => {
+      if (!id) return false;
+      if (btnEl?.dataset.deleting === "1") return false;
+      if (btnEl) {
+        if (btnEl._armTimer) { clearTimeout(btnEl._armTimer); btnEl._armTimer = 0; }
+        btnEl.dataset.deleting = "1";
+        btnEl.dataset.armed = "";
+        btnEl.disabled = true;
+        btnEl.textContent = "删除中…";
+      }
+      try {
+        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(id)}`, { method: "DELETE" });
+        if (res.ok) {
+          state.workouts = state.workouts.filter((w) => w.id !== id);
+          recomputeClientSummary();
+          saveKineticSwr({
+            viewer: state.viewer,
+            names: state.names,
+            today: state.today,
+            weekStart: state.weekStart,
+            workouts: state.workouts,
+            photos: state.photos,
+            metrics: state.metrics,
+            goals: state.goals,
+            cheers: state.cheers,
+            messages: state.messages,
+            coupons: state.coupons,
+            activeInvites: state.activeInvites,
+            restDays: state.restDays,
+            partnerStatuses: state.partnerStatuses,
+            unreadChatCount: state.unreadChatCount,
+            serverTime: new Date().toISOString()
+          });
+          if (closeEditSheet) closeModal("kr-workout-modal");
+          markAllTabsDirty();
+          renderNavBadges();
+          renderActiveTab();
+          showToast("已删除这条训练打卡 ✓", 2000);
+          return true;
+        }
+        showToast(res.data?.error || "删除失败，请稍后重试", 2400);
+        return false;
+      } catch {
+        showToast("网络开小差了，删除未能完成", 2400);
+        return false;
+      } finally {
+        if (btnEl && btnEl.isConnected) {
+          btnEl.dataset.deleting = "";
+          btnEl.disabled = false;
+          btnEl.classList.remove("is-armed");
+          btnEl.textContent = "删除";
+        }
+      }
+    };
+
+    // Delegated Workout Edit, 2-Tap Inline Delete, 1-Tap Co-Workout Join, Cheer & Share to 「陪练」
     const handleFeedClick = (ev) => {
       const editBtn = ev.target.closest("[data-edit-wk]");
       if (editBtn) {
         const wk = state.workouts.find((w) => w.id === editBtn.dataset.editWk);
         if (wk) openWorkoutModal(wk);
+        return;
+      }
+      const delBtn = ev.target.closest("[data-del-wk]");
+      if (delBtn) {
+        const wkId = delBtn.dataset.delWk;
+        if (!wkId || delBtn.dataset.deleting === "1") return;
+        if (delBtn.dataset.armed !== "1") {
+          delBtn.dataset.armed = "1";
+          delBtn.classList.add("is-armed");
+          delBtn.textContent = "确认删除？";
+          if (delBtn._armTimer) clearTimeout(delBtn._armTimer);
+          delBtn._armTimer = window.setTimeout(() => {
+            if (delBtn.isConnected && delBtn.dataset.deleting !== "1") {
+              delBtn.dataset.armed = "";
+              delBtn.classList.remove("is-armed");
+              delBtn.textContent = "删除";
+            }
+          }, 3500);
+          return;
+        }
+        deleteWorkoutById(wkId, delBtn, false);
         return;
       }
       const joinBtn = ev.target.closest("[data-join-wk]");
@@ -3349,18 +3436,24 @@
     });
     $("kr-workout-form")?.addEventListener("submit", handleWorkoutSubmit);
     $("kr-wk-delete-btn")?.addEventListener("click", async () => {
+      const btn = $("kr-wk-delete-btn");
       const id = $("kr-wk-edit-id").value;
-      if (!id || !window.confirm("确定删除这条训练打卡记录吗？")) return;
-      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (res.ok) {
-        state.workouts = state.workouts.filter((w) => w.id !== id);
-        recomputeClientSummary();
-        closeModal("kr-workout-modal");
-        markAllTabsDirty();
-        renderNavBadges();
-        renderActiveTab();
-        showToast("已删除训练记录");
+      if (!id || !btn || btn.dataset.deleting === "1") return;
+      if (btn.dataset.armed !== "1") {
+        btn.dataset.armed = "1";
+        btn.classList.add("is-armed");
+        btn.textContent = "再点确认删除";
+        if (btn._armTimer) clearTimeout(btn._armTimer);
+        btn._armTimer = window.setTimeout(() => {
+          if (btn.isConnected && btn.dataset.deleting !== "1") {
+            btn.dataset.armed = "";
+            btn.classList.remove("is-armed");
+            btn.textContent = "删除";
+          }
+        }, 3500);
+        return;
       }
+      await deleteWorkoutById(id, btn, true);
     });
 
     // Modal 2: Photo Upload + Ghost Overlay
