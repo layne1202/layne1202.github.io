@@ -9758,3 +9758,278 @@ body.is-candlelight .wn-pc-mini-btn.is-on-c {
   color: var(--muted);
   flex-shrink: 0;
 }
+
+/* ==========================================================================
+   VISUAL CRAFT PRECISION POLISH (20261209b)
+   1. OKLCH Perceptual Semantic Color Tokens & Simultaneous Contrast Calibration
+   2. Mathematical Concentric Radii (R_inner = R_outer - padding)
+   3. Global Orphan-Word Suppression (text-wrap: balance / pretty)
+   4. Optical Alignment & Hanging Punctuation (Letters, Whispers, Quotes)
+   ========================================================================== */
+
+/* 1. OKLCH Perceptually Uniform Tokens — Calibrated for Simultaneous Contrast */
+:root {
+  --craft-period: #D6454E;
+  --craft-period-deep: #B83540;
+  --craft-cramp: #D97E34;
+  --craft-online: #36C174;
+  --r-sheet: 24px;
+  --r-card-in: 14px;
+  --r-nest: 9px;
+}
+
+@supports (color: oklch(0.5 0.1 50)) {
+  :root {
+    /* Daylight Cotton Paper (L ≈ 0.974) — Crisp Ink & Equal-Luminance Accents */
+    --bg: oklch(0.974 0.011 82);
+    --bg-soft: oklch(0.946 0.016 80);
+    --surface: oklch(0.992 0.006 84 / 0.86);
+    --surface-solid: oklch(0.992 0.006 84);
+    --surface-elev: oklch(0.988 0.008 82 / 0.95);
+    --lux-paper: oklch(0.962 0.013 80);
+    --lux-card: oklch(0.992 0.006 84 / 0.84);
+
+    --text-strong: oklch(0.215 0.022 52);
+    --lux-ink: oklch(0.215 0.022 52);
+    --text: oklch(0.305 0.024 55);
+    --muted: oklch(0.495 0.024 62);
+    --muted-soft: oklch(0.565 0.022 64);
+
+    --line: oklch(0.56 0.055 68 / 0.19);
+    --line-strong: oklch(0.54 0.060 68 / 0.34);
+    --lux-hairline: oklch(0.56 0.055 68 / 0.22);
+
+    /* Perceptually equal-weight accents on ivory (L ≈ 0.525–0.565) */
+    --gold: oklch(0.555 0.106 72);
+    --lux-gold: oklch(0.585 0.102 74);
+    --gold-soft: oklch(0.585 0.102 74 / 0.13);
+    --lux-gold-soft: oklch(0.585 0.102 74 / 0.14);
+    --rose: oklch(0.535 0.132 26);
+    --lux-rose: oklch(0.540 0.130 26);
+    --rose-soft: oklch(0.535 0.132 26 / 0.12);
+    --pine: oklch(0.525 0.072 158);
+    --pine-soft: oklch(0.525 0.072 158 / 0.13);
+    --him-col: oklch(0.545 0.068 228);
+    --her-col: oklch(0.565 0.125 24);
+
+    --craft-period: oklch(0.555 0.175 18);
+    --craft-period-deep: oklch(0.485 0.170 18);
+    --craft-cramp: oklch(0.605 0.145 55);
+    --craft-online: oklch(0.615 0.155 152);
+  }
+
+  html.is-candlelight-init body,
+  body.is-candlelight {
+    /* Candlelight Walnut Gallery (L ≈ 0.178) — Simultaneous-Contrast Calibrated:
+       Lifted lightness (L ≈ 0.72–0.78) + restrained chroma to eliminate dark-mode halation & neon glare */
+    --bg: oklch(0.178 0.011 56);
+    --bg-soft: oklch(0.214 0.013 56);
+    --surface: oklch(0.222 0.014 55 / 0.86);
+    --surface-solid: oklch(0.228 0.014 55);
+    --surface-elev: oklch(0.248 0.015 55 / 0.94);
+    --lux-paper: oklch(0.168 0.010 56);
+    --lux-card: oklch(0.216 0.014 55 / 0.80);
+
+    --text-strong: oklch(0.954 0.015 78);
+    --lux-ink: oklch(0.954 0.015 78);
+    --text: oklch(0.880 0.019 74);
+    --muted: oklch(0.732 0.021 68);
+    --muted-soft: oklch(0.635 0.019 65);
+
+    --line: oklch(0.90 0.030 78 / 0.10);
+    --line-strong: oklch(0.90 0.032 78 / 0.19);
+    --lux-hairline: oklch(0.86 0.040 76 / 0.15);
+
+    --gold: oklch(0.778 0.102 74);
+    --lux-gold: oklch(0.782 0.100 74);
+    --gold-soft: oklch(0.778 0.102 74 / 0.16);
+    --lux-gold-soft: oklch(0.782 0.100 74 / 0.15);
+    --rose: oklch(0.715 0.116 28);
+    --lux-rose: oklch(0.718 0.114 28);
+    --rose-soft: oklch(0.715 0.116 28 / 0.16);
+    --pine: oklch(0.735 0.070 156);
+    --pine-soft: oklch(0.735 0.070 156 / 0.16);
+    --him-col: oklch(0.732 0.068 224);
+    --her-col: oklch(0.735 0.112 26);
+
+    --craft-period: oklch(0.625 0.156 18);
+    --craft-period-deep: oklch(0.545 0.152 18);
+    --craft-cramp: oklch(0.760 0.122 60);
+    --craft-online: oklch(0.742 0.140 152);
+  }
+}
+
+/* Wire OKLCH perceptual craft accents into Period Calendar & Co-Presence live dot */
+.wn-pc-cell.is-period {
+  background: linear-gradient(155deg, var(--craft-period), var(--craft-period-deep));
+}
+.wn-pc-cell.is-period.is-ribbon-start,
+.wn-pc-cell.is-period.is-ribbon-mid,
+.wn-pc-cell.is-period.is-ribbon-end {
+  background: var(--craft-period);
+}
+.wn-pc-cal-legend .dot-period {
+  background: var(--craft-period);
+}
+.wn-pc-cal-legend .dot-cramp {
+  background: var(--craft-cramp);
+}
+.wn-pres-dot {
+  background: var(--craft-online);
+}
+
+/* 2. Strict Mathematical Concentric Radii (R_inner = max(6px, R_outer - padding)) */
+/* 2a. Companion Horizon Card (Outer 24px desktop / 20px mobile -> Inner Metric Pills) */
+.wn-horizon-card .wn-metric-pill {
+  border-radius: 14px !important;
+}
+@media (max-width: 760px) {
+  .wn-horizon-card .wn-metric-pill {
+    border-radius: 12px !important;
+  }
+}
+
+/* 2b. Modal / Bottom Sheet (Outer 24px, body padding ~10-12px -> Inner Cards 14px -> Nested Items 8-10px) */
+.wn-pc-hero,
+.wn-pc-cal-card,
+.wn-pc-ask-card,
+.wn-pc-alert,
+.wn-pc-feel-card,
+.wn-pc-chk-card,
+.wn-pc-warm-reply,
+.wn-rug-event-card,
+.wn-rug-caught-card,
+.wn-rug-own-card,
+.wn-rug-hide-form,
+.wn-vb-hero,
+.wn-vb-card {
+  border-radius: var(--r-card-in);
+}
+
+.wn-pc-day-bar,
+.wn-pc-edit-hint,
+.wn-pc-warm-ico,
+.wn-pc-hist-row,
+.wn-rug-event-ico,
+.wn-rug-hist-item,
+.wn-rug-reply-field input,
+.wn-vb-log-item {
+  border-radius: var(--r-nest);
+}
+
+/* Calendar cells inside 14px card (padding 11px -> 10px rounded pill; ribbons keep seamless flat inner edges) */
+.wn-pc-cell {
+  border-radius: 10px;
+}
+.wn-pc-cell.is-ribbon-start {
+  border-radius: 10px 0 0 10px;
+}
+.wn-pc-cell.is-ribbon-mid {
+  border-radius: 0;
+}
+.wn-pc-cell.is-ribbon-end {
+  border-radius: 0 10px 10px 0;
+}
+
+/* Co-Presence Arrival Ribbon Banner (Desktop 18px - 8px pad = 10px; Mobile 16px - 8px pad = 8px) */
+.wn-presence-banner {
+  border-radius: 18px;
+}
+.wn-pb-ico {
+  border-radius: 10px;
+}
+@media (max-width: 760px) {
+  .wn-presence-banner {
+    border-radius: 16px;
+  }
+  .wn-pb-ico {
+    border-radius: 8px;
+  }
+}
+
+/* Letter & Prompt Cards (Outer 18px, padding ~15px -> inner blocks 10px) */
+.wn-letter-card .wn-letter-meta,
+.wn-prompt-card .wn-prompt-ans-box {
+  border-radius: 10px;
+}
+
+/* 3. Global Orphan-Word Suppression (text-wrap: balance for titles, pretty for multi-line copy) */
+h1, h2, h3, h4,
+.wn-modal-head h3,
+.wn-pc-hero-title,
+.wn-pc-ask-head strong,
+.wn-pc-alert-head strong,
+.wn-pb-top strong,
+.wn-rug-caught-title,
+.wn-rug-event-copy strong,
+.wn-rug-own-top strong,
+.wn-vb-hero-total,
+.wn-letter-title,
+.wn-prompt-question,
+.wn-welcome-title,
+.wn-auth-title,
+.wn-toast {
+  text-wrap: balance;
+}
+
+.wn-pc-hero-sub,
+.wn-pc-ask-card p,
+.wn-pc-alert-meta,
+.wn-pc-warm-copy p,
+.wn-rug-event-copy p,
+.wn-rug-own-detail,
+.wn-letter-body,
+.wn-letter-body-prose,
+.wn-pc-quote,
+.wn-rug-caught-note,
+.wn-vb-footnote,
+.wn-fest-picker-desc,
+.wn-empty p {
+  text-wrap: pretty;
+}
+
+/* 4. Optical Alignment & Hanging Punctuation (Letters, Whispers, Quotes & Pet Bubbles) */
+.wn-letter-body,
+.wn-letter-body-prose,
+.wn-dual-note-box textarea,
+.wn-prompt-ans-text {
+  hanging-punctuation: first allow-end last;
+  font-kerning: normal;
+  font-optical-sizing: auto;
+  line-break: strict;
+}
+
+.wn-letter-body-prose {
+  text-align: justify;
+  text-justify: inter-ideograph;
+  font-feature-settings: "kern" 1, "palt" 1;
+}
+
+/* True optical hanging indent for Chinese quotation marks “...” so first ideograph aligns flush with lines below */
+.wn-pc-quote,
+.wn-rug-caught-note {
+  hanging-punctuation: first allow-end last;
+  font-kerning: normal;
+  line-break: strict;
+  text-indent: -0.42em;
+  padding-left: calc(12px + 0.42em);
+}
+
+.wn-pc-warm-copy p,
+.wn-pet-bubble {
+  hanging-punctuation: first allow-end last;
+  font-kerning: normal;
+  line-break: strict;
+}
+
+/* Optical Play-Icon & Pill Centering (Right-pointing triangle optical centroid +1px right) */
+.wn-pv-play-ico svg,
+.wn-vmini-btn.is-play svg {
+  transform: translateX(0.75px);
+}
+.wn-pc-pill,
+.wn-pb-tag,
+.wn-presence-pill {
+  line-height: 1.15;
+  font-kerning: normal;
+}
