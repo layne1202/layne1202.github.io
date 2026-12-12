@@ -2705,13 +2705,30 @@
         }
       }
     }
-    if (latestWk && latestWk.id && state.cheeredGymWorkoutId !== latestWk.id) {
-      const wkAgeHours = latestWk.createdAt ? (Date.now() - Date.parse(latestWk.createdAt)) / 3600000 : 99;
-      if (latestWk.workoutDate === today || (Number.isFinite(wkAgeHours) && wkAgeHours <= 24)) {
+    if (window.__wnGymRibbonExpireTimer) {
+      window.clearTimeout(window.__wnGymRibbonExpireTimer);
+      window.__wnGymRibbonExpireTimer = 0;
+    }
+    const CHEERED_GYM_WK_KEY = "withnana-cheered-gym-wk-v1";
+    let cheeredWkId = state.cheeredGymWorkoutId || "";
+    if (!cheeredWkId) {
+      try { cheeredWkId = localStorage.getItem(CHEERED_GYM_WK_KEY) || ""; } catch {}
+    }
+    if (latestWk && latestWk.id && cheeredWkId !== latestWk.id && latestWk.createdAt) {
+      const wkCreatedMs = Date.parse(latestWk.createdAt);
+      const wkAgeMs = Number.isFinite(wkCreatedMs) ? Date.now() - wkCreatedMs : Infinity;
+      const GYM_RIBBON_WINDOW_MS = 30 * 60 * 1000; // Strictly show only within 30 minutes of check-in
+      if (Number.isFinite(wkAgeMs) && wkAgeMs >= -60000 && wkAgeMs <= GYM_RIBBON_WINDOW_MS) {
+        const remainMs = Math.max(1000, GYM_RIBBON_WINDOW_MS - Math.max(0, wkAgeMs) + 500);
+        window.__wnGymRibbonExpireTimer = window.setTimeout(() => {
+          window.__wnGymRibbonExpireTimer = 0;
+          renderNowView();
+        }, remainMs);
         ribbons.push({
           label: `⚡ ${otherName}刚完成了 ${latestWk.durationMin} 分钟${latestWk.label || "运动"} · 点此递冰水鼓励 🧊`,
           action: async () => {
             state.cheeredGymWorkoutId = latestWk.id;
+            try { localStorage.setItem(CHEERED_GYM_WK_KEY, latestWk.id); } catch {}
             spawnEmojiShower("🧊", 14);
             const r = await apiFetch("/gym/cheers", {
               method: "POST",
