@@ -1053,8 +1053,8 @@
         `;
       } else {
         cheerEl.innerHTML = `
-          <span class="kr-cheer-badge">✦ 陪练</span>
-          <span class="kr-cheer-preview-txt">去和 ${escapeHtml(roleName(other))} 互相打气、约练或发奖励券</span>
+          <span class="kr-cheer-badge">💬 小屋聊天</span>
+          <span class="kr-cheer-preview-txt">去小屋聊天室和 ${escapeHtml(roleName(other))} 聊聊或互相打气</span>
           <span class="kr-pulse-arrow" aria-hidden="true">→</span>
         `;
       }
@@ -1882,7 +1882,7 @@
       $("kr-wk-delete-btn").hidden = true;
       $("kr-wk-submit-btn").textContent = opts.inviteId ? "完成赴约打卡 🏆" : "完成打卡 ✦";
       if ($("kr-wk-share-wrap")) $("kr-wk-share-wrap").hidden = false;
-      if ($("kr-wk-share-chat")) $("kr-wk-share-chat").checked = Boolean(opts.inviteId);
+      if ($("kr-wk-share-chat")) $("kr-wk-share-chat").checked = true;
       const optDetails = $("kr-wk-opt-details");
       if (optDetails) optDetails.open = Boolean(opts.title || opts.location);
 
@@ -1929,6 +1929,7 @@
       title: $("kr-wk-title").value.trim(),
       location: $("kr-wk-location").value.trim(),
       note: $("kr-wk-note").value.trim(),
+      shareToChat: !editId && Boolean($("kr-wk-share-chat")?.checked),
       ...(inviteMessageId && !editId ? { inviteMessageId } : {})
     };
 
@@ -3096,7 +3097,7 @@
           closeModal("kr-postcard-modal");
           switchTab("chat");
           window._spawnKineticConfetti?.();
-          showToast("双人周报已发到「陪练」留念 📮✦", 2000);
+          showToast("双人周报已发到「小屋聊天」留念 📮✦", 2000);
         } else {
           showToast(res.data?.error || "发送失败，请重试");
         }
@@ -3315,7 +3316,20 @@
       }
       const shareBtn = ev.target.closest("[data-share-wk]");
       if (shareBtn) {
-        window.KineticChat?.shareWorkoutCard?.(shareBtn.dataset.shareWk);
+        const wid = shareBtn.dataset.shareWk;
+        if (wid) {
+          shareBtn.disabled = true;
+          apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages`, {
+            method: "POST",
+            body: JSON.stringify({ msgType: "workout_card", workoutId: wid })
+          })
+            .then((r) => {
+              showToast(r.ok ? "🏅 战报已发到「小屋聊天」✦" : (r.data?.error || "发送失败"), 2200);
+            })
+            .finally(() => {
+              shareBtn.disabled = false;
+            });
+        }
         return;
       }
       const cheerBtn = ev.target.closest("[data-cheer-wk]");

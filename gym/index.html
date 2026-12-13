@@ -987,6 +987,27 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: WEEKLY COUPLE POSTCARD GENERATOR ==================== -->
+    <div id="kr-postcard-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-postcard-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="每周双人运动明信片">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3>📮 本周双人运动明信片</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-postcard-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="kr-modal-body kr-postcard-body">
+          <div class="kr-postcard-stage">
+            <img id="kr-postcard-preview-img" alt="本周双人运动明信片预览">
+          </div>
+          <div class="kr-modal-foot">
+            <button type="button" class="kr-btn-ghost kr-flex-1" id="kr-postcard-download-btn">💾 保存高清海报</button>
+            <button type="button" class="kr-btn-primary kr-flex-1" id="kr-postcard-share-btn">💬 发到「小屋聊天」留念</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Hidden temporary canvas for Poster Export (kept 0x0 when idle -> 0 VRAM!) -->
     <canvas id="kr-poster-canvas" width="0" height="0" hidden></canvas>
 
@@ -995,7 +1016,7 @@
 
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261207zs" defer></script>
-    <script src="gym.js?v=20261214b" defer></script>
+    <script src="gym.js?v=20261214g" defer></script>
     <script src="gym-guides.js?v=20261214b" defer></script>
   </body>
 </html>
