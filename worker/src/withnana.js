@@ -1292,6 +1292,41 @@ function hydrateCottageV2(row, opts = {}) {
           playedAt: cleanStr(n?.playedAt || "", 40)
         }))
         .filter((n) => n.id && n.song),
+      rugSecrets: (() => {
+        const normItem = (raw, fallbackBy) => {
+          if (!raw || typeof raw !== "object" || !cleanStr(raw.id || "", 48)) return null;
+          return {
+            id: cleanStr(raw.id || "", 48),
+            kind: ["stash_money", "love_note", "coupon", "candy"].includes(raw.kind) ? raw.kind : "stash_money",
+            amount: Number.isFinite(Number(raw.amount))
+              ? Math.max(0, Math.min(999999, Math.round(Number(raw.amount) * 100) / 100))
+              : 0,
+            stashCount: Math.max(1, Math.min(999, Math.floor(Number(raw.stashCount) || 1))),
+            title: cleanStr(raw.title || "", 60),
+            note: cleanStr(raw.note || "", 160),
+            by: raw.by === "her" ? "her" : raw.by === "him" ? "him" : fallbackBy,
+            createdAt: cleanStr(raw.createdAt || "", 40),
+            status: ["hidden", "confiscated", "spared"].includes(raw.status) ? raw.status : "hidden",
+            foundBy: raw.foundBy === "her" ? "her" : raw.foundBy === "him" ? "him" : "",
+            foundAt: cleanStr(raw.foundAt || "", 40),
+            replyNote: cleanStr(raw.replyNote || "", 160),
+            peekedByPartner: Boolean(raw.peekedByPartner),
+            peekedAt: cleanStr(raw.peekedAt || "", 40),
+            updatedAtMs: Math.max(0, Math.floor(Number(raw.updatedAtMs) || 0))
+          };
+        };
+        const rawMap = prefsRaw?.rugSecrets && typeof prefsRaw.rugSecrets === "object" ? prefsRaw.rugSecrets : null;
+        let him = normItem(rawMap?.him, "him");
+        let her = normItem(rawMap?.her, "her");
+        if (!him && !her && prefsRaw?.rugSecret) {
+          const legacy = normItem(prefsRaw.rugSecret, "him");
+          if (legacy) {
+            if (legacy.by === "her") her = legacy;
+            else him = legacy;
+          }
+        }
+        return { him, her };
+      })(),
       rugSecret:
         prefsRaw?.rugSecret && typeof prefsRaw.rugSecret === "object" && cleanStr(prefsRaw.rugSecret.id || "", 48)
           ? {
@@ -1300,8 +1335,9 @@ function hydrateCottageV2(row, opts = {}) {
                 ? prefsRaw.rugSecret.kind
                 : "stash_money",
               amount: Number.isFinite(Number(prefsRaw.rugSecret.amount))
-                ? Math.max(0, Math.min(99999, Math.round(Number(prefsRaw.rugSecret.amount) * 100) / 100))
+                ? Math.max(0, Math.min(999999, Math.round(Number(prefsRaw.rugSecret.amount) * 100) / 100))
                 : 0,
+              stashCount: Math.max(1, Math.min(999, Math.floor(Number(prefsRaw.rugSecret.stashCount) || 1))),
               title: cleanStr(prefsRaw.rugSecret.title || "", 60),
               note: cleanStr(prefsRaw.rugSecret.note || "", 160),
               by: prefsRaw.rugSecret.by === "her" ? "her" : "him",
@@ -1312,6 +1348,8 @@ function hydrateCottageV2(row, opts = {}) {
               foundBy: prefsRaw.rugSecret.foundBy === "her" ? "her" : prefsRaw.rugSecret.foundBy === "him" ? "him" : "",
               foundAt: cleanStr(prefsRaw.rugSecret.foundAt || "", 40),
               replyNote: cleanStr(prefsRaw.rugSecret.replyNote || "", 160),
+              peekedByPartner: Boolean(prefsRaw.rugSecret.peekedByPartner),
+              peekedAt: cleanStr(prefsRaw.rugSecret.peekedAt || "", 40),
               updatedAtMs: Math.max(0, Math.floor(Number(prefsRaw.rugSecret.updatedAtMs) || 0))
             }
           : null,
@@ -3119,6 +3157,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       lampState: v2.prefs.lampState || null,
       musicLive: v2.prefs.music?.liveSync || null,
       musicFavorites: v2.prefs.music?.favorites || [],
+      rugSecrets: v2.prefs.rugSecrets || { him: null, her: null },
       rugSecret: v2.prefs.rugSecret || null,
       rugFund: v2.prefs.rugFund || 0,
       periodCare: v2.prefs.periodCare || null,
@@ -5078,66 +5117,119 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
             : (cur.music?.liveSync || null)
       },
       songNotes: Array.isArray(cur.songNotes) ? cur.songNotes : [],
+      rugSecrets: {
+        him: cur.rugSecrets?.him || null,
+        her: cur.rugSecrets?.her || null
+      },
       rugSecret: cur.rugSecret || null,
       rugFund: cur.rugFund || 0,
       rugHistory: Array.isArray(cur.rugHistory) ? cur.rugHistory : [],
       periodCare: normalizePeriodCare(cur.periodCare)
     };
-    // Rug Secret Stash Updates (hide / confiscate / spare / retrieve)
+    // Rug Secret Stash Updates (dual-side him & her: hide with stash_money accumulation / confiscate / put_back silent / retrieve)
     if (d.rugSecret !== undefined) {
+      const otherRole = viewerRole === "her" ? "him" : "her";
+      const curMap = {
+        him: cur.rugSecrets?.him || (cur.rugSecret && cur.rugSecret.by === "him" ? cur.rugSecret : null),
+        her: cur.rugSecrets?.her || (cur.rugSecret && cur.rugSecret.by === "her" ? cur.rugSecret : null)
+      };
       if (d.rugSecret === null) {
-        nextPrefs.rugSecret = null;
+        curMap[viewerRole] = null;
       } else if (typeof d.rugSecret === "object") {
         const rs = d.rugSecret;
         const action = cleanStr(rs.action || "hide", 24);
-        if (action === "hide") {
-          nextPrefs.rugSecret = {
-            id: cleanStr(rs.id || genId("rug"), 48),
-            kind: ["stash_money", "love_note", "coupon", "candy"].includes(rs.kind) ? rs.kind : "stash_money",
-            amount: Number.isFinite(Number(rs.amount))
-              ? Math.max(0, Math.min(99999, Math.round(Number(rs.amount) * 100) / 100))
-              : 0,
-            title: cleanStr(rs.title || "地毯下的小秘密", 60),
-            note: cleanStr(rs.note || "", 160),
-            by: viewerRole,
-            createdAt: now,
-            status: "hidden",
-            foundBy: "",
-            foundAt: "",
-            replyNote: "",
-            updatedAtMs: Date.now()
-          };
-        } else if ((action === "confiscate" || action === "spare") && cur.rugSecret && cur.rugSecret.status === "hidden") {
-          const nextStatus = action === "confiscate" ? "confiscated" : "spared";
-          const updatedSecret = {
-            ...cur.rugSecret,
-            status: nextStatus,
-            foundBy: viewerRole,
-            foundAt: now,
-            replyNote: cleanStr(rs.replyNote || "", 160),
-            updatedAtMs: Date.now()
-          };
-          nextPrefs.rugSecret = updatedSecret;
-          if (nextStatus === "confiscated" && cur.rugSecret.kind === "stash_money" && cur.rugSecret.amount > 0) {
-            nextPrefs.rugFund = Math.round(((cur.rugFund || 0) + cur.rugSecret.amount) * 100) / 100;
+        if (action === "retrieve") {
+          curMap[viewerRole] = null;
+        } else if (action === "hide") {
+          const kind = ["stash_money", "love_note", "coupon", "candy"].includes(rs.kind) ? rs.kind : "stash_money";
+          const addAmt = Number.isFinite(Number(rs.amount))
+            ? Math.max(0, Math.min(99999, Math.round(Number(rs.amount) * 100) / 100))
+            : 0;
+          const prevOwn = curMap[viewerRole];
+          // Accumulate private stash money whenever own previous stash_money is still hidden under the rug!
+          if (kind === "stash_money" && prevOwn && prevOwn.status === "hidden" && prevOwn.kind === "stash_money") {
+            const totalAmt = Math.min(999999, Math.round(((Number(prevOwn.amount) || 0) + addAmt) * 100) / 100);
+            const nextCount = Math.min(999, (Number(prevOwn.stashCount) || 1) + 1);
+            const nextNote = cleanStr(rs.note || "", 160) || prevOwn.note || "";
+            curMap[viewerRole] = {
+              ...prevOwn,
+              amount: totalAmt,
+              stashCount: nextCount,
+              title: `偷藏的私房钱 ¥${totalAmt}`,
+              note: nextNote,
+              status: "hidden",
+              peekedByPartner: false,
+              peekedAt: "",
+              updatedAtMs: Date.now()
+            };
+          } else {
+            curMap[viewerRole] = {
+              id: cleanStr(rs.id || genId("rug"), 48),
+              kind,
+              amount: kind === "stash_money" ? addAmt : 0,
+              stashCount: 1,
+              title: kind === "stash_money" ? `偷藏的私房钱 ¥${addAmt}` : cleanStr(rs.title || "地毯下的小秘密", 60),
+              note: cleanStr(rs.note || "", 160),
+              by: viewerRole,
+              createdAt: now,
+              status: "hidden",
+              foundBy: "",
+              foundAt: "",
+              replyNote: "",
+              peekedByPartner: false,
+              peekedAt: "",
+              updatedAtMs: Date.now()
+            };
           }
-          nextPrefs.rugHistory = [
-            {
-              id: updatedSecret.id,
-              kind: updatedSecret.kind,
-              amount: updatedSecret.amount,
-              title: updatedSecret.title,
-              note: updatedSecret.note,
-              by: updatedSecret.by,
-              status: nextStatus,
+        } else if (action === "put_back" || action === "spare") {
+          // Silent put-back: keep status="hidden", keep full accumulated amount, do NOT bump updatedAtMs so hider gets ZERO notification!
+          const targetRole = rs.targetRole === "him" || rs.targetRole === "her" ? rs.targetRole : otherRole;
+          const target = curMap[targetRole];
+          if (target && target.status === "hidden" && target.by !== viewerRole) {
+            curMap[targetRole] = {
+              ...target,
+              peekedByPartner: true,
+              peekedAt: now
+            };
+          }
+        } else if (action === "confiscate") {
+          const targetRole = rs.targetRole === "him" || rs.targetRole === "her" ? rs.targetRole : otherRole;
+          const target = curMap[targetRole];
+          if (target && target.status === "hidden" && target.by !== viewerRole) {
+            const updatedSecret = {
+              ...target,
+              status: "confiscated",
               foundBy: viewerRole,
               foundAt: now,
-              replyNote: updatedSecret.replyNote
-            },
-            ...(cur.rugHistory || []).filter((h) => h.id !== updatedSecret.id)
-          ].slice(0, 16);
+              replyNote: cleanStr(rs.replyNote || "", 160),
+              peekedByPartner: false,
+              updatedAtMs: Date.now()
+            };
+            curMap[targetRole] = updatedSecret;
+            if (target.kind === "stash_money" && target.amount > 0) {
+              nextPrefs.rugFund = Math.round(((cur.rugFund || 0) + target.amount) * 100) / 100;
+            }
+            nextPrefs.rugHistory = [
+              {
+                id: updatedSecret.id,
+                kind: updatedSecret.kind,
+                amount: updatedSecret.amount,
+                title: updatedSecret.title,
+                note: updatedSecret.note,
+                by: updatedSecret.by,
+                status: "confiscated",
+                foundBy: viewerRole,
+                foundAt: now,
+                replyNote: updatedSecret.replyNote
+              },
+              ...(cur.rugHistory || []).filter((h) => h.id !== updatedSecret.id)
+            ].slice(0, 16);
+          }
         }
       }
+      nextPrefs.rugSecrets = curMap;
+      // Keep legacy single rugSecret mirror populated for backward compatibility
+      nextPrefs.rugSecret = curMap[otherRole] || curMap[viewerRole] || null;
     }
     // Period Care & Warm Tea Calendar Updates (start/end/log/sos/tea_card/templates)
     let updatedCupsJson = null;

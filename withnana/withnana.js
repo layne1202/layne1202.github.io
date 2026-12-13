@@ -1556,7 +1556,7 @@
   }
 
   /* ==================== REAL-TIME GPS GEOLOCATION & COUPLE SIGNALS ==================== */
-  const GEO_SYNC_SESSION_KEY = "withnana-geo-synced-v1";
+  const GEO_AUTO_PROMPTED_KEY = "withnana-geo-auto-ran-v1";
   let geoSyncInFlight = false;
 
   function getPositionWithFallback() {
@@ -1606,7 +1606,7 @@
             sessionStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ cityKey: ck, savedAt: Date.now(), data: res.data.twinWeather }));
           } catch {}
         }
-        try { sessionStorage.setItem(GEO_SYNC_SESSION_KEY, String(Date.now())); } catch {}
+        try { localStorage.setItem(GEO_AUTO_PROMPTED_KEY, String(Date.now())); } catch {}
         renderNowView();
         cottage?.syncState?.(false);
         realMap?.renderData?.();
@@ -1632,20 +1632,19 @@
     }
   }
 
-  function maybeAutoSyncGeolocation(forceFresh = false) {
+  function maybeAutoSyncGeolocation() {
     if (!navigator.geolocation || !state.authenticated) return;
-    if (!forceFresh) {
-      try {
-        const lastTs = Number(sessionStorage.getItem(GEO_SYNC_SESSION_KEY) || 0);
-        if (lastTs && Date.now() - lastTs < 15 * 60 * 1000) return;
-      } catch {}
-    } else {
-      try { sessionStorage.removeItem(GEO_SYNC_SESSION_KEY); } catch {}
-    }
+    try {
+      if (localStorage.getItem(GEO_AUTO_PROMPTED_KEY)) return;
+    } catch {}
     setTimeout(() => {
       if (!state.authenticated || document.hidden) return;
+      try {
+        if (localStorage.getItem(GEO_AUTO_PROMPTED_KEY)) return;
+        localStorage.setItem(GEO_AUTO_PROMPTED_KEY, String(Date.now()));
+      } catch {}
       syncMyGeolocation(true);
-    }, forceFresh ? 250 : 700);
+    }, 650);
   }
 
   function renderSignalIsland() {
@@ -3747,8 +3746,18 @@
 
     const himInput = $("wn-back-him-input");
     const herInput = $("wn-back-her-input");
-    himInput.value = ph.backNoteHim || "";
-    herInput.value = ph.backNoteHer || "";
+    const notesGrid = document.querySelector("#wn-lightbox-modal .wn-dual-notes-grid");
+    if (notesGrid) notesGrid.classList.toggle("is-viewer-her", state.viewer.role === "her");
+    const samePhotoFocused = (el) =>
+      el && document.activeElement === el && el.dataset.photoId === String(ph.id || "");
+    if (!samePhotoFocused(himInput)) {
+      himInput.value = ph.backNoteHim || "";
+      himInput.dataset.photoId = String(ph.id || "");
+    }
+    if (!samePhotoFocused(herInput)) {
+      herInput.value = ph.backNoteHer || "";
+      herInput.dataset.photoId = String(ph.id || "");
+    }
     himInput.readOnly = state.viewer.role !== "him" && !state.viewer.isOwner;
     herInput.readOnly = state.viewer.role !== "her" && !state.viewer.isOwner;
 
@@ -5435,27 +5444,58 @@
       }
     });
 
+    let lbNotesSaving = false;
     $("wn-lb-save-notes")?.addEventListener("click", async () => {
+      if (lbNotesSaving) return;
       const ph = state.lightboxList[state.lightboxIndex];
       if (!ph) return;
+      const saveBtn = $("wn-lb-save-notes");
+      const himEl = $("wn-back-him-input");
+      const herEl = $("wn-back-her-input");
       const body = {};
-      if (state.viewer.role === "him" || state.viewer.isOwner) body.backNoteHim = $("wn-back-him-input").value.trim();
-      if (state.viewer.role === "her" || state.viewer.isOwner) body.backNoteHer = $("wn-back-her-input").value.trim();
-      const res = await apiFetch(`/photos/${encodeURIComponent(ph.id)}`, { method: "PUT", body: JSON.stringify(body) });
-      if (res.ok && res.data?.photo) {
-        const light = DATA.stripHeavyPhoto(res.data.photo);
-        const idx = state.photos.findIndex((x) => x.id === ph.id);
-        if (idx !== -1) {
-          const prevThumb = state.photos[idx]?.thumbData || "";
-          state.photos[idx] = { ...state.photos[idx], ...light };
-          if (!state.photos[idx].thumbData && prevThumb) state.photos[idx].thumbData = prevThumb;
+      if (state.viewer.role === "him" || state.viewer.isOwner) body.backNoteHim = (himEl?.value || "").trim();
+      if (state.viewer.role === "her" || state.viewer.isOwner) body.backNoteHer = (herEl?.value || "").trim();
+      if (!Object.keys(body).length) {
+        if (herEl && !herEl.readOnly) body.backNoteHer = (herEl.value || "").trim();
+        else if (himEl && !himEl.readOnly) body.backNoteHim = (himEl.value || "").trim();
+      }
+      lbNotesSaving = true;
+      const prevBtnText = saveBtn?.textContent || "保存背面手记 ✦";
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "正在保存…";
+      }
+      try {
+        const res = await apiFetch(`/photos/${encodeURIComponent(ph.id)}`, { method: "PUT", body: JSON.stringify(body) });
+        if (res.ok && res.data?.photo) {
+          const light = DATA.stripHeavyPhoto(res.data.photo);
+          const idx = state.photos.findIndex((x) => x.id === ph.id);
+          if (idx !== -1) {
+            const prevThumb = state.photos[idx]?.thumbData || "";
+            state.photos[idx] = { ...state.photos[idx], ...light };
+            if (!state.photos[idx].thumbData && prevThumb) state.photos[idx].thumbData = prevThumb;
+          }
+          if (res.data.home) state.home = res.data.home;
+          saveSwrBootSnapshot({ ok: true, ...state });
+          state.lightboxList[state.lightboxIndex] = (idx !== -1 ? state.photos[idx] : null) || light;
+          if (document.activeElement === himEl || document.activeElement === herEl) {
+            try { document.activeElement.blur(); } catch {}
+          }
+          renderLightboxCurrent();
+          invalidateTabs("now", "gallery", "reunions");
+          showToast("✦ 背面手记已悄悄留存在相纸上");
+        } else {
+          const msg = res?.data?.error || (res?.status === 401 ? "登录状态已过期，请刷新页面后重试" : "背面手记保存失败，请再点一次试试");
+          showToast(msg, 3000);
         }
-        if (res.data.home) state.home = res.data.home;
-        saveSwrBootSnapshot({ ok: true, ...state });
-        state.lightboxList[state.lightboxIndex] = (idx !== -1 ? state.photos[idx] : null) || light;
-        renderLightboxCurrent();
-        invalidateTabs("now", "gallery", "reunions");
-        showToast("✦ 背面手记已悄悄留存在相纸上");
+      } catch {
+        showToast("网络开小差了，背面手记未能保存，请稍后再试", 3000);
+      } finally {
+        lbNotesSaving = false;
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = prevBtnText;
+        }
       }
     });
 

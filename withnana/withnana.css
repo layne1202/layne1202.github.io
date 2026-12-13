@@ -2298,16 +2298,19 @@ body.is-candlelight .wn-gallery-grid.is-polaroid .wn-photo-card {
 .wn-flip-card {
   position: relative;
   width: 100%;
-  min-height: 460px;
-  transform-style: preserve-3d;
-  transition: transform 620ms var(--ease-enter);
+  min-height: 420px;
 }
-.wn-flip-card.is-flipped {
-  transform: rotateY(180deg);
+@keyframes wnFlipReveal {
+  from {
+    opacity: 0;
+    transform: perspective(1200px) rotateY(-12deg) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .wn-flip-face {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
   border-radius: 16px;
   background: var(--surface-solid);
   border: 1px solid var(--line);
@@ -2317,8 +2320,10 @@ body.is-candlelight .wn-gallery-grid.is-polaroid .wn-photo-card {
   position: relative;
   overflow: hidden;
   pointer-events: auto;
+  animation: wnFlipReveal 280ms var(--ease-enter);
 }
 .wn-flip-card.is-flipped .wn-flip-front {
+  display: none;
   pointer-events: none;
 }
 .wn-lb-edit-form {
@@ -2363,20 +2368,20 @@ body.is-candlelight .wn-gallery-grid.is-polaroid .wn-photo-card {
 }
 
 .wn-flip-back {
-  position: absolute;
-  inset: 0;
-  transform: rotateY(180deg);
+  display: none;
+  position: relative;
   padding: 1.25rem 1.35rem;
-  display: flex;
   flex-direction: column;
   gap: 0.9rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  pointer-events: none;
   background: linear-gradient(160deg, var(--surface-solid), var(--bg-soft));
 }
 .wn-flip-card.is-flipped .wn-flip-back {
+  display: flex;
   pointer-events: auto;
+  animation: wnFlipReveal 300ms var(--ease-enter);
+}
+.wn-dual-notes-grid.is-viewer-her .wn-dual-note-box.is-her {
+  order: -1;
 }
 .wn-back-paper-head,
 .wn-back-paper-foot {

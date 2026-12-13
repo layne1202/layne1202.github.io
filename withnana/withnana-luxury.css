@@ -8731,6 +8731,25 @@ body.is-candlelight .wn-rug-fund-left strong {
   font-size: 0.72rem;
   color: var(--muted);
 }
+.wn-rug-own-card.is-confiscated {
+  background: rgba(184, 82, 64, 0.08);
+  border-color: rgba(184, 82, 64, 0.34);
+}
+.wn-rug-own-acts {
+  margin-top: 6px;
+}
+.wn-rug-accum-tip {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(184, 82, 64, 0.08);
+  border: 0.5px solid rgba(184, 82, 64, 0.22);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--text-strong);
+}
+.wn-rug-accum-tip strong {
+  color: #B85240;
+}
 .wn-rug-hide-form {
   display: flex;
   flex-direction: column;
