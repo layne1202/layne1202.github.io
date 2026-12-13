@@ -537,6 +537,9 @@
     if (msg.msgType === "cottage_event") {
       const ek = p.eventKind || "note";
       const isCramp = ek === "cramp_care";
+      const isGymWk = ek === "gym_workout";
+      const isGymMile = ek === "gym_milestone";
+      const hasInlineBtns = (isCramp || isGymWk || isGymMile) && !isMine;
       return `
         <div class="kr-cottage-event-card is-${escapeHtml(ek)}" data-cottage-jump="${escapeHtml(ek)}" data-target-id="${escapeHtml(p.targetId || "")}">
           <div class="kr-ce-head">
@@ -545,7 +548,7 @@
               <strong>${escapeHtml(p.title || msg.textContent || "小屋动态")}</strong>
               ${p.subtitle ? `<small>${escapeHtml(p.subtitle)}</small>` : ""}
             </div>
-            ${!isCramp ? `<span class="kr-ce-arrow">→</span>` : ""}
+            ${!hasInlineBtns ? `<span class="kr-ce-arrow">→</span>` : ""}
           </div>
           ${
             isCramp && !isMine
@@ -554,7 +557,18 @@
                    <button type="button" class="kr-ce-qbtn" data-cramp-coupon="1">🎟️ 送按摩券</button>
                    <button type="button" class="kr-ce-qbtn" data-cramp-hug="1">🤗 隔空抱抱</button>
                  </div>`
-              : ""
+              : isGymWk && !isMine
+                ? `<div class="kr-ce-quick-acts">
+                     <button type="button" class="kr-ce-qbtn" data-gym-cheer="🧊 给你递杯冰水！今天运动超自律，摸头夸夸 👏">🧊 递冰水夸夸</button>
+                     <button type="button" class="kr-ce-qbtn" data-gym-go="1">🤝 我也去练</button>
+                     <button type="button" class="kr-ce-qbtn" data-gym-milktea="1">🧋 奖奶茶券</button>
+                   </div>`
+                : isGymMile && !isMine
+                  ? `<div class="kr-ce-quick-acts">
+                       <button type="button" class="kr-ce-qbtn" data-gym-medal="1">🎉 颁一枚金牌</button>
+                       <button type="button" class="kr-ce-qbtn" data-gym-milktea="1">🧋 奖奶茶券</button>
+                     </div>`
+                  : ""
           }
         </div>`;
     }
@@ -1902,6 +1916,41 @@
           payload: { stickerId: "hug", emoji: "🫶", label: "贴贴抱抱", sub: "肚子不舒服就靠着我休息一会儿 ♡", tone: "coral" }
         });
         KR().spawnEmojiBomb?.("❤️", 12);
+        return;
+      }
+
+      // Gym Event Card 1-tap cheers / milktea coupon / medal / go train
+      const gymCheer = ev.target.closest("[data-gym-cheer]");
+      if (gymCheer) {
+        ev.stopPropagation();
+        await postMessage({ msgType: "text", text: gymCheer.dataset.gymCheer });
+        KR().spawnEmojiBomb?.("👏", 10);
+        return;
+      }
+      const gymMilktea = ev.target.closest("[data-gym-milktea]");
+      if (gymMilktea) {
+        ev.stopPropagation();
+        await postMessage({
+          msgType: "coupon",
+          payload: { emoji: "🧋", title: "运动奖励 · 奶茶免罪券", desc: "流汗后的专属奖励，随时兑换一杯自选奶茶 ✦", conditionWorkouts: 0 }
+        });
+        KR().showToast("🧋 已奖给 TA 一张奶茶免罪券！", 2200);
+        return;
+      }
+      const gymMedal = ev.target.closest("[data-gym-medal]");
+      if (gymMedal) {
+        ev.stopPropagation();
+        await postMessage({
+          msgType: "sticker",
+          payload: { stickerId: "mvp", emoji: "🏆", label: "本周运动金牌", sub: "目标达成太厉害啦，给你颁奖！", tone: "amber" }
+        });
+        KR().spawnKineticConfetti?.();
+        return;
+      }
+      const gymGo = ev.target.closest("[data-gym-go]");
+      if (gymGo) {
+        ev.stopPropagation();
+        KR().openWorkoutModal?.();
         return;
       }
 

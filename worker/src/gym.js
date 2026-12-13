@@ -577,6 +577,83 @@ async function fetchRestDaysMap(db) {
   return out;
 }
 
+async function pushGymChatEvent(db, { fromRole = "him", msgType = "cottage_event", textContent = "", payload = {}, dedupKey = "", dedupWindowMs = 0 } = {}) {
+  try {
+    const from = fromRole === "her" ? "her" : "him";
+    const to = from === "her" ? "him" : "her";
+    const now = new Date().toISOString();
+    if (dedupKey && dedupWindowMs > 0) {
+      const cutoff = new Date(Date.now() - dedupWindowMs).toISOString();
+      const recent = await db
+        .prepare("SELECT id FROM gym_messages WHERE msg_type = ? AND created_at >= ? AND payload_json LIKE ? LIMIT 1")
+        .bind(msgType, cutoff, `%"dedupKey":"${dedupKey}"%`)
+        .first();
+      if (recent?.id) return false;
+    }
+    const id = genId("gms");
+    const fullPayload = { ...payload, ...(dedupKey ? { dedupKey } : {}), reactions: {} };
+    await db
+      .prepare(
+        `INSERT INTO gym_messages (id, from_role, to_role, msg_type, text_content, payload_json, reply_to_id, read_at, recalled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, '', '', 0, ?, ?)`
+      )
+      .bind(id, from, to, msgType, cleanStr(textContent, 180), JSON.stringify(fullPayload), now, now)
+      .run();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function maybeTriggerDualWorkoutPetCameo(db, workoutDate, actorRole) {
+  try {
+    const today = getBeijingToday();
+    if (workoutDate !== today) return;
+    const other = actorRole === "her" ? "him" : "her";
+    const otherRow = await db.prepare("SELECT id FROM gym_workouts WHERE owner_role = ? AND workout_date = ? LIMIT 1").bind(other, today).first();
+    if (!otherRow?.id) return;
+    await pushGymChatEvent(db, {
+      fromRole: actorRole,
+      msgType: "pet_cameo",
+      textContent: "糯米叼来两朵小花：今天爸爸妈妈都运动打卡啦！双人自律达成 ✨",
+      payload: { pet: "cat", emoji: "🐾" },
+      dedupKey: `dual_wk_${today}`,
+      dedupWindowMs: 24 * 3600 * 1000
+    });
+  } catch {}
+}
+
+async function maybeTriggerWeeklyGoalCard(db, viewerRole, actorName, workoutDate) {
+  try {
+    const today = getBeijingToday();
+    const weekStart = getBeijingWeekStart(today);
+    if (workoutDate < weekStart || workoutDate > today) return;
+    const [goalRow, statsRow] = await Promise.all([
+      db.prepare("SELECT weekly_workouts FROM gym_goals WHERE owner_role = ?").bind(viewerRole).first(),
+      db.prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(duration_min), 0) AS mins FROM gym_workouts WHERE owner_role = ? AND workout_date >= ? AND workout_date <= ?").bind(viewerRole, weekStart, today).first()
+    ]);
+    const target = Math.max(1, Number(goalRow?.weekly_workouts || 4));
+    const cnt = Number(statsRow?.cnt || 0);
+    const mins = Number(statsRow?.mins || 0);
+    if (cnt === target) {
+      await pushGymChatEvent(db, {
+        fromRole: viewerRole,
+        msgType: "cottage_event",
+        textContent: `🏆 ${actorName}达成了本周运动目标（${cnt}/${target} 练 · ${mins} 分钟）！`,
+        payload: {
+          eventKind: "gym_milestone",
+          targetId: weekStart,
+          emoji: "🏆",
+          title: `${actorName}达成了本周运动目标！`,
+          subtitle: `本周已完成 ${cnt}/${target} 练 · 累计 ${mins} 分钟，快来颁一枚金牌 🎉`
+        },
+        dedupKey: `wk_goal_${viewerRole}_${weekStart}`,
+        dedupWindowMs: 7 * 24 * 3600 * 1000
+      });
+    }
+  } catch {}
+}
+
 async function fetchPartnerStatuses(db, restMapInput = null) {
   const nowIso = new Date().toISOString();
   const today = getBeijingToday();
@@ -1158,6 +1235,29 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .first();
     const coWorkoutTriggered = Boolean(partnerSameDay?.id);
     const label = WORKOUT_TYPE_LABELS[type] || "运动";
+
+    // Auto-notify Cottage Chat on today's workout (with 10-min anti-spam dedup)
+    if (d.shareToChat !== false && workoutDate === getBeijingToday()) {
+      const sportTitle = title || label;
+      await pushGymChatEvent(env.DB, {
+        fromRole: viewerRole,
+        msgType: "cottage_event",
+        textContent: `⚡ ${actorName}完成了 ${durationMin} 分钟${sportTitle}`,
+        payload: {
+          eventKind: "gym_workout",
+          targetId: id,
+          emoji: type === "posture" ? "🧘‍♀️" : type === "badminton" ? "🏸" : type === "swim" ? "🏊" : "🔥",
+          title: `${actorName}完成了 ${durationMin} 分钟「${sportTitle}」`,
+          subtitle: note ? `“${note.slice(0, 80)}”` : `${distanceKm ? `${distanceKm}km · ` : ""}消耗约 ${calories} kcal · 快给 TA 递冰水夸夸 🧊`
+        },
+        dedupKey: `wk_push_${viewerRole}`,
+        dedupWindowMs: 10 * 60 * 1000
+      });
+    }
+    if (coWorkoutTriggered) {
+      await maybeTriggerDualWorkoutPetCameo(env.DB, workoutDate, viewerRole);
+    }
+    await maybeTriggerWeeklyGoalCard(env.DB, viewerRole, actorName, workoutDate);
 
     // Auto-complete linked couple invite card if user checked in via an accepted invite!
     let completedInvite = null;
@@ -2435,6 +2535,20 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         )
         .bind(viewerRole, today, statusText || "温柔休整日", now)
         .run();
+      await pushGymChatEvent(env.DB, {
+        fromRole: viewerRole,
+        msgType: "cottage_event",
+        textContent: `🫖 ${actorName}今天开启了温柔休整日`,
+        payload: {
+          eventKind: "gym_rest_day",
+          targetId: today,
+          emoji: "🫖",
+          title: `${actorName}今天开启了温柔休整日`,
+          subtitle: "连续打卡已自动保护，今天只管好好休息就好～"
+        },
+        dedupKey: `rest_day_${viewerRole}_${today}`,
+        dedupWindowMs: 24 * 3600 * 1000
+      });
     }
 
     const restMap = await fetchRestDaysMap(env.DB);
@@ -2589,6 +2703,18 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
 
     const row = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(id).first();
     const nRows = await env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(id).all();
+    await pushGymChatEvent(env.DB, {
+      fromRole: viewerRole,
+      msgType: "cottage_event",
+      textContent: `🎬 ${actorName}在教程库为你收藏了新课：《${title}》`,
+      payload: {
+        eventKind: "gym_guide_new",
+        targetId: id,
+        emoji: kind === "article" ? "📖" : "🎬",
+        title: `${actorName}收藏了新教程：《${title}》`,
+        subtitle: "点此前往运动间「教程」随时跟练 ✦"
+      }
+    });
     return jsonResponse({ ok: true, guide: hydrateGuide(row, nRows.results || []) }, 201);
   }
 
@@ -2629,18 +2755,33 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const durMin = Math.max(5, Math.min(180, Math.round((Number(existing.duration_sec) || 480) / 60)));
     const sportMap = { posture: "posture", stretch: "posture", period: "posture", core: "fitness", cardio: "hiit", article: "posture" };
     const sportType = sportMap[existing.category] || "posture";
-    const wkId = genId("gwk");
+    const wkId = genId("wk");
     const note = `完成跟练「${existing.title}」✦`;
 
     await env.DB.prepare("UPDATE gym_guides SET completed_count = completed_count + 1, updated_at = ? WHERE id = ?").bind(now, gid).run();
     await env.DB
       .prepare(
         `INSERT INTO gym_workouts
-         (id, owner_role, workout_date, sport_type, duration_min, distance_km, rpe, mood_after, note, calories_est, joined_from_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 0, 3, 'glow', ?, ?, '', ?, ?)`
+         (id, owner_role, workout_date, type, duration_min, distance_km, calories, intensity, title, note, location, joined_from_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, 'moderate', ?, ?, '', '', ?, ?)`
       )
-      .bind(wkId, viewerRole, today, sportType, durMin, note, Math.round(durMin * 4.5), now, now)
+      .bind(wkId, viewerRole, today, sportType, durMin, Math.round(durMin * 4.5), cleanStr(existing.title, 60), note, now, now)
       .run();
+
+    await pushGymChatEvent(env.DB, {
+      fromRole: viewerRole,
+      msgType: "cottage_event",
+      textContent: `🧘‍♀️ ${actorName}刚完成了 ${durMin} 分钟《${existing.title}》跟练`,
+      payload: {
+        eventKind: "gym_workout",
+        targetId: wkId,
+        emoji: "🧘‍♀️",
+        title: `${actorName}完成了 ${durMin} 分钟「${existing.title}」`,
+        subtitle: "教程跟练一键打卡达成 · 快给 TA 递杯冰水夸夸 🧊"
+      }
+    });
+    await maybeTriggerDualWorkoutPetCameo(env.DB, today, viewerRole);
+    await maybeTriggerWeeklyGoalCard(env.DB, viewerRole, actorName, today);
 
     const [gRow, nRows, wRow] = await Promise.all([
       env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first(),
@@ -2677,7 +2818,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
   const guideNotesMatch = gymPath.match(/^\/guides\/([^/]+)\/notes$/);
   if (guideNotesMatch && method === "POST") {
     const gid = decodeURIComponent(guideNotesMatch[1]);
-    const existing = await env.DB.prepare("SELECT id FROM gym_guides WHERE id = ?").bind(gid).first();
+    const existing = await env.DB.prepare("SELECT id, title FROM gym_guides WHERE id = ?").bind(gid).first();
     if (!existing) return jsonResponse({ error: "未找到该教学课程" }, 404);
     const parsed = await readJsonBody(request);
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
@@ -2696,6 +2837,20 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       )
       .bind(nid, gid, timeSec, viewerRole, emoji, text, now, now)
       .run();
+    await pushGymChatEvent(env.DB, {
+      fromRole: viewerRole,
+      msgType: "cottage_event",
+      textContent: `💌 ${actorName}在《${existing.title}》里藏了新的心动弹幕`,
+      payload: {
+        eventKind: "gym_danmaku_new",
+        targetId: gid,
+        emoji: "💌",
+        title: `${actorName}在《${existing.title}》里藏了心动弹幕`,
+        subtitle: "不剧透内容 · 下次跟练记得打开弹幕接收惊喜哦 ✦"
+      },
+      dedupKey: `dm_${viewerRole}_${gid}`,
+      dedupWindowMs: 10 * 60 * 1000
+    });
     const nRows = await env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all();
     return jsonResponse({
       ok: true,

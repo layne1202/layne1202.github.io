@@ -476,6 +476,10 @@
       if (targetId && typeof hostRef?.openLightboxById === "function") {
         setTimeout(() => hostRef.openLightboxById(targetId, true), 260);
       }
+    } else if (eventKind === "gym_guide_new" || eventKind === "gym_danmaku_new") {
+      window.location.href = "../gym/#guides";
+    } else if (eventKind === "gym_workout" || eventKind === "gym_milestone" || eventKind === "gym_rest_day") {
+      window.location.href = "../gym/";
     } else {
       hostRef?.switchTab?.("now");
     }
