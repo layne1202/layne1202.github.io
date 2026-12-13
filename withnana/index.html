@@ -59,7 +59,7 @@
     <link rel="stylesheet" href="withnana-cottage.css?v=20261209a">
     <link rel="stylesheet" href="withnana-luxury.css?v=20261214a">
     <link rel="stylesheet" href="../gym/gym-chat.css?v=20261207zp">
-    <link rel="stylesheet" href="withnana-chat-theme.css?v=20261214b">
+    <link rel="stylesheet" href="withnana-chat-theme.css?v=20261214d">
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
     <link rel="prefetch" href="../gym/gym.css?v=20261209d">
@@ -638,7 +638,7 @@
                   <span id="kr-chat-wallet-label">🎟️ 卡包</span>
                 </button>
                 <button type="button" class="kr-chat-pill-btn" id="kr-chat-my-status-btn" title="更新我的此刻状态">
-                  <span id="kr-chat-my-status-label">✨ 状态</span>
+                  <span id="kr-chat-my-status-label">✨ 头像/状态</span>
                 </button>
               </div>
             </header>
@@ -1702,10 +1702,24 @@
       <div class="kr-modal-sheet kr-sheet-sm" role="dialog" aria-modal="true" aria-label="设定我的状态与拍一拍">
         <div class="kr-sheet-handle" aria-hidden="true"></div>
         <div class="kr-modal-head">
-          <h3>✨ 我的状态 & 拍一拍</h3>
+          <h3>✨ 我的头像、状态 & 拍一拍</h3>
           <button type="button" class="kr-modal-close" data-close-modal="kr-chat-status-modal" aria-label="关闭">×</button>
         </div>
         <form id="kr-chat-status-form" class="kr-modal-body kr-form">
+          <div class="wn-chat-av-editor">
+            <div class="kr-chat-avatar wn-chat-av-preview" id="kr-status-av-preview"><span>国</span></div>
+            <div class="wn-chat-av-copy">
+              <strong>我的聊天头像</strong>
+              <small>双方各自独立设置，消息气泡与顶栏同步显示</small>
+            </div>
+            <div class="wn-chat-av-btns">
+              <label class="kr-btn-primary" style="padding:7px 12px;font-size:0.78rem;cursor:pointer;">
+                <span>📷 换头像</span>
+                <input id="kr-status-av-input" type="file" accept="image/*" hidden>
+              </label>
+              <button type="button" class="kr-btn-ghost" id="kr-status-av-reset" style="padding:7px 10px;font-size:0.76rem;" hidden>恢复默认</button>
+            </div>
+          </div>
           <div class="kr-status-presets" id="kr-status-presets"></div>
           <label class="kr-field">
             <span>被 TA 拍一拍时显示：「TA 拍了拍我 ___」</span>
@@ -1769,6 +1783,6 @@
     <script src="withnana-delight.js?v=20261207y" defer></script>
     <script src="withnana-chat-bridge.js?v=20261214c" defer></script>
     <script src="withnana.js?v=20261214b" defer></script>
-    <script src="../gym/gym-chat.js?v=20261214c" defer></script>
+    <script src="../gym/gym-chat.js?v=20261214d" defer></script>
   </body>
 </html>

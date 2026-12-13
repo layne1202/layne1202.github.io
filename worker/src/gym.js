@@ -304,6 +304,7 @@ export async function ensureGymTables(db) {
         status_text TEXT NOT NULL DEFAULT '',
         status_expires_at TEXT NOT NULL DEFAULT '',
         poke_suffix TEXT NOT NULL DEFAULT '的肩膀，问今晚要不要去流汗 💦',
+        avatar_data TEXT NOT NULL DEFAULT '',
         last_read_at TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT ''
       )`,
@@ -357,12 +358,17 @@ export async function ensureGymTables(db) {
         await db.prepare(sql).run();
       }
     }
-    // Idempotent column migration for co-workout join tracking
+    // Idempotent column migration for co-workout join tracking & custom chat avatars
     try {
       const cols = await db.prepare("PRAGMA table_info(gym_workouts)").all();
       const hasJoinedCol = (cols.results || []).some((c) => c.name === "joined_from_id");
       if (!hasJoinedCol) {
         await db.prepare("ALTER TABLE gym_workouts ADD COLUMN joined_from_id TEXT NOT NULL DEFAULT ''").run();
+      }
+      const stCols = await db.prepare("PRAGMA table_info(gym_partner_status)").all();
+      const hasAvCol = (stCols.results || []).some((c) => c.name === "avatar_data");
+      if (!hasAvCol) {
+        await db.prepare("ALTER TABLE gym_partner_status ADD COLUMN avatar_data TEXT NOT NULL DEFAULT ''").run();
       }
     } catch {}
     const now = new Date().toISOString();
@@ -516,6 +522,7 @@ function hydratePartnerStatus(row, role, nowIso = new Date().toISOString(), isRe
     statusText: expired ? "" : row?.status_text || "",
     statusExpiresAt: expired ? "" : expiresAt,
     pokeSuffix: row?.poke_suffix || defaultSuffix,
+    avatarData: row?.avatar_data || "",
     lastReadAt: row?.last_read_at || "",
     isRestToday: Boolean(isRestToday),
     restDates: Array.isArray(restDates) ? restDates : [],
@@ -2327,20 +2334,25 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         : cur.statusExpiresAt;
     const pokeSuffix =
       d.pokeSuffix !== undefined ? cleanStr(d.pokeSuffix, 36) || cur.pokeSuffix : cur.pokeSuffix;
+    const avatarData =
+      d.avatarData !== undefined
+        ? (d.avatarData ? sanitizeImageDataUrl(d.avatarData, 140_000) : "")
+        : (cur.avatarData || "");
 
     await env.DB
       .prepare(
         `INSERT INTO gym_partner_status
-         (owner_role, status_emoji, status_text, status_expires_at, poke_suffix, last_read_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+         (owner_role, status_emoji, status_text, status_expires_at, poke_suffix, avatar_data, last_read_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(owner_role) DO UPDATE SET
            status_emoji = excluded.status_emoji,
            status_text = excluded.status_text,
            status_expires_at = excluded.status_expires_at,
            poke_suffix = excluded.poke_suffix,
+           avatar_data = excluded.avatar_data,
            updated_at = excluded.updated_at`
       )
-      .bind(viewerRole, clearStatus ? "" : statusEmoji, clearStatus ? "" : statusText, statusExpiresAt, pokeSuffix, cur.lastReadAt, now)
+      .bind(viewerRole, clearStatus ? "" : statusEmoji, clearStatus ? "" : statusText, statusExpiresAt, pokeSuffix, avatarData, cur.lastReadAt, now)
       .run();
 
     // Gentle Rest Day Shield ("🫖 温柔休整日"): protects streak without breaking!

@@ -189,6 +189,49 @@
     return clean ? clean.slice(-1) : "✦";
   }
 
+  function getRoleAvatar(role) {
+    return getState()?.partnerStatuses?.[role]?.avatarData || "";
+  }
+
+  function renderAvatarInnerHtml(role, name) {
+    const src = getRoleAvatar(role);
+    if (src) {
+      return `<img class="kr-av-img" src="${src}" alt="${escapeHtml(name)}">`;
+    }
+    return `<span>${escapeHtml(getInitial(name))}</span>`;
+  }
+
+  function compressAvatarFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("读取头像失败"));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("图片格式不支持"));
+        img.onload = () => {
+          const w = img.naturalWidth || img.width;
+          const h = img.naturalHeight || img.height;
+          const side = Math.min(w, h);
+          const sx = Math.floor((w - side) / 2);
+          const sy = Math.floor((h - side) / 2);
+          const canvas = document.createElement("canvas");
+          canvas.width = 256;
+          canvas.height = 256;
+          canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, 256, 256);
+          let q = 0.82;
+          let url = canvas.toDataURL("image/jpeg", q);
+          while (url.length > 125000 && q > 0.4) {
+            q -= 0.1;
+            url = canvas.toDataURL("image/jpeg", q);
+          }
+          resolve(url);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   function maybeTriggerRain(text, forcedEmoji = "") {
     if (forcedEmoji) {
       KR()?.spawnEmojiBomb?.(forcedEmoji, 12);
@@ -420,9 +463,9 @@
     if (avBtn) {
       avBtn.classList.toggle("is-him", other === "him");
       avBtn.classList.toggle("is-her", other === "her");
+      avBtn.classList.toggle("has-photo", Boolean(getRoleAvatar(other)));
+      avBtn.innerHTML = renderAvatarInnerHtml(other, otherName);
     }
-    const initEl = $("kr-chat-partner-initial");
-    if (initEl) initEl.textContent = getInitial(otherName);
     const nameEl = $("kr-chat-partner-name");
     if (nameEl) nameEl.textContent = otherName;
 
@@ -697,9 +740,10 @@
             ? `<span class="kr-msg-read">${escapeHtml(otherName)} 已看见 ✦</span>`
             : "";
     const rowCls = `kr-msg-row${isMine ? " is-me" : ""} is-${msg.fromRole}${msg._status === "sending" ? " is-sending" : ""}`;
+    const hasAvPhoto = Boolean(getRoleAvatar(msg.fromRole));
     return `
       <div class="${rowCls}" data-msg-id="${escapeHtml(msg.id)}">
-        <button type="button" class="kr-msg-av is-${msg.fromRole}" data-msg-avatar="${msg.fromRole}" title="${isMine ? escapeHtml(senderName) : `双击拍一拍 ${escapeHtml(senderName)}`}">${escapeHtml(getInitial(senderName))}</button>
+        <button type="button" class="kr-msg-av is-${msg.fromRole}${hasAvPhoto ? " has-photo" : ""}" data-msg-avatar="${msg.fromRole}" title="${isMine ? "点击更换我的头像" : `双击拍一拍 ${escapeHtml(senderName)}`}">${renderAvatarInnerHtml(msg.fromRole, senderName)}</button>
         <div class="kr-msg-col">
           ${renderMessageBodyHtml(msg)}
           <div class="kr-msg-meta-row">
@@ -732,13 +776,12 @@
       resetTimelineCache();
       tl.innerHTML = `
         <div class="kr-chat-empty">
-          <div class="kr-chat-empty-ico">🏸✨</div>
-          <strong>欢迎来到「陪练」</strong>
-          <p>在这里约打羽毛球、晒出汗战报、发奶茶奖励券、拍一拍督促彼此，把自律过成甜甜的日常。</p>
+          <div class="kr-chat-empty-ico">💬✨</div>
+          <strong>欢迎来到双人私语小屋</strong>
+          <p>发日常消息、语音、随手拍、分享影壁合照，或者发张甜蜜券，把异地过成触手可及的陪伴。</p>
           <div class="kr-chat-empty-chips">
             <button type="button" class="kr-chip-btn" data-empty-act="poke">👋 拍一拍 ${escapeHtml(otherName)}</button>
-            <button type="button" class="kr-chip-btn" data-empty-act="invite">🤝 发起约练</button>
-            <button type="button" class="kr-chip-btn" data-empty-act="coupon">🎟️ 发奖励券</button>
+            <button type="button" class="kr-chip-btn" data-empty-act="coupon">🎟️ 发甜蜜券</button>
           </div>
         </div>`;
       return;
@@ -1423,10 +1466,26 @@
     KR().openModal("kr-chat-wallet-modal");
   }
 
+  function renderStatusAvatarPreview() {
+    const me = KR().myRole();
+    const myName = KR().roleName(me);
+    const pv = $("kr-status-av-preview");
+    const resetBtn = $("kr-status-av-reset");
+    const hasPhoto = Boolean(getRoleAvatar(me));
+    if (pv) {
+      pv.classList.toggle("is-him", me === "him");
+      pv.classList.toggle("is-her", me === "her");
+      pv.classList.toggle("has-photo", hasPhoto);
+      pv.innerHTML = renderAvatarInnerHtml(me, myName);
+    }
+    if (resetBtn) resetBtn.hidden = !hasPhoto;
+  }
+
   function openStatusModal() {
     const st = getState();
     const mySt = st?.partnerStatuses?.[KR().myRole()] || {};
     chat.selectedStatus = { emoji: mySt.statusEmoji || "", text: mySt.statusText || "", restDay: Boolean(mySt.isRestToday) };
+    renderStatusAvatarPreview();
     const box = $("kr-status-presets");
     if (box) {
       box.innerHTML = STATUS_PRESETS.map((p) => {
@@ -1733,6 +1792,14 @@
         return;
       }
 
+      // Click own avatar in timeline -> open Avatar & Status modal
+      const avTap = ev.target.closest("[data-msg-avatar]");
+      if (avTap && avTap.dataset.msgAvatar === KR().myRole()) {
+        ev.stopPropagation();
+        openStatusModal();
+        return;
+      }
+
       // Coupon Redeem
       const cpnBtn = ev.target.closest("[data-coupon-redeem]");
       if (cpnBtn) {
@@ -1980,6 +2047,45 @@
     $("kr-chat-wk-pick-list")?.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-pick-wk-share]");
       if (b) shareWorkoutCard(b.dataset.pickWkShare);
+    });
+
+    // Avatar Upload & Reset inside Status Modal
+    $("kr-status-av-input")?.addEventListener("change", async (ev) => {
+      const file = ev.target?.files?.[0];
+      ev.target.value = "";
+      if (!file) return;
+      try {
+        KR().showToast("正在裁剪并保存头像…", 1400);
+        const avatarData = await compressAvatarFile(file);
+        const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/status`, {
+          method: "PUT",
+          body: JSON.stringify({ avatarData })
+        });
+        if (res.ok && res.data?.partnerStatuses) {
+          getState().partnerStatuses = res.data.partnerStatuses;
+          renderStatusAvatarPreview();
+          renderHeader();
+          renderTimeline({ forceFull: true });
+          KR().showToast("✦ 聊天头像已更新，对方也能看到啦", 2200);
+        } else {
+          KR().showToast(res?.data?.error || "头像保存失败", 2400);
+        }
+      } catch (err) {
+        KR().showToast(err?.message || "头像处理失败", 2400);
+      }
+    });
+    $("kr-status-av-reset")?.addEventListener("click", async () => {
+      const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/status`, {
+        method: "PUT",
+        body: JSON.stringify({ avatarData: "" })
+      });
+      if (res.ok && res.data?.partnerStatuses) {
+        getState().partnerStatuses = res.data.partnerStatuses;
+        renderStatusAvatarPreview();
+        renderHeader();
+        renderTimeline({ forceFull: true });
+        KR().showToast("已恢复默认文字头像", 1800);
+      }
     });
 
     // Status & Poke Suffix Modal (with Gentle Rest Day Streak Shield)

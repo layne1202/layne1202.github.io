@@ -298,6 +298,63 @@ html.is-candlelight-init body .kr-chat-pill-btn {
 .kr-btn-full { width: 100%; }
 .kr-flex-1 { flex: 1; }
 
+/* Custom Chat Avatars (Header, Timeline & Avatar Picker) */
+.kr-chat-avatar.has-photo,
+.kr-msg-av.has-photo {
+  padding: 0 !important;
+  overflow: hidden;
+  background: var(--kr-surface-2) !important;
+}
+.kr-av-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: inherit;
+}
+.wn-chat-av-editor {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 15px;
+  background: var(--kr-surface-2);
+  border: 1px solid var(--kr-border);
+}
+.wn-chat-av-preview {
+  width: 48px !important;
+  height: 48px !important;
+  flex: 0 0 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.wn-chat-av-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wn-chat-av-copy strong {
+  font-size: 0.86rem;
+  color: var(--kr-text);
+}
+.wn-chat-av-copy small {
+  font-size: 0.72rem;
+  color: var(--kr-muted);
+  line-height: 1.35;
+}
+.wn-chat-av-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+
 /* Emoji Rain FX */
 .wn-chat-rain-layer {
   position: fixed;
