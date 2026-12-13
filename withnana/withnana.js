@@ -1357,7 +1357,7 @@
           await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20261208n");
+          await loadScriptOnce("withnana-map.js?v=20261214h");
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({

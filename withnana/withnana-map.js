@@ -14,6 +14,52 @@
   const DATA = window.WithNanaData;
   const esc = (s) => DATA.escapeHtml(s);
 
+  const PROVINCE_ADCODE = {
+    "北京": "110000", "天津": "120000", "河北": "130000", "山西": "140000", "内蒙古": "150000",
+    "辽宁": "210000", "吉林": "220000", "黑龙江": "230000", "上海": "310000", "江苏": "320000",
+    "浙江": "330000", "安徽": "340000", "福建": "350000", "江西": "360000", "山东": "370000",
+    "河南": "410000", "湖北": "420000", "湖南": "430000", "广东": "440000", "广西": "450000",
+    "海南": "460000", "重庆": "500000", "四川": "510000", "贵州": "520000", "云南": "530000",
+    "西藏": "540000", "陕西": "610000", "甘肃": "620000", "青海": "630000", "宁夏": "640000",
+    "新疆": "650000", "台湾": "710000", "香港": "810000", "澳门": "820000"
+  };
+  const DIRECT_CITY_PROVINCES = new Set(["北京", "天津", "上海", "重庆", "香港", "澳门", "台湾"]);
+
+  function normAdminCity(name) {
+    return String(name || "")
+      .trim()
+      .replace(/(特别行政区|自治区|自治州|地区|省|盟|市|县|区)$/g, "")
+      .replace(/(壮族|回族|维吾尔|藏族|彝族|白族|傣族|景颇族|哈尼族|苗族|侗族|布依族|土家族|朝鲜族|蒙古族|哈萨克|柯尔克孜|傈僳族|羌族|水族|瑶族|黎族)+$/g, "");
+  }
+
+  function pointInRing(pt, ring) {
+    const x = pt[0], y = pt[1];
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i][0], yi = ring[i][1];
+      const xj = ring[j][0], yj = ring[j][1];
+      const intersect = (yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi || 1e-12) + xi;
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function pointInGeoFeature(pt, feature) {
+    const geom = feature?.geometry;
+    if (!geom || !geom.coordinates) return false;
+    const inPoly = (poly) => {
+      if (!Array.isArray(poly) || !poly.length) return false;
+      if (!pointInRing(pt, poly[0])) return false;
+      for (let h = 1; h < poly.length; h++) {
+        if (pointInRing(pt, poly[h])) return false;
+      }
+      return true;
+    };
+    if (geom.type === "Polygon") return inPoly(geom.coordinates);
+    if (geom.type === "MultiPolygon") return geom.coordinates.some((p) => inPoly(p));
+    return false;
+  }
+
   class RealFootprintsMapController {
     constructor(host) {
       this.host = host;
@@ -26,6 +72,10 @@
       this.provinceGeoRaw = null;
       this.transformedGeoCache = {};
       this.provinceLoading = false;
+      this.cityBoundaryLayer = null;
+      this.cityGeoCache = {};
+      this.cityGeoPromises = {};
+      this.cityRenderToken = 0;
       this.arcsLayer = null;
       this.markersLayer = null;
       this.gliderTimer = 0;
@@ -117,6 +167,7 @@
       this.tileGroup = null;
       this.provinceLayer = null;
       this.provinceLayerCoordKey = "";
+      this.cityBoundaryLayer = null;
       this.arcsLayer = null;
       this.markersLayer = null;
       this.gliderMarker = null;
@@ -402,111 +453,241 @@
       return pts;
     }
 
-    renderProvinceOverlay() {
-      if (!this.map || !this.provinceGeoRaw) return;
-
-      const litProvinces = new Map();
-      const wantProvinces = new Map();
-      for (const rec of this.cityRecords.values()) {
-        if (!rec.province) continue;
-        if (rec.status === "home" || rec.status === "visited") {
-          if (!litProvinces.has(rec.province)) litProvinces.set(rec.province, []);
-          litProvinces.get(rec.province).push(rec.name);
-        } else if (rec.status === "want") {
-          if (!wantProvinces.has(rec.province)) wantProvinces.set(rec.province, []);
-          wantProvinces.get(rec.province).push(rec.name);
-        }
+    transformGcjFeatureCoords(coords, toWgs84) {
+      if (!Array.isArray(coords)) return coords;
+      if (typeof coords[0] === "number" && typeof coords[1] === "number") {
+        if (!toWgs84) return coords;
+        const [lat, lon] = DATA.gcj02ToWgs84(coords[1], coords[0]);
+        return [lon, lat];
       }
+      return coords.map((c) => this.transformGcjFeatureCoords(c, toWgs84));
+    }
+
+    async fetchProvinceCitiesGeo(adcode) {
+      if (!adcode) return null;
+      if (this.cityGeoCache[adcode]) return this.cityGeoCache[adcode];
+      if (this.cityGeoPromises[adcode]) return this.cityGeoPromises[adcode];
+      this.cityGeoPromises[adcode] = (async () => {
+        try {
+          const resp = await fetch(`https://geo.datav.aliyun.com/areas_v3/bound/${adcode}_full.json`, {
+            referrerPolicy: "no-referrer",
+            mode: "cors"
+          });
+          if (resp.ok) {
+            const json = await resp.json();
+            if (json && Array.isArray(json.features)) {
+              this.cityGeoCache[adcode] = json;
+              return json;
+            }
+          }
+        } catch {
+          // Non-fatal fallback
+        } finally {
+          delete this.cityGeoPromises[adcode];
+        }
+        return null;
+      })();
+      return this.cityGeoPromises[adcode];
+    }
+
+    renderProvinceOverlay() {
+      if (!this.map) return;
 
       const coordKey = this.usesGcj02() ? "gcj02" : "wgs84";
       const isDark = document.body.classList.contains("is-candlelight");
       const isSat = this.layerMode === "satellite";
 
-      const styleFor = (feature) => {
-        const pname = feature.properties?.name || "";
-        const isLit = litProvinces.has(pname);
-        const isWant = !isLit && wantProvinces.has(pname);
-        if (isLit) {
-          return {
-            color: isDark || isSat ? "#E8B772" : "#B96C4E",
-            weight: 1.5,
-            opacity: 0.78,
-            fillColor: isDark || isSat ? "#E3A75C" : "#D48866",
-            fillOpacity: isSat ? 0.16 : isDark ? 0.20 : 0.21
-          };
-        }
-        if (isWant) {
-          return {
-            color: isDark || isSat ? "#D99286" : "#B85D4B",
-            weight: 1.2,
-            dashArray: "4 4",
-            opacity: 0.58,
-            fillColor: "#C87A6D",
-            fillOpacity: 0.10
-          };
-        }
-        return {
-          color: isDark || isSat ? "rgba(255,235,205,0.18)" : "rgba(130,104,76,0.20)",
-          weight: 0.75,
-          opacity: 0.45,
+      // 1) Base 34-province outline ONLY (ultra-subtle hairline, ZERO full-province fill!)
+      if (this.provinceGeoRaw) {
+        const outlineStyle = () => ({
+          color: isDark || isSat ? "rgba(255,235,205,0.16)" : "rgba(130,104,76,0.18)",
+          weight: 0.7,
+          opacity: 0.42,
           fillColor: "transparent",
           fillOpacity: 0
-        };
-      };
-
-      const bindTip = (feature, layer) => {
-        const pname = feature.properties?.name || "";
-        const litCities = litProvinces.get(pname);
-        const wantCities = wantProvinces.get(pname);
-        if (layer.getTooltip?.()) layer.unbindTooltip();
-        if (litCities?.length) {
-          layer.bindTooltip(`✦ ${pname} · 已点亮（${litCities.join("、")}）`, {
-            sticky: true,
-            className: "wn-leaflet-tip"
-          });
-        } else if (wantCities?.length) {
-          layer.bindTooltip(`♡ ${pname} · 想去清单（${wantCities.join("、")}）`, {
-            sticky: true,
-            className: "wn-leaflet-tip"
-          });
-        }
-      };
-
-      // Fast path: reuse existing 34-province SVG layers when coordinate projection hasn't changed (~40x faster!)
-      if (this.provinceLayer && this.provinceLayerCoordKey === coordKey) {
-        this.provinceLayer.setStyle(styleFor);
-        this.provinceLayer.eachLayer((layer) => {
-          if (layer.feature) bindTip(layer.feature, layer);
         });
+        if (this.provinceLayer && this.provinceLayerCoordKey === coordKey) {
+          this.provinceLayer.setStyle(outlineStyle);
+        } else {
+          if (this.provinceLayer) {
+            this.map.removeLayer(this.provinceLayer);
+            this.provinceLayer = null;
+          }
+          if (!this.transformedGeoCache[coordKey]) {
+            this.transformedGeoCache[coordKey] = {
+              type: "FeatureCollection",
+              features: (this.provinceGeoRaw.features || []).map((f) => ({
+                ...f,
+                geometry: {
+                  type: f.geometry.type,
+                  coordinates: this.transformGeoJsonCoords(f.geometry.coordinates)
+                }
+              }))
+            };
+          }
+          this.provinceLayerCoordKey = coordKey;
+          this.provinceLayer = window.L.geoJSON(this.transformedGeoCache[coordKey], {
+            style: outlineStyle,
+            interactive: false
+          }).addTo(this.map);
+          if (this.provinceLayer.bringToBack) this.provinceLayer.bringToBack();
+        }
+      }
+
+      // 2) City-Level Administrative Boundary Highlighting (ONLY visited / home / want cities!)
+      this.renderCityBoundariesOverlay();
+    }
+
+    async renderCityBoundariesOverlay() {
+      if (!this.map) return;
+      const token = ++this.cityRenderToken;
+      const coordKey = this.usesGcj02() ? "gcj02" : "wgs84";
+      const toWgs84 = coordKey === "wgs84";
+      const isDark = document.body.classList.contains("is-candlelight");
+      const isSat = this.layerMode === "satellite";
+
+      const targetRecords = [...this.cityRecords.values()].filter(
+        (rec) => rec && (rec.status === "home" || rec.status === "visited" || rec.status === "want")
+      );
+      if (!targetRecords.length) {
+        if (this.cityBoundaryLayer) {
+          this.map.removeLayer(this.cityBoundaryLayer);
+          this.cityBoundaryLayer = null;
+        }
         return;
       }
 
-      if (this.provinceLayer) {
-        this.map.removeLayer(this.provinceLayer);
-        this.provinceLayer = null;
+      const inferProvinceName = (rec) => {
+        const direct = normAdminCity(rec.province || "");
+        if (direct && (DIRECT_CITY_PROVINCES.has(direct) || PROVINCE_ADCODE[direct])) return direct;
+        const fromName = normAdminCity(rec.name || "");
+        if (fromName && DIRECT_CITY_PROVINCES.has(fromName)) return fromName;
+        if (this.provinceGeoRaw?.features?.length && Number.isFinite(rec.lat) && Number.isFinite(rec.lon)) {
+          const hit = this.provinceGeoRaw.features.find((f) => pointInGeoFeature([rec.lon, rec.lat], f));
+          if (hit) return normAdminCity(hit.properties?.name || "");
+        }
+        return direct;
+      };
+
+      // Collect needed province adcodes for non-direct-municipality cities
+      const neededAdcodes = new Set();
+      for (const rec of targetRecords) {
+        const prov = inferProvinceName(rec);
+        if (prov && !DIRECT_CITY_PROVINCES.has(prov) && PROVINCE_ADCODE[prov]) {
+          neededAdcodes.add(PROVINCE_ADCODE[prov]);
+        }
+      }
+      if (neededAdcodes.size) {
+        await Promise.all([...neededAdcodes].map((code) => this.fetchProvinceCitiesGeo(code)));
+      }
+      if (token !== this.cityRenderToken || !this.map) return;
+
+      const matchedFeatures = [];
+      const seenKeys = new Set();
+
+      const addMatch = (feature, rec, isFromDirectProv = false) => {
+        const fname = feature.properties?.name || rec.name;
+        const key = `${fname}|${rec.status === "want" ? "want" : "lit"}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        const coords = isFromDirectProv
+          ? this.transformGeoJsonCoords(feature.geometry.coordinates)
+          : this.transformGcjFeatureCoords(feature.geometry.coordinates, toWgs84);
+        matchedFeatures.push({
+          type: "Feature",
+          properties: {
+            adminName: fname,
+            cityName: rec.name,
+            cityKey: rec.key,
+            status: rec.status
+          },
+          geometry: {
+            type: feature.geometry.type,
+            coordinates: coords
+          }
+        });
+      };
+
+      for (const rec of targetRecords) {
+        const prov = inferProvinceName(rec);
+        const recNorm = normAdminCity(rec.name);
+
+        // Direct municipalities (北京/上海/天津/重庆/香港/澳门/台湾) -> exact city polygon from local provinceGeoRaw
+        if (DIRECT_CITY_PROVINCES.has(prov) || DIRECT_CITY_PROVINCES.has(recNorm)) {
+          const targetProv = DIRECT_CITY_PROVINCES.has(recNorm) ? recNorm : prov;
+          const pf = (this.provinceGeoRaw?.features || []).find(
+            (f) => normAdminCity(f.properties?.name || "") === targetProv
+          );
+          if (pf) addMatch(pf, rec, true);
+          continue;
+        }
+
+        const adcode = PROVINCE_ADCODE[prov];
+        const provCitiesGeo = adcode ? this.cityGeoCache[adcode] : null;
+        if (!provCitiesGeo?.features?.length) continue;
+
+        // 1st priority: normalized administrative name match (e.g., 太原 -> 太原市, 苏州 -> 苏州市)
+        let matched = provCitiesGeo.features.find((f) => {
+          const fn = normAdminCity(f.properties?.name || "");
+          return fn && recNorm && (fn === recNorm || fn.includes(recNorm) || recNorm.includes(fn));
+        });
+
+        // 2nd priority: exact GCJ-02 point-in-polygon fallback (handles counties/scenic spots like 平遥 -> 晋中市!)
+        if (!matched && Number.isFinite(rec.lat) && Number.isFinite(rec.lon)) {
+          const [gLat, gLon] = DATA.wgs84ToGcj02(rec.lat, rec.lon);
+          matched = provCitiesGeo.features.find((f) => pointInGeoFeature([gLon, gLat], f));
+        }
+
+        if (matched) addMatch(matched, rec, false);
       }
 
-      // Memoize transformed 34-province polygons by projection system (never re-project 4,000+ vertices twice!)
-      if (!this.transformedGeoCache[coordKey]) {
-        this.transformedGeoCache[coordKey] = {
-          type: "FeatureCollection",
-          features: (this.provinceGeoRaw.features || []).map((f) => ({
-            ...f,
-            geometry: {
-              type: f.geometry.type,
-              coordinates: this.transformGeoJsonCoords(f.geometry.coordinates)
-            }
-          }))
+      if (this.cityBoundaryLayer) {
+        this.map.removeLayer(this.cityBoundaryLayer);
+        this.cityBoundaryLayer = null;
+      }
+      if (!matchedFeatures.length) return;
+
+      const cityStyle = (feature) => {
+        const isWant = feature.properties?.status === "want";
+        if (isWant) {
+          return {
+            color: isDark || isSat ? "#D99286" : "#B85D4B",
+            weight: 1.5,
+            dashArray: "4 4",
+            opacity: 0.72,
+            fillColor: "#C87A6D",
+            fillOpacity: 0.14
+          };
+        }
+        return {
+          color: isDark || isSat ? "#F0BE73" : "#B86545",
+          weight: 1.9,
+          opacity: 0.9,
+          fillColor: isDark || isSat ? "#E8AC5B" : "#D6825C",
+          fillOpacity: isSat ? 0.22 : isDark ? 0.28 : 0.27
         };
-      }
+      };
 
-      this.provinceLayerCoordKey = coordKey;
-      this.provinceLayer = window.L.geoJSON(this.transformedGeoCache[coordKey], {
-        style: styleFor,
-        onEachFeature: bindTip
-      }).addTo(this.map);
+      this.cityBoundaryLayer = window.L.geoJSON(
+        { type: "FeatureCollection", features: matchedFeatures },
+        {
+          style: cityStyle,
+          onEachFeature: (feature, layer) => {
+            const p = feature.properties || {};
+            const label = p.status === "want"
+              ? `♡ ${p.adminName || p.cityName} · 想去清单`
+              : `✦ ${p.adminName || p.cityName} · 已点亮`;
+            layer.bindTooltip(label, { sticky: true, className: "wn-leaflet-tip" });
+            layer.on("click", () => {
+              if (p.cityKey && typeof this.openCityDossier === "function") {
+                this.openCityDossier(p.cityKey);
+              }
+            });
+          }
+        }
+      ).addTo(this.map);
 
-      if (this.provinceLayer.bringToBack) this.provinceLayer.bringToBack();
+      if (this.provinceLayer?.bringToBack) this.provinceLayer.bringToBack();
     }
 
     renderData() {
