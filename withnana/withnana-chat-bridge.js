@@ -24,6 +24,8 @@
   let booted = false;
   let hydrating = false;
   let hydrated = false;
+  let workoutsLoaded = false;
+  const CHAT_SWR_KEY = "wn-chat-swr-v1";
 
   const chatState = {
     authenticated: false,
@@ -33,11 +35,57 @@
     today: new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10),
     messages: [],
     unreadChatCount: 0,
+    lastChatSyncAt: "",
     partnerStatuses: { him: null, her: null },
     coupons: [],
     activeInvites: [],
     workouts: []
   };
+
+  function loadChatSwr() {
+    try {
+      const raw = localStorage.getItem(CHAT_SWR_KEY);
+      if (!raw) return false;
+      const snap = JSON.parse(raw);
+      if (!snap || snap.role !== myRole()) return false;
+      if (Array.isArray(snap.messages) && snap.messages.length && !chatState.messages.length) {
+        chatState.messages = snap.messages;
+      }
+      if (snap.partnerStatuses) chatState.partnerStatuses = snap.partnerStatuses;
+      if (Array.isArray(snap.coupons)) chatState.coupons = snap.coupons;
+      if (snap.lastChatSyncAt) chatState.lastChatSyncAt = snap.lastChatSyncAt;
+      if (Number.isFinite(Number(snap.unreadChatCount))) {
+        chatState.unreadChatCount = Number(snap.unreadChatCount);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function saveChatSwr() {
+    try {
+      const compactMsgs = (chatState.messages || []).slice(-55).map((m) => {
+        if (!m || !m.payload) return m;
+        const p = { ...m.payload };
+        if (typeof p.audioData === "string" && p.audioData.length > 40000) delete p.audioData;
+        if (typeof p.imageData === "string" && p.imageData.length > 55000) delete p.imageData;
+        return { ...m, payload: p };
+      });
+      localStorage.setItem(
+        CHAT_SWR_KEY,
+        JSON.stringify({
+          role: myRole(),
+          savedAt: Date.now(),
+          lastChatSyncAt: chatState.lastChatSyncAt || "",
+          unreadChatCount: chatState.unreadChatCount || 0,
+          partnerStatuses: chatState.partnerStatuses || { him: null, her: null },
+          coupons: (chatState.coupons || []).slice(0, 20),
+          messages: compactMsgs
+        })
+      );
+    } catch {}
+  }
 
   function escapeHtml(str) {
     return String(str ?? "")
@@ -261,41 +309,36 @@
     });
   }
 
+  async function ensureWorkoutsLoaded() {
+    if (workoutsLoaded || !chatState.authenticated) return;
+    workoutsLoaded = true;
+    const res = await apiFetch(`${GYM_BASE}/bootstrap`);
+    if (res.ok && res.data) {
+      if (res.data.today) chatState.today = res.data.today;
+      if (Array.isArray(res.data.workouts)) chatState.workouts = res.data.workouts;
+    }
+  }
+
   async function hydrateChatData(force = false) {
     if (!chatState.authenticated) return;
     if (hydrating) return;
     if (hydrated && !force) return;
     hydrating = true;
     try {
-      const [msgRes, bootRes] = await Promise.all([
-        apiFetch(`${GYM_BASE}/messages?limit=80`),
-        apiFetch(`${GYM_BASE}/bootstrap`)
-      ]);
+      // Single ultra-fast RTT: fetch ONLY /messages?limit=60 (eliminates redundant /gym/bootstrap on Cottage boot!)
+      const msgRes = await apiFetch(`${GYM_BASE}/messages?limit=60`);
       if (msgRes.ok && msgRes.data) {
         if (Array.isArray(msgRes.data.messages)) chatState.messages = msgRes.data.messages;
         if (Number.isFinite(Number(msgRes.data.unreadChatCount))) {
           chatState.unreadChatCount = Number(msgRes.data.unreadChatCount);
         }
+        if (msgRes.data.serverTime) chatState.lastChatSyncAt = msgRes.data.serverTime;
         if (msgRes.data.partnerStatuses) chatState.partnerStatuses = msgRes.data.partnerStatuses;
         if (Array.isArray(msgRes.data.coupons)) chatState.coupons = msgRes.data.coupons;
         if (Array.isArray(msgRes.data.activeInvites)) chatState.activeInvites = msgRes.data.activeInvites;
       }
-      if (bootRes.ok && bootRes.data) {
-        if (bootRes.data.today) chatState.today = bootRes.data.today;
-        if (Array.isArray(bootRes.data.workouts)) chatState.workouts = bootRes.data.workouts;
-        if (bootRes.data.chat) {
-          if (!chatState.messages.length && Array.isArray(bootRes.data.chat.messages)) {
-            chatState.messages = bootRes.data.chat.messages;
-          }
-          if (bootRes.data.chat.partnerStatuses) chatState.partnerStatuses = bootRes.data.chat.partnerStatuses;
-          if (Array.isArray(bootRes.data.chat.coupons)) chatState.coupons = bootRes.data.chat.coupons;
-          if (Array.isArray(bootRes.data.chat.activeInvites)) chatState.activeInvites = bootRes.data.chat.activeInvites;
-          if (Number.isFinite(Number(bootRes.data.chat.unreadChatCount))) {
-            chatState.unreadChatCount = Number(bootRes.data.chat.unreadChatCount);
-          }
-        }
-      }
       hydrated = true;
+      saveChatSwr();
       renderNavBadges();
       window.KineticChat?.render?.();
     } finally {
@@ -582,6 +625,8 @@
     playCottageVinyl,
     triggerHeartbeatEffect,
     launchSyncCountdown,
+    saveChatSwr,
+    ensureWorkoutsLoaded,
     openModal,
     closeModal,
     compressChatImage,
@@ -625,6 +670,10 @@
       bindModalCloseHandlers();
       if (!booted && chatState.authenticated) {
         booted = true;
+        // 0ms Instant SWR Paint before network!
+        if (loadChatSwr()) {
+          renderNavBadges();
+        }
         window.KineticChat?.onBoot?.();
         hydrateChatData(false);
       }

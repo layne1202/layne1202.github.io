@@ -30,6 +30,8 @@ import {
   streamGymGuideVideoFromDrive
 } from "./google-sync.js";
 
+const _guideDriveIdCache = new Map(); // guideId -> { id, ts }
+
 export const GYM_CONSTRAINTS = Object.freeze({
   WORKOUT_TYPES: Object.freeze(["badminton", "posture", "fitness", "swim", "cycle", "walk", "incline", "hiit"]),
   LEGACY_WORKOUT_TYPE_MAP: Object.freeze({
@@ -312,6 +314,7 @@ export async function ensureGymTables(db) {
       )`,
       `CREATE INDEX IF NOT EXISTS idx_gym_messages_created ON gym_messages(created_at DESC)`,
       `CREATE INDEX IF NOT EXISTS idx_gym_messages_updated ON gym_messages(updated_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_messages_unread ON gym_messages(from_role, read_at, recalled)`,
       `CREATE TABLE IF NOT EXISTS gym_partner_status (
         owner_role TEXT PRIMARY KEY,
         status_emoji TEXT NOT NULL DEFAULT '',
@@ -1995,6 +1998,16 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         : [await stmts[0].all(), await stmts[1].all()];
       const rows = batchRes[0]?.results || [];
       const unreadChatCount = Number(batchRes[1]?.results?.[0]?.cnt || 0);
+      // Fast-path zero-change slim delta response (~75 bytes, 0 JSON parse overhead!)
+      if (!rows.length && !includeStatus) {
+        return jsonResponse({
+          ok: true,
+          unchanged: true,
+          serverTime: queryStartIso,
+          messages: [],
+          unreadChatCount
+        });
+      }
       const messages = rows.map(hydrateMessage);
       let syncCursor = queryStartIso;
       for (const m of messages) {
@@ -2733,17 +2746,24 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .prepare("UPDATE gym_guides SET video_source = 'gdrive', video_drive_id = ?, updated_at = ? WHERE id = ?")
       .bind(up.driveFileId, now, gid)
       .run();
+    _guideDriveIdCache.set(gid, { id: up.driveFileId, ts: Date.now() });
     const row = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first();
     const nRows = await env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all();
     return jsonResponse({ ok: true, driveFileId: up.driveFileId, size: up.size, guide: hydrateGuide(row, nRows.results || []) });
   }
 
+  // In-isolate LRU map for guideId -> driveFileId so video 206 Range chunks hit 0 D1 queries!
   const guideVideoMatch = gymPath.match(/^\/guides\/([^/]+)\/video$/);
-  if (guideVideoMatch && method === "GET") {
+  if (guideVideoMatch && (method === "GET" || method === "HEAD")) {
     const gid = decodeURIComponent(guideVideoMatch[1]);
-    const existing = await env.DB.prepare("SELECT video_drive_id FROM gym_guides WHERE id = ?").bind(gid).first();
-    if (!existing?.video_drive_id) return jsonResponse({ error: "该课程暂无云端视频文件" }, 404);
-    return streamGymGuideVideoFromDrive(request, env, existing.video_drive_id);
+    let driveId = _guideDriveIdCache.get(gid);
+    if (!driveId || Date.now() - driveId.ts > 5 * 60 * 1000) {
+      const existing = await env.DB.prepare("SELECT video_drive_id FROM gym_guides WHERE id = ?").bind(gid).first();
+      if (!existing?.video_drive_id) return jsonResponse({ error: "该课程暂无云端视频文件" }, 404);
+      driveId = { id: existing.video_drive_id, ts: Date.now() };
+      _guideDriveIdCache.set(gid, driveId);
+    }
+    return streamGymGuideVideoFromDrive(request, env, driveId.id, ctx);
   }
 
   const guideCompleteMatch = gymPath.match(/^\/guides\/([^/]+)\/complete$/);

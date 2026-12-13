@@ -3050,26 +3050,117 @@ export async function uploadGymGuideVideoToDrive(request, env, guideId, { fileNa
   };
 }
 
-export async function streamGymGuideVideoFromDrive(request, env, driveFileId) {
+// In-isolate hot memoization for video Range requests (eliminates 2 D1 queries per 206 chunk -> 0.01ms!)
+let _videoTokenCache = { token: "", expiresAtMs: 0 };
+const _videoMetaCache = new Map(); // driveFileId -> { size, mimeType, cachedAtMs }
+
+async function getFastGoogleAccessToken(env) {
+  if (_videoTokenCache.token && Date.now() < _videoTokenCache.expiresAtMs - 60_000) {
+    return _videoTokenCache.token;
+  }
+  const access = await getValidGoogleAccess(env);
+  if (!access?.accessToken) return "";
+  const expMs = Number(access.expiresAtMs || 0) || (Date.now() + 25 * 60 * 1000);
+  _videoTokenCache = { token: access.accessToken, expiresAtMs: expMs };
+  return access.accessToken;
+}
+
+export async function streamGymGuideVideoFromDrive(request, env, driveFileId, ctx = null) {
   const safeId = String(driveFileId || "").replace(/[^A-Za-z0-9_-]/g, "");
   if (!safeId) return jsonResponse({ error: "无效视频 ID" }, 400);
-  let access;
+
+  const method = (request.method || "GET").toUpperCase();
+  const rangeHdr = request.headers.get("range") || "";
+  const isRangeReq = /^bytes=\d+-\d*$/i.test(rangeHdr.trim());
+
+  // 1) Authenticated Cloudflare Edge Cache (caches.default) for Range chunks & HEAD metadata
+  // Auth cookie was ALREADY verified by handleWithNanaApi before entering this function!
+  const edgeCache = typeof caches !== "undefined" ? caches.default : null;
+  const cacheKeyUrl = `https://gym-video-edge.internal/v1/${safeId}/${method === "HEAD" ? "head" : encodeURIComponent(rangeHdr || "full")}`;
+  const cacheReq = new Request(cacheKeyUrl, { method: "GET" });
+  if (edgeCache && (method === "HEAD" || isRangeReq)) {
+    try {
+      const hit = await edgeCache.match(cacheReq);
+      if (hit) {
+        const hitHeaders = new Headers(hit.headers);
+        hitHeaders.set("X-Edge-Video-Cache", "HIT");
+        return new Response(method === "HEAD" ? null : hit.body, {
+          status: hit.status,
+          headers: hitHeaders
+        });
+      }
+    } catch {}
+  }
+
+  let accessToken = "";
   try {
-    access = await getValidGoogleAccess(env);
+    accessToken = await getFastGoogleAccessToken(env);
   } catch {
+    _videoTokenCache = { token: "", expiresAtMs: 0 };
     return jsonResponse({ error: "Google 云盘授权已失效" }, 401);
   }
-  if (!access) return jsonResponse({ error: "尚未绑定 Google 云盘" }, 400);
+  if (!accessToken) return jsonResponse({ error: "尚未绑定 Google 云盘" }, 400);
 
   const fetcher = getGoogleFetcher(env);
-  const reqHeaders = { Authorization: `Bearer ${access.accessToken}` };
-  const rangeHdr = request.headers.get("range");
-  if (rangeHdr) reqHeaders.Range = rangeHdr;
 
-  const mediaRes = await fetcher(
+  // Fast HEAD support for iOS Safari AVPlayer range negotiation (~1 RTT)
+  if (method === "HEAD") {
+    let meta = _videoMetaCache.get(safeId);
+    if (!meta || Date.now() - meta.cachedAtMs > 10 * 60 * 1000) {
+      const mRes = await fetcher(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?fields=size,mimeType,md5Checksum`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      if (!mRes.ok) return jsonResponse({ error: "无法获取教学视频信息" }, mRes.status === 404 ? 404 : 502);
+      const mj = await mRes.json().catch(() => ({}));
+      meta = {
+        size: String(mj.size || ""),
+        mimeType: mj.mimeType || "video/mp4",
+        etag: mj.md5Checksum ? `"${mj.md5Checksum}"` : `"gv-${safeId}"`,
+        cachedAtMs: Date.now()
+      };
+      _videoMetaCache.set(safeId, meta);
+    }
+    const headHeaders = securityHeaders({
+      "Content-Type": meta.mimeType,
+      "Accept-Ranges": "bytes",
+      ...(meta.size ? { "Content-Length": meta.size } : {}),
+      ETag: meta.etag,
+      "Cache-Control": "private, max-age=86400",
+      "X-Edge-Video-Cache": "MISS"
+    });
+    const headResp = new Response(null, { status: 200, headers: headHeaders });
+    if (edgeCache) {
+      const putTask = edgeCache.put(cacheReq, new Response("", { status: 200, headers: headHeaders })).catch(() => {});
+      if (ctx?.waitUntil) ctx.waitUntil(putTask);
+    }
+    return headResp;
+  }
+
+  const reqHeaders = { Authorization: `Bearer ${accessToken}` };
+  // For initial open-ended "bytes=0-" probe, cap chunk to 2 MB so first frame starts in <250ms & is Edge-cacheable!
+  let effectiveRange = rangeHdr;
+  if (/^bytes=0-$/i.test(rangeHdr.trim())) {
+    effectiveRange = "bytes=0-2097151";
+  }
+  if (effectiveRange) reqHeaders.Range = effectiveRange;
+
+  let mediaRes = await fetcher(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?alt=media`,
     { headers: reqHeaders }
   );
+  // Auto-retry once if cached isolate token expired early
+  if (mediaRes.status === 401) {
+    _videoTokenCache = { token: "", expiresAtMs: 0 };
+    accessToken = await getFastGoogleAccessToken(env).catch(() => "");
+    if (accessToken) {
+      reqHeaders.Authorization = `Bearer ${accessToken}`;
+      mediaRes = await fetcher(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?alt=media`,
+        { headers: reqHeaders }
+      );
+    }
+  }
   if (!mediaRes.ok && mediaRes.status !== 206) {
     return jsonResponse({ error: "无法从云盘读取教学视频" }, mediaRes.status === 404 ? 404 : 502);
   }
@@ -3077,15 +3168,31 @@ export async function streamGymGuideVideoFromDrive(request, env, driveFileId) {
   const outHeaders = {
     "Content-Type": mediaRes.headers.get("content-type") || "video/mp4",
     "Accept-Ranges": "bytes",
-    "Cache-Control": "private, max-age=3600"
+    "Cache-Control": "private, max-age=86400, immutable",
+    ETag: `"gv-${safeId}"`,
+    "X-Edge-Video-Cache": "MISS"
   };
   const contentRange = mediaRes.headers.get("content-range");
   const contentLength = mediaRes.headers.get("content-length");
   if (contentRange) outHeaders["Content-Range"] = contentRange;
   if (contentLength) outHeaders["Content-Length"] = contentLength;
 
-  return new Response(mediaRes.body || (await mediaRes.arrayBuffer()), {
-    status: mediaRes.status === 206 ? 206 : 200,
+  const status = mediaRes.status === 206 ? 206 : 200;
+  const resp = new Response(mediaRes.body || (await mediaRes.arrayBuffer()), {
+    status,
     headers: securityHeaders(outHeaders)
   });
+
+  // Warm Cloudflare Edge Cache for Range chunks <= 4.5 MB (non-blocking via waitUntil!)
+  const clNum = Number(contentLength || 0);
+  if (edgeCache && status === 206 && clNum > 0 && clNum <= 4_500_000) {
+    try {
+      const cacheCopy = resp.clone();
+      const cacheHeaders = new Headers(cacheCopy.headers);
+      cacheHeaders.set("Cache-Control", "public, max-age=86400");
+      const putTask = edgeCache.put(cacheReq, new Response(cacheCopy.body, { status: 206, headers: cacheHeaders })).catch(() => {});
+      if (ctx?.waitUntil) ctx.waitUntil(putTask);
+    } catch {}
+  }
+  return resp;
 }

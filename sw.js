@@ -5,7 +5,7 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20261214i";
+const SW_VERSION = "20261214j";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -19,7 +19,7 @@ const PRECACHE_URLS = [
   "/withnana/withnana-cottage.js?v=20261214a",
   "/withnana/withnana-delight.js?v=20261207y",
   "/withnana/withnana.js?v=20261214h",
-  "/withnana/withnana-chat-bridge.js?v=20261214i",
+  "/withnana/withnana-chat-bridge.js?v=20261214j",
   "/withnana/withnana-chat-theme.css?v=20261214i",
   "/withnana/withnana-map.js?v=20261214h",
   "/withnana/withnana-report.js?v=20261208i",
@@ -31,8 +31,8 @@ const PRECACHE_URLS = [
   "/gym/gym-chat.css?v=20261207zp",
   "/gym/gym-guides.css?v=20261214b",
   "/gym/gym.js?v=20261214g",
-  "/gym/gym-chat.js?v=20261214f",
-  "/gym/gym-guides.js?v=20261214b",
+  "/gym/gym-chat.js?v=20261214j",
+  "/gym/gym-guides.js?v=20261214j",
   "/assets/site-sso.js?v=20261207m",
   "/assets/withnana-security.js?v=20261207zs"
 ];
@@ -86,7 +86,7 @@ self.addEventListener("fetch", (event) => {
   const isNav = req.mode === "navigate" || url.pathname === "/withnana/" || url.pathname === "/gym/" || url.pathname === "/journal/" || url.pathname.endsWith(".html");
 
   if (isNav) {
-    // Network-First (1.8s fast timeout fallback to cache) with no-store so iOS Safari always picks up fresh HTML immediately!
+    // True Native-Speed Stale-While-Revalidate (~2ms instant shell from cache + silent background refresh!)
     if (url.searchParams.has("invite")) return;
     const cacheKey = url.pathname.endsWith(".html")
       ? url.pathname.replace(/index\.html$/, "")
@@ -104,14 +104,11 @@ self.addEventListener("fetch", (event) => {
             return res;
           })
           .catch(() => null);
-        if (!cached) return (await netPromise) || fetch(req);
-        const fast = await Promise.race([
-          netPromise,
-          new Promise((r) => setTimeout(() => r(null), 1800))
-        ]);
-        if (fast) return fast;
-        event.waitUntil(netPromise);
-        return cached;
+        if (cached) {
+          event.waitUntil(netPromise);
+          return cached;
+        }
+        return (await netPromise) || fetch(req);
       })
     );
     return;

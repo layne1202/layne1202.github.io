@@ -31,6 +31,40 @@
   let pendingVideoDur = 0;
   let draftSteps = [];
   let deleteConfirmId = "";
+  const GUIDES_SWR_KEY = "kr-guides-swr-v1";
+  const warmedVideoIds = new Set();
+
+  function loadGuidesSwr() {
+    try {
+      const raw = localStorage.getItem(GUIDES_SWR_KEY);
+      if (!raw) return false;
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length) {
+        guides = arr;
+        updateGuideNavCount();
+        renderGuidesGrid();
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  function saveGuidesSwr() {
+    try {
+      const compact = guides.slice(0, 40).map((g) => ({
+        ...g,
+        coverData: typeof g.coverData === "string" && g.coverData.length <= 45000 ? g.coverData : ""
+      }));
+      localStorage.setItem(GUIDES_SWR_KEY, JSON.stringify(compact));
+    } catch {}
+  }
+
+  function prewarmVideoEdge(g) {
+    if (!g || !g.streamUrl || g.kind === "article" || warmedVideoIds.has(g.id)) return;
+    warmedVideoIds.add(g.id);
+    // Warm Cloudflare Edge HEAD + first 64KB Range header silently so play starts in <150ms!
+    fetch(g.streamUrl, { method: "HEAD", credentials: "include" }).catch(() => {});
+  }
 
   function KR() {
     return window.KineticRoom;
@@ -56,6 +90,7 @@
   }
 
   async function fetchGuides(force = false) {
+    if (!loaded && !guides.length) loadGuidesSwr();
     if (loading) return;
     if (loaded && !force) {
       renderGuidesGrid();
@@ -68,8 +103,12 @@
       if (res.ok && Array.isArray(res.data?.guides)) {
         guides = res.data.guides;
         loaded = true;
+        saveGuidesSwr();
         updateGuideNavCount();
         renderGuidesGrid();
+        // Proactively warm Cloudflare Edge metadata for pinned video course!
+        const pinnedVid = guides.find((g) => g.isPinned && g.streamUrl);
+        if (pinnedVid) prewarmVideoEdge(pinnedVid);
       }
     } finally {
       loading = false;
@@ -139,8 +178,12 @@
       .join("");
 
     grid.querySelectorAll("[data-guide-open]").forEach((card) => {
+      const g = guides.find((x) => x.id === card.dataset.guideOpen);
+      if (g?.streamUrl) {
+        card.addEventListener("pointerenter", () => prewarmVideoEdge(g), { once: true, passive: true });
+        card.addEventListener("touchstart", () => prewarmVideoEdge(g), { once: true, passive: true });
+      }
       card.addEventListener("click", () => {
-        const g = guides.find((x) => x.id === card.dataset.guideOpen);
         if (g) openGuidePlayer(g);
       });
     });

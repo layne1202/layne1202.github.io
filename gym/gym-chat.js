@@ -382,10 +382,10 @@
   function nextPollIntervalMs() {
     const st = getState();
     if (!st || !st.authenticated || document.hidden) return 0;
-    if (st.activeTab !== "chat") return 8000; // Lightweight background unread-badge sync on other Gym tabs!
+    if (st.activeTab !== "chat") return 5000; // Lightweight 75B background unread-badge sync!
     const sinceActive = Date.now() - (chat.lastActivityMs || 0);
-    if (sinceActive < 60_000) return 1200; // Active conversation burst: 1.2s near-realtime!
-    return Math.min(3500, Math.max(1500, Math.round(chat.pollDelayMs * 1.25)));
+    if (sinceActive < 90_000) return 850; // Sub-second active conversation burst!
+    return Math.min(2200, Math.max(1200, Math.round(chat.pollDelayMs * 1.2)));
   }
 
   function scheduleNextPoll(explicitDelayMs = 0) {
@@ -416,12 +416,23 @@
       if (res.ok && res.data) {
         const wasNearBottom = inChat ? isTimelineNearBottom() : true;
         if (res.data.serverTime) advanceSyncCursor(st, res.data.serverTime);
+        // Zero-DOM-work short-circuit when server confirms 0 changed messages!
+        if (res.data.unchanged === true && !res.data.partnerStatuses) {
+          const nextUnread = Number(res.data.unreadChatCount ?? st.unreadChatCount ?? 0);
+          if (nextUnread !== st.unreadChatCount) {
+            st.unreadChatCount = nextUnread;
+            KR().renderNavBadges();
+          }
+          chat.pollDelayMs = nextPollIntervalMs();
+          return;
+        }
         if (res.data.partnerStatuses) st.partnerStatuses = res.data.partnerStatuses;
         if (Array.isArray(res.data.coupons)) st.coupons = res.data.coupons;
         if (Array.isArray(res.data.activeInvites)) st.activeInvites = res.data.activeInvites;
         const { changed, newPartnerCount } = upsertMessages(res.data.messages || []);
         st.unreadChatCount = Number(res.data.unreadChatCount ?? st.unreadChatCount ?? 0);
         KR().renderNavBadges();
+        if (changed || res.data.partnerStatuses) KR().saveChatSwr?.();
         if (inChat) renderHeader();
         if (changed) {
           markChatActiveNow();
@@ -2164,7 +2175,10 @@
       const tool = tile.dataset.chatTool;
       if (tool === "invite") openInviteModal();
       else if (tool === "coupon") openCouponModal();
-      else if (tool === "workout") openWorkoutPickerModal();
+      else if (tool === "workout") {
+        await KR().ensureWorkoutsLoaded?.();
+        openWorkoutPickerModal();
+      }
       else if (tool === "music") {
         setDrawer("");
         KR().openMusicSharePicker?.(async (track) => {
