@@ -52,46 +52,47 @@
   };
 
   const STICKERS = [
-    { id: "rush", emoji: "🔥", label: "冲鸭流汗", sub: "今天也要燃起来", tone: "amber", rain: "🔥" },
-    { id: "pat", emoji: "👏", label: "摸头夸夸", sub: "你也太自律啦", tone: "mint", rain: "👏" },
-    { id: "mvp", emoji: "🏆", label: "今日 MVP", sub: "给你颁一枚金牌", tone: "amber", rain: "🏆" },
-    { id: "hug", emoji: "🫶", label: "贴贴充能", sub: "运动完抱一个", tone: "coral", rain: "❤️" },
-    { id: "badminton", emoji: "🏸", label: "球馆等你", sub: "来场双打切磋", tone: "blue", rain: "🏸" },
-    { id: "incline", emoji: "⛰️", label: "爬坡王者", sub: "12% 坡度拿捏", tone: "amber", rain: "🔥" },
-    { id: "posture", emoji: "🧘‍♀️", label: "体态挺拔", sub: "肩颈舒展超轻松", tone: "mint", rain: "✨" },
-    { id: "swim", emoji: "🏊", label: "泳池飞鱼", sub: "水里划出漂亮浪花", tone: "blue", rain: "💧" },
-    { id: "nudge", emoji: "⚡", label: "别躺啦快动", sub: "起来活动十分钟", tone: "coral", rain: "⚡" },
-    { id: "milktea", emoji: "🧋", label: "奶茶免罪", sub: "流完汗奖励一杯", tone: "amber", rain: "🎉" },
-    { id: "full", emoji: "🔋", label: "能量满格", sub: "状态在线直接冲", tone: "mint", rain: "💪" },
-    { id: "night", emoji: "🌙", label: "晚安拉伸", sub: "放松肌肉好梦", tone: "blue", rain: "✨" },
-    { id: "cuddle", emoji: "🥺", label: "撒娇求抱", sub: "练完腿软求安慰", tone: "coral", rain: "❤️" },
-    { id: "sweat", emoji: "💦", label: "爆汗预警", sub: "今天强度拉满啦", tone: "blue", rain: "🔥" },
-    { id: "salad", emoji: "🥗", label: "自律轻食", sub: "三分练七分吃", tone: "mint", rain: "✨" },
-    { id: "go", emoji: "🏃", label: "马上出门", sub: "换好鞋准备开练", tone: "amber", rain: "⚡" }
+    { id: "hug", emoji: "🫶", label: "贴贴抱抱", sub: "隔空给你一个大拥抱", tone: "coral", rain: "❤️" },
+    { id: "kiss", emoji: "😘", label: "亲亲一口", sub: "偷偷亲一下脸颊", tone: "coral", rain: "❤️" },
+    { id: "morning", emoji: "☀️", label: "早安想你", sub: "新的一天也要开心", tone: "amber", rain: "✨" },
+    { id: "night", emoji: "🌙", label: "晚安好梦", sub: "盖好被子梦里见", tone: "blue", rain: "🌙" },
+    { id: "milktea", emoji: "🧋", label: "干杯奶茶", sub: "隔空请你喝一杯", tone: "amber", rain: "🎉" },
+    { id: "meal", emoji: "🍲", label: "好好吃饭", sub: "按时干饭不许饿肚子", tone: "amber", rain: "✨" },
+    { id: "cuddle", emoji: "🥺", label: "撒娇求哄", sub: "今天有点想粘着你", tone: "coral", rain: "❤️" },
+    { id: "pat", emoji: "👏", label: "摸头夸夸", sub: "你也太棒太厉害啦", tone: "mint", rain: "👏" },
+    { id: "flower", emoji: "💐", label: "送朵小花", sub: "路过花店想到你", tone: "coral", rain: "🌸" },
+    { id: "home", emoji: "🏠", label: "想回小屋", sub: "想和你窝在沙发上", tone: "amber", rain: "✨" },
+    { id: "cat", emoji: "🐾", label: "揉揉糯米", sub: "小橘猫也在想你哦", tone: "amber", rain: "🐾" },
+    { id: "dog", emoji: "🐕", label: "遛遛豆包", sub: "小狗摇着尾巴等你", tone: "mint", rain: "✨" },
+    { id: "rush", emoji: "🔥", label: "运动加油", sub: "流完汗奖励一杯奶茶", tone: "amber", rain: "🔥" },
+    { id: "mvp", emoji: "🎉", label: "庆祝一下", sub: "今天值得记一笔", tone: "mint", rain: "🎉" },
+    { id: "sleepy", emoji: "💤", label: "困困了", sub: "充电中请勿打扰", tone: "blue", rain: "🌙" },
+    { id: "miss", emoji: "💌", label: "偷偷想你", sub: "刚刚又翻了我们合照", tone: "coral", rain: "❤️" }
   ];
 
   const COUPON_PRESETS = [
-    { emoji: "🧋", title: "奶茶免罪券", desc: "挥汗后凭此券无罪享受一杯自选饮品 ✦", cond: 0 },
-    { emoji: "💆", title: "肩颈按摩 20 分钟", desc: "专属理疗师随时上岗，认真按到放松 ✨", cond: 2 },
-    { emoji: "🍲", title: "想吃啥我买单", desc: "本周目标达成，大餐由你全权钦点！", cond: 3 },
+    { emoji: "🧋", title: "奶茶任选券", desc: "随时凭此券召唤一杯自选奶茶/咖啡 ✦", cond: 0 },
+    { emoji: "💆", title: "肩颈按摩 20 分钟", desc: "专属理疗师随时上岗，认真按到放松 ✨", cond: 0 },
+    { emoji: "🍲", title: "想吃啥我买单", desc: "下次见面大餐由你全权钦点！", cond: 0 },
     { emoji: "🎬", title: "周末选片特权", desc: "窝在沙发看你选的电影，全程零吐槽 ✦", cond: 0 },
-    { emoji: "🍽️", title: "免洗碗金牌一次", desc: "今天厨房我全包，你只管歇着～", cond: 1 }
+    { emoji: "🤗", title: "无条件抱抱和好券", desc: "不开心时立刻生效，抱紧哄到笑为止 ♡", cond: 0 }
   ];
 
   const STATUS_PRESETS = [
-    { emoji: "🔥", text: "正在流汗", restDay: false },
+    { emoji: "🥰", text: "想你了", restDay: false },
+    { emoji: "🍵", text: "喝茶摸鱼", restDay: false },
+    { emoji: "📚", text: "专注忙事中", restDay: false },
+    { emoji: "🍲", text: "正在干饭", restDay: false },
     { emoji: "🫧", text: "刚洗完澡", restDay: false },
-    { emoji: "🛋️", text: "葛优躺求督促", restDay: false },
-    { emoji: "🏸", text: "球馆等你", restDay: false },
-    { emoji: "⛰️", text: "爬坡刷脂中", restDay: false },
-    { emoji: "🔋", text: "能量满格", restDay: false },
-    { emoji: "🫖", text: "温柔休整日", restDay: true, sub: "护连胜" }
+    { emoji: "🛋️", text: "躺平发呆", restDay: false },
+    { emoji: "🔥", text: "正在运动", restDay: false }
   ];
 
   const RAIN_RULES = [
+    { re: /(想你|爱你|贴贴|抱抱|么么|❤️|🫶)/, emoji: "❤️" },
+    { re: /(晚安|好梦|睡啦|早点睡|🌙)/, emoji: "🌙" },
+    { re: /(太棒|厉害|夸夸|棒棒|辛苦了|👏)/, emoji: "👏" },
     { re: /(加油|冲鸭|冲呀|燃起来|🔥)/, emoji: "🔥" },
-    { re: /(太棒|厉害|夸夸|棒棒|👏)/, emoji: "👏" },
-    { re: /(贴贴|爱你|抱抱|么么|❤️|🫶)/, emoji: "❤️" },
     { re: /(祝贺|恭喜|打卡成功|达标|🎉|🏆)/, emoji: "🎉" }
   ];
 
@@ -448,10 +449,12 @@
 
     const hintEl = $("kr-chat-header-hint");
     if (hintEl) {
-      const partnerWeek = st.summary?.[other];
-      hintEl.textContent = partnerWeek
-        ? `本周 ${partnerWeek.weekWorkouts} 练 · ${partnerWeek.weekMinutes}m`
-        : "实时陪练";
+      const customSub = KR().getChatHeaderSubtitle?.();
+      if (customSub) {
+        hintEl.textContent = customSub;
+      } else {
+        hintEl.textContent = "双击头像拍一拍 TA";
+      }
     }
 
     const myStLabel = $("kr-chat-my-status-label");
@@ -1888,7 +1891,21 @@
       if (tool === "invite") openInviteModal();
       else if (tool === "coupon") openCouponModal();
       else if (tool === "workout") openWorkoutPickerModal();
-      else if (tool === "photo") {
+      else if (tool === "gallery") {
+        setDrawer("");
+        KR().openGallerySharePicker?.(async (photo) => {
+          if (!photo?.imageData) return;
+          await postMessage({
+            msgType: "photo",
+            payload: {
+              imageData: photo.imageData,
+              width: photo.width || 640,
+              height: photo.height || 480,
+              caption: photo.caption || ""
+            }
+          });
+        });
+      } else if (tool === "photo") {
         setDrawer("");
         $("kr-chat-photo-input")?.click();
       }

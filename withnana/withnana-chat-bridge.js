@@ -154,7 +154,7 @@
             q -= 0.1;
             dataUrl = canvas.toDataURL("image/jpeg", q);
           }
-          resolve({ dataUrl, width: w, height: h });
+          resolve({ imageData: dataUrl, dataUrl, width: w, height: h });
         };
         img.src = reader.result;
       };
@@ -251,6 +251,72 @@
     }
   }
 
+  let wnStateRef = null;
+
+  function getChatHeaderSubtitle() {
+    const p = wnStateRef?.profile || chatState.profile;
+    const other = partnerRole();
+    const city = other === "her" ? (p?.her?.city || "太原") : (p?.him?.city || "上海");
+    const weatherObj = other === "her" ? wnStateRef?.twinWeather?.her : wnStateRef?.twinWeather?.him;
+    const parts = [];
+    if (weatherObj && Number.isFinite(Number(weatherObj.temp))) {
+      parts.push(`${city} ${Math.round(Number(weatherObj.temp))}°C ${weatherObj.desc || ""}`.trim());
+    } else {
+      parts.push(`${city} · 双城私语`);
+    }
+    // Gentle Cottage Period Care linkage (soft, non-intrusive hint for him when Nana is on period/cramp day)
+    if (myRole() === "him") {
+      const pc = wnStateRef?.cottageV2?.prefs?.periodCare;
+      const today = chatState.today;
+      const activeCycle = (pc?.cycles || []).find((c) => c?.start && today >= c.start && (!c.end || today <= c.end));
+      const todayCramp = (pc?.crampLogs || []).includes(today);
+      if (activeCycle || todayCramp) {
+        parts.push("🫖 暖茶关怀期");
+      }
+    }
+    return parts.join(" · ");
+  }
+
+  function openGallerySharePicker(onPick) {
+    const photos = (wnStateRef?.photos || []).filter((ph) => ph && !ph.isSealed && ph.thumbData).slice(0, 24);
+    const listEl = document.getElementById("kr-chat-wk-pick-list");
+    const titleEl = document.querySelector("#kr-chat-workout-modal .kr-modal-head h3");
+    if (!listEl) return;
+    if (titleEl) titleEl.textContent = "🖼️ 从影壁挑选合照发进聊天";
+    if (!photos.length) {
+      listEl.innerHTML = `<div style="padding:24px;text-align:center;color:var(--kr-muted);font-size:0.84rem;">影壁还没有照片，先去影壁上传合影吧 ✦</div>`;
+      openModal("kr-chat-workout-modal");
+      return;
+    }
+    listEl.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+        ${photos
+          .map(
+            (ph) => `
+          <button type="button" data-pick-gal-ph="${escapeHtml(ph.id)}" style="padding:0;border:1px solid var(--kr-border);border-radius:12px;overflow:hidden;background:var(--kr-surface-2);cursor:pointer;text-align:left;">
+            <img src="${ph.thumbData}" alt="${escapeHtml(ph.caption || ph.city || "合照")}" style="width:100%;aspect-ratio:1/1;object-fit:cover;display:block;">
+            <div style="padding:4px 6px;font-size:0.7rem;color:var(--kr-text-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(ph.city || ph.takenDate || "影壁")}</div>
+          </button>`
+          )
+          .join("")}
+      </div>`;
+    listEl.querySelectorAll("[data-pick-gal-ph]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const ph = photos.find((x) => x.id === btn.dataset.pickGalPh);
+        if (!ph) return;
+        closeModal("kr-chat-workout-modal");
+        const capParts = [ph.city ? `📍${ph.city}` : "", ph.takenDate || "", ph.caption || ph.title || ""].filter(Boolean);
+        await onPick({
+          imageData: ph.thumbData,
+          width: ph.width || 640,
+          height: ph.height || 480,
+          caption: capParts.join(" · ").slice(0, 120)
+        });
+      });
+    });
+    openModal("kr-chat-workout-modal");
+  }
+
   // Expose window.KineticRoom adapter consumed by ../gym/gym-chat.js
   window.KineticRoom = {
     GYM_CLIENT_CONSTRAINTS: { GYM_BASE },
@@ -265,6 +331,8 @@
     normalizeSportType,
     formatDistDisplay,
     formatPace,
+    getChatHeaderSubtitle,
+    openGallerySharePicker,
     openModal,
     closeModal,
     compressChatImage,
@@ -281,12 +349,20 @@
       hostRef?.showToast?.("去栖光运动间记录这次打卡吧 ✦", 2400);
       setTimeout(() => { window.location.href = "../gym/"; }, 450);
     },
+    joinPartnerWorkout: async () => {
+      const res = await apiFetch(`${GYM_BASE}/messages`, {
+        method: "POST",
+        body: JSON.stringify({ msgType: "text", text: "🔥 看到你运动打卡啦，太自律了！给你递杯冰水夸夸 🧊" })
+      });
+      if (res.ok) hostRef?.showToast?.("🧊 已向 TA 发送加油夸夸！", 2000);
+    },
     hasJoinedPartnerWorkout: () => false,
     syncInviteToCalendar: () => {}
   };
 
   window.WithNanaChatBridge = {
     onCottageBoot(wnState, hostHelpers) {
+      wnStateRef = wnState || wnStateRef;
       hostRef = hostHelpers || hostRef;
       chatState.authenticated = Boolean(wnState?.authenticated);
       if (wnState?.viewer) chatState.viewer = { ...wnState.viewer };

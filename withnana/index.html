@@ -663,7 +663,7 @@
                 <button type="button" class="kr-chat-tool-icon" id="kr-chat-voice-toggle" title="切换语音 / 键盘" aria-label="切换语音输入">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                 </button>
-                <textarea id="kr-chat-input" class="kr-chat-textarea" rows="1" maxlength="500" placeholder="说说今天的小事、打气或约练…"></textarea>
+                <textarea id="kr-chat-input" class="kr-chat-textarea" rows="1" maxlength="500" placeholder="想说点什么…"></textarea>
                 <button type="button" class="kr-chat-hold-voice" id="kr-chat-hold-voice" hidden>按住 说话（或点击开始/结束）</button>
                 <button type="button" class="kr-chat-tool-icon" id="kr-chat-sticker-toggle" title="表情与贴纸" aria-label="打开表情与贴纸面板">☺</button>
                 <button type="button" class="kr-chat-tool-icon" id="kr-chat-tray-toggle" title="更多互动道具" aria-label="打开道具面板">+</button>
@@ -674,7 +674,7 @@
                 <div class="kr-emoji-tabs" id="kr-emoji-tabs" role="tablist" aria-label="表情分类">
                   <button type="button" class="kr-emoji-tab is-active" data-emoji-tab="wechat" role="tab" aria-selected="true">😊 常用</button>
                   <button type="button" class="kr-emoji-tab" data-emoji-tab="couple" role="tab" aria-selected="false">❤️ 互动</button>
-                  <button type="button" class="kr-emoji-tab" data-emoji-tab="sport" role="tab" aria-selected="false">🔥 运动</button>
+                  <button type="button" class="kr-emoji-tab" data-emoji-tab="sport" role="tab" aria-selected="false">🌙 日常</button>
                   <button type="button" class="kr-emoji-tab" data-emoji-tab="stickers" role="tab" aria-selected="false">🏷️ 贴纸</button>
                   <div class="kr-emoji-tab-actions">
                     <button type="button" class="kr-emoji-act-btn" id="kr-emoji-backspace" title="删除一个字符" aria-label="退格删除">⌫</button>
@@ -693,21 +693,21 @@
 
               <div class="kr-chat-drawer" id="kr-chat-plus-drawer" hidden>
                 <div class="kr-plus-grid">
-                  <button type="button" class="kr-plus-tile" data-chat-tool="invite">
-                    <span class="kr-plus-ico is-amber">🤝</span>
-                    <span>约练邀请</span>
-                  </button>
-                  <button type="button" class="kr-plus-tile" data-chat-tool="coupon">
-                    <span class="kr-plus-ico is-coral">🎟️</span>
-                    <span>发奖励券</span>
-                  </button>
-                  <button type="button" class="kr-plus-tile" data-chat-tool="workout">
-                    <span class="kr-plus-ico is-mint">🏅</span>
-                    <span>晒战报</span>
-                  </button>
                   <button type="button" class="kr-plus-tile" data-chat-tool="photo">
                     <span class="kr-plus-ico is-blue">📷</span>
                     <span>随手拍</span>
+                  </button>
+                  <button type="button" class="kr-plus-tile" data-chat-tool="gallery">
+                    <span class="kr-plus-ico is-amber">🖼️</span>
+                    <span>影壁合照</span>
+                  </button>
+                  <button type="button" class="kr-plus-tile" data-chat-tool="coupon">
+                    <span class="kr-plus-ico is-coral">🎟️</span>
+                    <span>甜蜜券</span>
+                  </button>
+                  <button type="button" class="kr-plus-tile" data-chat-tool="workout">
+                    <span class="kr-plus-ico is-mint">🏅</span>
+                    <span>晒运动</span>
                   </button>
                 </div>
                 <input type="file" id="kr-chat-photo-input" accept="image/*" hidden>
@@ -1669,17 +1669,17 @@
       <div class="kr-modal-sheet kr-sheet-sm" role="dialog" aria-modal="true" aria-label="发奖励券">
         <div class="kr-sheet-handle" aria-hidden="true"></div>
         <div class="kr-modal-head">
-          <h3>🎟️ 发放双人奖励券</h3>
+          <h3>🎟️ 发放双人甜蜜券</h3>
           <button type="button" class="kr-modal-close" data-close-modal="kr-chat-coupon-modal" aria-label="关闭">×</button>
         </div>
         <form id="kr-chat-coupon-form" class="kr-modal-body kr-form">
           <div class="kr-coupon-presets" id="kr-cpn-presets"></div>
           <div class="kr-field-grid-2">
             <label class="kr-field"><span>图标</span><input id="kr-cpn-emoji" type="text" maxlength="8" value="🧋" required></label>
-            <label class="kr-field"><span>本周打卡门槛 (0=立即)</span><input id="kr-cpn-cond" type="number" min="0" max="14" value="0"></label>
+            <label class="kr-field"><span>解锁条件 (0=立即生效)</span><input id="kr-cpn-cond" type="number" min="0" max="14" value="0"></label>
           </div>
-          <label class="kr-field"><span>奖励券名称</span><input id="kr-cpn-title" type="text" maxlength="40" value="奶茶免罪券" required></label>
-          <label class="kr-field"><span>兑换说明</span><input id="kr-cpn-desc" type="text" maxlength="100" value="挥汗后凭此券无罪享受一杯自选饮品 ✦"></label>
+          <label class="kr-field"><span>甜蜜券名称</span><input id="kr-cpn-title" type="text" maxlength="40" value="奶茶任选券" required></label>
+          <label class="kr-field"><span>兑换说明</span><input id="kr-cpn-desc" type="text" maxlength="100" value="随时凭此券召唤一杯自选奶茶/咖啡 ✦"></label>
           <div class="kr-modal-foot"><button type="submit" class="kr-btn-primary kr-btn-full">送给 TA 这张券 ✦</button></div>
         </form>
       </div>
@@ -1767,8 +1767,8 @@
     <script src="withnana-cottage-data.js?v=20261208q" defer></script>
     <script src="withnana-cottage.js?v=20261214a" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
-    <script src="withnana-chat-bridge.js?v=20261214b" defer></script>
+    <script src="withnana-chat-bridge.js?v=20261214c" defer></script>
     <script src="withnana.js?v=20261214b" defer></script>
-    <script src="../gym/gym-chat.js?v=20261207zp" defer></script>
+    <script src="../gym/gym-chat.js?v=20261214c" defer></script>
   </body>
 </html>
