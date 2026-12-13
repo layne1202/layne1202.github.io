@@ -121,7 +121,7 @@
     summary: null,
 
     activeTab: "today",
-    dirtyTabs: new Set(["today", "transform", "logs", "chat"]),
+    dirtyTabs: new Set(["today", "transform", "logs", "guides"]),
 
     // UI Filters
     heatmapScope: "me", // me | partner | both
@@ -790,10 +790,10 @@
     if (isFinal) syncPasskeyNudgeUi();
     markAllTabsDirty();
     renderNavBadges();
-    if (isFinal) window.KineticChat?.onBoot?.();
-    const wantChat =
-      window.location.hash === "#chat" || new URLSearchParams(window.location.search).get("tab") === "chat";
-    if (wantChat) switchTab("chat");
+    if (isFinal) window.KineticGuides?.onBoot?.();
+    const wantGuides =
+      window.location.hash === "#guides" || new URLSearchParams(window.location.search).get("tab") === "guides";
+    if (wantGuides) switchTab("guides");
     else renderActiveTab();
   }
 
@@ -862,7 +862,7 @@
     state.dirtyTabs.add("today");
     state.dirtyTabs.add("transform");
     state.dirtyTabs.add("logs");
-    state.dirtyTabs.add("chat");
+    state.dirtyTabs.add("guides");
   }
 
   function renderNavBadges() {
@@ -885,10 +885,13 @@
   }
 
   function switchTab(tab) {
-    if (!["today", "transform", "logs", "chat"].includes(tab)) return;
+    if (tab === "chat") {
+      window.location.href = "../withnana/#chat";
+      return;
+    }
+    if (!["today", "transform", "logs", "guides"].includes(tab)) return;
     clearAllPeekingPhotos();
     state.activeTab = tab;
-    document.body.classList.toggle("is-chat-tab", tab === "chat");
     document.querySelectorAll(".kr-view").forEach((sec) => {
       const active = sec.id === `kr-view-${tab}`;
       sec.hidden = !active;
@@ -898,8 +901,8 @@
       btn.classList.toggle("is-active", btn.dataset.krTab === tab);
     });
     renderActiveTab();
-    window.KineticChat?.onTabChange?.(tab);
-    if (tab !== "chat") window.scrollTo({ top: 0, behavior: "instant" });
+    window.KineticGuides?.onTabChange?.(tab);
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function renderActiveTab() {
@@ -910,7 +913,7 @@
     if (tab === "today") renderTodayView();
     else if (tab === "transform") renderTransformView();
     else if (tab === "logs") renderLogsView();
-    else if (tab === "chat") window.KineticChat?.render?.();
+    else if (tab === "guides") window.KineticGuides?.render?.();
   }
 
   /* ==================== TAB 1: TODAY DASHBOARD ==================== */
@@ -2976,6 +2979,7 @@
       if (act === "workout") openWorkoutModal();
       else if (act === "metric") openMetricModal?.();
       else if (act === "photo") openPhotoUploadModal?.();
+      else if (act === "guides") switchTab("guides");
       else if (act === "chat") switchTab("chat");
     });
 

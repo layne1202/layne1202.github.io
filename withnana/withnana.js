@@ -25,7 +25,7 @@
   const SWR_CACHE_KEY = "withnana-swr-v1";
   const SEEN_NOTES_PREFIX = "withnana-seen-notes-v2:";
   let weatherInFlight = null;
-  const ALL_TABS = ["now", "reunions", "gallery", "letters", "footprints"];
+  const ALL_TABS = ["now", "reunions", "chat", "gallery", "letters", "footprints"];
 
   const $ = (id) => document.getElementById(id);
 
@@ -1135,6 +1135,10 @@
     syncPasskeyNudgeUi();
     renderAll();
     cottage?.setActive(state.activeTab === "now");
+    window.WithNanaChatBridge?.onCottageBoot?.(state, { showToast, switchTab });
+    if (window.location.hash === "#chat" || new URLSearchParams(window.location.search).get("tab") === "chat") {
+      switchTab("chat");
+    }
     if (res.data?.presence && state.activeTab === "now") {
       cottage?.applyPresenceSnapshot?.(res.data.presence, { isBoot: true, source: "boot" });
     }
@@ -1509,6 +1513,7 @@
 
     // Gate live RAF/timer loops AFTER views are un-hidden so canvas & layout dimensions are valid!
     cottage?.setActive(tab === "now");
+    window.WithNanaChatBridge?.onTabChange?.(tab);
     if (prevTab === "footprints" && tab !== "footprints") {
       realMap?.setActive(false);
     }

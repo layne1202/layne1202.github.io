@@ -25,7 +25,9 @@ import {
   mirrorGymChatMediaToDrive,
   trashDriveEntity,
   readDriveEntityBinary,
-  readDriveEntityDataUrl
+  readDriveEntityDataUrl,
+  uploadGymGuideVideoToDrive,
+  streamGymGuideVideoFromDrive
 } from "./google-sync.js";
 
 export const GYM_CONSTRAINTS = Object.freeze({
@@ -312,7 +314,41 @@ export async function ensureGymTables(db) {
         created_at TEXT NOT NULL,
         PRIMARY KEY (owner_role, rest_date)
       )`,
-      `CREATE INDEX IF NOT EXISTS idx_gym_rest_days_date ON gym_rest_days(rest_date DESC)`
+      `CREATE INDEX IF NOT EXISTS idx_gym_rest_days_date ON gym_rest_days(rest_date DESC)`,
+      `CREATE TABLE IF NOT EXISTS gym_guides (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        subtitle TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'posture',
+        kind TEXT NOT NULL DEFAULT 'video',
+        duration_sec INTEGER NOT NULL DEFAULT 0,
+        cover_data TEXT NOT NULL DEFAULT '',
+        video_source TEXT NOT NULL DEFAULT 'gdrive',
+        video_drive_id TEXT NOT NULL DEFAULT '',
+        video_url TEXT NOT NULL DEFAULT '',
+        article_body TEXT NOT NULL DEFAULT '',
+        steps_json TEXT NOT NULL DEFAULT '[]',
+        chapters_json TEXT NOT NULL DEFAULT '[]',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        is_period_friendly INTEGER NOT NULL DEFAULT 0,
+        is_pinned INTEGER NOT NULL DEFAULT 0,
+        completed_count INTEGER NOT NULL DEFAULT 0,
+        author_role TEXT NOT NULL DEFAULT 'him',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_guides_pinned ON gym_guides(is_pinned DESC, updated_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS gym_guide_notes (
+        id TEXT PRIMARY KEY,
+        guide_id TEXT NOT NULL,
+        time_sec INTEGER NOT NULL DEFAULT 0,
+        author_role TEXT NOT NULL DEFAULT 'him',
+        emoji TEXT NOT NULL DEFAULT '💛',
+        text_content TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_guide_notes_guide ON gym_guide_notes(guide_id, time_sec ASC)`
     ];
     if (typeof db.batch === "function") {
       await db.batch(stmts.map((sql) => db.prepare(sql)));
@@ -2330,6 +2366,318 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       partnerStatuses: statuses,
       restDays: { him: [...restMap.him], her: [...restMap.her] }
     });
+  }
+
+  /* -------------------- 6C. TEACHING LIBRARY（「教程」图文/视频教学讲解库 + 心动弹幕）-------------------- */
+  const hydrateGuide = (row, notes = []) => {
+    const parseArr = (s) => {
+      try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a : []; } catch { return []; }
+    };
+    return {
+      id: row.id,
+      title: row.title || "",
+      subtitle: row.subtitle || "",
+      category: row.category || "posture",
+      kind: row.kind === "article" ? "article" : "video",
+      durationSec: Math.max(0, Number(row.duration_sec) || 0),
+      coverData: row.cover_data || "",
+      videoSource: row.video_source || "gdrive",
+      videoDriveId: row.video_drive_id || "",
+      videoUrl: row.video_url || "",
+      streamUrl: row.video_drive_id
+        ? `/api/journal/withnana/gym/guides/${encodeURIComponent(row.id)}/video`
+        : (row.video_url || ""),
+      articleBody: row.article_body || "",
+      steps: parseArr(row.steps_json),
+      chapters: parseArr(row.chapters_json),
+      tags: parseArr(row.tags_json),
+      isPeriodFriendly: Boolean(row.is_period_friendly),
+      isPinned: Boolean(row.is_pinned),
+      completedCount: Math.max(0, Number(row.completed_count) || 0),
+      authorRole: row.author_role === "her" ? "her" : "him",
+      createdAt: row.created_at || "",
+      updatedAt: row.updated_at || "",
+      notes: notes.map((n) => ({
+        id: n.id,
+        guideId: n.guide_id,
+        timeSec: Math.max(0, Number(n.time_sec) || 0),
+        authorRole: n.author_role === "her" ? "her" : "him",
+        emoji: n.emoji || "💛",
+        text: n.text_content || "",
+        createdAt: n.created_at || ""
+      }))
+    };
+  };
+
+  const fetchAllGuides = async () => {
+    const [gRes, nRes] = await Promise.all([
+      env.DB.prepare("SELECT * FROM gym_guides ORDER BY is_pinned DESC, updated_at DESC LIMIT 80").all(),
+      env.DB.prepare("SELECT * FROM gym_guide_notes ORDER BY time_sec ASC, created_at ASC LIMIT 400").all()
+    ]);
+    const notesByGuide = new Map();
+    for (const n of (nRes.results || [])) {
+      if (!notesByGuide.has(n.guide_id)) notesByGuide.set(n.guide_id, []);
+      notesByGuide.get(n.guide_id).push(n);
+    }
+    return (gRes.results || []).map((g) => hydrateGuide(g, notesByGuide.get(g.id) || []));
+  };
+
+  if (gymPath === "/guides" && method === "GET") {
+    const guides = await fetchAllGuides();
+    return jsonResponse({ ok: true, guides });
+  }
+
+  if (gymPath === "/guides" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const title = cleanStr(d.title, 80);
+    if (!title) return jsonResponse({ error: "请填写课程或教程标题" }, 400);
+    const now = new Date().toISOString();
+    const id = cleanStr(d.id || genId("gd"), 64);
+    const kind = d.kind === "article" ? "article" : "video";
+    const category = ["posture", "stretch", "period", "core", "cardio", "article"].includes(d.category) ? d.category : "posture";
+    const durationSec = Math.max(0, Math.min(7200, Math.round(Number(d.durationSec) || 0)));
+    const coverData = d.coverData ? sanitizeImageDataUrl(d.coverData, 260_000) : "";
+    const videoSource = d.videoSource === "url" ? "url" : "gdrive";
+    const videoDriveId = cleanStr(d.videoDriveId || "", 120);
+    const videoUrl = cleanStr(d.videoUrl || "", 400);
+    const articleBody = cleanMultiline(d.articleBody || "", 4000);
+    const steps = (Array.isArray(d.steps) ? d.steps : []).slice(0, 16).map((st) => ({
+      title: cleanStr(st?.title || "", 60),
+      desc: cleanMultiline(st?.desc || "", 500),
+      tip: cleanStr(st?.tip || "", 140),
+      imageData: st?.imageData ? sanitizeImageDataUrl(st.imageData, 280_000) : ""
+    })).filter((st) => st.title || st.desc || st.imageData);
+    const chapters = (Array.isArray(d.chapters) ? d.chapters : []).slice(0, 20).map((ch) => ({
+      timeSec: Math.max(0, Math.min(7200, Math.round(Number(ch?.timeSec) || 0))),
+      label: cleanStr(ch?.label || "", 40)
+    })).filter((ch) => ch.label);
+    const tags = (Array.isArray(d.tags) ? d.tags : []).slice(0, 8).map((t) => cleanStr(t, 24)).filter(Boolean);
+
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_guides
+         (id, title, subtitle, category, kind, duration_sec, cover_data, video_source, video_drive_id, video_url,
+          article_body, steps_json, chapters_json, tags_json, is_period_friendly, is_pinned, completed_count, author_role, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
+      )
+      .bind(
+        id,
+        title,
+        cleanStr(d.subtitle || "", 140),
+        category,
+        kind,
+        durationSec,
+        coverData,
+        videoSource,
+        videoDriveId,
+        videoUrl,
+        articleBody,
+        JSON.stringify(steps),
+        JSON.stringify(chapters),
+        JSON.stringify(tags),
+        d.isPeriodFriendly ? 1 : 0,
+        d.isPinned ? 1 : 0,
+        viewerRole,
+        now,
+        now
+      )
+      .run();
+
+    // Optional initial timeline love-note danmaku
+    const initNotes = Array.isArray(d.notes) ? d.notes.slice(0, 20) : [];
+    for (const n of initNotes) {
+      const txt = cleanStr(n?.text || "", 120);
+      if (!txt) continue;
+      await env.DB
+        .prepare(
+          `INSERT INTO gym_guide_notes (id, guide_id, time_sec, author_role, emoji, text_content, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          genId("gdn"),
+          id,
+          Math.max(0, Math.min(7200, Math.round(Number(n?.timeSec) || 0))),
+          n?.authorRole === "her" ? "her" : viewerRole,
+          cleanStr(n?.emoji || "💛", 8),
+          txt,
+          now,
+          now
+        )
+        .run();
+    }
+
+    const row = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(id).first();
+    const nRows = await env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(id).all();
+    return jsonResponse({ ok: true, guide: hydrateGuide(row, nRows.results || []) }, 201);
+  }
+
+  const guideUploadMatch = gymPath.match(/^\/guides\/([^/]+)\/upload-video$/);
+  if (guideUploadMatch && method === "POST") {
+    const gid = decodeURIComponent(guideUploadMatch[1]);
+    const existing = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first();
+    if (!existing) return jsonResponse({ error: "未找到该教学课程" }, 404);
+    const fileName = decodeURIComponent(url.searchParams.get("fileName") || request.headers.get("x-video-filename") || `${gid}.mp4`);
+    const mimeType = request.headers.get("content-type") || "video/mp4";
+    const up = await uploadGymGuideVideoToDrive(request, env, gid, { fileName, mimeType });
+    if (!up.ok) return jsonResponse({ error: up.error || "视频上传失败" }, up.status || 502);
+    const now = new Date().toISOString();
+    await env.DB
+      .prepare("UPDATE gym_guides SET video_source = 'gdrive', video_drive_id = ?, updated_at = ? WHERE id = ?")
+      .bind(up.driveFileId, now, gid)
+      .run();
+    const row = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first();
+    const nRows = await env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all();
+    return jsonResponse({ ok: true, driveFileId: up.driveFileId, size: up.size, guide: hydrateGuide(row, nRows.results || []) });
+  }
+
+  const guideVideoMatch = gymPath.match(/^\/guides\/([^/]+)\/video$/);
+  if (guideVideoMatch && method === "GET") {
+    const gid = decodeURIComponent(guideVideoMatch[1]);
+    const existing = await env.DB.prepare("SELECT video_drive_id FROM gym_guides WHERE id = ?").bind(gid).first();
+    if (!existing?.video_drive_id) return jsonResponse({ error: "该课程暂无云端视频文件" }, 404);
+    return streamGymGuideVideoFromDrive(request, env, existing.video_drive_id);
+  }
+
+  const guideCompleteMatch = gymPath.match(/^\/guides\/([^/]+)\/complete$/);
+  if (guideCompleteMatch && method === "POST") {
+    const gid = decodeURIComponent(guideCompleteMatch[1]);
+    const existing = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first();
+    if (!existing) return jsonResponse({ error: "未找到该教学课程" }, 404);
+    const now = new Date().toISOString();
+    const today = getBeijingToday();
+    const durMin = Math.max(5, Math.min(180, Math.round((Number(existing.duration_sec) || 480) / 60)));
+    const sportMap = { posture: "posture", stretch: "posture", period: "posture", core: "fitness", cardio: "hiit", article: "posture" };
+    const sportType = sportMap[existing.category] || "posture";
+    const wkId = genId("gwk");
+    const note = `完成跟练「${existing.title}」✦`;
+
+    await env.DB.prepare("UPDATE gym_guides SET completed_count = completed_count + 1, updated_at = ? WHERE id = ?").bind(now, gid).run();
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_workouts
+         (id, owner_role, workout_date, sport_type, duration_min, distance_km, rpe, mood_after, note, calories_est, joined_from_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 0, 3, 'glow', ?, ?, '', ?, ?)`
+      )
+      .bind(wkId, viewerRole, today, sportType, durMin, note, Math.round(durMin * 4.5), now, now)
+      .run();
+
+    const [gRow, nRows, wRow] = await Promise.all([
+      env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first(),
+      env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all(),
+      env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(wkId).first()
+    ]);
+    return jsonResponse({
+      ok: true,
+      guide: hydrateGuide(gRow, nRows.results || []),
+      workout: hydrateWorkout(wRow)
+    });
+  }
+
+  const guideNoteDelMatch = gymPath.match(/^\/guides\/([^/]+)\/notes\/([^/]+)$/);
+  if (guideNoteDelMatch && method === "DELETE") {
+    const gid = decodeURIComponent(guideNoteDelMatch[1]);
+    const nid = decodeURIComponent(guideNoteDelMatch[2]);
+    await env.DB.prepare("DELETE FROM gym_guide_notes WHERE id = ? AND guide_id = ?").bind(nid, gid).run();
+    const nRows = await env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all();
+    return jsonResponse({
+      ok: true,
+      notes: (nRows.results || []).map((n) => ({
+        id: n.id,
+        guideId: n.guide_id,
+        timeSec: Math.max(0, Number(n.time_sec) || 0),
+        authorRole: n.author_role === "her" ? "her" : "him",
+        emoji: n.emoji || "💛",
+        text: n.text_content || "",
+        createdAt: n.created_at || ""
+      }))
+    });
+  }
+
+  const guideNotesMatch = gymPath.match(/^\/guides\/([^/]+)\/notes$/);
+  if (guideNotesMatch && method === "POST") {
+    const gid = decodeURIComponent(guideNotesMatch[1]);
+    const existing = await env.DB.prepare("SELECT id FROM gym_guides WHERE id = ?").bind(gid).first();
+    if (!existing) return jsonResponse({ error: "未找到该教学课程" }, 404);
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const text = cleanStr(d.text, 120);
+    if (!text) return jsonResponse({ error: "写一句鼓励弹幕吧" }, 400);
+    const now = new Date().toISOString();
+    const nid = cleanStr(d.id || genId("gdn"), 64);
+    const timeSec = Math.max(0, Math.min(7200, Math.round(Number(d.timeSec) || 0)));
+    const emoji = cleanStr(d.emoji || "💛", 8);
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_guide_notes (id, guide_id, time_sec, author_role, emoji, text_content, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET time_sec = excluded.time_sec, emoji = excluded.emoji, text_content = excluded.text_content, updated_at = excluded.updated_at`
+      )
+      .bind(nid, gid, timeSec, viewerRole, emoji, text, now, now)
+      .run();
+    const nRows = await env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all();
+    return jsonResponse({
+      ok: true,
+      notes: (nRows.results || []).map((n) => ({
+        id: n.id,
+        guideId: n.guide_id,
+        timeSec: Math.max(0, Number(n.time_sec) || 0),
+        authorRole: n.author_role === "her" ? "her" : "him",
+        emoji: n.emoji || "💛",
+        text: n.text_content || "",
+        createdAt: n.created_at || ""
+      }))
+    }, 201);
+  }
+
+  const guideItemMatch = gymPath.match(/^\/guides\/([^/]+)$/);
+  if (guideItemMatch) {
+    const gid = decodeURIComponent(guideItemMatch[1]);
+    if (method === "PUT") {
+      const existing = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first();
+      if (!existing) return jsonResponse({ error: "未找到该教学课程" }, 404);
+      const parsed = await readJsonBody(request);
+      if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+      const d = parsed.data || {};
+      const now = new Date().toISOString();
+      await env.DB
+        .prepare(
+          `UPDATE gym_guides
+           SET title = ?, subtitle = ?, category = ?, duration_sec = ?, cover_data = ?,
+               video_url = ?, article_body = ?, steps_json = ?, chapters_json = ?, tags_json = ?,
+               is_period_friendly = ?, is_pinned = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(
+          d.title !== undefined ? cleanStr(d.title, 80) || existing.title : existing.title,
+          d.subtitle !== undefined ? cleanStr(d.subtitle, 140) : existing.subtitle,
+          d.category !== undefined ? cleanStr(d.category, 24) : existing.category,
+          d.durationSec !== undefined ? Math.max(0, Math.min(7200, Math.round(Number(d.durationSec) || 0))) : existing.duration_sec,
+          d.coverData !== undefined ? (d.coverData ? sanitizeImageDataUrl(d.coverData, 260_000) : "") : existing.cover_data,
+          d.videoUrl !== undefined ? cleanStr(d.videoUrl, 400) : existing.video_url,
+          d.articleBody !== undefined ? cleanMultiline(d.articleBody, 4000) : existing.article_body,
+          Array.isArray(d.steps) ? JSON.stringify(d.steps.slice(0, 16)) : existing.steps_json,
+          Array.isArray(d.chapters) ? JSON.stringify(d.chapters.slice(0, 20)) : existing.chapters_json,
+          Array.isArray(d.tags) ? JSON.stringify(d.tags.slice(0, 8)) : existing.tags_json,
+          d.isPeriodFriendly !== undefined ? (d.isPeriodFriendly ? 1 : 0) : existing.is_period_friendly,
+          d.isPinned !== undefined ? (d.isPinned ? 1 : 0) : existing.is_pinned,
+          now,
+          gid
+        )
+        .run();
+      const [gRow, nRows] = await Promise.all([
+        env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first(),
+        env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all()
+      ]);
+      return jsonResponse({ ok: true, guide: hydrateGuide(gRow, nRows.results || []) });
+    }
+    if (method === "DELETE") {
+      await env.DB.prepare("DELETE FROM gym_guide_notes WHERE guide_id = ?").bind(gid).run();
+      await env.DB.prepare("DELETE FROM gym_guides WHERE id = ?").bind(gid).run();
+      return jsonResponse({ ok: true, id: gid });
+    }
   }
 
   /* -------------------- 7. PERSONAL BACKUP EXPORT (PRIVACY-SAFE) -------------------- */

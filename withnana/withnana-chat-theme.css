@@ -1,0 +1,319 @@
+/* ==========================================================================
+   千里暖居 · 双人聊天室主题适配 (withnana-chat-theme.css)
+   将 ../gym/gym-chat.css 的 --kr-* 语义变量无缝映射到小屋的日间暖白 / 夜间烛光配色，
+   并定制导航栏中间聊天主按钮与红点徽标。
+   ========================================================================== */
+
+:root {
+  --kr-bg: #FAF6EE;
+  --kr-card: rgba(255, 252, 247, 0.94);
+  --kr-surface: rgba(255, 252, 247, 0.96);
+  --kr-surface-strong: #FFFCF7;
+  --kr-surface-2: rgba(164, 134, 96, 0.08);
+  --kr-surface-3: rgba(164, 134, 96, 0.14);
+  --kr-border: rgba(164, 134, 96, 0.22);
+  --kr-border-strong: rgba(164, 134, 96, 0.36);
+  --kr-text: #2D2620;
+  --kr-text-strong: #1D150F;
+  --kr-text-soft: #5C4E42;
+  --kr-muted: #8B7A6B;
+  --kr-amber: #C46B50;
+  --kr-mint: #5A8F73;
+  --kr-coral: #D46A6A;
+  --kr-blue: #5B84B1;
+  --kr-shadow: 0 12px 32px rgba(45, 34, 24, 0.12);
+}
+
+html.is-candlelight-init body,
+body.is-candlelight,
+body[data-theme="dark"],
+html[data-theme="dark"] {
+  --kr-bg: #181310;
+  --kr-card: rgba(31, 25, 21, 0.94);
+  --kr-surface: rgba(31, 25, 21, 0.96);
+  --kr-surface-strong: #231C17;
+  --kr-surface-2: rgba(235, 206, 174, 0.08);
+  --kr-surface-3: rgba(235, 206, 174, 0.15);
+  --kr-border: rgba(235, 206, 174, 0.16);
+  --kr-border-strong: rgba(235, 206, 174, 0.28);
+  --kr-text: #F2E7DA;
+  --kr-text-strong: #FAF3E8;
+  --kr-text-soft: #D9C9BA;
+  --kr-muted: #A69586;
+  --kr-amber: #E08A6C;
+  --kr-mint: #77B393;
+  --kr-coral: #E58181;
+  --kr-blue: #7FA7D4;
+  --kr-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+}
+
+body.is-candlelight .kr-chat-shell,
+html.is-candlelight-init body .kr-chat-shell {
+  background: #1C1612 !important;
+  color: #F2E7DA;
+}
+body.is-candlelight .kr-chat-header,
+body.is-candlelight .kr-chat-composer-wrap,
+html.is-candlelight-init body .kr-chat-header,
+html.is-candlelight-init body .kr-chat-composer-wrap {
+  background: rgba(28, 22, 18, 0.94) !important;
+  border-color: rgba(235, 206, 174, 0.14) !important;
+}
+body.is-candlelight .kr-chat-timeline,
+html.is-candlelight-init body .kr-chat-timeline {
+  background: #16120F !important;
+}
+body.is-candlelight .kr-chat-bubble.is-partner,
+html.is-candlelight-init body .kr-chat-bubble.is-partner {
+  background: #2A221C !important;
+  color: #F4EAE0 !important;
+  border-color: rgba(235, 206, 174, 0.14) !important;
+}
+body.is-candlelight .kr-chat-textarea,
+body.is-candlelight .kr-chat-tool-icon,
+body.is-candlelight .kr-chat-pill-btn,
+html.is-candlelight-init body .kr-chat-textarea,
+html.is-candlelight-init body .kr-chat-tool-icon,
+html.is-candlelight-init body .kr-chat-pill-btn {
+  background: rgba(235, 206, 174, 0.09) !important;
+  color: #F2E7DA !important;
+  border-color: rgba(235, 206, 174, 0.18) !important;
+}
+
+/* Desktop Center Chat Nav Button */
+.wn-nav-chat-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 107, 80, 0.32);
+  background: linear-gradient(135deg, rgba(196, 107, 80, 0.14), rgba(212, 163, 115, 0.16));
+  color: var(--text-strong);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.wn-nav-chat-btn svg {
+  width: 17px;
+  height: 17px;
+}
+.wn-nav-chat-btn.is-active,
+.wn-nav-chat-btn:hover {
+  background: linear-gradient(135deg, #C46B50, #D98A6C);
+  color: #FFFBF7;
+  border-color: transparent;
+  box-shadow: 0 6px 18px rgba(196, 107, 80, 0.28);
+}
+.wn-chat-nav-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #D94848;
+  color: #fff;
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(217, 72, 72, 0.45);
+}
+
+/* Mobile Center Chat Orb Button */
+.wn-mob-chat-btn {
+  position: relative;
+}
+.wn-mob-chat-btn .wn-mob-plus-orb {
+  position: relative;
+}
+.wn-mob-chat-btn.is-active .wn-mob-plus-orb {
+  transform: translateY(-2px) scale(1.06);
+  box-shadow: 0 10px 24px rgba(196, 107, 80, 0.44);
+}
+.wn-mob-chat-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #D94848;
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  border: 1.5px solid var(--surface-solid, #FFFBF7);
+  box-shadow: 0 2px 8px rgba(217, 72, 72, 0.45);
+}
+
+/* Cottage Chat View Container */
+.wn-chat-view {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 6px 0 12px;
+}
+.wn-chat-view .kr-chat-shell {
+  height: calc(100dvh - 150px);
+  min-height: 460px;
+  border-radius: 22px;
+  border: 1px solid var(--kr-border);
+  background: var(--kr-surface);
+  box-shadow: var(--kr-shadow);
+  overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .wn-chat-view {
+    padding: 0;
+  }
+  .wn-chat-view .kr-chat-shell {
+    height: calc(100dvh - 128px - env(safe-area-inset-bottom, 0px));
+    min-height: 420px;
+    border-radius: 18px;
+  }
+}
+
+/* Reuse kr-modal backdrop & sheet polish cleanly inside Cottage */
+.kr-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+}
+.kr-modal[hidden] {
+  display: none !important;
+}
+.kr-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(18, 13, 10, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.kr-modal-sheet {
+  position: relative;
+  z-index: 2;
+  width: min(520px, 100%);
+  max-height: 86dvh;
+  overflow-y: auto;
+  border-radius: 22px;
+  background: var(--kr-surface-strong);
+  border: 1px solid var(--kr-border);
+  color: var(--kr-text);
+  box-shadow: var(--kr-shadow);
+  padding: 14px 18px 20px;
+}
+.kr-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--kr-border-strong);
+  margin: 0 auto 10px;
+}
+.kr-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.kr-modal-head h3 {
+  margin: 0;
+  font-size: 1.02rem;
+  color: var(--kr-text);
+}
+.kr-modal-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--kr-border);
+  background: var(--kr-surface-2);
+  color: var(--kr-text);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.kr-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.kr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: var(--kr-muted);
+}
+.kr-field input {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--kr-border);
+  background: var(--kr-surface-2);
+  color: var(--kr-text);
+  font-size: 0.9rem;
+}
+.kr-field-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.kr-modal-foot {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.kr-btn-primary {
+  padding: 11px 16px;
+  border-radius: 14px;
+  border: none;
+  background: linear-gradient(135deg, #C46B50, #D88467);
+  color: #FFFBF7;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.kr-btn-ghost {
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--kr-border);
+  background: var(--kr-surface-2);
+  color: var(--kr-text);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.kr-btn-full { width: 100%; }
+.kr-flex-1 { flex: 1; }
+
+/* Emoji Rain FX */
+.wn-chat-rain-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1600;
+  overflow: hidden;
+}
+.wn-chat-rain-drop {
+  position: absolute;
+  top: -32px;
+  animation: wnChatRainFall 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes wnChatRainFall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+  12% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(105vh) rotate(24deg); opacity: 0; }
+}

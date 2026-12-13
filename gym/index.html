@@ -44,7 +44,7 @@
       })();
     </script>
     <link rel="stylesheet" href="gym.css?v=20261209d">
-    <link rel="stylesheet" href="gym-chat.css?v=20261207zp">
+    <link rel="stylesheet" href="gym-guides.css?v=20261214b">
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
     <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261208b">
@@ -179,9 +179,9 @@
               <span>足迹</span>
               <em class="kr-nav-cnt" id="kr-nav-wk-cnt">0</em>
             </button>
-            <button type="button" class="kr-nav-btn" data-kr-tab="chat">
-              <span>陪练</span>
-              <em class="kr-nav-unread" id="kr-nav-chat-unread" hidden>0</em>
+            <button type="button" class="kr-nav-btn" data-kr-tab="guides">
+              <span>教程</span>
+              <em class="kr-nav-cnt" id="kr-nav-guides-cnt">0</em>
             </button>
           </nav>
 
@@ -234,10 +234,10 @@
             <!-- Side-by-Side Dual Concentric Rings (Me vs Partner, with 👑 on leader & 🛡️ on rest day) -->
             <div class="kr-dual-rings-grid" id="kr-dual-rings-grid"></div>
 
-            <!-- Single-Line Whisper-Clean Companion Chat Pulse Strip -->
-            <button type="button" class="kr-pulse-strip" id="kr-latest-cheer-line" data-kr-jump="chat" title="打开陪练聊天室">
-              <span class="kr-cheer-badge">✦ 陪练</span>
-              <span class="kr-cheer-preview-txt">去和 TA 互相打气或约练</span>
+            <!-- Quick Link to Cottage Chat or Guides -->
+            <button type="button" class="kr-pulse-strip" id="kr-latest-cheer-line" data-kr-jump="chat" title="前往小屋聊天室互动">
+              <span class="kr-cheer-badge">💬 小屋聊天</span>
+              <span class="kr-cheer-preview-txt">聊天室已迁至千里暖居中央按钮 · 点此直达</span>
               <span class="kr-pulse-arrow" aria-hidden="true">→</span>
             </button>
           </div>
@@ -274,9 +274,9 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
                   <span>拍体态</span>
                 </button>
-                <button type="button" class="kr-pc-qbtn" data-pc-act="chat">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                  <span>陪练室</span>
+                <button type="button" class="kr-pc-qbtn" data-pc-act="guides">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  <span>教程库</span>
                 </button>
               </div>
             </div>
@@ -398,131 +398,26 @@
           </article>
         </section>
 
-        <!-- ==================== TAB 4: 陪练 · 情侣打气与实时对话空间 ==================== -->
-        <section id="kr-view-chat" class="kr-view kr-chat-view" hidden>
-          <div class="kr-chat-shell" id="kr-chat-shell">
-            <!-- Top Partner Live Status & Double-Tap Poke Header -->
-            <header class="kr-chat-header">
-              <div class="kr-chat-partner-wrap">
-                <button type="button" class="kr-chat-avatar is-partner" id="kr-chat-partner-avatar" title="双击拍一拍 TA" aria-label="双击拍一拍伴侣">
-                  <span id="kr-chat-partner-initial">娜</span>
-                </button>
-                <div class="kr-chat-partner-meta">
-                  <div class="kr-chat-partner-row">
-                    <strong id="kr-chat-partner-name">娜娜</strong>
-                    <span class="kr-chat-status-pill" id="kr-chat-partner-status" hidden></span>
-                  </div>
-                  <small class="kr-chat-sub-hint" id="kr-chat-header-hint">双击头像拍一拍 TA</small>
-                </div>
-              </div>
-              <div class="kr-chat-header-acts">
-                <button type="button" class="kr-chat-pill-btn" id="kr-chat-wallet-btn" title="查看 TA 送我的运动奖励券卡包">
-                  <span id="kr-chat-wallet-label">🎟️ 卡包</span>
-                </button>
-                <button type="button" class="kr-chat-pill-btn" id="kr-chat-my-status-btn" title="更新我的此刻状态与休整保护">
-                  <span id="kr-chat-my-status-label">✨ 状态</span>
-                </button>
-              </div>
-            </header>
-
-            <!-- Scrollable WeChat-Style Message Timeline -->
-            <div class="kr-chat-timeline" id="kr-chat-timeline" role="log" aria-live="polite"></div>
-
-            <!-- Floating Jump-to-Bottom Pill -->
-            <button type="button" class="kr-chat-scroll-bottom" id="kr-chat-scroll-bottom" hidden>↓ 回到底部</button>
-
-            <!-- Sticky Bottom Composer Dock (Voice / Text / Stickers / Tool Tray) -->
-            <div class="kr-chat-composer-wrap" id="kr-chat-composer-wrap">
-              <!-- Quote Reply Banner -->
-              <div class="kr-chat-reply-bar" id="kr-chat-reply-bar" hidden>
-                <div class="kr-chat-reply-text" id="kr-chat-reply-text"></div>
-                <button type="button" class="kr-chat-reply-cancel" id="kr-chat-reply-cancel" aria-label="取消引用">×</button>
-              </div>
-
-              <!-- Voice Recording HUD Overlay -->
-              <div class="kr-chat-rec-hud" id="kr-chat-rec-hud" hidden>
-                <div class="kr-chat-rec-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
-                <strong id="kr-chat-rec-time">00:00</strong>
-                <small id="kr-chat-rec-hint">松开发送 · 上滑取消（最长 15s）</small>
-              </div>
-
-              <!-- Input Row -->
-              <div class="kr-chat-input-row">
-                <button type="button" class="kr-chat-tool-icon" id="kr-chat-voice-toggle" title="切换语音 / 键盘" aria-label="切换语音输入">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-                </button>
-
-                <textarea
-                  id="kr-chat-input"
-                  class="kr-chat-textarea"
-                  rows="1"
-                  maxlength="500"
-                  placeholder="打气、约练或聊聊…"
-                ></textarea>
-
-                <button type="button" class="kr-chat-hold-voice" id="kr-chat-hold-voice" hidden>按住 说话（或点击开始/结束）</button>
-
-                <button type="button" class="kr-chat-tool-icon" id="kr-chat-sticker-toggle" title="表情与贴纸" aria-label="打开表情与贴纸面板">☺</button>
-                <button type="button" class="kr-chat-tool-icon" id="kr-chat-tray-toggle" title="更多陪练道具" aria-label="打开道具面板">+</button>
-                <button type="button" class="kr-chat-send-btn" id="kr-chat-send-btn" hidden>发送</button>
-              </div>
-
-              <!-- Drawer 1: WeChat & Apple Native Emoji + Couple Sticker Studio -->
-              <div class="kr-chat-drawer kr-emoji-drawer" id="kr-chat-sticker-drawer" hidden>
-                <div class="kr-emoji-tabs" id="kr-emoji-tabs" role="tablist" aria-label="表情分类">
-                  <button type="button" class="kr-emoji-tab is-active" data-emoji-tab="wechat" role="tab" aria-selected="true">😊 常用</button>
-                  <button type="button" class="kr-emoji-tab" data-emoji-tab="couple" role="tab" aria-selected="false">❤️ 互动</button>
-                  <button type="button" class="kr-emoji-tab" data-emoji-tab="sport" role="tab" aria-selected="false">🔥 运动</button>
-                  <button type="button" class="kr-emoji-tab" data-emoji-tab="stickers" role="tab" aria-selected="false">🏷️ 贴纸</button>
-                  <div class="kr-emoji-tab-actions">
-                    <button type="button" class="kr-emoji-act-btn" id="kr-emoji-backspace" title="删除一个字符" aria-label="退格删除">⌫</button>
-                    <button type="button" class="kr-emoji-act-btn is-send" id="kr-emoji-send" title="发送消息">发送</button>
-                  </div>
-                </div>
-                <div class="kr-emoji-body" id="kr-emoji-panel-body">
-                  <div class="kr-emoji-recent-wrap" id="kr-emoji-recent-wrap" hidden>
-                    <div class="kr-emoji-sec-lbl">最近使用</div>
-                    <div class="kr-emoji-grid" id="kr-emoji-recent-grid"></div>
-                  </div>
-                  <div class="kr-emoji-grid" id="kr-emoji-main-grid"></div>
-                  <div class="kr-sticker-grid" id="kr-chat-sticker-grid" hidden></div>
-                </div>
-              </div>
-
-              <!-- Drawer 2: WeChat-Style "+" Action Tray -->
-              <div class="kr-chat-drawer" id="kr-chat-plus-drawer" hidden>
-                <div class="kr-plus-grid">
-                  <button type="button" class="kr-plus-tile" data-chat-tool="invite">
-                    <span class="kr-plus-ico is-amber">🤝</span>
-                    <span>约练邀请</span>
-                  </button>
-                  <button type="button" class="kr-plus-tile" data-chat-tool="coupon">
-                    <span class="kr-plus-ico is-coral">🎟️</span>
-                    <span>发奖励券</span>
-                  </button>
-                  <button type="button" class="kr-plus-tile" data-chat-tool="workout">
-                    <span class="kr-plus-ico is-mint">🏅</span>
-                    <span>晒战报</span>
-                  </button>
-                  <button type="button" class="kr-plus-tile" data-chat-tool="photo">
-                    <span class="kr-plus-ico is-blue">📷</span>
-                    <span>随手拍</span>
-                  </button>
-                </div>
-                <input type="file" id="kr-chat-photo-input" accept="image/*" hidden>
-              </div>
+        <!-- ==================== TAB 4: 教程 · 图文/视频教学讲解库 + 心动弹幕跟练 ==================== -->
+        <section id="kr-view-guides" class="kr-view kr-guides-view" hidden>
+          <div class="kr-guides-hero">
+            <div class="kr-guides-hero-copy">
+              <h2>🎬 教学讲解库</h2>
+              <p>收藏跟练视频与图文动作拆解 · 播放时自动飘过 TA 写的心动弹幕</p>
             </div>
+            <button type="button" class="kr-btn-primary" id="kr-guides-new-btn">+ 上传教程</button>
           </div>
 
-          <!-- Context Action Sheet Popover for Message Tap/Long-Press -->
-          <div id="kr-chat-msg-menu" class="kr-chat-msg-menu" hidden>
-            <div class="kr-chat-react-strip" id="kr-chat-react-strip"></div>
-            <div class="kr-chat-menu-actions">
-              <button type="button" id="kr-chat-menu-reply">↩ 引用回复</button>
-              <button type="button" id="kr-chat-menu-copy">📋 复制文字</button>
-              <button type="button" id="kr-chat-menu-recall" class="is-danger" hidden>↺ 撤回消息</button>
-            </div>
+          <div class="kr-guides-cats" id="kr-guides-cats" role="tablist" aria-label="教程分类">
+            <button type="button" class="kr-guide-cat-pill is-active" data-guide-cat="all">全部教程</button>
+            <button type="button" class="kr-guide-cat-pill" data-guide-cat="posture">🧘‍♀️ 体态骨盆</button>
+            <button type="button" class="kr-guide-cat-pill" data-guide-cat="stretch">✨ 拉伸放松</button>
+            <button type="button" class="kr-guide-cat-pill" data-guide-cat="period">🌙 经期舒缓</button>
+            <button type="button" class="kr-guide-cat-pill" data-guide-cat="core">💪 核心力量</button>
+            <button type="button" class="kr-guide-cat-pill" data-guide-cat="article">📖 图文讲解</button>
           </div>
+
+          <div class="kr-guides-grid" id="kr-guides-grid"></div>
         </section>
       </main>
 
@@ -543,12 +438,11 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           <span>足迹</span>
         </button>
-        <button type="button" class="kr-dock-btn kr-dock-chat-btn" data-kr-tab="chat">
+        <button type="button" class="kr-dock-btn" data-kr-tab="guides">
           <span class="kr-dock-ico-wrap">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-            <span class="kr-dock-badge" id="kr-dock-chat-unread" hidden>0</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           </span>
-          <span>陪练</span>
+          <span>教程</span>
         </button>
       </nav>
     </div>
@@ -1005,166 +899,91 @@
       </div>
     </div>
 
-    <!-- ==================== CHAT SUB-MODALS (约练邀请 / 奖励券 / 晒战报 / 状态 / 大图) ==================== -->
-    <div id="kr-chat-invite-modal" class="kr-modal" hidden>
-      <div class="kr-modal-backdrop" data-close-modal="kr-chat-invite-modal"></div>
-      <div class="kr-modal-sheet kr-sheet-sm" role="dialog" aria-modal="true" aria-label="发起约练邀请">
+    <!-- ==================== GUIDE PLAYER & UPLOAD MODALS ==================== -->
+    <div id="kr-guide-player-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-guide-player-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="教学跟练播放器">
         <div class="kr-sheet-handle" aria-hidden="true"></div>
         <div class="kr-modal-head">
-          <h3>🤝 发起约练邀请函</h3>
-          <button type="button" class="kr-modal-close" data-close-modal="kr-chat-invite-modal" aria-label="关闭">×</button>
+          <h3 id="kr-gp-title">教学跟练</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-guide-player-modal" aria-label="关闭">×</button>
         </div>
-        <form id="kr-chat-invite-form" class="kr-modal-body kr-form">
-          <div class="kr-sport-picker" id="kr-inv-sport-picker"></div>
-          <div class="kr-preset-row" id="kr-inv-time-presets">
-            <button type="button" class="is-active" data-inv-time="今晚 20:00">今晚 20:00</button>
-            <button type="button" data-inv-time="明早 07:30">明早 07:30</button>
-            <button type="button" data-inv-time="周六下午 15:00">周六 15:00</button>
-            <button type="button" data-inv-time="下班后就去">下班就去</button>
+        <div class="kr-modal-body" id="kr-gp-body"></div>
+      </div>
+    </div>
+
+    <div id="kr-guide-create-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-guide-create-modal"></div>
+      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="上传教学教程">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head">
+          <h3>🎬 上传视频 / 图文教程</h3>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-guide-create-modal" aria-label="关闭">×</button>
+        </div>
+        <form id="kr-guide-create-form" class="kr-modal-body kr-form">
+          <div class="kr-seg" id="kr-gc-kind-seg" role="tablist">
+            <button type="button" class="is-active" data-gc-kind="video">🎬 视频跟练</button>
+            <button type="button" data-gc-kind="article">📖 图文讲解</button>
           </div>
+          <label class="kr-field">
+            <span>课程标题</span>
+            <input id="kr-gc-title" type="text" maxlength="80" placeholder="如：躺练8分钟骨盆回正 · 睡前放松" required>
+          </label>
+          <label class="kr-field">
+            <span>简介 / 动作重点（选填）</span>
+            <input id="kr-gc-subtitle" type="text" maxlength="140" placeholder="适合久坐/睡前躺练，跟着呼吸慢慢放松骨盆">
+          </label>
           <div class="kr-field-grid-2">
             <label class="kr-field">
-              <span>约定时间</span>
-              <input id="kr-inv-time" type="text" maxlength="48" value="今晚 20:00" required>
+              <span>分类</span>
+              <select id="kr-gc-category">
+                <option value="posture">🧘‍♀️ 体态骨盆</option>
+                <option value="stretch">✨ 拉伸放松</option>
+                <option value="period">🌙 经期舒缓</option>
+                <option value="core">💪 核心力量</option>
+                <option value="cardio">🔥 有氧燃脂</option>
+                <option value="article">📖 图文讲解</option>
+              </select>
             </label>
             <label class="kr-field">
-              <span>地点（选填）</span>
-              <input id="kr-inv-loc" type="text" maxlength="48" placeholder="球馆 / 健身房">
+              <span>预计时长（分钟）</span>
+              <input id="kr-gc-dur-min" type="number" min="1" max="120" value="8">
             </label>
           </div>
-          <label class="kr-field">
-            <span>邀约附言</span>
-            <input id="kr-inv-note" type="text" maxlength="120" placeholder="一起出汗，输的人请喝无糖乌龙茶～">
-          </label>
-          <div class="kr-modal-foot">
-            <button type="submit" class="kr-btn-primary kr-btn-full">发出约练邀请 ✦</button>
-          </div>
-        </form>
-      </div>
-    </div>
 
-    <div id="kr-chat-coupon-modal" class="kr-modal" hidden>
-      <div class="kr-modal-backdrop" data-close-modal="kr-chat-coupon-modal"></div>
-      <div class="kr-modal-sheet kr-sheet-sm" role="dialog" aria-modal="true" aria-label="发运动奖励券">
-        <div class="kr-sheet-handle" aria-hidden="true"></div>
-        <div class="kr-modal-head">
-          <h3>🎟️ 发放运动奖励券</h3>
-          <button type="button" class="kr-modal-close" data-close-modal="kr-chat-coupon-modal" aria-label="关闭">×</button>
-        </div>
-        <form id="kr-chat-coupon-form" class="kr-modal-body kr-form">
-          <div class="kr-coupon-presets" id="kr-cpn-presets"></div>
-          <div class="kr-field-grid-2">
+          <div id="kr-gc-video-fields" class="kr-form">
             <label class="kr-field">
-              <span>图标</span>
-              <input id="kr-cpn-emoji" type="text" maxlength="8" value="🧋" required>
+              <span>选择本地视频文件（MP4/MOV/WebM，≤95MB，直传私密云盘）</span>
+              <input id="kr-gc-video-file" type="file" accept="video/mp4,video/quicktime,video/webm">
             </label>
             <label class="kr-field">
-              <span>本周打卡解锁门槛 (0=立即)</span>
-              <input id="kr-cpn-cond" type="number" min="0" max="14" value="0">
+              <span>或填写外部直链（选填，不传本地文件时使用）</span>
+              <input id="kr-gc-video-url" type="url" maxlength="400" placeholder="https://...">
             </label>
           </div>
-          <label class="kr-field">
-            <span>奖励券名称</span>
-            <input id="kr-cpn-title" type="text" maxlength="40" value="奶茶免罪券" required>
-          </label>
-          <label class="kr-field">
-            <span>兑换说明</span>
-            <input id="kr-cpn-desc" type="text" maxlength="100" value="挥汗后凭此券无罪享受一杯自选饮品 ✦">
-          </label>
+
+          <div id="kr-gc-article-fields" class="kr-form" hidden>
+            <label class="kr-field">
+              <span>图文动作讲解正文</span>
+              <textarea id="kr-gc-article-body" rows="6" maxlength="4000" placeholder="写下动作要点、呼吸节奏、组数与注意事项…"></textarea>
+            </label>
+          </div>
+
+          <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:0.84rem;color:var(--kr-text-soft);">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="kr-gc-period"> 🌙 经期友好推荐
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="kr-gc-pinned"> 📌 置顶到最前
+            </label>
+          </div>
+
+          <div id="kr-gc-progress" class="kr-guide-upload-progress"></div>
+
           <div class="kr-modal-foot">
-            <button type="submit" class="kr-btn-primary kr-btn-full">送给 TA 这张券 ✦</button>
+            <button type="submit" class="kr-btn-primary kr-btn-full" id="kr-gc-submit-btn">发布到教学库 ✦</button>
           </div>
         </form>
-      </div>
-    </div>
-
-    <div id="kr-chat-workout-modal" class="kr-modal" hidden>
-      <div class="kr-modal-backdrop" data-close-modal="kr-chat-workout-modal"></div>
-      <div class="kr-modal-sheet kr-sheet-sm" role="dialog" aria-modal="true" aria-label="晒一条训练战报">
-        <div class="kr-sheet-handle" aria-hidden="true"></div>
-        <div class="kr-modal-head">
-          <h3>🏅 选择一条训练晒战报</h3>
-          <button type="button" class="kr-modal-close" data-close-modal="kr-chat-workout-modal" aria-label="关闭">×</button>
-        </div>
-        <div class="kr-modal-body kr-chat-wk-pick-list" id="kr-chat-wk-pick-list"></div>
-      </div>
-    </div>
-
-    <div id="kr-chat-status-modal" class="kr-modal" hidden>
-      <div class="kr-modal-backdrop" data-close-modal="kr-chat-status-modal"></div>
-      <div class="kr-modal-sheet kr-sheet-sm" role="dialog" aria-modal="true" aria-label="设定我的运动状态与拍一拍">
-        <div class="kr-sheet-handle" aria-hidden="true"></div>
-        <div class="kr-modal-head">
-          <h3>✨ 我的状态 & 拍一拍</h3>
-          <button type="button" class="kr-modal-close" data-close-modal="kr-chat-status-modal" aria-label="关闭">×</button>
-        </div>
-        <form id="kr-chat-status-form" class="kr-modal-body kr-form">
-          <div class="kr-status-presets" id="kr-status-presets"></div>
-          <label class="kr-field">
-            <span>被 TA 拍一拍时显示：「TA 拍了拍我 ___」</span>
-            <input id="kr-status-poke-suffix" type="text" maxlength="36" placeholder="的肩膀，问今晚打不打羽毛球 🏸">
-          </label>
-          <div class="kr-modal-foot">
-            <button type="button" class="kr-btn-ghost" id="kr-status-clear-btn">清除状态</button>
-            <button type="submit" class="kr-btn-primary kr-flex-1">保存设定 ✓</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- ==================== MODAL 11: WEEKLY COUPLE POSTCARD GENERATOR ==================== -->
-    <div id="kr-postcard-modal" class="kr-modal" hidden>
-      <div class="kr-modal-backdrop" data-close-modal="kr-postcard-modal"></div>
-      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="每周双人运动明信片">
-        <div class="kr-sheet-handle" aria-hidden="true"></div>
-        <div class="kr-modal-head">
-          <h3>📮 本周双人运动明信片</h3>
-          <button type="button" class="kr-modal-close" data-close-modal="kr-postcard-modal" aria-label="关闭">×</button>
-        </div>
-        <div class="kr-modal-body kr-postcard-body">
-          <div class="kr-postcard-stage">
-            <img id="kr-postcard-preview-img" alt="本周双人运动明信片预览">
-          </div>
-          <div class="kr-modal-foot">
-            <button type="button" class="kr-btn-ghost kr-flex-1" id="kr-postcard-download-btn">💾 保存高清海报</button>
-            <button type="button" class="kr-btn-primary kr-flex-1" id="kr-postcard-share-btn">💬 发到「陪练」留念</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== MODAL 12: COUPON WALLET ("🎟️ 奖励券卡包") ==================== -->
-    <div id="kr-chat-wallet-modal" class="kr-modal" hidden>
-      <div class="kr-modal-backdrop" data-close-modal="kr-chat-wallet-modal"></div>
-      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="运动奖励券卡包">
-        <div class="kr-sheet-handle" aria-hidden="true"></div>
-        <div class="kr-modal-head">
-          <h3>🎟️ 运动奖励券卡包</h3>
-          <div class="kr-modal-head-right">
-            <button type="button" class="kr-mini-pill-btn" id="kr-wallet-new-btn">+ 送一张</button>
-            <button type="button" class="kr-modal-close" data-close-modal="kr-chat-wallet-modal" aria-label="关闭">×</button>
-          </div>
-        </div>
-        <div class="kr-modal-body kr-wallet-body">
-          <div class="kr-seg kr-wallet-seg" id="kr-wallet-tab-seg" role="tablist">
-            <button type="button" class="is-active" data-wallet-tab="received">TA 送我的</button>
-            <button type="button" data-wallet-tab="sent">我送出的</button>
-          </div>
-          <div class="kr-wallet-list" id="kr-wallet-list"></div>
-        </div>
-      </div>
-    </div>
-
-    <div id="kr-chat-lightbox" class="kr-modal" hidden>
-      <div class="kr-modal-backdrop" data-close-modal="kr-chat-lightbox"></div>
-      <div class="kr-modal-sheet kr-sheet-lg kr-chat-lb-sheet" role="dialog" aria-modal="true" aria-label="随手拍原图预览">
-        <div class="kr-modal-head">
-          <h3 id="kr-chat-lb-caption">随手拍</h3>
-          <button type="button" class="kr-modal-close" data-close-modal="kr-chat-lightbox" aria-label="关闭">×</button>
-        </div>
-        <div class="kr-modal-body kr-chat-lb-body">
-          <img id="kr-chat-lb-img" alt="随手拍大图">
-        </div>
       </div>
     </div>
 
@@ -1176,7 +995,7 @@
 
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261207zs" defer></script>
-    <script src="gym.js?v=20261209f" defer></script>
-    <script src="gym-chat.js?v=20261207zp" defer></script>
+    <script src="gym.js?v=20261214b" defer></script>
+    <script src="gym-guides.js?v=20261214b" defer></script>
   </body>
 </html>

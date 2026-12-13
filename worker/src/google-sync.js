@@ -2960,3 +2960,132 @@ export async function streamWithNanaDriveMusic(request, env, trackId) {
     headers: securityHeaders(outHeaders)
   });
 }
+
+/* ============================================================================
+   11. KINETIC ROOM TEACHING LIBRARY VIDEO STREAMING & UPLOAD (Google Drive)
+   - Stores large training MP4/MOV/WebM files in private Google Drive KineticRoom
+     using streaming resumable upload (0 MB Worker RAM buffering!).
+   - Streams video with full HTTP Range (206 Partial Content) for iOS Safari scrubbing.
+   ============================================================================ */
+export async function uploadGymGuideVideoToDrive(request, env, guideId, { fileName = "", mimeType = "video/mp4" } = {}) {
+  let access;
+  try {
+    access = await getValidGoogleAccess(env);
+  } catch {
+    return { ok: false, status: 401, error: "Google 云盘授权已失效，请重新连接账号" };
+  }
+  if (!access) return { ok: false, status: 400, error: "尚未绑定 Google 云盘" };
+
+  const safeName = sanitizeFileSegment(fileName || `${guideId}.mp4`, `${guideId}.mp4`);
+  const safeMime = /^video\/(mp4|webm|quicktime|x-m4v)$/i.test(mimeType) ? mimeType : "video/mp4";
+  const contentLen = Number(request.headers.get("content-length") || 0);
+  if (contentLen > 95 * 1024 * 1024) {
+    return { ok: false, status: 413, error: "单个教学视频请控制在 95MB 以内" };
+  }
+
+  const { folders } = await ensureCoupleDriveFolders(env, access);
+  const parentId = folders.KineticRoom || folders.Root;
+  const fetcher = getGoogleFetcher(env);
+
+  // Initiate Google Drive resumable upload session
+  const initRes = await fetcher("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size,modifiedTime", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${access.accessToken}`,
+      "Content-Type": "application/json; charset=UTF-8",
+      "X-Upload-Content-Type": safeMime,
+      ...(contentLen > 0 ? { "X-Upload-Content-Length": String(contentLen) } : {})
+    },
+    body: JSON.stringify({
+      name: safeName,
+      parents: [parentId]
+    })
+  });
+  if (!initRes.ok) {
+    return { ok: false, status: 502, error: `云盘上传初始化失败 (${initRes.status})` };
+  }
+  const uploadUrl = initRes.headers.get("location");
+  if (!uploadUrl) {
+    return { ok: false, status: 502, error: "未能获取云盘续传地址" };
+  }
+
+  const putHeaders = { "Content-Type": safeMime };
+  if (contentLen > 0) putHeaders["Content-Length"] = String(contentLen);
+
+  const upRes = await fetcher(uploadUrl, {
+    method: "PUT",
+    headers: putHeaders,
+    body: request.body
+  });
+  if (!upRes.ok) {
+    return { ok: false, status: 502, error: `视频写入云盘失败 (${upRes.status})` };
+  }
+  const uploaded = await upRes.json().catch(() => null);
+  if (!uploaded?.id) {
+    return { ok: false, status: 502, error: "云盘未返回文件 ID" };
+  }
+
+  const nowIso = new Date().toISOString();
+  await ensureGoogleTables(env.DB);
+  await env.DB
+    .prepare(
+      `INSERT INTO google_drive_map
+       (entity_key, drive_file_id, folder_name, file_name, local_updated_at, drive_modified_time, synced_at)
+       VALUES (?, ?, 'KineticRoom', ?, ?, ?, ?)
+       ON CONFLICT(entity_key) DO UPDATE SET
+        drive_file_id = excluded.drive_file_id,
+        file_name = excluded.file_name,
+        local_updated_at = excluded.local_updated_at,
+        drive_modified_time = excluded.drive_modified_time,
+        synced_at = excluded.synced_at`
+    )
+    .bind(`gym_guide_video:${guideId}`, uploaded.id, safeName, nowIso, uploaded.modifiedTime || nowIso, nowIso)
+    .run();
+
+  return {
+    ok: true,
+    driveFileId: uploaded.id,
+    fileName: safeName,
+    size: Number(uploaded.size || contentLen || 0)
+  };
+}
+
+export async function streamGymGuideVideoFromDrive(request, env, driveFileId) {
+  const safeId = String(driveFileId || "").replace(/[^A-Za-z0-9_-]/g, "");
+  if (!safeId) return jsonResponse({ error: "无效视频 ID" }, 400);
+  let access;
+  try {
+    access = await getValidGoogleAccess(env);
+  } catch {
+    return jsonResponse({ error: "Google 云盘授权已失效" }, 401);
+  }
+  if (!access) return jsonResponse({ error: "尚未绑定 Google 云盘" }, 400);
+
+  const fetcher = getGoogleFetcher(env);
+  const reqHeaders = { Authorization: `Bearer ${access.accessToken}` };
+  const rangeHdr = request.headers.get("range");
+  if (rangeHdr) reqHeaders.Range = rangeHdr;
+
+  const mediaRes = await fetcher(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?alt=media`,
+    { headers: reqHeaders }
+  );
+  if (!mediaRes.ok && mediaRes.status !== 206) {
+    return jsonResponse({ error: "无法从云盘读取教学视频" }, mediaRes.status === 404 ? 404 : 502);
+  }
+
+  const outHeaders = {
+    "Content-Type": mediaRes.headers.get("content-type") || "video/mp4",
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "private, max-age=3600"
+  };
+  const contentRange = mediaRes.headers.get("content-range");
+  const contentLength = mediaRes.headers.get("content-length");
+  if (contentRange) outHeaders["Content-Range"] = contentRange;
+  if (contentLength) outHeaders["Content-Length"] = contentLength;
+
+  return new Response(mediaRes.body || (await mediaRes.arrayBuffer()), {
+    status: mediaRes.status === 206 ? 206 : 200,
+    headers: securityHeaders(outHeaders)
+  });
+}
