@@ -201,7 +201,59 @@
     } catch {}
   }
 
+  let vpBound = false;
+  function syncMobileChatViewport() {
+    const view = document.getElementById("wn-view-chat");
+    if (!view || chatState.activeTab !== "chat" || window.innerWidth > 768) {
+      document.body.classList.remove("is-wn-kb-open");
+      if (view) {
+        view.style.top = "";
+        view.style.height = "";
+        view.style.bottom = "";
+      }
+      return;
+    }
+    const vv = window.visualViewport;
+    const hdr = document.querySelector(".wn-header");
+    const hdrH = hdr ? Math.round(hdr.getBoundingClientRect().height) : 54;
+    const kbOpen = Boolean(vv && window.innerHeight - vv.height > 110);
+    document.body.classList.toggle("is-wn-kb-open", kbOpen);
+    if (kbOpen && vv) {
+      const topPx = Math.max(0, Math.round(vv.offsetTop + hdrH));
+      const hPx = Math.max(200, Math.round(vv.height - hdrH));
+      view.style.top = `${topPx}px`;
+      view.style.height = `${hPx}px`;
+      view.style.bottom = "auto";
+      const tl = document.getElementById("kr-chat-timeline");
+      if (tl) tl.scrollTop = tl.scrollHeight;
+    } else {
+      view.style.top = `${hdrH}px`;
+      view.style.height = "";
+      view.style.bottom = "";
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
+    }
+  }
+
+  function bindViewportSync() {
+    if (vpBound) return;
+    vpBound = true;
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener("resize", syncMobileChatViewport);
+      vv.addEventListener("scroll", syncMobileChatViewport);
+    }
+    window.addEventListener("resize", syncMobileChatViewport);
+    document.getElementById("kr-chat-input")?.addEventListener("focus", () => {
+      setTimeout(syncMobileChatViewport, 120);
+      setTimeout(syncMobileChatViewport, 360);
+    });
+    document.getElementById("kr-chat-input")?.addEventListener("blur", () => {
+      setTimeout(syncMobileChatViewport, 160);
+    });
+  }
+
   function bindModalCloseHandlers() {
+    bindViewportSync();
     document.querySelectorAll(".kr-modal [data-close-modal]").forEach((btn) => {
       if (btn.dataset.wnChatCloseBound) return;
       btn.dataset.wnChatCloseBound = "1";
@@ -583,11 +635,15 @@
       if (tab === "chat") {
         bindModalCloseHandlers();
         renderSilentCareStrip();
+        syncMobileChatViewport();
         hydrateChatData(!hydrated).then(() => {
           renderSilentCareStrip();
           window.KineticChat?.onTabChange?.("chat");
+          syncMobileChatViewport();
         });
       } else {
+        document.body.classList.remove("is-wn-kb-open");
+        syncMobileChatViewport();
         window.KineticChat?.onTabChange?.(tab);
       }
     },
