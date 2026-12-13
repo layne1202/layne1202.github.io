@@ -2723,7 +2723,8 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const gid = decodeURIComponent(guideUploadMatch[1]);
     const existing = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first();
     if (!existing) return jsonResponse({ error: "未找到该教学课程" }, 404);
-    const fileName = decodeURIComponent(url.searchParams.get("fileName") || request.headers.get("x-video-filename") || `${gid}.mp4`);
+    const reqUrl = new URL(request.url);
+    const fileName = decodeURIComponent(reqUrl.searchParams.get("fileName") || request.headers.get("x-video-filename") || `${gid}.mp4`);
     const mimeType = request.headers.get("content-type") || "video/mp4";
     const up = await uploadGymGuideVideoToDrive(request, env, gid, { fileName, mimeType });
     if (!up.ok) return jsonResponse({ error: up.error || "视频上传失败" }, up.status || 502);
