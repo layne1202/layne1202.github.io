@@ -534,6 +534,78 @@
     const p = msg.payload || {};
     const quoteHtml = renderQuoteStripHtml(msg.replyToId);
 
+    if (msg.msgType === "cottage_event") {
+      const ek = p.eventKind || "note";
+      const isCramp = ek === "cramp_care";
+      return `
+        <div class="kr-cottage-event-card is-${escapeHtml(ek)}" data-cottage-jump="${escapeHtml(ek)}" data-target-id="${escapeHtml(p.targetId || "")}">
+          <div class="kr-ce-head">
+            <span class="kr-ce-ico">${escapeHtml(p.emoji || "✦")}</span>
+            <div class="kr-ce-copy">
+              <strong>${escapeHtml(p.title || msg.textContent || "小屋动态")}</strong>
+              ${p.subtitle ? `<small>${escapeHtml(p.subtitle)}</small>` : ""}
+            </div>
+            ${!isCramp ? `<span class="kr-ce-arrow">→</span>` : ""}
+          </div>
+          ${
+            isCramp && !isMine
+              ? `<div class="kr-ce-quick-acts">
+                   <button type="button" class="kr-ce-qbtn" data-cramp-reply="摸摸肚子，多喝温水别受凉，我在上海隔空抱抱你 🫶">🫶 哄哄安慰</button>
+                   <button type="button" class="kr-ce-qbtn" data-cramp-coupon="1">🎟️ 送按摩券</button>
+                   <button type="button" class="kr-ce-qbtn" data-cramp-hug="1">🤗 隔空抱抱</button>
+                 </div>`
+              : ""
+          }
+        </div>`;
+    }
+
+    if (msg.msgType === "music_share") {
+      return `
+        <div class="kr-music-share-card" data-msg-tap="${escapeHtml(msg.id)}">
+          <div class="kr-ms-disc" aria-hidden="true">♪</div>
+          <div class="kr-ms-copy">
+            <strong>${escapeHtml(p.title || "小屋黑胶唱片")}</strong>
+            <small>${escapeHtml(p.artist || "来自千里暖居黑胶机")}</small>
+          </div>
+          <button type="button" class="kr-ms-play-btn" data-play-vinyl="${escapeHtml(p.trackId || "")}" data-play-title="${escapeHtml(p.title || "")}">▶ 一起听</button>
+        </div>`;
+    }
+
+    if (msg.msgType === "sync_together") {
+      const ready = Array.isArray(p.readyRoles) ? p.readyRoles : [];
+      const meReady = ready.includes(me);
+      const bothReady = ready.includes("him") && ready.includes("her");
+      return `
+        <div class="kr-sync-card${bothReady ? " is-both-ready" : ""}" data-msg-tap="${escapeHtml(msg.id)}">
+          <div class="kr-sync-top">
+            <span class="kr-sync-ico">${escapeHtml(p.emoji || "⏱️")}</span>
+            <div class="kr-sync-copy">
+              <strong>${escapeHtml(p.title || "异地同步一起做")}</strong>
+              <small>${bothReady ? "✦ 双方已就位！点下方一起 3·2·1 开始" : `预计 ${p.durationMin || 8} 分钟 · 等待对方点击准备`}</small>
+            </div>
+          </div>
+          <div class="kr-sync-acts">
+            ${
+              !meReady
+                ? `<button type="button" class="kr-sync-btn is-primary" data-sync-ready="${escapeHtml(msg.id)}">🙋 我准备好了</button>`
+                : `<span class="kr-sync-ready-tag">✓ 你已就位</span>`
+            }
+            <button type="button" class="kr-sync-btn" data-sync-countdown="${escapeHtml(p.title || "开始啦")}">▶ 3·2·1 倒数</button>
+          </div>
+        </div>`;
+    }
+
+    if (msg.msgType === "heartbeat") {
+      return `
+        <button type="button" class="kr-heartbeat-card" data-heartbeat-pulse="1" data-msg-tap="${escapeHtml(msg.id)}">
+          <span class="kr-hb-ico">💓</span>
+          <span class="kr-hb-copy">
+            <strong>${escapeHtml(p.note || msg.textContent || "隔空想了你一下")}</strong>
+            <small>轻点感受这次心跳回响</small>
+          </span>
+        </button>`;
+    }
+
     if (msg.msgType === "sticker") {
       return `
         <div class="kr-sticker-card is-${escapeHtml(p.tone || "amber")}" data-msg-tap="${escapeHtml(msg.id)}">
@@ -699,7 +771,8 @@
     // Default text bubble (detect pure 1-3 emoji expressive messages like WeChat / iMessage!)
     const txt = String(msg.textContent || "");
     const pureEmoji = !quoteHtml && isPureShortEmoji(txt);
-    return `<div class="kr-bubble${pureEmoji ? " is-big-emoji" : ""}" data-msg-tap="${escapeHtml(msg.id)}">${quoteHtml}<div class="kr-bubble-text">${escapeHtml(txt)}</div></div>`;
+    const isGoodnight = /(晚安|早点睡|梦里见|睡啦|🌙)/.test(txt);
+    return `<div class="kr-bubble${pureEmoji ? " is-big-emoji" : ""}" data-msg-tap="${escapeHtml(msg.id)}">${quoteHtml}<div class="kr-bubble-text">${escapeHtml(txt)}</div>${isGoodnight ? `<button type="button" class="kr-gn-lamp-chip" data-cottage-lamp-off="1">🌙 顺手帮小屋熄灭台灯</button>` : ""}</div>`;
   }
 
   function isPureShortEmoji(text) {
@@ -726,6 +799,9 @@
     }
     if (msg.msgType === "poke") {
       return `<div class="kr-chat-system-pill is-poke" data-msg-id="${escapeHtml(msg.id)}">👋 ${escapeHtml(msg.textContent)}</div>`;
+    }
+    if (msg.msgType === "pet_cameo") {
+      return `<div class="kr-chat-system-pill is-pet" data-msg-id="${escapeHtml(msg.id)}">${escapeHtml(msg.payload?.emoji || "🐾")} ${escapeHtml(msg.textContent)}</div>`;
     }
     const isMine = msg.fromRole === me;
     const senderName = KR().roleName(msg.fromRole);
@@ -1792,6 +1868,88 @@
         return;
       }
 
+      // Cottage Event Card deep-link jump
+      const ceCard = ev.target.closest("[data-cottage-jump]");
+      if (ceCard && !ev.target.closest("button")) {
+        ev.stopPropagation();
+        KR().handleCottageEventJump?.(ceCard.dataset.cottageJump, ceCard.dataset.targetId || "");
+        return;
+      }
+
+      // Cramp Care 1-tap warm replies / coupon / hug
+      const crampReply = ev.target.closest("[data-cramp-reply]");
+      if (crampReply) {
+        ev.stopPropagation();
+        await postMessage({ msgType: "text", text: crampReply.dataset.crampReply });
+        KR().spawnEmojiBomb?.("🫶", 10);
+        return;
+      }
+      const crampCoupon = ev.target.closest("[data-cramp-coupon]");
+      if (crampCoupon) {
+        ev.stopPropagation();
+        await postMessage({
+          msgType: "coupon",
+          payload: { emoji: "💆", title: "暖暖肩颈按摩 20 分钟", desc: "经期专属特权，随时召唤贴心按摩 + 暖茶 🫖", conditionWorkouts: 0 }
+        });
+        KR().showToast("🎟️ 已送出经期专属按摩券！", 2200);
+        return;
+      }
+      const crampHug = ev.target.closest("[data-cramp-hug]");
+      if (crampHug) {
+        ev.stopPropagation();
+        await postMessage({
+          msgType: "sticker",
+          payload: { stickerId: "hug", emoji: "🫶", label: "贴贴抱抱", sub: "肚子不舒服就靠着我休息一会儿 ♡", tone: "coral" }
+        });
+        KR().spawnEmojiBomb?.("❤️", 12);
+        return;
+      }
+
+      // Goodnight Lamp-Off Linkage
+      const lampBtn = ev.target.closest("[data-cottage-lamp-off]");
+      if (lampBtn) {
+        ev.stopPropagation();
+        KR().turnOffCottageLamp?.();
+        return;
+      }
+
+      // Vinyl Music Share 1-tap Play
+      const vinylBtn = ev.target.closest("[data-play-vinyl]");
+      if (vinylBtn) {
+        ev.stopPropagation();
+        KR().playCottageVinyl?.(vinylBtn.dataset.playVinyl || "", vinylBtn.dataset.playTitle || "");
+        return;
+      }
+
+      // Sync Together Ready & 3-2-1 Countdown Ritual
+      const syncReadyBtn = ev.target.closest("[data-sync-ready]");
+      if (syncReadyBtn) {
+        ev.stopPropagation();
+        const updated = await interactMessage(syncReadyBtn.dataset.syncReady, { action: "sync_ready" });
+        if (updated) {
+          KR().showToast("✦ 已标记就位！", 1600);
+          const rr = updated.payload?.readyRoles || [];
+          if (rr.includes("him") && rr.includes("her")) {
+            KR().launchSyncCountdown?.(updated.payload?.title || "一起开始啦");
+          }
+        }
+        return;
+      }
+      const syncCdBtn = ev.target.closest("[data-sync-countdown]");
+      if (syncCdBtn) {
+        ev.stopPropagation();
+        KR().launchSyncCountdown?.(syncCdBtn.dataset.syncCountdown || "一起开始啦");
+        return;
+      }
+
+      // Heartbeat pulse feedback
+      const hbBtn = ev.target.closest("[data-heartbeat-pulse]");
+      if (hbBtn) {
+        ev.stopPropagation();
+        KR().triggerHeartbeatEffect?.();
+        return;
+      }
+
       // Click own avatar in timeline -> open Avatar & Status modal
       const avTap = ev.target.closest("[data-msg-avatar]");
       if (avTap && avTap.dataset.msgAvatar === KR().myRole()) {
@@ -1951,14 +2109,47 @@
     // Drawer Toggles & "+" Tray Actions
     $("kr-chat-sticker-toggle")?.addEventListener("click", () => setDrawer("sticker"));
     $("kr-chat-tray-toggle")?.addEventListener("click", () => setDrawer("plus"));
-    $("kr-chat-plus-drawer")?.addEventListener("click", (ev) => {
+    $("kr-chat-plus-drawer")?.addEventListener("click", async (ev) => {
       const tile = ev.target.closest("[data-chat-tool]");
       if (!tile) return;
       const tool = tile.dataset.chatTool;
       if (tool === "invite") openInviteModal();
       else if (tool === "coupon") openCouponModal();
       else if (tool === "workout") openWorkoutPickerModal();
-      else if (tool === "gallery") {
+      else if (tool === "music") {
+        setDrawer("");
+        KR().openMusicSharePicker?.(async (track) => {
+          await postMessage({
+            msgType: "music_share",
+            payload: { trackId: track.id || "", title: track.title || "小屋黑胶唱片", artist: track.artist || "" }
+          });
+        });
+      } else if (tool === "sync") {
+        setDrawer("");
+        KR().openSyncTogetherPicker?.(async (item) => {
+          await postMessage({
+            msgType: "sync_together",
+            payload: { kind: item.kind, emoji: item.emoji, title: item.title, durationMin: item.durationMin }
+          });
+        });
+      } else if (tool === "heartbeat") {
+        setDrawer("");
+        const dist = KR().getCoupleDistanceKm?.() || 1089;
+        await postMessage({
+          msgType: "heartbeat",
+          payload: { distanceKm: dist, note: `隔着 ${dist} 公里想了你一下` }
+        });
+        KR().triggerHeartbeatEffect?.();
+      } else if (tool === "pet_cameo") {
+        setDrawer("");
+        const cameos = [
+          { pet: "cat", emoji: "🐾", text: "糯米叼来一朵小花：爸爸妈妈今天也要开心哦喵～" },
+          { pet: "dog", emoji: "🐕", text: "豆包摇着尾巴路过：汪汪！我帮你们把客厅小灯看好啦！" },
+          { pet: "cat", emoji: "🐾", text: "糯米踩着猫步路过聊天室：谁偷偷想谁了，我都看见咯 ✦" }
+        ];
+        const pick = cameos[Math.floor(Math.random() * cameos.length)];
+        await postMessage({ msgType: "pet_cameo", payload: pick });
+      } else if (tool === "gallery") {
         setDrawer("");
         KR().openGallerySharePicker?.(async (photo) => {
           if (!photo?.imageData) return;

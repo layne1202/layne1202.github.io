@@ -42,7 +42,21 @@ export const GYM_CONSTRAINTS = Object.freeze({
   POSE_TYPES: Object.freeze(["front", "side", "back", "gym"]),
   INTENSITY_LEVELS: Object.freeze(["easy", "moderate", "hard"]),
   VISIBILITY_MODES: Object.freeze(["private", "shared"]),
-  MESSAGE_TYPES: Object.freeze(["text", "sticker", "photo", "workout_card", "invite", "coupon", "poke", "voice"]),
+  MESSAGE_TYPES: Object.freeze([
+    "text",
+    "sticker",
+    "photo",
+    "workout_card",
+    "invite",
+    "coupon",
+    "poke",
+    "voice",
+    "cottage_event",
+    "music_share",
+    "sync_together",
+    "heartbeat",
+    "pet_cameo"
+  ]),
   REACTION_EMOJIS: Object.freeze(["🔥", "❤️", "👏", "😂", "💪", "🏆", "🥺", "👍", "🫶", "🎉"]),
   MAX_IMAGE_CHARS: 820_000,
   MAX_THUMB_CHARS: 200_000,
@@ -2078,6 +2092,43 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       const bars = rawBars.map((v) => Math.max(0.15, Math.min(1, Math.round((Number(v) || 0.3) * 100) / 100)));
       textContent = `[语音 ${durationSec}"]`;
       payload = { audioData, durationSec, bars, reactions: {} };
+    } else if (msgType === "music_share") {
+      const p = d.payload || {};
+      const trackId = cleanStr(p.trackId || d.trackId || "", 96);
+      const title = cleanStr(p.title || d.title || "小屋黑胶唱片", 80);
+      const artist = cleanStr(p.artist || d.artist || "", 60);
+      textContent = `🎵 递给你一首黑胶：《${title}》`;
+      payload = { trackId, title, artist, reactions: {} };
+    } else if (msgType === "sync_together") {
+      const p = d.payload || {};
+      const emoji = cleanStr(p.emoji || "⏱️", 8);
+      const title = cleanStr(p.title || d.title || "一起做一件事", 60);
+      const durationMin = Math.max(1, Math.min(180, Math.round(Number(p.durationMin || 8) || 8)));
+      const kind = cleanStr(p.kind || "custom", 24);
+      textContent = `${emoji} 邀你异地同步：${title}`;
+      payload = { kind, emoji, title, durationMin, readyRoles: [viewerRole], startedAt: "", reactions: {} };
+    } else if (msgType === "heartbeat") {
+      const p = d.payload || {};
+      const distanceKm = Math.max(0, Math.min(40000, Math.round(Number(p.distanceKm || 1089) || 1089)));
+      const note = cleanStr(p.note || d.note || `隔着 ${distanceKm} 公里想了你一下`, 80);
+      textContent = `💓 ${note}`;
+      payload = { distanceKm, note, reactions: {} };
+    } else if (msgType === "pet_cameo") {
+      const p = d.payload || {};
+      const pet = p.pet === "dog" ? "dog" : "cat";
+      const emoji = cleanStr(p.emoji || (pet === "dog" ? "🐕" : "🐾"), 8);
+      const note = cleanStr(p.text || d.text || "糯米叼来一朵小花路过聊天室～", 120);
+      textContent = note;
+      payload = { pet, emoji, reactions: {} };
+    } else if (msgType === "cottage_event") {
+      const p = d.payload || {};
+      const eventKind = cleanStr(p.eventKind || "note", 32);
+      const targetId = cleanStr(p.targetId || "", 80);
+      const title = cleanStr(p.title || d.text || "小屋新动态", 100);
+      const subtitle = cleanStr(p.subtitle || "", 140);
+      const emoji = cleanStr(p.emoji || "✦", 8);
+      textContent = `${emoji} ${title}`;
+      payload = { eventKind, targetId, title, subtitle, emoji, reactions: {} };
     }
 
     const syncAfter = cleanStr(d.syncAfter || "", 40);
@@ -2263,6 +2314,22 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
 
       payload.status = "redeemed";
       payload.redeemedAt = now;
+      await env.DB
+        .prepare("UPDATE gym_messages SET payload_json = ?, read_at = CASE WHEN read_at = '' THEN ? ELSE read_at END, updated_at = ? WHERE id = ?")
+        .bind(JSON.stringify(payload), now, now, id)
+        .run();
+      const updated = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
+      return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: now });
+    }
+
+    if (action === "sync_ready") {
+      if (cur.msg_type !== "sync_together") return jsonResponse({ error: "不是异地同步卡片" }, 400);
+      const ready = Array.isArray(payload.readyRoles) ? [...payload.readyRoles] : [];
+      if (!ready.includes(viewerRole)) ready.push(viewerRole);
+      payload.readyRoles = ready;
+      if (ready.includes("him") && ready.includes("her") && !payload.startedAt) {
+        payload.startedAt = now;
+      }
       await env.DB
         .prepare("UPDATE gym_messages SET payload_json = ?, read_at = CASE WHEN read_at = '' THEN ? ELSE read_at END, updated_at = ? WHERE id = ?")
         .bind(JSON.stringify(payload), now, now, id)

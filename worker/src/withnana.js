@@ -1556,6 +1556,24 @@ async function appendPetLog(db, { actor = "him", petId = "", actionType = "care"
     .run();
 }
 
+async function pushCoupleChatEvent(db, { fromRole = "him", msgType = "cottage_event", textContent = "", payload = {} } = {}) {
+  try {
+    const from = fromRole === "her" ? "her" : "him";
+    const to = from === "her" ? "him" : "her";
+    const now = new Date().toISOString();
+    const id = genId("gms");
+    await db
+      .prepare(
+        `INSERT INTO gym_messages (id, from_role, to_role, msg_type, text_content, payload_json, reply_to_id, read_at, recalled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, '', '', 0, ?, ?)`
+      )
+      .bind(id, from, to, msgType, cleanStr(textContent, 180), JSON.stringify({ ...payload, reactions: {} }), now, now)
+      .run();
+  } catch {
+    // Non-blocking
+  }
+}
+
 async function rewardCottage(db, { actor = "him", warmthDelta = 0, plantDelta = 0, actionType = "memory", logMessage = "", petId = "" }) {
   const home = await loadHomeRaw(db);
   const now = new Date().toISOString();
@@ -3763,6 +3781,17 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           ? `${actorName}预约了第 ${episodeNum} 次相聚「${title}」，豆包已经把小行李箱放到了门口`
           : `${actorName}珍藏了第 ${episodeNum} 次相聚「${title}」，壁炉架添了一件${cleanStr(d.city || "太原", 24)}纪念摆件`
     });
+    await pushCoupleChatEvent(env.DB, {
+      fromRole: viewerRole,
+      textContent: `🚄 ${actorName}记录了新的相聚车票：《${title}》`,
+      payload: {
+        eventKind: "reunion",
+        targetId: id,
+        emoji: "🚄",
+        title: `新的相聚车票：《${title}》`,
+        subtitle: `${cleanStr(d.fromCity || "上海", 30)} → ${cleanStr(d.toCity || "太原", 30)} · ${startDate}`
+      }
+    });
     const souvenirs = deriveCitySouvenirs((allReunionsRes.results || []).map((r) => ({ status: r.status, city: r.city, toCity: r.to_city })));
     scheduleBg(mirrorWithNanaRecordsToDrive(env, "reunions"));
     return jsonResponse({ ok: true, reunion: hydrateReunion(row), home, souvenirs }, 201);
@@ -4220,6 +4249,17 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           actionType: "note",
           logMessage: `${actorName}悄悄在照片背面写下了一段手记，窗台小花轻轻舒展了一片叶子`
         });
+        await pushCoupleChatEvent(env.DB, {
+          fromRole: viewerRole,
+          textContent: `↺ ${actorName}在照片背面悄悄留了一段手记`,
+          payload: {
+            eventKind: "back_note",
+            targetId: pid,
+            emoji: "↺",
+            title: `${actorName}在合影背面写了悄悄话`,
+            subtitle: `${updated.city || "双城"} · ${updated.taken_date || ""} · 点此翻面偷看`
+          }
+        });
       }
       scheduleBg(mirrorWithNanaRecordsToDrive(env, "photos-index"));
       // Invariant: NEVER echo back 780 KB full imageData on metadata/back-note PUT (~100x smaller response!)
@@ -4273,6 +4313,18 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const row = await env.DB.prepare("SELECT * FROM wn_letters WHERE id = ?").bind(id).first();
     const profileRow = await loadProfileRaw(env.DB);
     const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
+    const unlockDt = cleanDate(d.unlockDate || "");
+    await pushCoupleChatEvent(env.DB, {
+      fromRole: viewerRole,
+      textContent: `✉️ ${actorName}封存了一封火漆信笺《${title}》`,
+      payload: {
+        eventKind: "letter",
+        targetId: id,
+        emoji: "✉️",
+        title: `${actorName}写了一封火漆信笺：《${title}》`,
+        subtitle: unlockDt ? `时光胶囊 · 将于 ${unlockDt} 解封` : "点此前往火漆信笺拆阅 ✦"
+      }
+    });
     const home = await rewardCottage(env.DB, {
       actor: viewerRole,
       warmthDelta: 20,
@@ -4442,6 +4494,18 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       )
       .run();
     const row = await env.DB.prepare("SELECT * FROM wn_wishes WHERE id = ?").bind(id).first();
+    const wishActor = viewerRole === "him" ? "振国" : "娜娜";
+    await pushCoupleChatEvent(env.DB, {
+      fromRole: viewerRole,
+      textContent: `🌠 ${wishActor}往愿望口袋投进新心愿：《${title}》`,
+      payload: {
+        eventKind: "wish",
+        targetId: id,
+        emoji: "🌠",
+        title: `${wishActor}放进一个新心愿：《${title}》`,
+        subtitle: "点此打开愿望口袋一起期待 ✦"
+      }
+    });
     scheduleBg(mirrorWithNanaRecordsToDrive(env, "wishes"));
     return jsonResponse({ ok: true, wish: hydrateWish(row) }, 201);
   }
@@ -5224,6 +5288,18 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
               },
               ...(cur.rugHistory || []).filter((h) => h.id !== updatedSecret.id)
             ].slice(0, 16);
+            const finderName = viewerRole === "him" ? "振国" : "娜娜";
+            await pushCoupleChatEvent(env.DB, {
+              fromRole: viewerRole,
+              textContent: `💰 ${finderName}打扫地毯抓包成功，没收了「${updatedSecret.title}」`,
+              payload: {
+                eventKind: "rug_confiscate",
+                targetId: updatedSecret.id,
+                emoji: "💰",
+                title: `地毯充公收据：${updatedSecret.title}`,
+                subtitle: updatedSecret.replyNote ? `${finderName}留言：“${updatedSecret.replyNote}”` : `${finderName}已将其光荣转入双人甜蜜基金 ✦`
+              }
+            });
           }
         }
       }
@@ -5340,6 +5416,19 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         } else {
           pc.crampLogs.unshift({ id: genId("crmp"), date: cd, note: cleanStr(pcReq.note || "", 120) });
           pc.crampCheckSnoozeUntil = "";
+          if (viewerRole === "her") {
+            await pushCoupleChatEvent(env.DB, {
+              fromRole: "her",
+              textContent: `🫖 娜娜记录了 ${cd} 肚子有点不舒服，快来关心哄哄她吧`,
+              payload: {
+                eventKind: "cramp_care",
+                targetId: cd,
+                emoji: "🫖",
+                title: "娜娜今天有点肚子疼 · 暖茶关怀提醒",
+                subtitle: cleanStr(pcReq.note || "", 120) || "点下方快捷按钮发句暖心哄哄，或送一张按摩券吧 💛"
+              }
+            });
+          }
         }
       } else if (act === "mark_cramp") {
         const cd = cleanDate(pcReq.date || "") || todayStr;

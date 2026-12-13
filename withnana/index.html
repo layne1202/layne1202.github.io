@@ -59,7 +59,7 @@
     <link rel="stylesheet" href="withnana-cottage.css?v=20261209a">
     <link rel="stylesheet" href="withnana-luxury.css?v=20261214a">
     <link rel="stylesheet" href="../gym/gym-chat.css?v=20261207zp">
-    <link rel="stylesheet" href="withnana-chat-theme.css?v=20261214d">
+    <link rel="stylesheet" href="withnana-chat-theme.css?v=20261214e">
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
     <link rel="prefetch" href="../gym/gym.css?v=20261209d">
@@ -643,6 +643,8 @@
               </div>
             </header>
 
+            <div class="wn-chat-care-strip" id="kr-chat-care-strip" hidden></div>
+
             <div class="kr-chat-timeline" id="kr-chat-timeline" role="log" aria-live="polite"></div>
 
             <button type="button" class="kr-chat-scroll-bottom" id="kr-chat-scroll-bottom" hidden>↓ 回到底部</button>
@@ -701,6 +703,18 @@
                     <span class="kr-plus-ico is-amber">🖼️</span>
                     <span>影壁合照</span>
                   </button>
+                  <button type="button" class="kr-plus-tile" data-chat-tool="music">
+                    <span class="kr-plus-ico is-mint">🎵</span>
+                    <span>递首黑胶</span>
+                  </button>
+                  <button type="button" class="kr-plus-tile" data-chat-tool="sync">
+                    <span class="kr-plus-ico is-amber">⏱️</span>
+                    <span>同步一起做</span>
+                  </button>
+                  <button type="button" class="kr-plus-tile" data-chat-tool="heartbeat">
+                    <span class="kr-plus-ico is-coral">💓</span>
+                    <span>隔空想你</span>
+                  </button>
                   <button type="button" class="kr-plus-tile" data-chat-tool="coupon">
                     <span class="kr-plus-ico is-coral">🎟️</span>
                     <span>甜蜜券</span>
@@ -708,6 +722,10 @@
                   <button type="button" class="kr-plus-tile" data-chat-tool="workout">
                     <span class="kr-plus-ico is-mint">🏅</span>
                     <span>晒运动</span>
+                  </button>
+                  <button type="button" class="kr-plus-tile" data-chat-tool="pet_cameo">
+                    <span class="kr-plus-ico is-blue">🐾</span>
+                    <span>召唤萌宠</span>
                   </button>
                 </div>
                 <input type="file" id="kr-chat-photo-input" accept="image/*" hidden>
@@ -1781,8 +1799,8 @@
     <script src="withnana-cottage-data.js?v=20261208q" defer></script>
     <script src="withnana-cottage.js?v=20261214a" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
-    <script src="withnana-chat-bridge.js?v=20261214c" defer></script>
+    <script src="withnana-chat-bridge.js?v=20261214e" defer></script>
     <script src="withnana.js?v=20261214b" defer></script>
-    <script src="../gym/gym-chat.js?v=20261214d" defer></script>
+    <script src="../gym/gym-chat.js?v=20261214e" defer></script>
   </body>
 </html>

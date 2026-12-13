@@ -355,6 +355,190 @@ html.is-candlelight-init body .kr-chat-pill-btn {
   flex: 0 0 auto;
 }
 
+/* Silent Private Period-Care Reminder Strip (him-only) */
+.wn-chat-care-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 13px;
+  font-size: 0.76rem;
+  color: var(--kr-amber);
+  background: rgba(196, 107, 80, 0.12);
+  border-bottom: 1px solid var(--kr-border);
+}
+.wn-chat-care-strip button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+/* Interactive Cottage Event, Vinyl Music, Sync Together & Heartbeat Cards */
+.kr-cottage-event-card,
+.kr-music-share-card,
+.kr-sync-card,
+.kr-heartbeat-card {
+  max-width: 268px;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: var(--kr-surface-strong);
+  border: 1px solid var(--kr-border-strong);
+  color: var(--kr-text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  text-align: left;
+}
+.kr-cottage-event-card { cursor: pointer; }
+.kr-ce-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.kr-ce-ico { font-size: 1.35rem; flex: 0 0 auto; }
+.kr-ce-copy { flex: 1; min-width: 0; }
+.kr-ce-copy strong { display: block; font-size: 0.84rem; line-height: 1.35; }
+.kr-ce-copy small { display: block; margin-top: 2px; font-size: 0.72rem; color: var(--kr-muted); line-height: 1.35; }
+.kr-ce-arrow { color: var(--kr-amber); font-weight: 700; }
+.kr-ce-quick-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+.kr-ce-qbtn {
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--kr-border-strong);
+  background: var(--kr-surface-2);
+  color: var(--kr-text);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.kr-music-share-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.kr-ms-disc {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 50% 50%, #C46B50 0 24%, #221B17 25% 100%);
+  color: #FFFBF7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  flex: 0 0 38px;
+}
+.kr-ms-copy { flex: 1; min-width: 0; }
+.kr-ms-copy strong { display: block; font-size: 0.84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kr-ms-copy small { display: block; font-size: 0.72rem; color: var(--kr-muted); }
+.kr-ms-play-btn {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: none;
+  background: var(--kr-amber);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.kr-sync-top { display: flex; align-items: center; gap: 9px; }
+.kr-sync-ico { font-size: 1.35rem; }
+.kr-sync-copy strong { display: block; font-size: 0.85rem; }
+.kr-sync-copy small { display: block; margin-top: 2px; font-size: 0.72rem; color: var(--kr-muted); }
+.kr-sync-acts { display: flex; gap: 7px; margin-top: 9px; align-items: center; }
+.kr-sync-btn {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--kr-border-strong);
+  background: var(--kr-surface-2);
+  color: var(--kr-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kr-sync-btn.is-primary { background: var(--kr-amber); color: #fff; border-color: transparent; }
+.kr-sync-ready-tag { font-size: 0.74rem; color: var(--kr-mint); font-weight: 600; }
+
+.kr-heartbeat-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  background: linear-gradient(135deg, rgba(212, 106, 106, 0.16), rgba(196, 107, 80, 0.14));
+  border-color: rgba(212, 106, 106, 0.36);
+}
+.kr-hb-ico { font-size: 1.4rem; animation: wnHbBeat 1.5s infinite; }
+.kr-hb-copy strong { display: block; font-size: 0.84rem; }
+.kr-hb-copy small { display: block; font-size: 0.7rem; color: var(--kr-muted); }
+@keyframes wnHbBeat {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.18); }
+  45% { transform: scale(1); }
+}
+
+.kr-gn-lamp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(20, 15, 12, 0.22);
+  color: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.wn-heartbeat-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1550;
+  background: radial-gradient(circle at center, rgba(224, 118, 102, 0.26), transparent 68%);
+  animation: wnHbGlowFade 1.05s ease-out forwards;
+}
+@keyframes wnHbGlowFade {
+  0% { opacity: 0; transform: scale(0.92); }
+  25% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.06); }
+}
+
+.wn-sync-countdown-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1650;
+  background: rgba(16, 12, 10, 0.76);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wn-sync-cd-card {
+  text-align: center;
+  color: #FFF7EE;
+}
+.wn-sync-cd-card small {
+  display: block;
+  font-size: 0.96rem;
+  opacity: 0.86;
+  margin-bottom: 10px;
+}
+.wn-sync-cd-card strong {
+  font-size: 4.5rem;
+  font-weight: 800;
+  color: #F2A87E;
+  text-shadow: 0 8px 30px rgba(242, 168, 126, 0.45);
+}
+
 /* Emoji Rain FX */
 .wn-chat-rain-layer {
   position: fixed;

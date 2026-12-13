@@ -317,6 +317,191 @@
     openModal("kr-chat-workout-modal");
   }
 
+  function renderSilentCareStrip() {
+    const strip = document.getElementById("kr-chat-care-strip");
+    if (!strip) return;
+    if (myRole() !== "him") {
+      strip.hidden = true;
+      return;
+    }
+    const today = chatState.today;
+    try {
+      if (localStorage.getItem("wn-care-strip-dismissed") === today) {
+        strip.hidden = true;
+        return;
+      }
+    } catch {}
+    const pc = wnStateRef?.cottageV2?.prefs?.periodCare;
+    const cramps = Array.isArray(pc?.crampLogs) ? pc.crampLogs : [];
+    const latestCramp = cramps
+      .map((c) => (typeof c === "string" ? c : c?.date))
+      .filter(Boolean)
+      .sort()
+      .pop();
+    if (!latestCramp) {
+      strip.hidden = true;
+      return;
+    }
+    const diffDays = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${latestCramp}T00:00:00Z`)) / 86400000);
+    if (diffDays >= 6 && diffDays <= 10) {
+      const left = Math.max(0, 9 - diffDays);
+      const msg = left === 0
+        ? "🫖 贴心提示：今天大约是娜娜预计经期日，记得多哄哄她、备好暖意～"
+        : `🫖 贴心提示：距娜娜预计经期还有约 ${left} 天，这几天记得多顺着她、别惹生气～`;
+      strip.innerHTML = `<span>${escapeHtml(msg)}</span><button type="button" id="kr-care-strip-close" aria-label="今日不再提示">×</button>`;
+      strip.hidden = false;
+      strip.querySelector("#kr-care-strip-close")?.addEventListener("click", () => {
+        strip.hidden = true;
+        try { localStorage.setItem("wn-care-strip-dismissed", today); } catch {}
+      });
+    } else {
+      strip.hidden = true;
+    }
+  }
+
+  function triggerHeartbeatEffect() {
+    try { navigator.vibrate?.([40, 60, 90]); } catch {}
+    const glow = document.createElement("div");
+    glow.className = "wn-heartbeat-glow";
+    document.body.appendChild(glow);
+    setTimeout(() => glow.remove(), 1100);
+    spawnEmojiBomb("💓", 10);
+  }
+
+  function launchSyncCountdown(title = "一起开始啦") {
+    const ov = document.createElement("div");
+    ov.className = "wn-sync-countdown-overlay";
+    ov.innerHTML = `<div class="wn-sync-cd-card"><small>${escapeHtml(title)}</small><strong id="wn-sync-cd-num">3</strong></div>`;
+    document.body.appendChild(ov);
+    const numEl = ov.querySelector("#wn-sync-cd-num");
+    let step = 3;
+    const tick = () => {
+      if (step > 0) {
+        if (numEl) numEl.textContent = String(step);
+        playKineticBeep();
+        try { navigator.vibrate?.(35); } catch {}
+        step--;
+        setTimeout(tick, 900);
+      } else {
+        if (numEl) numEl.textContent = "开始 ✦";
+        try { navigator.vibrate?.([50, 40, 80]); } catch {}
+        spawnEmojiBomb("✨", 14);
+        setTimeout(() => ov.remove(), 1100);
+      }
+    };
+    tick();
+  }
+
+  function openMusicSharePicker(onPick) {
+    const listEl = document.getElementById("kr-chat-wk-pick-list");
+    const titleEl = document.querySelector("#kr-chat-workout-modal .kr-modal-head h3");
+    if (!listEl) return;
+    if (titleEl) titleEl.textContent = "🎵 递给 TA 一首小屋黑胶";
+    const builtIn = window.WithNanaCottageData?.VINYL_TRACKS || [
+      { id: "vinyl_rain", title: "雨夜黑胶 · 暖灯慢摇", artist: "千里暖居精选" },
+      { id: "vinyl_dawn", title: "清晨咖啡 · 轻爵士", artist: "千里暖居精选" },
+      { id: "vinyl_stars", title: "双城星光 · 钢琴晚安曲", artist: "千里暖居精选" }
+    ];
+    const favs = (wnStateRef?.cottageV2?.prefs?.music?.favorites || []).map((f) => ({
+      id: f.id || f.trackId || "",
+      title: f.title || f.name || "收藏曲目",
+      artist: f.artist || "云盘歌单"
+    }));
+    const tracks = [...favs, ...builtIn].slice(0, 16);
+    listEl.innerHTML = tracks
+      .map(
+        (t, i) => `
+        <button type="button" data-pick-track="${i}" style="display:flex;align-items:center;justify-content:space-between;width:100%;padding:11px 13px;margin-bottom:8px;border-radius:14px;border:1px solid var(--kr-border);background:var(--kr-surface-2);color:var(--kr-text);cursor:pointer;text-align:left;">
+          <div>
+            <strong style="display:block;font-size:0.88rem;">🎵 ${escapeHtml(t.title)}</strong>
+            <small style="color:var(--kr-muted);font-size:0.74rem;">${escapeHtml(t.artist || "小屋黑胶")}</small>
+          </div>
+          <span style="color:var(--kr-amber);font-size:0.78rem;font-weight:600;">递给 TA →</span>
+        </button>`
+      )
+      .join("");
+    listEl.querySelectorAll("[data-pick-track]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const t = tracks[Number(btn.dataset.pickTrack)];
+        closeModal("kr-chat-workout-modal");
+        if (t) await onPick(t);
+      });
+    });
+    openModal("kr-chat-workout-modal");
+  }
+
+  function openSyncTogetherPicker(onPick) {
+    const listEl = document.getElementById("kr-chat-wk-pick-list");
+    const titleEl = document.querySelector("#kr-chat-workout-modal .kr-modal-head h3");
+    if (!listEl) return;
+    if (titleEl) titleEl.textContent = "⏱️ 邀 TA 异地同步做一件事";
+    const presets = [
+      { kind: "movie", emoji: "🎬", title: "3-2-1 一起点开同一部电影", durationMin: 90 },
+      { kind: "pelvis", emoji: "🧘‍♀️", title: "一起做 8 分钟骨盆回正", durationMin: 8 },
+      { kind: "focus", emoji: "📚", title: "一起静音专注 25 分钟", durationMin: 25 },
+      { kind: "water", emoji: "🍵", title: "一起喝杯温水休息 5 分钟", durationMin: 5 }
+    ];
+    listEl.innerHTML = presets
+      .map(
+        (it, i) => `
+        <button type="button" data-pick-sync="${i}" style="display:flex;align-items:center;gap:11px;width:100%;padding:12px 13px;margin-bottom:8px;border-radius:14px;border:1px solid var(--kr-border);background:var(--kr-surface-2);color:var(--kr-text);cursor:pointer;text-align:left;">
+          <span style="font-size:1.35rem;">${it.emoji}</span>
+          <div style="flex:1;">
+            <strong style="display:block;font-size:0.88rem;">${escapeHtml(it.title)}</strong>
+            <small style="color:var(--kr-muted);font-size:0.74rem;">预计 ${it.durationMin} 分钟 · 双方点就位后同步倒数</small>
+          </div>
+        </button>`
+      )
+      .join("");
+    listEl.querySelectorAll("[data-pick-sync]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const it = presets[Number(btn.dataset.pickSync)];
+        closeModal("kr-chat-workout-modal");
+        if (it) await onPick(it);
+      });
+    });
+    openModal("kr-chat-workout-modal");
+  }
+
+  function handleCottageEventJump(eventKind, targetId) {
+    if (eventKind === "letter") {
+      hostRef?.switchTab?.("letters");
+    } else if (eventKind === "reunion") {
+      hostRef?.switchTab?.("reunions");
+    } else if (eventKind === "wish" || eventKind === "wish_done") {
+      hostRef?.switchTab?.("footprints");
+      hostRef?.showToast?.("已前往足迹与愿望口袋 ✦", 1800);
+    } else if (eventKind === "back_note") {
+      hostRef?.switchTab?.("gallery");
+      if (targetId && typeof hostRef?.openLightboxById === "function") {
+        setTimeout(() => hostRef.openLightboxById(targetId, true), 260);
+      }
+    } else {
+      hostRef?.switchTab?.("now");
+    }
+  }
+
+  async function turnOffCottageLamp() {
+    const res = await apiFetch("/api/journal/withnana/home/prefs", {
+      method: "PUT",
+      body: JSON.stringify({ lampState: { isOn: false, mode: "off" } })
+    });
+    if (res.ok) {
+      hostRef?.showToast?.("🌙 已顺手熄灭小屋台灯，晚安好梦 ✦", 2400);
+      spawnEmojiBomb("🌙", 10);
+    } else {
+      hostRef?.showToast?.("熄灯同步稍慢，回小屋点台灯也能关闭哦", 2200);
+    }
+  }
+
+  function playCottageVinyl(trackId, title) {
+    hostRef?.showToast?.(`🎵 正在为你打开小屋黑胶：《${title || "双城黑胶"}》`, 2400);
+    hostRef?.switchTab?.("now");
+    setTimeout(() => {
+      document.getElementById("wn-table-turntable")?.click();
+    }, 320);
+  }
+
   // Expose window.KineticRoom adapter consumed by ../gym/gym-chat.js
   window.KineticRoom = {
     GYM_CLIENT_CONSTRAINTS: { GYM_BASE },
@@ -332,7 +517,15 @@
     formatDistDisplay,
     formatPace,
     getChatHeaderSubtitle,
+    getCoupleDistanceKm: () => Number(wnStateRef?.profile?.distanceKm) || 1089,
     openGallerySharePicker,
+    openMusicSharePicker,
+    openSyncTogetherPicker,
+    handleCottageEventJump,
+    turnOffCottageLamp,
+    playCottageVinyl,
+    triggerHeartbeatEffect,
+    launchSyncCountdown,
     openModal,
     closeModal,
     compressChatImage,
@@ -385,7 +578,9 @@
       document.body.classList.toggle("is-wn-chat-tab", tab === "chat");
       if (tab === "chat") {
         bindModalCloseHandlers();
+        renderSilentCareStrip();
         hydrateChatData(!hydrated).then(() => {
+          renderSilentCareStrip();
           window.KineticChat?.onTabChange?.("chat");
         });
       } else {

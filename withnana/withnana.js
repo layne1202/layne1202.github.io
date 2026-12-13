@@ -1135,7 +1135,20 @@
     syncPasskeyNudgeUi();
     renderAll();
     cottage?.setActive(state.activeTab === "now");
-    window.WithNanaChatBridge?.onCottageBoot?.(state, { showToast, switchTab });
+    window.WithNanaChatBridge?.onCottageBoot?.(state, {
+      showToast,
+      switchTab,
+      openLightboxById: (pid, openBack = false) => {
+        const list = state.photos.filter((p) => !p.isSealed);
+        const idx = list.findIndex((p) => p.id === pid);
+        if (idx === -1) return;
+        openLightbox(list, idx);
+        if (openBack) {
+          state.lightboxFlipped = true;
+          renderLightboxCurrent();
+        }
+      }
+    });
     if (window.location.hash === "#chat" || new URLSearchParams(window.location.search).get("tab") === "chat") {
       switchTab("chat");
     }
