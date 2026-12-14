@@ -31,7 +31,15 @@
         </div>
         <p class="auth-eyebrow">FIRST-PARTY OCEAN TELEMETRY</p>
         <h1>主页访客罗盘</h1>
-        <p class="auth-sub">与主页、书房、简历工坊共用同一私密会话密钥，零第三方追踪。</p>
+        <p class="auth-sub">统一身份验证（通行密钥 / 账号密码 / Google），零第三方追踪。</p>
+
+        <div id="stats-passkey-wrap" style="margin-bottom:14px;" hidden>
+          <button id="stats-passkey-btn" class="btn btn-primary btn-block" type="button" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><path d="M9 10v1"/><path d="M15 10v1"/><path d="M12 10v3h-1"/><path d="M9.5 15.5a3.5 3.5 0 0 0 5 0"/></svg>
+            <span>使用 面容 ID / 通行密钥 登录</span>
+          </button>
+          <div class="auth-or" style="margin-top:12px;"><span>或使用账号密码</span></div>
+        </div>
 
         <form id="login-form" class="auth-form" autocomplete="on">
           <label class="field">
@@ -44,7 +52,7 @@
           </label>
           <label class="check-row">
             <input id="login-remember" type="checkbox" checked>
-            <span>保持 14 天登录状态（全站四空间互通）</span>
+            <span>保持 30 天登录状态</span>
           </label>
           <p id="login-error" class="auth-error" hidden></p>
           <button id="login-submit" class="btn btn-primary btn-block" type="submit">验证进入观测台</button>
@@ -370,7 +378,8 @@
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <script src="../assets/site-sso.js?v=20261202a"></script>
+    <script src="../assets/withnana-security.js?v=20261214m"></script>
     <script src="../assets/visitor-map.js?v=20261130g"></script>
-    <script src="stats.js?v=20261202b"></script>
+    <script src="stats.js?v=20261214m"></script>
   </body>
 </html>

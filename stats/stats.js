@@ -731,17 +731,56 @@
     }
   }
 
-  function applyGoogleLoginUi(enabled) {
+  function applyGoogleLoginUi(enabled, passkeyEnabled = false) {
     const wrap = $("stats-google-wrap");
     const btn = $("stats-google-btn");
     if (btn && SSO) btn.href = SSO.getGoogleLoginUrl("/stats/");
     if (wrap) wrap.hidden = !Boolean(enabled);
+    const pkWrap = $("stats-passkey-wrap");
+    const pkBtn = $("stats-passkey-btn");
+    const sec = window.WithNanaSecurity;
+    if (pkWrap && sec) {
+      const canPk = Boolean(sec.isPasskeySupported?.() && !sec.isWeChatBrowser?.() && (passkeyEnabled || sec.hasLocalPasskeyHint?.()));
+      pkWrap.hidden = !canPk;
+      if (canPk && pkBtn && !pkBtn.dataset.pkBound) {
+        pkBtn.dataset.pkBound = "1";
+        pkBtn.addEventListener("click", async () => {
+          const errEl = $("login-error");
+          if (errEl) errEl.hidden = true;
+          const orig = pkBtn.innerHTML;
+          pkBtn.disabled = true;
+          pkBtn.textContent = "等待面容 ID / 通行密钥验证…";
+          const r = await sec.loginWithPasskey();
+          if (r.ok && r.data?.ok) {
+            if (!r.data.isOwner) {
+              pkBtn.disabled = false;
+              pkBtn.innerHTML = orig;
+              if (errEl) {
+                errEl.textContent = "该通行密钥仅限千里暖居与运动间使用。";
+                errEl.hidden = false;
+              }
+              return;
+            }
+            SSO?.broadcastLogin?.();
+            showDashboard();
+            await loadDashboard();
+            return;
+          }
+          pkBtn.disabled = false;
+          pkBtn.innerHTML = orig;
+          if (errEl) {
+            errEl.textContent = r.error || "通行密钥验证未完成，请重试。";
+            errEl.hidden = false;
+          }
+        });
+      }
+    }
   }
 
   function refreshGoogleLoginUi() {
     apiFetch("/health")
       .then((h) => {
-        if (h.ok && h.data) applyGoogleLoginUi(h.data.googleQuickLoginEnabled);
+        if (h.ok && h.data) applyGoogleLoginUi(h.data.googleQuickLoginEnabled, h.data.passkeyEnabled);
       })
       .catch(() => {});
   }
@@ -778,7 +817,7 @@
     try {
       const h = await apiFetch("/health");
       if (h.ok && h.data) {
-        applyGoogleLoginUi(h.data.googleQuickLoginEnabled);
+        applyGoogleLoginUi(h.data.googleQuickLoginEnabled, h.data.passkeyEnabled);
       }
       if (h.ok && h.data?.authenticated) {
         showDashboard();

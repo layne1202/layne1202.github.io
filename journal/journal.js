@@ -1187,6 +1187,38 @@
       btn.href = SSO ? SSO.getGoogleLoginUrl("/journal/") : `${API_BASE}/google/auth-start?intent=login&next=%2Fjournal%2F`;
     }
     if (wrap) wrap.hidden = !Boolean(healthData?.googleQuickLoginEnabled);
+    const pkWrap = $("journal-passkey-wrap");
+    const pkBtn = $("journal-passkey-btn");
+    const sec = window.WithNanaSecurity;
+    if (pkWrap && sec) {
+      const canPk = Boolean(sec.isPasskeySupported?.() && !sec.isWeChatBrowser?.() && (healthData?.passkeyEnabled || sec.hasLocalPasskeyHint?.()));
+      pkWrap.hidden = !canPk;
+      if (canPk && pkBtn && !pkBtn.dataset.pkBound) {
+        pkBtn.dataset.pkBound = "1";
+        pkBtn.addEventListener("click", async () => {
+          showAuthBanner("");
+          const orig = pkBtn.innerHTML;
+          pkBtn.disabled = true;
+          pkBtn.textContent = "等待面容 ID / 通行密钥验证…";
+          const r = await sec.loginWithPasskey();
+          if (r.ok && r.data?.ok) {
+            if (!r.data.isOwner) {
+              pkBtn.disabled = false;
+              pkBtn.innerHTML = orig;
+              showAuthBanner("该通行密钥为伴侣权限，仅限千里暖居与运动间使用。", true);
+              return;
+            }
+            setSessionHint(true);
+            SSO?.broadcastLogin?.();
+            await bootApp();
+            return;
+          }
+          pkBtn.disabled = false;
+          pkBtn.innerHTML = orig;
+          showAuthBanner(r.error || "通行密钥验证未完成，请重试或使用账号密码登录。");
+        });
+      }
+    }
     window.StudyGoogle?.syncQuickLoginGate?.(healthData);
   }
 

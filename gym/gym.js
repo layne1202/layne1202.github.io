@@ -490,45 +490,35 @@
     $("kr-auth-gate").hidden = false;
     const sec = window.WithNanaSecurity;
     const passkeyEnabled = Boolean(opts?.passkeyEnabled);
-    const phoneAuthEnabled = Boolean(opts?.phoneAuthEnabled);
-    const tokenLoginEnabled = opts?.tokenLoginEnabled !== false;
-    const showFaceId = Boolean(sec?.isPasskeySupported?.() && (passkeyEnabled || sec.hasLocalPasskeyHint?.()));
+    const googleEnabled = Boolean(opts?.googleQuickLoginEnabled || opts?.googleEnabled);
     const wechatTip = $("kr-wechat-tip");
     if (wechatTip) wechatTip.hidden = !sec?.isWeChatBrowser?.();
-    const pkWrap = $("kr-passkey-login-wrap");
-    if (pkWrap) pkWrap.hidden = !showFaceId;
-    const phoneSlot = $("kr-phone-auth-slot");
-    if (phoneSlot) {
-      phoneSlot.hidden = !phoneAuthEnabled;
-      if (phoneAuthEnabled && sec?.mountPhoneAuthWidget) {
-        if (!krPhoneWidget) {
-          krPhoneWidget = sec.mountPhoneAuthWidget(phoneSlot, {
-            onError: (msg) => showAuthBanner(msg),
-            onClearError: () => showAuthBanner(""),
-            onSuccess: async () => {
-              showAuthBanner("");
-              window.SanctuarySSO?.broadcastLogin?.();
-              await bootKineticRoom();
-              if (state.authenticated) {
-                showToast(`欢迎来到栖光运动间，${state.viewer.name} ✦`, 1900);
-              }
+    const slot = $("kr-unified-auth-slot");
+    if (slot && sec?.mountUnifiedAuthGate) {
+      if (!krPhoneWidget) {
+        krPhoneWidget = sec.mountUnifiedAuthGate(slot, {
+          passkeyEnabled,
+          googleEnabled,
+          nextPath: "/gym/",
+          sessionDays: 30,
+          onError: (msg) => showAuthBanner(msg),
+          onClearError: () => showAuthBanner(""),
+          onSuccess: async () => {
+            showAuthBanner("");
+            window.SanctuarySSO?.broadcastLogin?.();
+            await bootKineticRoom();
+            if (state.authenticated) {
+              showToast(`欢迎来到栖光运动间，${state.viewer.name} ✦`, 1900);
             }
-          });
-        } else {
-          krPhoneWidget.reset();
-        }
+          }
+        });
+      } else {
+        krPhoneWidget.update?.({ passkeyEnabled, googleEnabled, sessionDays: 30 });
       }
     }
-    const pinStage = $("kr-pin-stage");
-    if (pinStage) pinStage.hidden = phoneAuthEnabled || !tokenLoginEnabled;
     const sub = $("kr-auth-sub");
-    if (sub) {
-      sub.textContent = phoneAuthEnabled
-        ? (showFaceId ? "受邀手机号 · 面容 ID · 30 天免登" : "受邀手机号注册 / 登录 · 30 天免登")
-        : (showFaceId ? "面容 ID · 30 天免登" : "30 天免登");
-    }
+    if (sub) sub.textContent = "统一身份验证 · 30 天安全免登";
     dismissBootVeil();
-    renderPinSlots("idle");
   }
 
   function clearAllPeekingPhotos() {
@@ -821,10 +811,8 @@
       if (res.status === 401) {
         clearKineticSwr();
         showAuthGate({
-          phoneAuthEnabled: Boolean(res.data?.phoneAuthEnabled),
           passkeyEnabled: Boolean(res.data?.passkeyEnabled),
-          tokenLoginEnabled: res.data?.tokenLoginEnabled !== false,
-          pinPublicDisabled: Boolean(res.data?.pinPublicDisabled)
+          googleQuickLoginEnabled: Boolean(res.data?.googleQuickLoginEnabled)
         });
         return;
       }

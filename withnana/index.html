@@ -147,97 +147,8 @@
 
         <div id="wn-auth-banner" class="wn-auth-banner" role="alert" hidden></div>
 
-        <!-- Primary iPhone Face ID / Passkey Unlock -->
-        <div id="wn-passkey-login-wrap" style="margin-bottom:0.9rem;" hidden>
-          <button type="button" id="wn-passkey-login-btn" class="wn-faceid-hero-btn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><path d="M9 10v1"/><path d="M15 10v1"/><path d="M12 10v3h-1"/><path d="M9.5 15.5a3.5 3.5 0 0 0 5 0"/></svg>
-            <span>面容 ID 一键解锁</span>
-          </button>
-        </div>
-
-        <!-- Primary Whitelisted Phone Register / Login Gate (Plan A) -->
-        <div id="wn-phone-auth-slot" hidden></div>
-
-        <!-- Legacy 4-Digit Starlight Keyhole (Hidden automatically when Phone Auth is enabled!) -->
-        <div id="wn-pin-stage" class="wn-pin-stage">
-          <div id="wn-pin-slots" class="wn-pin-slots" role="group" aria-label="输入4位专属时光信物">
-            <div class="wn-pin-slot is-current" data-pin-idx="0"><span class="wn-pin-star" aria-hidden="true">✦</span></div>
-            <div class="wn-pin-slot" data-pin-idx="1"><span class="wn-pin-star" aria-hidden="true">✦</span></div>
-            <div class="wn-pin-slot" data-pin-idx="2"><span class="wn-pin-star" aria-hidden="true">✦</span></div>
-            <div class="wn-pin-slot" data-pin-idx="3"><span class="wn-pin-star" aria-hidden="true">✦</span></div>
-          </div>
-
-          <div id="wn-numpad" class="wn-numpad" role="group" aria-label="时光信物数字键盘">
-            <button type="button" class="wn-num-key" data-num="1"><span>1</span></button>
-            <button type="button" class="wn-num-key" data-num="2"><span>2</span></button>
-            <button type="button" class="wn-num-key" data-num="3"><span>3</span></button>
-            <button type="button" class="wn-num-key" data-num="4"><span>4</span></button>
-            <button type="button" class="wn-num-key" data-num="5"><span>5</span></button>
-            <button type="button" class="wn-num-key" data-num="6"><span>6</span></button>
-            <button type="button" class="wn-num-key" data-num="7"><span>7</span></button>
-            <button type="button" class="wn-num-key" data-num="8"><span>8</span></button>
-            <button type="button" class="wn-num-key" data-num="9"><span>9</span></button>
-            <button type="button" class="wn-num-key wn-num-fn" data-num-action="clear" aria-label="清空已输入">清空</button>
-            <button type="button" class="wn-num-key" data-num="0"><span>0</span></button>
-            <button type="button" class="wn-num-key wn-num-fn" data-num-action="backspace" aria-label="删除一位">⌫</button>
-          </div>
-
-          <p class="wn-pin-caption" id="wn-pin-caption">
-            <span class="wn-pin-caption-dot" aria-hidden="true">✦</span>
-            <span>30 天免登</span>
-          </p>
-        </div>
-
-        <!-- Discreet Folded Legacy / Owner Account Entry -->
-        <div class="wn-alt-auth-wrap">
-          <button type="button" id="wn-alt-auth-toggle" class="wn-alt-auth-toggle" aria-expanded="false">
-            密语 / 账号登录 ▾
-          </button>
-
-          <div id="wn-alt-auth-panel" class="wn-alt-auth-panel" hidden>
-            <div class="wn-auth-tabs" role="tablist" aria-label="登录方式">
-              <button type="button" class="wn-auth-tab is-active" data-auth-mode="partner" role="tab" aria-selected="true">
-                密语
-              </button>
-              <button type="button" class="wn-auth-tab" data-auth-mode="owner" role="tab" aria-selected="false">
-                账号
-              </button>
-            </div>
-
-            <!-- Tab A: Nana's Couple Passphrase (Strictly Isolated to /withnana/) -->
-            <form id="wn-partner-form" class="wn-auth-form" autocomplete="off">
-              <label class="wn-field">
-                <span>专属密语</span>
-                <div class="wn-pass-wrap">
-                  <input id="wn-partner-pass" type="password" placeholder="输入密语" required>
-                  <button type="button" class="wn-text-toggle" data-toggle-pw="wn-partner-pass">显示</button>
-                </div>
-              </label>
-              <button type="submit" class="wn-btn-primary wn-btn-full" id="wn-partner-submit">
-                进入 ✦
-              </button>
-              <p class="wn-auth-hint" id="wn-partner-hint">记住登录 30 天</p>
-            </form>
-
-            <!-- Tab B: Owner Account Login -->
-            <form id="wn-owner-form" class="wn-auth-form" hidden>
-              <label class="wn-field">
-                <span>主理人账号</span>
-                <input id="wn-owner-user" type="text" autocomplete="username" placeholder="输入账号" required>
-              </label>
-              <label class="wn-field">
-                <span>主理人密码</span>
-                <div class="wn-pass-wrap">
-                  <input id="wn-owner-pass" type="password" autocomplete="current-password" placeholder="输入密码" required>
-                  <button type="button" class="wn-text-toggle" data-toggle-pw="wn-owner-pass">显示</button>
-                </div>
-              </label>
-              <button type="submit" class="wn-btn-primary wn-btn-full" id="wn-owner-submit">
-                以主理人身份入馆
-              </button>
-            </form>
-          </div>
-        </div>
+        <!-- Unified Big-Tech Auth Card (Passkey / Standard Account+Password / Owner Google OAuth) -->
+        <div id="wn-unified-auth-slot"></div>
       </div>
     </section>
 
@@ -1794,14 +1705,14 @@
 
     <!-- Leaflet + Map engine + Wedding Suite are lazy-loaded strictly on demand for instant startup -->
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
-    <script src="../assets/withnana-security.js?v=20261207zs" defer></script>
+    <script src="../assets/withnana-security.js?v=20261214m" defer></script>
     <script src="withnana-data.js?v=20261207zu" defer></script>
     <script src="withnana-vista.js?v=20261209c" defer></script>
     <script src="withnana-cottage-data.js?v=20261214l" defer></script>
     <script src="withnana-cottage.js?v=20261214l" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
     <script src="withnana-chat-bridge.js?v=20261214j" defer></script>
-    <script src="withnana.js?v=20261214h" defer></script>
+    <script src="withnana.js?v=20261214m" defer></script>
     <script src="../gym/gym-chat.js?v=20261214j" defer></script>
   </body>
 </html>

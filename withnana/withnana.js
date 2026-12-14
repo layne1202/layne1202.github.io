@@ -884,63 +884,44 @@
   let phoneAuthWidget = null;
 
   function showAuthGate(opts = {}) {
-    const partnerPassEnabled = typeof opts === "boolean" ? opts : Boolean(opts.partnerPassEnabled);
-    const phoneAuthEnabled = typeof opts === "object" && opts ? Boolean(opts.phoneAuthEnabled) : false;
-    const tokenLoginEnabled = typeof opts === "boolean" ? true : opts.tokenLoginEnabled !== false;
     const passkeyEnabled = typeof opts === "object" && opts ? Boolean(opts.passkeyEnabled) : false;
+    const googleEnabled = typeof opts === "object" && opts ? Boolean(opts.googleQuickLoginEnabled || opts.googleEnabled) : false;
     const sec = window.WithNanaSecurity;
-    const showFaceId = Boolean(sec?.isPasskeySupported?.() && (passkeyEnabled || sec.hasLocalPasskeyHint?.()));
     const wechatTip = $("wn-wechat-tip");
     if (wechatTip) wechatTip.hidden = !sec?.isWeChatBrowser?.();
 
-    const pkWrap = $("wn-passkey-login-wrap");
-    if (pkWrap) pkWrap.hidden = !showFaceId;
-
-    const phoneSlot = $("wn-phone-auth-slot");
-    if (phoneSlot) {
-      phoneSlot.hidden = !phoneAuthEnabled;
-      if (phoneAuthEnabled && sec?.mountPhoneAuthWidget) {
-        if (!phoneAuthWidget) {
-          phoneAuthWidget = sec.mountPhoneAuthWidget(phoneSlot, {
-            onError: (msg) => showAuthBanner(msg),
-            onClearError: () => showAuthBanner(""),
-            onSuccess: async (d) => {
-              showAuthBanner("");
-              playKeyholeUnlockChord();
-              try { navigator.vibrate?.(18); } catch {}
-              window.SanctuarySSO?.broadcastLogin?.();
-              await playWelcomeAndBoot({
-                role: d?.role === "her" ? "her" : "him",
-                displayName: d?.displayName || d?.name || (d?.role === "her" ? "娜娜" : "王振国"),
-                sessionDays: d?.sessionDays || 30
-              });
-            }
-          });
-        } else {
-          phoneAuthWidget.reset();
-        }
+    const slot = $("wn-unified-auth-slot");
+    if (slot && sec?.mountUnifiedAuthGate) {
+      if (!phoneAuthWidget) {
+        phoneAuthWidget = sec.mountUnifiedAuthGate(slot, {
+          passkeyEnabled,
+          googleEnabled,
+          nextPath: "/withnana/",
+          sessionDays: 30,
+          onError: (msg) => showAuthBanner(msg),
+          onClearError: () => showAuthBanner(""),
+          onSuccess: async (d) => {
+            showAuthBanner("");
+            playKeyholeUnlockChord();
+            try { navigator.vibrate?.(18); } catch {}
+            window.SanctuarySSO?.broadcastLogin?.();
+            await playWelcomeAndBoot({
+              role: d?.role === "her" ? "her" : "him",
+              displayName: d?.displayName || d?.name || (d?.role === "her" ? "娜娜" : "王振国"),
+              sessionDays: d?.sessionDays || 30
+            });
+          }
+        });
+      } else {
+        phoneAuthWidget.update?.({ passkeyEnabled, googleEnabled, sessionDays: 30 });
       }
     }
 
-    const showLegacyPin = !phoneAuthEnabled && tokenLoginEnabled;
-    pinState.tokenLoginEnabled = showLegacyPin;
+    pinState.tokenLoginEnabled = false;
     $("wn-app").hidden = true;
     $("wn-auth-gate").hidden = false;
-    resetPinInput(true);
-    setAuthTab(partnerPassEnabled ? "partner" : "owner");
-    setAltAuthOpen(!phoneAuthEnabled && !showLegacyPin && !showFaceId);
-    const pinStage = $("wn-pin-stage");
-    if (pinStage) pinStage.hidden = !showLegacyPin;
     const sub = $("wn-auth-sub");
-    if (sub) {
-      sub.textContent = phoneAuthEnabled
-        ? (showFaceId ? "受邀手机号 · 面容 ID · 30 天免登" : "受邀手机号注册 / 登录 · 30 天免登")
-        : (showFaceId ? "面容 ID · 30 天免登" : "30 天免登");
-    }
-    const hint = $("wn-partner-hint");
-    if (hint && !partnerPassEnabled) {
-      hint.textContent = "在「安全与设定」可配置密语或授权链接";
-    }
+    if (sub) sub.textContent = "统一身份验证 · 30 天安全免登";
     dismissBootVeil();
   }
 
@@ -1111,10 +1092,8 @@
         $("wn-app").hidden = true;
       }
       showAuthGate({
-        phoneAuthEnabled: Boolean(res.data?.phoneAuthEnabled),
-        partnerPassEnabled: Boolean(res.data?.partnerPassEnabled ?? true),
-        tokenLoginEnabled: res.data?.tokenLoginEnabled !== false,
-        passkeyEnabled: Boolean(res.data?.passkeyEnabled)
+        passkeyEnabled: Boolean(res.data?.passkeyEnabled),
+        googleQuickLoginEnabled: Boolean(res.data?.googleQuickLoginEnabled)
       });
       if (!silentAuthGate && res.status !== 401) {
         showAuthBanner(res.data?.error || "登录状态已过期，请重新验证身份");

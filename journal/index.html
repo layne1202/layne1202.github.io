@@ -618,6 +618,14 @@
 
         <div id="auth-status-banner" class="auth-banner" hidden></div>
 
+        <div id="journal-passkey-wrap" style="margin-bottom:14px;" hidden>
+          <button id="journal-passkey-btn" class="btn-primary btn-full" type="button" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><path d="M9 10v1"/><path d="M15 10v1"/><path d="M12 10v3h-1"/><path d="M9.5 15.5a3.5 3.5 0 0 0 5 0"/></svg>
+            <span>使用 面容 ID / 通行密钥 登录</span>
+          </button>
+          <div class="google-quick-divider" style="margin-top:12px;"><span>或使用账号密码</span></div>
+        </div>
+
         <form id="login-form" class="login-form" autocomplete="on" novalidate>
           <div class="field-group">
             <label for="login-username">用户名</label>
@@ -654,7 +662,7 @@
           <div class="login-options">
             <label class="checkbox-label">
               <input id="login-remember" type="checkbox" checked>
-              <span>在此设备保持登录 14 天</span>
+              <span>在此设备保持登录 30 天</span>
             </label>
           </div>
           <button id="login-submit" class="btn-primary btn-full" type="submit">
@@ -3888,11 +3896,12 @@
 
     <!-- Core Study scripts (all deferred for non-blocking HTML parse; Reader/Birds/WindowGallery ~646 KB lazy-loaded on demand!) -->
     <script src="../assets/site-sso.js?v=20261206a" defer></script>
+    <script src="../assets/withnana-security.js?v=20261214m" defer></script>
     <script src="sanctuary-astronomy.js?v=20261206p" defer></script>
     <script src="wisdom-bank.js?v=20261206p" defer></script>
     <script src="sanctuary-seal.js?v=20261206p" defer></script>
     <script src="sanctuary-motion.js?v=20261206p" defer></script>
-    <script src="journal.js?v=20261208k" defer></script>
+    <script src="journal.js?v=20261214m" defer></script>
     <script src="diary.js?v=20261206p" defer></script>
     <script src="sanctuary-window-scenes.js?v=20261206p" defer></script>
     <script src="sanctuary-atelier.js?v=20261206p" defer></script>

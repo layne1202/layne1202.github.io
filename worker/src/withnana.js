@@ -2106,6 +2106,9 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const herCodeConfigured = Boolean(profile?.partner_pass_hash || cleanStr(env.WITHNANA_HER_CODE || "", 64));
     const phoneAuthEnabled = Boolean(normalizeCnPhone(env.WITHNANA_HIM_PHONE) || normalizeCnPhone(env.WITHNANA_HER_PHONE));
     const hydratedTitle = hydrateProfile(profile, false).siteTitle;
+    const googleQuickLoginEnabled = typeof helpers.isGoogleQuickLoginEnabled === "function"
+      ? await helpers.isGoogleQuickLoginEnabled().catch(() => false)
+      : false;
     return jsonResponse(
       {
         ok: true,
@@ -2116,10 +2119,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         passkeyEnabled: pkStats.totalPasskeys > 0,
         passkeyCount: pkStats.totalPasskeys,
         myPasskeyCount: pkStats.myPasskeys,
-        phoneAuthEnabled,
-        pinPublicDisabled,
-        tokenLoginEnabled: !pinPublicDisabled && (himCodeConfigured || herCodeConfigured),
-        partnerPassEnabled: herCodeConfigured,
+        googleQuickLoginEnabled,
+        unifiedAuth: true,
         sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
         siteTitle: hydratedTitle
       },
@@ -2238,8 +2239,151 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     return appendOwnerJournalSso(pkResp, matchedRole === "him", helpers);
   }
 
-  // ==================== WHITELISTED COUPLE PHONE REGISTER & LOGIN (PLAN A) ====================
-  if (subPath === "/auth/phone-check" && method === "POST") {
+  // ==================== UNIFIED STANDARD ACCOUNT + PASSWORD LOGIN (BIG-TECH RBAC) ====================
+  // Single standard login endpoint with strict OWASP anti-enumeration & role isolation:
+  // - Owner ("him"): issues 30-day withnana_session + 30-day journal_session SSO across all private spaces.
+  // - Partner ("her", Nana): issues ONLY 30-day withnana_session strictly scoped to /withnana/ & /gym/.
+  if (subPath === "/auth/login" && method === "POST") {
+    const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || "unknown";
+    const ipKey = `wn_login:${ip}`;
+    const rl = await checkPartnerRateLimit(env.DB, ipKey);
+    if (rl.locked) {
+      return jsonResponse(
+        {
+          error: rl.globalLocked
+            ? `安全防护已激活，请 ${rl.mins} 分钟后再试（已绑定设备仍可用面容 ID 解锁）`
+            : `尝试次数过多，请 ${rl.mins} 分钟后再试。`
+        },
+        429
+      );
+    }
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const rawAccount = String(parsed.data?.account || parsed.data?.username || "").trim();
+    const rawPassword = typeof parsed.data?.password === "string" ? parsed.data.password : "";
+    if (!rawAccount || !rawPassword) {
+      return jsonResponse({ error: "请输入账号和密码" }, 400);
+    }
+
+    const [profile, v2Row] = await Promise.all([loadProfileRaw(env.DB), loadCottageV2Raw(env.DB)]);
+    const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+    const accLower = rawAccount.toLowerCase();
+    const ownerUser = String(env.JOURNAL_USERNAME || "").trim().toLowerCase();
+    const phoneDigits = normalizeCnPhone(rawAccount);
+    const phoneRole = phoneDigits ? matchWhitelistedPhoneRole(phoneDigits, env) : "";
+
+    let candidateRole = "";
+    if (
+      (ownerUser && accLower === ownerUser) ||
+      accLower === "him" ||
+      accLower === "振国" ||
+      accLower === "王振国" ||
+      phoneRole === "him"
+    ) {
+      candidateRole = "him";
+    } else if (
+      accLower === "nana" ||
+      accLower === "her" ||
+      accLower === "娜娜" ||
+      phoneRole === "her"
+    ) {
+      candidateRole = "her";
+    }
+
+    let verified = false;
+    const iterations = Math.min(100000, Math.max(10000, Number(env.PBKDF2_ITERATIONS || 100000)));
+    if (candidateRole === "him") {
+      if (env.JOURNAL_PASSWORD_HASH && env.JOURNAL_PASSWORD_SALT) {
+        const computed = await derivePasswordHash(rawPassword, env.JOURNAL_PASSWORD_SALT, iterations);
+        if (timingSafeEqualStr(computed.toLowerCase(), String(env.JOURNAL_PASSWORD_HASH).toLowerCase())) {
+          verified = true;
+        }
+      }
+      const himRec = v2Prefs?.phoneAuth?.him;
+      if (!verified && himRec?.hash && himRec?.salt) {
+        const computed2 = await derivePasswordHash(rawPassword.trim(), himRec.salt, iterations);
+        if (timingSafeEqualStr(computed2.toLowerCase(), String(himRec.hash).toLowerCase())) {
+          verified = true;
+        }
+      }
+    } else if (candidateRole === "her") {
+      const herRec = v2Prefs?.phoneAuth?.her;
+      if (herRec?.hash && herRec?.salt) {
+        const computed = await derivePasswordHash(rawPassword.trim(), herRec.salt, iterations);
+        if (timingSafeEqualStr(computed.toLowerCase(), String(herRec.hash).toLowerCase())) {
+          verified = true;
+        }
+      }
+      if (!verified && profile?.partner_pass_hash && profile?.partner_pass_salt) {
+        const computed2 = await derivePasswordHash(rawPassword.trim(), profile.partner_pass_salt, iterations);
+        if (timingSafeEqualStr(computed2.toLowerCase(), String(profile.partner_pass_hash).toLowerCase())) {
+          verified = true;
+        }
+      }
+    }
+
+    if (!verified || !candidateRole) {
+      const fail = await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount, rl.globalFailCount);
+      const remain = Math.max(0, MAX_LOGIN_FAILS - fail.nextCount);
+      return jsonResponse(
+        {
+          error: fail.globalLockedUntil
+            ? "安全防护已触发全站冷却，请稍后再试或使用面容 ID 解锁。"
+            : remain > 0
+              ? `账号或密码不正确（还可尝试 ${remain} 次）`
+              : "尝试次数过多，请 15 分钟后再试。"
+        },
+        fail.lockedUntil || fail.globalLockedUntil ? 429 : 401
+      );
+    }
+
+    await clearPartnerLoginFailures(env.DB, ipKey);
+    const issued = await issueTrackedSession(
+      env.DB,
+      env.SESSION_SECRET,
+      profile.partner_token_version,
+      helpers,
+      candidateRole,
+      "password",
+      request
+    );
+    const rawName = candidateRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
+    const displayName = candidateRole === "him" ? (/^王/.test(rawName) ? rawName : `王${rawName}`) : rawName;
+    const resp = jsonResponse(
+      {
+        ok: true,
+        role: candidateRole,
+        isOwner: candidateRole === "him",
+        authVia: "password",
+        hasJournalSso: candidateRole === "him",
+        name: rawName,
+        displayName,
+        sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
+        expiresAt: issued.expiresAt
+      },
+      200,
+      { "Set-Cookie": buildPartnerCookie(issued.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain) }
+    );
+    return appendOwnerJournalSso(resp, candidateRole === "him", helpers);
+  }
+
+  // Legacy cluttered auth endpoints retired immediately (410 Gone)
+  if (
+    (subPath === "/auth/phone-check" ||
+      subPath === "/auth/phone-register" ||
+      subPath === "/auth/phone-login" ||
+      subPath === "/auth/token-login" ||
+      subPath === "/auth/partner-login") &&
+    method === "POST"
+  ) {
+    return jsonResponse(
+      { error: "旧版登录方式已全面升级下线，请刷新页面使用「面容 ID / 标准账号密码」统一登录。" },
+      410
+    );
+  }
+
+  // ==================== RETIRED LEGACY AUTH BLOCK (NO-OP) ====================
+  if (false && subPath === "/auth/phone-check" && method === "POST") {
     const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || "unknown";
     const ipKey = `wn_phone:${ip}`;
     const rl = await checkPartnerRateLimit(env.DB, ipKey);
@@ -2672,20 +2816,21 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       const himCodeConfigured = Boolean(cleanStr(env.WITHNANA_HIM_CODE || "", 64) || v2Prefs?.himCodeHash);
       const herCodeConfigured = Boolean(profile?.partner_pass_hash || cleanStr(env.WITHNANA_HER_CODE || "", 64));
       const phoneAuthEnabled = Boolean(normalizeCnPhone(env.WITHNANA_HIM_PHONE) || normalizeCnPhone(env.WITHNANA_HER_PHONE));
+      const googleQuickLoginEnabled = typeof helpers.isGoogleQuickLoginEnabled === "function"
+        ? await helpers.isGoogleQuickLoginEnabled().catch(() => false)
+        : false;
       return jsonResponse(
         {
           ok: false,
           authenticated: false,
           error:
             subPath === "/gym/bootstrap"
-              ? "请先验证你们的专属身份后再进入栖光运动间"
-              : "请先验证你们的专属身份后再进入千里暖居",
+              ? "请先验证身份后再进入栖光运动间"
+              : "请先验证身份后再进入千里暖居",
           passkeyEnabled: pkStats.totalPasskeys > 0,
           passkeyCount: pkStats.totalPasskeys,
-          phoneAuthEnabled,
-          pinPublicDisabled,
-          tokenLoginEnabled: !pinPublicDisabled && (himCodeConfigured || herCodeConfigured),
-          partnerPassEnabled: herCodeConfigured,
+          googleQuickLoginEnabled,
+          unifiedAuth: true,
           sessionDays: WITHNANA_CONSTRAINTS.SESSION_DAYS,
           siteTitle: subPath === "/gym/bootstrap" ? "栖光运动间 · Kinetic Room" : hydrateProfile(profile, false).siteTitle
         },
@@ -2934,8 +3079,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     return jsonResponse({ ok: true, pinPublicDisabled: nextPinDisabled });
   }
 
-  // Authenticated Phone Password Management (Change self password OR Owner reset partner's activation)
-  if (subPath === "/security/phone-password" && method === "POST") {
+  // Authenticated Password Management (Unified: Owner can set/update partner password; self can change password)
+  if ((subPath === "/security/partner-password" || subPath === "/security/phone-password") && method === "POST") {
     const parsed = await readJsonBody(request);
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
     const d = parsed.data || {};
@@ -2944,6 +3089,24 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const curPrefs = parseJsonSafe(v2Row?.prefs_json, {});
     const phoneAuth = curPrefs?.phoneAuth && typeof curPrefs.phoneAuth === "object" ? { ...curPrefs.phoneAuth } : {};
     const now = new Date().toISOString();
+
+    if (action === "set-partner") {
+      if (!isOwner) return jsonResponse({ error: "仅主理人可设置伴侣登录密码" }, 403);
+      const nextPassword = typeof d.password === "string" ? d.password.trim() : "";
+      if (nextPassword.length < 6 || nextPassword.length > 64) {
+        return jsonResponse({ error: "密码需为 6–64 位字符" }, 400);
+      }
+      const iterations = Number(env.PBKDF2_ITERATIONS || 100000);
+      const salt = randomHex(16);
+      const hash = await derivePasswordHash(nextPassword, salt, iterations);
+      phoneAuth.her = { hash, salt, setAt: now };
+      const nextPrefs = { ...curPrefs, phoneAuth };
+      await env.DB
+        .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
+        .bind(JSON.stringify(nextPrefs), now)
+        .run();
+      return jsonResponse({ ok: true, herRegistered: true });
+    }
 
     if (action === "reset-partner") {
       if (!isOwner) return jsonResponse({ error: "仅主理人可重置伴侣手机号密码" }, 403);

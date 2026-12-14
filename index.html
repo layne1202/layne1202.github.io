@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
     <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
     <meta name="bingbot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
-    <title>Private Space</title>
+    <title>Zhenguo Wang · Private Academic Homepage</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500&family=Noto+Serif+SC:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&family=Saira+Extra+Condensed:wght@500;700;800&display=swap" rel="stylesheet">
@@ -22,98 +22,67 @@
     <link id="site-gate-css" rel="stylesheet" href="assets/site-gate.css?v=20261202a">
   </head>
   <body class="is-site-locked">
-    <!-- Silent Boot Veil while verifying existing HttpOnly SSO session -->
+    <!-- Silent Boot Veil while verifying existing HttpOnly homepage access cookie -->
     <div id="site-boot-veil" class="site-boot-veil" aria-hidden="true">
       <div class="boot-emblem-stack">
         <div class="boot-seal">
           <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
         </div>
-        <p class="boot-caption">正在核验访问权限……</p>
+        <p class="boot-caption">正在核验访问密钥……</p>
       </div>
     </div>
 
-    <!-- Zero-Leak Private Access Gate (Revealed only when unauthenticated or session expired) -->
+    <!-- Minimalist Access Key Gate for Academic Homepage -->
     <main id="site-lock-gate" class="site-lock-gate" hidden>
       <div class="gate-top-tools">
         <button id="gate-theme-toggle" class="gate-theme-btn" type="button" aria-pressed="false">深色</button>
       </div>
 
-      <section class="gate-card" aria-label="私人主页访问验证">
+      <section class="gate-card" aria-label="个人主页访问验证">
         <div class="gate-seal-box" aria-hidden="true">
           <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/><circle cx="12" cy="15.5" r="1.2"/></svg>
         </div>
-        <p class="gate-eyebrow">PRIVATE SANCTUARY</p>
-        <h1 class="gate-title">私人空间 · 暂不对外公开</h1>
-        <p class="gate-subtitle">此个人主页暂不对外公开，仅限授权访问。<br>This personal site is currently private.</p>
+        <p class="gate-eyebrow">ACADEMIC HOMEPAGE</p>
+        <h1 class="gate-title">个人学术主页</h1>
+        <p class="gate-subtitle">请输入访问密钥浏览学术主页内容。<br>Enter the access key to view this homepage.</p>
 
         <div id="gate-status-banner" class="gate-banner" hidden></div>
 
-        <form id="gate-form" class="gate-form" autocomplete="on" novalidate>
+        <form id="gate-form" class="gate-form" autocomplete="off" novalidate>
           <div class="gate-field">
-            <label for="gate-username">用户名</label>
-            <input
-              id="gate-username"
-              name="username"
-              type="text"
-              autocomplete="username"
-              placeholder="输入授权用户名"
-              required
-              autocapitalize="none"
-              spellcheck="false"
-            >
-          </div>
-
-          <div class="gate-field">
-            <label for="gate-password">密码</label>
+            <label for="gate-access-key">访问密钥 / Access Key</label>
             <div class="gate-pwd-wrap">
               <input
-                id="gate-password"
-                name="password"
+                id="gate-access-key"
+                name="accessKey"
                 type="password"
-                autocomplete="current-password"
-                placeholder="输入访问密码"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+                placeholder="输入访问密钥"
                 required
               >
-              <button id="gate-pwd-eye" class="gate-pwd-eye" type="button" aria-label="显示或隐藏密码">显示</button>
+              <button id="gate-pwd-eye" class="gate-pwd-eye" type="button" aria-label="显示或隐藏密钥">显示</button>
             </div>
           </div>
 
-          <label class="gate-remember">
-            <input id="gate-remember" type="checkbox" checked>
-            <span>在此设备保持登录 14 天（全站四空间互通）</span>
-          </label>
-
-          <button id="gate-submit" class="gate-submit-btn" type="submit">验证身份并进入</button>
+          <button id="gate-submit" class="gate-submit-btn" type="submit">进入主页</button>
         </form>
-
-        <div id="gate-google-wrap" class="gate-google-wrap" hidden>
-          <div class="gate-or"><span>或使用已绑定账号</span></div>
-          <a id="gate-google-btn" class="gate-google-btn" href="/api/journal/google/auth-start?intent=login&amp;next=%2F">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
-              <path fill="#FBBC05" d="M5.27 14.29A7.12 7.12 0 0 1 4.9 12c0-.79.14-1.56.37-2.29V6.62H1.29A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.98-3.09z"/>
-              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
-            </svg>
-            <span>使用已绑定的 Google 账号一键进入</span>
-          </a>
-        </div>
 
         <div class="gate-rule" aria-hidden="true"><span>✦</span></div>
 
         <div id="gate-badge-wrap" class="gate-badge-wrap" tabindex="0">
           <span class="gate-badge">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9.5" r="3.2"/><path d="M10.4 12.2L9.2 19h5.6l-1.2-6.8"/></svg>
-            <span>端到端零知识封缄 · 唯执钥者可启</span>
+            <span>服务端加密校验 · 30 天免重复输入</span>
           </span>
           <div class="gate-tip" role="tooltip">
-            PBKDF2-SHA256 (100,000 次迭代) · HttpOnly SameSite 密钥会话 · 5 次防爆破锁定
+            PBKDF2-SHA256 服务端校验 · HttpOnly SameSite 独立会话 · 5 次防爆破冷却
           </div>
         </div>
       </section>
     </main>
 
-    <script src="assets/site-sso.js?v=20261202a"></script>
-    <script src="assets/site-gate.js?v=20261202b"></script>
+    <script src="assets/site-gate.js?v=20261214m"></script>
   </body>
 </html>

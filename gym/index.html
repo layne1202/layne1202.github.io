@@ -108,42 +108,8 @@
 
         <div id="kr-auth-banner" class="kr-auth-banner" role="alert" hidden></div>
 
-        <!-- Primary iPhone Face ID / Passkey Unlock -->
-        <div id="kr-passkey-login-wrap" style="margin-bottom:14px;" hidden>
-          <button type="button" id="kr-passkey-login-btn" class="wn-faceid-hero-btn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M16 20h2a2 2 0 0 0 2-2v-2"/><path d="M9 10v1"/><path d="M15 10v1"/><path d="M12 10v3h-1"/><path d="M9.5 15.5a3.5 3.5 0 0 0 5 0"/></svg>
-            <span>面容 ID 一键解锁</span>
-          </button>
-        </div>
-
-        <!-- Primary Whitelisted Phone Register / Login Gate (Plan A) -->
-        <div id="kr-phone-auth-slot" hidden></div>
-
-        <div id="kr-pin-stage">
-          <div class="kr-pin-slots" id="kr-pin-slots" role="group" aria-label="输入4位专属时光信物">
-            <div class="kr-pin-slot is-current" data-pin-idx="0"><span>✦</span></div>
-            <div class="kr-pin-slot" data-pin-idx="1"><span>✦</span></div>
-            <div class="kr-pin-slot" data-pin-idx="2"><span>✦</span></div>
-            <div class="kr-pin-slot" data-pin-idx="3"><span>✦</span></div>
-          </div>
-
-          <div class="kr-numpad" id="kr-numpad" role="group" aria-label="数字键盘">
-            <button type="button" class="kr-num-key" data-num="1">1</button>
-            <button type="button" class="kr-num-key" data-num="2">2</button>
-            <button type="button" class="kr-num-key" data-num="3">3</button>
-            <button type="button" class="kr-num-key" data-num="4">4</button>
-            <button type="button" class="kr-num-key" data-num="5">5</button>
-            <button type="button" class="kr-num-key" data-num="6">6</button>
-            <button type="button" class="kr-num-key" data-num="7">7</button>
-            <button type="button" class="kr-num-key" data-num="8">8</button>
-            <button type="button" class="kr-num-key" data-num="9">9</button>
-            <button type="button" class="kr-num-key is-fn" data-num-action="clear">清空</button>
-            <button type="button" class="kr-num-key" data-num="0">0</button>
-            <button type="button" class="kr-num-key is-fn" data-num-action="backspace" aria-label="删除一位">⌫</button>
-          </div>
-        </div>
-
-        <p class="kr-auth-foot" id="kr-auth-foot">从暖居侧门进入免密直达 · <a href="../withnana/" style="color:var(--kr-amber);text-decoration:none;font-weight:700;">用长密语/主理人账号登录</a></p>
+        <!-- Unified Big-Tech Auth Card (Passkey / Standard Account+Password / Owner Google OAuth) -->
+        <div id="kr-unified-auth-slot"></div>
       </div>
     </section>
 
@@ -1015,8 +981,8 @@
     <div id="kr-toast" class="kr-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
-    <script src="../assets/withnana-security.js?v=20261207zs" defer></script>
-    <script src="gym.js?v=20261214g" defer></script>
+    <script src="../assets/withnana-security.js?v=20261214m" defer></script>
+    <script src="gym.js?v=20261214m" defer></script>
     <script src="gym-guides.js?v=20261214k" defer></script>
   </body>
 </html>

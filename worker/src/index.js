@@ -43,12 +43,13 @@ function scheduleBg(ctx, promise) {
 }
 
 const SESSION_COOKIE = "journal_session";
+const HOME_ACCESS_COOKIE = "home_access";
 const PBKDF2_ITERATIONS = 100000; // Maximum supported by Cloudflare Workers Web Crypto API
 const MAX_LOGIN_FAILURES = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 const SHORT_SESSION_SECONDS = 24 * 60 * 60; // 24 hours
-const REMEMBER_SESSION_SECONDS = 14 * 24 * 60 * 60; // 14 days
-const SLIDING_RENEW_THRESHOLD_SECONDS = 7 * 24 * 60 * 60; // Silently refresh remembered sessions when < 7 days remain
+const REMEMBER_SESSION_SECONDS = 30 * 24 * 60 * 60; // Unified 30-day session across all spaces
+const SLIDING_RENEW_THRESHOLD_SECONDS = 15 * 24 * 60 * 60; // Silently refresh remembered sessions when < 15 days remain
 
 const DEFAULT_HABITS = [
   { id: "habit_research", name: "深度科研", icon: "◈", color: "#2f6f8f", sort_order: 1 },
@@ -584,6 +585,122 @@ function isServerConfigured(env) {
     env.JOURNAL_PASSWORD_HASH &&
     env.JOURNAL_PASSWORD_SALT &&
     env.SESSION_SECRET
+  );
+}
+
+function buildHomeAccessCookie(token, maxAgeSeconds, isHttps, crossSubdomain = false) {
+  const attrs = [
+    `${HOME_ACCESS_COOKIE}=${encodeURIComponent(token)}`,
+    "Path=/",
+    "HttpOnly",
+    crossSubdomain ? "SameSite=Lax" : "SameSite=Strict",
+    `Max-Age=${maxAgeSeconds}`
+  ];
+  if (isHttps) attrs.push("Secure");
+  return attrs.join("; ");
+}
+
+function buildClearHomeAccessCookie(isHttps, crossSubdomain = false) {
+  const attrs = [
+    `${HOME_ACCESS_COOKIE}=`,
+    "Path=/",
+    "HttpOnly",
+    crossSubdomain ? "SameSite=Lax" : "SameSite=Strict",
+    "Max-Age=0"
+  ];
+  if (isHttps) attrs.push("Secure");
+  return attrs.join("; ");
+}
+
+async function checkHomeAccess(request, env) {
+  if (!env?.SESSION_SECRET) return false;
+  const cookies = parseCookies(request.headers.get("cookie") || "");
+  const tok = cookies[HOME_ACCESS_COOKIE];
+  if (tok) {
+    const payload = await verifySessionToken(tok, env.SESSION_SECRET);
+    if (payload && payload.sub === "site:home") return true;
+  }
+  if (isServerConfigured(env)) {
+    const ownerSess = await checkAuth(request, env);
+    if (ownerSess) return true;
+  }
+  return false;
+}
+
+async function handleSiteAccess(request, env) {
+  const unlocked = await checkHomeAccess(request, env);
+  return jsonResponse({ ok: true, unlocked });
+}
+
+async function handleSiteUnlock(request, env) {
+  if (!env?.DB || !env?.SESSION_SECRET) {
+    return jsonResponse({ error: "服务尚未完成配置" }, 503);
+  }
+  const parsed = await readJsonBody(request);
+  if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+  const rawKey = typeof parsed.data?.key === "string" ? parsed.data.key.trim() : "";
+  if (!rawKey) return jsonResponse({ error: "请输入访问密钥" }, 400);
+
+  const ipKey = `site_home:${getClientIp(request)}`;
+  const now = Date.now();
+  const attempt = await env.DB
+    .prepare("SELECT fail_count, locked_until FROM login_attempts WHERE ip_key = ?")
+    .bind(ipKey)
+    .first();
+  if (attempt && Number(attempt.locked_until) > now) {
+    const remainMin = Math.max(1, Math.ceil((Number(attempt.locked_until) - now) / 60000));
+    return jsonResponse({ error: `尝试次数过多，请约 ${remainMin} 分钟后再试。` }, 429);
+  }
+
+  let valid = false;
+  const cfg = await env.DB
+    .prepare("SELECT key_hash, key_salt FROM site_access_config WHERE id = 'homepage'")
+    .first()
+    .catch(() => null);
+  if (cfg?.key_hash && cfg?.key_salt) {
+    const computed = await derivePasswordHash(rawKey, cfg.key_salt, PBKDF2_ITERATIONS);
+    valid = timingSafeEqualString(computed.toLowerCase(), String(cfg.key_hash).toLowerCase());
+  } else if (env.HOMEPAGE_ACCESS_KEY) {
+    valid = timingSafeEqualString(rawKey, String(env.HOMEPAGE_ACCESS_KEY).trim());
+  }
+
+  if (!valid) {
+    const prevCount = attempt && Number(attempt.locked_until) <= now && Number(attempt.locked_until) > 0 ? 0 : Number(attempt?.fail_count || 0);
+    const nextCount = prevCount + 1;
+    const lockedUntil = nextCount >= MAX_LOGIN_FAILURES ? now + LOCK_DURATION_MS : 0;
+    await env.DB
+      .prepare(
+        `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(ip_key) DO UPDATE SET fail_count = excluded.fail_count, locked_until = excluded.locked_until, updated_at = excluded.updated_at`
+      )
+      .bind(ipKey, nextCount, lockedUntil, now)
+      .run();
+    const remain = Math.max(0, MAX_LOGIN_FAILURES - nextCount);
+    return jsonResponse(
+      { error: remain > 0 ? `访问密钥不正确，还有 ${remain} 次尝试机会。` : "尝试次数过多，请 15 分钟后再试。" },
+      lockedUntil ? 429 : 401
+    );
+  }
+
+  await env.DB.prepare("DELETE FROM login_attempts WHERE ip_key = ?").bind(ipKey).run();
+  const isHttps = isRequestHttps(request);
+  const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
+  const { token } = await createSessionToken("site:home", env.SESSION_SECRET, REMEMBER_SESSION_SECONDS);
+  return jsonResponse(
+    { ok: true, unlocked: true },
+    200,
+    { "Set-Cookie": buildHomeAccessCookie(token, REMEMBER_SESSION_SECONDS, isHttps, crossSubdomain) }
+  );
+}
+
+function handleSiteLock(request, env) {
+  const isHttps = isRequestHttps(request);
+  const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
+  return jsonResponse(
+    { ok: true, unlocked: false },
+    200,
+    { "Set-Cookie": buildClearHomeAccessCookie(isHttps, crossSubdomain) }
   );
 }
 
@@ -4060,7 +4177,19 @@ export default {
     }
 
     try {
-      // Public first-party homepage analytics endpoints (no auth cookie required)
+      // Public first-party homepage access-key gate & analytics endpoints
+      if ((path === "/api/site/access" || path === "/api/journal/site/access") && method === "GET") {
+        return withCors(await handleSiteAccess(request, env));
+      }
+
+      if ((path === "/api/site/unlock" || path === "/api/journal/site/unlock") && method === "POST") {
+        return withCors(await handleSiteUnlock(request, env));
+      }
+
+      if ((path === "/api/site/lock" || path === "/api/journal/site/lock") && method === "POST") {
+        return withCors(handleSiteLock(request, env));
+      }
+
       if ((path === "/api/site/collect" || path === "/api/journal/site/collect") && method === "POST") {
         return withCors(await handleSiteCollect(request, env));
       }
@@ -4072,6 +4201,10 @@ export default {
       if (path === "/api/journal/health" && method === "GET") {
         const session = isServerConfigured(env) ? await checkAuth(request, env) : null;
         const googleQuickLoginEnabled = isServerConfigured(env) ? await isGoogleQuickLoginEnabled(env) : false;
+        const pkRow = env.DB
+          ? await env.DB.prepare("SELECT COUNT(*) AS cnt FROM wn_passkeys WHERE role = 'him'").first().catch(() => null)
+          : null;
+        const passkeyEnabled = Number(pkRow?.cnt || 0) > 0;
         const renewedCookie = session ? await maybeBuildSlidingSessionCookie(request, env, session) : "";
         return withCors(
           jsonResponse(
@@ -4080,6 +4213,8 @@ export default {
               configured: isServerConfigured(env),
               authenticated: Boolean(session),
               googleQuickLoginEnabled,
+              passkeyEnabled,
+              sessionDays: 30,
               runtime: env.RUNTIME_MODE || "cloudflare-d1"
             },
             200,
@@ -4158,6 +4293,7 @@ export default {
         return withCors(
           await handleWithNanaRequest(request, env, path, method, {
             checkOwnerAuth: () => (isServerConfigured(env) ? checkAuth(request, env) : Promise.resolve(null)),
+            isGoogleQuickLoginEnabled: () => (isServerConfigured(env) ? isGoogleQuickLoginEnabled(env) : Promise.resolve(false)),
             issueOwnerJournalCookie: async () => {
               if (!isServerConfigured(env)) return "";
               const { token } = await createSessionToken(
@@ -4193,7 +4329,10 @@ export default {
       if (!session) {
         // 1-RTT cold-boot support: /bootstrap 401 carries login-gate flags directly so frontend skips fallback /health!
         if (path === "/api/journal/bootstrap" && method === "GET") {
-          const googleQuickLoginEnabled = await isGoogleQuickLoginEnabled(env).catch(() => false);
+          const [googleQuickLoginEnabled, pkRow] = await Promise.all([
+            isGoogleQuickLoginEnabled(env).catch(() => false),
+            env.DB ? env.DB.prepare("SELECT COUNT(*) AS cnt FROM wn_passkeys WHERE role = 'him'").first().catch(() => null) : Promise.resolve(null)
+          ]);
           return withCors(
             jsonResponse(
               {
@@ -4201,6 +4340,8 @@ export default {
                 authenticated: false,
                 configured: isServerConfigured(env),
                 googleQuickLoginEnabled,
+                passkeyEnabled: Number(pkRow?.cnt || 0) > 0,
+                sessionDays: 30,
                 error: "未登录或登录已过期，请重新验证身份。"
               },
               401
