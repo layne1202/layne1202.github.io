@@ -701,8 +701,17 @@
         border-color: #c8703b;
         box-shadow: 0 0 0 3px rgba(200, 112, 59, 0.16);
       }
-      [data-theme="dark"] .wn-ua-input, .is-candlelight .wn-ua-input, body.kr-dark .wn-ua-input {
-        background: rgba(24, 22, 20, 0.72); border-color: rgba(255, 238, 218, 0.18); color: #f6efe6;
+      [data-theme="dark"] .wn-ua-input,
+      .is-candlelight .wn-ua-input,
+      html.is-candlelight-init .wn-ua-input,
+      html.is-kinetic-dark .wn-ua-input,
+      body.kr-dark .wn-ua-input {
+        background: rgba(24, 22, 20, 0.78); border-color: rgba(255, 238, 218, 0.22); color: #f6efe6;
+      }
+      html.is-kinetic-dark .wn-ua-input::placeholder,
+      .is-candlelight .wn-ua-input::placeholder,
+      html.is-candlelight-init .wn-ua-input::placeholder {
+        color: rgba(232, 220, 206, 0.52);
       }
       .wn-ua-eye {
         position: absolute; right: 8px; border: none; background: transparent; cursor: pointer;
@@ -724,8 +733,12 @@
         font-size: 0.85rem; font-weight: 600; transition: background 0.16s ease, border-color 0.16s ease;
       }
       .wn-ua-google-btn:hover { border-color: rgba(128, 112, 96, 0.48); background: rgba(255, 255, 255, 0.95); }
-      [data-theme="dark"] .wn-ua-google-btn, .is-candlelight .wn-ua-google-btn, body.kr-dark .wn-ua-google-btn {
-        background: rgba(34, 30, 27, 0.72); border-color: rgba(255, 238, 218, 0.18); color: #f6efe6;
+      [data-theme="dark"] .wn-ua-google-btn,
+      .is-candlelight .wn-ua-google-btn,
+      html.is-candlelight-init .wn-ua-google-btn,
+      html.is-kinetic-dark .wn-ua-google-btn,
+      body.kr-dark .wn-ua-google-btn {
+        background: rgba(34, 30, 27, 0.78); border-color: rgba(255, 238, 218, 0.22); color: #f6efe6;
       }
       .wn-ua-meta { margin: 2px 0 0; text-align: center; font-size: 0.73rem; opacity: 0.62; }
     `;
