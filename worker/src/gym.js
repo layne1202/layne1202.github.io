@@ -174,6 +174,822 @@ function sanitizeImageDataUrl(val, maxChars) {
   return s;
 }
 
+function sanitizeImageRef(val, maxChars) {
+  if (typeof val !== "string") return "";
+  const s = val.trim();
+  if (!s) return "";
+  if (/^\/api\/journal\/withnana\/gym\/guides\/media\/[A-Za-z0-9_-]+(?:\?[A-Za-z0-9_=&.-]*)?$/.test(s)) {
+    return s.slice(0, 220);
+  }
+  return sanitizeImageDataUrl(s, maxChars);
+}
+
+function sanitizeSourceRef(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const platform = raw.platform === "x" ? "x" : raw.platform === "xhs" ? "xhs" : "";
+  const url = cleanStr(raw.url || "", 400);
+  if (!platform || !/^https?:\/\//i.test(url)) return null;
+  return {
+    platform,
+    url,
+    authorName: cleanStr(raw.authorName || "", 60),
+    authorHandle: cleanStr(raw.authorHandle || "", 60)
+  };
+}
+
+/* ==================== POST SAVER: XIAOHONGSHU & X LINK PARSER + MEDIA REHOSTING ==================== */
+const SOCIAL_ALLOWED_HOST_RE = /(?:^|\.)(?:xhslink\.com|xiaohongshu\.com|rednote\.com|xhscdn\.com|x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com|twimg\.com)$/i;
+const DESKTOP_CHROME_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+const MOBILE_SAFARI_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
+
+function isAllowedSocialUrl(urlStr) {
+  try {
+    const u = new URL(String(urlStr || ""));
+    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+    return SOCIAL_ALLOWED_HOST_RE.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function toHttpsSocialUrl(raw) {
+  const s = String(raw || "").trim().replace(/^\/\//, "https://").replace(/^http:\/\//i, "https://");
+  return isAllowedSocialUrl(s) ? s : "";
+}
+
+function extractSocialUrlFromText(rawText) {
+  const txt = String(rawText || "").trim();
+  if (!txt) return null;
+  const matches = txt.match(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/gi) || [];
+  for (const m of matches) {
+    const cleaned = m.replace(/[.,;!?)\]}>'"，。！？）】》]+$/g, "");
+    if (!isAllowedSocialUrl(cleaned)) continue;
+    const host = new URL(cleaned).hostname.toLowerCase();
+    if (/(?:xhslink\.com|xiaohongshu\.com|rednote\.com)$/.test(host)) {
+      return { platform: "xhs", url: cleaned };
+    }
+    if (/(?:x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com)$/.test(host)) {
+      return { platform: "x", url: cleaned };
+    }
+  }
+  return null;
+}
+
+function decodeHtmlEntities(str) {
+  if (!str || typeof str !== "string") return "";
+  return str
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const cp = parseInt(hex, 16);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : "";
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const cp = parseInt(dec, 10);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : "";
+    })
+    .replace(/&amp;/gi, "&");
+}
+
+function extractHtmlMetaTags(html) {
+  const meta = { title: "", desc: "", images: [], video: "", author: "" };
+  if (!html) return meta;
+  const tagRe = /<meta\b[^>]*>/gi;
+  let m;
+  while ((m = tagRe.exec(html)) !== null) {
+    const tag = m[0];
+    const keyMatch = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
+    const valMatch = tag.match(/\bcontent\s*=\s*["']([^"']*)["']/i);
+    if (!keyMatch || !valMatch) continue;
+    const k = keyMatch[1].trim().toLowerCase();
+    const v = decodeHtmlEntities(valMatch[1].trim());
+    if (!v) continue;
+    if ((k === "og:title" || k === "twitter:title") && !meta.title) meta.title = v;
+    else if ((k === "og:description" || k === "description" || k === "twitter:description") && !meta.desc) meta.desc = v;
+    else if (k === "og:image" || k === "twitter:image") {
+      const httpsImg = toHttpsSocialUrl(v);
+      if (httpsImg && !meta.images.includes(httpsImg)) meta.images.push(httpsImg);
+    } else if ((k === "og:video" || k === "og:video:url" || k === "og:video:secure_url") && !meta.video) {
+      meta.video = toHttpsSocialUrl(v) || v;
+    } else if ((k === "author" || k === "og:xhs:note_author") && !meta.author) {
+      meta.author = v;
+    }
+  }
+  if (!meta.title) {
+    const tMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    if (tMatch) meta.title = decodeHtmlEntities(tMatch[1].trim());
+  }
+  return meta;
+}
+
+function extractBalancedInitialState(html) {
+  const markerIdx = html ? html.indexOf("__INITIAL_STATE__") : -1;
+  if (markerIdx < 0) return null;
+  const eqIdx = html.indexOf("=", markerIdx);
+  if (eqIdx < 0) return null;
+  const braceStart = html.indexOf("{", eqIdx);
+  if (braceStart < 0 || braceStart - eqIdx > 40) return null;
+
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  let endIdx = -1;
+  const limit = Math.min(html.length, braceStart + 2_500_000);
+  for (let i = braceStart; i < limit; i++) {
+    const ch = html[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+    } else if (ch === "{") {
+      depth++;
+    } else if (ch === "}") {
+      depth--;
+      if (depth === 0) {
+        endIdx = i;
+        break;
+      }
+    }
+  }
+  if (endIdx < 0) return null;
+  const rawObj = html
+    .slice(braceStart, endIdx + 1)
+    .replace(/:\s*undefined\b/g, ":null")
+    .replace(/([\[,])\s*undefined\b/g, "$1null");
+  try {
+    return JSON.parse(rawObj);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchSocialFollowingRedirects(startUrl, { ua = DESKTOP_CHROME_UA, referer = "", maxHops = 6 } = {}) {
+  let curUrl = startUrl;
+  const cookieJar = [];
+  for (let hop = 0; hop <= maxHops; hop++) {
+    if (!isAllowedSocialUrl(curUrl)) {
+      throw new Error("不支持的外部链接域名");
+    }
+    const headers = {
+      "User-Agent": ua,
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "zh-CN,zh;q=0.95,en;q=0.8"
+    };
+    if (referer) headers.Referer = referer;
+    if (cookieJar.length) headers.Cookie = cookieJar.join("; ");
+    const res = await fetch(curUrl, {
+      method: "GET",
+      headers,
+      redirect: "manual",
+      signal: AbortSignal.timeout(10000)
+    });
+    const setCookie = res.headers.get("set-cookie");
+    if (setCookie) {
+      const pair = setCookie.split(";")[0]?.trim();
+      if (pair && !cookieJar.includes(pair)) cookieJar.push(pair);
+    }
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      if (!loc) break;
+      const nextUrl = new URL(loc, curUrl).toString();
+      if (!isAllowedSocialUrl(nextUrl)) {
+        // Sometimes mobile deep links redirect to xhsdiscover:// — extract fallback https or stop
+        break;
+      }
+      curUrl = nextUrl;
+      continue;
+    }
+    const html = await res.text();
+    return { finalUrl: curUrl, status: res.status, html };
+  }
+  return { finalUrl: curUrl, status: 0, html: "" };
+}
+
+function cleanXhsTextAndTags(rawDesc) {
+  const tags = [];
+  let cleaned = String(rawDesc || "").replace(/\r\n/g, "\n");
+  // Convert #骨盆前倾[话题]# -> #骨盆前倾 and collect tag
+  cleaned = cleaned.replace(/#([^#\n\[\]]{1,24})\[话题\]#/g, (_, tag) => {
+    const t = tag.trim();
+    if (t && !tags.includes(t) && tags.length < 8) tags.push(t);
+    return `#${t}`;
+  });
+  // Also collect plain #tags
+  const plainMatches = cleaned.match(/#([\u4e00-\u9fa5A-Za-z0-9_]{1,20})/g) || [];
+  for (const pm of plainMatches) {
+    const t = pm.slice(1).trim();
+    if (t && !tags.includes(t) && tags.length < 8) tags.push(t);
+  }
+  return { text: cleaned.trim(), tags };
+}
+
+function extractNoteFromXhsState(state, hintNoteId = "") {
+  if (!state || typeof state !== "object") return null;
+  const detailMap = state?.note?.noteDetailMap;
+  if (detailMap && typeof detailMap === "object") {
+    if (hintNoteId && detailMap[hintNoteId]?.note) return detailMap[hintNoteId].note;
+    for (const k of Object.keys(detailMap)) {
+      const cand = detailMap[k]?.note;
+      if (cand && (cand.title || cand.desc || cand.imageList?.length || cand.video)) return cand;
+    }
+  }
+  const mobileNote = state?.noteData?.data?.noteData;
+  if (mobileNote && (mobileNote.title || mobileNote.desc || mobileNote.imageList?.length || mobileNote.video)) {
+    return mobileNote;
+  }
+  const preload = state?.noteData?.normalNotePreloadData;
+  if (preload && (preload.title || preload.desc || preload.imagesList?.length)) {
+    return preload;
+  }
+  return null;
+}
+
+async function parseXiaohongshuPost(inputUrl) {
+  // First hop resolve (handles xhslink.com short links while preserving xsec_token)
+  let fetched = await fetchSocialFollowingRedirects(inputUrl, {
+    ua: DESKTOP_CHROME_UA,
+    referer: "https://www.xiaohongshu.com/"
+  });
+
+  const idMatch =
+    fetched.finalUrl.match(/(?:explore|discovery\/item|item)\/([0-9a-f]{24})/i) ||
+    inputUrl.match(/(?:explore|discovery\/item|item)\/([0-9a-f]{24})/i);
+  const noteId = idMatch ? idMatch[1] : "";
+
+  let state = extractBalancedInitialState(fetched.html);
+  let note = extractNoteFromXhsState(state, noteId);
+  let meta = extractHtmlMetaTags(fetched.html);
+
+  // Retry with Mobile Safari UA or canonical /explore/:id?xsec_token=... if first pass hit empty shell
+  if (!note && !meta.images.length && noteId) {
+    const uObj = new URL(fetched.finalUrl);
+    const altUrl = uObj.pathname.includes("/discovery/item/")
+      ? `https://www.xiaohongshu.com/explore/${noteId}${uObj.search}`
+      : `https://www.xiaohongshu.com/discovery/item/${noteId}${uObj.search}`;
+    const altUa = uObj.pathname.includes("/discovery/item/") ? DESKTOP_CHROME_UA : MOBILE_SAFARI_UA;
+    const retry = await fetchSocialFollowingRedirects(altUrl, {
+      ua: altUa,
+      referer: "https://www.xiaohongshu.com/"
+    }).catch(() => null);
+    if (retry?.html) {
+      const retryState = extractBalancedInitialState(retry.html);
+      const retryNote = extractNoteFromXhsState(retryState, noteId);
+      const retryMeta = extractHtmlMetaTags(retry.html);
+      if (retryNote || retryMeta.images.length) {
+        fetched = retry;
+        note = retryNote || note;
+        meta = retryMeta.images.length ? retryMeta : meta;
+      }
+    }
+  }
+
+  const rawTitle = cleanStr(
+    (note?.title || meta.title || "").replace(/\s*[-|｜]\s*小红书.*$/i, ""),
+    80
+  );
+  const rawDesc = note?.desc || meta.desc || "";
+  const { text: cleanedDesc, tags } = cleanXhsTextAndTags(rawDesc);
+
+  const authorName = cleanStr(
+    note?.user?.nickname || note?.user?.nickName || meta.author || "",
+    60
+  );
+
+  // Collect ordered image candidates per slide (preferring medium/default HTTPS URLs)
+  const imageCandidatesList = [];
+  const rawImgList = Array.isArray(note?.imageList)
+    ? note.imageList
+    : Array.isArray(note?.imagesList)
+      ? note.imagesList
+      : [];
+  for (const item of rawImgList.slice(0, 12)) {
+    const cands = [];
+    const pushCand = (u) => {
+      const s = toHttpsSocialUrl(u);
+      if (s && !cands.includes(s)) cands.push(s);
+    };
+    // Prefer urlDefault (crisp HD), then urlPre (compact WebP fallback if HD > 700KB), then infoList
+    pushCand(item?.urlDefault);
+    pushCand(item?.urlPre);
+    pushCand(item?.url);
+    if (Array.isArray(item?.infoList)) {
+      for (const inf of item.infoList) pushCand(inf?.url);
+    }
+    if (cands.length) imageCandidatesList.push(cands);
+  }
+  if (!imageCandidatesList.length && meta.images.length) {
+    for (const ogImg of meta.images.slice(0, 12)) {
+      imageCandidatesList.push([ogImg]);
+    }
+  }
+
+  // Collect video stream candidates if video note
+  const videoCandidates = [];
+  const pushVid = (u) => {
+    const s = toHttpsSocialUrl(u);
+    if (s && !videoCandidates.includes(s)) videoCandidates.push(s);
+  };
+  const streams = note?.video?.media?.stream;
+  if (streams && typeof streams === "object") {
+    for (const codec of ["h264", "h265", "av1"]) {
+      const arr = Array.isArray(streams[codec]) ? streams[codec] : [];
+      for (const v of arr) {
+        pushVid(v?.masterUrl);
+        if (Array.isArray(v?.backupUrls)) v.backupUrls.forEach(pushVid);
+      }
+    }
+  }
+  const originKey = note?.video?.consumer?.originVideoKey || note?.video?.originVideoKey || "";
+  if (originKey) {
+    pushVid(`https://sns-video-bd.xhscdn.com/${String(originKey).replace(/^\/+/, "")}`);
+  }
+  if (meta.video) pushVid(meta.video);
+
+  const isVideo = note?.type === "video" || videoCandidates.length > 0;
+  const durationSec = Math.max(
+    0,
+    Math.min(
+      7200,
+      Math.round(Number(note?.video?.media?.video?.duration || note?.video?.capa?.duration || 0))
+    )
+  );
+
+  // Derive clean title if original note had empty title
+  const firstSentence = cleanedDesc
+    .split(/\n|[。！？!?]/)
+    .map((s) => s.replace(/#[^\s#]+/g, "").trim())
+    .find(Boolean) || "";
+  const finalTitle = rawTitle || cleanStr(firstSentence, 42) || (authorName ? `${authorName}的小红书分享` : "");
+
+  if (!finalTitle && !cleanedDesc && !imageCandidatesList.length && !videoCandidates.length) {
+    throw new Error("未能读取到小红书笔记内容（可能缺少访问口令），请打开小红书 App 点「分享 → 复制链接」粘贴整段分享口令重试");
+  }
+
+  const cleanSourceUrl = noteId
+    ? `https://www.xiaohongshu.com/explore/${noteId}${new URL(fetched.finalUrl).search || ""}`
+    : fetched.finalUrl;
+
+  return {
+    platform: "xhs",
+    sourceRef: {
+      platform: "xhs",
+      url: cleanSourceUrl.slice(0, 400),
+      authorName,
+      authorHandle: ""
+    },
+    referer: "https://www.xiaohongshu.com/",
+    kind: isVideo ? "video" : "article",
+    title: finalTitle || "小红书精选笔记",
+    articleBody: cleanedDesc,
+    tags,
+    durationSec,
+    imageCandidatesList,
+    videoCandidates
+  };
+}
+
+function buildTwitterImageCandidates(rawUrl) {
+  const httpsUrl = toHttpsSocialUrl(rawUrl);
+  if (!httpsUrl) return [];
+  try {
+    const u = new URL(httpsUrl);
+    if (u.hostname.endsWith("twimg.com") && u.pathname.includes("/media/")) {
+      const baseNoExt = `${u.origin}${u.pathname.replace(/\.(jpg|jpeg|png|webp)$/i, "")}`;
+      const extMatch = u.pathname.match(/\.(jpg|jpeg|png|webp)$/i);
+      const fmt = extMatch ? extMatch[1].toLowerCase().replace("jpeg", "jpg") : (u.searchParams.get("format") || "jpg");
+      return [
+        `${baseNoExt}?format=${fmt}&name=large`,
+        `${baseNoExt}?format=jpg&name=medium`,
+        `${baseNoExt}?format=jpg&name=small`,
+        httpsUrl
+      ];
+    }
+  } catch {}
+  return [httpsUrl];
+}
+
+function pickBestMp4Variants(variants) {
+  if (!Array.isArray(variants)) return [];
+  const mp4s = variants
+    .filter((v) => v?.url && (!v.content_type || /mp4/i.test(v.content_type)) && /\.mp4(?:\?|$)/i.test(v.url))
+    .map((v) => ({
+      url: toHttpsSocialUrl(v.url),
+      bitrate: Number(v.bitrate || 0)
+    }))
+    .filter((v) => Boolean(v.url));
+  // Prefer crisp 720p-1080p (~1.8 Mbps) first, avoiding tiny 256kbps and oversized 20Mbps streams
+  mp4s.sort((a, b) => Math.abs((a.bitrate || 1_500_000) - 1_800_000) - Math.abs((b.bitrate || 1_500_000) - 1_800_000));
+  return Array.from(new Set(mp4s.map((m) => m.url)));
+}
+
+function cleanTweetTextAndTitle(rawText, articleTitle = "") {
+  let cleaned = decodeHtmlEntities(String(rawText || ""))
+    .replace(/\r\n/g, "\n")
+    .replace(/https?:\/\/t\.co\/[A-Za-z0-9]+/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  const tags = [];
+  const tagMatches = cleaned.match(/#([\u4e00-\u9fa5A-Za-z0-9_]{1,22})/g) || [];
+  for (const tm of tagMatches) {
+    const t = tm.slice(1).trim();
+    if (t && !tags.includes(t) && tags.length < 8) tags.push(t);
+  }
+
+  let title = cleanStr(articleTitle, 76);
+  if (!title) {
+    const firstLine = cleaned
+      .split(/\n/)
+      .map((l) => l.replace(/#[^\s#]+/g, "").trim())
+      .find(Boolean) || "";
+    const firstClause = firstLine.split(/[。！？!?]/)[0]?.trim() || firstLine;
+    title = cleanStr(firstClause, 40);
+  }
+  return { title, body: cleaned, tags };
+}
+
+async function parseXPost(inputUrl) {
+  let resolvedUrl = inputUrl;
+  if (/^https?:\/\/t\.co\//i.test(resolvedUrl)) {
+    const hop = await fetchSocialFollowingRedirects(resolvedUrl, { ua: DESKTOP_CHROME_UA, maxHops: 4 }).catch(() => null);
+    if (hop?.finalUrl) resolvedUrl = hop.finalUrl;
+  }
+
+  const m = resolvedUrl.match(/(?:x|twitter|fxtwitter|vxtwitter|fixupx)\.com\/(?:([^/]+)\/status(?:es)?|i\/(?:web\/)?status)\/(\d+)/i);
+  if (!m || !m[2]) {
+    throw new Error("未能识别 X (Twitter) 帖子编号，请粘贴包含 /status/数字 的分享链接");
+  }
+  const urlHandle = m[1] && m[1].toLowerCase() !== "i" ? m[1] : "i";
+  const tweetId = m[2];
+  const canonicalUrl = `https://x.com/${urlHandle}/status/${tweetId}`;
+
+  // Tier 1: FxTwitter API (supports long tweets, X Articles, multi-photo, and multi-bitrate MP4)
+  try {
+    const fxRes = await fetch(`https://api.fxtwitter.com/Twitter/status/${tweetId}`, {
+      headers: { "User-Agent": "KineticRoomPostSaver/1.0", Accept: "application/json" },
+      signal: AbortSignal.timeout(9000)
+    });
+    if (fxRes.ok) {
+      const fxJson = await fxRes.json();
+      const tw = fxJson?.tweet || fxJson?.status;
+      if (tw) {
+        const authorName = cleanStr(tw.author?.name || "", 60);
+        const authorHandle = cleanStr(tw.author?.screen_name || (urlHandle !== "i" ? urlHandle : ""), 60);
+        const artTitle = tw.article?.title || "";
+        let fullText = tw.raw_text?.text || tw.text || "";
+        if (tw.article?.preview_text && !fullText.includes(tw.article.preview_text)) {
+          fullText = fullText ? `${fullText}\n\n${tw.article.preview_text}` : tw.article.preview_text;
+        }
+        if (tw.quote?.text) {
+          const qAuthor = tw.quote.author?.screen_name ? `@${tw.quote.author.screen_name}` : (tw.quote.author?.name || "原帖");
+          fullText = `${fullText}\n\n💬 引用 ${qAuthor}：\n${tw.quote.text}`.trim();
+        }
+
+        const imageCandidatesList = [];
+        const videoCandidates = [];
+        let durationSec = 0;
+
+        const collectFxMedia = (mediaObj) => {
+          if (!mediaObj) return;
+          if (Array.isArray(mediaObj.videos) && mediaObj.videos.length) {
+            const v0 = mediaObj.videos[0];
+            durationSec = Math.max(0, Math.round(Number(v0.duration || 0)));
+            const variants = pickBestMp4Variants(v0.variants || []);
+            variants.forEach((u) => { if (!videoCandidates.includes(u)) videoCandidates.push(u); });
+            const directVid = toHttpsSocialUrl(v0.url);
+            if (directVid && /\.mp4(?:\?|$)/i.test(directVid) && !videoCandidates.includes(directVid)) {
+              videoCandidates.push(directVid);
+            }
+            if (v0.thumbnail_url) {
+              const cands = buildTwitterImageCandidates(v0.thumbnail_url);
+              if (cands.length) imageCandidatesList.push(cands);
+            }
+          }
+          if (Array.isArray(mediaObj.photos)) {
+            for (const ph of mediaObj.photos.slice(0, 12)) {
+              const cands = buildTwitterImageCandidates(ph?.url);
+              if (cands.length) imageCandidatesList.push(cands);
+            }
+          }
+        };
+
+        collectFxMedia(tw.media);
+        if (!imageCandidatesList.length && !videoCandidates.length && tw.article?.cover_media?.media_info?.original_img_url) {
+          const cands = buildTwitterImageCandidates(tw.article.cover_media.media_info.original_img_url);
+          if (cands.length) imageCandidatesList.push(cands);
+        }
+        if (!imageCandidatesList.length && !videoCandidates.length && tw.quote?.media) {
+          collectFxMedia(tw.quote.media);
+        }
+
+        const { title, body, tags } = cleanTweetTextAndTitle(fullText, artTitle);
+        const isVideo = videoCandidates.length > 0;
+        return {
+          platform: "x",
+          sourceRef: {
+            platform: "x",
+            url: authorHandle ? `https://x.com/${authorHandle}/status/${tweetId}` : canonicalUrl,
+            authorName,
+            authorHandle
+          },
+          referer: "https://x.com/",
+          kind: isVideo ? "video" : "article",
+          title: title || (authorName ? `${authorName} 的 X 动态` : "X 精选动态"),
+          articleBody: body,
+          tags,
+          durationSec,
+          imageCandidatesList,
+          videoCandidates
+        };
+      }
+    }
+  } catch {}
+
+  // Tier 2 Fallback: VxTwitter API
+  try {
+    const vxRes = await fetch(`https://api.vxtwitter.com/Twitter/status/${tweetId}`, {
+      headers: { "User-Agent": "KineticRoomPostSaver/1.0", Accept: "application/json" },
+      signal: AbortSignal.timeout(9000)
+    });
+    if (vxRes.ok) {
+      const vx = await vxRes.json();
+      if (vx && (vx.text || vx.media_extended?.length)) {
+        const authorName = cleanStr(vx.user_name || "", 60);
+        const authorHandle = cleanStr(vx.user_screen_name || "", 60);
+        const imageCandidatesList = [];
+        const videoCandidates = [];
+        let durationSec = 0;
+
+        for (const med of (vx.media_extended || []).slice(0, 12)) {
+          if (med?.type === "video" || med?.type === "gif") {
+            const vUrl = toHttpsSocialUrl(med.url);
+            if (vUrl) videoCandidates.push(vUrl);
+            durationSec = Math.max(durationSec, Math.round(Number(med.duration_millis || 0) / 1000));
+            if (med.thumbnail_url) {
+              const cands = buildTwitterImageCandidates(med.thumbnail_url);
+              if (cands.length) imageCandidatesList.push(cands);
+            }
+          } else if (med?.url) {
+            const cands = buildTwitterImageCandidates(med.url);
+            if (cands.length) imageCandidatesList.push(cands);
+          }
+        }
+        const { title, body, tags } = cleanTweetTextAndTitle(vx.text || "");
+        return {
+          platform: "x",
+          sourceRef: {
+            platform: "x",
+            url: authorHandle ? `https://x.com/${authorHandle}/status/${tweetId}` : canonicalUrl,
+            authorName,
+            authorHandle
+          },
+          referer: "https://x.com/",
+          kind: videoCandidates.length > 0 ? "video" : "article",
+          title: title || (authorName ? `${authorName} 的 X 动态` : "X 精选动态"),
+          articleBody: body,
+          tags,
+          durationSec,
+          imageCandidatesList,
+          videoCandidates
+        };
+      }
+    }
+  } catch {}
+
+  // Tier 3 Fallback: Twitter Official Syndication Embed Endpoint
+  const synToken = ((Number(tweetId) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, "");
+  const synRes = await fetch(
+    `https://cdn.syndication.twimg.com/tweet-result?id=${encodeURIComponent(tweetId)}&lang=zh-cn&token=${encodeURIComponent(synToken)}`,
+    {
+      headers: { "User-Agent": DESKTOP_CHROME_UA, Accept: "application/json" },
+      signal: AbortSignal.timeout(9000)
+    }
+  );
+  if (!synRes.ok) {
+    throw new Error(`未能获取该 X 帖子内容 (HTTP ${synRes.status})，请确认帖子为公开状态`);
+  }
+  const syn = await synRes.json();
+  const authorName = cleanStr(syn?.user?.name || "", 60);
+  const authorHandle = cleanStr(syn?.user?.screen_name || "", 60);
+  const imageCandidatesList = [];
+  const videoCandidates = [];
+  let durationSec = 0;
+
+  if (syn?.video?.variants) {
+    const variants = pickBestMp4Variants(
+      syn.video.variants.map((v) => ({ url: v.src || v.url, content_type: v.type || v.content_type }))
+    );
+    variants.forEach((u) => videoCandidates.push(u));
+    durationSec = Math.round(Number(syn.video.durationMs || 0) / 1000);
+    if (syn.video.poster) {
+      const cands = buildTwitterImageCandidates(syn.video.poster);
+      if (cands.length) imageCandidatesList.push(cands);
+    }
+  }
+  for (const md of (syn?.mediaDetails || []).slice(0, 12)) {
+    if (md?.video_info?.variants) {
+      pickBestMp4Variants(md.video_info.variants).forEach((u) => {
+        if (!videoCandidates.includes(u)) videoCandidates.push(u);
+      });
+      durationSec = Math.max(durationSec, Math.round(Number(md.video_info.duration_millis || 0) / 1000));
+    }
+    if (md?.media_url_https) {
+      const cands = buildTwitterImageCandidates(md.media_url_https);
+      if (cands.length) imageCandidatesList.push(cands);
+    }
+  }
+  if (!imageCandidatesList.length && Array.isArray(syn?.photos)) {
+    for (const p of syn.photos.slice(0, 12)) {
+      const cands = buildTwitterImageCandidates(p?.url);
+      if (cands.length) imageCandidatesList.push(cands);
+    }
+  }
+  const { title, body, tags } = cleanTweetTextAndTitle(syn?.text || "");
+  if (!title && !body && !imageCandidatesList.length && !videoCandidates.length) {
+    throw new Error("未能读取到该 X 帖子内容，可能已被删除或设为私密");
+  }
+  return {
+    platform: "x",
+    sourceRef: {
+      platform: "x",
+      url: authorHandle ? `https://x.com/${authorHandle}/status/${tweetId}` : canonicalUrl,
+      authorName,
+      authorHandle
+    },
+    referer: "https://x.com/",
+    kind: videoCandidates.length > 0 ? "video" : "article",
+    title: title || (authorName ? `${authorName} 的 X 动态` : "X 精选动态"),
+    articleBody: body,
+    tags,
+    durationSec,
+    imageCandidatesList,
+    videoCandidates
+  };
+}
+
+function inferImportedNoteCategory(title, body, tags, isVideo) {
+  const hay = `${title || ""} ${body || ""} ${(tags || []).join(" ")}`.toLowerCase();
+  if (/姨妈|经期|生理期|痛经|暖宫|月经/.test(hay)) {
+    return { category: "period", isPeriodFriendly: true };
+  }
+  if (/骨盆|体态|富贵包|圆肩|驼背|肋骨|假胯宽|脊柱|颈椎|直角肩/.test(hay)) {
+    return { category: "posture", isPeriodFriendly: /温和|躺练|睡前/.test(hay) };
+  }
+  if (/拉伸|瑜伽|放松|柔韧|睡前练|泡沫轴|拉筋|普拉提/.test(hay)) {
+    return { category: "stretch", isPeriodFriendly: /经期|温和|放松/.test(hay) };
+  }
+  if (/核心|腹肌|马甲线|臀腿|深蹲|帕梅拉|无氧|力量/.test(hay)) {
+    return { category: "core", isPeriodFriendly: false };
+  }
+  if (/燃脂|有氧|hiit|跳绳|爬坡|跑步|羽毛球|游泳|减脂|卡路里/.test(hay)) {
+    return { category: isVideo ? "cardio" : "workout", isPeriodFriendly: false };
+  }
+  if (/想吃|想去|心愿|种草|探店|旅行|礼物|清单|打卡地/.test(hay)) {
+    return { category: "life", isPeriodFriendly: false };
+  }
+  return { category: "daily", isPeriodFriendly: false };
+}
+
+function sniffImageMime(bytes, headerType = "") {
+  if (bytes.length >= 12) {
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return "image/gif";
+    if (
+      bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+    ) {
+      return "image/webp";
+    }
+  }
+  const ct = String(headerType || "").split(";")[0].trim().toLowerCase();
+  if (["image/jpeg", "image/png", "image/webp", "image/gif"].includes(ct)) return ct;
+  return "";
+}
+
+function encodeBytesToBase64(bytes) {
+  const CHUNK = 0x8000;
+  const parts = [];
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK)));
+  }
+  return btoa(parts.join(""));
+}
+
+function decodeBase64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function rehostImageCandidatesToD1(db, candidates, referer = "", guideId = "") {
+  const MAX_D1_IMG_BYTES = 700_000; // <= 700 KB binary (~933 KB base64, safely below D1 1MB statement cap)
+  const expanded = [];
+  for (const c of (candidates || [])) {
+    if (!isAllowedSocialUrl(c)) continue;
+    // For xhscdn URLs without query signatures, also add a compact 1080px JPEG candidate after exact URL
+    expanded.push(c);
+    try {
+      const u = new URL(c);
+      if (u.hostname.endsWith("xhscdn.com") && !u.search) {
+        expanded.push(`${c}?imageView2/2/w/1080/format/jpg/q/84`);
+      }
+    } catch {}
+  }
+
+  for (let idx = 0; idx < expanded.length; idx++) {
+    const targetUrl = expanded[idx];
+    try {
+      const res = await fetch(targetUrl, {
+        method: "GET",
+        headers: {
+          "User-Agent": DESKTOP_CHROME_UA,
+          Accept: "image/webp,image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5",
+          ...(referer ? { Referer: referer } : {})
+        },
+        signal: AbortSignal.timeout(9000)
+      });
+      if (!res.ok) continue;
+      const declLen = Number(res.headers.get("content-length") || 0);
+      if (declLen > MAX_D1_IMG_BYTES && idx + 1 < expanded.length) continue;
+      const buf = await res.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      if (bytes.length < 180 || bytes.length > MAX_D1_IMG_BYTES) continue;
+      const mime = sniffImageMime(bytes, res.headers.get("content-type") || "");
+      if (!mime) continue;
+
+      const mid = genId("gmd");
+      const b64 = encodeBytesToBase64(bytes);
+      const now = new Date().toISOString();
+      await db
+        .prepare(
+          `INSERT INTO gym_guide_media (id, guide_id, mime_type, bytes_b64, byte_size, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        )
+        .bind(mid, guideId || "", mime, b64, bytes.length, now)
+        .run();
+      return {
+        id: mid,
+        url: `/api/journal/withnana/gym/guides/media/${mid}`,
+        mimeType: mime,
+        size: bytes.length
+      };
+    } catch {}
+  }
+  return null;
+}
+
+async function rehostRemoteVideoToDrive(env, guideId, videoCandidates, referer = "") {
+  for (const vidUrl of (videoCandidates || [])) {
+    if (!isAllowedSocialUrl(vidUrl)) continue;
+    try {
+      const res = await fetch(vidUrl, {
+        method: "GET",
+        headers: {
+          "User-Agent": DESKTOP_CHROME_UA,
+          Accept: "video/mp4,video/*;q=0.9,*/*;q=0.5",
+          ...(referer ? { Referer: referer } : {})
+        },
+        redirect: "follow",
+        signal: AbortSignal.timeout(25000)
+      });
+      if (!res.ok || !res.body) continue;
+      const cLen = Number(res.headers.get("content-length") || 0);
+      if (cLen > 92 * 1024 * 1024) continue;
+      const cType = String(res.headers.get("content-type") || "video/mp4").split(";")[0].trim();
+      if (/text\/html/i.test(cType)) continue;
+      const synthHeaders = new Headers({ "Content-Type": /^video\//i.test(cType) ? cType : "video/mp4" });
+      if (cLen > 0) synthHeaders.set("Content-Length", String(cLen));
+      const synthReq = new Request("https://internal.gym/upload-imported-video", {
+        method: "POST",
+        headers: synthHeaders,
+        body: res.body,
+        // Required by Fetch streaming spec in modern runtimes
+        duplex: "half"
+      });
+      const up = await uploadGymGuideVideoToDrive(synthReq, env, guideId, {
+        fileName: `${guideId}.mp4`,
+        mimeType: "video/mp4"
+      });
+      if (up?.ok && up.driveFileId) {
+        return { ok: true, driveFileId: up.driveFileId, size: Number(up.size || cLen || 0) };
+      }
+    } catch {}
+  }
+  return { ok: false, driveFileId: "", size: 0 };
+}
+
 function sanitizeAudioDataUrl(val, maxChars) {
   if (typeof val !== "string") return "";
   const s = val.trim();
@@ -210,19 +1026,21 @@ export async function ensureGymTables(db) {
              (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (
                'gym_workouts','gym_body_metrics','gym_goals','gym_photos',
                'gym_cheers','gym_messages','gym_partner_status','gym_rest_days',
-               'gym_guide_likes','gym_guide_comments'
+               'gym_guide_likes','gym_guide_comments','gym_guide_media'
              )) AS tbl_cnt,
              (SELECT COUNT(*) FROM pragma_table_info('gym_workouts') WHERE name = 'joined_from_id') AS has_joined,
              (SELECT COUNT(*) FROM pragma_table_info('gym_guides') WHERE name = 'workout_ref_json') AS has_wk_ref,
+             (SELECT COUNT(*) FROM pragma_table_info('gym_guides') WHERE name = 'source_ref_json') AS has_src_ref,
              (SELECT COUNT(*) FROM gym_goals WHERE owner_role IN ('him','her')) AS goals_cnt,
              (SELECT COUNT(*) FROM gym_partner_status WHERE owner_role IN ('him','her')) AS status_cnt`
         )
         .first();
       if (
         probe &&
-        Number(probe.tbl_cnt) >= 10 &&
+        Number(probe.tbl_cnt) >= 11 &&
         Number(probe.has_joined) >= 1 &&
         Number(probe.has_wk_ref) >= 1 &&
+        Number(probe.has_src_ref) >= 1 &&
         Number(probe.goals_cnt) >= 2 &&
         Number(probe.status_cnt) >= 2
       ) {
@@ -392,7 +1210,16 @@ export async function ensureGymTables(db) {
         text_content TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL
       )`,
-      `CREATE INDEX IF NOT EXISTS idx_gym_guide_comments_guide ON gym_guide_comments(guide_id, created_at ASC)`
+      `CREATE INDEX IF NOT EXISTS idx_gym_guide_comments_guide ON gym_guide_comments(guide_id, created_at ASC)`,
+      `CREATE TABLE IF NOT EXISTS gym_guide_media (
+        id TEXT PRIMARY KEY,
+        guide_id TEXT NOT NULL DEFAULT '',
+        mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+        bytes_b64 TEXT NOT NULL,
+        byte_size INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_guide_media_guide ON gym_guide_media(guide_id)`
     ];
     if (typeof db.batch === "function") {
       await db.batch(stmts.map((sql) => db.prepare(sql)));
@@ -417,6 +1244,10 @@ export async function ensureGymTables(db) {
       const hasWkRefCol = (gdCols.results || []).some((c) => c.name === "workout_ref_json");
       if (!hasWkRefCol) {
         await db.prepare("ALTER TABLE gym_guides ADD COLUMN workout_ref_json TEXT NOT NULL DEFAULT ''").run();
+      }
+      const hasSrcRefCol = (gdCols.results || []).some((c) => c.name === "source_ref_json");
+      if (!hasSrcRefCol) {
+        await db.prepare("ALTER TABLE gym_guides ADD COLUMN source_ref_json TEXT NOT NULL DEFAULT ''").run();
       }
     } catch {}
     const now = new Date().toISOString();
@@ -2669,6 +3500,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       chapters: parseArr(row.chapters_json),
       tags: parseArr(row.tags_json),
       workoutRef: parseObj(row.workout_ref_json),
+      sourceRef: parseObj(row.source_ref_json),
       isPeriodFriendly: Boolean(row.is_period_friendly),
       isPinned: Boolean(row.is_pinned),
       completedCount: Math.max(0, Number(row.completed_count) || 0),
@@ -2754,7 +3586,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const allowedCats = ["daily", "workout", "life", "posture", "stretch", "period", "core", "cardio", "article"];
     const category = allowedCats.includes(d.category) ? d.category : (kind === "article" ? "daily" : "posture");
     const durationSec = Math.max(0, Math.min(7200, Math.round(Number(d.durationSec) || 0)));
-    const coverData = d.coverData ? sanitizeImageDataUrl(d.coverData, 260_000) : "";
+    const coverData = d.coverData ? sanitizeImageRef(d.coverData, 260_000) : "";
     const videoSource = d.videoSource === "url" ? "url" : "gdrive";
     const videoDriveId = cleanStr(d.videoDriveId || "", 120);
     const videoUrl = cleanStr(d.videoUrl || "", 400);
@@ -2763,7 +3595,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       title: cleanStr(st?.title || "", 60),
       desc: cleanMultiline(st?.desc || "", 500),
       tip: cleanStr(st?.tip || "", 140),
-      imageData: st?.imageData ? sanitizeImageDataUrl(st.imageData, 280_000) : ""
+      imageData: st?.imageData ? sanitizeImageRef(st.imageData, 280_000) : ""
     })).filter((st) => st.title || st.desc || st.imageData);
     const chapters = (Array.isArray(d.chapters) ? d.chapters : []).slice(0, 20).map((ch) => ({
       timeSec: Math.max(0, Math.min(7200, Math.round(Number(ch?.timeSec) || 0))),
@@ -2771,13 +3603,14 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     })).filter((ch) => ch.label);
     const tags = (Array.isArray(d.tags) ? d.tags : []).slice(0, 8).map((t) => cleanStr(t, 24)).filter(Boolean);
     const wkRef = sanitizeWorkoutRef(d.workoutRef);
+    const srcRef = sanitizeSourceRef(d.sourceRef);
 
     await env.DB
       .prepare(
         `INSERT INTO gym_guides
          (id, title, subtitle, category, kind, duration_sec, cover_data, video_source, video_drive_id, video_url,
-          article_body, steps_json, chapters_json, tags_json, workout_ref_json, is_period_friendly, is_pinned, completed_count, author_role, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
+          article_body, steps_json, chapters_json, tags_json, workout_ref_json, source_ref_json, is_period_friendly, is_pinned, completed_count, author_role, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
       )
       .bind(
         id,
@@ -2795,6 +3628,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         JSON.stringify(chapters),
         JSON.stringify(tags),
         wkRef ? JSON.stringify(wkRef) : "",
+        srcRef ? JSON.stringify(srcRef) : "",
         d.isPeriodFriendly ? 1 : 0,
         d.isPinned ? 1 : 0,
         viewerRole,
@@ -2802,6 +3636,31 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         now
       )
       .run();
+
+    // Link any pre-rehosted D1 media blobs (`gym_guide_media`) referenced by coverData / steps
+    const mediaIdSet = new Set();
+    const collectMid = (ref) => {
+      const m = String(ref || "").match(/\/guides\/media\/([A-Za-z0-9_-]+)/);
+      if (m && m[1]) mediaIdSet.add(m[1]);
+    };
+    collectMid(coverData);
+    steps.forEach((st) => collectMid(st.imageData));
+    if (Array.isArray(d.mediaIds)) {
+      d.mediaIds.slice(0, 16).forEach((mid) => {
+        const cleanMid = cleanStr(mid, 64);
+        if (cleanMid) mediaIdSet.add(cleanMid);
+      });
+    }
+    if (mediaIdSet.size > 0) {
+      const bindStmts = [...mediaIdSet].map((mid) =>
+        env.DB.prepare("UPDATE gym_guide_media SET guide_id = ? WHERE id = ?").bind(id, mid)
+      );
+      if (typeof env.DB.batch === "function") await env.DB.batch(bindStmts).catch(() => {});
+      else for (const st of bindStmts) await st.run().catch(() => {});
+    }
+    if (videoDriveId) {
+      _guideDriveIdCache.set(id, { id: videoDriveId, ts: Date.now() });
+    }
 
     // Optional initial timeline love-note danmaku
     const initNotes = Array.isArray(d.notes) ? d.notes.slice(0, 20) : [];
@@ -2837,10 +3696,275 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         title: `${actorName}发布了新笔记：《${title}》`,
         subtitle: wkRef?.title
           ? `关联运动：${wkRef.title} · 点此去点赞评论 ✦`
-          : "点此前往运动间「笔记」查看并点赞评论 ✦"
+          : srcRef
+            ? `转自${srcRef.platform === "xhs" ? "小红书" : " X"}${srcRef.authorName ? ` @${srcRef.authorName}` : ""} · 点此查看 ✦`
+            : "点此前往运动间「笔记」查看并点赞评论 ✦"
       }
     });
     return jsonResponse({ ok: true, guide: await hydrateSingleGuide(id) }, 201);
+  }
+
+  // ---- Serve Rehosted Mainland-Safe Note Media (`GET /guides/media/:mid`) ----
+  const guideMediaMatch = gymPath.match(/^\/guides\/media\/([A-Za-z0-9_-]+)$/);
+  if (guideMediaMatch && (method === "GET" || method === "HEAD")) {
+    const mid = guideMediaMatch[1];
+    const etag = `"gmed-${mid}"`;
+    if (request.headers.get("if-none-match") === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: secHdrs({
+          ETag: etag,
+          "Cache-Control": "private, max-age=31536000, immutable",
+          Vary: "Cookie"
+        })
+      });
+    }
+    const edgeCache = typeof caches !== "undefined" ? caches.default : null;
+    const cacheReq = new Request(`https://gym-note-media.internal/v1/${mid}`, { method: "GET" });
+    if (edgeCache) {
+      try {
+        const hit = await edgeCache.match(cacheReq);
+        if (hit) {
+          return new Response(method === "HEAD" ? null : hit.body, {
+            status: 200,
+            headers: secHdrs({
+              "Content-Type": hit.headers.get("content-type") || "image/jpeg",
+              ETag: etag,
+              "Cache-Control": "private, max-age=31536000, immutable",
+              "X-Edge-Media-Cache": "HIT",
+              Vary: "Cookie"
+            })
+          });
+        }
+      } catch {}
+    }
+
+    const row = await env.DB
+      .prepare("SELECT id, mime_type, bytes_b64 FROM gym_guide_media WHERE id = ?")
+      .bind(mid)
+      .first();
+    if (!row || !row.bytes_b64) {
+      return jsonResponse({ error: "未找到对应的笔记图片资源" }, 404);
+    }
+    const bytes = decodeBase64ToBytes(row.bytes_b64);
+    const mimeType = row.mime_type || "image/jpeg";
+    if (edgeCache && method === "GET") {
+      scheduleBg(
+        edgeCache
+          .put(
+            cacheReq,
+            new Response(bytes, {
+              status: 200,
+              headers: {
+                "Content-Type": mimeType,
+                "Cache-Control": "public, max-age=31536000, immutable"
+              }
+            })
+          )
+          .catch(() => {})
+      );
+    }
+    return new Response(method === "HEAD" ? null : bytes, {
+      status: 200,
+      headers: secHdrs({
+        "Content-Type": mimeType,
+        ETag: etag,
+        "Cache-Control": "private, max-age=31536000, immutable",
+        Vary: "Cookie"
+      })
+    });
+  }
+
+  // ---- Post Saver Link Import & Auto-Publish (`POST /guides/import-link`) ----
+  if (gymPath === "/guides/import-link" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const rawText = String(d.rawText || d.url || "").trim();
+    if (!rawText) {
+      return jsonResponse({ error: "请粘贴小红书分享口令或 X (Twitter) 帖子链接" }, 400);
+    }
+
+    const detected = extractSocialUrlFromText(rawText);
+    if (!detected) {
+      return jsonResponse(
+        {
+          error: "未识别到支持的小红书或 X 平台链接（支持 xhslink.com、xiaohongshu.com、x.com、twitter.com）"
+        },
+        400
+      );
+    }
+
+    // Opportunistically clean up abandoned unlinked media older than 24h (5% sample)
+    if (Math.random() < 0.05) {
+      const staleCutoff = new Date(Date.now() - 86_400_000).toISOString();
+      scheduleBg(
+        env.DB
+          .prepare("DELETE FROM gym_guide_media WHERE guide_id = '' AND created_at < ?")
+          .bind(staleCutoff)
+          .run()
+          .catch(() => {})
+      );
+    }
+
+    let social;
+    try {
+      social =
+        detected.platform === "xhs"
+          ? await parseXiaohongshuPost(detected.url)
+          : await parseXPost(detected.url);
+    } catch (err) {
+      return jsonResponse(
+        {
+          error: err?.message || "解析该外部链接失败，请确认帖子为公开状态或复制最新分享口令重试",
+          platform: detected.platform,
+          extractedUrl: detected.url
+        },
+        422
+      );
+    }
+
+    const draftId = genId("gd");
+    const autoPublish = Boolean(d.autoPublish);
+    const targetGuideIdForMedia = autoPublish ? draftId : "";
+
+    // Rehost images in batches of 4 (staying safely within Cloudflare Workers 6-concurrent fetch limit)
+    const rehostedImages = [];
+    const slideBatches = (social.imageCandidatesList || []).slice(0, 12);
+    for (let i = 0; i < slideBatches.length; i += 4) {
+      const slice = slideBatches.slice(i, i + 4);
+      const resBatch = await Promise.all(
+        slice.map((cands) => rehostImageCandidatesToD1(env.DB, cands, social.referer, targetGuideIdForMedia))
+      );
+      for (const item of resBatch) {
+        if (item) rehostedImages.push(item);
+      }
+    }
+
+    // Rehost video stream directly to Private Google Drive KineticRoom if video post
+    let videoDriveId = "";
+    let videoSize = 0;
+    let finalKind = social.kind;
+    if (social.kind === "video" && social.videoCandidates?.length) {
+      const vidUp = await rehostRemoteVideoToDrive(env, draftId, social.videoCandidates, social.referer);
+      if (vidUp.ok && vidUp.driveFileId) {
+        videoDriveId = vidUp.driveFileId;
+        videoSize = vidUp.size;
+        _guideDriveIdCache.set(draftId, { id: videoDriveId, ts: Date.now() });
+      } else if (rehostedImages.length > 0) {
+        // Graceful fallback: if video stream couldn't transfer to Drive, preserve cover/slides as graphic note
+        finalKind = "article";
+      }
+    }
+
+    const inferred = inferImportedNoteCategory(
+      social.title,
+      social.articleBody,
+      social.tags,
+      finalKind === "video"
+    );
+    const allowedCats = ["daily", "workout", "life", "posture", "stretch", "period", "core", "cardio", "article"];
+    const category = allowedCats.includes(d.category) ? d.category : inferred.category;
+    const isPeriodFriendly = d.isPeriodFriendly !== undefined ? Boolean(d.isPeriodFriendly) : inferred.isPeriodFriendly;
+
+    const customNote = cleanMultiline(d.customNote || "", 600);
+    const mergedBody = customNote
+      ? `${customNote}\n\n${social.articleBody || ""}`.trim().slice(0, 4000)
+      : cleanMultiline(social.articleBody || "", 4000);
+    const firstLineSub =
+      mergedBody
+        .split(/\n/)
+        .map((l) => l.trim())
+        .find(Boolean)
+        ?.slice(0, 120) || "";
+    const coverData = rehostedImages[0]?.url || "";
+    const imageUrls = rehostedImages.map((img) => img.url);
+    const mediaIds = rehostedImages.map((img) => img.id);
+
+    const draftPayload = {
+      id: draftId,
+      platform: social.platform,
+      sourceRef: social.sourceRef,
+      kind: finalKind,
+      title: cleanStr(social.title, 80) || "精选分享笔记",
+      subtitle: firstLineSub,
+      articleBody: mergedBody,
+      category,
+      isPeriodFriendly,
+      durationSec: social.durationSec || 0,
+      tags: (social.tags || []).slice(0, 8),
+      coverData,
+      imageUrls,
+      mediaIds,
+      videoDriveId,
+      videoSize
+    };
+
+    if (!autoPublish) {
+      return jsonResponse({ ok: true, published: false, draft: draftPayload });
+    }
+
+    // Direct 1-Tap Publish!
+    const now = new Date().toISOString();
+    const steps =
+      finalKind === "article"
+        ? imageUrls.map((u) => ({ title: "", desc: "", tip: "", imageData: u }))
+        : [];
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_guides
+         (id, title, subtitle, category, kind, duration_sec, cover_data, video_source, video_drive_id, video_url,
+          article_body, steps_json, chapters_json, tags_json, workout_ref_json, source_ref_json, is_period_friendly, is_pinned, completed_count, author_role, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'gdrive', ?, '', ?, ?, '[]', ?, '', ?, ?, 0, 0, ?, ?, ?)`
+      )
+      .bind(
+        draftId,
+        draftPayload.title,
+        draftPayload.subtitle,
+        category,
+        finalKind,
+        draftPayload.durationSec,
+        coverData,
+        videoDriveId,
+        mergedBody,
+        JSON.stringify(steps),
+        JSON.stringify(draftPayload.tags),
+        JSON.stringify(social.sourceRef),
+        isPeriodFriendly ? 1 : 0,
+        viewerRole,
+        now,
+        now
+      )
+      .run();
+
+    const platLabel = social.platform === "xhs" ? "小红书" : "X";
+    const origAuthor = social.sourceRef?.authorName
+      ? ` @${social.sourceRef.authorName}`
+      : social.sourceRef?.authorHandle
+        ? ` @${social.sourceRef.authorHandle}`
+        : "";
+    await pushGymChatEvent(env.DB, {
+      fromRole: viewerRole,
+      msgType: "cottage_event",
+      textContent: `📕 ${actorName}分享了一篇${platLabel}笔记：《${draftPayload.title}》`,
+      payload: {
+        eventKind: "gym_guide_new",
+        targetId: draftId,
+        emoji: finalKind === "video" ? "🎬" : "📕",
+        title: `${actorName}分享了新笔记：《${draftPayload.title}》`,
+        subtitle: `转自${platLabel}${origAuthor} · 已免翻墙高清存好，点此去看看 ✦`
+      }
+    });
+
+    return jsonResponse(
+      {
+        ok: true,
+        published: true,
+        guide: await hydrateSingleGuide(draftId),
+        draft: draftPayload
+      },
+      201
+    );
   }
 
   const guideUploadMatch = gymPath.match(/^\/guides\/([^/]+)\/upload-video$/);
@@ -3160,7 +4284,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
           d.subtitle !== undefined ? cleanStr(d.subtitle, 140) : existing.subtitle,
           d.category !== undefined ? cleanStr(d.category, 24) : existing.category,
           d.durationSec !== undefined ? Math.max(0, Math.min(7200, Math.round(Number(d.durationSec) || 0))) : existing.duration_sec,
-          d.coverData !== undefined ? (d.coverData ? sanitizeImageDataUrl(d.coverData, 260_000) : "") : existing.cover_data,
+          d.coverData !== undefined ? (d.coverData ? sanitizeImageRef(d.coverData, 260_000) : "") : existing.cover_data,
           d.videoUrl !== undefined ? cleanStr(d.videoUrl, 400) : existing.video_url,
           d.articleBody !== undefined ? cleanMultiline(d.articleBody, 4000) : existing.article_body,
           Array.isArray(d.steps) ? JSON.stringify(d.steps.slice(0, 16)) : existing.steps_json,
@@ -3178,7 +4302,8 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       await Promise.all([
         env.DB.prepare("DELETE FROM gym_guide_notes WHERE guide_id = ?").bind(gid).run(),
         env.DB.prepare("DELETE FROM gym_guide_likes WHERE guide_id = ?").bind(gid).run(),
-        env.DB.prepare("DELETE FROM gym_guide_comments WHERE guide_id = ?").bind(gid).run()
+        env.DB.prepare("DELETE FROM gym_guide_comments WHERE guide_id = ?").bind(gid).run(),
+        env.DB.prepare("DELETE FROM gym_guide_media WHERE guide_id = ?").bind(gid).run()
       ]);
       await env.DB.prepare("DELETE FROM gym_guides WHERE id = ?").bind(gid).run();
       return jsonResponse({ ok: true, id: gid });

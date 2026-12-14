@@ -44,7 +44,7 @@
       })();
     </script>
     <link rel="stylesheet" href="gym.css?v=20261209d">
-    <link rel="stylesheet" href="gym-guides.css?v=20261214u">
+    <link rel="stylesheet" href="gym-guides.css?v=20261214v">
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
     <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261214r">
@@ -390,11 +390,17 @@
               <button type="button" class="kr-guide-cat-pill" data-guide-cat="period">经期</button>
               <button type="button" class="kr-guide-cat-pill" data-guide-cat="life">心愿</button>
             </div>
-            <button type="button" class="kr-xhs-fab-new" id="kr-guides-new-btn" title="发布图文或视频笔记" aria-label="发布笔记">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>发布</span>
-              <em class="kr-xhs-draft-dot" id="kr-guides-draft-dot" hidden title="有未发布的草稿"></em>
-            </button>
+            <div class="kr-xhs-topbar-acts">
+              <button type="button" class="kr-xhs-fab-import" id="kr-guides-import-btn" title="粘贴小红书或 X 链接一键导入并发布" aria-label="粘贴链接导入">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                <span>导链接</span>
+              </button>
+              <button type="button" class="kr-xhs-fab-new" id="kr-guides-new-btn" title="发布图文或视频笔记" aria-label="发布笔记">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>发布</span>
+                <em class="kr-xhs-draft-dot" id="kr-guides-draft-dot" hidden title="有未发布的草稿"></em>
+              </button>
+            </div>
           </div>
 
           <div class="kr-guides-masonry" id="kr-guides-grid"></div>
@@ -936,6 +942,15 @@
         </div>
 
         <div class="kr-xhs-entry-list">
+          <button type="button" class="kr-xhs-entry-item is-featured" id="kr-xhs-import-social-btn">
+            <span class="kr-xhs-entry-ico is-import">🔗</span>
+            <span class="kr-xhs-entry-copy">
+              <strong>粘贴小红书 / X 链接导入</strong>
+              <small>自动提取多图/视频与纯净文案 · 免翻墙高清保存 · 一键发布</small>
+            </span>
+            <span class="kr-xhs-entry-arr">›</span>
+          </button>
+
           <button type="button" class="kr-xhs-entry-item" id="kr-xhs-pick-photos-btn">
             <span class="kr-xhs-entry-ico is-photo">🖼</span>
             <span class="kr-xhs-entry-copy">
@@ -1249,6 +1264,82 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: POST SAVER SOCIAL LINK IMPORTER (小红书 / X 一键提取转存) ==================== -->
+    <div id="kr-social-import-modal" class="kr-modal" hidden>
+      <div class="kr-modal-backdrop" data-close-modal="kr-social-import-modal"></div>
+      <div class="kr-modal-sheet kr-si-sheet" role="dialog" aria-modal="true" aria-label="粘贴小红书或 X 链接导入笔记">
+        <div class="kr-sheet-handle" aria-hidden="true"></div>
+        <div class="kr-modal-head kr-si-head">
+          <div class="kr-si-head-title">
+            <h3>🔗 链接智能导入笔记</h3>
+            <span class="kr-si-plat-badge" id="kr-si-plat-badge">支持 小红书 / X</span>
+          </div>
+          <button type="button" class="kr-modal-close" data-close-modal="kr-social-import-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="kr-modal-body kr-si-body">
+          <div class="kr-si-input-card">
+            <textarea
+              id="kr-si-input"
+              rows="3"
+              maxlength="1600"
+              placeholder="直接粘贴小红书整段分享口令（含 xhslink.com）或 X 帖子链接（x.com/.../status/...），无需手动删减文字…"
+            ></textarea>
+            <div class="kr-si-input-bar">
+              <div class="kr-si-input-tools">
+                <button type="button" class="kr-si-tool-btn" id="kr-si-paste-btn">📋 粘贴剪贴板</button>
+                <button type="button" class="kr-si-tool-btn is-ghost" id="kr-si-clear-btn" hidden>清空</button>
+              </div>
+              <small class="kr-si-hint">媒体自动免翻墙高清存至本站</small>
+            </div>
+          </div>
+
+          <label class="kr-si-note-field">
+            <span>💌 附一句给 TA 的按语（选填）</span>
+            <input id="kr-si-custom-note" type="text" maxlength="200" placeholder="例如：娜娜睡前可以试试这组，超舒服～">
+          </label>
+
+          <div class="kr-si-action-row" id="kr-si-init-actions">
+            <button type="button" class="kr-btn-ghost kr-si-parse-btn" id="kr-si-parse-btn">🔍 识别并预览</button>
+            <button type="button" class="kr-xhs-publish-cta kr-si-quick-btn" id="kr-si-quick-pub-btn">⚡ 粘贴即发</button>
+          </div>
+
+          <div id="kr-si-progress-box" class="kr-si-progress-box" hidden>
+            <div class="kr-si-spinner" aria-hidden="true"></div>
+            <span id="kr-si-progress-text">正在识别链接并免翻墙转存高清图文/视频…</span>
+          </div>
+
+          <div id="kr-si-error-box" class="kr-si-error-box" hidden></div>
+
+          <!-- Extracted Post Saver Preview Card -->
+          <div id="kr-si-preview-card" class="kr-si-preview-card" hidden>
+            <div class="kr-si-prev-top">
+              <span class="kr-si-prev-source" id="kr-si-prev-source">📕 小红书</span>
+              <span class="kr-si-prev-media-tag" id="kr-si-prev-media-tag">🖼 高清多图已转存</span>
+            </div>
+            <div class="kr-si-thumbs" id="kr-si-thumbs"></div>
+            <div class="kr-si-prev-copy">
+              <strong id="kr-si-prev-title"></strong>
+              <p id="kr-si-prev-desc"></p>
+            </div>
+            <div class="kr-si-cat-row">
+              <span class="kr-si-cat-lbl">归入频道</span>
+              <div class="kr-si-cat-pills" id="kr-si-cat-pills">
+                <button type="button" data-si-cat="daily">日常</button>
+                <button type="button" data-si-cat="workout">打卡</button>
+                <button type="button" data-si-cat="posture">跟练</button>
+                <button type="button" data-si-cat="period">经期</button>
+                <button type="button" data-si-cat="life">心愿</button>
+              </div>
+            </div>
+            <div class="kr-si-prev-foot">
+              <button type="button" class="kr-btn-ghost" id="kr-si-edit-btn">✏️ 进入编辑微调</button>
+              <button type="button" class="kr-xhs-publish-cta" id="kr-si-publish-btn">⚡ 一键发布笔记</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== MODAL: WEEKLY COUPLE POSTCARD GENERATOR ==================== -->
     <div id="kr-postcard-modal" class="kr-modal" hidden>
       <div class="kr-modal-backdrop" data-close-modal="kr-postcard-modal"></div>
@@ -1278,7 +1369,7 @@
 
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261214s" defer></script>
-    <script src="gym.js?v=20261214u" defer></script>
-    <script src="gym-guides.js?v=20261214u" defer></script>
+    <script src="gym.js?v=20261214v" defer></script>
+    <script src="gym-guides.js?v=20261214v" defer></script>
   </body>
 </html>

@@ -43,6 +43,13 @@
   let stickerText = "";
   let selectedTags = [];
   let pendingWorkoutRef = null;
+  let pendingImportedGuideId = "";
+  let pendingImportedVideoDriveId = "";
+  let pendingImportedVideoSize = 0;
+  let pendingImportedMediaIds = [];
+  let pendingSourceRef = null;
+  let importedDraft = null;
+  let importBusy = false;
   let composerOpen = false;
   let replyTarget = null; // { id, role, name }
   let deepLinkHandled = false;
@@ -417,6 +424,7 @@
                 <span class="kr-xhs-author-mini">
                   <span class="kr-xhs-mini-av${au.isHer ? " is-her" : ""}">${esc(au.initial)}</span>
                   <span>${esc(au.name)}</span>
+                  ${g.sourceRef?.platform ? `<em class="kr-xhs-src-micro" title="导入自${g.sourceRef.platform === "xhs" ? "小红书" : " X"}">${g.sourceRef.platform === "xhs" ? "📕" : "𝕏"}</em>` : ""}
                 </span>
                 <span class="kr-xhs-card-stats">
                   ${cmtCnt > 0 ? `<span class="kr-xhs-cmt-mini" title="${cmtCnt} 条评论">💬 ${cmtCnt}</span>` : ""}
@@ -1223,6 +1231,20 @@
          </div>`
       : "";
 
+    const srcRef = guide.sourceRef;
+    const sourceStripHtml = srcRef && srcRef.url
+      ? `<div class="kr-xhs-source-strip">
+           <span class="kr-xhs-source-left">
+             <span>${srcRef.platform === "xhs" ? "📕 来源 · 小红书" : "𝕏 来源 · X"}</span>
+             ${srcRef.authorName ? `<span>@${esc(srcRef.authorName)}</span>` : (srcRef.authorHandle ? `<span>@${esc(srcRef.authorHandle)}</span>` : "")}
+           </span>
+           <span class="kr-xhs-source-acts">
+             <button type="button" class="kr-xhs-copy-clean-btn" id="kr-xhs-copy-clean-btn">复制文案</button>
+             <a class="kr-xhs-source-link" href="${esc(srcRef.url)}" target="_blank" rel="noopener noreferrer">原帖 ↗</a>
+           </span>
+         </div>`
+      : "";
+
     bodyEl.innerHTML = `
       <div id="kr-xhs-media-hit">${mediaHtml}</div>
       <div id="kr-guide-bind-progress" class="kr-guide-upload-progress"></div>
@@ -1235,6 +1257,7 @@
         ${followStripHtml}
         ${stepsHtml}
         ${tagPills.length ? `<div class="kr-xhs-tags">${tagPills.map((t) => `<span class="kr-xhs-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
+        ${sourceStripHtml}
         <div class="kr-xhs-note-meta">
           <span>${esc(relTimeNote(guide.createdAt) || (isVid ? "视频笔记" : "图文笔记"))}</span>
           <span>· ${isVid ? "视频" : "图文"}</span>
@@ -1243,6 +1266,16 @@
       </article>
       <section class="kr-xhs-comments-sec" id="kr-xhs-comments-sec"></section>
     `;
+
+    bodyEl.querySelector("#kr-xhs-copy-clean-btn")?.addEventListener("click", async () => {
+      const cleanCopy = [guide.title, guide.articleBody || guide.subtitle || ""].filter(Boolean).join("\n\n").trim();
+      try {
+        await navigator.clipboard.writeText(cleanCopy);
+        KR()?.showToast?.("📋 已复制纯净笔记文案", 1800);
+      } catch {
+        KR()?.showToast?.("当前环境暂不支持自动复制，可长按文字拷贝", 2200);
+      }
+    });
 
     renderCommentsSection();
     renderBottomBar();
@@ -1580,6 +1613,11 @@
     stickerText = "";
     selectedTags = [];
     pendingWorkoutRef = null;
+    pendingImportedGuideId = "";
+    pendingImportedVideoDriveId = "";
+    pendingImportedVideoSize = 0;
+    pendingImportedMediaIds = [];
+    pendingSourceRef = null;
     scrubTimeSec = 1;
     const form = $("kr-guide-create-form");
     if (form) form.reset();
@@ -1614,7 +1652,7 @@
     const ttl = ($("kr-gc-title")?.value || "").trim();
     const body = ($("kr-gc-article-body")?.value || "").trim();
     const url = ($("kr-gc-video-url")?.value || "").trim();
-    return Boolean(ttl || body || url || pendingArticleImages.length || pendingVideoFile || selectedTags.length);
+    return Boolean(ttl || body || url || pendingArticleImages.length || pendingVideoFile || pendingImportedVideoDriveId || selectedTags.length);
   }
 
   /* ---- Stage 0: Entry Bottom Action Sheet (+ 发布) ---- */
@@ -2005,17 +2043,27 @@
                <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-switch-art">改发图文</button>
              </div>
            </div>`
-        : `<div class="kr-xhs-vid-meta-card">
-             <strong>支持上传本地视频或粘贴外部链接</strong>
-             <small>MP4 / MOV / WebM ≤ 95MB，也支持直接切为图文笔记</small>
-             <div class="kr-xhs-vid-meta-acts">
-               <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-change-vid">📤 选择本地视频</button>
-               <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-switch-art">🖼 改发多图图文</button>
-             </div>
-           </div>`;
+        : pendingImportedVideoDriveId
+          ? `<div class="kr-xhs-vid-meta-card">
+               <strong>🎬 已免翻墙转存原帖高清视频</strong>
+               <small>${pendingVideoDur ? `时长 ${fmtSec(pendingVideoDur)} · ` : ""}${pendingImportedVideoSize ? `${(pendingImportedVideoSize / 1024 / 1024).toFixed(1)} MB · ` : ""}已托管至私密云盘</small>
+               <div class="kr-xhs-vid-meta-acts">
+                 <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-go-studio">✂️ 美化封面/花字</button>
+                 <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-change-vid">换本地视频</button>
+                 <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-switch-art">改发图文</button>
+               </div>
+             </div>`
+          : `<div class="kr-xhs-vid-meta-card">
+               <strong>支持上传本地视频或粘贴外部链接</strong>
+               <small>MP4 / MOV / WebM ≤ 95MB，也支持直接切为图文笔记</small>
+               <div class="kr-xhs-vid-meta-acts">
+                 <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-change-vid">📤 选择本地视频</button>
+                 <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-switch-art">🖼 改发多图图文</button>
+               </div>
+             </div>`;
 
       strip.innerHTML = thumbHtml + metaHtml;
-      if (extBox) extBox.hidden = Boolean(pendingVideoFile);
+      if (extBox) extBox.hidden = Boolean(pendingVideoFile || pendingImportedVideoDriveId);
 
       strip.querySelector("#kr-xhs-pub-edit-cover")?.addEventListener("click", () => showPublisherModalStep("studio"));
       strip.querySelector("#kr-xhs-pub-go-studio")?.addEventListener("click", () => showPublisherModalStep("studio"));
@@ -2374,6 +2422,289 @@
     });
   }
 
+  /* ---- Post Saver Social Link Importer (小红书 / X 一键提取转存与双模式发布) ---- */
+  function detectClientPlatform(rawText) {
+    const s = String(rawText || "");
+    if (/https?:\/\/[^\s]*(?:xhslink\.com|xiaohongshu\.com|rednote\.com)/i.test(s)) return "xhs";
+    if (/https?:\/\/[^\s]*(?:x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com)/i.test(s)) return "x";
+    return "";
+  }
+
+  function syncSocialInputStatus() {
+    const inp = $("kr-si-input");
+    const badge = $("kr-si-plat-badge");
+    const clr = $("kr-si-clear-btn");
+    const val = (inp?.value || "").trim();
+    if (clr) clr.hidden = !val;
+    if (!badge) return;
+    const plat = detectClientPlatform(val);
+    badge.classList.toggle("is-xhs", plat === "xhs");
+    badge.classList.toggle("is-x", plat === "x");
+    badge.textContent =
+      plat === "xhs"
+        ? "📕 已识别小红书分享链接"
+        : plat === "x"
+          ? "𝕏 已识别 X 平台链接"
+          : "支持 小红书 / X";
+  }
+
+  function openSocialImportModal(prefillText = "") {
+    closeEntrySheet();
+    importedDraft = null;
+    importBusy = false;
+    if ($("kr-si-input")) $("kr-si-input").value = prefillText || "";
+    if ($("kr-si-custom-note")) $("kr-si-custom-note").value = "";
+    if ($("kr-si-progress-box")) $("kr-si-progress-box").hidden = true;
+    if ($("kr-si-error-box")) {
+      $("kr-si-error-box").hidden = true;
+      $("kr-si-error-box").textContent = "";
+    }
+    if ($("kr-si-preview-card")) $("kr-si-preview-card").hidden = true;
+    if ($("kr-si-init-actions")) $("kr-si-init-actions").hidden = false;
+    syncSocialInputStatus();
+    KR()?.openModal?.("kr-social-import-modal");
+    setTimeout(() => $("kr-si-input")?.focus(), 80);
+  }
+
+  function renderImportedPreviewCard(draft) {
+    const card = $("kr-si-preview-card");
+    if (!card || !draft) return;
+    const platLabel = draft.platform === "xhs" ? "📕 小红书" : "𝕏 X (Twitter)";
+    const au = draft.sourceRef?.authorName
+      ? ` · @${draft.sourceRef.authorName}`
+      : draft.sourceRef?.authorHandle
+        ? ` · @${draft.sourceRef.authorHandle}`
+        : "";
+    if ($("kr-si-prev-source")) $("kr-si-prev-source").textContent = `${platLabel}${au}`;
+
+    const imgCount = Array.isArray(draft.imageUrls) ? draft.imageUrls.length : 0;
+    if ($("kr-si-prev-media-tag")) {
+      $("kr-si-prev-media-tag").textContent =
+        draft.kind === "video" && draft.videoDriveId
+          ? `🎬 高清视频已转存${draft.videoSize ? ` (${(draft.videoSize / 1024 / 1024).toFixed(1)}MB)` : ""}`
+          : imgCount > 0
+            ? `🖼 已免翻墙转存 ${imgCount} 张高清图`
+            : "📝 纯净文案已提取";
+    }
+
+    const thumbs = $("kr-si-thumbs");
+    if (thumbs) {
+      const urls = imgCount ? draft.imageUrls : (draft.coverData ? [draft.coverData] : []);
+      thumbs.hidden = !urls.length;
+      thumbs.innerHTML = urls
+        .map((u, i) => `<img src="${esc(u)}" alt="提取配图 ${i + 1}">`)
+        .join("");
+    }
+
+    if ($("kr-si-prev-title")) $("kr-si-prev-title").textContent = draft.title || "精选分享笔记";
+    if ($("kr-si-prev-desc")) $("kr-si-prev-desc").textContent = draft.articleBody || "（无正文描述）";
+
+    const pillCat = ["daily", "workout", "posture", "period", "life"].includes(draft.category)
+      ? draft.category
+      : FOLLOW_CATS.has(draft.category)
+        ? "posture"
+        : "daily";
+    document.querySelectorAll("#kr-si-cat-pills [data-si-cat]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.siCat === pillCat);
+    });
+    card.hidden = false;
+    setTimeout(() => {
+      try { card.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
+    }, 40);
+  }
+
+  async function runSocialImport(autoPublish = false) {
+    if (importBusy) return;
+    const rawText = ($("kr-si-input")?.value || "").trim();
+    const customNote = ($("kr-si-custom-note")?.value || "").trim();
+    const errBox = $("kr-si-error-box");
+    const progBox = $("kr-si-progress-box");
+    const progTxt = $("kr-si-progress-text");
+    const parseBtn = $("kr-si-parse-btn");
+    const quickBtn = $("kr-si-quick-pub-btn");
+
+    if (!rawText) {
+      KR()?.showToast?.("请先粘贴小红书分享口令或 X 平台链接", 2200);
+      $("kr-si-input")?.focus();
+      return;
+    }
+    if (!detectClientPlatform(rawText)) {
+      if (errBox) {
+        errBox.hidden = false;
+        errBox.textContent = "未检测到小红书 (xhslink.com / xiaohongshu.com) 或 X (x.com / twitter.com) 链接，请检查粘贴内容。";
+      }
+      return;
+    }
+
+    importBusy = true;
+    if (errBox) errBox.hidden = true;
+    if ($("kr-si-preview-card") && !autoPublish) $("kr-si-preview-card").hidden = true;
+    if (progBox) progBox.hidden = false;
+    if (progTxt) {
+      progTxt.textContent = autoPublish
+        ? "正在识别原帖、免翻墙转存高清媒体并发布到笔记…"
+        : "正在识别原帖并转存高清图文/视频至本站…";
+    }
+    if (parseBtn) parseBtn.disabled = true;
+    if (quickBtn) quickBtn.disabled = true;
+
+    try {
+      const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+      const res = await KR().apiFetch(`${base}/guides/import-link`, {
+        method: "POST",
+        body: JSON.stringify({ rawText, customNote, autoPublish })
+      });
+
+      if (!res.ok || !res.data?.ok) {
+        if (errBox) {
+          errBox.hidden = false;
+          errBox.textContent = res?.data?.error || "解析链接失败，请确认帖子公开或重新复制分享口令";
+        }
+        return;
+      }
+
+      if (autoPublish && res.data.guide) {
+        const created = res.data.guide;
+        guides = [created, ...guides.filter((g) => g.id !== created.id)];
+        saveGuidesSwr();
+        updateGuideNavCount();
+        activeCat = "all";
+        document.querySelectorAll("#kr-guides-cats [data-guide-cat]").forEach((b) => {
+          b.classList.toggle("is-active", b.dataset.guideCat === "all");
+        });
+        renderGuidesGrid();
+        renderTodayNotesRail();
+        KR()?.closeModal?.("kr-social-import-modal");
+        KR()?.switchTab?.("guides");
+        KR()?.showToast?.(`✦ 已自动提取并发布：「${created.title}」`, 2800);
+        return;
+      }
+
+      importedDraft = res.data.draft;
+      renderImportedPreviewCard(importedDraft);
+    } finally {
+      importBusy = false;
+      if (progBox) progBox.hidden = true;
+      if (parseBtn) parseBtn.disabled = false;
+      if (quickBtn) quickBtn.disabled = false;
+    }
+  }
+
+  async function publishImportedDraftNow() {
+    if (!importedDraft || importBusy) return;
+    importBusy = true;
+    const btn = $("kr-si-publish-btn");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "发布中…";
+    }
+    try {
+      const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+      const customNote = ($("kr-si-custom-note")?.value || "").trim();
+      let bodyText = importedDraft.articleBody || "";
+      if (customNote && !bodyText.startsWith(customNote)) {
+        bodyText = `${customNote}\n\n${bodyText}`.trim();
+      }
+      const firstSub = bodyText.split(/\n/).map((l) => l.trim()).find(Boolean)?.slice(0, 120) || "";
+      const steps =
+        importedDraft.kind === "article"
+          ? (importedDraft.imageUrls || []).map((u) => ({ title: "", desc: "", tip: "", imageData: u }))
+          : [];
+      const res = await KR().apiFetch(`${base}/guides`, {
+        method: "POST",
+        body: JSON.stringify({
+          id: importedDraft.id,
+          title: importedDraft.title,
+          subtitle: firstSub,
+          category: importedDraft.category || "daily",
+          kind: importedDraft.kind,
+          durationSec: importedDraft.durationSec || 0,
+          coverData: importedDraft.coverData || "",
+          videoSource: "gdrive",
+          videoDriveId: importedDraft.videoDriveId || "",
+          articleBody: bodyText,
+          steps,
+          tags: importedDraft.tags || [],
+          sourceRef: importedDraft.sourceRef || null,
+          mediaIds: importedDraft.mediaIds || [],
+          isPeriodFriendly: Boolean(importedDraft.isPeriodFriendly) || importedDraft.category === "period"
+        })
+      });
+      if (!res.ok || !res.data?.guide) {
+        KR()?.showToast?.(res?.data?.error || "发布笔记失败", 2400);
+        return;
+      }
+      const created = res.data.guide;
+      guides = [created, ...guides.filter((g) => g.id !== created.id)];
+      saveGuidesSwr();
+      updateGuideNavCount();
+      activeCat = "all";
+      document.querySelectorAll("#kr-guides-cats [data-guide-cat]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.guideCat === "all");
+      });
+      renderGuidesGrid();
+      renderTodayNotesRail();
+      KR()?.closeModal?.("kr-social-import-modal");
+      KR()?.switchTab?.("guides");
+      KR()?.showToast?.(`✦ 笔记已发布：「${created.title}」`, 2600);
+    } finally {
+      importBusy = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "⚡ 一键发布笔记";
+      }
+    }
+  }
+
+  async function loadImportedDraftIntoStudio() {
+    if (!importedDraft) return;
+    const d = importedDraft;
+    const customNote = ($("kr-si-custom-note")?.value || "").trim();
+    KR()?.closeModal?.("kr-social-import-modal");
+
+    resetPublisherState(d.kind === "video" ? "video" : "article");
+    pendingImportedGuideId = d.id || "";
+    pendingImportedVideoDriveId = d.videoDriveId || "";
+    pendingImportedVideoSize = Number(d.videoSize) || 0;
+    pendingImportedMediaIds = Array.isArray(d.mediaIds) ? [...d.mediaIds] : [];
+    pendingSourceRef = d.sourceRef || null;
+    pendingVideoDur = Number(d.durationSec) || 0;
+
+    if (d.kind === "video") {
+      customCoverRaw = d.coverData || "";
+      pendingCoverData = d.coverData || "";
+    } else {
+      pendingArticleImages = (d.imageUrls || []).map((u) => ({
+        dataUrl: u,
+        thumbUrl: u,
+        filter: "none"
+      }));
+      pendingCoverData = d.coverData || d.imageUrls?.[0] || "";
+    }
+
+    if ($("kr-gc-title")) $("kr-gc-title").value = d.title || "";
+    let bodyText = d.articleBody || "";
+    if (customNote && !bodyText.startsWith(customNote)) {
+      bodyText = `${customNote}\n\n${bodyText}`.trim();
+    }
+    if ($("kr-gc-article-body")) $("kr-gc-article-body").value = bodyText;
+    if ($("kr-gc-category")) $("kr-gc-category").value = d.category || (d.kind === "video" ? "posture" : "daily");
+    if ($("kr-gc-period")) $("kr-gc-period").checked = Boolean(d.isPeriodFriendly) || d.category === "period";
+    if (pendingVideoDur > 0 && $("kr-gc-dur-min")) {
+      $("kr-gc-dur-min").value = String(Math.max(1, Math.round(pendingVideoDur / 60)));
+    }
+    selectedTags = Array.isArray(d.tags) ? d.tags.slice(0, 8) : [];
+
+    syncTitleCounter();
+    syncCategoryUI();
+    syncDurationUI();
+    syncAdvancedUI();
+    renderTopicSection();
+    renderPublishMediaStrip();
+    showPublisherModalStep("publish");
+    KR()?.showToast?.("✏️ 已载入提取图文与媒体，微调后即可发布", 2200);
+  }
+
   function requestClosePublisher() {
     if (hasUnsavedWork()) {
       const sheet = $("kr-xhs-exit-sheet");
@@ -2400,9 +2731,52 @@
       });
     });
 
-    // ---- Stage 0 Entry Sheet Events ----
+    // ---- Stage 0 Entry Sheet & Social Link Importer Events ----
     $("kr-guides-new-btn")?.addEventListener("click", openCreateGuideModal);
     $("kr-today-new-note-btn")?.addEventListener("click", openCreateGuideModal);
+    $("kr-guides-import-btn")?.addEventListener("click", () => openSocialImportModal());
+    $("kr-xhs-import-social-btn")?.addEventListener("click", () => openSocialImportModal());
+    document.querySelectorAll("[data-close-modal='kr-social-import-modal']").forEach((el) => {
+      el.addEventListener("click", () => KR()?.closeModal?.("kr-social-import-modal"));
+    });
+    $("kr-si-input")?.addEventListener("input", syncSocialInputStatus);
+    $("kr-si-clear-btn")?.addEventListener("click", () => {
+      if ($("kr-si-input")) $("kr-si-input").value = "";
+      if ($("kr-si-preview-card")) $("kr-si-preview-card").hidden = true;
+      if ($("kr-si-error-box")) $("kr-si-error-box").hidden = true;
+      syncSocialInputStatus();
+      $("kr-si-input")?.focus();
+    });
+    $("kr-si-paste-btn")?.addEventListener("click", async () => {
+      try {
+        const clip = await navigator.clipboard.readText();
+        if (clip && $("kr-si-input")) {
+          $("kr-si-input").value = clip.trim();
+          syncSocialInputStatus();
+          KR()?.showToast?.("📋 已读取剪贴板链接", 1500);
+        } else {
+          $("kr-si-input")?.focus();
+          KR()?.showToast?.("剪贴板为空，请直接在输入框粘贴", 1800);
+        }
+      } catch {
+        $("kr-si-input")?.focus();
+        KR()?.showToast?.("请在输入框内长按或 Ctrl+V 粘贴链接", 2000);
+      }
+    });
+    $("kr-si-parse-btn")?.addEventListener("click", () => runSocialImport(false));
+    $("kr-si-quick-pub-btn")?.addEventListener("click", () => runSocialImport(true));
+    $("kr-si-publish-btn")?.addEventListener("click", publishImportedDraftNow);
+    $("kr-si-edit-btn")?.addEventListener("click", loadImportedDraftIntoStudio);
+    document.querySelectorAll("#kr-si-cat-pills [data-si-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!importedDraft) return;
+        importedDraft.category = btn.dataset.siCat || "daily";
+        if (importedDraft.category === "period") importedDraft.isPeriodFriendly = true;
+        document.querySelectorAll("#kr-si-cat-pills [data-si-cat]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+      });
+    });
     $("kr-xhs-entry-backdrop")?.addEventListener("click", closeEntrySheet);
     $("kr-xhs-entry-cancel-btn")?.addEventListener("click", closeEntrySheet);
     $("kr-xhs-draft-resume-btn")?.addEventListener("click", resumeFromSavedDraft);
@@ -2718,7 +3092,7 @@
         $("kr-gc-title")?.focus();
         return;
       }
-      if (createKind === "video" && !pendingVideoFile && !extUrl) {
+      if (createKind === "video" && !pendingVideoFile && !pendingImportedVideoDriveId && !extUrl) {
         KR()?.showToast?.("请选择本地视频或粘贴外部视频链接（也可点「改发图文」）", 2600);
         return;
       }
@@ -2758,18 +3132,22 @@
         const chosenCat = $("kr-gc-category")?.value || (createKind === "article" ? "daily" : "posture");
         const includeDuration = createKind === "video" || FOLLOW_CATS.has(chosenCat);
         const payload = {
+          ...(pendingImportedGuideId ? { id: pendingImportedGuideId } : {}),
           title,
           subtitle: firstLineSummary.slice(0, 120),
           category: chosenCat,
           kind: createKind,
           durationSec: pendingVideoDur || (includeDuration ? Math.round((Number($("kr-gc-dur-min")?.value) || 0) * 60) : 0),
           coverData: resolvedCover,
-          videoUrl: createKind === "video" ? extUrl : "",
-          videoSource: pendingVideoFile ? "gdrive" : "url",
+          videoUrl: createKind === "video" && !pendingVideoFile && !pendingImportedVideoDriveId ? extUrl : "",
+          videoDriveId: createKind === "video" && !pendingVideoFile ? pendingImportedVideoDriveId : "",
+          videoSource: (pendingVideoFile || pendingImportedVideoDriveId) ? "gdrive" : "url",
           articleBody: bodyRaw,
           steps: articleSteps,
           tags: mergedTags,
           workoutRef: pendingWorkoutRef,
+          sourceRef: pendingSourceRef,
+          mediaIds: pendingImportedMediaIds,
           isPeriodFriendly: Boolean($("kr-gc-period")?.checked),
           isPinned: Boolean($("kr-gc-pinned")?.checked)
         };
