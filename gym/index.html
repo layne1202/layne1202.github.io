@@ -44,7 +44,7 @@
       })();
     </script>
     <link rel="stylesheet" href="gym.css?v=20261209d">
-    <link rel="stylesheet" href="gym-guides.css?v=20261214q">
+    <link rel="stylesheet" href="gym-guides.css?v=20261214t">
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
     <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261214r">
@@ -375,9 +375,10 @@
               <button type="button" class="kr-guide-cat-pill" data-guide-cat="core">核心</button>
               <button type="button" class="kr-guide-cat-pill" data-guide-cat="article">图文</button>
             </div>
-            <button type="button" class="kr-xhs-fab-new" id="kr-guides-new-btn" title="发布视频或图文教程" aria-label="发布教程">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <button type="button" class="kr-xhs-fab-new" id="kr-guides-new-btn" title="发布视频或图文笔记" aria-label="发布笔记">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>发布</span>
+              <em class="kr-xhs-draft-dot" id="kr-guides-draft-dot" hidden title="有未发布的草稿"></em>
             </button>
           </div>
 
@@ -901,86 +902,317 @@
       </div>
     </div>
 
-    <div id="kr-guide-create-modal" class="kr-modal" hidden>
-      <div class="kr-modal-backdrop" data-close-modal="kr-guide-create-modal"></div>
-      <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="上传教学教程">
+    <!-- ==================== XIAOHONGSHU 3-STAGE PUBLISHER (ENTRY SHEET -> MEDIA/COVER STUDIO -> PUBLISH NOTE) ==================== -->
+    <div id="kr-xhs-entry-sheet" class="kr-modal kr-xhs-entry-modal" hidden>
+      <div class="kr-modal-backdrop" id="kr-xhs-entry-backdrop"></div>
+      <div class="kr-xhs-entry-panel" role="dialog" aria-modal="true" aria-label="选择发布方式">
         <div class="kr-sheet-handle" aria-hidden="true"></div>
-        <div class="kr-modal-head">
-          <h3>🎬 上传视频 / 图文教程</h3>
-          <button type="button" class="kr-modal-close" data-close-modal="kr-guide-create-modal" aria-label="关闭">×</button>
+
+        <!-- Saved Draft Resume Banner (shown automatically when local draft exists) -->
+        <div id="kr-xhs-draft-banner" class="kr-xhs-draft-banner" hidden>
+          <div class="kr-xhs-draft-info">
+            <strong>📝 有未发布的笔记草稿</strong>
+            <small id="kr-xhs-draft-summary">上次编辑 · 点击继续完成发布</small>
+          </div>
+          <div class="kr-xhs-draft-acts">
+            <button type="button" class="kr-xhs-draft-resume" id="kr-xhs-draft-resume-btn">继续编辑</button>
+            <button type="button" class="kr-xhs-draft-discard" id="kr-xhs-draft-discard-btn" aria-label="丢弃草稿" title="丢弃草稿">×</button>
+          </div>
         </div>
-        <form id="kr-guide-create-form" class="kr-modal-body kr-form">
-          <div class="kr-seg" id="kr-gc-kind-seg" role="tablist">
-            <button type="button" class="is-active" data-gc-kind="video">🎬 视频跟练</button>
-            <button type="button" data-gc-kind="article">📖 图文讲解</button>
-          </div>
-          <label class="kr-field">
-            <span>课程标题</span>
-            <input id="kr-gc-title" type="text" maxlength="80" placeholder="如：躺练8分钟骨盆回正 · 睡前放松" required>
-          </label>
-          <label class="kr-field">
-            <span>简介 / 动作重点（选填）</span>
-            <input id="kr-gc-subtitle" type="text" maxlength="140" placeholder="适合久坐/睡前躺练，跟着呼吸慢慢放松骨盆">
-          </label>
-          <div class="kr-field-grid-2">
-            <label class="kr-field">
-              <span>分类</span>
-              <select id="kr-gc-category">
-                <option value="posture">🧘‍♀️ 体态骨盆</option>
-                <option value="stretch">✨ 拉伸放松</option>
-                <option value="period">🌙 经期舒缓</option>
-                <option value="core">💪 核心力量</option>
-                <option value="cardio">🔥 有氧燃脂</option>
-                <option value="article">📖 图文讲解</option>
-              </select>
-            </label>
-            <label class="kr-field">
-              <span>预计时长（分钟）</span>
-              <input id="kr-gc-dur-min" type="number" min="1" max="120" value="8">
-            </label>
+
+        <div class="kr-xhs-entry-list">
+          <button type="button" class="kr-xhs-entry-item" id="kr-xhs-pick-photos-btn">
+            <span class="kr-xhs-entry-ico is-photo">🖼</span>
+            <span class="kr-xhs-entry-copy">
+              <strong>从相册选择图文</strong>
+              <small>支持多选 1–12 张图片 · 滤镜美化 · 排图与封面大字</small>
+            </span>
+            <span class="kr-xhs-entry-arr">›</span>
+          </button>
+
+          <button type="button" class="kr-xhs-entry-item" id="kr-xhs-pick-video-btn">
+            <span class="kr-xhs-entry-ico is-video">🎬</span>
+            <span class="kr-xhs-entry-copy">
+              <strong>从相册选择视频</strong>
+              <small>上传本地跟练视频 · 拖动时间轴截取黄金封面</small>
+            </span>
+            <span class="kr-xhs-entry-arr">›</span>
+          </button>
+
+          <button type="button" class="kr-xhs-entry-item is-sub" id="kr-xhs-pick-link-btn">
+            <span class="kr-xhs-entry-ico is-link">✍️</span>
+            <span class="kr-xhs-entry-copy">
+              <strong>先写文字 / 粘贴外部视频直链</strong>
+              <small>直接进入文案编辑页，可稍后补图或填视频链接</small>
+            </span>
+            <span class="kr-xhs-entry-arr">›</span>
+          </button>
+        </div>
+
+        <button type="button" class="kr-xhs-entry-cancel" id="kr-xhs-entry-cancel-btn">取消</button>
+      </div>
+    </div>
+
+    <div id="kr-guide-create-modal" class="kr-modal kr-xhs-pub-modal" hidden>
+      <div class="kr-modal-backdrop" id="kr-xhs-pub-backdrop"></div>
+      <div class="kr-modal-sheet kr-xhs-pub-sheet" role="dialog" aria-modal="true" aria-label="发布教程笔记">
+        <!-- Hidden native file inputs shared by Entry Sheet, Studio, and Publish Page -->
+        <input id="kr-gc-images-file" type="file" accept="image/*" multiple hidden>
+        <input id="kr-gc-video-file" type="file" accept="video/mp4,video/quicktime,video/webm" hidden>
+        <input id="kr-gc-custom-cover-file" type="file" accept="image/*" hidden>
+
+        <!-- ==================== STEP 1: MEDIA & COVER STUDIO (选图修图 / 视频截封面) ==================== -->
+        <div id="kr-xhs-step-studio" class="kr-xhs-step" hidden>
+          <div class="kr-xhs-pub-topbar">
+            <button type="button" class="kr-xhs-nav-back" id="kr-xhs-studio-back-btn" aria-label="返回">
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <strong class="kr-xhs-pub-nav-title" id="kr-xhs-studio-title">编辑素材</strong>
+            <button type="button" class="kr-xhs-next-pill" id="kr-xhs-studio-next-btn">下一步</button>
           </div>
 
-          <div id="kr-gc-video-fields" class="kr-form">
-            <label class="kr-field">
-              <span>选择本地视频文件（MP4/MOV/WebM，≤95MB，直传私密云盘）</span>
-              <input id="kr-gc-video-file" type="file" accept="video/mp4,video/quicktime,video/webm">
-            </label>
-            <label class="kr-field">
-              <span>或填写外部直链（选填，不传本地文件时使用）</span>
-              <input id="kr-gc-video-url" type="url" maxlength="400" placeholder="https://...">
-            </label>
-          </div>
-
-          <div id="kr-gc-article-fields" class="kr-form" hidden>
-            <div class="kr-field">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <span>图文图片（支持多选，第 1 张自动作封面）</span>
-                <small id="kr-gc-img-count" style="color:var(--kr-amber);font-weight:700;white-space:nowrap;flex-shrink:0;">0 / 12</small>
+          <div class="kr-xhs-studio-body">
+            <!-- 3:4 / Adaptive Preview Canvas with Live Filter & Cover Title Sticker -->
+            <div class="kr-xhs-studio-stage" id="kr-xhs-studio-stage">
+              <div class="kr-xhs-studio-frame" id="kr-xhs-studio-frame">
+                <img id="kr-xhs-studio-img" src="" alt="封面与素材预览">
+                <div class="kr-xhs-grid-lines" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span>
+                </div>
+                <span class="kr-xhs-studio-badge" id="kr-xhs-studio-badge">封面预览</span>
+                <div class="kr-xhs-sticker-live" id="kr-xhs-sticker-live" hidden></div>
               </div>
-              <div class="kr-xhs-upload-grid" id="kr-gc-images-grid"></div>
-              <input id="kr-gc-images-file" type="file" accept="image/*" multiple hidden>
             </div>
-            <label class="kr-field">
-              <span>文字说明 / 动作补充（选填，纯图教程可留空）</span>
-              <textarea id="kr-gc-article-body" rows="4" maxlength="4000" placeholder="可补充呼吸节奏、组数或注意事项，纯图片讲解可以直接留空…"></textarea>
-            </label>
+
+            <!-- Video Timeline Frame Scrubber (shown only when kind === 'video') -->
+            <div class="kr-xhs-scrubber-box" id="kr-xhs-video-scrubber-box" hidden>
+              <div class="kr-xhs-scrubber-head">
+                <span>拖动滑块选择视频封面帧</span>
+                <div class="kr-xhs-scrubber-right">
+                  <em id="kr-xhs-scrub-time">00:01 / 00:00</em>
+                  <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pick-cover-btn">🖼 相册选封面</button>
+                </div>
+              </div>
+              <input type="range" id="kr-xhs-video-scrub" class="kr-xhs-scrub-range" min="0" max="60" step="0.2" value="1">
+            </div>
+
+            <!-- Graphic Filter Strip + Multi-Image Reorder Filmstrip (shown only when kind === 'article') -->
+            <div class="kr-xhs-photo-tools" id="kr-xhs-photo-tools-box" hidden>
+              <div class="kr-xhs-filter-bar" id="kr-xhs-filter-bar" aria-label="图片滤镜">
+                <button type="button" class="kr-xhs-filter-chip is-active" data-xhs-filter="none">原图</button>
+                <button type="button" class="kr-xhs-filter-chip" data-xhs-filter="warm">☀️ 暖阳</button>
+                <button type="button" class="kr-xhs-filter-chip" data-xhs-filter="clear">✨ 清透</button>
+                <button type="button" class="kr-xhs-filter-chip" data-xhs-filter="film">🎞 胶片</button>
+                <button type="button" class="kr-xhs-filter-chip" data-xhs-filter="soft">🌸 柔光</button>
+              </div>
+
+              <div class="kr-xhs-filmstrip-head">
+                <span>顺序即权重 · 第 1 张作为笔记封面</span>
+                <small id="kr-xhs-studio-count">1 / 12</small>
+              </div>
+              <div class="kr-xhs-filmstrip" id="kr-xhs-studio-filmstrip"></div>
+            </div>
+
+            <!-- Cover Title Sticker Tool (works for BOTH Video cover & Graphic Slide #1!) -->
+            <div class="kr-xhs-sticker-box" id="kr-xhs-sticker-box">
+              <div class="kr-xhs-sticker-styles" id="kr-xhs-sticker-styles">
+                <button type="button" class="kr-xhs-st-chip is-active" data-st-style="none">无封面字</button>
+                <button type="button" class="kr-xhs-st-chip" data-st-style="cream">✨ 奶油白卡</button>
+                <button type="button" class="kr-xhs-st-chip" data-st-style="red">🔥 醒目红标</button>
+                <button type="button" class="kr-xhs-st-chip" data-st-style="ink">🖤 极简黑框</button>
+              </div>
+              <input type="text" id="kr-xhs-sticker-text" class="kr-xhs-sticker-input" maxlength="18" placeholder="输入封面吸睛大字（如：8分钟骨盆回正）" hidden>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== STEP 2: FINAL XIAOHONGSHU PUBLISH NOTE PAGE (发布笔记) ==================== -->
+        <form id="kr-guide-create-form" class="kr-xhs-step kr-xhs-publish-step" novalidate>
+          <div class="kr-xhs-pub-topbar">
+            <button type="button" class="kr-xhs-nav-back" id="kr-xhs-pub-back-btn" aria-label="返回上一步">
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <strong class="kr-xhs-pub-nav-title">发布笔记</strong>
+            <button type="button" class="kr-xhs-preview-link" id="kr-xhs-preview-btn">预览</button>
           </div>
 
-          <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:0.84rem;color:var(--kr-text-soft);">
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-              <input type="checkbox" id="kr-gc-period"> 🌙 经期友好推荐
-            </label>
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-              <input type="checkbox" id="kr-gc-pinned"> 📌 置顶到最前
-            </label>
+          <div class="kr-xhs-pub-scroll">
+            <!-- 1. Top Horizontal Media & Cover Strip -->
+            <div class="kr-xhs-media-strip-wrap">
+              <div class="kr-xhs-media-strip" id="kr-gc-media-strip"></div>
+              <!-- Optional external video URL input (auto-shown when no local video file or toggled) -->
+              <div class="kr-xhs-ext-url-box" id="kr-gc-ext-url-box" hidden>
+                <input id="kr-gc-video-url" type="url" maxlength="400" placeholder="粘贴外部视频直链 https://...（或点左侧上传本地视频）">
+              </div>
+            </div>
+
+            <!-- 2. Borderless Xiaohongshu Title Input -->
+            <div class="kr-xhs-title-row">
+              <input id="kr-gc-title" type="text" maxlength="60" placeholder="填写标题会有更多互动哦~" autocomplete="off" required>
+              <span class="kr-xhs-title-cnt" id="kr-gc-title-cnt">0/20</span>
+            </div>
+
+            <!-- 3. Borderless Multiline Body + #Topic / @Partner / Emoji Toolbar -->
+            <div class="kr-xhs-editor-box">
+              <textarea id="kr-gc-article-body" rows="5" maxlength="4000" placeholder="添加正文，分享动作要点、呼吸节奏或跟练感受…&#10;支持用 Emoji 分段，点击下方可快速添加 #话题"></textarea>
+
+              <!-- Selected Topic Pills -->
+              <div class="kr-xhs-chosen-tags" id="kr-gc-selected-tags" hidden></div>
+
+              <!-- Quick Action Bar: #话题 | @TA | Quick Emojis -->
+              <div class="kr-xhs-quick-bar">
+                <button type="button" class="kr-xhs-qbtn" id="kr-gc-topic-btn"># 话题</button>
+                <button type="button" class="kr-xhs-qbtn" id="kr-gc-at-btn">@ 提醒TA</button>
+                <div class="kr-xhs-emoji-rail" aria-label="快捷分段表情">
+                  <button type="button" data-ins-emo="✨ ">✨</button>
+                  <button type="button" data-ins-emo="🔥 ">🔥</button>
+                  <button type="button" data-ins-emo="🧘‍♀️ ">🧘‍♀️</button>
+                  <button type="button" data-ins-emo="💪 ">💪</button>
+                  <button type="button" data-ins-emo="🌙 ">🌙</button>
+                  <button type="button" data-ins-emo="💡 ">💡</button>
+                  <button type="button" data-ins-emo="✅ ">✅</button>
+                </div>
+              </div>
+
+              <!-- Smart Topic Recommendation Rail -->
+              <div class="kr-xhs-topic-drawer" id="kr-gc-topic-drawer">
+                <div class="kr-xhs-topic-scroll" id="kr-gc-rec-tags"></div>
+                <div class="kr-xhs-custom-tag-row" id="kr-gc-custom-tag-row" hidden>
+                  <input type="text" id="kr-gc-custom-tag-in" maxlength="18" placeholder="输入自定义话题，回车添加">
+                  <button type="button" id="kr-gc-custom-tag-add">添加</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Xiaohongshu Flat Cell List Rows (归属频道 / 跟练时长 / 高级选项) -->
+            <div class="kr-xhs-cell-list">
+              <!-- Cell 1: Category -->
+              <div class="kr-xhs-cell-group">
+                <button type="button" class="kr-xhs-cell" id="kr-xhs-cell-cat">
+                  <span class="kr-xhs-cell-left">
+                    <em class="kr-xhs-cell-ico">❖</em>
+                    <span>归属频道</span>
+                  </span>
+                  <span class="kr-xhs-cell-right">
+                    <span id="kr-xhs-cat-val">🧘‍♀️ 体态骨盆</span>
+                    <i class="kr-xhs-cell-arr">›</i>
+                  </span>
+                </button>
+                <div class="kr-xhs-cell-expand" id="kr-xhs-expand-cat" hidden>
+                  <div class="kr-xhs-pill-grid" id="kr-xhs-cat-pills">
+                    <button type="button" class="is-active" data-cat-opt="posture" data-cat-label="🧘‍♀️ 体态骨盆">🧘‍♀️ 体态骨盆</button>
+                    <button type="button" data-cat-opt="stretch" data-cat-label="✨ 拉伸放松">✨ 拉伸放松</button>
+                    <button type="button" data-cat-opt="period" data-cat-label="🌙 经期舒缓">🌙 经期舒缓</button>
+                    <button type="button" data-cat-opt="core" data-cat-label="💪 核心力量">💪 核心力量</button>
+                    <button type="button" data-cat-opt="cardio" data-cat-label="🔥 有氧燃脂">🔥 有氧燃脂</button>
+                    <button type="button" data-cat-opt="article" data-cat-label="📖 图文干货">📖 图文干货</button>
+                  </div>
+                  <input type="hidden" id="kr-gc-category" value="posture">
+                </div>
+              </div>
+
+              <!-- Cell 2: Duration -->
+              <div class="kr-xhs-cell-group">
+                <button type="button" class="kr-xhs-cell" id="kr-xhs-cell-dur">
+                  <span class="kr-xhs-cell-left">
+                    <em class="kr-xhs-cell-ico">⏱</em>
+                    <span>预计跟练时长</span>
+                  </span>
+                  <span class="kr-xhs-cell-right">
+                    <span id="kr-xhs-dur-val">8 分钟</span>
+                    <i class="kr-xhs-cell-arr">›</i>
+                  </span>
+                </button>
+                <div class="kr-xhs-cell-expand" id="kr-xhs-expand-dur" hidden>
+                  <div class="kr-xhs-dur-row" id="kr-xhs-dur-pills">
+                    <button type="button" data-dur-opt="5">5 分钟</button>
+                    <button type="button" class="is-active" data-dur-opt="8">8 分钟</button>
+                    <button type="button" data-dur-opt="12">12 分钟</button>
+                    <button type="button" data-dur-opt="15">15 分钟</button>
+                    <button type="button" data-dur-opt="20">20 分钟</button>
+                    <button type="button" data-dur-opt="30">30 分钟</button>
+                  </div>
+                  <label class="kr-xhs-dur-custom">
+                    <span>自定义分钟数</span>
+                    <input id="kr-gc-dur-min" type="number" min="1" max="120" value="8">
+                  </label>
+                </div>
+              </div>
+
+              <!-- Cell 3: Advanced Options (经期友好 / 置顶推荐) -->
+              <div class="kr-xhs-cell-group">
+                <button type="button" class="kr-xhs-cell" id="kr-xhs-cell-adv">
+                  <span class="kr-xhs-cell-left">
+                    <em class="kr-xhs-cell-ico">⚙</em>
+                    <span>高级选项</span>
+                  </span>
+                  <span class="kr-xhs-cell-right">
+                    <span id="kr-xhs-adv-val">常规发布</span>
+                    <i class="kr-xhs-cell-arr">›</i>
+                  </span>
+                </button>
+                <div class="kr-xhs-cell-expand" id="kr-xhs-expand-adv" hidden>
+                  <label class="kr-xhs-switch-row">
+                    <span>
+                      <strong>🌙 标记为「经期友好」</strong>
+                      <small>生理期舒缓跟练优先推荐</small>
+                    </span>
+                    <input type="checkbox" id="kr-gc-period" class="kr-xhs-switch">
+                  </label>
+                  <label class="kr-xhs-switch-row">
+                    <span>
+                      <strong>📌 置顶到瀑布流最前</strong>
+                      <small>作为常用核心课程固定在顶部</small>
+                    </span>
+                    <input type="checkbox" id="kr-gc-pinned" class="kr-xhs-switch">
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Real-time Upload Progress Bar -->
+            <div class="kr-xhs-upload-bar-wrap" id="kr-gc-progress-wrap" hidden>
+              <div class="kr-xhs-upload-bar-track">
+                <div class="kr-xhs-upload-bar-fill" id="kr-gc-progress-fill" style="width:0%"></div>
+              </div>
+              <div id="kr-gc-progress" class="kr-guide-upload-progress"></div>
+            </div>
           </div>
 
-          <div id="kr-gc-progress" class="kr-guide-upload-progress"></div>
-
-          <div class="kr-modal-foot">
-            <button type="submit" class="kr-btn-primary kr-btn-full" id="kr-gc-submit-btn">发布到教学库 ✦</button>
+          <!-- 5. Xiaohongshu Sticky Bottom Bar: [存草稿] + [发布笔记 (Red Pill)] -->
+          <div class="kr-xhs-pub-bottom">
+            <button type="button" class="kr-xhs-save-draft-btn" id="kr-gc-draft-btn">
+              <span class="kr-xhs-draft-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              </span>
+              <small>存草稿</small>
+            </button>
+            <button type="submit" class="kr-xhs-publish-cta" id="kr-gc-submit-btn">发布笔记</button>
           </div>
         </form>
+
+        <!-- ==================== INLINE NOTE PREVIEW OVERLAY (右上角「预览」) ==================== -->
+        <div id="kr-xhs-preview-overlay" class="kr-xhs-preview-overlay" hidden>
+          <div class="kr-xhs-pub-topbar">
+            <button type="button" class="kr-xhs-nav-back" id="kr-xhs-preview-close-btn" aria-label="退出预览">
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <strong class="kr-xhs-pub-nav-title">发布效果预览</strong>
+            <span style="width:42px"></span>
+          </div>
+          <div class="kr-xhs-preview-scroll" id="kr-xhs-preview-body"></div>
+        </div>
+
+        <!-- ==================== XHS EXIT DRAFT PROMPT MINI-SHEET ==================== -->
+        <div id="kr-xhs-exit-sheet" class="kr-xhs-exit-sheet" hidden>
+          <div class="kr-xhs-exit-backdrop" id="kr-xhs-exit-cancel"></div>
+          <div class="kr-xhs-exit-card">
+            <p class="kr-xhs-exit-title">将此次编辑保留为草稿？</p>
+            <button type="button" class="kr-xhs-exit-act is-save" id="kr-xhs-exit-save">保留草稿</button>
+            <button type="button" class="kr-xhs-exit-act is-discard" id="kr-xhs-exit-discard">不保留</button>
+            <button type="button" class="kr-xhs-exit-act is-keep" id="kr-xhs-exit-stay">继续编辑</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -1014,6 +1246,6 @@
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261214s" defer></script>
     <script src="gym.js?v=20261214m" defer></script>
-    <script src="gym-guides.js?v=20261214q" defer></script>
+    <script src="gym-guides.js?v=20261214t" defer></script>
   </body>
 </html>

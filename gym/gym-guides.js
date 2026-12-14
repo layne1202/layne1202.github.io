@@ -26,17 +26,45 @@
   let wakeLock = null;
   let shownNoteIds = new Set();
   let lastVideoTime = 0;
-  let createKind = "video";
+  let createKind = "article";
   let pendingVideoFile = null;
   let pendingCoverData = "";
+  let rawVideoFrameCover = "";
+  let customCoverRaw = "";
   let pendingVideoDur = 0;
-  let pendingArticleImages = []; // Array<{ dataUrl, thumbUrl }>
+  let pendingArticleImages = []; // Array<{ dataUrl, thumbUrl, filter?: string }>
+  let studioIdx = 0;
+  let stickerStyle = "none"; // "none" | "cream" | "red" | "ink"
+  let stickerText = "";
+  let selectedTags = [];
+  let pickIntent = ""; // "entry-photo" | "append-photo" | "entry-video" | "replace-video"
+  let videoObjUrl = "";
+  let scrubVideoEl = null;
+  let scrubTimeSec = 1;
+  let scrubBusy = false;
   let lightboxImages = [];
   let lightboxIndex = 0;
   let deleteConfirmId = "";
   let activeDrawer = ""; // "" | "settings" | "danmaku"
   const MAX_ARTICLE_IMAGES = 12;
   const GUIDES_SWR_KEY = "kr-guides-swr-v1";
+  const XHS_DRAFT_KEY = "kr-xhs-guide-draft-v1";
+  const HOT_TOPICS = ["骨盆回正", "体态改善", "睡前拉伸", "经期舒缓", "核心塑形", "居家跟练", "肩颈放松", "动作干货"];
+  const FILTER_CSS = {
+    none: "none",
+    warm: "saturate(1.18) sepia(0.11) brightness(1.04)",
+    clear: "contrast(1.07) saturate(1.10) brightness(1.05)",
+    film: "contrast(1.09) sepia(0.19) saturate(0.94)",
+    soft: "brightness(1.06) contrast(0.95) saturate(1.06)"
+  };
+  const CAT_DISPLAY = {
+    posture: "🧘‍♀️ 体态骨盆",
+    stretch: "✨ 拉伸放松",
+    period: "🌙 经期舒缓",
+    core: "💪 核心力量",
+    cardio: "🔥 有氧燃脂",
+    article: "📖 图文干货"
+  };
   const warmedVideoIds = new Set();
 
   function KR() {
@@ -45,6 +73,14 @@
 
   function esc(s) {
     return KR()?.escapeHtml ? KR().escapeHtml(s) : String(s ?? "");
+  }
+
+  function formatXhsBodyHtml(raw) {
+    const safe = esc(raw || "");
+    if (!safe) return "";
+    return safe
+      .replace(/(#[^\s#@]{1,24})/g, '<span class="kr-xhs-inline-tag">$1</span>')
+      .replace(/(@(?:娜娜|振国|王振国))/g, '<span class="kr-xhs-inline-tag">$1</span>');
   }
 
   function fmtSec(sec) {
@@ -731,14 +767,17 @@
       ...tags
     ].filter((v, i, a) => v && a.indexOf(v) === i);
 
+    const showSub = Boolean(guide.subtitle && guide.subtitle.trim() !== (guide.articleBody || "").trim());
+    const showBody = Boolean(guide.articleBody && guide.articleBody.trim());
+
     bodyEl.innerHTML = `
       ${mediaHtml}
       <div id="kr-guide-bind-progress" class="kr-guide-upload-progress"></div>
       ${chaptersHtml}
       <article class="kr-xhs-article">
         <h2 class="kr-xhs-note-title">${esc(guide.title)}</h2>
-        ${guide.subtitle ? `<p class="kr-xhs-note-sub">${esc(guide.subtitle)}</p>` : ""}
-        ${!isVid && guide.articleBody ? `<p class="kr-xhs-note-sub">${esc(guide.articleBody)}</p>` : ""}
+        ${showSub ? `<p class="kr-xhs-note-sub">${formatXhsBodyHtml(guide.subtitle)}</p>` : ""}
+        ${showBody ? `<p class="kr-xhs-note-sub">${formatXhsBodyHtml(guide.articleBody)}</p>` : ""}
         ${stepsHtml}
         ${tagPills.length ? `<div class="kr-xhs-tags">${tagPills.map((t) => `<span class="kr-xhs-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
         <div class="kr-xhs-note-meta">
@@ -928,84 +967,834 @@
     });
   }
 
-  function renderArticleUploadGrid() {
-    const grid = $("kr-gc-images-grid");
-    const cntEl = $("kr-gc-img-count");
-    if (cntEl) cntEl.textContent = `${pendingArticleImages.length} / ${MAX_ARTICLE_IMAGES}`;
-    if (!grid) return;
+  /* ==================== 8. AUTHENTIC XIAOHONGSHU 3-STAGE PUBLISHER ==================== */
+  function readSavedDraft() {
+    try {
+      const raw = localStorage.getItem(XHS_DRAFT_KEY);
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      return d && typeof d === "object" ? d : null;
+    } catch {
+      return null;
+    }
+  }
 
-    const tiles = pendingArticleImages
+  function syncDraftIndicator() {
+    const draft = readSavedDraft();
+    const dot = $("kr-guides-draft-dot");
+    if (dot) dot.hidden = !draft;
+    const banner = $("kr-xhs-draft-banner");
+    const sumEl = $("kr-xhs-draft-summary");
+    if (banner) banner.hidden = !draft;
+    if (draft && sumEl) {
+      const ttl = draft.title ? `《${draft.title.slice(0, 14)}》` : "未命名笔记";
+      const kindTxt = draft.kind === "article"
+        ? `图文${Array.isArray(draft.images) && draft.images.length ? ` (${draft.images.length}张)` : ""}`
+        : "视频笔记";
+      sumEl.textContent = `${ttl} · ${kindTxt}`;
+    }
+  }
+
+  function saveCurrentDraft(silent = false) {
+    try {
+      const draft = {
+        savedAt: Date.now(),
+        kind: createKind,
+        title: ($("kr-gc-title")?.value || "").trim(),
+        articleBody: $("kr-gc-article-body")?.value || "",
+        category: $("kr-gc-category")?.value || "posture",
+        durMin: Number($("kr-gc-dur-min")?.value) || 8,
+        videoUrl: ($("kr-gc-video-url")?.value || "").trim(),
+        isPeriodFriendly: Boolean($("kr-gc-period")?.checked),
+        isPinned: Boolean($("kr-gc-pinned")?.checked),
+        tags: [...selectedTags],
+        stickerStyle,
+        stickerText,
+        coverData: pendingCoverData || rawVideoFrameCover || customCoverRaw || "",
+        // Store compact thumbnails + up to 6 slides in localStorage safely within 5MB browser quota
+        images: pendingArticleImages.slice(0, 6).map((it) => ({
+          dataUrl: (it.dataUrl || "").length <= 240_000 ? it.dataUrl : (it.thumbUrl || ""),
+          thumbUrl: it.thumbUrl || "",
+          filter: it.filter || "none"
+        }))
+      };
+      localStorage.setItem(XHS_DRAFT_KEY, JSON.stringify(draft));
+      syncDraftIndicator();
+      if (!silent) {
+        KR()?.showToast?.("📥 已存入草稿箱，下次点击「发布」可继续编辑", 2600);
+      }
+      return true;
+    } catch {
+      if (!silent) KR()?.showToast?.("草稿图片较大，已仅保留文字与设置草稿", 2600);
+      try {
+        localStorage.setItem(
+          XHS_DRAFT_KEY,
+          JSON.stringify({
+            savedAt: Date.now(),
+            kind: createKind,
+            title: ($("kr-gc-title")?.value || "").trim(),
+            articleBody: $("kr-gc-article-body")?.value || "",
+            category: $("kr-gc-category")?.value || "posture",
+            durMin: Number($("kr-gc-dur-min")?.value) || 8,
+            videoUrl: ($("kr-gc-video-url")?.value || "").trim(),
+            isPeriodFriendly: Boolean($("kr-gc-period")?.checked),
+            isPinned: Boolean($("kr-gc-pinned")?.checked),
+            tags: [...selectedTags],
+            stickerStyle,
+            stickerText,
+            images: []
+          })
+        );
+        syncDraftIndicator();
+      } catch {}
+      return false;
+    }
+  }
+
+  function clearSavedDraft() {
+    try { localStorage.removeItem(XHS_DRAFT_KEY); } catch {}
+    syncDraftIndicator();
+  }
+
+  function releaseScrubVideo() {
+    if (scrubVideoEl) {
+      try {
+        scrubVideoEl.pause();
+        scrubVideoEl.removeAttribute("src");
+        scrubVideoEl.load();
+      } catch {}
+      scrubVideoEl = null;
+    }
+    if (videoObjUrl) {
+      try { URL.revokeObjectURL(videoObjUrl); } catch {}
+      videoObjUrl = "";
+    }
+  }
+
+  function resetPublisherState(defaultKind = "article") {
+    releaseScrubVideo();
+    createKind = defaultKind;
+    pendingVideoFile = null;
+    pendingCoverData = "";
+    rawVideoFrameCover = "";
+    customCoverRaw = "";
+    pendingVideoDur = 0;
+    pendingArticleImages = [];
+    studioIdx = 0;
+    stickerStyle = "none";
+    stickerText = "";
+    selectedTags = [];
+    scrubTimeSec = 1;
+    const form = $("kr-guide-create-form");
+    if (form) form.reset();
+    if ($("kr-xhs-sticker-text")) {
+      $("kr-xhs-sticker-text").value = "";
+      $("kr-xhs-sticker-text").hidden = true;
+    }
+    if ($("kr-gc-category")) $("kr-gc-category").value = defaultKind === "article" ? "article" : "posture";
+    if ($("kr-gc-dur-min")) $("kr-gc-dur-min").value = "8";
+    if ($("kr-gc-progress-wrap")) $("kr-gc-progress-wrap").hidden = true;
+    if ($("kr-gc-progress")) $("kr-gc-progress").textContent = "";
+    if ($("kr-gc-progress-fill")) $("kr-gc-progress-fill").style.width = "0%";
+    if ($("kr-xhs-preview-overlay")) $("kr-xhs-preview-overlay").hidden = true;
+    if ($("kr-xhs-exit-sheet")) $("kr-xhs-exit-sheet").hidden = true;
+    // Collapse cell drawers cleanly
+    ["cat", "dur", "adv"].forEach((k) => {
+      const exp = $(`kr-xhs-expand-${k}`);
+      const cell = $(`kr-xhs-cell-${k}`);
+      if (exp) exp.hidden = true;
+      if (cell) cell.classList.remove("is-open");
+    });
+    syncTitleCounter();
+    syncCategoryUI();
+    syncDurationUI();
+    syncAdvancedUI();
+    renderTopicSection();
+    renderPublishMediaStrip();
+  }
+
+  function hasUnsavedWork() {
+    const ttl = ($("kr-gc-title")?.value || "").trim();
+    const body = ($("kr-gc-article-body")?.value || "").trim();
+    const url = ($("kr-gc-video-url")?.value || "").trim();
+    return Boolean(ttl || body || url || pendingArticleImages.length || pendingVideoFile || selectedTags.length);
+  }
+
+  /* ---- Stage 0: Entry Bottom Action Sheet (+ 发布) ---- */
+  function openCreateGuideModal() {
+    syncDraftIndicator();
+    KR()?.openModal?.("kr-xhs-entry-sheet");
+  }
+
+  function closeEntrySheet() {
+    KR()?.closeModal?.("kr-xhs-entry-sheet");
+  }
+
+  function resumeFromSavedDraft() {
+    const d = readSavedDraft();
+    if (!d) return;
+    closeEntrySheet();
+    resetPublisherState(d.kind === "video" ? "video" : "article");
+    if ($("kr-gc-title")) $("kr-gc-title").value = d.title || "";
+    if ($("kr-gc-article-body")) $("kr-gc-article-body").value = d.articleBody || "";
+    if ($("kr-gc-category")) $("kr-gc-category").value = d.category || "posture";
+    if ($("kr-gc-dur-min")) $("kr-gc-dur-min").value = String(d.durMin || 8);
+    if ($("kr-gc-video-url")) $("kr-gc-video-url").value = d.videoUrl || "";
+    if ($("kr-gc-period")) $("kr-gc-period").checked = Boolean(d.isPeriodFriendly);
+    if ($("kr-gc-pinned")) $("kr-gc-pinned").checked = Boolean(d.isPinned);
+    selectedTags = Array.isArray(d.tags) ? [...d.tags] : [];
+    stickerStyle = d.stickerStyle || "none";
+    stickerText = d.stickerText || "";
+    if ($("kr-xhs-sticker-text")) $("kr-xhs-sticker-text").value = stickerText;
+    pendingCoverData = d.coverData || "";
+    rawVideoFrameCover = d.coverData || "";
+    if (Array.isArray(d.images) && d.images.length) {
+      pendingArticleImages = d.images.map((x) => ({
+        dataUrl: x.dataUrl || x.thumbUrl || "",
+        thumbUrl: x.thumbUrl || x.dataUrl || "",
+        filter: x.filter || "none"
+      }));
+    }
+    syncTitleCounter();
+    syncCategoryUI();
+    syncDurationUI();
+    syncAdvancedUI();
+    renderTopicSection();
+    showPublisherModalStep("publish");
+  }
+
+  function showPublisherModalStep(step) {
+    const studioEl = $("kr-xhs-step-studio");
+    const pubEl = $("kr-guide-create-form");
+    if (studioEl) studioEl.hidden = step !== "studio";
+    if (pubEl) pubEl.hidden = step !== "publish";
+    if ($("kr-xhs-preview-overlay")) $("kr-xhs-preview-overlay").hidden = true;
+    if ($("kr-xhs-exit-sheet")) $("kr-xhs-exit-sheet").hidden = true;
+    if (step === "studio") {
+      renderStudioView();
+    } else {
+      renderPublishMediaStrip();
+      syncTitleCounter();
+      syncCategoryUI();
+      syncDurationUI();
+      syncAdvancedUI();
+      renderTopicSection();
+    }
+    const modal = $("kr-guide-create-modal");
+    if (modal && modal.hidden) {
+      KR()?.openModal?.("kr-guide-create-modal");
+    }
+  }
+
+  /* ---- Stage 1: Media & Cover Studio (Filters, 3:4 Cover Sticker, Video Frame Scrubber, Reorder) ---- */
+  function renderStudioView() {
+    const isVid = createKind === "video";
+    const scrubBox = $("kr-xhs-video-scrubber-box");
+    const photoBox = $("kr-xhs-photo-tools-box");
+    const titleEl = $("kr-xhs-studio-title");
+    const badgeEl = $("kr-xhs-studio-badge");
+    const imgEl = $("kr-xhs-studio-img");
+
+    if (scrubBox) scrubBox.hidden = !isVid;
+    if (photoBox) photoBox.hidden = isVid;
+
+    if (isVid) {
+      if (titleEl) titleEl.textContent = "设置视频封面";
+      if (badgeEl) badgeEl.textContent = customCoverRaw ? "自定义相册封面" : `视频封面帧 · ${fmtSec(scrubTimeSec)}`;
+      const baseSrc = customCoverRaw || rawVideoFrameCover || pendingCoverData || "";
+      if (imgEl) {
+        imgEl.src = baseSrc;
+        imgEl.style.filter = "none";
+      }
+      const range = $("kr-xhs-video-scrub");
+      if (range && pendingVideoDur > 0) {
+        range.max = String(Math.max(1, pendingVideoDur));
+        range.value = String(Math.min(pendingVideoDur, scrubTimeSec));
+      }
+      if ($("kr-xhs-scrub-time")) {
+        $("kr-xhs-scrub-time").textContent = `${fmtSec(scrubTimeSec)} / ${fmtSec(pendingVideoDur)}`;
+      }
+    } else {
+      if (!pendingArticleImages.length) {
+        studioIdx = 0;
+      } else if (studioIdx >= pendingArticleImages.length) {
+        studioIdx = pendingArticleImages.length - 1;
+      }
+      const cur = pendingArticleImages[studioIdx];
+      if (titleEl) titleEl.textContent = `编辑图文 (${pendingArticleImages.length ? studioIdx + 1 : 0}/${pendingArticleImages.length})`;
+      if (badgeEl) badgeEl.textContent = studioIdx === 0 ? "笔记封面 (第 1 张)" : `第 ${studioIdx + 1} 张配图`;
+      if (imgEl) {
+        imgEl.src = cur ? (cur.dataUrl || cur.thumbUrl) : "";
+        imgEl.style.filter = FILTER_CSS[cur?.filter || "none"] || "none";
+      }
+      if ($("kr-xhs-studio-count")) {
+        $("kr-xhs-studio-count").textContent = `${pendingArticleImages.length} / ${MAX_ARTICLE_IMAGES}`;
+      }
+      document.querySelectorAll("#kr-xhs-filter-bar [data-xhs-filter]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.xhsFilter === (cur?.filter || "none"));
+      });
+      renderStudioFilmstrip();
+    }
+
+    syncStickerPreview();
+  }
+
+  function syncStickerPreview() {
+    const live = $("kr-xhs-sticker-live");
+    const inp = $("kr-xhs-sticker-text");
+    document.querySelectorAll("#kr-xhs-sticker-styles [data-st-style]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.stStyle === stickerStyle);
+    });
+    if (inp) inp.hidden = stickerStyle === "none";
+    const showOnCurrent = createKind === "video" || studioIdx === 0;
+    if (!live) return;
+    const txt = (stickerText || "").trim();
+    if (stickerStyle === "none" || !showOnCurrent || !txt) {
+      live.hidden = true;
+      return;
+    }
+    live.hidden = false;
+    live.className = `kr-xhs-sticker-live is-${stickerStyle}`;
+    live.textContent = txt;
+  }
+
+  function renderStudioFilmstrip() {
+    const strip = $("kr-xhs-studio-filmstrip");
+    if (!strip) return;
+    const items = pendingArticleImages
       .map(
-        (item, idx) => `
-          <div class="kr-xhs-up-tile">
-            <img src="${item.thumbUrl || item.dataUrl}" alt="图 ${idx + 1}">
-            ${idx === 0 ? `<span class="kr-xhs-up-cover-tag">封面</span>` : `<button type="button" class="kr-xhs-up-move" data-up-cover="${idx}">设封面</button>`}
-            <button type="button" class="kr-xhs-up-del" data-up-del="${idx}" aria-label="移除图片">×</button>
+        (it, idx) => `
+          <div class="kr-xhs-film-item${idx === studioIdx ? " is-selected" : ""}" data-film-idx="${idx}">
+            <img src="${it.thumbUrl || it.dataUrl}" alt="图 ${idx + 1}" style="filter:${FILTER_CSS[it.filter || "none"] || "none"}">
+            ${idx === 0 ? `<span class="kr-xhs-film-badge">封面</span>` : `<button type="button" class="kr-xhs-film-promote" data-film-cover="${idx}">设封面</button>`}
+            <button type="button" class="kr-xhs-film-del" data-film-del="${idx}" aria-label="删除">×</button>
           </div>`
       )
       .join("");
-
-    const addBtn = pendingArticleImages.length < MAX_ARTICLE_IMAGES
-      ? `<button type="button" class="kr-xhs-up-add" id="kr-gc-add-img-btn">
-           <span>+</span>
-           <span>${pendingArticleImages.length ? "继续加图" : "选择图片"}</span>
-         </button>`
+    const addHtml = pendingArticleImages.length < MAX_ARTICLE_IMAGES
+      ? `<button type="button" class="kr-xhs-film-add" id="kr-xhs-film-add-btn"><span>+</span><span>加图</span></button>`
       : "";
+    strip.innerHTML = items + addHtml;
 
-    grid.innerHTML = tiles + addBtn;
-
-    grid.querySelector("#kr-gc-add-img-btn")?.addEventListener("click", () => {
+    strip.querySelectorAll(".kr-xhs-film-item[data-film-idx]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        if (ev.target.closest("button")) return;
+        studioIdx = Number(el.dataset.filmIdx) || 0;
+        renderStudioView();
+      });
+    });
+    strip.querySelectorAll("[data-film-cover]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const idx = Number(btn.dataset.filmCover);
+        if (idx > 0 && idx < pendingArticleImages.length) {
+          const [picked] = pendingArticleImages.splice(idx, 1);
+          pendingArticleImages.unshift(picked);
+          studioIdx = 0;
+          renderStudioView();
+        }
+      });
+    });
+    strip.querySelectorAll("[data-film-del]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const idx = Number(btn.dataset.filmDel);
+        if (idx >= 0 && idx < pendingArticleImages.length) {
+          pendingArticleImages.splice(idx, 1);
+          if (studioIdx >= pendingArticleImages.length) studioIdx = Math.max(0, pendingArticleImages.length - 1);
+          renderStudioView();
+        }
+      });
+    });
+    strip.querySelector("#kr-xhs-film-add-btn")?.addEventListener("click", () => {
+      pickIntent = "append-photo";
       $("kr-gc-images-file")?.click();
     });
-    grid.querySelectorAll("[data-up-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const i = Number(btn.dataset.upDel);
-        if (Number.isInteger(i) && i >= 0) {
-          pendingArticleImages.splice(i, 1);
-          renderArticleUploadGrid();
+  }
+
+  function initVideoScrubber(file) {
+    releaseScrubVideo();
+    return new Promise((resolve) => {
+      videoObjUrl = URL.createObjectURL(file);
+      const v = document.createElement("video");
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = "auto";
+      scrubVideoEl = v;
+
+      const grabFrame = () => {
+        let cover = "";
+        try {
+          const c = document.createElement("canvas");
+          const w = 540;
+          const h = Math.max(280, Math.round(((v.videoHeight || 640) / (v.videoWidth || 480)) * w));
+          c.width = w;
+          c.height = h;
+          c.getContext("2d").drawImage(v, 0, 0, w, h);
+          cover = c.toDataURL("image/jpeg", 0.78);
+        } catch {}
+        return cover;
+      };
+
+      v.onloadeddata = () => {
+        pendingVideoDur = Math.max(1, Math.round(v.duration || 0));
+        scrubTimeSec = Math.min(2, Math.max(0.2, Number((pendingVideoDur * 0.08).toFixed(1))));
+        if ($("kr-gc-dur-min")) {
+          $("kr-gc-dur-min").value = String(Math.max(1, Math.round(pendingVideoDur / 60)));
+          syncDurationUI();
         }
-      });
-    });
-    grid.querySelectorAll("[data-up-cover]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const i = Number(btn.dataset.upCover);
-        if (Number.isInteger(i) && i > 0 && i < pendingArticleImages.length) {
-          const [picked] = pendingArticleImages.splice(i, 1);
-          pendingArticleImages.unshift(picked);
-          renderArticleUploadGrid();
-        }
-      });
+        v.currentTime = scrubTimeSec;
+      };
+      v.onseeked = () => {
+        rawVideoFrameCover = grabFrame();
+        if (!customCoverRaw) pendingCoverData = rawVideoFrameCover;
+        scrubBusy = false;
+        if (!$("kr-xhs-step-studio")?.hidden) renderStudioView();
+        resolve({ durationSec: pendingVideoDur, coverData: rawVideoFrameCover });
+      };
+      v.onerror = () => {
+        scrubBusy = false;
+        resolve({ durationSec: 0, coverData: "" });
+      };
+      v.src = videoObjUrl;
     });
   }
 
-  function openCreateGuideModal() {
-    createKind = "video";
-    pendingVideoFile = null;
-    pendingCoverData = "";
-    pendingVideoDur = 0;
-    pendingArticleImages = [];
-    syncCreateFormMode();
-    renderArticleUploadGrid();
-    const form = $("kr-guide-create-form");
-    if (form) form.reset();
-    const prog = $("kr-gc-progress");
-    if (prog) prog.textContent = "";
-    KR()?.openModal?.("kr-guide-create-modal");
+  function seekScrubFrame(sec) {
+    if (!scrubVideoEl) return;
+    customCoverRaw = ""; // scrubbing switches back from custom album cover to live video frame
+    scrubTimeSec = Math.max(0, Math.min(pendingVideoDur || 60, Number(sec) || 0));
+    if ($("kr-xhs-scrub-time")) {
+      $("kr-xhs-scrub-time").textContent = `${fmtSec(scrubTimeSec)} / ${fmtSec(pendingVideoDur)}`;
+    }
+    if (scrubBusy) return;
+    scrubBusy = true;
+    try {
+      scrubVideoEl.currentTime = scrubTimeSec;
+    } catch {
+      scrubBusy = false;
+    }
   }
 
-  function syncCreateFormMode() {
-    document.querySelectorAll("#kr-gc-kind-seg [data-gc-kind]").forEach((b) => {
-      b.classList.toggle("is-active", b.dataset.gcKind === createKind);
+  // Bake CSS filter & optional XHS cover title sticker into image DataURL cleanly
+  function bakeImageCanvas(srcUrl, filterKey, withSticker, maxW = 540, quality = 0.78, crop3x4 = false) {
+    return new Promise((resolve) => {
+      if (!srcUrl) return resolve("");
+      const needFilter = filterKey && filterKey !== "none" && FILTER_CSS[filterKey];
+      const txt = (stickerText || "").trim();
+      const needSticker = withSticker && stickerStyle !== "none" && txt;
+      if (!needFilter && !needSticker && !crop3x4) return resolve(srcUrl);
+
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const nw = img.naturalWidth || maxW;
+          const nh = img.naturalHeight || maxW;
+          let sx = 0, sy = 0, sw = nw, sh = nh, w = maxW, h = maxW;
+          if (crop3x4 || needSticker) {
+            // Center-crop to Xiaohongshu standard 3:4 cover frame so cover sticker NEVER clips in 3:4 feed cards!
+            const targetRatio = 3 / 4;
+            const srcRatio = nw / Math.max(1, nh);
+            if (srcRatio > targetRatio) {
+              sw = Math.round(nh * targetRatio);
+              sx = Math.round((nw - sw) / 2);
+            } else {
+              sh = Math.round(nw / targetRatio);
+              sy = Math.round((nh - sh) / 2);
+            }
+            w = 450;
+            h = 600;
+          } else {
+            const sc = Math.min(1, maxW / nw);
+            w = Math.max(160, Math.round(nw * sc));
+            h = Math.max(160, Math.round(nh * sc));
+          }
+
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext("2d");
+          if (needFilter) ctx.filter = FILTER_CSS[filterKey];
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+          ctx.filter = "none";
+
+          if (needSticker) {
+            const padX = Math.round(w * 0.065);
+            const boxW = w - padX * 2;
+            const fontPx = Math.max(18, Math.round(w * 0.062));
+            ctx.font = `800 ${fontPx}px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif`;
+            const boxH = Math.round(fontPx * 2.0);
+            const boxY = h - boxH - Math.round(h * 0.065);
+            const r = Math.round(fontPx * 0.45);
+
+            ctx.save();
+            ctx.shadowColor = "rgba(0, 0, 0, 0.28)";
+            ctx.shadowBlur = 14;
+            ctx.shadowOffsetY = 4;
+            ctx.beginPath();
+            ctx.roundRect(padX, boxY, boxW, boxH, r);
+            if (stickerStyle === "cream") {
+              ctx.fillStyle = "rgba(255, 251, 242, 0.96)";
+              ctx.fill();
+              ctx.lineWidth = Math.max(2, Math.round(w * 0.006));
+              ctx.strokeStyle = "#FF2442";
+              ctx.stroke();
+            } else if (stickerStyle === "red") {
+              ctx.fillStyle = "#FF2442";
+              ctx.fill();
+            } else {
+              ctx.fillStyle = "rgba(18, 18, 20, 0.90)";
+              ctx.fill();
+              ctx.lineWidth = Math.max(1.5, Math.round(w * 0.004));
+              ctx.strokeStyle = "rgba(255, 224, 130, 0.78)";
+              ctx.stroke();
+            }
+            ctx.restore();
+
+            ctx.fillStyle = stickerStyle === "cream" ? "#1F1A17" : stickerStyle === "red" ? "#FFFFFF" : "#FFE082";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(txt, w / 2, boxY + boxH / 2 + 1, boxW - 22);
+          }
+
+          resolve(c.toDataURL("image/jpeg", quality));
+        } catch {
+          resolve(srcUrl);
+        }
+      };
+      img.onerror = () => resolve(srcUrl);
+      img.src = srcUrl;
     });
-    const vidBox = $("kr-gc-video-fields");
-    const artBox = $("kr-gc-article-fields");
-    if (vidBox) vidBox.hidden = createKind !== "video";
-    if (artBox) artBox.hidden = createKind !== "article";
+  }
+
+  async function refreshBakedCoverPreview() {
+    if (createKind === "video") {
+      const base = customCoverRaw || rawVideoFrameCover || "";
+      pendingCoverData = await bakeImageCanvas(base, "none", true, 540, 0.78);
+    } else if (pendingArticleImages.length) {
+      const first = pendingArticleImages[0];
+      pendingCoverData = await bakeImageCanvas(first.thumbUrl || first.dataUrl, first.filter || "none", true, 540, 0.78);
+    } else {
+      pendingCoverData = "";
+    }
+  }
+
+  /* ---- Stage 2: Final Xiaohongshu Publish Note Page UI Sync ---- */
+  function renderPublishMediaStrip() {
+    const strip = $("kr-gc-media-strip");
+    const extBox = $("kr-gc-ext-url-box");
+    if (!strip) return;
+
+    if (createKind === "video") {
+      const coverSrc = pendingCoverData || customCoverRaw || rawVideoFrameCover || "";
+      const thumbHtml = coverSrc
+        ? `<div class="kr-xhs-pub-thumb is-video-cover" id="kr-xhs-pub-edit-cover" title="点击重新截取或美化封面">
+             <img src="${coverSrc}" alt="视频封面">
+             <span class="kr-xhs-pub-thumb-cap">选封面</span>
+           </div>`
+        : `<button type="button" class="kr-xhs-pub-add-tile" id="kr-xhs-pub-pick-vid">
+             <span>🎬</span>
+             <span>选视频</span>
+           </button>`;
+
+      const metaHtml = pendingVideoFile
+        ? `<div class="kr-xhs-vid-meta-card">
+             <strong>🎬 ${esc(pendingVideoFile.name)}</strong>
+             <small>时长 ${fmtSec(pendingVideoDur)} · ${(pendingVideoFile.size / 1024 / 1024).toFixed(1)} MB</small>
+             <div class="kr-xhs-vid-meta-acts">
+               <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-go-studio">✂️ 选封面/花字</button>
+               <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-change-vid">更换视频</button>
+               <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-switch-art">改发图文</button>
+             </div>
+           </div>`
+        : `<div class="kr-xhs-vid-meta-card">
+             <strong>支持上传本地视频或粘贴外部链接</strong>
+             <small>MP4 / MOV / WebM ≤ 95MB，也支持直接切为图文笔记</small>
+             <div class="kr-xhs-vid-meta-acts">
+               <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-change-vid">📤 选择本地视频</button>
+               <button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-pub-switch-art">🖼 改发多图图文</button>
+             </div>
+           </div>`;
+
+      strip.innerHTML = thumbHtml + metaHtml;
+      if (extBox) extBox.hidden = Boolean(pendingVideoFile);
+
+      strip.querySelector("#kr-xhs-pub-edit-cover")?.addEventListener("click", () => showPublisherModalStep("studio"));
+      strip.querySelector("#kr-xhs-pub-go-studio")?.addEventListener("click", () => showPublisherModalStep("studio"));
+      strip.querySelector("#kr-xhs-pub-pick-vid")?.addEventListener("click", () => {
+        pickIntent = "replace-video";
+        $("kr-gc-video-file")?.click();
+      });
+      strip.querySelector("#kr-xhs-pub-change-vid")?.addEventListener("click", () => {
+        pickIntent = "replace-video";
+        $("kr-gc-video-file")?.click();
+      });
+      strip.querySelector("#kr-xhs-pub-switch-art")?.addEventListener("click", () => {
+        createKind = "article";
+        if ($("kr-gc-category") && $("kr-gc-category").value === "posture" && !pendingArticleImages.length) {
+          $("kr-gc-category").value = "article";
+          syncCategoryUI();
+        }
+        renderPublishMediaStrip();
+      });
+    } else {
+      if (extBox) extBox.hidden = true;
+      const tiles = pendingArticleImages
+        .map((it, idx) => {
+          const src = idx === 0 && pendingCoverData ? pendingCoverData : (it.thumbUrl || it.dataUrl);
+          return `
+            <div class="kr-xhs-pub-thumb" data-pub-img="${idx}" title="点击编辑滤镜、顺序与封面字">
+              <img src="${src}" alt="配图 ${idx + 1}" style="${idx === 0 && pendingCoverData ? "" : `filter:${FILTER_CSS[it.filter || "none"] || "none"}`}">
+              ${idx === 0 ? `<span class="kr-xhs-pub-thumb-cap">编辑封面</span>` : ""}
+              <button type="button" class="kr-xhs-pub-thumb-del" data-pub-del="${idx}" aria-label="移除图片">×</button>
+            </div>`;
+        })
+        .join("");
+
+      const addTile = pendingArticleImages.length < MAX_ARTICLE_IMAGES
+        ? `<button type="button" class="kr-xhs-pub-add-tile" id="kr-gc-add-img-btn">
+             <span>+</span>
+             <span>${pendingArticleImages.length ? `${pendingArticleImages.length}/${MAX_ARTICLE_IMAGES}` : "添加图片"}</span>
+           </button>`
+        : "";
+
+      const switchVidTile = !pendingArticleImages.length
+        ? `<button type="button" class="kr-xhs-pub-add-tile" id="kr-xhs-pub-switch-vid">
+             <span>🎬</span>
+             <span>发视频</span>
+           </button>`
+        : "";
+
+      strip.innerHTML = tiles + addTile + switchVidTile;
+
+      strip.querySelectorAll(".kr-xhs-pub-thumb[data-pub-img]").forEach((el) => {
+        el.addEventListener("click", (ev) => {
+          if (ev.target.closest("button")) return;
+          studioIdx = Number(el.dataset.pubImg) || 0;
+          showPublisherModalStep("studio");
+        });
+      });
+      strip.querySelectorAll("[data-pub-del]").forEach((btn) => {
+        btn.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          const i = Number(btn.dataset.pubDel);
+          if (i >= 0 && i < pendingArticleImages.length) {
+            pendingArticleImages.splice(i, 1);
+            await refreshBakedCoverPreview();
+            renderPublishMediaStrip();
+          }
+        });
+      });
+      strip.querySelector("#kr-gc-add-img-btn")?.addEventListener("click", () => {
+        pickIntent = "append-photo";
+        $("kr-gc-images-file")?.click();
+      });
+      strip.querySelector("#kr-xhs-pub-switch-vid")?.addEventListener("click", () => {
+        createKind = "video";
+        if ($("kr-gc-category")?.value === "article") {
+          $("kr-gc-category").value = "posture";
+          syncCategoryUI();
+        }
+        renderPublishMediaStrip();
+      });
+    }
+  }
+
+  function syncTitleCounter() {
+    const inp = $("kr-gc-title");
+    const cnt = $("kr-gc-title-cnt");
+    if (!inp || !cnt) return;
+    const len = Array.from((inp.value || "").trim()).length;
+    cnt.textContent = `${len}/20`;
+    cnt.classList.toggle("is-warn", len > 20);
+  }
+
+  function syncCategoryUI() {
+    const cat = $("kr-gc-category")?.value || "posture";
+    if ($("kr-xhs-cat-val")) $("kr-xhs-cat-val").textContent = CAT_DISPLAY[cat] || "🧘‍♀️ 体态骨盆";
+    document.querySelectorAll("#kr-xhs-cat-pills [data-cat-opt]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.catOpt === cat);
+    });
+  }
+
+  function syncDurationUI() {
+    const mins = Math.max(1, Math.min(120, Number($("kr-gc-dur-min")?.value) || 8));
+    if ($("kr-xhs-dur-val")) $("kr-xhs-dur-val").textContent = `${mins} 分钟`;
+    document.querySelectorAll("#kr-xhs-dur-pills [data-dur-opt]").forEach((b) => {
+      b.classList.toggle("is-active", Number(b.dataset.durOpt) === mins);
+    });
+  }
+
+  function syncAdvancedUI() {
+    const p = Boolean($("kr-gc-period")?.checked);
+    const pin = Boolean($("kr-gc-pinned")?.checked);
+    const parts = [];
+    if (p) parts.push("经期友好");
+    if (pin) parts.push("置顶");
+    if ($("kr-xhs-adv-val")) $("kr-xhs-adv-val").textContent = parts.length ? parts.join(" · ") : "常规发布";
+  }
+
+  function addTopicTag(rawTag) {
+    const clean = String(rawTag || "").replace(/^[#\s]+|\s+$/g, "").slice(0, 18);
+    if (!clean) return;
+    if (selectedTags.includes(clean)) return;
+    if (selectedTags.length >= 8) {
+      KR()?.showToast?.("最多添加 8 个话题标签", 1800);
+      return;
+    }
+    selectedTags.push(clean);
+    renderTopicSection();
+  }
+
+  function renderTopicSection() {
+    const chosenBox = $("kr-gc-selected-tags");
+    const recBox = $("kr-gc-rec-tags");
+    if (chosenBox) {
+      chosenBox.hidden = selectedTags.length === 0;
+      chosenBox.innerHTML = selectedTags
+        .map((t, i) => `<span class="kr-xhs-chosen-pill">#${esc(t)}<button type="button" data-rm-tag="${i}" aria-label="移除话题">×</button></span>`)
+        .join("");
+      chosenBox.querySelectorAll("[data-rm-tag]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedTags.splice(Number(btn.dataset.rmTag), 1);
+          renderTopicSection();
+        });
+      });
+    }
+    if (recBox) {
+      const chips = HOT_TOPICS.map(
+        (t) => `<button type="button" class="kr-xhs-rec-tag${selectedTags.includes(t) ? " is-picked" : ""}" data-rec-tag="${esc(t)}">#${esc(t)}</button>`
+      ).join("");
+      recBox.innerHTML = `${chips}<button type="button" class="kr-xhs-rec-tag" id="kr-xhs-open-custom-tag">+ 自定义话题</button>`;
+      recBox.querySelectorAll("[data-rec-tag]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const t = btn.dataset.recTag;
+          const idx = selectedTags.indexOf(t);
+          if (idx >= 0) selectedTags.splice(idx, 1);
+          else addTopicTag(t);
+          renderTopicSection();
+        });
+      });
+      recBox.querySelector("#kr-xhs-open-custom-tag")?.addEventListener("click", () => {
+        const row = $("kr-gc-custom-tag-row");
+        if (row) {
+          row.hidden = !row.hidden;
+          if (!row.hidden) $("kr-gc-custom-tag-in")?.focus();
+        }
+      });
+    }
+  }
+
+  function insertAtTextareaCursor(text) {
+    const ta = $("kr-gc-article-body");
+    if (!ta) return;
+    const start = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? ta.value.length;
+    ta.value = ta.value.slice(0, start) + text + ta.value.slice(end);
+    const nextPos = start + text.length;
+    ta.focus();
+    try { ta.setSelectionRange(nextPos, nextPos); } catch {}
+  }
+
+  function renderPreviewOverlay() {
+    const box = $("kr-xhs-preview-body");
+    const ov = $("kr-xhs-preview-overlay");
+    if (!box || !ov) return;
+    const title = ($("kr-gc-title")?.value || "").trim() || "未填写标题";
+    const body = ($("kr-gc-article-body")?.value || "").trim();
+    const cat = $("kr-gc-category")?.value || "posture";
+    const mins = Math.max(1, Number($("kr-gc-dur-min")?.value) || 8);
+    const viewerRole = KR()?.state?.viewer?.role || "him";
+    const au = authorInfo(viewerRole);
+    const cover = pendingCoverData || pendingArticleImages[0]?.thumbUrl || pendingArticleImages[0]?.dataUrl || customCoverRaw || rawVideoFrameCover || "";
+    const allTags = extractMergedTags(body);
+
+    box.innerHTML = `
+      <div style="font-size:0.76rem;color:var(--kr-muted);font-weight:600;">① 瀑布流封面卡片预览</div>
+      <div style="width:186px;margin:0 auto;">
+        <article class="kr-xhs-card" style="margin:0;">
+          <div class="kr-xhs-cover is-tall">
+            ${
+              cover
+                ? `<img src="${cover}" alt="封面预览">`
+                : `<div class="kr-xhs-poster-fallback">
+                     <span class="kr-xhs-poster-kicker">${esc(CAT_LABELS[cat] || "教程")} · ${mins}MIN</span>
+                     <strong class="kr-xhs-poster-title">${esc(title)}</strong>
+                     <span class="kr-xhs-poster-foot">${createKind === "article" ? "图文笔记" : "视频跟练"}</span>
+                   </div>`
+            }
+            ${createKind === "video" ? `<span class="kr-xhs-play-dot">▶</span>` : (pendingArticleImages.length > 1 ? `<span class="kr-xhs-multi-dot">🖼 ${pendingArticleImages.length}</span>` : "")}
+          </div>
+          <div class="kr-xhs-card-body">
+            <h4 class="kr-xhs-card-title">${esc(title)}</h4>
+            <div class="kr-xhs-card-meta">
+              <span class="kr-xhs-author-mini">
+                <em class="kr-xhs-mini-av${au.isHer ? " is-her" : ""}">${esc(au.initial)}</em>
+                <span>${esc(au.name)}</span>
+              </span>
+              <span class="kr-xhs-stat-mini">♡ 0</span>
+            </div>
+          </div>
+        </article>
+      </div>
+      <div style="font-size:0.76rem;color:var(--kr-muted);font-weight:600;margin-top:4px;">② 笔记正文与话题预览</div>
+      <article class="kr-xhs-article" style="background:var(--kr-surface);border-radius:16px;border:1px solid rgba(128,112,96,0.12);">
+        <h2 class="kr-xhs-note-title">${esc(title)}</h2>
+        ${body ? `<p class="kr-xhs-note-sub">${formatXhsBodyHtml(body)}</p>` : `<p class="kr-xhs-note-sub" style="opacity:0.5;">（暂未填写正文）</p>`}
+        ${allTags.length ? `<div class="kr-xhs-tags">${allTags.map((t) => `<span class="kr-xhs-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
+      </article>
+    `;
+    ov.hidden = false;
+  }
+
+  function extractMergedTags(bodyText) {
+    const merged = [...selectedTags];
+    const matches = String(bodyText || "").match(/#([^\s#@]{1,18})/g) || [];
+    for (const m of matches) {
+      const clean = m.replace(/^#+/, "");
+      if (clean && !merged.includes(clean) && merged.length < 8) merged.push(clean);
+    }
+    return merged;
+  }
+
+  function uploadVideoWithProgress(url, file, onProgress) {
+    return new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url, true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("Content-Type", file.type || "video/mp4");
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && typeof onProgress === "function") {
+          onProgress(ev.loaded, ev.total);
+        }
+      };
+      xhr.onload = () => {
+        let data = null;
+        try { data = JSON.parse(xhr.responseText || "{}"); } catch {}
+        resolve({ ok: xhr.status >= 200 && xhr.status < 300 && Boolean(data?.ok), status: xhr.status, data });
+      };
+      xhr.onerror = () => resolve({ ok: false, status: 0, data: null });
+      xhr.send(file);
+    });
+  }
+
+  function requestClosePublisher() {
+    if (hasUnsavedWork()) {
+      const sheet = $("kr-xhs-exit-sheet");
+      if (sheet) {
+        sheet.hidden = false;
+        return;
+      }
+    }
+    releaseScrubVideo();
+    KR()?.closeModal?.("kr-guide-create-modal");
   }
 
   function bindGuideEvents() {
     if (document.body.dataset.krGuidesBound) return;
     document.body.dataset.krGuidesBound = "1";
+
+    syncDraftIndicator();
 
     document.querySelectorAll("#kr-guides-cats [data-guide-cat]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1015,40 +1804,50 @@
       });
     });
 
+    // ---- Stage 0 Entry Sheet Events ----
     $("kr-guides-new-btn")?.addEventListener("click", openCreateGuideModal);
+    $("kr-xhs-entry-backdrop")?.addEventListener("click", closeEntrySheet);
+    $("kr-xhs-entry-cancel-btn")?.addEventListener("click", closeEntrySheet);
+    $("kr-xhs-draft-resume-btn")?.addEventListener("click", resumeFromSavedDraft);
+    $("kr-xhs-draft-discard-btn")?.addEventListener("click", () => {
+      clearSavedDraft();
+      KR()?.showToast?.("已清除未发布草稿", 1800);
+    });
+
+    $("kr-xhs-pick-photos-btn")?.addEventListener("click", () => {
+      pickIntent = "entry-photo";
+      $("kr-gc-images-file")?.click();
+    });
+    $("kr-xhs-pick-video-btn")?.addEventListener("click", () => {
+      pickIntent = "entry-video";
+      $("kr-gc-video-file")?.click();
+    });
+    $("kr-xhs-pick-link-btn")?.addEventListener("click", () => {
+      closeEntrySheet();
+      resetPublisherState("article");
+      showPublisherModalStep("publish");
+    });
+
+    // ---- Note Detail More Drawer ----
     $("kr-gp-more-btn")?.addEventListener("click", () => {
       if (activeDrawer === "settings") closeDrawer();
       else openDrawer("settings");
     });
     $("kr-xhs-drawer-backdrop")?.addEventListener("click", closeDrawer);
 
-    document.querySelectorAll("#kr-gc-kind-seg [data-gc-kind]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        createKind = btn.dataset.gcKind === "article" ? "article" : "video";
-        syncCreateFormMode();
-      });
-    });
-
-    $("kr-gc-video-file")?.addEventListener("change", async (ev) => {
-      const f = ev.target?.files?.[0];
-      if (!f) return;
-      pendingVideoFile = f;
-      const prog = $("kr-gc-progress");
-      if (prog) prog.textContent = `已选视频：${f.name} (${(f.size / 1024 / 1024).toFixed(1)} MB)，正在提取封面…`;
-      const meta = await captureVideoMeta(f);
-      pendingVideoDur = meta.durationSec;
-      pendingCoverData = meta.coverData;
-      if (prog) prog.textContent = `✓ 已就绪：${f.name} · 时长 ${fmtSec(pendingVideoDur)}`;
-      const titleIn = $("kr-gc-title");
-      if (titleIn && !titleIn.value.trim()) {
-        titleIn.value = f.name.replace(/\.[^.]+$/, "").slice(0, 60);
-      }
-    });
-
+    // ---- File Pickers (Photos, Video, Custom Video Cover) ----
     $("kr-gc-images-file")?.addEventListener("change", async (ev) => {
       const files = Array.from(ev.target?.files || []);
       ev.target.value = "";
       if (!files.length) return;
+
+      if (pickIntent === "entry-photo") {
+        closeEntrySheet();
+        resetPublisherState("article");
+      } else {
+        createKind = "article";
+      }
+
       const room = Math.max(0, MAX_ARTICLE_IMAGES - pendingArticleImages.length);
       if (room <= 0) {
         KR()?.showToast?.(`最多上传 ${MAX_ARTICLE_IMAGES} 张图片`, 2000);
@@ -1057,15 +1856,232 @@
       const chosen = files.slice(0, room);
       const totalPlanned = pendingArticleImages.length + chosen.length;
       const perImgBudget = Math.min(230_000, Math.floor(1_550_000 / Math.max(1, totalPlanned)));
-      const prog = $("kr-gc-progress");
-      if (prog) prog.textContent = `正在高清压缩 ${chosen.length} 张图片…`;
+      KR()?.showToast?.(`正在处理 ${chosen.length} 张高清图片…`, 1400);
+
+      const startLen = pendingArticleImages.length;
       for (const f of chosen) {
         const item = await compressArticleImage(f, perImgBudget);
-        if (item.dataUrl) pendingArticleImages.push(item);
+        if (item.dataUrl) pendingArticleImages.push({ ...item, filter: "none" });
       }
-      renderArticleUploadGrid();
-      if (prog) prog.textContent = `✓ 已添加 ${pendingArticleImages.length} 张图文配图（第 1 张将作为封面）`;
+      studioIdx = startLen < pendingArticleImages.length ? startLen : 0;
+      if (pickIntent === "entry-photo") studioIdx = 0;
+      await refreshBakedCoverPreview();
+
+      // Authentic XHS Flow: after picking album photos from Entry Sheet -> enter Stage 1 Media/Cover Studio!
+      if (pickIntent === "entry-photo" || !$("kr-xhs-step-studio")?.hidden) {
+        showPublisherModalStep("studio");
+      } else {
+        renderPublishMediaStrip();
+      }
     });
+
+    $("kr-gc-video-file")?.addEventListener("change", async (ev) => {
+      const f = ev.target?.files?.[0];
+      ev.target.value = "";
+      if (!f) return;
+
+      if (pickIntent === "entry-video") {
+        closeEntrySheet();
+        resetPublisherState("video");
+      } else {
+        createKind = "video";
+      }
+
+      pendingVideoFile = f;
+      customCoverRaw = "";
+      const titleIn = $("kr-gc-title");
+      if (titleIn && !titleIn.value.trim()) {
+        titleIn.value = f.name.replace(/\.[^.]+$/, "").slice(0, 50);
+        syncTitleCounter();
+      }
+      await initVideoScrubber(f);
+      await refreshBakedCoverPreview();
+      // Authentic XHS Flow: after picking local video -> enter Stage 1 Video Cover Frame Scrubber!
+      showPublisherModalStep("studio");
+    });
+
+    $("kr-gc-custom-cover-file")?.addEventListener("change", async (ev) => {
+      const f = ev.target?.files?.[0];
+      ev.target.value = "";
+      if (!f) return;
+      const compressed = await compressArticleImage(f, 200_000, 720);
+      if (compressed.thumbUrl || compressed.dataUrl) {
+        customCoverRaw = compressed.thumbUrl || compressed.dataUrl;
+        await refreshBakedCoverPreview();
+        renderStudioView();
+      }
+    });
+
+    // ---- Stage 1 Studio Controls ----
+    $("kr-xhs-studio-back-btn")?.addEventListener("click", () => {
+      // If came from Publish page with work, return to Publish; otherwise close back to Entry Sheet
+      if (($("kr-gc-title")?.value || "").trim() || ($("kr-gc-article-body")?.value || "").trim()) {
+        showPublisherModalStep("publish");
+      } else {
+        requestClosePublisher();
+      }
+    });
+
+    $("kr-xhs-studio-next-btn")?.addEventListener("click", async () => {
+      const btn = $("kr-xhs-studio-next-btn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "处理中…";
+      }
+      try {
+        await refreshBakedCoverPreview();
+        showPublisherModalStep("publish");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "下一步";
+        }
+      }
+    });
+
+    $("kr-xhs-video-scrub")?.addEventListener("input", (ev) => {
+      seekScrubFrame(ev.target.value);
+    });
+    $("kr-xhs-pick-cover-btn")?.addEventListener("click", () => {
+      $("kr-gc-custom-cover-file")?.click();
+    });
+
+    document.querySelectorAll("#kr-xhs-filter-bar [data-xhs-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (createKind !== "article" || !pendingArticleImages[studioIdx]) return;
+        pendingArticleImages[studioIdx].filter = btn.dataset.xhsFilter || "none";
+        renderStudioView();
+      });
+    });
+
+    document.querySelectorAll("#kr-xhs-sticker-styles [data-st-style]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        stickerStyle = btn.dataset.stStyle || "none";
+        if (stickerStyle !== "none" && !stickerText) {
+          const ttl = ($("kr-gc-title")?.value || "").trim();
+          if (ttl) {
+            stickerText = ttl.slice(0, 14);
+            if ($("kr-xhs-sticker-text")) $("kr-xhs-sticker-text").value = stickerText;
+          }
+        }
+        syncStickerPreview();
+        if (stickerStyle !== "none") $("kr-xhs-sticker-text")?.focus();
+      });
+    });
+
+    $("kr-xhs-sticker-text")?.addEventListener("input", (ev) => {
+      stickerText = ev.target.value || "";
+      syncStickerPreview();
+    });
+
+    // ---- Stage 2 Publish Page Controls ----
+    $("kr-xhs-pub-back-btn")?.addEventListener("click", () => {
+      if ((createKind === "article" && pendingArticleImages.length) || (createKind === "video" && pendingVideoFile)) {
+        showPublisherModalStep("studio");
+      } else {
+        requestClosePublisher();
+      }
+    });
+    $("kr-xhs-pub-backdrop")?.addEventListener("click", requestClosePublisher);
+
+    $("kr-xhs-exit-cancel")?.addEventListener("click", () => {
+      if ($("kr-xhs-exit-sheet")) $("kr-xhs-exit-sheet").hidden = true;
+    });
+    $("kr-xhs-exit-stay")?.addEventListener("click", () => {
+      if ($("kr-xhs-exit-sheet")) $("kr-xhs-exit-sheet").hidden = true;
+    });
+    $("kr-xhs-exit-save")?.addEventListener("click", () => {
+      saveCurrentDraft(false);
+      releaseScrubVideo();
+      KR()?.closeModal?.("kr-guide-create-modal");
+    });
+    $("kr-xhs-exit-discard")?.addEventListener("click", () => {
+      releaseScrubVideo();
+      KR()?.closeModal?.("kr-guide-create-modal");
+    });
+
+    $("kr-gc-draft-btn")?.addEventListener("click", () => {
+      saveCurrentDraft(false);
+      releaseScrubVideo();
+      KR()?.closeModal?.("kr-guide-create-modal");
+    });
+
+    $("kr-xhs-preview-btn")?.addEventListener("click", async () => {
+      await refreshBakedCoverPreview();
+      renderPreviewOverlay();
+    });
+    $("kr-xhs-preview-close-btn")?.addEventListener("click", () => {
+      if ($("kr-xhs-preview-overlay")) $("kr-xhs-preview-overlay").hidden = true;
+    });
+
+    $("kr-gc-title")?.addEventListener("input", syncTitleCounter);
+
+    // Quick Bar: #话题 | @TA | Emoji dividers
+    $("kr-gc-topic-btn")?.addEventListener("click", () => {
+      const row = $("kr-gc-custom-tag-row");
+      if (row) {
+        row.hidden = false;
+        $("kr-gc-custom-tag-in")?.focus();
+      }
+    });
+    $("kr-gc-at-btn")?.addEventListener("click", () => {
+      const myRole = KR()?.state?.viewer?.role || "him";
+      const partnerName = myRole === "her"
+        ? (KR()?.roleName ? KR().roleName("him") : "振国")
+        : (KR()?.roleName ? KR().roleName("her") : "娜娜");
+      insertAtTextareaCursor(`@${partnerName} `);
+    });
+    document.querySelectorAll(".kr-xhs-emoji-rail [data-ins-emo]").forEach((btn) => {
+      btn.addEventListener("click", () => insertAtTextareaCursor(btn.dataset.insEmo || ""));
+    });
+
+    const addCustomTagNow = () => {
+      const inp = $("kr-gc-custom-tag-in");
+      if (!inp) return;
+      const val = inp.value.trim();
+      if (val) {
+        addTopicTag(val);
+        inp.value = "";
+      }
+    };
+    $("kr-gc-custom-tag-add")?.addEventListener("click", addCustomTagNow);
+    $("kr-gc-custom-tag-in")?.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        addCustomTagNow();
+      }
+    });
+
+    // Flat Xiaohongshu Accordion Cells (归属频道 / 跟练时长 / 高级选项)
+    const toggleCell = (key) => {
+      ["cat", "dur", "adv"].forEach((k) => {
+        const exp = $(`kr-xhs-expand-${k}`);
+        const cell = $(`kr-xhs-cell-${k}`);
+        if (!exp || !cell) return;
+        const nextOpen = k === key ? exp.hidden : false;
+        exp.hidden = !nextOpen;
+        cell.classList.toggle("is-open", nextOpen);
+      });
+    };
+    $("kr-xhs-cell-cat")?.addEventListener("click", () => toggleCell("cat"));
+    $("kr-xhs-cell-dur")?.addEventListener("click", () => toggleCell("dur"));
+    $("kr-xhs-cell-adv")?.addEventListener("click", () => toggleCell("adv"));
+
+    document.querySelectorAll("#kr-xhs-cat-pills [data-cat-opt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if ($("kr-gc-category")) $("kr-gc-category").value = btn.dataset.catOpt || "posture";
+        syncCategoryUI();
+      });
+    });
+    document.querySelectorAll("#kr-xhs-dur-pills [data-dur-opt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if ($("kr-gc-dur-min")) $("kr-gc-dur-min").value = btn.dataset.durOpt || "8";
+        syncDurationUI();
+      });
+    });
+    $("kr-gc-dur-min")?.addEventListener("input", syncDurationUI);
+    $("kr-gc-period")?.addEventListener("change", syncAdvancedUI);
+    $("kr-gc-pinned")?.addEventListener("change", syncAdvancedUI);
 
     // Fullscreen Lightbox controls
     $("kr-xhs-lb-close")?.addEventListener("click", closeImageLightbox);
@@ -1089,78 +2105,117 @@
       el.addEventListener("click", closeGuidePlayer);
     });
 
+    // ---- Final Xiaohongshu Publish Submit ----
     $("kr-guide-create-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const title = ($("kr-gc-title")?.value || "").trim();
+      const bodyRaw = ($("kr-gc-article-body")?.value || "").trim();
+      const extUrl = ($("kr-gc-video-url")?.value || "").trim();
+
       if (!title) {
-        KR()?.showToast?.("请先填写教程标题", 2200);
+        KR()?.showToast?.("请先填写笔记标题", 2200);
+        $("kr-gc-title")?.focus();
         return;
       }
+      if (createKind === "video" && !pendingVideoFile && !extUrl) {
+        KR()?.showToast?.("请选择本地视频或粘贴外部视频链接（也可点「改发图文」）", 2600);
+        return;
+      }
+
       const submitBtn = $("kr-gc-submit-btn");
+      const progWrap = $("kr-gc-progress-wrap");
+      const progFill = $("kr-gc-progress-fill");
       const prog = $("kr-gc-progress");
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = "正在发布…";
       }
+      if (progWrap) progWrap.hidden = false;
+      if (progFill) progFill.style.width = "18%";
+      if (prog) prog.textContent = "正在处理封面与笔记素材…";
+
       try {
         const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-        const articleSteps = createKind === "article"
-          ? pendingArticleImages.map((item) => ({ title: "", desc: "", tip: "", imageData: item.dataUrl }))
-          : [];
-        const resolvedCover = createKind === "article"
-          ? (pendingArticleImages[0]?.thumbUrl || pendingArticleImages[0]?.dataUrl || "")
-          : pendingCoverData;
+        await refreshBakedCoverPreview();
+
+        // Bake per-image filters cleanly for multi-image graphic notes
+        const articleSteps = [];
+        if (createKind === "article" && pendingArticleImages.length) {
+          const perImgMaxW = pendingArticleImages.length > 6 ? 880 : 1080;
+          const perImgQ = pendingArticleImages.length > 6 ? 0.72 : 0.80;
+          for (let i = 0; i < pendingArticleImages.length; i++) {
+            const it = pendingArticleImages[i];
+            const baked = await bakeImageCanvas(it.dataUrl, it.filter || "none", false, perImgMaxW, perImgQ);
+            articleSteps.push({ title: "", desc: "", tip: "", imageData: baked });
+          }
+        }
+
+        const mergedTags = extractMergedTags(bodyRaw);
+        const firstLineSummary = bodyRaw.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
+        const resolvedCover = pendingCoverData || (createKind === "article" ? (pendingArticleImages[0]?.thumbUrl || pendingArticleImages[0]?.dataUrl || "") : "");
+
         const payload = {
           title,
-          subtitle: ($("kr-gc-subtitle")?.value || "").trim(),
-          category: $("kr-gc-category")?.value || "posture",
+          subtitle: firstLineSummary.slice(0, 120),
+          category: $("kr-gc-category")?.value || (createKind === "article" ? "article" : "posture"),
           kind: createKind,
           durationSec: pendingVideoDur || Math.round((Number($("kr-gc-dur-min")?.value) || 0) * 60),
           coverData: resolvedCover,
-          videoUrl: createKind === "video" ? ($("kr-gc-video-url")?.value || "").trim() : "",
+          videoUrl: createKind === "video" ? extUrl : "",
           videoSource: pendingVideoFile ? "gdrive" : "url",
-          articleBody: createKind === "article" ? ($("kr-gc-article-body")?.value || "").trim() : "",
+          articleBody: bodyRaw,
           steps: articleSteps,
+          tags: mergedTags,
           isPeriodFriendly: Boolean($("kr-gc-period")?.checked),
           isPinned: Boolean($("kr-gc-pinned")?.checked)
         };
+
+        if (progFill) progFill.style.width = pendingVideoFile ? "30%" : "75%";
+        if (prog) prog.textContent = "正在写入笔记…";
+
         const res = await KR().apiFetch(`${base}/guides`, {
           method: "POST",
           body: JSON.stringify(payload)
         });
         if (!res.ok || !res.data?.guide) {
-          KR()?.showToast?.(res?.data?.error || "发布教程失败", 2600);
+          KR()?.showToast?.(res?.data?.error || "发布笔记失败", 2600);
           return;
         }
         let created = res.data.guide;
+
         if (createKind === "video" && pendingVideoFile) {
-          if (prog) prog.textContent = `正在上传视频到私密云盘 (${(pendingVideoFile.size / 1024 / 1024).toFixed(1)} MB)…`;
-          const upRes = await fetch(
+          const totalMb = (pendingVideoFile.size / 1024 / 1024).toFixed(1);
+          if (prog) prog.textContent = `正在上传视频 0% (0.0 / ${totalMb} MB)…`;
+          const upRes = await uploadVideoWithProgress(
             `${base}/guides/${encodeURIComponent(created.id)}/upload-video?fileName=${encodeURIComponent(pendingVideoFile.name)}`,
-            {
-              method: "POST",
-              credentials: "include",
-              headers: { "Content-Type": pendingVideoFile.type || "video/mp4" },
-              body: pendingVideoFile
+            pendingVideoFile,
+            (loadedBytes, totalBytes) => {
+              const pct = Math.min(99, Math.round((loadedBytes / Math.max(1, totalBytes)) * 100));
+              const curMb = (loadedBytes / 1024 / 1024).toFixed(1);
+              if (progFill) progFill.style.width = `${Math.max(30, pct)}%`;
+              if (prog) prog.textContent = `正在上传视频 ${pct}% (${curMb} / ${totalMb} MB)…`;
             }
           );
-          const upData = await upRes.json().catch(() => null);
-          if (!upRes.ok || !upData?.ok) {
-            KR()?.showToast?.(upData?.error || "视频上传失败，可稍后重试", 3200);
-          } else if (upData.guide) {
-            created = upData.guide;
+          if (!upRes.ok) {
+            KR()?.showToast?.(upRes.data?.error || "视频上传未完成，可在详情页右上角「···」替换补传", 3400);
+          } else if (upRes.data?.guide) {
+            created = upRes.data.guide;
           }
         }
+
+        if (progFill) progFill.style.width = "100%";
+        clearSavedDraft();
+        releaseScrubVideo();
         guides.unshift(created);
         saveGuidesSwr();
         updateGuideNavCount();
         renderGuidesGrid();
         KR()?.closeModal?.("kr-guide-create-modal");
-        KR()?.showToast?.(`✦ 已发布笔记：「${created.title}」`, 2600);
+        KR()?.showToast?.(`✦ 笔记已发布：「${created.title}」`, 2600);
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
-          submitBtn.textContent = "发布到教学库 ✦";
+          submitBtn.textContent = "发布笔记";
         }
       }
     });
