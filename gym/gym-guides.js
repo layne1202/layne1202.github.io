@@ -236,57 +236,7 @@
   }
 
   function renderTodayNotesRail() {
-    const rail = $("kr-today-notes-rail");
-    if (!rail) return;
-    const top3 = guides.slice(0, 3);
-    if (!top3.length) {
-      rail.innerHTML = `
-        <div class="kr-empty" style="grid-column:1/-1;padding:16px 12px;">
-          <strong>记录第一篇双人日常或运动笔记 ✦</strong>
-          <p style="margin:4px 0 0;font-size:0.78rem;">不管是美食好物、心情碎碎念还是流汗打卡，都可以发在这里互相点赞评论</p>
-        </div>
-      `;
-      return;
-    }
-    rail.innerHTML = top3
-      .map((g) => {
-        const isVid = g.kind !== "article";
-        const au = authorInfo(g.authorRole);
-        const stepImgs = Array.isArray(g.steps) ? g.steps.filter((s) => s?.imageData).map((s) => s.imageData) : [];
-        const coverImg = g.coverData || stepImgs[0] || "";
-        const likeCnt = Number(g.likeCount) || 0;
-        const cmtCnt = Number(g.commentCount) || (Array.isArray(g.comments) ? g.comments.length : 0);
-        return `
-          <article class="kr-today-note-mini" data-today-note="${esc(g.id)}">
-            <div class="kr-today-note-cover">
-              ${
-                coverImg
-                  ? `<img src="${coverImg}" alt="${esc(g.title)}" loading="lazy">`
-                  : `<div class="kr-xhs-poster-fallback" style="padding:10px;">
-                       <span class="kr-xhs-poster-kicker">${esc(CAT_LABELS[g.category] || "笔记")}</span>
-                       <div class="kr-xhs-poster-title" style="font-size:0.8rem;">${esc(g.title)}</div>
-                     </div>`
-              }
-              ${isVid ? `<span class="kr-xhs-play-dot" style="width:20px;height:20px;font-size:0.54rem;">▶</span>` : ""}
-            </div>
-            <div class="kr-today-note-body">
-              <strong>${esc(g.title)}</strong>
-              <div class="kr-today-note-meta">
-                <span>${esc(au.name)}</span>
-                <span>${g.likedByMe ? '<b style="color:#FF2442">♥</b>' : "♡"} ${likeCnt}${cmtCnt ? ` · 💬${cmtCnt}` : ""}</span>
-              </div>
-            </div>
-          </article>
-        `;
-      })
-      .join("");
-
-    rail.querySelectorAll("[data-today-note]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const g = guides.find((x) => x.id === el.dataset.todayNote);
-        if (g) openGuidePlayer(g);
-      });
-    });
+    // Homepage ("此刻") stays pure workout rhythm & check-in stream — notes live strictly in the "笔记" tab.
   }
 
   async function toggleGuideLike(guideId, forceLike = null, btnEl = null) {
@@ -3215,8 +3165,6 @@
     },
     renderTodayShowcase() {
       bindGuideEvents();
-      renderTodayNotesRail();
-      if (!loaded && !loading) fetchGuides(false);
     },
     openShareWorkoutNote,
     openCreateGuideModal,

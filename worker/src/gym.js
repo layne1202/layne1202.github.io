@@ -198,7 +198,7 @@ function sanitizeSourceRef(raw) {
 }
 
 /* ==================== POST SAVER: XIAOHONGSHU & X LINK PARSER + MEDIA REHOSTING ==================== */
-const SOCIAL_ALLOWED_HOST_RE = /(?:^|\.)(?:xhslink\.com|xiaohongshu\.com|rednote\.com|xhscdn\.com|x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com|twimg\.com)$/i;
+const SOCIAL_ALLOWED_HOST_RE = /(?:^|\.)(?:xhslink\.com|xiaohongshu\.com|rednote\.com|xhscdn\.com|rednotecdn\.com|x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com|twimg\.com)$/i;
 const DESKTOP_CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 const MOBILE_SAFARI_UA =
@@ -256,6 +256,18 @@ function decodeHtmlEntities(str) {
     .replace(/&amp;/gi, "&");
 }
 
+function isXhsPlaceholderMedia(urlStr) {
+  return /picasso-static\.xiaohongshu\.com\/fe-platform\/|\/fe-platform|rednotelogo\.png|rednote-qr-logo|(?:xhscdn|rednotecdn)\.com\/avatar\//i.test(
+    String(urlStr || "")
+  );
+}
+
+function isXhsGenericTitle(titleStr) {
+  const t = String(titleStr || "").trim();
+  if (!t) return true;
+  return /^(?:小红书\s*(?:[-|｜–—].*)?|登录\s*[-|｜]?\s*小红书.*|rednote\s*(?:[-|｜–—].*)?|log\s*in\s*[-|｜]?\s*rednote.*)$/i.test(t);
+}
+
 function extractHtmlMetaTags(html) {
   const meta = { title: "", desc: "", images: [], video: "", author: "" };
   if (!html) return meta;
@@ -269,11 +281,13 @@ function extractHtmlMetaTags(html) {
     const k = keyMatch[1].trim().toLowerCase();
     const v = decodeHtmlEntities(valMatch[1].trim());
     if (!v) continue;
-    if ((k === "og:title" || k === "twitter:title") && !meta.title) meta.title = v;
+    if ((k === "og:title" || k === "twitter:title") && !meta.title && !isXhsGenericTitle(v)) meta.title = v;
     else if ((k === "og:description" || k === "description" || k === "twitter:description") && !meta.desc) meta.desc = v;
     else if (k === "og:image" || k === "twitter:image") {
       const httpsImg = toHttpsSocialUrl(v);
-      if (httpsImg && !meta.images.includes(httpsImg)) meta.images.push(httpsImg);
+      if (httpsImg && !isXhsPlaceholderMedia(httpsImg) && !meta.images.includes(httpsImg)) {
+        meta.images.push(httpsImg);
+      }
     } else if ((k === "og:video" || k === "og:video:url" || k === "og:video:secure_url") && !meta.video) {
       meta.video = toHttpsSocialUrl(v) || v;
     } else if ((k === "author" || k === "og:xhs:note_author") && !meta.author) {
@@ -282,7 +296,8 @@ function extractHtmlMetaTags(html) {
   }
   if (!meta.title) {
     const tMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    if (tMatch) meta.title = decodeHtmlEntities(tMatch[1].trim());
+    const candTitle = tMatch ? decodeHtmlEntities(tMatch[1].trim()) : "";
+    if (candTitle && !isXhsGenericTitle(candTitle)) meta.title = candTitle;
   }
   return meta;
 }
@@ -324,7 +339,10 @@ function extractBalancedInitialState(html) {
   const rawObj = html
     .slice(braceStart, endIdx + 1)
     .replace(/:\s*undefined\b/g, ":null")
-    .replace(/([\[,])\s*undefined\b/g, "$1null");
+    .replace(/([\[,])\s*undefined\b/g, "$1null")
+    .replace(/new\s+Set\(\s*(\[[^()]*\])?\s*\)/g, (_, arr) => arr || "[]")
+    .replace(/new\s+Map\(\s*(\[[^()]*\])?\s*\)/g, "{}")
+    .replace(/:\s*(?:NaN|Infinity|-Infinity)\b/g, ":null");
   try {
     return JSON.parse(rawObj);
   } catch {
@@ -335,6 +353,7 @@ function extractBalancedInitialState(html) {
 async function fetchSocialFollowingRedirects(startUrl, { ua = DESKTOP_CHROME_UA, referer = "", maxHops = 6 } = {}) {
   let curUrl = startUrl;
   const cookieJar = [];
+  const visitedUrls = [startUrl];
   for (let hop = 0; hop <= maxHops; hop++) {
     if (!isAllowedSocialUrl(curUrl)) {
       throw new Error("不支持的外部链接域名");
@@ -352,37 +371,64 @@ async function fetchSocialFollowingRedirects(startUrl, { ua = DESKTOP_CHROME_UA,
       redirect: "manual",
       signal: AbortSignal.timeout(10000)
     });
-    const setCookie = res.headers.get("set-cookie");
-    if (setCookie) {
-      const pair = setCookie.split(";")[0]?.trim();
+    const setCookies =
+      typeof res.headers.getSetCookie === "function"
+        ? res.headers.getSetCookie()
+        : [res.headers.get("set-cookie")].filter(Boolean);
+    for (const sc of setCookies) {
+      const pair = String(sc || "").split(";")[0]?.trim();
       if (pair && !cookieJar.includes(pair)) cookieJar.push(pair);
     }
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location");
       if (!loc) break;
-      const nextUrl = new URL(loc, curUrl).toString();
-      if (!isAllowedSocialUrl(nextUrl)) {
-        // Sometimes mobile deep links redirect to xhsdiscover:// — extract fallback https or stop
+      let nextUrl = "";
+      try {
+        nextUrl = new URL(loc, curUrl).toString();
+      } catch {
         break;
       }
+      if (!isAllowedSocialUrl(nextUrl)) {
+        // Mobile deep links sometimes bounce to xhsdiscover:// — stop cleanly at last valid HTTPS URL
+        break;
+      }
+      const nextObj = new URL(nextUrl);
+      if (/^\/(?:login|website-login)\b/i.test(nextObj.pathname)) {
+        const redirParam = nextObj.searchParams.get("redirectPath") || "";
+        if (redirParam && isAllowedSocialUrl(redirParam)) {
+          visitedUrls.push(redirParam);
+        }
+        return { finalUrl: curUrl, loginRedirected: true, visitedUrls, status: res.status, html: "" };
+      }
       curUrl = nextUrl;
+      visitedUrls.push(curUrl);
       continue;
     }
     const html = await res.text();
-    return { finalUrl: curUrl, status: res.status, html };
+    return { finalUrl: curUrl, loginRedirected: false, visitedUrls, status: res.status, html };
   }
-  return { finalUrl: curUrl, status: 0, html: "" };
+  return { finalUrl: curUrl, loginRedirected: false, visitedUrls, status: 0, html: "" };
 }
 
-function cleanXhsTextAndTags(rawDesc) {
+function cleanXhsTextAndTags(rawDesc, extraTagList = []) {
   const tags = [];
-  let cleaned = String(rawDesc || "").replace(/\r\n/g, "\n");
+  let cleaned = String(rawDesc || "")
+    .replace(/\r\n/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n");
   // Convert #骨盆前倾[话题]# -> #骨盆前倾 and collect tag
   cleaned = cleaned.replace(/#([^#\n\[\]]{1,24})\[话题\]#/g, (_, tag) => {
     const t = tag.trim();
     if (t && !tags.includes(t) && tags.length < 8) tags.push(t);
     return `#${t}`;
   });
+  // Merge structured tagList from Xiaohongshu state
+  if (Array.isArray(extraTagList)) {
+    for (const item of extraTagList) {
+      const t = cleanStr(item?.name || "", 24);
+      if (t && !tags.includes(t) && tags.length < 8) tags.push(t);
+    }
+  }
   // Also collect plain #tags
   const plainMatches = cleaned.match(/#([\u4e00-\u9fa5A-Za-z0-9_]{1,20})/g) || [];
   for (const pm of plainMatches) {
@@ -392,79 +438,172 @@ function cleanXhsTextAndTags(rawDesc) {
   return { text: cleaned.trim(), tags };
 }
 
+function hasUsableXhsNoteFields(cand) {
+  if (!cand || typeof cand !== "object") return false;
+  return Boolean(
+    cand.title ||
+      cand.desc ||
+      (Array.isArray(cand.imageList) && cand.imageList.length) ||
+      (Array.isArray(cand.imagesList) && cand.imagesList.length) ||
+      cand.video?.media?.stream ||
+      cand.video?.consumer?.originVideoKey
+  );
+}
+
 function extractNoteFromXhsState(state, hintNoteId = "") {
   if (!state || typeof state !== "object") return null;
+  const mobileNote = state?.noteData?.data?.noteData;
+  if (hasUsableXhsNoteFields(mobileNote)) return mobileNote;
+
   const detailMap = state?.note?.noteDetailMap;
   if (detailMap && typeof detailMap === "object") {
-    if (hintNoteId && detailMap[hintNoteId]?.note) return detailMap[hintNoteId].note;
+    if (hintNoteId && hasUsableXhsNoteFields(detailMap[hintNoteId]?.note)) {
+      return detailMap[hintNoteId].note;
+    }
     for (const k of Object.keys(detailMap)) {
       const cand = detailMap[k]?.note;
-      if (cand && (cand.title || cand.desc || cand.imageList?.length || cand.video)) return cand;
+      if (hasUsableXhsNoteFields(cand)) return cand;
     }
   }
-  const mobileNote = state?.noteData?.data?.noteData;
-  if (mobileNote && (mobileNote.title || mobileNote.desc || mobileNote.imageList?.length || mobileNote.video)) {
-    return mobileNote;
-  }
   const preload = state?.noteData?.normalNotePreloadData;
-  if (preload && (preload.title || preload.desc || preload.imagesList?.length)) {
-    return preload;
-  }
+  if (hasUsableXhsNoteFields(preload)) return preload;
   return null;
 }
 
+function resolveXhsNoteIdAndQuery(urls = []) {
+  let noteId = "";
+  let bestSearch = "";
+  for (const raw of urls) {
+    if (!raw) continue;
+    try {
+      const u = new URL(raw);
+      const m = u.pathname.match(/(?:explore|discovery\/item|item)\/([0-9a-f]{24})/i);
+      if (m && m[1]) {
+        if (!noteId) noteId = m[1];
+        if (u.search && (!bestSearch || u.search.includes("xsec_token"))) {
+          bestSearch = u.search;
+        }
+      }
+      const redir = u.searchParams.get("redirectPath");
+      if (redir) {
+        const inner = resolveXhsNoteIdAndQuery([redir]);
+        if (!noteId && inner.noteId) noteId = inner.noteId;
+        if (inner.search && (!bestSearch || inner.search.includes("xsec_token"))) {
+          bestSearch = inner.search;
+        }
+      }
+    } catch {
+      const m = String(raw).match(/(?:explore|discovery\/item|item)\/([0-9a-f]{24})/i);
+      if (m && m[1] && !noteId) noteId = m[1];
+    }
+  }
+  return { noteId, search: bestSearch };
+}
+
 async function parseXiaohongshuPost(inputUrl) {
-  // First hop resolve (handles xhslink.com short links while preserving xsec_token)
+  // xhslink.com and /discovery/item/ are Mobile H5 share links: Desktop UA gets 302'd to /login!
+  // Always use Mobile Safari UA first for xhslink.com & /discovery/item/, and Desktop UA only for explicit /explore/ links.
+  const isExplicitDesktopExplore = /xiaohongshu\.com\/explore\/[0-9a-f]{24}/i.test(inputUrl);
+  const primaryUa = isExplicitDesktopExplore ? DESKTOP_CHROME_UA : MOBILE_SAFARI_UA;
+
   let fetched = await fetchSocialFollowingRedirects(inputUrl, {
-    ua: DESKTOP_CHROME_UA,
+    ua: primaryUa,
     referer: "https://www.xiaohongshu.com/"
   });
 
-  const idMatch =
-    fetched.finalUrl.match(/(?:explore|discovery\/item|item)\/([0-9a-f]{24})/i) ||
-    inputUrl.match(/(?:explore|discovery\/item|item)\/([0-9a-f]{24})/i);
-  const noteId = idMatch ? idMatch[1] : "";
+  let { noteId, search } = resolveXhsNoteIdAndQuery([...(fetched.visitedUrls || []), fetched.finalUrl, inputUrl]);
 
   let state = extractBalancedInitialState(fetched.html);
   let note = extractNoteFromXhsState(state, noteId);
   let meta = extractHtmlMetaTags(fetched.html);
 
-  // Retry with Mobile Safari UA or canonical /explore/:id?xsec_token=... if first pass hit empty shell
-  if (!note && !meta.images.length && noteId) {
-    const uObj = new URL(fetched.finalUrl);
-    const altUrl = uObj.pathname.includes("/discovery/item/")
-      ? `https://www.xiaohongshu.com/explore/${noteId}${uObj.search}`
-      : `https://www.xiaohongshu.com/discovery/item/${noteId}${uObj.search}`;
-    const altUa = uObj.pathname.includes("/discovery/item/") ? DESKTOP_CHROME_UA : MOBILE_SAFARI_UA;
-    const retry = await fetchSocialFollowingRedirects(altUrl, {
-      ua: altUa,
-      referer: "https://www.xiaohongshu.com/"
-    }).catch(() => null);
-    if (retry?.html) {
+  // Fallback attempts if primary pass hit a login wall or returned an empty shell
+  if (!note && noteId) {
+    const fallbackAttempts = isExplicitDesktopExplore
+      ? [
+          { url: `https://www.xiaohongshu.com/discovery/item/${noteId}${search}`, ua: MOBILE_SAFARI_UA },
+          { url: `https://www.xiaohongshu.com/explore/${noteId}${search}`, ua: MOBILE_SAFARI_UA }
+        ]
+      : [
+          { url: `https://www.xiaohongshu.com/discovery/item/${noteId}${search}`, ua: MOBILE_SAFARI_UA },
+          { url: `https://www.xiaohongshu.com/explore/${noteId}${search}`, ua: DESKTOP_CHROME_UA }
+        ];
+
+    for (const attempt of fallbackAttempts) {
+      if (attempt.url === fetched.finalUrl && attempt.ua === primaryUa && !fetched.loginRedirected && fetched.html) {
+        continue;
+      }
+      const retry = await fetchSocialFollowingRedirects(attempt.url, {
+        ua: attempt.ua,
+        referer: "https://www.xiaohongshu.com/"
+      }).catch(() => null);
+      if (!retry?.html) continue;
       const retryState = extractBalancedInitialState(retry.html);
       const retryNote = extractNoteFromXhsState(retryState, noteId);
       const retryMeta = extractHtmlMetaTags(retry.html);
-      if (retryNote || retryMeta.images.length) {
+      if (retryNote || retryMeta.desc || retryMeta.images.length) {
         fetched = retry;
         note = retryNote || note;
-        meta = retryMeta.images.length ? retryMeta : meta;
+        if (retryMeta.title || retryMeta.desc || retryMeta.images.length) meta = retryMeta;
+        if (note) break;
       }
     }
   }
 
-  const rawTitle = cleanStr(
-    (note?.title || meta.title || "").replace(/\s*[-|｜]\s*小红书.*$/i, ""),
-    80
-  );
+  // Tier 2 Overseas Cloudflare-ASN Rescue: if direct fetch from datacenter IP hit an overseas login/challenge shell,
+  // pull rendered SSR HTML via Jina Reader JSON/HTML gateway (returns full __INITIAL_STATE__ + rednotecdn/xhscdn imageList!)
+  if (!note) {
+    try {
+      const targetForReader =
+        noteId && search
+          ? `https://www.xiaohongshu.com/discovery/item/${noteId}${search}`
+          : inputUrl;
+      const jRes = await fetch(`https://r.jina.ai/${targetForReader}`, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "X-Return-Format": "html"
+        },
+        signal: AbortSignal.timeout(16000)
+      });
+      if (jRes.ok) {
+        const jPayload = await jRes.json().catch(() => null);
+        const jData = jPayload?.data || {};
+        const jHtml = typeof jData.html === "string" ? jData.html : "";
+        if (jData.finalUrl) {
+          const parsedIds = resolveXhsNoteIdAndQuery([jData.finalUrl]);
+          if (!noteId && parsedIds.noteId) noteId = parsedIds.noteId;
+          if (!search && parsedIds.search) search = parsedIds.search;
+        }
+        if (jHtml) {
+          const jState = extractBalancedInitialState(jHtml);
+          const jNote = extractNoteFromXhsState(jState, noteId);
+          const jMeta = extractHtmlMetaTags(jHtml);
+          if (jNote) note = jNote;
+          if (jMeta.title || jMeta.desc || jMeta.images.length) meta = jMeta;
+        }
+        if (!meta.title && typeof jData.title === "string") {
+          const ct = jData.title.replace(/\s*[-|｜]\s*(?:小红书|rednote).*$/i, "").trim();
+          if (!isXhsGenericTitle(ct)) meta.title = ct;
+        }
+        if (!meta.desc && typeof jData.description === "string" && jData.description.trim()) {
+          meta.desc = jData.description.trim();
+        }
+      }
+    } catch {}
+  }
+
+  const cleanedRawTitle = (note?.title || meta.title || "").replace(/\s*[-|｜]\s*(?:小红书|rednote).*$/i, "").trim();
+  const rawTitle = isXhsGenericTitle(cleanedRawTitle) ? "" : cleanStr(cleanedRawTitle, 80);
   const rawDesc = note?.desc || meta.desc || "";
-  const { text: cleanedDesc, tags } = cleanXhsTextAndTags(rawDesc);
+  const { text: cleanedDesc, tags } = cleanXhsTextAndTags(rawDesc, note?.tagList);
 
   const authorName = cleanStr(
     note?.user?.nickname || note?.user?.nickName || meta.author || "",
     60
   );
 
-  // Collect ordered image candidates per slide (preferring medium/default HTTPS URLs)
+  // Collect ordered image candidates per slide (preferring H5_DTL / WB_DFT 1080p HTTPS URLs)
   const imageCandidatesList = [];
   const rawImgList = Array.isArray(note?.imageList)
     ? note.imageList
@@ -475,12 +614,16 @@ async function parseXiaohongshuPost(inputUrl) {
     const cands = [];
     const pushCand = (u) => {
       const s = toHttpsSocialUrl(u);
-      if (s && !cands.includes(s)) cands.push(s);
+      if (s && !isXhsPlaceholderMedia(s) && !cands.includes(s)) cands.push(s);
     };
-    // Prefer urlDefault (crisp HD), then urlPre (compact WebP fallback if HD > 700KB), then infoList
+    if (Array.isArray(item?.infoList)) {
+      for (const inf of item.infoList) {
+        if (/DTL|DFT/i.test(String(inf?.imageScene || ""))) pushCand(inf?.url);
+      }
+    }
     pushCand(item?.urlDefault);
-    pushCand(item?.urlPre);
     pushCand(item?.url);
+    pushCand(item?.urlPre);
     if (Array.isArray(item?.infoList)) {
       for (const inf of item.infoList) pushCand(inf?.url);
     }
@@ -488,7 +631,7 @@ async function parseXiaohongshuPost(inputUrl) {
   }
   if (!imageCandidatesList.length && meta.images.length) {
     for (const ogImg of meta.images.slice(0, 12)) {
-      imageCandidatesList.push([ogImg]);
+      if (!isXhsPlaceholderMedia(ogImg)) imageCandidatesList.push([ogImg]);
     }
   }
 
@@ -523,19 +666,22 @@ async function parseXiaohongshuPost(inputUrl) {
     )
   );
 
-  // Derive clean title if original note had empty title
-  const firstSentence = cleanedDesc
-    .split(/\n|[。！？!?]/)
-    .map((s) => s.replace(/#[^\s#]+/g, "").trim())
-    .find(Boolean) || "";
-  const finalTitle = rawTitle || cleanStr(firstSentence, 42) || (authorName ? `${authorName}的小红书分享` : "");
-
-  if (!finalTitle && !cleanedDesc && !imageCandidatesList.length && !videoCandidates.length) {
-    throw new Error("未能读取到小红书笔记内容（可能缺少访问口令），请打开小红书 App 点「分享 → 复制链接」粘贴整段分享口令重试");
+  // Strict non-empty guard: NEVER allow a blank shell / login redirect to publish an empty note!
+  if (!cleanedDesc && !imageCandidatesList.length && !videoCandidates.length) {
+    throw new Error(
+      "未能读取到该小红书笔记的图文内容（可能分享链接缺少访问口令或已过期），请从小红书 App 点「分享 → 复制链接」粘贴整段最新口令重试"
+    );
   }
 
+  const firstSentence =
+    cleanedDesc
+      .split(/\n|[。！？!?]/)
+      .map((s) => s.replace(/#[^\s#]+/g, "").trim())
+      .find(Boolean) || "";
+  const finalTitle = rawTitle || cleanStr(firstSentence, 42) || (authorName ? `${authorName}的小红书分享` : "小红书精选笔记");
+
   const cleanSourceUrl = noteId
-    ? `https://www.xiaohongshu.com/explore/${noteId}${new URL(fetched.finalUrl).search || ""}`
+    ? `https://www.xiaohongshu.com/discovery/item/${noteId}${search || ""}`
     : fetched.finalUrl;
 
   return {
@@ -548,7 +694,7 @@ async function parseXiaohongshuPost(inputUrl) {
     },
     referer: "https://www.xiaohongshu.com/",
     kind: isVideo ? "video" : "article",
-    title: finalTitle || "小红书精选笔记",
+    title: finalTitle,
     articleBody: cleanedDesc,
     tags,
     durationSec,
@@ -838,8 +984,9 @@ async function parseXPost(inputUrl) {
 }
 
 function inferImportedNoteCategory(title, body, tags, isVideo) {
-  const hay = `${title || ""} ${body || ""} ${(tags || []).join(" ")}`.toLowerCase();
-  if (/姨妈|经期|生理期|痛经|暖宫|月经/.test(hay)) {
+  const headHay = `${title || ""} ${(tags || []).join(" ")}`.toLowerCase();
+  const hay = `${headHay} ${body || ""}`.toLowerCase();
+  if (/姨妈|经期|生理期|痛经|暖宫|月经/.test(headHay) || /大姨妈|生理期|痛经|暖宫/.test(hay)) {
     return { category: "period", isPeriodFriendly: true };
   }
   if (/骨盆|体态|富贵包|圆肩|驼背|肋骨|假胯宽|脊柱|颈椎|直角肩/.test(hay)) {
@@ -894,29 +1041,31 @@ function decodeBase64ToBytes(b64) {
 }
 
 async function rehostImageCandidatesToD1(db, candidates, referer = "", guideId = "") {
-  const MAX_D1_IMG_BYTES = 700_000; // <= 700 KB binary (~933 KB base64, safely below D1 1MB statement cap)
+  const MAX_D1_IMG_BYTES = 720_000; // <= 720 KB binary (~960 KB base64, safely below D1 1MB statement cap)
   const expanded = [];
   for (const c of (candidates || [])) {
-    if (!isAllowedSocialUrl(c)) continue;
-    // For xhscdn URLs without query signatures, also add a compact 1080px JPEG candidate after exact URL
+    if (!isAllowedSocialUrl(c) || isXhsPlaceholderMedia(c)) continue;
     expanded.push(c);
     try {
       const u = new URL(c);
-      if (u.hostname.endsWith("xhscdn.com") && !u.search) {
+      // Only append imageView2 when URL is an unsigned raw key (never on MD5-signed !h5_1080jpg paths)
+      if (u.hostname.endsWith("xhscdn.com") && !u.search && !u.pathname.includes("!")) {
         expanded.push(`${c}?imageView2/2/w/1080/format/jpg/q/84`);
       }
     } catch {}
   }
 
+  const fetchUa = /xiaohongshu\.com|rednote\.com/i.test(referer) ? MOBILE_SAFARI_UA : DESKTOP_CHROME_UA;
   for (let idx = 0; idx < expanded.length; idx++) {
     const targetUrl = expanded[idx];
+    const effectiveRef = /rednotecdn\.com/i.test(targetUrl) ? "https://www.rednote.com/" : referer;
     try {
       const res = await fetch(targetUrl, {
         method: "GET",
         headers: {
-          "User-Agent": DESKTOP_CHROME_UA,
+          "User-Agent": fetchUa,
           Accept: "image/webp,image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5",
-          ...(referer ? { Referer: referer } : {})
+          ...(effectiveRef ? { Referer: effectiveRef } : {})
         },
         signal: AbortSignal.timeout(9000)
       });
