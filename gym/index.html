@@ -44,7 +44,7 @@
       })();
     </script>
     <link rel="stylesheet" href="gym.css?v=20261209d">
-    <link rel="stylesheet" href="gym-guides.css?v=20261214o">
+    <link rel="stylesheet" href="gym-guides.css?v=20261214q">
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
     <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261214a">
@@ -888,6 +888,19 @@
       </div>
     </div>
 
+    <!-- Fullscreen HD Image Lightbox for Graphic Guide Slides -->
+    <div id="kr-xhs-lightbox" class="kr-xhs-lightbox" hidden role="dialog" aria-modal="true" aria-label="高清大图预览">
+      <div class="kr-xhs-lb-top">
+        <span class="kr-xhs-lb-count" id="kr-xhs-lb-count">1 / 1</span>
+        <button type="button" class="kr-xhs-lb-close" id="kr-xhs-lb-close" aria-label="关闭大图">×</button>
+      </div>
+      <div class="kr-xhs-lb-stage" id="kr-xhs-lb-stage">
+        <button type="button" class="kr-xhs-lb-nav is-prev" id="kr-xhs-lb-prev" aria-label="上一张">‹</button>
+        <img id="kr-xhs-lb-img" src="" alt="教程大图">
+        <button type="button" class="kr-xhs-lb-nav is-next" id="kr-xhs-lb-next" aria-label="下一张">›</button>
+      </div>
+    </div>
+
     <div id="kr-guide-create-modal" class="kr-modal" hidden>
       <div class="kr-modal-backdrop" data-close-modal="kr-guide-create-modal"></div>
       <div class="kr-modal-sheet kr-sheet-lg" role="dialog" aria-modal="true" aria-label="上传教学教程">
@@ -939,13 +952,17 @@
           </div>
 
           <div id="kr-gc-article-fields" class="kr-form" hidden>
+            <div class="kr-field">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span>图文图片（支持多选，第 1 张自动作封面）</span>
+                <small id="kr-gc-img-count" style="color:var(--kr-amber);font-weight:700;white-space:nowrap;flex-shrink:0;">0 / 12</small>
+              </div>
+              <div class="kr-xhs-upload-grid" id="kr-gc-images-grid"></div>
+              <input id="kr-gc-images-file" type="file" accept="image/*" multiple hidden>
+            </div>
             <label class="kr-field">
-              <span>封面配图（选填，用于瀑布流卡片展示）</span>
-              <input id="kr-gc-cover-file" type="file" accept="image/*">
-            </label>
-            <label class="kr-field">
-              <span>图文动作讲解正文</span>
-              <textarea id="kr-gc-article-body" rows="6" maxlength="4000" placeholder="写下动作要点、呼吸节奏、组数与注意事项…"></textarea>
+              <span>文字说明 / 动作补充（选填，纯图教程可留空）</span>
+              <textarea id="kr-gc-article-body" rows="4" maxlength="4000" placeholder="可补充呼吸节奏、组数或注意事项，纯图片讲解可以直接留空…"></textarea>
             </label>
           </div>
 
@@ -997,6 +1014,6 @@
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261214m" defer></script>
     <script src="gym.js?v=20261214m" defer></script>
-    <script src="gym-guides.js?v=20261214o" defer></script>
+    <script src="gym-guides.js?v=20261214q" defer></script>
   </body>
 </html>
