@@ -44,7 +44,7 @@
       })();
     </script>
     <link rel="stylesheet" href="gym.css?v=20261209d">
-    <link rel="stylesheet" href="gym-guides.css?v=20261214v">
+    <link rel="stylesheet" href="gym-guides.css?v=20261214x">
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
     <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261214r">
@@ -1053,7 +1053,7 @@
               <div class="kr-xhs-media-strip" id="kr-gc-media-strip"></div>
               <!-- Optional external video URL input (auto-shown when no local video file or toggled) -->
               <div class="kr-xhs-ext-url-box" id="kr-gc-ext-url-box" hidden>
-                <input id="kr-gc-video-url" type="url" maxlength="400" placeholder="粘贴外部视频直链 https://...（或点左侧上传本地视频）">
+                <input id="kr-gc-video-url" type="text" inputmode="url" maxlength="1600" placeholder="粘贴外部视频直链 https://...（粘贴小红书/X口令会自动提取导入）">
               </div>
             </div>
 
@@ -1268,10 +1268,17 @@
             <div class="kr-si-input-bar">
               <div class="kr-si-input-tools">
                 <button type="button" class="kr-si-tool-btn" id="kr-si-paste-btn">📋 粘贴剪贴板</button>
+                <button type="button" class="kr-si-tool-btn" id="kr-si-extract-only-btn" hidden>✂️ 提取纯链接</button>
                 <button type="button" class="kr-si-tool-btn is-ghost" id="kr-si-clear-btn" hidden>清空</button>
               </div>
-              <small class="kr-si-hint">媒体自动免翻墙高清存至本站</small>
+              <small class="kr-si-hint">自动滤除口令杂字 · 免翻墙高清存图</small>
             </div>
+          </div>
+
+          <div id="kr-si-extracted-bar" class="kr-si-extracted-bar" hidden>
+            <span class="kr-si-ext-tag" id="kr-si-ext-tag">① 已提取链接</span>
+            <code class="kr-si-ext-url" id="kr-si-extracted-url"></code>
+            <button type="button" class="kr-si-ext-clean-btn" id="kr-si-clean-url-btn" hidden>仅留纯链接</button>
           </div>
 
           <label class="kr-si-note-field">
@@ -1351,6 +1358,6 @@
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261214s" defer></script>
     <script src="gym.js?v=20261214v" defer></script>
-    <script src="gym-guides.js?v=20261214w" defer></script>
+    <script src="gym-guides.js?v=20261214x" defer></script>
   </body>
 </html>

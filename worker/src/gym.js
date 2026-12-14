@@ -203,6 +203,10 @@ const DESKTOP_CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 const MOBILE_SAFARI_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
+const XHS_INAPP_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 discover/8.49.0 NetType/CellNetwork";
+const WECHAT_IOS_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.50(0x18003237) NetType/WIFI Language/zh_CN";
 
 function isAllowedSocialUrl(urlStr) {
   try {
@@ -220,18 +224,44 @@ function toHttpsSocialUrl(raw) {
 }
 
 function extractSocialUrlFromText(rawText) {
-  const txt = String(rawText || "").trim();
-  if (!txt) return null;
-  const matches = txt.match(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/gi) || [];
-  for (const m of matches) {
-    const cleaned = m.replace(/[.,;!?)\]}>'"，。！？）】》]+$/g, "");
-    if (!isAllowedSocialUrl(cleaned)) continue;
-    const host = new URL(cleaned).hostname.toLowerCase();
-    if (/(?:xhslink\.com|xiaohongshu\.com|rednote\.com)$/.test(host)) {
-      return { platform: "xhs", url: cleaned };
+  const cleanedInput = String(rawText || "")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, "")
+    .trim();
+  if (!cleanedInput) return null;
+
+  // Match either explicit http(s):// URLs or bare scheme-less supported social domain URLs
+  const urlCandidates = [];
+  const explicitMatches =
+    cleanedInput.match(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/gi) || [];
+  urlCandidates.push(...explicitMatches);
+
+  const bareRe =
+    /(?:^|[^A-Za-z0-9./:])((?:www\.)?(?:xhslink\.com|xiaohongshu\.com|rednote\.com|x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com)\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+)/gi;
+  let bm;
+  while ((bm = bareRe.exec(cleanedInput)) !== null) {
+    if (bm[1]) urlCandidates.push(`https://${bm[1]}`);
+  }
+
+  for (const rawCand of urlCandidates) {
+    // 1. Strip trailing punctuation/brackets/quotes while preserving '=' (needed for xsec_token) and '/'
+    let cand = rawCand
+      .replace(/[.,;!?)\]}>'"，。！？、；：）】》」』”’]+$/g, "")
+      .replace(/^http:\/\//i, "https://");
+
+    // 2. Guard against English share boilerplate glued directly onto short-link code without a space
+    //    e.g. "https://xhslink.com/o/81FuDuYhxFdCopy and open rednote..."
+    cand = cand.replace(
+      /^(https:\/\/(?:www\.)?xhslink\.com\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]{6,16}?)(?:Copy|Open)$/i,
+      "$1"
+    );
+
+    if (!isAllowedSocialUrl(cand)) continue;
+    const host = new URL(cand).hostname.toLowerCase();
+    if (/(?:^|\.)(?:xhslink\.com|xiaohongshu\.com|rednote\.com)$/.test(host)) {
+      return { platform: "xhs", url: cand };
     }
-    if (/(?:x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com)$/.test(host)) {
-      return { platform: "x", url: cleaned };
+    if (/(?:^|\.)(?:x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com)$/.test(host)) {
+      return { platform: "x", url: cand };
     }
   }
   return null;
@@ -517,17 +547,15 @@ async function parseXiaohongshuPost(inputUrl) {
   let note = extractNoteFromXhsState(state, noteId);
   let meta = extractHtmlMetaTags(fetched.html);
 
-  // Fallback attempts if primary pass hit a login wall or returned an empty shell
+  // Fallback attempts across both rednote.com (overseas CF edge) and xiaohongshu.com (Mainland)
   if (!note && noteId) {
-    const fallbackAttempts = isExplicitDesktopExplore
-      ? [
-          { url: `https://www.xiaohongshu.com/discovery/item/${noteId}${search}`, ua: MOBILE_SAFARI_UA },
-          { url: `https://www.xiaohongshu.com/explore/${noteId}${search}`, ua: MOBILE_SAFARI_UA }
-        ]
-      : [
-          { url: `https://www.xiaohongshu.com/discovery/item/${noteId}${search}`, ua: MOBILE_SAFARI_UA },
-          { url: `https://www.xiaohongshu.com/explore/${noteId}${search}`, ua: DESKTOP_CHROME_UA }
-        ];
+    const fallbackAttempts = [
+      { url: `https://www.rednote.com/explore/${noteId}${search}`, ua: DESKTOP_CHROME_UA, ref: "https://www.rednote.com/" },
+      { url: `https://www.rednote.com/discovery/item/${noteId}${search}`, ua: XHS_INAPP_UA, ref: "https://www.rednote.com/" },
+      { url: `https://www.rednote.com/discovery/item/${noteId}${search}`, ua: WECHAT_IOS_UA, ref: "https://www.rednote.com/" },
+      { url: `https://www.xiaohongshu.com/discovery/item/${noteId}${search}`, ua: XHS_INAPP_UA, ref: "https://www.xiaohongshu.com/" },
+      { url: `https://www.xiaohongshu.com/explore/${noteId}${search}`, ua: DESKTOP_CHROME_UA, ref: "https://www.xiaohongshu.com/" }
+    ];
 
     for (const attempt of fallbackAttempts) {
       if (attempt.url === fetched.finalUrl && attempt.ua === primaryUa && !fetched.loginRedirected && fetched.html) {
@@ -535,7 +563,7 @@ async function parseXiaohongshuPost(inputUrl) {
       }
       const retry = await fetchSocialFollowingRedirects(attempt.url, {
         ua: attempt.ua,
-        referer: "https://www.xiaohongshu.com/"
+        referer: attempt.ref
       }).catch(() => null);
       if (!retry?.html) continue;
       const retryState = extractBalancedInitialState(retry.html);
@@ -550,47 +578,49 @@ async function parseXiaohongshuPost(inputUrl) {
     }
   }
 
-  // Tier 2 Overseas Cloudflare-ASN Rescue: if direct fetch from datacenter IP hit an overseas login/challenge shell,
-  // pull rendered SSR HTML via Jina Reader JSON/HTML gateway (returns full __INITIAL_STATE__ + rednotecdn/xhscdn imageList!)
+  // Tier 2 Overseas Cloudflare-ASN Rescue: pass clean xhslink shortlink first so query params are never mangled
   if (!note) {
-    try {
-      const targetForReader =
-        noteId && search
-          ? `https://www.xiaohongshu.com/discovery/item/${noteId}${search}`
-          : inputUrl;
-      const jRes = await fetch(`https://r.jina.ai/${targetForReader}`, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          "X-Return-Format": "html"
-        },
-        signal: AbortSignal.timeout(16000)
-      });
-      if (jRes.ok) {
-        const jPayload = await jRes.json().catch(() => null);
-        const jData = jPayload?.data || {};
-        const jHtml = typeof jData.html === "string" ? jData.html : "";
-        if (jData.finalUrl) {
-          const parsedIds = resolveXhsNoteIdAndQuery([jData.finalUrl]);
-          if (!noteId && parsedIds.noteId) noteId = parsedIds.noteId;
-          if (!search && parsedIds.search) search = parsedIds.search;
+    const jinaTargets = /xhslink\.com/i.test(inputUrl)
+      ? [inputUrl, ...(noteId && search ? [`https://www.rednote.com/discovery/item/${noteId}${search}`] : [])]
+      : [noteId && search ? `https://www.xiaohongshu.com/discovery/item/${noteId}${search}` : inputUrl];
+    for (const targetForReader of jinaTargets) {
+      if (note) break;
+      try {
+        const jRes = await fetch(`https://r.jina.ai/${targetForReader}`, {
+          method: "GET",
+          headers: {
+            "User-Agent": DESKTOP_CHROME_UA,
+            Accept: "application/json",
+            "X-Return-Format": "html"
+          },
+          signal: AbortSignal.timeout(18000)
+        });
+        if (jRes.ok) {
+          const jPayload = await jRes.json().catch(() => null);
+          const jData = jPayload?.data || {};
+          const jHtml = typeof jData.html === "string" ? jData.html : "";
+          if (jData.finalUrl) {
+            const parsedIds = resolveXhsNoteIdAndQuery([jData.finalUrl]);
+            if (!noteId && parsedIds.noteId) noteId = parsedIds.noteId;
+            if (!search && parsedIds.search) search = parsedIds.search;
+          }
+          if (jHtml) {
+            const jState = extractBalancedInitialState(jHtml);
+            const jNote = extractNoteFromXhsState(jState, noteId);
+            const jMeta = extractHtmlMetaTags(jHtml);
+            if (jNote) note = jNote;
+            if (jMeta.title || jMeta.desc || jMeta.images.length) meta = jMeta;
+          }
+          if (!meta.title && typeof jData.title === "string") {
+            const ct = jData.title.replace(/\s*[-|｜]\s*(?:小红书|rednote).*$/i, "").trim();
+            if (!isXhsGenericTitle(ct)) meta.title = ct;
+          }
+          if (!meta.desc && typeof jData.description === "string" && jData.description.trim()) {
+            meta.desc = jData.description.trim();
+          }
         }
-        if (jHtml) {
-          const jState = extractBalancedInitialState(jHtml);
-          const jNote = extractNoteFromXhsState(jState, noteId);
-          const jMeta = extractHtmlMetaTags(jHtml);
-          if (jNote) note = jNote;
-          if (jMeta.title || jMeta.desc || jMeta.images.length) meta = jMeta;
-        }
-        if (!meta.title && typeof jData.title === "string") {
-          const ct = jData.title.replace(/\s*[-|｜]\s*(?:小红书|rednote).*$/i, "").trim();
-          if (!isXhsGenericTitle(ct)) meta.title = ct;
-        }
-        if (!meta.desc && typeof jData.description === "string" && jData.description.trim()) {
-          meta.desc = jData.description.trim();
-        }
-      }
-    } catch {}
+      } catch {}
+    }
   }
 
   const cleanedRawTitle = (note?.title || meta.title || "").replace(/\s*[-|｜]\s*(?:小红书|rednote).*$/i, "").trim();
@@ -3929,16 +3959,18 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const parsed = await readJsonBody(request);
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
     const d = parsed.data || {};
-    const rawText = String(d.rawText || d.url || "").trim();
-    if (!rawText) {
+    const rawUrlField = String(d.url || "").trim();
+    const rawTextField = String(d.rawText || "").trim();
+    if (!rawUrlField && !rawTextField) {
       return jsonResponse({ error: "请粘贴小红书分享口令或 X (Twitter) 帖子链接" }, 400);
     }
 
-    const detected = extractSocialUrlFromText(rawText);
+    // Step 1: Extract pure canonical social URL from mixed share copy / command text
+    const detected = extractSocialUrlFromText(rawUrlField) || extractSocialUrlFromText(rawTextField);
     if (!detected) {
       return jsonResponse(
         {
-          error: "未识别到支持的小红书或 X 平台链接（支持 xhslink.com、xiaohongshu.com、x.com、twitter.com）"
+          error: "未从粘贴内容中识别到有效链接（支持小红书 xhslink.com / xiaohongshu.com / rednote.com 及 X x.com / twitter.com）"
         },
         400
       );
@@ -4033,6 +4065,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const draftPayload = {
       id: draftId,
       platform: social.platform,
+      extractedUrl: detected.url,
       sourceRef: social.sourceRef,
       kind: finalKind,
       title: cleanStr(social.title, 80) || "精选分享笔记",
@@ -4049,8 +4082,17 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       videoSize
     };
 
+    const importMeta = {
+      platform: social.platform,
+      extractedUrl: detected.url,
+      resolvedUrl: social.sourceRef?.url || detected.url,
+      authorName: social.sourceRef?.authorName || social.sourceRef?.authorHandle || "",
+      kind: finalKind,
+      imageCount: imageUrls.length
+    };
+
     if (!autoPublish) {
-      return jsonResponse({ ok: true, published: false, draft: draftPayload });
+      return jsonResponse({ ok: true, published: false, meta: importMeta, draft: draftPayload });
     }
 
     // Direct 1-Tap Publish!
@@ -4109,6 +4151,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       {
         ok: true,
         published: true,
+        meta: importMeta,
         guide: await hydrateSingleGuide(draftId),
         draft: draftPayload
       },

@@ -2372,37 +2372,121 @@
     });
   }
 
-  /* ---- Post Saver Social Link Importer (小红书 / X 一键提取转存与双模式发布) ---- */
-  function detectClientPlatform(rawText) {
-    const s = String(rawText || "");
-    if (/https?:\/\/[^\s]*(?:xhslink\.com|xiaohongshu\.com|rednote\.com)/i.test(s)) return "xhs";
-    if (/https?:\/\/[^\s]*(?:x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com)/i.test(s)) return "x";
-    return "";
+  /* ---- Post Saver Social Link Importer (两步式：先从分享口令提取纯链接 -> 再识别图文高清转存) ---- */
+  const SOCIAL_HOST_CLIENT_RE =
+    /(?:^|\.)(?:xhslink\.com|xiaohongshu\.com|rednote\.com|x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com)$/i;
+
+  function extractCleanSocialUrl(rawText) {
+    const cleanedInput = String(rawText || "")
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, "")
+      .trim();
+    if (!cleanedInput) return null;
+
+    const candidates = [];
+    const explicitMatches =
+      cleanedInput.match(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/gi) || [];
+    candidates.push(...explicitMatches);
+
+    const bareRe =
+      /(?:^|[^A-Za-z0-9./:])((?:www\.)?(?:xhslink\.com|xiaohongshu\.com|rednote\.com|x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com)\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+)/gi;
+    let bm;
+    while ((bm = bareRe.exec(cleanedInput)) !== null) {
+      if (bm[1]) candidates.push(`https://${bm[1]}`);
+    }
+
+    for (const rawCand of candidates) {
+      let cand = rawCand
+        .replace(/[.,;!?)\]}>'"，。！？、；：）】》」』”’]+$/g, "")
+        .replace(/^http:\/\//i, "https://");
+      cand = cand.replace(
+        /^(https:\/\/(?:www\.)?xhslink\.com\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]{6,16}?)(?:Copy|Open)$/i,
+        "$1"
+      );
+      try {
+        const u = new URL(cand);
+        if ((u.protocol !== "https:" && u.protocol !== "http:") || !SOCIAL_HOST_CLIENT_RE.test(u.hostname)) {
+          continue;
+        }
+        const host = u.hostname.toLowerCase();
+        const platform = /(?:^|\.)(?:xhslink\.com|xiaohongshu\.com|rednote\.com)$/.test(host) ? "xhs" : "x";
+        const hadNoise = cleanedInput.replace(/^http:\/\//i, "https://") !== cand;
+        return { platform, url: cand, hadNoise };
+      } catch {}
+    }
+    return null;
   }
 
-  function syncSocialInputStatus() {
+  function detectClientPlatform(rawText) {
+    return extractCleanSocialUrl(rawText)?.platform || "";
+  }
+
+  function syncSocialInputStatus(justCleanedNoise = false) {
     const inp = $("kr-si-input");
     const badge = $("kr-si-plat-badge");
     const clr = $("kr-si-clear-btn");
+    const extOnlyBtn = $("kr-si-extract-only-btn");
+    const extBar = $("kr-si-extracted-bar");
+    const extTag = $("kr-si-ext-tag");
+    const extUrlEl = $("kr-si-extracted-url");
+    const cleanBtn = $("kr-si-clean-url-btn");
+
     const val = (inp?.value || "").trim();
     if (clr) clr.hidden = !val;
+    const detected = extractCleanSocialUrl(val);
+    const plat = detected?.platform || "";
+
+    if (extBar && extUrlEl) {
+      if (detected) {
+        extBar.hidden = false;
+        extUrlEl.textContent = detected.url;
+        if (extTag) {
+          extTag.textContent = detected.hadNoise
+            ? "① 已从口令提取链接"
+            : justCleanedNoise
+              ? "✓ 已剔除杂字·提取链接"
+              : "✓ 目标识别链接";
+        }
+        if (cleanBtn) cleanBtn.hidden = !detected.hadNoise;
+        if (extOnlyBtn) extOnlyBtn.hidden = !detected.hadNoise;
+      } else {
+        extBar.hidden = true;
+        extUrlEl.textContent = "";
+        if (cleanBtn) cleanBtn.hidden = true;
+        if (extOnlyBtn) extOnlyBtn.hidden = true;
+      }
+    }
+
     if (!badge) return;
-    const plat = detectClientPlatform(val);
     badge.classList.toggle("is-xhs", plat === "xhs");
     badge.classList.toggle("is-x", plat === "x");
     badge.textContent =
       plat === "xhs"
-        ? "📕 已识别小红书分享链接"
+        ? "📕 已提取小红书链接"
         : plat === "x"
-          ? "𝕏 已识别 X 平台链接"
+          ? "𝕏 已提取 X 平台链接"
           : "支持 小红书 / X";
+  }
+
+  function cleanSocialInputToPureUrl(showFeedback = true) {
+    const inp = $("kr-si-input");
+    if (!inp) return null;
+    const detected = extractCleanSocialUrl(inp.value || "");
+    if (!detected) return null;
+    const changed = inp.value.trim() !== detected.url;
+    inp.value = detected.url;
+    syncSocialInputStatus(changed);
+    if (changed && showFeedback) {
+      KR()?.showToast?.(`✓ 已提取纯净链接：${detected.url}`, 1800);
+    }
+    return detected;
   }
 
   function openSocialImportModal(prefillText = "") {
     closeEntrySheet();
     importedDraft = null;
     importBusy = false;
-    if ($("kr-si-input")) $("kr-si-input").value = prefillText || "";
+    const preDetected = extractCleanSocialUrl(prefillText || "");
+    if ($("kr-si-input")) $("kr-si-input").value = preDetected ? preDetected.url : (prefillText || "");
     if ($("kr-si-custom-note")) $("kr-si-custom-note").value = "";
     if ($("kr-si-progress-box")) $("kr-si-progress-box").hidden = true;
     if ($("kr-si-error-box")) {
@@ -2411,7 +2495,7 @@
     }
     if ($("kr-si-preview-card")) $("kr-si-preview-card").hidden = true;
     if ($("kr-si-init-actions")) $("kr-si-init-actions").hidden = false;
-    syncSocialInputStatus();
+    syncSocialInputStatus(Boolean(preDetected?.hadNoise));
     KR()?.openModal?.("kr-social-import-modal");
     setTimeout(() => $("kr-si-input")?.focus(), 80);
   }
@@ -2478,12 +2562,20 @@
       $("kr-si-input")?.focus();
       return;
     }
-    if (!detectClientPlatform(rawText)) {
+
+    // Step 1: Explicitly extract pure HTTP(S) URL from mixed share copy / command text
+    const detected = extractCleanSocialUrl(rawText);
+    if (!detected) {
       if (errBox) {
         errBox.hidden = false;
-        errBox.textContent = "未检测到小红书 (xhslink.com / xiaohongshu.com) 或 X (x.com / twitter.com) 链接，请检查粘贴内容。";
+        errBox.textContent = "未从粘贴文本中提取到小红书 (xhslink.com / xiaohongshu.com / rednote.com) 或 X (x.com / twitter.com) 链接，请检查粘贴内容。";
       }
       return;
+    }
+    const extractedUrl = detected.url;
+    if ($("kr-si-input") && detected.hadNoise) {
+      $("kr-si-input").value = extractedUrl;
+      syncSocialInputStatus(true);
     }
 
     importBusy = true;
@@ -2492,8 +2584,8 @@
     if (progBox) progBox.hidden = false;
     if (progTxt) {
       progTxt.textContent = autoPublish
-        ? "正在识别原帖、免翻墙转存高清媒体并发布到笔记…"
-        : "正在识别原帖并转存高清图文/视频至本站…";
+        ? `① 已提取 ${extractedUrl} → ② 正在识别图文并免翻墙高清发布…`
+        : `① 已提取 ${extractedUrl} → ② 正在识别图文并转存至本站…`;
     }
     if (parseBtn) parseBtn.disabled = true;
     if (quickBtn) quickBtn.disabled = true;
@@ -2502,7 +2594,7 @@
       const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
       const res = await KR().apiFetch(`${base}/guides/import-link`, {
         method: "POST",
-        body: JSON.stringify({ rawText, customNote, autoPublish })
+        body: JSON.stringify({ url: extractedUrl, rawText, customNote, autoPublish })
       });
 
       if (!res.ok || !res.data?.ok) {
@@ -2689,21 +2781,36 @@
     document.querySelectorAll("[data-close-modal='kr-social-import-modal']").forEach((el) => {
       el.addEventListener("click", () => KR()?.closeModal?.("kr-social-import-modal"));
     });
-    $("kr-si-input")?.addEventListener("input", syncSocialInputStatus);
+    $("kr-si-input")?.addEventListener("input", () => syncSocialInputStatus(false));
+    $("kr-si-input")?.addEventListener("paste", (ev) => {
+      const pasted = ev.clipboardData?.getData("text") || "";
+      const detected = extractCleanSocialUrl(pasted);
+      if (detected && detected.hadNoise && $("kr-si-input")) {
+        ev.preventDefault();
+        $("kr-si-input").value = detected.url;
+        syncSocialInputStatus(true);
+      }
+    });
+    $("kr-si-clean-url-btn")?.addEventListener("click", () => cleanSocialInputToPureUrl(true));
+    $("kr-si-extract-only-btn")?.addEventListener("click", () => cleanSocialInputToPureUrl(true));
     $("kr-si-clear-btn")?.addEventListener("click", () => {
       if ($("kr-si-input")) $("kr-si-input").value = "";
       if ($("kr-si-preview-card")) $("kr-si-preview-card").hidden = true;
       if ($("kr-si-error-box")) $("kr-si-error-box").hidden = true;
-      syncSocialInputStatus();
+      syncSocialInputStatus(false);
       $("kr-si-input")?.focus();
     });
     $("kr-si-paste-btn")?.addEventListener("click", async () => {
       try {
         const clip = await navigator.clipboard.readText();
         if (clip && $("kr-si-input")) {
-          $("kr-si-input").value = clip.trim();
-          syncSocialInputStatus();
-          KR()?.showToast?.("📋 已读取剪贴板链接", 1500);
+          const detected = extractCleanSocialUrl(clip);
+          $("kr-si-input").value = detected ? detected.url : clip.trim();
+          syncSocialInputStatus(Boolean(detected?.hadNoise));
+          KR()?.showToast?.(
+            detected?.hadNoise ? `📋 已从剪贴板口令提取链接：${detected.url}` : "📋 已读取剪贴板链接",
+            1800
+          );
         } else {
           $("kr-si-input")?.focus();
           KR()?.showToast?.("剪贴板为空，请直接在输入框粘贴", 1800);
@@ -2711,6 +2818,24 @@
       } catch {
         $("kr-si-input")?.focus();
         KR()?.showToast?.("请在输入框内长按或 Ctrl+V 粘贴链接", 2000);
+      }
+    });
+    // Also rescue mixed Xiaohongshu / X share copy pasted into external video URL input
+    $("kr-gc-video-url")?.addEventListener("input", () => {
+      const el = $("kr-gc-video-url");
+      if (!el) return;
+      const val = el.value.trim();
+      const social = extractCleanSocialUrl(val);
+      if (social) {
+        el.value = "";
+        KR()?.closeModal?.("kr-guide-create-modal");
+        openSocialImportModal(social.url);
+        KR()?.showToast?.("🔗 已从口令提取链接，为你切入智能图文导入", 2200);
+        return;
+      }
+      const genericHttp = val.match(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/i);
+      if (genericHttp && genericHttp[0] !== val) {
+        el.value = genericHttp[0].replace(/[.,;!?)\]}>'"，。！？、；：）】》]+$/g, "");
       }
     });
     $("kr-si-parse-btn")?.addEventListener("click", () => runSocialImport(false));
