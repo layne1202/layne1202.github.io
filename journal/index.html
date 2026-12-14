@@ -85,7 +85,7 @@
       })();
     </script>
     <link rel="stylesheet" href="journal.css?v=20261207d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261207zl">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261214p">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261206p">
     <link rel="stylesheet" href="sanctuary-motion.css?v=20261206p">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261206p" media="print" onload="this.media='all'">
@@ -811,10 +811,6 @@
           </button>
           <span class="mobile-dot" id="mobile-sync-dot" title="已与云端同步"></span>
           <span class="mobile-brand" id="mobile-view-title">今日手札</span>
-          <nav class="study-mob-space-pills" aria-label="快捷切换暖居与运动间">
-            <a class="study-quick-space-pill is-cottage" href="../withnana/" title="一键前往千里暖居 · 栖光小屋">暖居</a>
-            <a class="study-quick-space-pill is-gym" href="../gym/" title="一键前往栖光运动间">运动间</a>
-          </nav>
         </div>
         <div class="mobile-header-actions">
           <button class="icon-btn" type="button" data-open-cmd aria-label="搜索与命令">
@@ -828,6 +824,18 @@
           </button>
           <button class="icon-btn lamp-mobile-btn" type="button" data-light-popover-trigger aria-label="昼夜光照与台灯切换" title="昼夜光照与台灯">
             <span class="lamp-ico-slot" aria-hidden="true"></span>
+          </button>
+          <button
+            class="icon-btn study-portal-btn"
+            id="study-portal-btn-mob"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="study-portal-menu"
+            aria-label="更多空间：简历、小屋、运动间"
+            title="切换空间：简历 · 小屋 · 运动间"
+          >
+            <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
           </button>
           <button class="icon-btn" type="button" data-logout aria-label="安全登出">
             <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
@@ -897,19 +905,52 @@
         </div>
       </div>
 
+      <!-- Minimalist Hamburger Portal Dropdown (Resume / Cottage / Gym) -->
+      <div id="study-portal-menu" class="study-portal-menu" role="menu" aria-label="空间直达" hidden>
+        <a class="study-portal-item" href="../resume/" role="menuitem">
+          <span class="study-portal-ico is-resume" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          </span>
+          <span class="study-portal-copy">
+            <strong>简历</strong>
+            <small>多版本简历 · 排版导出</small>
+          </span>
+        </a>
+        <a class="study-portal-item" href="../withnana/" role="menuitem">
+          <span class="study-portal-ico is-cottage" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+          </span>
+          <span class="study-portal-copy">
+            <strong>小屋</strong>
+            <small>千里暖居 · 上海 ⇄ 太原</small>
+          </span>
+        </a>
+        <a class="study-portal-item" href="../gym/" role="menuitem">
+          <span class="study-portal-ico is-gym" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>
+          </span>
+          <span class="study-portal-copy">
+            <strong>运动间</strong>
+            <small>双人打卡 · 教程跟练</small>
+          </span>
+        </a>
+      </div>
+
       <!-- Top-Right Ambient Light, Study Desk Tools & Privacy Veil Controls -->
       <div class="ambient-light-dock" id="ambient-light-dock">
         <div class="study-corner-pills">
-          <nav class="study-desk-space-pills" aria-label="三空间快捷切换">
-            <a class="study-quick-space-pill is-cottage" href="../withnana/" title="一键前往千里暖居 · 栖光小屋">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
-              <span>暖居</span>
-            </a>
-            <a class="study-quick-space-pill is-gym" href="../gym/" title="一键前往栖光运动间">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M6.5 12h11"/></svg>
-              <span>运动间</span>
-            </a>
-          </nav>
+          <button
+            class="corner-tool-btn study-portal-btn"
+            id="study-portal-btn-desk"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="study-portal-menu"
+            title="空间直达：简历 · 小屋 · 运动间"
+            aria-label="空间直达：简历、小屋、运动间"
+          >
+            <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+          </button>
           <button
             class="corner-tool-btn"
             id="privacy-veil-btn"
@@ -3901,7 +3942,7 @@
     <script src="wisdom-bank.js?v=20261206p" defer></script>
     <script src="sanctuary-seal.js?v=20261206p" defer></script>
     <script src="sanctuary-motion.js?v=20261206p" defer></script>
-    <script src="journal.js?v=20261214m" defer></script>
+    <script src="journal.js?v=20261214p" defer></script>
     <script src="diary.js?v=20261206p" defer></script>
     <script src="sanctuary-window-scenes.js?v=20261206p" defer></script>
     <script src="sanctuary-atelier.js?v=20261206p" defer></script>

@@ -7249,6 +7249,161 @@ input[type="range"]:focus-visible {
   }
 }
 
+/* ==================== MINIMALIST HAMBURGER PORTAL DROPDOWN (RESUME / COTTAGE / GYM) ==================== */
+.study-portal-btn[aria-expanded="true"] {
+  background: rgba(184, 118, 62, 0.14);
+  color: var(--accent, #A36132);
+}
+
+.study-portal-menu {
+  position: fixed;
+  top: 56px;
+  right: 16px;
+  width: 224px;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgba(253, 249, 241, 0.94);
+  backdrop-filter: blur(18px) saturate(1.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  border: 1px solid rgba(138, 108, 76, 0.22);
+  box-shadow: 0 14px 36px -10px rgba(42, 31, 22, 0.22), 0 2px 8px rgba(42, 31, 22, 0.06);
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transform-origin: top right;
+  animation: study-space-pop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.study-portal-menu[hidden] {
+  display: none !important;
+}
+
+.study-portal-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  text-decoration: none;
+  color: var(--ink-main, #2E241C);
+  transition: background-color 150ms ease, transform 140ms ease;
+}
+
+.study-portal-item:hover,
+.study-portal-item:focus-visible {
+  background: rgba(154, 108, 66, 0.1);
+  outline: none;
+}
+
+.study-portal-item:active {
+  transform: scale(0.98);
+}
+
+.study-portal-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.study-portal-ico svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.study-portal-ico.is-resume {
+  background: rgba(58, 104, 152, 0.12);
+  color: #325C8A;
+}
+
+.study-portal-ico.is-cottage {
+  background: rgba(188, 97, 80, 0.13);
+  color: #B45845;
+}
+
+.study-portal-ico.is-gym {
+  background: rgba(36, 120, 86, 0.12);
+  color: #217150;
+}
+
+.study-portal-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.study-portal-copy strong {
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: inherit;
+}
+
+.study-portal-copy small {
+  font-size: 0.71rem;
+  color: rgba(68, 54, 42, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.dark-mode .study-portal-menu,
+[data-time-phase="night"] .study-portal-menu {
+  background: rgba(30, 25, 21, 0.94);
+  border-color: rgba(232, 204, 168, 0.18);
+  box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.52);
+}
+
+body.dark-mode .study-portal-item,
+[data-time-phase="night"] .study-portal-item {
+  color: #F3E9DC;
+}
+
+body.dark-mode .study-portal-item:hover,
+[data-time-phase="night"] .study-portal-item:hover {
+  background: rgba(232, 204, 168, 0.1);
+}
+
+body.dark-mode .study-portal-copy small,
+[data-time-phase="night"] .study-portal-copy small {
+  color: rgba(235, 222, 206, 0.58);
+}
+
+body.dark-mode .study-portal-ico.is-resume,
+[data-time-phase="night"] .study-portal-ico.is-resume {
+  background: rgba(114, 168, 224, 0.16);
+  color: #8FC0F2;
+}
+
+body.dark-mode .study-portal-ico.is-cottage,
+[data-time-phase="night"] .study-portal-ico.is-cottage {
+  background: rgba(244, 179, 164, 0.16);
+  color: #F4B3A4;
+}
+
+body.dark-mode .study-portal-ico.is-gym,
+[data-time-phase="night"] .study-portal-ico.is-gym {
+  background: rgba(112, 204, 162, 0.16);
+  color: #7ED4AE;
+}
+
+@media (max-width: 960px) {
+  .study-portal-menu {
+    top: calc(54px + env(safe-area-inset-top, 0px));
+    right: 12px;
+  }
+}
+
 /* ==================== TRI-SPACE QUICK SWITCH PILLS (STUDY <-> COTTAGE <-> GYM) ==================== */
 .study-desk-space-pills,
 .study-mob-space-pills {

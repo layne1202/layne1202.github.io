@@ -8134,6 +8134,49 @@
     });
     $("poster-download-btn").addEventListener("click", downloadPosterPng);
 
+    // Minimalist Hamburger Portal Dropdown (Resume / Cottage / Gym)
+    const portalDeskBtn = $("study-portal-btn-desk");
+    const portalMobBtn = $("study-portal-btn-mob");
+    const portalMenu = $("study-portal-menu");
+    const setPortalMenuOpen = (open) => {
+      if (!portalMenu) return;
+      const isOpen = Boolean(open);
+      if (isOpen) {
+        if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(portalMenu);
+        else portalMenu.hidden = false;
+      } else {
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(portalMenu);
+        else portalMenu.hidden = true;
+      }
+      if (portalDeskBtn) portalDeskBtn.setAttribute("aria-expanded", String(isOpen));
+      if (portalMobBtn) portalMobBtn.setAttribute("aria-expanded", String(isOpen));
+      if (isOpen) closeAllPopovers("study-portal-menu");
+    };
+    const togglePortalMenu = (ev) => {
+      ev.stopPropagation();
+      if (!portalMenu) return;
+      const openNow = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(portalMenu) : !portalMenu.hidden;
+      setPortalMenuOpen(!openNow);
+    };
+    if (portalDeskBtn) portalDeskBtn.addEventListener("click", togglePortalMenu);
+    if (portalMobBtn) portalMobBtn.addEventListener("click", togglePortalMenu);
+    if (portalMenu) {
+      portalMenu.querySelectorAll("a.study-portal-item").forEach((item) => {
+        item.addEventListener("click", () => setPortalMenuOpen(false));
+      });
+    }
+    document.addEventListener("click", (ev) => {
+      const openNow = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(portalMenu) : Boolean(portalMenu && !portalMenu.hidden);
+      if (
+        openNow &&
+        !portalMenu.contains(ev.target) &&
+        !portalDeskBtn?.contains(ev.target) &&
+        !portalMobBtn?.contains(ev.target)
+      ) {
+        setPortalMenuOpen(false);
+      }
+    });
+
     // Unified 4-Space SSO Dropdown Switcher (Desktop Avatar + Mobile Header)
     const studySpaceBtn = $("study-space-btn");
     const mobileSpaceBtn = $("mobile-space-btn");
@@ -8822,6 +8865,7 @@
       }
     };
 
+    hidePair("study-portal-menu", ["study-portal-btn-desk", "study-portal-btn-mob"]);
     hidePair("study-space-menu", ["study-space-btn", "mobile-space-btn"]);
     hidePair("ambient-light-popover", ["ambient-lamp-btn"]);
     hidePair("study-desk-popover", ["study-desk-btn"]);
