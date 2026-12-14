@@ -314,9 +314,7 @@
           ? `${
                guide.streamUrl
                  ? `<div class="kr-guide-video-stage">
-                      <video id="kr-guide-video-el" playsinline webkit-playsinline controls preload="metadata" ${guide.coverData ? `poster="${guide.coverData}"` : ""}>
-                        <source src="${esc(guide.streamUrl)}" type="video/mp4">
-                      </video>
+                      <video id="kr-guide-video-el" src="${esc(guide.streamUrl)}" playsinline webkit-playsinline x-webkit-airplay="allow" controls preload="metadata" ${guide.coverData ? `poster="${guide.coverData}"` : ""}></video>
                       <div class="kr-danmaku-layer" id="kr-danmaku-layer"></div>
                     </div>`
                  : `<div class="kr-guide-empty" style="padding:26px 16px;">
@@ -327,7 +325,6 @@
                         <span>📤 选择并上传视频文件</span>
                         <input id="kr-guide-bind-video-in" type="file" accept="video/mp4,video/quicktime,video/webm" hidden>
                       </label>
-                      <div id="kr-guide-bind-progress" class="kr-guide-upload-progress"></div>
                     </div>`
              }
              <div class="kr-guide-controls-bar">
@@ -337,7 +334,16 @@
                <button type="button" class="kr-guide-ctrl-btn" id="kr-guide-mirror-btn">🪞 镜面</button>
                <button type="button" class="kr-guide-ctrl-btn" id="kr-guide-wakelock-btn">☀️ 常亮</button>
                <button type="button" class="kr-guide-ctrl-btn${danmakuEnabled ? " is-active" : ""}" id="kr-guide-dm-toggle">💬 弹幕${danmakuEnabled ? "开" : "关"}</button>
+               ${
+                 guide.streamUrl
+                   ? `<label class="kr-guide-ctrl-btn" style="cursor:pointer;">
+                        <span>🔄 替换视频</span>
+                        <input id="kr-guide-bind-video-in" type="file" accept="video/mp4,video/quicktime,video/webm" hidden>
+                      </label>`
+                   : ""
+               }
              </div>
+             <div id="kr-guide-bind-progress" class="kr-guide-upload-progress"></div>
              ${
                chapters.length
                  ? `<div class="kr-guide-chapters">
@@ -392,9 +398,19 @@
       const f = ev.target?.files?.[0];
       if (!f || !currentGuide) return;
       const prog = $("kr-guide-bind-progress");
-      if (prog) prog.textContent = `正在上传 ${f.name} (${(f.size / 1024 / 1024).toFixed(1)} MB) 到私密云盘…`;
+      if (prog) prog.textContent = `正在提取封面并上传 ${f.name} (${(f.size / 1024 / 1024).toFixed(1)} MB) 到私密云盘…`;
       try {
         const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+        const meta = await captureVideoMeta(f).catch(() => ({ durationSec: 0, coverData: "" }));
+        if (meta.coverData || meta.durationSec > 0) {
+          await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, {
+            method: "PUT",
+            body: JSON.stringify({
+              ...(meta.coverData ? { coverData: meta.coverData } : {}),
+              ...(meta.durationSec > 0 ? { durationSec: meta.durationSec } : {})
+            })
+          }).catch(() => {});
+        }
         const upRes = await fetch(
           `${base}/guides/${encodeURIComponent(currentGuide.id)}/upload-video?fileName=${encodeURIComponent(f.name)}`,
           {
@@ -409,9 +425,10 @@
           const idx = guides.findIndex((x) => x.id === currentGuide.id);
           if (idx !== -1) guides[idx] = upData.guide;
           currentGuide = upData.guide;
+          saveGuidesSwr();
           renderGuidesGrid();
           openGuidePlayer(currentGuide);
-          KR()?.showToast?.("🎬 视频已上传至私密云盘，现在可以直接跟练啦！", 3000);
+          KR()?.showToast?.("🎬 视频已上传至私密云盘，现在可以直接秒播跟练啦！", 3000);
         } else {
           if (prog) prog.textContent = upData?.error || "上传失败，请检查 Google 云盘连接状态后重试";
         }
@@ -422,6 +439,12 @@
 
     const videoEl = $("kr-guide-video-el");
     if (videoEl) {
+      videoEl.addEventListener("error", () => {
+        const prog = $("kr-guide-bind-progress");
+        if (prog) {
+          prog.textContent = "⚠️ 该视频编码可能不被 iOS Safari 支持（如 B 站 HEVC hev1 格式），请点上方「🔄 替换视频」上传 H.264 通用版 MP4。";
+        }
+      });
       videoEl.addEventListener("timeupdate", () => {
         const t = videoEl.currentTime || 0;
         const timeIn = $("kr-guide-note-time");

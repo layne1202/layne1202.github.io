@@ -27,7 +27,8 @@ import {
   readDriveEntityBinary,
   readDriveEntityDataUrl,
   uploadGymGuideVideoToDrive,
-  streamGymGuideVideoFromDrive
+  streamGymGuideVideoFromDrive,
+  signGymVideoTicket
 } from "./google-sync.js";
 
 const _guideDriveIdCache = new Map(); // guideId -> { id, ts }
@@ -2575,10 +2576,18 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
   }
 
   /* -------------------- 6C. TEACHING LIBRARY（「教程」图文/视频教学讲解库 + 心动弹幕）-------------------- */
-  const hydrateGuide = (row, notes = []) => {
+  const hydrateGuide = async (row, notes = []) => {
     const parseArr = (s) => {
       try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a : []; } catch { return []; }
     };
+    let streamUrl = row.video_url || "";
+    if (row.video_drive_id) {
+      const ticket = await signGymVideoTicket(row.id, row.video_drive_id, env.SESSION_SECRET).catch(() => "");
+      const qs = ticket
+        ? `?v=${encodeURIComponent(row.video_drive_id)}&st=${encodeURIComponent(ticket)}`
+        : `?v=${encodeURIComponent(row.video_drive_id)}`;
+      streamUrl = `/api/journal/withnana/gym/guides/${encodeURIComponent(row.id)}/video${qs}`;
+    }
     return {
       id: row.id,
       title: row.title || "",
@@ -2590,9 +2599,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       videoSource: row.video_source || "gdrive",
       videoDriveId: row.video_drive_id || "",
       videoUrl: row.video_url || "",
-      streamUrl: row.video_drive_id
-        ? `/api/journal/withnana/gym/guides/${encodeURIComponent(row.id)}/video`
-        : (row.video_url || ""),
+      streamUrl,
       articleBody: row.article_body || "",
       steps: parseArr(row.steps_json),
       chapters: parseArr(row.chapters_json),
@@ -2625,7 +2632,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       if (!notesByGuide.has(n.guide_id)) notesByGuide.set(n.guide_id, []);
       notesByGuide.get(n.guide_id).push(n);
     }
-    return (gRes.results || []).map((g) => hydrateGuide(g, notesByGuide.get(g.id) || []));
+    return Promise.all((gRes.results || []).map((g) => hydrateGuide(g, notesByGuide.get(g.id) || [])));
   };
 
   if (gymPath === "/guides" && method === "GET") {
@@ -2728,7 +2735,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         subtitle: "点此前往运动间「教程」随时跟练 ✦"
       }
     });
-    return jsonResponse({ ok: true, guide: hydrateGuide(row, nRows.results || []) }, 201);
+    return jsonResponse({ ok: true, guide: await hydrateGuide(row, nRows.results || []) }, 201);
   }
 
   const guideUploadMatch = gymPath.match(/^\/guides\/([^/]+)\/upload-video$/);
@@ -2747,9 +2754,10 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .bind(up.driveFileId, now, gid)
       .run();
     _guideDriveIdCache.set(gid, { id: up.driveFileId, ts: Date.now() });
+    _guideDriveIdCache.set(gid, { id: up.driveFileId, ts: Date.now() });
     const row = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first();
     const nRows = await env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all();
-    return jsonResponse({ ok: true, driveFileId: up.driveFileId, size: up.size, guide: hydrateGuide(row, nRows.results || []) });
+    return jsonResponse({ ok: true, driveFileId: up.driveFileId, size: up.size, guide: await hydrateGuide(row, nRows.results || []) });
   }
 
   // In-isolate LRU map for guideId -> driveFileId so video 206 Range chunks hit 0 D1 queries!
@@ -2763,7 +2771,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       driveId = { id: existing.video_drive_id, ts: Date.now() };
       _guideDriveIdCache.set(gid, driveId);
     }
-    return streamGymGuideVideoFromDrive(request, env, driveId.id, ctx);
+    return streamGymGuideVideoFromDrive(request, env, driveId.id, scheduleBg);
   }
 
   const guideCompleteMatch = gymPath.match(/^\/guides\/([^/]+)\/complete$/);
@@ -2811,7 +2819,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     ]);
     return jsonResponse({
       ok: true,
-      guide: hydrateGuide(gRow, nRows.results || []),
+      guide: await hydrateGuide(gRow, nRows.results || []),
       workout: hydrateWorkout(wRow)
     });
   }
@@ -2926,7 +2934,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first(),
         env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all()
       ]);
-      return jsonResponse({ ok: true, guide: hydrateGuide(gRow, nRows.results || []) });
+      return jsonResponse({ ok: true, guide: await hydrateGuide(gRow, nRows.results || []) });
     }
     if (method === "DELETE") {
       await env.DB.prepare("DELETE FROM gym_guide_notes WHERE guide_id = ?").bind(gid).run();

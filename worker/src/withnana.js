@@ -30,7 +30,9 @@ import {
   listWithNanaDriveMusic,
   uploadWithNanaDriveMusic,
   deleteWithNanaDriveMusic,
-  streamWithNanaDriveMusic
+  streamWithNanaDriveMusic,
+  verifyGymVideoTicket,
+  streamGymGuideVideoFromDrive
 } from "./google-sync.js";
 import {
   toB64Url,
@@ -2638,6 +2640,21 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     );
     headers.append("Set-Cookie", buildClearPartnerCookie(isHttps, crossSubdomain));
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
+  }
+
+  /* ==================== 1.9. SIGNED VIDEO STREAM FAST-PATH (iOS AVPlayer 0-D1-Query) ==================== */
+  // iOS Safari AVPlayer / mediaserverd frequently omits SameSite=Strict HttpOnly cookies on Range subrequests.
+  // Verifying a short-lived (4h) HMAC-SHA256 ticket bound strictly to (guideId, driveFileId) guarantees 100% iOS
+  // playback reliability while keeping session cookies SameSite=Strict AND cutting video D1 queries from 4 -> 0!
+  const gymVidFastMatch = (method === "GET" || method === "HEAD") ? subPath.match(/^\/gym\/guides\/([^/]+)\/video$/) : null;
+  if (gymVidFastMatch) {
+    const reqUrl = new URL(request.url);
+    const gid = decodeURIComponent(gymVidFastMatch[1]);
+    const vDrive = reqUrl.searchParams.get("v") || "";
+    const st = reqUrl.searchParams.get("st") || "";
+    if (vDrive && st && (await verifyGymVideoTicket(gid, vDrive, st, env.SESSION_SECRET))) {
+      return streamGymGuideVideoFromDrive(request, env, vDrive, scheduleBg);
+    }
   }
 
   /* ==================== 2. AUTHENTICATION BARRIER (HIM OR HER ONLY) ==================== */

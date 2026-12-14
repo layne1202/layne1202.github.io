@@ -255,9 +255,9 @@ function corsHeaders(request, env) {
     return {
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Credentials": "true",
-      "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-Book-Filename",
-      "Access-Control-Expose-Headers": "X-Book-Filename, Content-Disposition",
+      "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, X-Book-Filename, Range",
+      "Access-Control-Expose-Headers": "X-Book-Filename, Content-Disposition, Content-Range, Accept-Ranges, Content-Length, ETag",
       "Vary": "Origin"
     };
   }
