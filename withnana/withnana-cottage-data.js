@@ -302,7 +302,7 @@
   ]);
 
   const FESTIVAL_THEMES = [
-    { id: "auto", label: "自动按真实节日（提前3天）", short: "自动", pill: "", desc: "全年 14 套节日/生日/重逢前 3 天自动实景换装", particle: "none" },
+    { id: "auto", label: "自动按真实节日（智能分层）", short: "自动", pill: "", desc: "圣诞/春节提前 10 天 · 大节提前 5 天 · 生日重逢优先", particle: "none" },
     { id: "spring", label: "🏮 新春佳节", short: "新春", pill: "🏮 新春佳节", desc: "红金宫灯、年桔红梅与绒面烫金福字", particle: "gold_red" },
     { id: "lantern", label: "🏮 元宵花灯", short: "元宵", pill: "🏮 元宵花灯", desc: "荷花丝绸宫灯、热桂花汤圆与小玉兔灯", particle: "lantern" },
     { id: "valentine", label: "🌹 情人节 / 520", short: "情人节", pill: "🌹 情人节", desc: "水晶瓶园艺玫瑰、黄铜长烛与花瓣", particle: "petal" },
@@ -344,7 +344,8 @@
     }
   }
 
-  const FESTIVAL_LEAD_DAYS = 3;
+  // Tiered festival lead-in days (S: 10d, A: 4–5d, B: 3d private override, C: 2–3d, Solstice: exact-day cameo)
+  const FESTIVAL_MAX_LEAD_DAYS = 10;
 
   function toBeijingDateParts(realDate) {
     const bj = new Date(realDate.getTime() + 8 * 3600 * 1000);
@@ -358,12 +359,42 @@
     };
   }
 
-  function matchExactFestivalDay(realDate, profile, reunions, offsetDays) {
+  function buildTieredLeadCopy(icon, exactLabel, exactPill, shortName, seasonLabel, seasonPillShort, offsetDays) {
+    if (offsetDays <= 0) return { label: exactLabel, pill: exactPill };
+    if (offsetDays >= 4) {
+      return {
+        label: `${icon} ${seasonLabel} · 还有 ${offsetDays} 天`,
+        pill: `${icon} ${seasonPillShort} · ${offsetDays}天后`
+      };
+    }
+    return {
+      label: `${icon} ${shortName}倒计时 · 还有 ${offsetDays} 天`,
+      pill: `${icon} ${shortName} · ${offsetDays}天后`
+    };
+  }
+
+  function collectFestivalMatchesOnDate(realDate, profile, reunions, offsetDays) {
     const { iso, mmdd, month, day, lunar } = toBeijingDateParts(realDate);
     const tomorrowLunar = getLunarMonthDay(new Date(realDate.getTime() + 86400 * 1000));
-    const suffix = offsetDays > 0 ? ` · ${offsetDays}天后` : "";
+    const hits = [];
 
-    // 1. Birthdays (solar or lunar)
+    const pushHit = (spec) => {
+      if (offsetDays > spec.maxLead) return;
+      hits.push({
+        id: spec.id,
+        label: spec.label,
+        pill: spec.pill,
+        plateUrl: getFestivalPlateUrl(spec.id),
+        particle: spec.particle,
+        leadDays: offsetDays,
+        isExact: offsetDays === 0,
+        isPrivate: Boolean(spec.isPrivate),
+        exactPriority: spec.exactPriority,
+        leadPriority: spec.leadPriority ?? spec.exactPriority
+      });
+    };
+
+    // B-Tier (Private Override, lead 3d): 1. Birthdays (solar or lunar)
     const bdayHit = (profile?.milestones || []).find((ms) => {
       if (ms.category !== "birthday") return false;
       if (ms.calendar === "lunar" && ms.lunarMonth && ms.lunarDay) {
@@ -373,181 +404,233 @@
     });
     if (bdayHit) {
       const baseTitle = bdayHit.title || "生日快乐";
-      return {
+      pushHit({
         id: "birthday",
+        maxLead: 3,
+        isPrivate: true,
+        exactPriority: 100,
         label: offsetDays > 0 ? `🎂 ${baseTitle} · 还有 ${offsetDays} 天` : `🎂 ${baseTitle}`,
-        pill: offsetDays > 0 ? `🎂 生日${suffix}` : "🎂 专属生日",
-        plateUrl: getFestivalPlateUrl("birthday"),
-        particle: "confetti",
-        leadDays: offsetDays
-      };
+        pill: offsetDays > 0 ? `🎂 生日 · ${offsetDays}天后` : "🎂 专属生日",
+        particle: "confetti"
+      });
     }
 
-    // 2. Active reunion (today) or planned reunion starting on this probed date (triggers up to 3 days ahead)
+    // B-Tier (Private Override, lead 3d): 2. Active reunion (today) or planned reunion
     const reuHit = (reunions || []).find(
       (r) => (offsetDays === 0 && r.status === "active") || (r.status === "planned" && r.startDate === iso)
     );
     if (reuHit) {
-      return {
+      pushHit({
         id: "reunion",
+        maxLead: 3,
+        isPrivate: true,
+        exactPriority: 90,
         label: offsetDays > 0 ? `✦ 重逢倒计时 · 还有 ${offsetDays} 天` : "✦ 今日重逢日",
-        pill: offsetDays > 0 ? `✦ 重逢${suffix}` : "✦ 今日重逢",
-        plateUrl: getFestivalPlateUrl("reunion"),
-        particle: "petal",
-        leadDays: offsetDays
-      };
+        pill: offsetDays > 0 ? `✦ 重逢 · ${offsetDays}天后` : "✦ 今日重逢",
+        particle: "petal"
+      });
     }
 
-    // 3. Anniversary / Valentine's Day / White Day / 520
+    // A/B-Tier: 3. Love Anniversary (private, lead 5d) / Valentine's Day & 520 (lead 5d) / White Day (lead 2d)
     const isStartAnniv = Boolean(profile?.startDate && profile.startDate.slice(5) === mmdd);
     if (isStartAnniv || mmdd === "02-14" || mmdd === "03-14" || mmdd === "05-20") {
-      const shortName = mmdd === "02-14" ? "情人节" : mmdd === "05-20" ? "520" : mmdd === "03-14" ? "白色情人节" : "纪念日";
-      const lbl = offsetDays > 0 ? `🌹 ${shortName} · 还有 ${offsetDays} 天` : `🌹 ${shortName}快乐`;
-      return {
+      const isWhiteDay = !isStartAnniv && mmdd === "03-14";
+      const shortName = isStartAnniv
+        ? "纪念日"
+        : mmdd === "02-14"
+          ? "情人节"
+          : mmdd === "05-20"
+            ? "520"
+            : "白色情人节";
+      const copy = buildTieredLeadCopy(
+        "🌹",
+        `🌹 ${shortName}快乐`,
+        `🌹 ${shortName}`,
+        shortName,
+        `${shortName}将至`,
+        shortName,
+        offsetDays
+      );
+      pushHit({
         id: "valentine",
-        label: lbl,
-        pill: offsetDays > 0 ? `🌹 ${shortName}${suffix}` : `🌹 ${shortName}`,
-        plateUrl: getFestivalPlateUrl("valentine"),
-        particle: "petal",
-        leadDays: offsetDays
-      };
+        maxLead: isWhiteDay ? 2 : 5,
+        isPrivate: isStartAnniv,
+        exactPriority: isStartAnniv ? 85 : isWhiteDay ? 55 : 80,
+        label: copy.label,
+        pill: copy.pill,
+        particle: "petal"
+      });
     }
 
-    // 4. Chinese Spring Festival (Lunar New Year's Eve through 7th day of Lunar Month 1; handles 29-day & 30-day 腊月)
+    // S-Tier (lead 10d): 4. Chinese Spring Festival (Lunar New Year's Eve through Lunar 1/7)
     const isSpringEve = !tomorrowLunar.isLeap && tomorrowLunar.month === 1 && tomorrowLunar.day === 1;
     const isSpringHoliday = !lunar.isLeap && lunar.month === 1 && lunar.day >= 1 && lunar.day <= 7;
-    if (isSpringEve || isSpringHoliday) {
-      return {
+    if (isSpringEve || (offsetDays === 0 && isSpringHoliday)) {
+      const copy = buildTieredLeadCopy("🏮", "🏮 新春佳节", "🏮 新春佳节", "新春", "迎春季", "迎春", offsetDays);
+      pushHit({
         id: "spring",
-        label: offsetDays > 0 ? `🏮 新春倒计时 · 还有 ${offsetDays} 天` : "🏮 新春佳节",
-        pill: offsetDays > 0 ? `🏮 新春${suffix}` : "🏮 新春佳节",
-        plateUrl: getFestivalPlateUrl("spring"),
-        particle: "gold_red",
-        leadDays: offsetDays
-      };
+        maxLead: 10,
+        exactPriority: 68,
+        label: copy.label,
+        pill: copy.pill,
+        particle: "gold_red"
+      });
     }
 
-    // 5. Lantern Festival (Lunar 1/15 -> auto-starts Lunar 1/12)
+    // C-Tier (lead 3d): 5. Lantern Festival (Lunar 1/15 -> starts Lunar 1/12)
     if (!lunar.isLeap && lunar.month === 1 && lunar.day === 15) {
-      return {
+      const copy = buildTieredLeadCopy("🏮", "🏮 元宵花灯", "🏮 元宵花灯", "元宵", "元宵季", "元宵", offsetDays);
+      pushHit({
         id: "lantern",
-        label: offsetDays > 0 ? `🏮 元宵倒计时 · 还有 ${offsetDays} 天` : "🏮 元宵花灯",
-        pill: offsetDays > 0 ? `🏮 元宵${suffix}` : "🏮 元宵花灯",
-        plateUrl: getFestivalPlateUrl("lantern"),
-        particle: "lantern",
-        leadDays: offsetDays
-      };
+        maxLead: 3,
+        exactPriority: 62,
+        label: copy.label,
+        pill: copy.pill,
+        particle: "lantern"
+      });
     }
 
-    // 6. Dragon Boat Festival (Lunar 5/5 -> auto-starts Lunar 5/2)
+    // C-Tier (lead 3d): 6. Dragon Boat Festival (Lunar 5/5 -> starts Lunar 5/2)
     if (!lunar.isLeap && lunar.month === 5 && lunar.day === 5) {
-      return {
+      const copy = buildTieredLeadCopy("🎋", "🎋 端午安康", "🎋 端午安康", "端午", "端午季", "端午", offsetDays);
+      pushHit({
         id: "dragonboat",
-        label: offsetDays > 0 ? `🎋 端午倒计时 · 还有 ${offsetDays} 天` : "🎋 端午安康",
-        pill: offsetDays > 0 ? `🎋 端午${suffix}` : "🎋 端午安康",
-        plateUrl: getFestivalPlateUrl("dragonboat"),
-        particle: "osmanthus",
-        leadDays: offsetDays
-      };
+        maxLead: 3,
+        exactPriority: 62,
+        label: copy.label,
+        pill: copy.pill,
+        particle: "osmanthus"
+      });
     }
 
-    // 7. Qixi Festival (Lunar 7/7)
+    // C-Tier (lead 3d): 7. Qixi Festival (Lunar 7/7 -> starts Lunar 7/4)
     if (!lunar.isLeap && lunar.month === 7 && lunar.day === 7) {
-      return {
+      const copy = buildTieredLeadCopy("🌌", "🌌 七夕鹊桥", "🌌 七夕鹊桥", "七夕", "七夕季", "七夕", offsetDays);
+      pushHit({
         id: "qixi",
-        label: offsetDays > 0 ? `🌌 七夕倒计时 · 还有 ${offsetDays} 天` : "🌌 七夕鹊桥",
-        pill: offsetDays > 0 ? `🌌 七夕${suffix}` : "🌌 七夕鹊桥",
-        plateUrl: getFestivalPlateUrl("qixi"),
-        particle: "lantern",
-        leadDays: offsetDays
-      };
+        maxLead: 3,
+        exactPriority: 66,
+        label: copy.label,
+        pill: copy.pill,
+        particle: "lantern"
+      });
     }
 
-    // 8. Mid-Autumn Festival (Lunar 8/15 & 8/16; takes precedence over National Day on exact overlap!)
+    // A-Tier (lead 5d): 8. Mid-Autumn Festival (Lunar 8/15 & 8/16; takes precedence over National Day on overlap!)
     if (!lunar.isLeap && lunar.month === 8 && (lunar.day === 15 || (offsetDays === 0 && lunar.day === 16))) {
-      return {
+      const copy = buildTieredLeadCopy("🌕", "🌕 中秋团圆", "🌕 中秋团圆", "中秋", "中秋季", "中秋季", offsetDays);
+      pushHit({
         id: "midautumn",
-        label: offsetDays > 0 ? `🌕 中秋倒计时 · 还有 ${offsetDays} 天` : "🌕 中秋团圆",
-        pill: offsetDays > 0 ? `🌕 中秋${suffix}` : "🌕 中秋团圆",
-        plateUrl: getFestivalPlateUrl("midautumn"),
-        particle: "osmanthus",
-        leadDays: offsetDays
-      };
+        maxLead: 5,
+        exactPriority: 70,
+        label: copy.label,
+        pill: copy.pill,
+        particle: "osmanthus"
+      });
     }
 
-    // 9. Qingming Festival (Solar Apr 4–6 -> auto-starts Apr 1)
-    if (month === 4 && (day === 4 || day === 5 || (offsetDays === 0 && day === 6))) {
-      return {
+    // C-Tier (lead 2d): 9. Qingming Festival (Solar Apr 4–6 -> starts Apr 2)
+    if (month === 4 && (day === 4 || (offsetDays === 0 && (day === 5 || day === 6)))) {
+      const copy = buildTieredLeadCopy("🌿", "🌿 清明春茶", "🌿 清明春茶", "清明", "清明季", "清明", offsetDays);
+      pushHit({
         id: "qingming",
-        label: offsetDays > 0 ? `🌿 清明倒计时 · 还有 ${offsetDays} 天` : "🌿 清明春茶",
-        pill: offsetDays > 0 ? `🌿 清明${suffix}` : "🌿 清明春茶",
-        plateUrl: getFestivalPlateUrl("qingming"),
-        particle: "petal",
-        leadDays: offsetDays
-      };
+        maxLead: 2,
+        exactPriority: 60,
+        label: copy.label,
+        pill: copy.pill,
+        particle: "petal"
+      });
     }
 
-    // 10. National Day Golden Week (Solar Oct 1–7 -> auto-starts Sep 28)
+    // A-Tier (lead 5d): 10. National Day Golden Week (Solar Oct 1–7 -> starts Sep 26)
     if (month === 10 && (day === 1 || (offsetDays === 0 && day >= 2 && day <= 7))) {
-      return {
+      const copy = buildTieredLeadCopy("🍁", "🍁 国庆金秋", "🍁 国庆金秋", "国庆", "金秋国庆季", "国庆季", offsetDays);
+      pushHit({
         id: "national",
-        label: offsetDays > 0 ? `🍁 国庆倒计时 · 还有 ${offsetDays} 天` : "🍁 国庆金秋",
-        pill: offsetDays > 0 ? `🍁 国庆${suffix}` : "🍁 国庆金秋",
-        plateUrl: getFestivalPlateUrl("national"),
-        particle: "gold_red",
-        leadDays: offsetDays
-      };
+        maxLead: 5,
+        exactPriority: 64,
+        label: copy.label,
+        pill: copy.pill,
+        particle: "gold_red"
+      });
     }
 
-    // 13. Halloween Cozy Autumn Night (Solar Oct 31 -> auto-starts Oct 28)
+    // C-Tier (lead 3d): 11. Halloween Cozy Autumn Night (Solar Oct 31 -> starts Oct 28)
     if (month === 10 && day === 31) {
-      return {
+      const copy = buildTieredLeadCopy("🎃", "🎃 万圣秋夜", "🎃 万圣秋夜", "万圣", "万圣季", "万圣", offsetDays);
+      pushHit({
         id: "halloween",
-        label: offsetDays > 0 ? `🎃 万圣倒计时 · 还有 ${offsetDays} 天` : "🎃 万圣秋夜",
-        pill: offsetDays > 0 ? `🎃 万圣${suffix}` : "🎃 万圣秋夜",
-        plateUrl: getFestivalPlateUrl("halloween"),
-        particle: "lantern",
-        leadDays: offsetDays
-      };
+        maxLead: 3,
+        exactPriority: 60,
+        label: copy.label,
+        pill: copy.pill,
+        particle: "lantern"
+      });
     }
 
-    // 14. Winter Solstice (Solar Dec 21–22 -> auto-starts Dec 18; hands off seamlessly to Christmas on Dec 23!)
-    if (month === 12 && (day === 21 || (offsetDays === 0 && day === 22))) {
-      return {
+    // Exact-day Cameo (lead 0d): 12. Winter Solstice (Dec 21–22 exact cameo inside Christmas season!)
+    if (offsetDays === 0 && month === 12 && (day === 21 || day === 22)) {
+      pushHit({
         id: "solstice",
-        label: offsetDays > 0 ? `🥟 冬至倒计时 · 还有 ${offsetDays} 天` : "🥟 冬至暖饺",
-        pill: offsetDays > 0 ? `🥟 冬至${suffix}` : "🥟 冬至暖饺",
-        plateUrl: getFestivalPlateUrl("solstice"),
-        particle: "snow_gold",
-        leadDays: offsetDays
-      };
+        maxLead: 0,
+        exactPriority: 64,
+        label: "🥟 冬至暖饺",
+        pill: "🥟 冬至暖饺",
+        particle: "snow_gold"
+      });
     }
 
-    // 15. Christmas (Dec 24–26 -> seamlessly follows Winter Solstice from Dec 23–26!)
-    if (month === 12 && (day === 24 || day === 25 || (offsetDays === 0 && day === 26))) {
-      return {
+    // S-Tier (lead 10d): 13. Christmas (Dec 14–26, with Dec 21–22 gently yielding to Winter Solstice exact-day cameo)
+    if (month === 12 && (day === 24 || (offsetDays === 0 && (day === 25 || day === 26)))) {
+      const copy = buildTieredLeadCopy("🎄", "🎄 圣诞暖冬", "🎄 圣诞暖冬", "圣诞", "圣诞暖冬季", "圣诞季", offsetDays);
+      pushHit({
         id: "christmas",
-        label: offsetDays > 0 ? `🎄 圣诞倒计时 · 还有 ${offsetDays} 天` : "🎄 圣诞暖冬",
-        pill: offsetDays > 0 ? `🎄 圣诞${suffix}` : "🎄 圣诞暖冬",
-        plateUrl: getFestivalPlateUrl("christmas"),
-        particle: "snow_gold",
-        leadDays: offsetDays
-      };
+        maxLead: 10,
+        exactPriority: 66,
+        label: copy.label,
+        pill: copy.pill,
+        particle: "snow_gold"
+      });
     }
 
-    // 16. New Year's Eve & New Year's Day (Dec 31 – Jan 2 -> auto-starts Dec 28 with 3-day lead)
-    if ((month === 12 && day === 31) || (month === 1 && (day === 1 || (offsetDays === 0 && day === 2)))) {
-      return {
+    // A-Tier (lead 4d): 14. New Year's Eve & New Year's Day (Dec 27 – Jan 2, zero gap after Dec 26 Christmas!)
+    if ((month === 12 && day === 31) || (offsetDays === 0 && month === 1 && (day === 1 || day === 2))) {
+      const copy = buildTieredLeadCopy("🎆", "🎆 跨年元旦", "🎆 跨年元旦", "跨年", "跨年季", "跨年季", offsetDays);
+      pushHit({
         id: "newyear",
-        label: offsetDays > 0 ? `🎆 跨年倒计时 · 还有 ${offsetDays} 天` : "🎆 跨年元旦",
-        pill: offsetDays > 0 ? `🎆 跨年${suffix}` : "🎆 跨年元旦",
-        plateUrl: getFestivalPlateUrl("newyear"),
-        particle: "confetti",
-        leadDays: offsetDays
-      };
+        maxLead: 4,
+        exactPriority: 65,
+        label: copy.label,
+        pill: copy.pill,
+        particle: "confetti"
+      });
     }
 
-    return null;
+    return hits;
+  }
+
+  function compareFestivalCandidates(a, b) {
+    // 1. Exact festival day (offset = 0) ALWAYS beats any pre-lead countdown
+    if (a.isExact !== b.isExact) return a.isExact ? -1 : 1;
+    if (a.isExact) return b.exactPriority - a.exactPriority;
+    // 2. Among lead-ins, private milestones (birthday / reunion / anniversary) ALWAYS preempt public festivals
+    if (a.isPrivate !== b.isPrivate) return a.isPrivate ? -1 : 1;
+    if (a.isPrivate && b.isPrivate && a.leadPriority !== b.leadPriority) return b.leadPriority - a.leadPriority;
+    // 3. Among public lead-ins, closer upcoming festival wins; tie-break by exactPriority
+    if (a.leadDays !== b.leadDays) return a.leadDays - b.leadDays;
+    return b.exactPriority - a.exactPriority;
+  }
+
+  function stripInternalFestivalMeta(hit) {
+    if (!hit) return { id: "none", label: "", pill: "", plateUrl: "", particle: "none" };
+    return {
+      id: hit.id,
+      label: hit.label,
+      pill: hit.pill,
+      plateUrl: hit.plateUrl,
+      particle: hit.particle,
+      leadDays: hit.leadDays
+    };
   }
 
   function detectCottageFestival(profile, reunions, festivalTheme = "auto", nowDate = null, togetherMode = null) {
@@ -574,11 +657,14 @@
     // Keep exact same-day major holiday/birthday plate if today is one, otherwise immediately dress the room in warm Homecoming Reunion bliss!
     let out = { id: "none", label: "", pill: "", plateUrl: "", particle: "none" };
     if (isTogether) {
-      const exactToday = matchExactFestivalDay(baseDate, profile, reunions, 0);
-      if (exactToday && exactToday.id !== "reunion") {
+      const exactCandidates = collectFestivalMatchesOnDate(baseDate, profile, reunions, 0)
+        .filter((h) => h.id !== "reunion")
+        .sort(compareFestivalCandidates);
+      const exactToday = exactCandidates[0] || null;
+      if (exactToday) {
         const shortName = FESTIVAL_META_MAP[exactToday.id]?.short || "";
         out = {
-          ...exactToday,
+          ...stripInternalFestivalMeta(exactToday),
           pill: shortName ? `✦ 相见 · ${shortName}` : exactToday.pill,
           isTogether: true
         };
@@ -594,14 +680,16 @@
         };
       }
     } else {
-      // Check today first (offset = 0), then look ahead 1..3 days so every festival auto-switches 3 days early!
-      for (let offset = 0; offset <= FESTIVAL_LEAD_DAYS; offset++) {
+      // Gather all valid candidates across 0..10 days using per-festival tiered lead windows & conflict arbitration
+      const candidates = [];
+      for (let offset = 0; offset <= FESTIVAL_MAX_LEAD_DAYS; offset++) {
         const probe = offset === 0 ? baseDate : new Date(baseDate.getTime() + offset * 86400 * 1000);
-        const hit = matchExactFestivalDay(probe, profile, reunions, offset);
-        if (hit) {
-          out = hit;
-          break;
-        }
+        const dayHits = collectFestivalMatchesOnDate(probe, profile, reunions, offset);
+        if (dayHits.length) candidates.push(...dayHits);
+      }
+      if (candidates.length) {
+        candidates.sort(compareFestivalCandidates);
+        out = stripInternalFestivalMeta(candidates[0]);
       }
     }
 

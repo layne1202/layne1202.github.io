@@ -3344,7 +3344,7 @@
       titleEl.textContent = "全年节日实景 · 14 套专属装扮";
       bodyEl.innerHTML = `
         <div class="wn-fest-picker">
-          <p class="wn-fest-picker-desc">覆盖全年 14 个重要中国传统与双城节日，均为实景级客厅换装（窗外双城天气实时透出），默认在节日、生日与重逢前 3 天自动提前换装 ✦</p>
+          <p class="wn-fest-picker-desc">覆盖全年 14 套实景级客厅换装（窗外双城天气实时透出），自动模式按节日分量智能分层：圣诞/春节提前 10 天、大节提前 5 天、常规节提前 2–3 天，生日与重逢优先插播 ✦</p>
           <div class="wn-fest-grid">
             ${themes
               .map(
