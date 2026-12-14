@@ -1849,15 +1849,16 @@
           : "☕ 倒一杯热饮 · 跨越千里云干杯";
       }
 
-      // Patch Top-Left Minimal HUD Pill (Festival / Together) & Top-Right Live Co-Presence Pill
+      // Keep Cottage scene pure & text-free: remove festival season/countdown HUD corner pill (show pill only when physically together)
       const hudLeft = shell.querySelector("#wn-hud-left");
       this.syncPresenceVisual(shell);
       if (hudLeft) {
         const pills = [];
-        const festPillText = festival.pill || festival.label;
-        if (festPillText) {
-          const cls = festival.isTogether ? "wn-hud-pill is-festival is-together" : "wn-hud-pill is-festival";
-          pills.push(`<button type="button" class="${cls}" data-hud-act="festival" title="点击切换或预览 14 套全年节日实景装扮">${esc(festPillText)}</button>`);
+        if (festival.isTogether) {
+          const togetherText = festival.pill || festival.label;
+          if (togetherText) {
+            pills.push(`<button type="button" class="wn-hud-pill is-festival is-together" data-hud-act="festival" title="点击切换或预览 14 套全年节日实景装扮">${esc(togetherText)}</button>`);
+          }
         }
         const hudSig = pills.join("");
         if (hudLeft.dataset.sig !== hudSig) {

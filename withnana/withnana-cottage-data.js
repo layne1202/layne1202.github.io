@@ -359,18 +359,8 @@
     };
   }
 
-  function buildTieredLeadCopy(icon, exactLabel, exactPill, shortName, seasonLabel, seasonPillShort, offsetDays) {
-    if (offsetDays <= 0) return { label: exactLabel, pill: exactPill };
-    if (offsetDays >= 4) {
-      return {
-        label: `${icon} ${seasonLabel} · 还有 ${offsetDays} 天`,
-        pill: `${icon} ${seasonPillShort} · ${offsetDays}天后`
-      };
-    }
-    return {
-      label: `${icon} ${shortName}倒计时 · 还有 ${offsetDays} 天`,
-      pill: `${icon} ${shortName} · ${offsetDays}天后`
-    };
+  function buildTieredLeadCopy(icon, exactLabel, exactPill) {
+    return { label: exactLabel, pill: "" };
   }
 
   function collectFestivalMatchesOnDate(realDate, profile, reunions, offsetDays) {

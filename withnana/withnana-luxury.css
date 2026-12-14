@@ -2029,6 +2029,40 @@ body.is-candlelight .wn-cottage-shell.is-fire-lit .wn-vb-plaque {
   border: 0 !important;
   box-shadow: inset 0 1px 4px rgba(24, 14, 6, 0.45) !important;
 }
+/* Pixel-locked per-festival wall frame alignment (2D cross-correlation audited across all 14 fest-*.webp plates) */
+.wn-cottage-shell[data-festival="christmas"] .wn-wf-3 {
+  left: 80.08% !important;
+  top: 31.86% !important;
+}
+.wn-cottage-shell[data-festival="christmas"] .wn-wf-1 {
+  left: 72.14% !important;
+  top: 31.38% !important;
+}
+.wn-cottage-shell[data-festival="valentine"] .wn-wf-3 {
+  left: 80.70% !important;
+  top: 30.25% !important;
+  height: 8.40% !important;
+}
+.wn-cottage-shell[data-festival="valentine"] .wn-wf-1 {
+  left: 72.76% !important;
+  top: 29.85% !important;
+}
+.wn-cottage-shell[data-festival="midautumn"] .wn-wf-3 {
+  left: 80.77% !important;
+  top: 31.86% !important;
+}
+.wn-cottage-shell[data-festival="midautumn"] .wn-wf-1 {
+  left: 72.83% !important;
+  top: 31.38% !important;
+}
+.wn-cottage-shell[data-festival="spring"] .wn-wf-3 {
+  left: 80.63% !important;
+  top: 33.20% !important;
+}
+.wn-cottage-shell[data-festival="spring"] .wn-wf-1 {
+  left: 72.69% !important;
+  top: 32.72% !important;
+}
 /* Invisible expanded touch target so tapping any frame on mobile is effortless */
 .wn-wf-1::after,
 .wn-wf-2::after,
