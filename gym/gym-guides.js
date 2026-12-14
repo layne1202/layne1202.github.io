@@ -2420,6 +2420,220 @@
     return extractCleanSocialUrl(rawText)?.platform || "";
   }
 
+  /* ---- Browser-Side Residential-IP XHS Snapshot Resolver (bypasses Cloudflare AS13335 blocks & shared-IP 429s) ---- */
+  function isXhsPlaceholderMediaClient(urlStr) {
+    return /picasso-static\.xiaohongshu\.com\/fe-platform\/|\/fe-platform|rednotelogo\.png|rednote-qr-logo|(?:xhscdn|rednotecdn)\.com\/avatar\//i.test(
+      String(urlStr || "")
+    );
+  }
+
+  function toHttpsXhsMediaClient(raw) {
+    const s = String(raw || "").trim().replace(/^\/\//, "https://").replace(/^http:\/\//i, "https://");
+    try {
+      const u = new URL(s);
+      if (u.protocol !== "https:") return "";
+      if (!/(?:^|\.)(?:xhscdn\.com|rednotecdn\.com|xiaohongshu\.com|rednote\.com)$/i.test(u.hostname)) return "";
+      return s;
+    } catch {
+      return "";
+    }
+  }
+
+  function extractBalancedInitialStateClient(html) {
+    const markerIdx = html ? html.indexOf("__INITIAL_STATE__") : -1;
+    if (markerIdx < 0) return null;
+    const eqIdx = html.indexOf("=", markerIdx);
+    if (eqIdx < 0) return null;
+    const braceStart = html.indexOf("{", eqIdx);
+    if (braceStart < 0 || braceStart - eqIdx > 40) return null;
+
+    let depth = 0;
+    let inStr = false;
+    let escFlag = false;
+    let endIdx = -1;
+    const limit = Math.min(html.length, braceStart + 2_500_000);
+    for (let i = braceStart; i < limit; i++) {
+      const ch = html[i];
+      if (inStr) {
+        if (escFlag) escFlag = false;
+        else if (ch === "\\") escFlag = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      else if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) {
+          endIdx = i;
+          break;
+        }
+      }
+    }
+    if (endIdx < 0) return null;
+    const rawObj = html
+      .slice(braceStart, endIdx + 1)
+      .replace(/:\s*undefined\b/g, ":null")
+      .replace(/([\[,])\s*undefined\b/g, "$1null")
+      .replace(/new\s+Set\(\s*(\[[^()]*\])?\s*\)/g, (_, arr) => arr || "[]")
+      .replace(/new\s+Map\(\s*(\[[^()]*\])?\s*\)/g, "{}")
+      .replace(/:\s*(?:NaN|Infinity|-Infinity)\b/g, ":null");
+    try {
+      return JSON.parse(rawObj);
+    } catch {
+      return null;
+    }
+  }
+
+  function extractNoteFromXhsStateClient(state) {
+    if (!state || typeof state !== "object") return null;
+    const ok = (c) =>
+      c &&
+      typeof c === "object" &&
+      Boolean(
+        c.title ||
+          c.desc ||
+          (Array.isArray(c.imageList) && c.imageList.length) ||
+          (Array.isArray(c.imagesList) && c.imagesList.length) ||
+          c.video?.media?.stream ||
+          c.video?.consumer?.originVideoKey
+      );
+    if (ok(state?.noteData?.data?.noteData)) return state.noteData.data.noteData;
+    const map = state?.note?.noteDetailMap;
+    if (map && typeof map === "object") {
+      for (const k of Object.keys(map)) {
+        if (ok(map[k]?.note)) return map[k].note;
+      }
+    }
+    if (ok(state?.noteData?.normalNotePreloadData)) return state.noteData.normalNotePreloadData;
+    return null;
+  }
+
+  function extractHtmlMetaClient(html) {
+    const out = { title: "", desc: "", images: [], video: "", author: "" };
+    if (!html) return out;
+    try {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      doc.querySelectorAll("meta").forEach((m) => {
+        const k = (m.getAttribute("property") || m.getAttribute("name") || "").trim().toLowerCase();
+        const v = (m.getAttribute("content") || "").trim();
+        if (!k || !v) return;
+        if ((k === "og:title" || k === "twitter:title") && !out.title) out.title = v;
+        else if ((k === "og:description" || k === "description" || k === "twitter:description") && !out.desc) out.desc = v;
+        else if (k === "og:image" || k === "twitter:image") {
+          const u = toHttpsXhsMediaClient(v);
+          if (u && !isXhsPlaceholderMediaClient(u) && !out.images.includes(u)) out.images.push(u);
+        } else if ((k === "og:video" || k === "og:video:url" || k === "og:video:secure_url") && !out.video) {
+          out.video = toHttpsXhsMediaClient(v);
+        } else if ((k === "author" || k === "og:xhs:note_author") && !out.author) {
+          out.author = v;
+        }
+      });
+      if (!out.title && doc.title) out.title = doc.title.trim();
+    } catch {}
+    return out;
+  }
+
+  async function prefetchXhsSnapshotInBrowser(extractedUrl) {
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 14000);
+      let res;
+      try {
+        res = await fetch(`https://r.jina.ai/${extractedUrl}`, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            "X-Return-Format": "html"
+          },
+          credentials: "omit",
+          signal: ctl.signal
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!res || !res.ok) return null;
+      const payload = await res.json().catch(() => null);
+      const data = payload?.data || {};
+      const html = typeof data.html === "string" ? data.html : "";
+      const state = extractBalancedInitialStateClient(html);
+      const note = extractNoteFromXhsStateClient(state);
+      const meta = extractHtmlMetaClient(html);
+
+      const imageCandidatesList = [];
+      const rawImgs = Array.isArray(note?.imageList)
+        ? note.imageList
+        : Array.isArray(note?.imagesList)
+          ? note.imagesList
+          : [];
+      for (const item of rawImgs.slice(0, 12)) {
+        const cands = [];
+        const push = (u) => {
+          const s = toHttpsXhsMediaClient(u);
+          if (s && !isXhsPlaceholderMediaClient(s) && !cands.includes(s)) cands.push(s);
+        };
+        if (Array.isArray(item?.infoList)) {
+          for (const inf of item.infoList) {
+            if (/DTL|DFT/i.test(String(inf?.imageScene || ""))) push(inf?.url);
+          }
+        }
+        push(item?.urlDefault);
+        push(item?.url);
+        push(item?.urlPre);
+        if (Array.isArray(item?.infoList)) {
+          for (const inf of item.infoList) push(inf?.url);
+        }
+        if (cands.length) imageCandidatesList.push(cands);
+      }
+      if (!imageCandidatesList.length && meta.images.length) {
+        for (const og of meta.images.slice(0, 12)) {
+          if (!isXhsPlaceholderMediaClient(og)) imageCandidatesList.push([og]);
+        }
+      }
+
+      const videoCandidates = [];
+      const pushVid = (u) => {
+        const s = toHttpsXhsMediaClient(u);
+        if (s && !videoCandidates.includes(s)) videoCandidates.push(s);
+      };
+      const streams = note?.video?.media?.stream;
+      if (streams && typeof streams === "object") {
+        for (const codec of ["h264", "h265", "av1"]) {
+          const arr = Array.isArray(streams[codec]) ? streams[codec] : [];
+          for (const v of arr) {
+            pushVid(v?.masterUrl);
+            if (Array.isArray(v?.backupUrls)) v.backupUrls.forEach(pushVid);
+          }
+        }
+      }
+      const originKey = note?.video?.consumer?.originVideoKey || note?.video?.originVideoKey || "";
+      if (originKey) {
+        pushVid(`https://sns-video-bd.xhscdn.com/${String(originKey).replace(/^\/+/, "")}`);
+      }
+      if (meta.video) pushVid(meta.video);
+
+      const desc = String(note?.desc || meta.desc || data.description || "").trim();
+      if (!desc && !imageCandidatesList.length && !videoCandidates.length) return null;
+
+      return {
+        noteTitle: String(note?.title || "").trim(),
+        metaTitle: String(meta.title || data.title || "").trim(),
+        desc,
+        tagList: Array.isArray(note?.tagList)
+          ? note.tagList.slice(0, 12).map((t) => ({ name: String(t?.name || "") }))
+          : [],
+        authorName: String(note?.user?.nickname || note?.user?.nickName || meta.author || "").trim(),
+        type: String(note?.type || ""),
+        durationSec: Number(note?.video?.media?.video?.duration || note?.video?.capa?.duration || 0) || 0,
+        finalUrl: String(data.finalUrl || extractedUrl),
+        imageCandidatesList,
+        videoCandidates
+      };
+    } catch {
+      return null;
+    }
+  }
+
   function syncSocialInputStatus(justCleanedNoise = false) {
     const inp = $("kr-si-input");
     const badge = $("kr-si-plat-badge");
@@ -2591,10 +2805,20 @@
     if (quickBtn) quickBtn.disabled = true;
 
     try {
+      let clientXhs = null;
+      if (detected.platform === "xhs") {
+        clientXhs = await prefetchXhsSnapshotInBrowser(extractedUrl);
+        if (clientXhs && progTxt) {
+          const imgCnt = clientXhs.imageCandidatesList?.length || 0;
+          progTxt.textContent = autoPublish
+            ? `② 已解析原帖${imgCnt ? `（${imgCnt} 张图）` : ""} → ③ 正在免翻墙高清转存并发布…`
+            : `② 已解析原帖${imgCnt ? `（${imgCnt} 张图）` : ""} → ③ 正在免翻墙高清转存至本站…`;
+        }
+      }
       const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
       const res = await KR().apiFetch(`${base}/guides/import-link`, {
         method: "POST",
-        body: JSON.stringify({ url: extractedUrl, rawText, customNote, autoPublish })
+        body: JSON.stringify({ url: extractedUrl, rawText, clientXhs, customNote, autoPublish })
       });
 
       if (!res.ok || !res.data?.ok) {

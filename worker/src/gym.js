@@ -530,7 +530,121 @@ function resolveXhsNoteIdAndQuery(urls = []) {
   return { noteId, search: bestSearch };
 }
 
-async function parseXiaohongshuPost(inputUrl) {
+function buildCleanXhsTitle(explicitNoteTitle, fallbackMetaTitle, cleanedDesc, authorName) {
+  const cleanExplicit = String(explicitNoteTitle || "")
+    .replace(/\s*[-|｜]\s*(?:小红书|rednote).*$/i, "")
+    .trim();
+  if (cleanExplicit && !isXhsGenericTitle(cleanExplicit)) {
+    return cleanStr(cleanExplicit, 60);
+  }
+  const cleanMeta = String(fallbackMetaTitle || "")
+    .replace(/\s*[-|｜]\s*(?:小红书|rednote).*$/i, "")
+    .trim();
+  // Note: RedNote puts the entire 500-char body into <title> when note.title is empty!
+  // Only trust fallbackMetaTitle if it is genuinely short and distinct from a raw body dump.
+  if (
+    cleanMeta &&
+    !isXhsGenericTitle(cleanMeta) &&
+    cleanMeta.length <= 38 &&
+    !/\n/.test(cleanMeta) &&
+    !(cleanedDesc && cleanedDesc.startsWith(cleanMeta.slice(0, 18)) && cleanMeta.length > 26)
+  ) {
+    return cleanStr(cleanMeta, 42);
+  }
+  const firstClause =
+    String(cleanedDesc || "")
+      .split(/\n|[。！？!?👇]/)
+      .map((s) => s.replace(/#[^\s#]+/g, "").trim())
+      .find(Boolean) || "";
+  if (firstClause) {
+    // If first line has a natural comma/顿号 break before 32 chars and exceeds 32 chars, trim cleanly
+    if (firstClause.length > 32) {
+      const subParts = firstClause.split(/[，,；;：:]/);
+      if (subParts[0] && subParts[0].length >= 8 && subParts[0].length <= 32) {
+        return cleanStr(subParts[0], 32);
+      }
+    }
+    return cleanStr(firstClause, 32);
+  }
+  return authorName ? `${authorName}的小红书分享` : "小红书精选笔记";
+}
+
+function hydrateVerifiedClientXhs(clientXhs, inputUrl) {
+  if (!clientXhs || typeof clientXhs !== "object") return null;
+  const rawDesc = typeof clientXhs.desc === "string" ? clientXhs.desc : "";
+  const rawTagList = Array.isArray(clientXhs.tagList) ? clientXhs.tagList.slice(0, 12) : [];
+  const { text: cleanedDesc, tags } = cleanXhsTextAndTags(rawDesc, rawTagList);
+  const authorName = cleanStr(clientXhs.authorName || "", 60);
+
+  // Strictly validate every image URL against allowed social CDN hosts (zero SSRF)
+  const imageCandidatesList = [];
+  if (Array.isArray(clientXhs.imageCandidatesList)) {
+    for (const slide of clientXhs.imageCandidatesList.slice(0, 12)) {
+      const arr = Array.isArray(slide) ? slide : [slide];
+      const valid = [];
+      for (const u of arr.slice(0, 6)) {
+        const s = toHttpsSocialUrl(u);
+        if (s && !isXhsPlaceholderMedia(s) && !valid.includes(s)) valid.push(s);
+      }
+      if (valid.length) imageCandidatesList.push(valid);
+    }
+  }
+
+  const videoCandidates = [];
+  if (Array.isArray(clientXhs.videoCandidates)) {
+    for (const u of clientXhs.videoCandidates.slice(0, 8)) {
+      const s = toHttpsSocialUrl(u);
+      if (s && !videoCandidates.includes(s)) videoCandidates.push(s);
+    }
+  }
+
+  if (!cleanedDesc && !imageCandidatesList.length && !videoCandidates.length) {
+    return null;
+  }
+
+  const { noteId, search } = resolveXhsNoteIdAndQuery([
+    typeof clientXhs.finalUrl === "string" ? clientXhs.finalUrl : "",
+    inputUrl
+  ]);
+  const cleanSourceUrl = noteId
+    ? `https://www.xiaohongshu.com/discovery/item/${noteId}${search || ""}`
+    : isAllowedSocialUrl(clientXhs.finalUrl)
+      ? String(clientXhs.finalUrl)
+      : inputUrl;
+
+  const isVideo = clientXhs.type === "video" || videoCandidates.length > 0;
+  const durationSec = Math.max(0, Math.min(7200, Math.round(Number(clientXhs.durationSec || 0))));
+  const finalTitle = buildCleanXhsTitle(
+    clientXhs.noteTitle,
+    clientXhs.metaTitle,
+    cleanedDesc,
+    authorName
+  );
+
+  return {
+    platform: "xhs",
+    sourceRef: {
+      platform: "xhs",
+      url: cleanSourceUrl.slice(0, 400),
+      authorName,
+      authorHandle: ""
+    },
+    referer: "https://www.xiaohongshu.com/",
+    kind: isVideo ? "video" : "article",
+    title: finalTitle,
+    articleBody: cleanedDesc,
+    tags,
+    durationSec,
+    imageCandidatesList,
+    videoCandidates
+  };
+}
+
+async function parseXiaohongshuPost(inputUrl, clientXhs = null) {
+  // Tier 0: Verified client-side residential-IP snapshot (100% immune to Cloudflare AS13335 blocks & shared-IP 429s!)
+  const verifiedClient = hydrateVerifiedClientXhs(clientXhs, inputUrl);
+  if (verifiedClient) return verifiedClient;
+
   // xhslink.com and /discovery/item/ are Mobile H5 share links: Desktop UA gets 302'd to /login!
   // Always use Mobile Safari UA first for xhslink.com & /discovery/item/, and Desktop UA only for explicit /explore/ links.
   const isExplicitDesktopExplore = /xiaohongshu\.com\/explore\/[0-9a-f]{24}/i.test(inputUrl);
@@ -578,53 +692,64 @@ async function parseXiaohongshuPost(inputUrl) {
     }
   }
 
-  // Tier 2 Overseas Cloudflare-ASN Rescue: pass clean xhslink shortlink first so query params are never mangled
+  // Tier 2 Overseas Cloudflare-ASN Rescue: pass clean xhslink shortlink first + jittered retry on 429
   if (!note) {
     const jinaTargets = /xhslink\.com/i.test(inputUrl)
       ? [inputUrl, ...(noteId && search ? [`https://www.rednote.com/discovery/item/${noteId}${search}`] : [])]
       : [noteId && search ? `https://www.xiaohongshu.com/discovery/item/${noteId}${search}` : inputUrl];
     for (const targetForReader of jinaTargets) {
       if (note) break;
-      try {
-        const jRes = await fetch(`https://r.jina.ai/${targetForReader}`, {
-          method: "GET",
-          headers: {
-            "User-Agent": DESKTOP_CHROME_UA,
-            Accept: "application/json",
-            "X-Return-Format": "html"
-          },
-          signal: AbortSignal.timeout(18000)
-        });
-        if (jRes.ok) {
-          const jPayload = await jRes.json().catch(() => null);
-          const jData = jPayload?.data || {};
-          const jHtml = typeof jData.html === "string" ? jData.html : "";
-          if (jData.finalUrl) {
-            const parsedIds = resolveXhsNoteIdAndQuery([jData.finalUrl]);
-            if (!noteId && parsedIds.noteId) noteId = parsedIds.noteId;
-            if (!search && parsedIds.search) search = parsedIds.search;
+      for (let attemptIdx = 0; attemptIdx < 3; attemptIdx++) {
+        if (note) break;
+        try {
+          const jRes = await fetch(`https://r.jina.ai/${targetForReader}`, {
+            method: "GET",
+            headers: {
+              "User-Agent": DESKTOP_CHROME_UA,
+              Accept: "application/json",
+              "X-Return-Format": "html"
+            },
+            signal: AbortSignal.timeout(16000)
+          });
+          if (jRes.status === 429 || jRes.status === 503) {
+            if (attemptIdx < 2) {
+              await new Promise((r) => setTimeout(r, 1400 * (attemptIdx + 1) + Math.floor(Math.random() * 500)));
+              continue;
+            }
+            break;
           }
-          if (jHtml) {
-            const jState = extractBalancedInitialState(jHtml);
-            const jNote = extractNoteFromXhsState(jState, noteId);
-            const jMeta = extractHtmlMetaTags(jHtml);
-            if (jNote) note = jNote;
-            if (jMeta.title || jMeta.desc || jMeta.images.length) meta = jMeta;
+          if (jRes.ok) {
+            const jPayload = await jRes.json().catch(() => null);
+            const jData = jPayload?.data || {};
+            const jHtml = typeof jData.html === "string" ? jData.html : "";
+            if (jData.finalUrl) {
+              const parsedIds = resolveXhsNoteIdAndQuery([jData.finalUrl]);
+              if (!noteId && parsedIds.noteId) noteId = parsedIds.noteId;
+              if (!search && parsedIds.search) search = parsedIds.search;
+            }
+            if (jHtml) {
+              const jState = extractBalancedInitialState(jHtml);
+              const jNote = extractNoteFromXhsState(jState, noteId);
+              const jMeta = extractHtmlMetaTags(jHtml);
+              if (jNote) note = jNote;
+              if (jMeta.title || jMeta.desc || jMeta.images.length) meta = jMeta;
+            }
+            if (!meta.title && typeof jData.title === "string") {
+              const ct = jData.title.replace(/\s*[-|｜]\s*(?:小红书|rednote).*$/i, "").trim();
+              if (!isXhsGenericTitle(ct)) meta.title = ct;
+            }
+            if (!meta.desc && typeof jData.description === "string" && jData.description.trim()) {
+              meta.desc = jData.description.trim();
+            }
           }
-          if (!meta.title && typeof jData.title === "string") {
-            const ct = jData.title.replace(/\s*[-|｜]\s*(?:小红书|rednote).*$/i, "").trim();
-            if (!isXhsGenericTitle(ct)) meta.title = ct;
-          }
-          if (!meta.desc && typeof jData.description === "string" && jData.description.trim()) {
-            meta.desc = jData.description.trim();
-          }
+          break;
+        } catch {
+          break;
         }
-      } catch {}
+      }
     }
   }
 
-  const cleanedRawTitle = (note?.title || meta.title || "").replace(/\s*[-|｜]\s*(?:小红书|rednote).*$/i, "").trim();
-  const rawTitle = isXhsGenericTitle(cleanedRawTitle) ? "" : cleanStr(cleanedRawTitle, 80);
   const rawDesc = note?.desc || meta.desc || "";
   const { text: cleanedDesc, tags } = cleanXhsTextAndTags(rawDesc, note?.tagList);
 
@@ -632,6 +757,7 @@ async function parseXiaohongshuPost(inputUrl) {
     note?.user?.nickname || note?.user?.nickName || meta.author || "",
     60
   );
+  const finalTitle = buildCleanXhsTitle(note?.title, meta.title, cleanedDesc, authorName);
 
   // Collect ordered image candidates per slide (preferring H5_DTL / WB_DFT 1080p HTTPS URLs)
   const imageCandidatesList = [];
@@ -702,13 +828,6 @@ async function parseXiaohongshuPost(inputUrl) {
       "未能读取到该小红书笔记的图文内容（可能分享链接缺少访问口令或已过期），请从小红书 App 点「分享 → 复制链接」粘贴整段最新口令重试"
     );
   }
-
-  const firstSentence =
-    cleanedDesc
-      .split(/\n|[。！？!?]/)
-      .map((s) => s.replace(/#[^\s#]+/g, "").trim())
-      .find(Boolean) || "";
-  const finalTitle = rawTitle || cleanStr(firstSentence, 42) || (authorName ? `${authorName}的小红书分享` : "小红书精选笔记");
 
   const cleanSourceUrl = noteId
     ? `https://www.xiaohongshu.com/discovery/item/${noteId}${search || ""}`
@@ -3992,7 +4111,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     try {
       social =
         detected.platform === "xhs"
-          ? await parseXiaohongshuPost(detected.url)
+          ? await parseXiaohongshuPost(detected.url, d.clientXhs || null)
           : await parseXPost(detected.url);
     } catch (err) {
       return jsonResponse(
