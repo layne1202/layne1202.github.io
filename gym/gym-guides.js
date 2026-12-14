@@ -1,18 +1,18 @@
 /**
- * 栖光运动间 · 「教程」图文/视频教学讲解库 + 心动时间轴弹幕跟练器 (gym-guides.js)
+ * 栖光运动间 · 「教程」小红书风格双列瀑布流 + 沉浸式视频/图文笔记 (gym-guides.js)
  */
 (function () {
   "use strict";
 
   const $ = (id) => document.getElementById(id);
   const CAT_LABELS = {
-    all: "全部教程",
-    posture: "体态骨盆",
-    stretch: "拉伸放松",
-    period: "经期舒缓",
-    core: "核心力量",
-    cardio: "有氧燃脂",
-    article: "图文讲解"
+    all: "发现",
+    posture: "体态",
+    stretch: "拉伸",
+    period: "经期",
+    core: "核心",
+    cardio: "有氧",
+    article: "图文"
   };
 
   let guides = [];
@@ -21,6 +21,7 @@
   let activeCat = "all";
   let currentGuide = null;
   let danmakuEnabled = true;
+  let playbackRate = 1;
   let mirrored = false;
   let wakeLock = null;
   let shownNoteIds = new Set();
@@ -29,10 +30,40 @@
   let pendingVideoFile = null;
   let pendingCoverData = "";
   let pendingVideoDur = 0;
-  let draftSteps = [];
   let deleteConfirmId = "";
+  let activeDrawer = ""; // "" | "settings" | "danmaku"
   const GUIDES_SWR_KEY = "kr-guides-swr-v1";
   const warmedVideoIds = new Set();
+
+  function KR() {
+    return window.KineticRoom;
+  }
+
+  function esc(s) {
+    return KR()?.escapeHtml ? KR().escapeHtml(s) : String(s ?? "");
+  }
+
+  function fmtSec(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  }
+
+  function parseMmSs(str) {
+    const clean = String(str || "").trim();
+    if (/^\d+$/.test(clean)) return Math.max(0, Math.min(7200, Number(clean)));
+    const m = clean.match(/^(\d{1,2}):(\d{1,2})$/);
+    if (!m) return 0;
+    return Math.max(0, Math.min(7200, Number(m[1]) * 60 + Number(m[2])));
+  }
+
+  function authorInfo(role) {
+    const isHer = role === "her";
+    const name = KR()?.roleName ? KR().roleName(role) : (isHer ? "娜娜" : "振国");
+    const initial = (name || (isHer ? "娜" : "振")).slice(0, 1);
+    return { isHer, name, initial };
+  }
 
   function loadGuidesSwr() {
     try {
@@ -62,31 +93,7 @@
   function prewarmVideoEdge(g) {
     if (!g || !g.streamUrl || g.kind === "article" || warmedVideoIds.has(g.id)) return;
     warmedVideoIds.add(g.id);
-    // Warm Cloudflare Edge HEAD + first 64KB Range header silently so play starts in <150ms!
     fetch(g.streamUrl, { method: "HEAD", credentials: "include" }).catch(() => {});
-  }
-
-  function KR() {
-    return window.KineticRoom;
-  }
-
-  function esc(s) {
-    return KR()?.escapeHtml ? KR().escapeHtml(s) : String(s ?? "");
-  }
-
-  function fmtSec(sec) {
-    const s = Math.max(0, Math.round(Number(sec) || 0));
-    const m = Math.floor(s / 60);
-    const r = s % 60;
-    return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
-  }
-
-  function parseMmSs(str) {
-    const clean = String(str || "").trim();
-    if (/^\d+$/.test(clean)) return Math.max(0, Math.min(7200, Number(clean)));
-    const m = clean.match(/^(\d{1,2}):(\d{1,2})$/);
-    if (!m) return 0;
-    return Math.max(0, Math.min(7200, Number(m[1]) * 60 + Number(m[2])));
   }
 
   async function fetchGuides(force = false) {
@@ -106,7 +113,6 @@
         saveGuidesSwr();
         updateGuideNavCount();
         renderGuidesGrid();
-        // Proactively warm Cloudflare Edge metadata for pinned video course!
         const pinnedVid = guides.find((g) => g.isPinned && g.streamUrl);
         if (pinnedVid) prewarmVideoEdge(pinnedVid);
       }
@@ -120,6 +126,7 @@
     if (cntEl) cntEl.textContent = String(guides.length);
   }
 
+  /* ==================== 1. XHS 2-COLUMN WATERFALL MASONRY RENDER ==================== */
   function renderGuidesGrid() {
     const grid = $("kr-guides-grid");
     if (!grid) return;
@@ -134,42 +141,61 @@
     if (!filtered.length) {
       grid.innerHTML = `
         <div class="kr-guide-empty">
-          <p style="margin:0 0 8px;font-size:1.4rem;">🎬</p>
-          <strong>${guides.length ? "这个分类下还没有教程" : "教学讲解库正在等你上传第一堂课"}</strong>
-          <p style="margin:6px 0 0;font-size:0.8rem;">点右上角「+ 上传教程」，可传跟练视频或图文动作拆解 ✦</p>
+          <p style="margin:0 0 6px;font-size:1.35rem;">✦</p>
+          <strong>${guides.length ? "这个分类下还没有笔记" : "还没有发布教程笔记"}</strong>
+          <p style="margin:6px 0 0;font-size:0.78rem;">点右上角「+ 发布」，上传跟练视频或图文动作拆解</p>
         </div>
       `;
       return;
     }
 
     grid.innerHTML = filtered
-      .map((g) => {
+      .map((g, idx) => {
         const isVid = g.kind !== "article";
-        const noteCnt = Array.isArray(g.notes) ? g.notes.length : 0;
+        const au = authorInfo(g.authorRole);
+        const coverImg = g.coverData || (Array.isArray(g.steps) ? g.steps.find((s) => s?.imageData)?.imageData || "" : "");
+        // Staggered organic XHS aspect ratios for authentic waterfall rhythm
+        const ratioClass = coverImg
+          ? (isVid ? (idx % 3 === 0 ? "is-tall" : "is-wide") : "is-tall")
+          : (idx % 2 === 0 ? "is-tall" : "is-square");
+        const fallbackTheme = isVid
+          ? "is-video"
+          : (g.isPeriodFriendly || g.category === "period")
+            ? "is-period"
+            : g.category === "stretch"
+              ? "is-stretch"
+              : g.category === "core"
+                ? "is-core"
+                : "";
+        const catShort = CAT_LABELS[g.category] || (isVid ? "跟练" : "图文");
+
         return `
-          <article class="kr-guide-card${g.isPinned ? " is-pinned" : ""}" data-guide-open="${esc(g.id)}">
-            <div class="kr-guide-thumb">
+          <article class="kr-xhs-card" data-guide-open="${esc(g.id)}">
+            <div class="kr-xhs-cover ${ratioClass}">
               ${
-                g.coverData
-                  ? `<img src="${g.coverData}" alt="${esc(g.title)}" loading="lazy">`
-                  : isVid
-                    ? `<div class="kr-guide-thumb-fallback" style="margin-top:78px;"><em>${esc(CAT_LABELS[g.category] || "跟练教程")}</em></div>`
-                    : `<div class="kr-guide-thumb-fallback"><span>📖</span><em>${esc(CAT_LABELS[g.category] || "图文讲解")}</em></div>`
+                coverImg
+                  ? `<img src="${coverImg}" alt="${esc(g.title)}" loading="lazy">`
+                  : `<div class="kr-xhs-poster-fallback ${fallbackTheme}${g.isPinned ? " has-pin" : ""}">
+                       <span class="kr-xhs-poster-kicker">${esc(catShort)} · ${isVid ? "VIDEO" : "NOTE"}</span>
+                       <div class="kr-xhs-poster-title">${esc(g.title)}</div>
+                       <span class="kr-xhs-poster-foot">${g.isPeriodFriendly ? "经期友好" : (g.durationSec > 0 ? `${Math.max(1, Math.round(g.durationSec / 60))} 分钟跟练` : "双人精选")}</span>
+                     </div>`
               }
-              ${isVid ? `<div class="kr-guide-play-badge" aria-hidden="true">▶</div>` : ""}
-              <div class="kr-guide-badges-tl">
-                ${g.isPinned ? `<span class="kr-guide-badge is-pin">📌 置顶常练</span>` : ""}
-                <span class="kr-guide-badge">${isVid ? "视频跟练" : "图文讲解"}</span>
-                ${g.isPeriodFriendly ? `<span class="kr-guide-badge is-period">🌙 经期友好</span>` : ""}
-              </div>
-              ${g.durationSec > 0 ? `<span class="kr-guide-dur-pill">${fmtSec(g.durationSec)}</span>` : ""}
+              ${g.isPinned ? `<span class="kr-xhs-pin-dot">置顶</span>` : ""}
+              ${isVid ? `<span class="kr-xhs-play-dot" aria-hidden="true">▶</span>` : ""}
+              ${isVid && g.durationSec > 0 ? `<span class="kr-xhs-dur">${fmtSec(g.durationSec)}</span>` : ""}
             </div>
-            <div class="kr-guide-card-body">
-              <h3 class="kr-guide-card-title">${esc(g.title)}</h3>
-              ${g.subtitle ? `<p class="kr-guide-card-sub">${esc(g.subtitle)}</p>` : ""}
-              <div class="kr-guide-card-foot">
-                <span>已跟练 ${g.completedCount || 0} 次 · ${esc(CAT_LABELS[g.category] || g.category)}</span>
-                ${noteCnt > 0 ? `<span class="kr-guide-danmaku-tag">💌 ${noteCnt} 条心动弹幕</span>` : `<span>+ 留弹幕</span>`}
+            <div class="kr-xhs-card-body">
+              <h3 class="kr-xhs-card-title">${esc(g.title)}</h3>
+              <div class="kr-xhs-card-meta">
+                <span class="kr-xhs-author-mini">
+                  <span class="kr-xhs-mini-av${au.isHer ? " is-her" : ""}">${esc(au.initial)}</span>
+                  <span>${esc(au.name)}</span>
+                </span>
+                <span class="kr-xhs-stat-mini" title="已跟练次数">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                  <span>${g.completedCount || 0}</span>
+                </span>
               </div>
             </div>
           </article>
@@ -189,34 +215,33 @@
     });
   }
 
+  /* ==================== 2. WAKE LOCK & FLOATING DANMAKU ==================== */
   function releaseWakeLock() {
     if (wakeLock) {
       wakeLock.release().catch(() => {});
       wakeLock = null;
     }
-    const btn = $("kr-guide-wakelock-btn");
-    if (btn) btn.classList.remove("is-active");
   }
 
   async function toggleWakeLock() {
-    const btn = $("kr-guide-wakelock-btn");
     if (wakeLock) {
       releaseWakeLock();
       KR()?.showToast?.("已关闭屏幕常亮", 1600);
+      if (activeDrawer === "settings") renderDrawer();
       return;
     }
     if (!("wakeLock" in navigator)) {
-      KR()?.showToast?.("当前浏览器不支持自动常亮，可在系统设置调整锁屏时间", 2400);
+      KR()?.showToast?.("当前浏览器暂不支持自动常亮", 2200);
       return;
     }
     try {
       wakeLock = await navigator.wakeLock.request("screen");
-      if (btn) btn.classList.add("is-active");
-      KR()?.showToast?.("☀️ 已开启屏幕常亮，躺练不息屏", 2000);
+      KR()?.showToast?.("☀️ 已开启屏幕常亮，跟练不息屏", 2000);
       wakeLock.addEventListener("release", () => {
         wakeLock = null;
-        if (btn) btn.classList.remove("is-active");
+        if (activeDrawer === "settings") renderDrawer();
       });
+      if (activeDrawer === "settings") renderDrawer();
     } catch {
       KR()?.showToast?.("未能开启常亮，请保持页面在前台", 2200);
     }
@@ -231,302 +256,291 @@
     pill.innerHTML = `${esc(note.emoji || "💛")} <strong>${esc(author)}：</strong>${esc(note.text)}`;
     layer.appendChild(pill);
     setTimeout(() => {
-      pill.style.transition = "opacity 0.45s ease, transform 0.45s ease";
+      pill.style.transition = "opacity 0.4s ease, transform 0.4s ease";
       pill.style.opacity = "0";
       pill.style.transform = "translateY(-8px)";
-      setTimeout(() => pill.remove(), 480);
-    }, 5200);
+      setTimeout(() => pill.remove(), 440);
+    }, 5000);
   }
 
-  function renderPlayerNotesList() {
-    const listEl = $("kr-guide-note-list");
-    if (!listEl || !currentGuide) return;
-    const notes = Array.isArray(currentGuide.notes) ? currentGuide.notes : [];
-    const cntEl = $("kr-guide-note-count");
-    if (cntEl) cntEl.textContent = `${notes.length} 条`;
+  /* ==================== 3. VIDEO BIND / REPLACE HELPER ==================== */
+  async function handleBindOrReplaceVideo(file) {
+    if (!file || !currentGuide) return;
+    closeDrawer();
+    const prog = $("kr-guide-bind-progress");
+    if (prog) prog.textContent = `正在提取封面并上传 ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)…`;
+    try {
+      const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+      const meta = await captureVideoMeta(file).catch(() => ({ durationSec: 0, coverData: "" }));
+      if (meta.coverData || meta.durationSec > 0) {
+        await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            ...(meta.coverData ? { coverData: meta.coverData } : {}),
+            ...(meta.durationSec > 0 ? { durationSec: meta.durationSec } : {})
+          })
+        }).catch(() => {});
+      }
+      const upRes = await fetch(
+        `${base}/guides/${encodeURIComponent(currentGuide.id)}/upload-video?fileName=${encodeURIComponent(file.name)}`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": file.type || "video/mp4" },
+          body: file
+        }
+      );
+      const upData = await upRes.json().catch(() => null);
+      if (upRes.ok && upData?.ok && upData.guide) {
+        const idx = guides.findIndex((x) => x.id === currentGuide.id);
+        if (idx !== -1) guides[idx] = upData.guide;
+        currentGuide = upData.guide;
+        saveGuidesSwr();
+        renderGuidesGrid();
+        openGuidePlayer(currentGuide);
+        KR()?.showToast?.("🎬 视频已更新，点开即可秒播跟练！", 2800);
+      } else {
+        if (prog) prog.textContent = upData?.error || "上传失败，请重试";
+      }
+    } catch {
+      if (prog) prog.textContent = "网络波动导致上传中断，请重试";
+    }
+  }
 
-    if (!notes.length) {
-      listEl.innerHTML = `<div style="font-size:0.78rem;color:var(--kr-muted);padding:6px 2px;">还没有心动弹幕，在上方写一句鼓励吧 💛</div>`;
+  /* ==================== 4. FOLDED BOTTOM DRAWERS (SETTINGS / DANMAKU) ==================== */
+  function openDrawer(kind) {
+    activeDrawer = kind;
+    deleteConfirmId = "";
+    renderDrawer();
+  }
+
+  function closeDrawer() {
+    activeDrawer = "";
+    deleteConfirmId = "";
+    const bd = $("kr-xhs-drawer-backdrop");
+    const dr = $("kr-xhs-drawer");
+    if (bd) bd.hidden = true;
+    if (dr) {
+      dr.hidden = true;
+      dr.innerHTML = "";
+    }
+  }
+
+  function renderDrawer() {
+    const bd = $("kr-xhs-drawer-backdrop");
+    const dr = $("kr-xhs-drawer");
+    if (!bd || !dr || !currentGuide || !activeDrawer) return;
+    bd.hidden = false;
+    dr.hidden = false;
+
+    const isVid = currentGuide.kind !== "article";
+    const videoEl = $("kr-guide-video-el");
+
+    if (activeDrawer === "settings") {
+      dr.innerHTML = `
+        <div class="kr-xhs-drawer-head">
+          <strong>播放与更多设置</strong>
+          <button type="button" class="kr-xhs-icon-btn" id="kr-xhs-drawer-close" aria-label="收起">×</button>
+        </div>
+        ${
+          isVid
+            ? `<div class="kr-xhs-setting-group">
+                 <span class="kr-xhs-setting-label">播放倍速</span>
+                 <div class="kr-xhs-chip-row">
+                   ${[0.75, 1, 1.25, 1.5]
+                     .map((r) => `<button type="button" class="kr-guide-ctrl-btn${playbackRate === r ? " is-active" : ""}" data-vid-rate="${r}">${r === 1 ? "1.0× 原速" : `${r}×`}</button>`)
+                     .join("")}
+                 </div>
+               </div>
+               <div class="kr-xhs-setting-group">
+                 <span class="kr-xhs-setting-label">跟练体验</span>
+                 <div class="kr-xhs-chip-row">
+                   <button type="button" class="kr-guide-ctrl-btn${danmakuEnabled ? " is-active" : ""}" id="kr-guide-dm-toggle">💬 心动弹幕：${danmakuEnabled ? "开" : "关"}</button>
+                   <button type="button" class="kr-guide-ctrl-btn${mirrored ? " is-active" : ""}" id="kr-guide-mirror-btn">🪞 镜面翻转</button>
+                   <button type="button" class="kr-guide-ctrl-btn${wakeLock ? " is-active" : ""}" id="kr-guide-wakelock-btn">☀️ 屏幕常亮</button>
+                 </div>
+               </div>`
+            : ""
+        }
+        <div class="kr-xhs-setting-group">
+          <span class="kr-xhs-setting-label">笔记管理</span>
+          <div class="kr-xhs-chip-row">
+            ${
+              isVid
+                ? `<label class="kr-guide-ctrl-btn" style="cursor:pointer;">
+                     <span>🔄 ${currentGuide.streamUrl ? "替换视频" : "上传视频"}</span>
+                     <input id="kr-guide-replace-video-in" type="file" accept="video/mp4,video/quicktime,video/webm" hidden>
+                   </label>`
+                : ""
+            }
+            <button type="button" class="kr-guide-ctrl-btn is-danger" id="kr-guide-del-btn">🗑 删除这条笔记</button>
+          </div>
+        </div>
+      `;
+
+      dr.querySelector("#kr-xhs-drawer-close")?.addEventListener("click", closeDrawer);
+      dr.querySelectorAll("[data-vid-rate]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          playbackRate = Number(btn.dataset.vidRate) || 1;
+          if (videoEl) videoEl.playbackRate = playbackRate;
+          renderDrawer();
+          KR()?.showToast?.(`播放倍速已切为 ${playbackRate}×`, 1400);
+        });
+      });
+      dr.querySelector("#kr-guide-dm-toggle")?.addEventListener("click", () => {
+        danmakuEnabled = !danmakuEnabled;
+        if (!danmakuEnabled && $("kr-danmaku-layer")) $("kr-danmaku-layer").innerHTML = "";
+        renderDrawer();
+      });
+      dr.querySelector("#kr-guide-mirror-btn")?.addEventListener("click", () => {
+        mirrored = !mirrored;
+        if (videoEl) videoEl.classList.toggle("is-mirrored", mirrored);
+        renderDrawer();
+      });
+      dr.querySelector("#kr-guide-wakelock-btn")?.addEventListener("click", toggleWakeLock);
+      dr.querySelector("#kr-guide-replace-video-in")?.addEventListener("change", (ev) => {
+        const f = ev.target?.files?.[0];
+        if (f) handleBindOrReplaceVideo(f);
+      });
+      dr.querySelector("#kr-guide-del-btn")?.addEventListener("click", async (ev) => {
+        const btn = ev.currentTarget;
+        if (deleteConfirmId !== currentGuide.id) {
+          deleteConfirmId = currentGuide.id;
+          btn.textContent = "再点一次确认删除";
+          return;
+        }
+        const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, { method: "DELETE" });
+        if (res.ok) {
+          guides = guides.filter((x) => x.id !== currentGuide.id);
+          saveGuidesSwr();
+          updateGuideNavCount();
+          renderGuidesGrid();
+          closeGuidePlayer();
+          KR()?.showToast?.("已删除这条教程笔记", 2000);
+        }
+      });
       return;
     }
-    listEl.innerHTML = notes
-      .map((n) => {
-        const who = KR()?.roleName ? KR().roleName(n.authorRole) : (n.authorRole === "her" ? "娜娜" : "振国");
-        return `
-          <div class="kr-guide-note-item">
-            <div class="kr-guide-note-main" data-jump-sec="${n.timeSec}">
-              <span class="kr-guide-note-ts">${fmtSec(n.timeSec)}</span>
-              <span class="kr-guide-note-txt">${esc(n.emoji || "💛")} <strong>${esc(who)}：</strong>${esc(n.text)}</span>
-            </div>
-            <button type="button" class="kr-guide-note-del" data-del-note="${esc(n.id)}" title="删除弹幕">✕</button>
-          </div>
-        `;
-      })
-      .join("");
 
-    listEl.querySelectorAll("[data-jump-sec]").forEach((row) => {
-      row.addEventListener("click", () => {
-        const v = $("kr-guide-video-el");
-        const sec = Number(row.dataset.jumpSec) || 0;
-        if (v) {
-          v.currentTime = sec;
-          v.play().catch(() => {});
-          shownNoteIds.clear();
-        }
-      });
-    });
-
-    listEl.querySelectorAll("[data-del-note]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const nid = btn.dataset.delNote;
-        if (!nid || !currentGuide) return;
-        const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/notes/${encodeURIComponent(nid)}`, { method: "DELETE" });
-        if (res.ok && Array.isArray(res.data?.notes)) {
-          currentGuide.notes = res.data.notes;
-          renderPlayerNotesList();
-          renderGuidesGrid();
-          KR()?.showToast?.("已删除这条弹幕", 1600);
-        }
-      });
-    });
-  }
-
-  function openGuidePlayer(guide) {
-    currentGuide = guide;
-    shownNoteIds = new Set();
-    lastVideoTime = 0;
-    mirrored = false;
-    deleteConfirmId = "";
-
-    const titleEl = $("kr-gp-title");
-    const bodyEl = $("kr-gp-body");
-    if (!titleEl || !bodyEl) return;
-
-    titleEl.textContent = guide.title;
-    const isVid = guide.kind !== "article";
-    const chapters = Array.isArray(guide.chapters) ? guide.chapters : [];
-    const steps = Array.isArray(guide.steps) ? guide.steps : [];
-
-    bodyEl.innerHTML = `
-      ${
-        isVid
-          ? `${
-               guide.streamUrl
-                 ? `<div class="kr-guide-video-stage">
-                      <video id="kr-guide-video-el" src="${esc(guide.streamUrl)}" playsinline webkit-playsinline x-webkit-airplay="allow" controls preload="metadata" ${guide.coverData ? `poster="${guide.coverData}"` : ""}></video>
-                      <div class="kr-danmaku-layer" id="kr-danmaku-layer"></div>
-                    </div>`
-                 : `<div class="kr-guide-empty" style="padding:26px 16px;">
-                      <p style="margin:0 0 8px;font-size:1.5rem;">🎬</p>
-                      <strong>课程与 5 条心动弹幕已就绪，还差最后一步绑定视频文件</strong>
-                      <p style="margin:6px 0 12px;font-size:0.78rem;">点击下方按钮选择电脑/手机里的 MP4 视频，将自动流式上传至你们的私密 Google 云盘并开启秒播</p>
-                      <label class="kr-btn-primary" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-                        <span>📤 选择并上传视频文件</span>
-                        <input id="kr-guide-bind-video-in" type="file" accept="video/mp4,video/quicktime,video/webm" hidden>
-                      </label>
-                    </div>`
-             }
-             <div class="kr-guide-controls-bar">
-               <button type="button" class="kr-guide-ctrl-btn" data-vid-rate="0.75">0.75×</button>
-               <button type="button" class="kr-guide-ctrl-btn is-active" data-vid-rate="1">1.0×</button>
-               <button type="button" class="kr-guide-ctrl-btn" data-vid-rate="1.25">1.25×</button>
-               <button type="button" class="kr-guide-ctrl-btn" id="kr-guide-mirror-btn">🪞 镜面</button>
-               <button type="button" class="kr-guide-ctrl-btn" id="kr-guide-wakelock-btn">☀️ 常亮</button>
-               <button type="button" class="kr-guide-ctrl-btn${danmakuEnabled ? " is-active" : ""}" id="kr-guide-dm-toggle">💬 弹幕${danmakuEnabled ? "开" : "关"}</button>
-               ${
-                 guide.streamUrl
-                   ? `<label class="kr-guide-ctrl-btn" style="cursor:pointer;">
-                        <span>🔄 替换视频</span>
-                        <input id="kr-guide-bind-video-in" type="file" accept="video/mp4,video/quicktime,video/webm" hidden>
-                      </label>`
-                   : ""
-               }
-             </div>
-             <div id="kr-guide-bind-progress" class="kr-guide-upload-progress"></div>
-             ${
-               chapters.length
-                 ? `<div class="kr-guide-chapters">
-                      ${chapters.map((c) => `<button type="button" class="kr-guide-chap-btn" data-chap-sec="${c.timeSec}"><em>${fmtSec(c.timeSec)}</em>${esc(c.label)}</button>`).join("")}
-                    </div>`
-                 : ""
-             }`
-          : `${guide.articleBody ? `<div class="kr-guide-article-body">${esc(guide.articleBody)}</div>` : ""}
-             ${
-               steps.length
-                 ? `<div class="kr-guide-steps-list">
-                      ${steps
-                        .map(
-                          (st, idx) => `
-                        <div class="kr-guide-step-card">
-                          <strong>第 ${idx + 1} 步 · ${esc(st.title || "动作要点")}</strong>
-                          ${st.imageData ? `<img src="${st.imageData}" alt="${esc(st.title || "")}" loading="lazy">` : ""}
-                          ${st.desc ? `<p style="margin:0;font-size:0.84rem;line-height:1.55;color:var(--kr-text-soft);">${esc(st.desc)}</p>` : ""}
-                          ${st.tip ? `<small style="color:var(--kr-amber);">💡 ${esc(st.tip)}</small>` : ""}
-                        </div>`
-                        )
-                        .join("")}
-                    </div>`
-                 : ""
-             }`
-      }
-
-      ${guide.subtitle ? `<p style="margin:10px 0 0;font-size:0.82rem;color:var(--kr-muted);line-height:1.5;">${esc(guide.subtitle)}</p>` : ""}
-
-      <div class="kr-guide-danmaku-box">
-        <div class="kr-guide-danmaku-head">
-          <strong>💌 心动时间轴弹幕</strong>
-          <small id="kr-guide-note-count" style="color:var(--kr-muted);"></small>
+    if (activeDrawer === "danmaku") {
+      const notes = Array.isArray(currentGuide.notes) ? currentGuide.notes : [];
+      const curSec = videoEl ? Math.round(videoEl.currentTime || 0) : 0;
+      dr.innerHTML = `
+        <div class="kr-xhs-drawer-head">
+          <strong>${isVid ? "💌 心动弹幕" : "💬 伴侣批注"}（${notes.length}）</strong>
+          <button type="button" class="kr-xhs-icon-btn" id="kr-xhs-drawer-close" aria-label="收起">×</button>
         </div>
         <form id="kr-guide-note-form" class="kr-guide-danmaku-form">
-          <input id="kr-guide-note-time" class="kr-guide-danmaku-time" type="text" value="00:15" title="触发时间 (分:秒)" placeholder="00:15">
-          <input id="kr-guide-note-text" type="text" maxlength="100" placeholder="写一句播放到这秒浮现的温柔鼓励…">
-          <button type="submit" class="kr-btn-primary" style="padding:8px 14px;font-size:0.8rem;">发送弹幕</button>
+          ${isVid ? `<input id="kr-guide-note-time" class="kr-guide-danmaku-time" type="text" value="${fmtSec(curSec)}" title="触发秒数">` : ""}
+          <input id="kr-guide-note-text" type="text" maxlength="100" placeholder="${isVid ? "写一句播放到这秒浮现的鼓励…" : "写下给 TA 的暖心批注…"}">
+          <button type="submit" class="kr-btn-primary" style="padding:8px 14px;font-size:0.8rem;border-radius:999px;">发送</button>
         </form>
-        <div class="kr-guide-note-list" id="kr-guide-note-list"></div>
-      </div>
-
-      <div class="kr-guide-player-foot">
-        <button type="button" class="kr-btn-primary kr-flex-1" id="kr-guide-complete-btn">✦ 练完一键打卡（记入今日运动）</button>
-        <button type="button" class="kr-btn-ghost" id="kr-guide-del-btn" style="color:#D94848;">删除</button>
-      </div>
-    `;
-
-    renderPlayerNotesList();
-
-    $("kr-guide-bind-video-in")?.addEventListener("change", async (ev) => {
-      const f = ev.target?.files?.[0];
-      if (!f || !currentGuide) return;
-      const prog = $("kr-guide-bind-progress");
-      if (prog) prog.textContent = `正在提取封面并上传 ${f.name} (${(f.size / 1024 / 1024).toFixed(1)} MB) 到私密云盘…`;
-      try {
-        const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-        const meta = await captureVideoMeta(f).catch(() => ({ durationSec: 0, coverData: "" }));
-        if (meta.coverData || meta.durationSec > 0) {
-          await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, {
-            method: "PUT",
-            body: JSON.stringify({
-              ...(meta.coverData ? { coverData: meta.coverData } : {}),
-              ...(meta.durationSec > 0 ? { durationSec: meta.durationSec } : {})
-            })
-          }).catch(() => {});
-        }
-        const upRes = await fetch(
-          `${base}/guides/${encodeURIComponent(currentGuide.id)}/upload-video?fileName=${encodeURIComponent(f.name)}`,
-          {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": f.type || "video/mp4" },
-            body: f
+        <div class="kr-guide-note-list" id="kr-guide-note-list">
+          ${
+            notes.length
+              ? notes
+                  .map((n) => {
+                    const who = KR()?.roleName ? KR().roleName(n.authorRole) : (n.authorRole === "her" ? "娜娜" : "振国");
+                    return `
+                      <div class="kr-guide-note-item">
+                        <div class="kr-guide-note-main" data-jump-sec="${n.timeSec}">
+                          ${isVid ? `<span class="kr-guide-note-ts">${fmtSec(n.timeSec)}</span>` : ""}
+                          <span class="kr-guide-note-txt">${esc(n.emoji || "💛")} <strong>${esc(who)}：</strong>${esc(n.text)}</span>
+                        </div>
+                        <button type="button" class="kr-guide-note-del" data-del-note="${esc(n.id)}" title="删除">✕</button>
+                      </div>
+                    `;
+                  })
+                  .join("")
+              : `<div style="font-size:0.8rem;color:var(--kr-muted);text-align:center;padding:18px 0;">还没有留言，写下第一句温柔鼓励吧 💛</div>`
           }
-        );
-        const upData = await upRes.json().catch(() => null);
-        if (upRes.ok && upData?.ok && upData.guide) {
-          const idx = guides.findIndex((x) => x.id === currentGuide.id);
-          if (idx !== -1) guides[idx] = upData.guide;
-          currentGuide = upData.guide;
-          saveGuidesSwr();
-          renderGuidesGrid();
-          openGuidePlayer(currentGuide);
-          KR()?.showToast?.("🎬 视频已上传至私密云盘，现在可以直接秒播跟练啦！", 3000);
-        } else {
-          if (prog) prog.textContent = upData?.error || "上传失败，请检查 Google 云盘连接状态后重试";
-        }
-      } catch {
-        if (prog) prog.textContent = "网络波动导致上传中断，请重试";
-      }
-    });
+        </div>
+      `;
 
-    const videoEl = $("kr-guide-video-el");
-    if (videoEl) {
-      videoEl.addEventListener("error", () => {
-        const prog = $("kr-guide-bind-progress");
-        if (prog) {
-          prog.textContent = "⚠️ 该视频编码可能不被 iOS Safari 支持（如 B 站 HEVC hev1 格式），请点上方「🔄 替换视频」上传 H.264 通用版 MP4。";
+      dr.querySelector("#kr-xhs-drawer-close")?.addEventListener("click", closeDrawer);
+      dr.querySelector("#kr-guide-note-text")?.focus();
+
+      dr.querySelector("#kr-guide-note-form")?.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const txtEl = dr.querySelector("#kr-guide-note-text");
+        const timeEl = dr.querySelector("#kr-guide-note-time");
+        const text = (txtEl?.value || "").trim();
+        if (!text || !currentGuide) return;
+        const timeSec = isVid ? parseMmSs(timeEl?.value || "0") : 0;
+        const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/notes`, {
+          method: "POST",
+          body: JSON.stringify({ timeSec, emoji: KR()?.myRole?.() === "her" ? "🌸" : "💛", text })
+        });
+        if (res.ok && Array.isArray(res.data?.notes)) {
+          currentGuide.notes = res.data.notes;
+          saveGuidesSwr();
+          renderBottomBar();
+          renderDrawer();
+          KR()?.showToast?.(isVid ? `💌 弹幕已定格在 ${fmtSec(timeSec)}` : "💌 批注已保存", 2000);
+        } else {
+          KR()?.showToast?.(res?.data?.error || "发送失败", 2200);
         }
       });
-      videoEl.addEventListener("timeupdate", () => {
-        const t = videoEl.currentTime || 0;
-        const timeIn = $("kr-guide-note-time");
-        if (timeIn && document.activeElement !== timeIn && !videoEl.paused) {
-          timeIn.value = fmtSec(t);
-        }
-        if (t < lastVideoTime - 2) shownNoteIds.clear();
-        lastVideoTime = t;
-        if (!danmakuEnabled || !currentGuide?.notes?.length) return;
-        for (const n of currentGuide.notes) {
-          if (!shownNoteIds.has(n.id) && t >= n.timeSec && t <= n.timeSec + 2.2) {
-            shownNoteIds.add(n.id);
-            pushDanmakuBubble(n);
+
+      dr.querySelectorAll("[data-jump-sec]").forEach((row) => {
+        row.addEventListener("click", () => {
+          const v = $("kr-guide-video-el");
+          if (v) {
+            v.currentTime = Number(row.dataset.jumpSec) || 0;
+            v.play().catch(() => {});
+            shownNoteIds.clear();
+            closeDrawer();
           }
-        }
+        });
+      });
+
+      dr.querySelectorAll("[data-del-note]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const nid = btn.dataset.delNote;
+          if (!nid || !currentGuide) return;
+          const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+          const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/notes/${encodeURIComponent(nid)}`, { method: "DELETE" });
+          if (res.ok && Array.isArray(res.data?.notes)) {
+            currentGuide.notes = res.data.notes;
+            saveGuidesSwr();
+            renderBottomBar();
+            renderDrawer();
+            KR()?.showToast?.("已删除", 1400);
+          }
+        });
       });
     }
+  }
 
-    bodyEl.querySelectorAll("[data-vid-rate]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const rate = Number(btn.dataset.vidRate) || 1;
-        if (videoEl) videoEl.playbackRate = rate;
-        bodyEl.querySelectorAll("[data-vid-rate]").forEach((b) => b.classList.toggle("is-active", b === btn));
-      });
-    });
+  /* ==================== 5. XHS STICKY BOTTOM ACTION BAR ==================== */
+  function renderBottomBar() {
+    const bar = $("kr-gp-bottom-bar");
+    if (!bar || !currentGuide) return;
+    const isVid = currentGuide.kind !== "article";
+    const noteCnt = Array.isArray(currentGuide.notes) ? currentGuide.notes.length : 0;
 
-    $("kr-guide-mirror-btn")?.addEventListener("click", () => {
-      mirrored = !mirrored;
-      if (videoEl) videoEl.classList.toggle("is-mirrored", mirrored);
-      $("kr-guide-mirror-btn")?.classList.toggle("is-active", mirrored);
-    });
+    bar.innerHTML = `
+      <button type="button" class="kr-xhs-say-pill" id="kr-xhs-say-btn">
+        ${isVid ? "说点什么，发条心动弹幕…" : "说点什么，给 TA 留句批注…"}
+      </button>
+      <button type="button" class="kr-xhs-act-btn is-primary" id="kr-guide-complete-btn" title="练完一键打卡记入今日运动">
+        <span>✦ 打卡</span>
+        <span>${currentGuide.completedCount || 0}</span>
+      </button>
+      <button type="button" class="kr-xhs-act-btn" id="kr-xhs-dm-open-btn" title="查看全部弹幕与留言">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        <span>${noteCnt}</span>
+      </button>
+    `;
 
-    $("kr-guide-wakelock-btn")?.addEventListener("click", toggleWakeLock);
-
-    $("kr-guide-dm-toggle")?.addEventListener("click", () => {
-      danmakuEnabled = !danmakuEnabled;
-      const btn = $("kr-guide-dm-toggle");
-      if (btn) {
-        btn.classList.toggle("is-active", danmakuEnabled);
-        btn.textContent = `💬 弹幕${danmakuEnabled ? "开" : "关"}`;
-      }
-      if (!danmakuEnabled && $("kr-danmaku-layer")) $("kr-danmaku-layer").innerHTML = "";
-    });
-
-    bodyEl.querySelectorAll("[data-chap-sec]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (videoEl) {
-          videoEl.currentTime = Number(btn.dataset.chapSec) || 0;
-          videoEl.play().catch(() => {});
-          shownNoteIds.clear();
-        }
-      });
-    });
-
-    $("kr-guide-note-form")?.addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      const txtEl = $("kr-guide-note-text");
-      const timeEl = $("kr-guide-note-time");
-      const text = (txtEl?.value || "").trim();
-      if (!text || !currentGuide) return;
-      const timeSec = parseMmSs(timeEl?.value || "0");
-      const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-      const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/notes`, {
-        method: "POST",
-        body: JSON.stringify({ timeSec, emoji: KR()?.myRole?.() === "her" ? "🌸" : "💛", text })
-      });
-      if (res.ok && Array.isArray(res.data?.notes)) {
-        currentGuide.notes = res.data.notes;
-        txtEl.value = "";
-        renderPlayerNotesList();
-        renderGuidesGrid();
-        KR()?.showToast?.(`💌 心动弹幕已定格在 ${fmtSec(timeSec)}`, 2200);
-      } else {
-        KR()?.showToast?.(res?.data?.error || "发送弹幕失败", 2400);
-      }
-    });
-
-    $("kr-guide-complete-btn")?.addEventListener("click", async () => {
-      const btn = $("kr-guide-complete-btn");
-      if (!btn || !currentGuide) return;
+    bar.querySelector("#kr-xhs-say-btn")?.addEventListener("click", () => openDrawer("danmaku"));
+    bar.querySelector("#kr-xhs-dm-open-btn")?.addEventListener("click", () => openDrawer("danmaku"));
+    bar.querySelector("#kr-guide-complete-btn")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      if (!currentGuide) return;
       btn.disabled = true;
-      btn.textContent = "正在记录打卡…";
       try {
         const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
         const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/complete`, { method: "POST" });
@@ -542,41 +556,191 @@
             KR()?.recomputeClientSummary?.();
             KR()?.markTabsDirty?.("today", "logs");
           }
+          saveGuidesSwr();
           renderGuidesGrid();
+          renderBottomBar();
           KR()?.spawnKineticConfetti?.();
-          KR()?.showToast?.(`🎉 太棒了！已完成「${currentGuide.title}」并记入今日打卡`, 3200);
+          KR()?.showToast?.(`🎉 太棒了！已完成「${currentGuide.title}」并记入今日打卡`, 3000);
         } else {
-          KR()?.showToast?.(res?.data?.error || "打卡失败，请重试", 2400);
+          KR()?.showToast?.(res?.data?.error || "打卡失败，请重试", 2200);
         }
       } finally {
         btn.disabled = false;
-        btn.textContent = "✦ 练完一键打卡（记入今日运动）";
       }
     });
+  }
 
-    $("kr-guide-del-btn")?.addEventListener("click", async () => {
-      const btn = $("kr-guide-del-btn");
-      if (!btn || !currentGuide) return;
-      if (deleteConfirmId !== currentGuide.id) {
-        deleteConfirmId = currentGuide.id;
-        btn.textContent = "再点确认删除";
-        return;
-      }
-      const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-      const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, { method: "DELETE" });
-      if (res.ok) {
-        guides = guides.filter((x) => x.id !== currentGuide.id);
-        updateGuideNavCount();
-        renderGuidesGrid();
-        closeGuidePlayer();
-        KR()?.showToast?.("已从教学库移除该课程", 2200);
-      }
+  /* ==================== 6. IMMERSIVE XHS NOTE DETAIL VIEW ==================== */
+  function openGuidePlayer(guide) {
+    currentGuide = guide;
+    shownNoteIds = new Set();
+    lastVideoTime = 0;
+    mirrored = false;
+    playbackRate = 1;
+    deleteConfirmId = "";
+    closeDrawer();
+
+    const bodyEl = $("kr-gp-body");
+    if (!bodyEl) return;
+
+    const au = authorInfo(guide.authorRole);
+    const avEl = $("kr-gp-avatar");
+    if (avEl) {
+      avEl.textContent = au.initial;
+      avEl.classList.toggle("is-her", au.isHer);
+    }
+    if ($("kr-gp-author")) $("kr-gp-author").textContent = au.name;
+    if ($("kr-gp-cat-tag")) $("kr-gp-cat-tag").textContent = CAT_LABELS[guide.category] || "教程";
+    if ($("kr-gp-title")) $("kr-gp-title").textContent = guide.title;
+
+    const isVid = guide.kind !== "article";
+    const chapters = Array.isArray(guide.chapters) ? guide.chapters : [];
+    const steps = Array.isArray(guide.steps) ? guide.steps : [];
+    const tags = Array.isArray(guide.tags) ? guide.tags : [];
+
+    // Collect images for swipeable XHS graphic note carousel
+    const slideImgs = [];
+    if (!isVid) {
+      if (guide.coverData) slideImgs.push(guide.coverData);
+      steps.forEach((st) => {
+        if (st?.imageData && !slideImgs.includes(st.imageData)) slideImgs.push(st.imageData);
+      });
+    }
+
+    const mediaHtml = isVid
+      ? (guide.streamUrl
+          ? `<div class="kr-guide-video-stage">
+               <video id="kr-guide-video-el" src="${esc(guide.streamUrl)}" playsinline webkit-playsinline x-webkit-airplay="allow" controls preload="metadata" ${guide.coverData ? `poster="${guide.coverData}"` : ""}></video>
+               <div class="kr-danmaku-layer" id="kr-danmaku-layer"></div>
+             </div>`
+          : `<div class="kr-guide-empty" style="margin:14px;padding:28px 16px;">
+               <p style="margin:0 0 8px;font-size:1.5rem;">🎬</p>
+               <strong>还没有绑定视频文件</strong>
+               <p style="margin:6px 0 14px;font-size:0.78rem;">选择本地 MP4 视频上传至私密云盘，点开即可秒播</p>
+               <label class="kr-btn-primary" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;border-radius:999px;">
+                 <span>📤 选择并上传视频</span>
+                 <input id="kr-guide-bind-video-in" type="file" accept="video/mp4,video/quicktime,video/webm" hidden>
+               </label>
+             </div>`)
+      : (slideImgs.length
+          ? `<div class="kr-xhs-carousel-wrap">
+               <div class="kr-xhs-carousel" id="kr-xhs-carousel">
+                 ${slideImgs.map((src) => `<div class="kr-xhs-slide"><img src="${src}" alt="${esc(guide.title)}"></div>`).join("")}
+               </div>
+               ${slideImgs.length > 1 ? `<span class="kr-xhs-slide-count" id="kr-xhs-slide-count">1/${slideImgs.length}</span>` : ""}
+             </div>
+             ${
+               slideImgs.length > 1
+                 ? `<div class="kr-xhs-dots" id="kr-xhs-dots">
+                      ${slideImgs.map((_, i) => `<span class="kr-xhs-dot${i === 0 ? " is-active" : ""}"></span>`).join("")}
+                    </div>`
+                 : ""
+             }`
+          : "");
+
+    const chaptersHtml = isVid && chapters.length
+      ? `<div class="kr-guide-chapters">
+           ${chapters.map((c) => `<button type="button" class="kr-guide-chap-btn" data-chap-sec="${c.timeSec}"><em>${fmtSec(c.timeSec)}</em>${esc(c.label)}</button>`).join("")}
+         </div>`
+      : "";
+
+    const stepsHtml = !isVid && steps.length
+      ? `<div class="kr-guide-steps-list">
+           ${steps
+             .map(
+               (st, idx) => `
+                 <div class="kr-guide-step-card">
+                   <strong>${idx + 1}. ${esc(st.title || "动作要点")}</strong>
+                   ${st.desc ? `<p style="margin:0;font-size:0.86rem;line-height:1.62;color:var(--kr-text-soft);">${esc(st.desc)}</p>` : ""}
+                   ${st.tip ? `<small style="color:var(--kr-amber);">💡 ${esc(st.tip)}</small>` : ""}
+                 </div>`
+             )
+             .join("")}
+         </div>`
+      : "";
+
+    const tagPills = [
+      ...(guide.isPeriodFriendly ? ["经期友好"] : []),
+      ...(CAT_LABELS[guide.category] ? [CAT_LABELS[guide.category]] : []),
+      ...tags
+    ].filter((v, i, a) => v && a.indexOf(v) === i);
+
+    bodyEl.innerHTML = `
+      ${mediaHtml}
+      <div id="kr-guide-bind-progress" class="kr-guide-upload-progress"></div>
+      ${chaptersHtml}
+      <article class="kr-xhs-article">
+        <h2 class="kr-xhs-note-title">${esc(guide.title)}</h2>
+        ${guide.subtitle ? `<p class="kr-xhs-note-sub">${esc(guide.subtitle)}</p>` : ""}
+        ${!isVid && guide.articleBody ? `<p class="kr-xhs-note-sub">${esc(guide.articleBody)}</p>` : ""}
+        ${stepsHtml}
+        ${tagPills.length ? `<div class="kr-xhs-tags">${tagPills.map((t) => `<span class="kr-xhs-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
+        <div class="kr-xhs-note-meta">
+          <span>${isVid ? "视频跟练" : "图文笔记"}</span>
+          ${guide.durationSec > 0 ? `<span>· 约 ${Math.max(1, Math.round(guide.durationSec / 60))} 分钟</span>` : ""}
+          <span>· 已跟练 ${guide.completedCount || 0} 次</span>
+        </div>
+      </article>
+    `;
+
+    renderBottomBar();
+
+    // Direct video bind (when course has no video yet)
+    bodyEl.querySelector("#kr-guide-bind-video-in")?.addEventListener("change", (ev) => {
+      const f = ev.target?.files?.[0];
+      if (f) handleBindOrReplaceVideo(f);
+    });
+
+    // Swipe carousel indicator sync
+    const car = bodyEl.querySelector("#kr-xhs-carousel");
+    if (car && slideImgs.length > 1) {
+      car.addEventListener("scroll", () => {
+        const idx = Math.round(car.scrollLeft / Math.max(1, car.clientWidth));
+        const cnt = bodyEl.querySelector("#kr-xhs-slide-count");
+        if (cnt) cnt.textContent = `${Math.min(slideImgs.length, idx + 1)}/${slideImgs.length}`;
+        bodyEl.querySelectorAll("#kr-xhs-dots .kr-xhs-dot").forEach((d, i) => d.classList.toggle("is-active", i === idx));
+      }, { passive: true });
+    }
+
+    // Video events: danmaku auto-trigger & iOS codec error hint
+    const videoEl = $("kr-guide-video-el");
+    if (videoEl) {
+      videoEl.addEventListener("error", () => {
+        const prog = $("kr-guide-bind-progress");
+        if (prog) {
+          prog.textContent = "⚠️ 该视频编码可能不被手机支持，请点右上角「···」→「🔄 替换视频」上传 H.264 通用版 MP4。";
+        }
+      });
+      videoEl.addEventListener("timeupdate", () => {
+        const t = videoEl.currentTime || 0;
+        if (t < lastVideoTime - 2) shownNoteIds.clear();
+        lastVideoTime = t;
+        if (!danmakuEnabled || !currentGuide?.notes?.length) return;
+        for (const n of currentGuide.notes) {
+          if (!shownNoteIds.has(n.id) && t >= n.timeSec && t <= n.timeSec + 2.2) {
+            shownNoteIds.add(n.id);
+            pushDanmakuBubble(n);
+          }
+        }
+      });
+    }
+
+    // Chapter jump
+    bodyEl.querySelectorAll("[data-chap-sec]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (videoEl) {
+          videoEl.currentTime = Number(btn.dataset.chapSec) || 0;
+          videoEl.play().catch(() => {});
+          shownNoteIds.clear();
+        }
+      });
     });
 
     KR()?.openModal?.("kr-guide-player-modal");
   }
 
   function closeGuidePlayer() {
+    closeDrawer();
     const v = $("kr-guide-video-el");
     if (v) {
       try { v.pause(); } catch {}
@@ -585,6 +749,7 @@
     KR()?.closeModal?.("kr-guide-player-modal");
   }
 
+  /* ==================== 7. MEDIA HELPERS & CREATE MODAL ==================== */
   function captureVideoMeta(file) {
     return new Promise((resolve) => {
       const url = URL.createObjectURL(file);
@@ -618,12 +783,37 @@
     });
   }
 
+  function compressCoverImage(file) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        let out = "";
+        try {
+          const maxW = 720;
+          const scale = Math.min(1, maxW / (img.naturalWidth || maxW));
+          const c = document.createElement("canvas");
+          c.width = Math.max(120, Math.round(img.naturalWidth * scale));
+          c.height = Math.max(120, Math.round(img.naturalHeight * scale));
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL("image/jpeg", 0.76);
+        } catch {}
+        URL.revokeObjectURL(url);
+        resolve(out);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve("");
+      };
+      img.src = url;
+    });
+  }
+
   function openCreateGuideModal() {
     createKind = "video";
     pendingVideoFile = null;
     pendingCoverData = "";
     pendingVideoDur = 0;
-    draftSteps = [{ title: "", desc: "", tip: "", imageData: "" }];
     syncCreateFormMode();
     const form = $("kr-guide-create-form");
     if (form) form.reset();
@@ -655,6 +845,11 @@
     });
 
     $("kr-guides-new-btn")?.addEventListener("click", openCreateGuideModal);
+    $("kr-gp-more-btn")?.addEventListener("click", () => {
+      if (activeDrawer === "settings") closeDrawer();
+      else openDrawer("settings");
+    });
+    $("kr-xhs-drawer-backdrop")?.addEventListener("click", closeDrawer);
 
     document.querySelectorAll("#kr-gc-kind-seg [data-gc-kind]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -677,6 +872,15 @@
       if (titleIn && !titleIn.value.trim()) {
         titleIn.value = f.name.replace(/\.[^.]+$/, "").slice(0, 60);
       }
+    });
+
+    $("kr-gc-cover-file")?.addEventListener("change", async (ev) => {
+      const f = ev.target?.files?.[0];
+      if (!f) return;
+      const prog = $("kr-gc-progress");
+      if (prog) prog.textContent = "正在优化封面图片…";
+      pendingCoverData = await compressCoverImage(f);
+      if (prog) prog.textContent = pendingCoverData ? "✓ 封面图已就绪" : "封面读取失败，可重试";
     });
 
     document.querySelectorAll("[data-close-modal='kr-guide-player-modal']").forEach((el) => {
@@ -716,7 +920,7 @@
           body: JSON.stringify(payload)
         });
         if (!res.ok || !res.data?.guide) {
-          KR()?.showToast?.(res?.data?.error || "创建教程失败", 2600);
+          KR()?.showToast?.(res?.data?.error || "发布教程失败", 2600);
           return;
         }
         let created = res.data.guide;
@@ -739,10 +943,11 @@
           }
         }
         guides.unshift(created);
+        saveGuidesSwr();
         updateGuideNavCount();
         renderGuidesGrid();
         KR()?.closeModal?.("kr-guide-create-modal");
-        KR()?.showToast?.(`✦ 已收入教学讲解库：「${created.title}」`, 2600);
+        KR()?.showToast?.(`✦ 已发布笔记：「${created.title}」`, 2600);
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;

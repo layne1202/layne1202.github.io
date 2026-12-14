@@ -1,212 +1,414 @@
 /* ==========================================================================
-   栖光运动间 · 「教程」教学讲解库 & 心动弹幕跟练器 (gym-guides.css)
+   栖光运动间 · 「教程」小红书风格双列瀑布流 + 沉浸简约笔记详情 (gym-guides.css)
    ========================================================================== */
 
 .kr-guides-view {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-bottom: 18px;
+  gap: 10px;
+  padding-bottom: 22px;
 }
 
-.kr-guides-hero {
+/* ==================== 1. XHS MINIMAL TOP CATEGORY & PUBLISH BAR ==================== */
+.kr-xhs-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px 18px;
-  border-radius: 20px;
-  background: linear-gradient(135deg, rgba(217, 132, 92, 0.14), rgba(90, 143, 115, 0.12));
-  border: 1px solid var(--kr-border);
-}
-.kr-guides-hero-copy h2 {
-  margin: 0 0 4px;
-  font-size: 1.12rem;
-  color: var(--kr-text);
-}
-.kr-guides-hero-copy p {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--kr-muted);
+  gap: 10px;
+  padding: 2px 2px 4px;
 }
 
 .kr-guides-cats {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
   overflow-x: auto;
-  padding: 2px 0 4px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
 .kr-guides-cats::-webkit-scrollbar { display: none; }
+
 .kr-guide-cat-pill {
+  position: relative;
   flex: 0 0 auto;
-  padding: 7px 14px;
+  padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid var(--kr-border);
-  background: var(--kr-surface);
-  color: var(--kr-text-soft);
-  font-size: 0.8rem;
+  border: none;
+  background: transparent;
+  color: var(--kr-muted);
+  font-size: 0.88rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: color 0.18s ease, background 0.18s ease, transform 0.15s ease;
 }
+.kr-guide-cat-pill:active { transform: scale(0.95); }
 .kr-guide-cat-pill.is-active {
+  color: var(--kr-text);
+  font-weight: 700;
+  background: var(--kr-surface);
+  box-shadow: 0 2px 8px rgba(24, 18, 12, 0.06);
+}
+.kr-guide-cat-pill.is-active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 14px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--kr-amber);
+  transform: translateX(-50%);
+}
+
+.kr-xhs-fab-new {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: none;
   background: var(--kr-amber);
   color: #fff;
-  border-color: transparent;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
   box-shadow: 0 4px 12px rgba(212, 120, 74, 0.28);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.kr-xhs-fab-new:active { transform: scale(0.95); }
+
+/* ==================== 2. XHS 2-COLUMN WATERFALL MASONRY FEED ==================== */
+.kr-guides-masonry {
+  column-count: 2;
+  column-gap: 9px;
+  width: 100%;
+}
+@media (min-width: 720px) {
+  .kr-guides-masonry {
+    column-count: 3;
+    column-gap: 14px;
+  }
+}
+@media (min-width: 1080px) {
+  .kr-guides-masonry {
+    column-count: 4;
+    column-gap: 16px;
+  }
 }
 
-.kr-guides-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 14px;
-}
-
-.kr-guide-card {
-  display: flex;
-  flex-direction: column;
-  border-radius: 20px;
+.kr-xhs-card {
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+  margin-bottom: 9px;
+  border-radius: 14px;
   background: var(--kr-surface);
-  border: 1px solid var(--kr-border);
+  border: 1px solid rgba(128, 112, 96, 0.12);
   overflow: hidden;
   cursor: pointer;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  box-shadow: 0 2px 10px rgba(20, 16, 12, 0.04);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
 }
-.kr-guide-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--kr-border-strong);
-  box-shadow: var(--kr-shadow);
+@media (min-width: 720px) {
+  .kr-xhs-card {
+    margin-bottom: 14px;
+    border-radius: 16px;
+  }
+  .kr-xhs-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(20, 16, 12, 0.09);
+  }
 }
-.kr-guide-card.is-pinned {
-  border-color: rgba(217, 132, 92, 0.45);
-}
+.kr-xhs-card:active { transform: scale(0.985); }
 
-.kr-guide-thumb {
+.kr-xhs-cover {
   position: relative;
-  aspect-ratio: 16 / 9;
-  background: linear-gradient(135deg, #2a2420, #3d3028);
+  width: 100%;
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: var(--kr-surface-2);
 }
-.kr-guide-thumb img {
+.kr-xhs-cover.is-tall { aspect-ratio: 3 / 4; }
+.kr-xhs-cover.is-square { aspect-ratio: 1 / 1; }
+.kr-xhs-cover.is-wide { aspect-ratio: 4 / 3; }
+
+.kr-xhs-cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-.kr-guide-thumb-fallback {
+
+/* Editorial typography cover fallback (like XHS graphic note covers!) */
+.kr-xhs-poster-fallback {
+  width: 100%;
+  height: 100%;
+  padding: 18px 14px 16px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  color: rgba(255, 250, 244, 0.86);
-  font-size: 0.84rem;
+  justify-content: space-between;
+  color: #2B211A;
+  background: linear-gradient(155deg, #F6EDE2 0%, #EAD6C3 55%, #DFC0A8 100%);
 }
-.kr-guide-thumb-fallback span {
-  font-size: 2rem;
+.kr-xhs-poster-fallback.has-pin {
+  padding-top: 36px;
 }
-.kr-guide-play-badge {
+.kr-xhs-poster-fallback.is-period {
+  background: linear-gradient(155deg, #F9ECEF 0%, #F1D3DC 55%, #E7BAC7 100%);
+  color: #46232D;
+}
+.kr-xhs-poster-fallback.is-stretch {
+  background: linear-gradient(155deg, #EDF4EF 0%, #D3E6DA 55%, #BDD9C8 100%);
+  color: #1F352A;
+}
+.kr-xhs-poster-fallback.is-core {
+  background: linear-gradient(155deg, #EEF1F7 0%, #D6DFEE 55%, #C0CFE6 100%);
+  color: #1E293D;
+}
+.kr-xhs-poster-fallback.is-video {
+  background: linear-gradient(155deg, #2A221D 0%, #3E2E24 55%, #553B2C 100%);
+  color: #FDF5EC;
+}
+.kr-xhs-poster-kicker {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.72;
+  text-transform: uppercase;
+}
+.kr-xhs-poster-title {
+  font-size: 1.02rem;
+  font-weight: 800;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.kr-xhs-poster-foot {
+  font-size: 0.7rem;
+  opacity: 0.68;
+  font-weight: 600;
+}
+
+/* Signature XHS subtle top-right play badge (never blocks the face/center!) */
+.kr-xhs-play-dot {
   position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 48px;
-  height: 48px;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
-  background: rgba(20, 16, 13, 0.62);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: rgba(16, 14, 12, 0.48);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.15rem;
-  padding-left: 3px;
-}
-.kr-guide-badges-tl {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.kr-guide-badge {
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  background: rgba(18, 15, 13, 0.68);
-  color: #FFFBF7;
-  backdrop-filter: blur(6px);
-}
-.kr-guide-badge.is-pin {
-  background: rgba(196, 107, 80, 0.92);
-}
-.kr-guide-badge.is-period {
-  background: rgba(188, 92, 118, 0.9);
-}
-.kr-guide-dur-pill {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  padding: 3px 8px;
-  border-radius: 8px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  background: rgba(14, 12, 10, 0.74);
-  color: #fff;
+  font-size: 0.62rem;
+  padding-left: 2px;
 }
 
-.kr-guide-card-body {
-  padding: 13px 15px 14px;
+.kr-xhs-pin-dot {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(196, 102, 72, 0.88);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  backdrop-filter: blur(4px);
+}
+
+.kr-xhs-dur {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(12, 10, 9, 0.58);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.kr-xhs-card-body {
+  padding: 9px 10px 10px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
-.kr-guide-card-title {
+
+.kr-xhs-card-title {
   margin: 0;
-  font-size: 0.98rem;
-  font-weight: 700;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--kr-text);
-  line-height: 1.35;
-}
-.kr-guide-card-sub {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--kr-muted);
-  line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  text-wrap: pretty;
 }
-.kr-guide-card-foot {
-  margin-top: 4px;
+
+.kr-xhs-card-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 0.74rem;
+  gap: 6px;
+  font-size: 0.7rem;
   color: var(--kr-muted);
 }
-.kr-guide-danmaku-tag {
-  color: var(--kr-amber);
-  font-weight: 600;
+
+.kr-xhs-author-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.kr-xhs-mini-av {
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #D98A5F, #B56042);
+  color: #fff;
+  font-size: 0.58rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.kr-xhs-mini-av.is-her {
+  background: linear-gradient(135deg, #E2889F, #C05A78);
+}
+.kr-xhs-author-mini span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* ==================== IMMERSIVE PLAYER & DANMAKU STAGE ==================== */
+.kr-xhs-stat-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================== 3. IMMERSIVE XHS NOTE DETAIL SHEET ==================== */
+.kr-xhs-modal .kr-xhs-note-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  height: min(92dvh, 840px);
+  max-height: 94dvh;
+  padding: 0;
+  border-radius: 22px 22px 0 0;
+  overflow: hidden;
+  background: var(--kr-bg);
+}
+@media (min-width: 720px) {
+  .kr-xhs-modal .kr-xhs-note-sheet {
+    border-radius: 22px;
+    height: min(88dvh, 820px);
+  }
+}
+
+.kr-xhs-note-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--kr-surface);
+  border-bottom: 1px solid rgba(128, 112, 96, 0.12);
+  z-index: 4;
+}
+
+.kr-xhs-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--kr-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.16s ease;
+}
+.kr-xhs-icon-btn:hover { background: var(--kr-surface-2); }
+.kr-xhs-icon-btn:active { transform: scale(0.93); }
+
+.kr-xhs-author-bar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kr-xhs-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #D98A5F, #B56042);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.kr-xhs-avatar.is-her {
+  background: linear-gradient(135deg, #E2889F, #C05A78);
+}
+.kr-xhs-author-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--kr-text);
+}
+.kr-xhs-cat-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: var(--kr-surface-2);
+  color: var(--kr-muted);
+}
+
+.kr-xhs-note-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  background: var(--kr-bg);
+}
+
+/* Full-bleed clean Video Stage */
 .kr-guide-video-stage {
   position: relative;
-  border-radius: 16px;
-  overflow: hidden;
-  background: #0D0E12;
+  width: 100%;
+  background: #0B0C10;
   aspect-ratio: 16 / 9;
+  max-height: 52dvh;
 }
 .kr-guide-video-stage video {
   width: 100%;
@@ -231,61 +433,146 @@
 .kr-danmaku-pill {
   align-self: flex-start;
   max-width: 92%;
-  padding: 7px 13px;
+  padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(24, 19, 16, 0.78);
+  background: rgba(20, 16, 14, 0.72);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 226, 185, 0.32);
+  border: 1px solid rgba(255, 226, 185, 0.28);
   color: #FFF7EE;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   line-height: 1.35;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
-  animation: krDanmakuPop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  animation: krDanmakuPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .kr-danmaku-pill strong {
   color: #F6B98E;
   margin-right: 4px;
 }
 @keyframes krDanmakuPop {
-  from { opacity: 0; transform: translateY(-10px) scale(0.95); }
+  from { opacity: 0; transform: translateY(-8px) scale(0.96); }
   to { opacity: 1; transform: none; }
 }
 
-.kr-guide-controls-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  margin-top: 10px;
-}
-.kr-guide-ctrl-btn {
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--kr-border);
+/* Swipeable XHS Graphic Carousel */
+.kr-xhs-carousel-wrap {
+  position: relative;
+  width: 100%;
   background: var(--kr-surface-2);
-  color: var(--kr-text-soft);
-  font-size: 0.76rem;
-  font-weight: 600;
-  cursor: pointer;
 }
-.kr-guide-ctrl-btn.is-active {
-  background: rgba(217, 132, 92, 0.18);
-  color: var(--kr-amber);
-  border-color: rgba(217, 132, 92, 0.45);
+.kr-xhs-carousel {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.kr-xhs-carousel::-webkit-scrollbar { display: none; }
+.kr-xhs-slide {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  position: relative;
+  aspect-ratio: 4 / 3;
+  max-height: 48dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--kr-surface-2);
+}
+.kr-xhs-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.kr-xhs-slide-count {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(16, 14, 12, 0.56);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.kr-xhs-dots {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 0 4px;
+  background: var(--kr-bg);
+}
+.kr-xhs-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--kr-border-strong);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.kr-xhs-dot.is-active {
+  width: 14px;
+  background: var(--kr-amber);
 }
 
-.kr-guide-chapters {
+/* Clean Note Editorial Body (XHS Reading Rhythm) */
+.kr-xhs-article {
+  padding: 16px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.kr-xhs-note-title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--kr-text);
+  text-wrap: balance;
+}
+.kr-xhs-note-sub {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.68;
+  color: var(--kr-text-soft);
+  white-space: pre-wrap;
+}
+.kr-xhs-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
+  gap: 8px;
 }
+.kr-xhs-tag {
+  font-size: 0.8rem;
+  color: var(--kr-amber);
+  font-weight: 500;
+}
+.kr-xhs-note-meta {
+  font-size: 0.74rem;
+  color: var(--kr-muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Compact horizontal chapter chips (only shown when chapters exist) */
+.kr-guide-chapters {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 10px 14px 2px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.kr-guide-chapters::-webkit-scrollbar { display: none; }
 .kr-guide-chap-btn {
+  flex: 0 0 auto;
   padding: 5px 10px;
-  border-radius: 10px;
+  border-radius: 999px;
   border: 1px solid var(--kr-border);
-  background: var(--kr-surface-2);
+  background: var(--kr-surface);
   color: var(--kr-text-soft);
   font-size: 0.74rem;
   cursor: pointer;
@@ -295,58 +582,195 @@
   font-variant-numeric: tabular-nums;
   color: var(--kr-amber);
   margin-right: 4px;
+  font-weight: 600;
 }
 
-.kr-guide-danmaku-box {
-  margin-top: 14px;
-  padding: 13px;
-  border-radius: 16px;
-  background: var(--kr-surface-2);
-  border: 1px solid var(--kr-border);
+/* Graphic step list */
+.kr-guide-steps-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  margin-top: 4px;
 }
-.kr-guide-danmaku-head {
+.kr-guide-step-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--kr-surface);
+  border: 1px solid rgba(128, 112, 96, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kr-guide-step-card strong {
+  font-size: 0.88rem;
+  color: var(--kr-text);
+}
+.kr-guide-step-card img {
+  width: 100%;
+  max-height: 240px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+/* ==================== 4. XHS STICKY BOTTOM INTERACTION BAR ==================== */
+.kr-xhs-bottom-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px calc(9px + env(safe-area-inset-bottom, 0px));
+  background: var(--kr-surface);
+  border-top: 1px solid rgba(128, 112, 96, 0.14);
+  z-index: 4;
+}
+
+.kr-xhs-say-pill {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: none;
+  background: var(--kr-surface-2);
+  color: var(--kr-muted);
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kr-xhs-act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--kr-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.kr-xhs-act-btn.is-primary {
+  background: rgba(217, 132, 92, 0.15);
+  color: var(--kr-amber);
+  padding: 0 13px;
+}
+.kr-xhs-act-btn:active { transform: scale(0.95); }
+
+/* ==================== 5. FOLDED BOTTOM DRAWERS (SETTINGS & DANMAKU) ==================== */
+.kr-xhs-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 10, 9, 0.42);
+  backdrop-filter: blur(2px);
+  z-index: 10;
+}
+.kr-xhs-drawer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 72%;
+  overflow-y: auto;
+  background: var(--kr-surface);
+  border-radius: 20px 20px 0 0;
+  padding: 14px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.22);
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: krXhsDrawerUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes krXhsDrawerUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.kr-xhs-drawer-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.kr-guide-danmaku-head strong {
-  font-size: 0.86rem;
+.kr-xhs-drawer-head strong {
+  font-size: 0.94rem;
   color: var(--kr-text);
 }
+
+.kr-xhs-setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kr-xhs-setting-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--kr-muted);
+}
+.kr-xhs-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kr-guide-ctrl-btn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--kr-border);
+  background: var(--kr-surface-2);
+  color: var(--kr-text-soft);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kr-guide-ctrl-btn.is-active {
+  background: rgba(217, 132, 92, 0.16);
+  color: var(--kr-amber);
+  border-color: rgba(217, 132, 92, 0.45);
+}
+.kr-guide-ctrl-btn.is-danger {
+  color: #D94848;
+  border-color: rgba(217, 72, 72, 0.28);
+}
+
 .kr-guide-danmaku-form {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
 }
 .kr-guide-danmaku-form input[type="text"] {
-  flex: 1 1 160px;
-  padding: 8px 11px;
-  border-radius: 11px;
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 999px;
   border: 1px solid var(--kr-border);
-  background: var(--kr-surface);
+  background: var(--kr-surface-2);
   color: var(--kr-text);
-  font-size: 0.82rem;
+  font-size: 0.84rem;
 }
 .kr-guide-danmaku-time {
-  width: 66px;
-  padding: 8px 6px;
-  border-radius: 11px;
+  width: 62px;
+  padding: 9px 6px;
+  border-radius: 999px;
   border: 1px solid var(--kr-border);
-  background: var(--kr-surface);
-  color: var(--kr-text);
-  font-size: 0.8rem;
+  background: var(--kr-surface-2);
+  color: var(--kr-amber);
+  font-size: 0.78rem;
+  font-weight: 700;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 .kr-guide-note-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  max-height: 210px;
+  gap: 8px;
+  max-height: 240px;
   overflow-y: auto;
 }
 .kr-guide-note-item {
@@ -354,16 +778,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 9px 11px;
   border-radius: 12px;
-  background: var(--kr-surface);
-  border: 1px solid var(--kr-border);
-  font-size: 0.8rem;
+  background: var(--kr-surface-2);
+  font-size: 0.82rem;
 }
 .kr-guide-note-main {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   flex: 1;
   min-width: 0;
   cursor: pointer;
@@ -380,7 +803,7 @@
 }
 .kr-guide-note-txt {
   color: var(--kr-text);
-  line-height: 1.35;
+  line-height: 1.4;
   word-break: break-word;
 }
 .kr-guide-note-del {
@@ -394,55 +817,18 @@
 }
 .kr-guide-note-del:hover { color: #D94848; }
 
-/* Article Reader Steps */
-.kr-guide-article-body {
-  font-size: 0.9rem;
-  line-height: 1.72;
-  color: var(--kr-text);
-  white-space: pre-wrap;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--kr-surface-2);
-}
-.kr-guide-steps-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 10px;
-}
-.kr-guide-step-card {
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--kr-surface-2);
-  border: 1px solid var(--kr-border);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.kr-guide-step-card img {
-  width: 100%;
-  max-height: 240px;
-  object-fit: cover;
-  border-radius: 10px;
-}
-
-.kr-guide-player-foot {
-  margin-top: 14px;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 .kr-guide-empty {
+  column-span: all;
   text-align: center;
   padding: 40px 18px;
-  border-radius: 20px;
+  border-radius: 18px;
   background: var(--kr-surface);
   border: 1px dashed var(--kr-border-strong);
   color: var(--kr-muted);
 }
 
 .kr-guide-upload-progress {
+  padding: 0 16px;
   margin-top: 6px;
   font-size: 0.78rem;
   color: var(--kr-amber);
