@@ -1060,6 +1060,7 @@
     } else {
       feedEl.innerHTML = recent.map((w) => renderWorkoutRowHtml(w)).join("");
     }
+    window.KineticGuides?.renderTodayShowcase?.();
 
     // PC Desktop 14-Day Duo Rhythm Matrix (zero extra network requests, computed in <0.2ms!)
     const pcBody = $("kr-pc-rhythm-body");
@@ -1207,7 +1208,8 @@
             ${
               isMine
                 ? `<button type="button" class="kr-mini-btn" data-edit-wk="${escapeHtml(w.id)}">编辑</button>
-                   <button type="button" class="kr-mini-btn" data-share-wk="${escapeHtml(w.id)}">💬 晒到陪练</button>
+                   <button type="button" class="kr-mini-btn" data-note-wk="${escapeHtml(w.id)}">📕 晒笔记</button>
+                   <button type="button" class="kr-mini-btn" data-share-wk="${escapeHtml(w.id)}">💬 发聊天</button>
                    <button type="button" class="kr-mini-btn is-danger" data-del-wk="${escapeHtml(w.id)}">删除</button>
                    ${w.cheeredByPartner ? `<span class="kr-mini-btn is-cheered">👏 ${escapeHtml(roleName(partnerRole()))}：${escapeHtml(w.cheerNote || "加油！")}</span>` : ""}`
                 : `${
@@ -3300,6 +3302,14 @@
         joinPartnerWorkout(joinBtn.dataset.joinWk).finally(() => {
           joinBtn.disabled = false;
         });
+        return;
+      }
+      const noteWkBtn = ev.target.closest("[data-note-wk]");
+      if (noteWkBtn) {
+        const wk = state.workouts.find((x) => x.id === noteWkBtn.dataset.noteWk);
+        if (wk && window.KineticGuides?.openShareWorkoutNote) {
+          window.KineticGuides.openShareWorkoutNote(wk);
+        }
         return;
       }
       const shareBtn = ev.target.closest("[data-share-wk]");

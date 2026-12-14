@@ -1043,6 +1043,515 @@
 .kr-xhs-lb-nav[hidden] { display: none; }
 
 /* ==========================================================================
+   9. COUPLE NOTES SOCIAL ENGINE (LIKES, DOUBLE-TAP HEART, COMMENTS, WORKOUT LINKAGE & HOME SHOWCASE)
+   ========================================================================== */
+
+/* Waterfall Card Interactive Heart + Comment Count + Linked Workout Pill */
+.kr-xhs-wk-pill {
+  position: absolute;
+  left: 7px;
+  bottom: 7px;
+  max-width: calc(100% - 56px);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(16, 14, 12, 0.60);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #FFE4A8;
+  font-size: 0.62rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kr-xhs-card-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+.kr-xhs-cmt-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.7rem;
+  color: var(--kr-muted);
+  font-variant-numeric: tabular-nums;
+}
+.kr-xhs-like-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 5px;
+  margin: -3px -5px -3px 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--kr-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+.kr-xhs-like-mini.is-liked {
+  color: var(--xhs-red);
+}
+.kr-xhs-like-mini.is-popping svg,
+.kr-xhs-act-btn.is-liked.is-popping svg {
+  animation: krXhsHeartPop 0.36s cubic-bezier(0.18, 0.89, 0.32, 1.42);
+}
+@keyframes krXhsHeartPop {
+  0% { transform: scale(0.75); }
+  55% { transform: scale(1.32); }
+  100% { transform: scale(1); }
+}
+
+/* Double-Tap 3D Floating Heart Burst on Media Stage */
+.kr-xhs-dbl-heart {
+  position: fixed;
+  z-index: 9999;
+  width: 78px;
+  height: 78px;
+  margin-left: -39px;
+  margin-top: -39px;
+  pointer-events: none;
+  color: #FF2442;
+  filter: drop-shadow(0 8px 20px rgba(255, 36, 66, 0.48));
+  animation: krXhsDblBurst 0.78s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+}
+@keyframes krXhsDblBurst {
+  0% { opacity: 0; transform: scale(0.35) rotate(-10deg); }
+  25% { opacity: 1; transform: scale(1.18) rotate(6deg); }
+  55% { opacity: 1; transform: scale(0.98) rotate(-3deg) translateY(-6px); }
+  100% { opacity: 0; transform: scale(1.32) translateY(-34px); }
+}
+
+/* Embedded Linked Workout Achievement Card inside Note Detail */
+.kr-xhs-wk-embed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 36, 66, 0.07), rgba(217, 132, 92, 0.10));
+  border: 1px solid rgba(255, 36, 66, 0.20);
+}
+.kr-xhs-wk-embed-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.kr-xhs-wk-embed-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--kr-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+.kr-xhs-wk-embed-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kr-xhs-wk-embed-copy strong {
+  font-size: 0.84rem;
+  color: var(--kr-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kr-xhs-wk-embed-copy small {
+  font-size: 0.72rem;
+  color: var(--kr-text-soft);
+}
+.kr-xhs-wk-embed-cta {
+  flex: 0 0 auto;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: none;
+  background: var(--xhs-red);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.kr-xhs-wk-embed-cta:active { transform: scale(0.95); }
+
+/* Follow-Along Completion Strip (shown cleanly on workout tutorials) */
+.kr-xhs-follow-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 14px;
+  background: var(--kr-surface-2);
+  border: 1px solid rgba(128, 112, 96, 0.14);
+}
+.kr-xhs-follow-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.kr-xhs-follow-info strong {
+  font-size: 0.82rem;
+  color: var(--kr-text);
+}
+.kr-xhs-follow-info small {
+  font-size: 0.71rem;
+  color: var(--kr-muted);
+}
+.kr-xhs-follow-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Couple Mutual-Like Resonance Badge */
+.kr-xhs-mutual-like {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--xhs-red-soft);
+  color: var(--xhs-red);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+/* Full Xiaohongshu Comment Thread Section */
+.kr-xhs-comments-sec {
+  padding: 14px 16px 26px;
+  border-top: 1px solid rgba(128, 112, 96, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.kr-xhs-cmt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: var(--kr-muted);
+  font-weight: 600;
+}
+.kr-xhs-quick-replies {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.kr-xhs-quick-replies::-webkit-scrollbar { display: none; }
+.kr-xhs-qreply-chip {
+  flex: 0 0 auto;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 112, 96, 0.16);
+  background: var(--kr-surface-2);
+  color: var(--kr-text-soft);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.kr-xhs-qreply-chip:hover {
+  border-color: rgba(255, 36, 66, 0.36);
+  color: var(--xhs-red);
+}
+.kr-xhs-qreply-chip:active { transform: scale(0.95); }
+
+.kr-xhs-cmt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.kr-xhs-cmt-empty {
+  padding: 18px 10px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--kr-muted);
+}
+.kr-xhs-cmt-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.kr-xhs-cmt-av {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #D98A5F, #B56042);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.kr-xhs-cmt-av.is-her {
+  background: linear-gradient(135deg, #E2889F, #C05A78);
+}
+.kr-xhs-cmt-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.kr-xhs-cmt-author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--kr-muted);
+  font-weight: 600;
+}
+.kr-xhs-author-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--kr-surface-2);
+  color: var(--kr-text-soft);
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+.kr-xhs-cmt-txt {
+  margin: 0;
+  font-size: 0.87rem;
+  line-height: 1.52;
+  color: var(--kr-text);
+  word-break: break-word;
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+.kr-xhs-cmt-reply-to {
+  color: var(--kr-muted);
+  font-size: 0.82rem;
+}
+.kr-xhs-cmt-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.71rem;
+  color: var(--kr-muted);
+}
+.kr-xhs-cmt-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--kr-muted);
+  font-size: 0.71rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kr-xhs-cmt-link:hover { color: var(--kr-text); }
+.kr-xhs-cmt-link.is-del:hover { color: #D94848; }
+
+/* Bottom Social Bar & Inline Comment Composer */
+.kr-xhs-act-btn.is-liked {
+  color: var(--xhs-red);
+}
+.kr-xhs-act-btn.is-pinned {
+  color: #E69A28;
+}
+.kr-xhs-composer-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.kr-xhs-composer-in-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--kr-surface-2);
+  border: 1px solid rgba(255, 36, 66, 0.32);
+}
+.kr-xhs-reply-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--xhs-red-soft);
+  color: var(--xhs-red);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.kr-xhs-reply-chip button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+.kr-xhs-composer-in-wrap input {
+  flex: 1;
+  min-width: 0;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0;
+  font-size: 0.86rem;
+  color: var(--kr-text);
+  outline: none;
+}
+.kr-xhs-send-pill {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: none;
+  background: var(--xhs-red);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.kr-xhs-send-pill:disabled { opacity: 0.45; }
+
+/* Publisher Workout Picker List */
+.kr-xhs-wk-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kr-xhs-wk-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid rgba(128, 112, 96, 0.16);
+  background: var(--kr-surface-2);
+  color: var(--kr-text);
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+.kr-xhs-wk-opt.is-active {
+  border-color: var(--xhs-red);
+  background: var(--xhs-red-soft);
+  color: var(--xhs-red);
+  font-weight: 700;
+}
+.kr-xhs-wk-opt small {
+  color: var(--kr-muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+/* Kinetic Room Home ("此刻") Latest Couple Notes Horizontal Showcase */
+.kr-today-notes-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kr-today-note-new-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #FF2442 0%, #E61B37 100%);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(255, 36, 66, 0.25);
+}
+.kr-today-note-new-btn:active { transform: scale(0.95); }
+
+.kr-today-notes-rail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 2px;
+}
+@media (max-width: 440px) {
+  .kr-today-notes-rail {
+    display: flex;
+    overflow-x: auto;
+    gap: 9px;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .kr-today-notes-rail::-webkit-scrollbar { display: none; }
+  .kr-today-note-mini {
+    flex: 0 0 136px;
+    width: 136px;
+  }
+}
+.kr-today-note-mini {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(128, 112, 96, 0.13);
+  background: var(--kr-surface-2);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.16s ease;
+}
+.kr-today-note-mini:active { transform: scale(0.98); }
+.kr-today-note-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 4.6;
+  overflow: hidden;
+  background: var(--kr-surface);
+}
+.kr-today-note-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.kr-today-note-body {
+  padding: 7px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.kr-today-note-body strong {
+  font-size: 0.77rem;
+  line-height: 1.32;
+  color: var(--kr-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.kr-today-note-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: var(--kr-muted);
+}
+
+/* ==========================================================================
    8. AUTHENTIC XIAOHONGSHU 3-STAGE PUBLISHER
       (Entry Action Sheet -> Media/Cover Studio -> Final Publish Note Page)
    ========================================================================== */

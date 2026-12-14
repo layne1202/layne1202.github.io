@@ -44,7 +44,7 @@
       })();
     </script>
     <link rel="stylesheet" href="gym.css?v=20261209d">
-    <link rel="stylesheet" href="gym-guides.css?v=20261214t">
+    <link rel="stylesheet" href="gym-guides.css?v=20261214u">
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
     <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261214r">
@@ -146,7 +146,7 @@
               <em class="kr-nav-cnt" id="kr-nav-wk-cnt">0</em>
             </button>
             <button type="button" class="kr-nav-btn" data-kr-tab="guides">
-              <span>教程</span>
+              <span>笔记</span>
               <em class="kr-nav-cnt" id="kr-nav-guides-cnt">0</em>
             </button>
           </nav>
@@ -208,6 +208,21 @@
             </button>
           </div>
 
+          <!-- Couple Latest Notes Horizontal Showcase (Seamless Kinetic Room <-> Notes Linkage!) -->
+          <article class="kr-card kr-today-notes-card" id="kr-today-notes-card">
+            <div class="kr-card-head">
+              <div>
+                <span class="kr-kicker">COUPLE NOTES · 双人生活与汗水笔记</span>
+                <h2>最新笔记动态</h2>
+              </div>
+              <div class="kr-today-notes-acts">
+                <button type="button" class="kr-today-note-new-btn" id="kr-today-new-note-btn">+ 发笔记</button>
+                <button type="button" class="kr-text-btn" data-kr-jump="guides">全部 →</button>
+              </div>
+            </div>
+            <div class="kr-today-notes-rail" id="kr-today-notes-rail"></div>
+          </article>
+
           <!-- Full-Width Recent Couple Activity Stream (Clean & Uncluttered) -->
           <article class="kr-card kr-recent-card">
             <div class="kr-card-head">
@@ -241,8 +256,8 @@
                   <span>拍体态</span>
                 </button>
                 <button type="button" class="kr-pc-qbtn" data-pc-act="guides">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                  <span>教程库</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                  <span>双人笔记</span>
                 </button>
               </div>
             </div>
@@ -364,18 +379,18 @@
           </article>
         </section>
 
-        <!-- ==================== TAB 4: 教程 · 小红书风格双列瀑布流教学笔记 ==================== -->
+        <!-- ==================== TAB 4: 笔记 · 小红书风格双列瀑布流万物与运动社区 ==================== -->
         <section id="kr-view-guides" class="kr-view kr-guides-view" hidden>
           <div class="kr-xhs-topbar">
-            <div class="kr-guides-cats" id="kr-guides-cats" role="tablist" aria-label="教程分类">
+            <div class="kr-guides-cats" id="kr-guides-cats" role="tablist" aria-label="笔记频道">
               <button type="button" class="kr-guide-cat-pill is-active" data-guide-cat="all">发现</button>
-              <button type="button" class="kr-guide-cat-pill" data-guide-cat="posture">体态</button>
-              <button type="button" class="kr-guide-cat-pill" data-guide-cat="stretch">拉伸</button>
+              <button type="button" class="kr-guide-cat-pill" data-guide-cat="daily">日常</button>
+              <button type="button" class="kr-guide-cat-pill" data-guide-cat="workout">打卡</button>
+              <button type="button" class="kr-guide-cat-pill" data-guide-cat="follow">跟练</button>
               <button type="button" class="kr-guide-cat-pill" data-guide-cat="period">经期</button>
-              <button type="button" class="kr-guide-cat-pill" data-guide-cat="core">核心</button>
-              <button type="button" class="kr-guide-cat-pill" data-guide-cat="article">图文</button>
+              <button type="button" class="kr-guide-cat-pill" data-guide-cat="life">心愿</button>
             </div>
-            <button type="button" class="kr-xhs-fab-new" id="kr-guides-new-btn" title="发布视频或图文笔记" aria-label="发布笔记">
+            <button type="button" class="kr-xhs-fab-new" id="kr-guides-new-btn" title="发布图文或视频笔记" aria-label="发布笔记">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>发布</span>
               <em class="kr-xhs-draft-dot" id="kr-guides-draft-dot" hidden title="有未发布的草稿"></em>
@@ -405,9 +420,9 @@
         </button>
         <button type="button" class="kr-dock-btn" data-kr-tab="guides">
           <span class="kr-dock-ico-wrap">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h6M9 11h4"/></svg>
           </span>
-          <span>教程</span>
+          <span>笔记</span>
         </button>
       </nav>
     </div>
@@ -864,10 +879,10 @@
       </div>
     </div>
 
-    <!-- ==================== GUIDE NOTE DETAIL & UPLOAD MODALS (XHS STYLE) ==================== -->
+    <!-- ==================== NOTE DETAIL & PUBLISHER MODALS (XHS STYLE) ==================== -->
     <div id="kr-guide-player-modal" class="kr-modal kr-xhs-modal" hidden>
       <div class="kr-modal-backdrop" data-close-modal="kr-guide-player-modal"></div>
-      <div class="kr-modal-sheet kr-xhs-note-sheet" role="dialog" aria-modal="true" aria-label="教程详情">
+      <div class="kr-modal-sheet kr-xhs-note-sheet" role="dialog" aria-modal="true" aria-label="笔记详情">
         <div class="kr-xhs-note-head">
           <button type="button" class="kr-xhs-icon-btn" data-close-modal="kr-guide-player-modal" aria-label="返回">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -897,7 +912,7 @@
       </div>
       <div class="kr-xhs-lb-stage" id="kr-xhs-lb-stage">
         <button type="button" class="kr-xhs-lb-nav is-prev" id="kr-xhs-lb-prev" aria-label="上一张">‹</button>
-        <img id="kr-xhs-lb-img" src="" alt="教程大图">
+        <img id="kr-xhs-lb-img" src="" alt="笔记大图">
         <button type="button" class="kr-xhs-lb-nav is-next" id="kr-xhs-lb-next" aria-label="下一张">›</button>
       </div>
     </div>
@@ -955,7 +970,7 @@
 
     <div id="kr-guide-create-modal" class="kr-modal kr-xhs-pub-modal" hidden>
       <div class="kr-modal-backdrop" id="kr-xhs-pub-backdrop"></div>
-      <div class="kr-modal-sheet kr-xhs-pub-sheet" role="dialog" aria-modal="true" aria-label="发布教程笔记">
+      <div class="kr-modal-sheet kr-xhs-pub-sheet" role="dialog" aria-modal="true" aria-label="发布笔记">
         <!-- Hidden native file inputs shared by Entry Sheet, Studio, and Publish Page -->
         <input id="kr-gc-images-file" type="file" accept="image/*" multiple hidden>
         <input id="kr-gc-video-file" type="file" accept="video/mp4,video/quicktime,video/webm" hidden>
@@ -1054,7 +1069,7 @@
 
             <!-- 3. Borderless Multiline Body + #Topic / @Partner / Emoji Toolbar -->
             <div class="kr-xhs-editor-box">
-              <textarea id="kr-gc-article-body" rows="5" maxlength="4000" placeholder="添加正文，分享动作要点、呼吸节奏或跟练感受…&#10;支持用 Emoji 分段，点击下方可快速添加 #话题"></textarea>
+              <textarea id="kr-gc-article-body" rows="5" maxlength="4000" placeholder="添加正文，分享今日日常、美食好物、运动战报或跟练心得…&#10;支持用 Emoji 分段，点击下方可快速添加 #话题"></textarea>
 
               <!-- Selected Topic Pills -->
               <div class="kr-xhs-chosen-tags" id="kr-gc-selected-tags" hidden></div>
@@ -1084,7 +1099,7 @@
               </div>
             </div>
 
-            <!-- 4. Xiaohongshu Flat Cell List Rows (归属频道 / 跟练时长 / 高级选项) -->
+            <!-- 4. Xiaohongshu Flat Cell List Rows (归属频道 / 关联运动打卡 / 跟练时长 / 高级选项) -->
             <div class="kr-xhs-cell-list">
               <!-- Cell 1: Category -->
               <div class="kr-xhs-cell-group">
@@ -1094,29 +1109,47 @@
                     <span>归属频道</span>
                   </span>
                   <span class="kr-xhs-cell-right">
-                    <span id="kr-xhs-cat-val">🧘‍♀️ 体态骨盆</span>
+                    <span id="kr-xhs-cat-val">✨ 日常碎片</span>
                     <i class="kr-xhs-cell-arr">›</i>
                   </span>
                 </button>
                 <div class="kr-xhs-cell-expand" id="kr-xhs-expand-cat" hidden>
                   <div class="kr-xhs-pill-grid" id="kr-xhs-cat-pills">
-                    <button type="button" class="is-active" data-cat-opt="posture" data-cat-label="🧘‍♀️ 体态骨盆">🧘‍♀️ 体态骨盆</button>
-                    <button type="button" data-cat-opt="stretch" data-cat-label="✨ 拉伸放松">✨ 拉伸放松</button>
+                    <button type="button" class="is-active" data-cat-opt="daily" data-cat-label="✨ 日常碎片">✨ 日常碎片</button>
+                    <button type="button" data-cat-opt="workout" data-cat-label="🔥 运动打卡">🔥 运动打卡</button>
+                    <button type="button" data-cat-opt="life" data-cat-label="📍 探店/心愿">📍 探店/心愿</button>
+                    <button type="button" data-cat-opt="posture" data-cat-label="🧘‍♀️ 体态跟练">🧘‍♀️ 体态跟练</button>
+                    <button type="button" data-cat-opt="stretch" data-cat-label="🌿 拉伸放松">🌿 拉伸放松</button>
                     <button type="button" data-cat-opt="period" data-cat-label="🌙 经期舒缓">🌙 经期舒缓</button>
-                    <button type="button" data-cat-opt="core" data-cat-label="💪 核心力量">💪 核心力量</button>
-                    <button type="button" data-cat-opt="cardio" data-cat-label="🔥 有氧燃脂">🔥 有氧燃脂</button>
-                    <button type="button" data-cat-opt="article" data-cat-label="📖 图文干货">📖 图文干货</button>
+                    <button type="button" data-cat-opt="core" data-cat-label="💪 核心燃脂">💪 核心燃脂</button>
                   </div>
-                  <input type="hidden" id="kr-gc-category" value="posture">
+                  <input type="hidden" id="kr-gc-category" value="daily">
                 </div>
               </div>
 
-              <!-- Cell 2: Duration -->
+              <!-- Cell 2: Link Recent Workout Check-In (Kinetic Room <-> Notes Deep Linkage!) -->
               <div class="kr-xhs-cell-group">
+                <button type="button" class="kr-xhs-cell" id="kr-xhs-cell-wk">
+                  <span class="kr-xhs-cell-left">
+                    <em class="kr-xhs-cell-ico">⚡</em>
+                    <span>关联运动记录</span>
+                  </span>
+                  <span class="kr-xhs-cell-right">
+                    <span id="kr-xhs-wk-val">不关联</span>
+                    <i class="kr-xhs-cell-arr">›</i>
+                  </span>
+                </button>
+                <div class="kr-xhs-cell-expand" id="kr-xhs-expand-wk" hidden>
+                  <div class="kr-xhs-wk-picker" id="kr-xhs-wk-picker"></div>
+                </div>
+              </div>
+
+              <!-- Cell 3: Follow-Along Duration (auto-shown for follow-along channels or videos) -->
+              <div class="kr-xhs-cell-group" id="kr-xhs-group-dur" hidden>
                 <button type="button" class="kr-xhs-cell" id="kr-xhs-cell-dur">
                   <span class="kr-xhs-cell-left">
                     <em class="kr-xhs-cell-ico">⏱</em>
-                    <span>预计跟练时长</span>
+                    <span>跟练时长</span>
                   </span>
                   <span class="kr-xhs-cell-right">
                     <span id="kr-xhs-dur-val">8 分钟</span>
@@ -1139,7 +1172,7 @@
                 </div>
               </div>
 
-              <!-- Cell 3: Advanced Options (经期友好 / 置顶推荐) -->
+              <!-- Cell 4: Advanced Options (经期友好 / 置顶推荐) -->
               <div class="kr-xhs-cell-group">
                 <button type="button" class="kr-xhs-cell" id="kr-xhs-cell-adv">
                   <span class="kr-xhs-cell-left">
@@ -1245,7 +1278,7 @@
 
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261214s" defer></script>
-    <script src="gym.js?v=20261214m" defer></script>
-    <script src="gym-guides.js?v=20261214t" defer></script>
+    <script src="gym.js?v=20261214u" defer></script>
+    <script src="gym-guides.js?v=20261214u" defer></script>
   </body>
 </html>

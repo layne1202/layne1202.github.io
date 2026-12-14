@@ -1,5 +1,5 @@
 /**
- * 栖光运动间 · 「教程」小红书风格双列瀑布流 + 沉浸式视频/图文笔记 (gym-guides.js)
+ * 栖光运动间 · 「笔记」小红书风格双人万物与运动社区（双列瀑布流 + 点赞评论 + 双击红心 + 运动联动）
  */
 (function () {
   "use strict";
@@ -7,6 +7,10 @@
   const $ = (id) => document.getElementById(id);
   const CAT_LABELS = {
     all: "发现",
+    daily: "日常",
+    workout: "打卡",
+    follow: "跟练",
+    life: "心愿",
     posture: "体态",
     stretch: "拉伸",
     period: "经期",
@@ -14,6 +18,7 @@
     cardio: "有氧",
     article: "图文"
   };
+  const FOLLOW_CATS = new Set(["posture", "stretch", "period", "core", "cardio", "article"]);
 
   let guides = [];
   let loaded = false;
@@ -37,6 +42,10 @@
   let stickerStyle = "none"; // "none" | "cream" | "red" | "ink"
   let stickerText = "";
   let selectedTags = [];
+  let pendingWorkoutRef = null;
+  let composerOpen = false;
+  let replyTarget = null; // { id, role, name }
+  let deepLinkHandled = false;
   let pickIntent = ""; // "entry-photo" | "append-photo" | "entry-video" | "replace-video"
   let videoObjUrl = "";
   let scrubVideoEl = null;
@@ -47,9 +56,9 @@
   let deleteConfirmId = "";
   let activeDrawer = ""; // "" | "settings" | "danmaku"
   const MAX_ARTICLE_IMAGES = 12;
-  const GUIDES_SWR_KEY = "kr-guides-swr-v1";
+  const GUIDES_SWR_KEY = "kr-guides-swr-v2";
   const XHS_DRAFT_KEY = "kr-xhs-guide-draft-v1";
-  const HOT_TOPICS = ["骨盆回正", "体态改善", "睡前拉伸", "经期舒缓", "核心塑形", "居家跟练", "肩颈放松", "动作干货"];
+  const HOT_TOPICS = ["日常碎片", "今日打卡", "美食种草", "想和你一起", "骨盆回正", "睡前拉伸", "经期呵护", "体态蜕变", "好物分享"];
   const FILTER_CSS = {
     none: "none",
     warm: "saturate(1.18) sepia(0.11) brightness(1.04)",
@@ -58,10 +67,13 @@
     soft: "brightness(1.06) contrast(0.95) saturate(1.06)"
   };
   const CAT_DISPLAY = {
-    posture: "🧘‍♀️ 体态骨盆",
-    stretch: "✨ 拉伸放松",
+    daily: "✨ 日常碎片",
+    workout: "🔥 运动打卡",
+    life: "📍 探店/心愿",
+    posture: "🧘‍♀️ 体态跟练",
+    stretch: "🌿 拉伸放松",
     period: "🌙 经期舒缓",
-    core: "💪 核心力量",
+    core: "💪 核心燃脂",
     cardio: "🔥 有氧燃脂",
     article: "📖 图文干货"
   };
@@ -81,6 +93,41 @@
     return safe
       .replace(/(#[^\s#@]{1,24})/g, '<span class="kr-xhs-inline-tag">$1</span>')
       .replace(/(@(?:娜娜|振国|王振国))/g, '<span class="kr-xhs-inline-tag">$1</span>');
+  }
+
+  function relTimeNote(iso) {
+    if (!iso) return "刚刚";
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return "";
+    const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    if (sec < 60) return "刚刚";
+    if (sec < 3600) return `${Math.floor(sec / 60)}分钟前`;
+    if (sec < 86400) return `${Math.floor(sec / 3600)}小时前`;
+    if (sec < 86400 * 7) return `${Math.floor(sec / 86400)}天前`;
+    return String(iso).slice(5, 10);
+  }
+
+  function isFollowAlongNote(g) {
+    if (!g) return false;
+    if (g.workoutRef?.isFollowAlong) return true;
+    return FOLLOW_CATS.has(g.category) && (g.kind === "video" || Number(g.durationSec) > 0 || Number(g.completedCount) > 0);
+  }
+
+  function heartSvg(filled, size = 14) {
+    return filled
+      ? `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`
+      : `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+  }
+
+  function spawnDoubleTapHeart(x, y) {
+    const el = document.createElement("div");
+    el.className = "kr-xhs-dbl-heart";
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.innerHTML = heartSvg(true, 76);
+    document.body.appendChild(el);
+    try { navigator.vibrate?.(15); } catch {}
+    setTimeout(() => el.remove(), 820);
   }
 
   function fmtSec(sec) {
@@ -114,6 +161,7 @@
         guides = arr;
         updateGuideNavCount();
         renderGuidesGrid();
+        renderTodayNotesRail();
         return true;
       }
     } catch {}
@@ -142,6 +190,8 @@
     if (loading) return;
     if (loaded && !force) {
       renderGuidesGrid();
+      renderTodayNotesRail();
+      checkDeepLinkNote();
       return;
     }
     loading = true;
@@ -154,11 +204,138 @@
         saveGuidesSwr();
         updateGuideNavCount();
         renderGuidesGrid();
+        renderTodayNotesRail();
+        checkDeepLinkNote();
         const pinnedVid = guides.find((g) => g.isPinned && g.streamUrl);
         if (pinnedVid) prewarmVideoEdge(pinnedVid);
       }
     } finally {
       loading = false;
+    }
+  }
+
+  function checkDeepLinkNote() {
+    if (deepLinkHandled || !guides.length) return;
+    try {
+      const wantId = new URLSearchParams(window.location.search).get("note");
+      if (!wantId) return;
+      const target = guides.find((g) => g.id === wantId);
+      if (target) {
+        deepLinkHandled = true;
+        KR()?.switchTab?.("guides");
+        setTimeout(() => openGuidePlayer(target), 120);
+      }
+    } catch {}
+  }
+
+  function renderTodayNotesRail() {
+    const rail = $("kr-today-notes-rail");
+    if (!rail) return;
+    const top3 = guides.slice(0, 3);
+    if (!top3.length) {
+      rail.innerHTML = `
+        <div class="kr-empty" style="grid-column:1/-1;padding:16px 12px;">
+          <strong>记录第一篇双人日常或运动笔记 ✦</strong>
+          <p style="margin:4px 0 0;font-size:0.78rem;">不管是美食好物、心情碎碎念还是流汗打卡，都可以发在这里互相点赞评论</p>
+        </div>
+      `;
+      return;
+    }
+    rail.innerHTML = top3
+      .map((g) => {
+        const isVid = g.kind !== "article";
+        const au = authorInfo(g.authorRole);
+        const stepImgs = Array.isArray(g.steps) ? g.steps.filter((s) => s?.imageData).map((s) => s.imageData) : [];
+        const coverImg = g.coverData || stepImgs[0] || "";
+        const likeCnt = Number(g.likeCount) || 0;
+        const cmtCnt = Number(g.commentCount) || (Array.isArray(g.comments) ? g.comments.length : 0);
+        return `
+          <article class="kr-today-note-mini" data-today-note="${esc(g.id)}">
+            <div class="kr-today-note-cover">
+              ${
+                coverImg
+                  ? `<img src="${coverImg}" alt="${esc(g.title)}" loading="lazy">`
+                  : `<div class="kr-xhs-poster-fallback" style="padding:10px;">
+                       <span class="kr-xhs-poster-kicker">${esc(CAT_LABELS[g.category] || "笔记")}</span>
+                       <div class="kr-xhs-poster-title" style="font-size:0.8rem;">${esc(g.title)}</div>
+                     </div>`
+              }
+              ${isVid ? `<span class="kr-xhs-play-dot" style="width:20px;height:20px;font-size:0.54rem;">▶</span>` : ""}
+            </div>
+            <div class="kr-today-note-body">
+              <strong>${esc(g.title)}</strong>
+              <div class="kr-today-note-meta">
+                <span>${esc(au.name)}</span>
+                <span>${g.likedByMe ? '<b style="color:#FF2442">♥</b>' : "♡"} ${likeCnt}${cmtCnt ? ` · 💬${cmtCnt}` : ""}</span>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+
+    rail.querySelectorAll("[data-today-note]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const g = guides.find((x) => x.id === el.dataset.todayNote);
+        if (g) openGuidePlayer(g);
+      });
+    });
+  }
+
+  async function toggleGuideLike(guideId, forceLike = null, btnEl = null) {
+    const g = guides.find((x) => x.id === guideId) || (currentGuide?.id === guideId ? currentGuide : null);
+    if (!g) return;
+    const myRole = KR()?.myRole?.() || "him";
+    const wasLiked = Boolean(g.likedByMe);
+    const nextLiked = typeof forceLike === "boolean" ? forceLike : !wasLiked;
+    if (nextLiked === wasLiked) {
+      if (nextLiked && btnEl) {
+        btnEl.classList.remove("is-popping");
+        void btnEl.offsetWidth;
+        btnEl.classList.add("is-popping");
+      }
+      return;
+    }
+
+    // Optimistic UI update (<5ms instant feedback!)
+    const roles = new Set(Array.isArray(g.likedRoles) ? g.likedRoles : []);
+    if (nextLiked) roles.add(myRole);
+    else roles.delete(myRole);
+    g.likedRoles = Array.from(roles);
+    g.likedByMe = nextLiked;
+    g.likeCount = g.likedRoles.length;
+    if (currentGuide?.id === guideId) {
+      currentGuide.likedRoles = g.likedRoles;
+      currentGuide.likedByMe = g.likedByMe;
+      currentGuide.likeCount = g.likeCount;
+      renderBottomBar();
+      const mutEl = $("kr-xhs-detail-mutual");
+      if (mutEl) mutEl.hidden = g.likeCount < 2;
+    }
+    saveGuidesSwr();
+    renderGuidesGrid();
+    renderTodayNotesRail();
+
+    const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+    const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(guideId)}/like`, {
+      method: "POST",
+      body: JSON.stringify({ liked: nextLiked })
+    });
+    if (res.ok && typeof res.data?.likeCount === "number") {
+      g.likedByMe = Boolean(res.data.liked);
+      g.likeCount = res.data.likeCount;
+      g.likedRoles = Array.isArray(res.data.likedRoles) ? res.data.likedRoles : g.likedRoles;
+      if (currentGuide?.id === guideId) {
+        currentGuide.likedByMe = g.likedByMe;
+        currentGuide.likeCount = g.likeCount;
+        currentGuide.likedRoles = g.likedRoles;
+        renderBottomBar();
+        const mutEl = $("kr-xhs-detail-mutual");
+        if (mutEl) mutEl.hidden = g.likeCount < 2;
+      }
+      saveGuidesSwr();
+      renderGuidesGrid();
+      renderTodayNotesRail();
     }
   }
 
@@ -175,6 +352,8 @@
     const filtered = guides.filter((g) => {
       if (activeCat === "all") return true;
       if (activeCat === "period") return Boolean(g.isPeriodFriendly || g.category === "period");
+      if (activeCat === "follow") return FOLLOW_CATS.has(g.category);
+      if (activeCat === "workout") return g.category === "workout" || Boolean(g.workoutRef && !g.workoutRef.isFollowAlong);
       if (activeCat === "article") return g.kind === "article" || g.category === "article";
       return g.category === activeCat;
     });
@@ -182,9 +361,9 @@
     if (!filtered.length) {
       grid.innerHTML = `
         <div class="kr-guide-empty">
-          <p style="margin:0 0 6px;font-size:1.35rem;">✦</p>
-          <strong>${guides.length ? "这个分类下还没有笔记" : "还没有发布教程笔记"}</strong>
-          <p style="margin:6px 0 0;font-size:0.78rem;">点右上角「+ 发布」，上传跟练视频或图文动作拆解</p>
+          <p style="margin:0 0 6px;font-size:1.35rem;">📕</p>
+          <strong>${guides.length ? "这个频道还没有笔记哦" : "还没有发布第一篇双人笔记"}</strong>
+          <p style="margin:6px 0 0;font-size:0.78rem;">点右上角「+ 发布」，分享生活碎片、美食心愿、运动打卡或跟练视频</p>
         </div>
       `;
       return;
@@ -197,6 +376,9 @@
         const stepImgs = Array.isArray(g.steps) ? g.steps.filter((s) => s?.imageData).map((s) => s.imageData) : [];
         const coverImg = g.coverData || stepImgs[0] || "";
         const multiCount = !isVid ? Math.max(stepImgs.length, g.coverData ? 1 : 0) : 0;
+        const likeCnt = Number(g.likeCount) || 0;
+        const cmtCnt = Number(g.commentCount) || (Array.isArray(g.comments) ? g.comments.length : 0);
+        const wkRef = g.workoutRef;
         // Staggered organic XHS aspect ratios for authentic waterfall rhythm
         const ratioClass = coverImg
           ? (isVid ? (idx % 3 === 0 ? "is-tall" : "is-wide") : "is-tall")
@@ -207,10 +389,10 @@
             ? "is-period"
             : g.category === "stretch"
               ? "is-stretch"
-              : g.category === "core"
+              : g.category === "core" || g.category === "workout"
                 ? "is-core"
                 : "";
-        const catShort = CAT_LABELS[g.category] || (isVid ? "跟练" : "图文");
+        const catShort = CAT_LABELS[g.category] || (isVid ? "视频" : "笔记");
 
         return `
           <article class="kr-xhs-card" data-guide-open="${esc(g.id)}">
@@ -221,11 +403,12 @@
                   : `<div class="kr-xhs-poster-fallback ${fallbackTheme}${g.isPinned ? " has-pin" : ""}">
                        <span class="kr-xhs-poster-kicker">${esc(catShort)} · ${isVid ? "VIDEO" : "NOTE"}</span>
                        <div class="kr-xhs-poster-title">${esc(g.title)}</div>
-                       <span class="kr-xhs-poster-foot">${g.isPeriodFriendly ? "经期友好" : (g.durationSec > 0 ? `${Math.max(1, Math.round(g.durationSec / 60))} 分钟跟练` : "双人精选")}</span>
+                       <span class="kr-xhs-poster-foot">${wkRef?.title ? `${esc(wkRef.icon || "⚡")} ${wkRef.durationMin ? `${wkRef.durationMin}m · ` : ""}${esc(wkRef.title)}` : (g.isPeriodFriendly ? "经期友好" : "双人笔记")}</span>
                      </div>`
               }
               ${g.isPinned ? `<span class="kr-xhs-pin-dot">置顶</span>` : ""}
               ${isVid ? `<span class="kr-xhs-play-dot" aria-hidden="true">▶</span>` : (multiCount > 1 ? `<span class="kr-xhs-multi-dot" aria-hidden="true">🖼 ${multiCount}</span>` : "")}
+              ${coverImg && wkRef?.title ? `<span class="kr-xhs-wk-pill">${esc(wkRef.icon || "⚡")} ${wkRef.durationMin ? `${wkRef.durationMin}m ` : ""}${esc(wkRef.title)}</span>` : ""}
               ${isVid && g.durationSec > 0 ? `<span class="kr-xhs-dur">${fmtSec(g.durationSec)}</span>` : ""}
             </div>
             <div class="kr-xhs-card-body">
@@ -235,9 +418,12 @@
                   <span class="kr-xhs-mini-av${au.isHer ? " is-her" : ""}">${esc(au.initial)}</span>
                   <span>${esc(au.name)}</span>
                 </span>
-                <span class="kr-xhs-stat-mini" title="已跟练次数">
-                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-                  <span>${g.completedCount || 0}</span>
+                <span class="kr-xhs-card-stats">
+                  ${cmtCnt > 0 ? `<span class="kr-xhs-cmt-mini" title="${cmtCnt} 条评论">💬 ${cmtCnt}</span>` : ""}
+                  <button type="button" class="kr-xhs-like-mini${g.likedByMe ? " is-liked" : ""}" data-card-like="${esc(g.id)}" aria-label="点赞" title="点赞笔记">
+                    ${heartSvg(Boolean(g.likedByMe), 13)}
+                    <span>${likeCnt || "赞"}</span>
+                  </button>
                 </span>
               </div>
             </div>
@@ -246,13 +432,21 @@
       })
       .join("");
 
+    grid.querySelectorAll("[data-card-like]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        toggleGuideLike(btn.dataset.cardLike, null, btn);
+      });
+    });
+
     grid.querySelectorAll("[data-guide-open]").forEach((card) => {
       const g = guides.find((x) => x.id === card.dataset.guideOpen);
       if (g?.streamUrl) {
         card.addEventListener("pointerenter", () => prewarmVideoEdge(g), { once: true, passive: true });
         card.addEventListener("touchstart", () => prewarmVideoEdge(g), { once: true, passive: true });
       }
-      card.addEventListener("click", () => {
+      card.addEventListener("click", (ev) => {
+        if (ev.target.closest("[data-card-like]")) return;
         if (g) openGuidePlayer(g);
       });
     });
@@ -399,6 +593,7 @@
                  <span class="kr-xhs-setting-label">跟练体验</span>
                  <div class="kr-xhs-chip-row">
                    <button type="button" class="kr-guide-ctrl-btn${danmakuEnabled ? " is-active" : ""}" id="kr-guide-dm-toggle">💬 心动弹幕：${danmakuEnabled ? "开" : "关"}</button>
+                   <button type="button" class="kr-guide-ctrl-btn" id="kr-guide-dm-manage">💌 时间轴弹幕 (${(currentGuide.notes || []).length})</button>
                    <button type="button" class="kr-guide-ctrl-btn${mirrored ? " is-active" : ""}" id="kr-guide-mirror-btn">🪞 镜面翻转</button>
                    <button type="button" class="kr-guide-ctrl-btn${wakeLock ? " is-active" : ""}" id="kr-guide-wakelock-btn">☀️ 屏幕常亮</button>
                  </div>
@@ -437,6 +632,9 @@
         danmakuEnabled = !danmakuEnabled;
         if (!danmakuEnabled && $("kr-danmaku-layer")) $("kr-danmaku-layer").innerHTML = "";
         renderDrawer();
+      });
+      dr.querySelector("#kr-guide-dm-manage")?.addEventListener("click", () => {
+        openDrawer("danmaku");
       });
       dr.querySelector("#kr-guide-mirror-btn")?.addEventListener("click", () => {
         mirrored = !mirrored;
@@ -507,8 +705,9 @@
           saveGuidesSwr();
           updateGuideNavCount();
           renderGuidesGrid();
+          renderTodayNotesRail();
           closeGuidePlayer();
-          KR()?.showToast?.("已删除这条教程笔记", 2000);
+          KR()?.showToast?.("已删除这篇笔记", 2000);
         }
       });
       return;
@@ -605,59 +804,276 @@
     }
   }
 
-  /* ==================== 5. XHS STICKY BOTTOM ACTION BAR ==================== */
+  /* ==================== 5. XHS STICKY BOTTOM SOCIAL BAR & COMMENT COMPOSER ==================== */
+  async function submitGuideComment(rawText) {
+    const text = String(rawText || "").trim();
+    if (!text || !currentGuide) return false;
+    const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+    const payload = {
+      text,
+      replyToId: replyTarget?.id || "",
+      replyToRole: replyTarget?.role || ""
+    };
+    const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/comments`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    if (res.ok && Array.isArray(res.data?.comments)) {
+      currentGuide.comments = res.data.comments;
+      currentGuide.commentCount = res.data.commentCount ?? res.data.comments.length;
+      const idx = guides.findIndex((x) => x.id === currentGuide.id);
+      if (idx !== -1) {
+        guides[idx].comments = currentGuide.comments;
+        guides[idx].commentCount = currentGuide.commentCount;
+      }
+      composerOpen = false;
+      replyTarget = null;
+      saveGuidesSwr();
+      renderGuidesGrid();
+      renderTodayNotesRail();
+      renderCommentsSection();
+      renderBottomBar();
+      KR()?.showToast?.("💬 评论已发出 ✦", 1600);
+      return true;
+    }
+    KR()?.showToast?.(res?.data?.error || "评论发送失败", 2200);
+    return false;
+  }
+
+  async function triggerFollowComplete(btn) {
+    if (!currentGuide) return;
+    if (btn) btn.disabled = true;
+    try {
+      const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+      const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/complete`, { method: "POST" });
+      if (res.ok) {
+        if (res.data?.guide) {
+          const idx = guides.findIndex((x) => x.id === currentGuide.id);
+          if (idx !== -1) guides[idx] = res.data.guide;
+          currentGuide = res.data.guide;
+        }
+        if (res.data?.workout && KR()?.getState) {
+          const st = KR().getState();
+          if (Array.isArray(st.workouts)) st.workouts.unshift(res.data.workout);
+          KR()?.recomputeClientSummary?.();
+          KR()?.markTabsDirty?.("today", "logs");
+        }
+        saveGuidesSwr();
+        renderGuidesGrid();
+        renderTodayNotesRail();
+        renderBottomBar();
+        const cntSpan = $("kr-xhs-follow-done-cnt");
+        if (cntSpan) cntSpan.textContent = String(currentGuide.completedCount || 0);
+        KR()?.spawnKineticConfetti?.();
+        KR()?.showToast?.(`🎉 太棒了！已完成「${currentGuide.title}」并记入今日打卡`, 3000);
+      } else {
+        KR()?.showToast?.(res?.data?.error || "打卡失败，请重试", 2200);
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function openCommentComposer(replyObj = null) {
+    replyTarget = replyObj;
+    composerOpen = true;
+    renderBottomBar();
+    setTimeout(() => $("kr-xhs-cmt-input")?.focus(), 40);
+  }
+
   function renderBottomBar() {
     const bar = $("kr-gp-bottom-bar");
     if (!bar || !currentGuide) return;
-    const isVid = currentGuide.kind !== "article";
-    const noteCnt = Array.isArray(currentGuide.notes) ? currentGuide.notes.length : 0;
+
+    if (composerOpen) {
+      bar.innerHTML = `
+        <form id="kr-xhs-composer-form" class="kr-xhs-composer-form">
+          <div class="kr-xhs-composer-in-wrap">
+            ${
+              replyTarget
+                ? `<span class="kr-xhs-reply-chip">回复 ${esc(replyTarget.name)}<button type="button" id="kr-xhs-clear-reply" aria-label="取消回复">×</button></span>`
+                : ""
+            }
+            <input id="kr-xhs-cmt-input" type="text" maxlength="500" placeholder="${replyTarget ? `回复 ${replyTarget.name}…` : "说点什么，给 TA 点情绪价值…"}" autocomplete="off">
+          </div>
+          <button type="submit" class="kr-xhs-send-pill" id="kr-xhs-cmt-send">发送</button>
+        </form>
+      `;
+      bar.querySelector("#kr-xhs-clear-reply")?.addEventListener("click", () => {
+        replyTarget = null;
+        renderBottomBar();
+        $("kr-xhs-cmt-input")?.focus();
+      });
+      bar.querySelector("#kr-xhs-cmt-input")?.addEventListener("blur", (ev) => {
+        setTimeout(() => {
+          const inp = $("kr-xhs-cmt-input");
+          if (inp && !inp.value.trim() && document.activeElement !== $("kr-xhs-cmt-send")) {
+            composerOpen = false;
+            replyTarget = null;
+            renderBottomBar();
+          }
+        }, 160);
+      });
+      bar.querySelector("#kr-xhs-composer-form")?.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const inp = $("kr-xhs-cmt-input");
+        const btn = $("kr-xhs-cmt-send");
+        if (!inp || !inp.value.trim()) return;
+        if (btn) btn.disabled = true;
+        await submitGuideComment(inp.value);
+        if (btn) btn.disabled = false;
+      });
+      return;
+    }
+
+    const likeCnt = Number(currentGuide.likeCount) || 0;
+    const liked = Boolean(currentGuide.likedByMe);
+    const cmtCnt = Number(currentGuide.commentCount) || (Array.isArray(currentGuide.comments) ? currentGuide.comments.length : 0);
+    const isFollow = isFollowAlongNote(currentGuide);
 
     bar.innerHTML = `
-      <button type="button" class="kr-xhs-say-pill" id="kr-xhs-say-btn">
-        ${isVid ? "说点什么，发条心动弹幕…" : "说点什么，给 TA 留句批注…"}
+      <button type="button" class="kr-xhs-say-pill" id="kr-xhs-say-btn">✏️ 说点什么…</button>
+      <button type="button" class="kr-xhs-act-btn${liked ? " is-liked" : ""}" id="kr-xhs-like-btn" title="点赞">
+        ${heartSvg(liked, 18)}
+        <span>${likeCnt || "赞"}</span>
       </button>
-      <button type="button" class="kr-xhs-act-btn is-primary" id="kr-guide-complete-btn" title="练完一键打卡记入今日运动">
-        <span>✦ 打卡</span>
-        <span>${currentGuide.completedCount || 0}</span>
+      <button type="button" class="kr-xhs-act-btn" id="kr-xhs-cmt-btn" title="查看与发表评论">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        <span>${cmtCnt || "评论"}</span>
       </button>
-      <button type="button" class="kr-xhs-act-btn" id="kr-xhs-dm-open-btn" title="查看全部弹幕与留言">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-        <span>${noteCnt}</span>
-      </button>
+      ${
+        isFollow
+          ? `<button type="button" class="kr-xhs-act-btn is-primary" id="kr-guide-complete-btn" title="完成跟练一键记入今日运动">
+               <span>✦ 跟练</span>
+               <span>${currentGuide.completedCount || 0}</span>
+             </button>`
+          : `<button type="button" class="kr-xhs-act-btn${currentGuide.isPinned ? " is-pinned" : ""}" id="kr-xhs-pin-btn" title="置顶收藏">
+               <span>${currentGuide.isPinned ? "★" : "☆"}</span>
+               <span>${currentGuide.isPinned ? "已置顶" : "置顶"}</span>
+             </button>`
+      }
     `;
 
-    bar.querySelector("#kr-xhs-say-btn")?.addEventListener("click", () => openDrawer("danmaku"));
-    bar.querySelector("#kr-xhs-dm-open-btn")?.addEventListener("click", () => openDrawer("danmaku"));
-    bar.querySelector("#kr-guide-complete-btn")?.addEventListener("click", async (ev) => {
-      const btn = ev.currentTarget;
+    bar.querySelector("#kr-xhs-say-btn")?.addEventListener("click", () => openCommentComposer(null));
+    bar.querySelector("#kr-xhs-like-btn")?.addEventListener("click", (ev) => {
+      toggleGuideLike(currentGuide.id, null, ev.currentTarget);
+    });
+    bar.querySelector("#kr-xhs-cmt-btn")?.addEventListener("click", () => {
+      $("kr-xhs-comments-sec")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      openCommentComposer(null);
+    });
+    bar.querySelector("#kr-guide-complete-btn")?.addEventListener("click", (ev) => triggerFollowComplete(ev.currentTarget));
+    bar.querySelector("#kr-xhs-pin-btn")?.addEventListener("click", async () => {
       if (!currentGuide) return;
-      btn.disabled = true;
-      try {
+      const nextPin = !currentGuide.isPinned;
+      currentGuide.isPinned = nextPin;
+      renderBottomBar();
+      const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+      const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ isPinned: nextPin })
+      });
+      if (res.ok && res.data?.guide) {
+        const idx = guides.findIndex((x) => x.id === currentGuide.id);
+        if (idx !== -1) guides[idx] = res.data.guide;
+        currentGuide = res.data.guide;
+        guides.sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)) || String(b.createdAt).localeCompare(String(a.createdAt)));
+        saveGuidesSwr();
+        renderGuidesGrid();
+        renderTodayNotesRail();
+        renderBottomBar();
+        KR()?.showToast?.(nextPin ? "📌 已置顶到笔记最前" : "已取消置顶", 1600);
+      }
+    });
+  }
+
+  function renderCommentsSection() {
+    const sec = $("kr-xhs-comments-sec");
+    if (!sec || !currentGuide) return;
+    const comments = Array.isArray(currentGuide.comments) ? currentGuide.comments : [];
+    const myRole = KR()?.myRole?.() || "him";
+    const isWorkoutish = currentGuide.category === "workout" || Boolean(currentGuide.workoutRef) || isFollowAlongNote(currentGuide);
+    const quickChips = isWorkoutish
+      ? ["🔥 太自律了！", "💪 核心超稳", "🧊 递杯冰水夸夸", "🏃‍♀️ 我也跟练打卡啦"]
+      : ["🥰 太可爱了！", "🤤 下次一起去！", "📸 拍得真好看", "🫂 贴贴宝贝"];
+
+    sec.innerHTML = `
+      <div class="kr-xhs-cmt-head">
+        <span>共 ${comments.length} 条评论</span>
+        <span id="kr-xhs-detail-mutual" class="kr-xhs-mutual-like" ${Number(currentGuide.likeCount) >= 2 ? "" : "hidden"}>❤️ 双人同频喜爱</span>
+      </div>
+      <div class="kr-xhs-quick-replies">
+        ${quickChips.map((q) => `<button type="button" class="kr-xhs-qreply-chip" data-quick-cmt="${esc(q)}">${esc(q)}</button>`).join("")}
+      </div>
+      <div class="kr-xhs-cmt-list">
+        ${
+          comments.length
+            ? comments
+                .map((c) => {
+                  const au = authorInfo(c.authorRole);
+                  const isNoteAuthor = c.authorRole === currentGuide.authorRole;
+                  const canDel = c.authorRole === myRole || myRole === "him";
+                  const replyToName = c.replyToRole ? authorInfo(c.replyToRole).name : "";
+                  return `
+                    <div class="kr-xhs-cmt-item" data-cmt-id="${esc(c.id)}">
+                      <span class="kr-xhs-cmt-av${au.isHer ? " is-her" : ""}">${esc(au.initial)}</span>
+                      <div class="kr-xhs-cmt-main">
+                        <div class="kr-xhs-cmt-author">
+                          <span>${esc(au.name)}</span>
+                          ${isNoteAuthor ? `<em class="kr-xhs-author-pill">作者</em>` : ""}
+                        </div>
+                        <p class="kr-xhs-cmt-txt" data-reply-cmt="${esc(c.id)}" data-reply-role="${esc(c.authorRole)}" data-reply-name="${esc(au.name)}">${replyToName ? `<span class="kr-xhs-cmt-reply-to">回复 @${esc(replyToName)}：</span>` : ""}${formatXhsBodyHtml(c.text)}</p>
+                        <div class="kr-xhs-cmt-foot">
+                          <span>${esc(relTimeNote(c.createdAt))}</span>
+                          <button type="button" class="kr-xhs-cmt-link" data-reply-cmt="${esc(c.id)}" data-reply-role="${esc(c.authorRole)}" data-reply-name="${esc(au.name)}">回复</button>
+                          ${canDel ? `<button type="button" class="kr-xhs-cmt-link is-del" data-del-cmt="${esc(c.id)}">删除</button>` : ""}
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join("")
+            : `<div class="kr-xhs-cmt-empty">还没有评论，点上方快捷气泡给 TA 留第一句暖心话吧 ✨</div>`
+        }
+      </div>
+    `;
+
+    sec.querySelectorAll("[data-quick-cmt]").forEach((btn) => {
+      btn.addEventListener("click", () => submitGuideComment(btn.dataset.quickCmt));
+    });
+    sec.querySelectorAll("[data-reply-cmt]").forEach((el) => {
+      el.addEventListener("click", () => {
+        openCommentComposer({
+          id: el.dataset.replyCmt,
+          role: el.dataset.replyRole,
+          name: el.dataset.replyName
+        });
+      });
+    });
+    sec.querySelectorAll("[data-del-cmt]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const cid = btn.dataset.delCmt;
+        if (!cid || !currentGuide) return;
         const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/complete`, { method: "POST" });
-        if (res.ok) {
-          if (res.data?.guide) {
-            const idx = guides.findIndex((x) => x.id === currentGuide.id);
-            if (idx !== -1) guides[idx] = res.data.guide;
-            currentGuide = res.data.guide;
-          }
-          if (res.data?.workout && KR()?.getState) {
-            const st = KR().getState();
-            if (Array.isArray(st.workouts)) st.workouts.unshift(res.data.workout);
-            KR()?.recomputeClientSummary?.();
-            KR()?.markTabsDirty?.("today", "logs");
+        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/comments/${encodeURIComponent(cid)}`, {
+          method: "DELETE"
+        });
+        if (res.ok && Array.isArray(res.data?.comments)) {
+          currentGuide.comments = res.data.comments;
+          currentGuide.commentCount = res.data.commentCount ?? res.data.comments.length;
+          const idx = guides.findIndex((x) => x.id === currentGuide.id);
+          if (idx !== -1) {
+            guides[idx].comments = currentGuide.comments;
+            guides[idx].commentCount = currentGuide.commentCount;
           }
           saveGuidesSwr();
           renderGuidesGrid();
+          renderTodayNotesRail();
+          renderCommentsSection();
           renderBottomBar();
-          KR()?.spawnKineticConfetti?.();
-          KR()?.showToast?.(`🎉 太棒了！已完成「${currentGuide.title}」并记入今日打卡`, 3000);
-        } else {
-          KR()?.showToast?.(res?.data?.error || "打卡失败，请重试", 2200);
+          KR()?.showToast?.("已删除评论", 1400);
         }
-      } finally {
-        btn.disabled = false;
-      }
+      });
     });
   }
 
@@ -669,6 +1085,8 @@
     mirrored = false;
     playbackRate = 1;
     deleteConfirmId = "";
+    composerOpen = false;
+    replyTarget = null;
     closeDrawer();
 
     const bodyEl = $("kr-gp-body");
@@ -681,7 +1099,7 @@
       avEl.classList.toggle("is-her", au.isHer);
     }
     if ($("kr-gp-author")) $("kr-gp-author").textContent = au.name;
-    if ($("kr-gp-cat-tag")) $("kr-gp-cat-tag").textContent = CAT_LABELS[guide.category] || "教程";
+    if ($("kr-gp-cat-tag")) $("kr-gp-cat-tag").textContent = CAT_LABELS[guide.category] || "笔记";
     if ($("kr-gp-title")) $("kr-gp-title").textContent = guide.title;
 
     const isVid = guide.kind !== "article";
@@ -767,28 +1185,105 @@
       ...tags
     ].filter((v, i, a) => v && a.indexOf(v) === i);
 
-    const showSub = Boolean(guide.subtitle && guide.subtitle.trim() !== (guide.articleBody || "").trim());
-    const showBody = Boolean(guide.articleBody && guide.articleBody.trim());
+    const cleanSub = (guide.subtitle || "").trim();
+    const cleanBody = (guide.articleBody || "").trim();
+    const showBody = Boolean(cleanBody);
+    const showSub = Boolean(cleanSub && (!showBody || !cleanBody.includes(cleanSub)));
+    const wkRef = guide.workoutRef;
+    const isFollow = isFollowAlongNote(guide);
+    const myRole = KR()?.myRole?.() || "him";
+
+    const wkEmbedHtml = wkRef && wkRef.title
+      ? `<div class="kr-xhs-wk-embed">
+           <div class="kr-xhs-wk-embed-left">
+             <span class="kr-xhs-wk-embed-ico">${esc(wkRef.icon || "⚡")}</span>
+             <div class="kr-xhs-wk-embed-copy">
+               <strong>${esc(wkRef.title)}</strong>
+               <small>${wkRef.durationMin ? `${wkRef.durationMin} 分钟` : ""}${wkRef.calories ? ` · ${wkRef.calories} kcal` : ""}${wkRef.workoutDate ? ` · ${esc(wkRef.workoutDate)}` : ""}</small>
+             </div>
+           </div>
+           ${
+             guide.authorRole !== myRole && wkRef.id
+               ? `<button type="button" class="kr-xhs-wk-embed-cta" id="kr-xhs-join-linked-wk">🤝 合练同款</button>`
+               : `<button type="button" class="kr-xhs-wk-embed-cta" id="kr-xhs-log-same-wk">⚡ 记同款</button>`
+           }
+         </div>`
+      : "";
+
+    const followStripHtml = isFollow
+      ? `<div class="kr-xhs-follow-strip">
+           <div class="kr-xhs-follow-info">
+             <strong>🏃‍♀️ 跟练联动 · 练完自动同步今日运动打卡</strong>
+             <small>${guide.durationSec > 0 ? `预计 ${Math.max(1, Math.round(guide.durationSec / 60))} 分钟 · ` : ""}双人已累计跟练 <b id="kr-xhs-follow-done-cnt">${guide.completedCount || 0}</b> 次</small>
+           </div>
+           <div class="kr-xhs-follow-acts">
+             ${isVid ? `<button type="button" class="kr-xhs-mini-ghost" id="kr-xhs-inline-dm-btn">💌 弹幕 ${(guide.notes || []).length}</button>` : ""}
+             <button type="button" class="kr-xhs-wk-embed-cta" id="kr-xhs-inline-complete-btn">✦ 完成跟练</button>
+           </div>
+         </div>`
+      : "";
 
     bodyEl.innerHTML = `
-      ${mediaHtml}
+      <div id="kr-xhs-media-hit">${mediaHtml}</div>
       <div id="kr-guide-bind-progress" class="kr-guide-upload-progress"></div>
       ${chaptersHtml}
       <article class="kr-xhs-article">
         <h2 class="kr-xhs-note-title">${esc(guide.title)}</h2>
         ${showSub ? `<p class="kr-xhs-note-sub">${formatXhsBodyHtml(guide.subtitle)}</p>` : ""}
         ${showBody ? `<p class="kr-xhs-note-sub">${formatXhsBodyHtml(guide.articleBody)}</p>` : ""}
+        ${wkEmbedHtml}
+        ${followStripHtml}
         ${stepsHtml}
         ${tagPills.length ? `<div class="kr-xhs-tags">${tagPills.map((t) => `<span class="kr-xhs-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
         <div class="kr-xhs-note-meta">
-          <span>${isVid ? "视频跟练" : "图文笔记"}</span>
-          ${guide.durationSec > 0 ? `<span>· 约 ${Math.max(1, Math.round(guide.durationSec / 60))} 分钟</span>` : ""}
-          <span>· 已跟练 ${guide.completedCount || 0} 次</span>
+          <span>${esc(relTimeNote(guide.createdAt) || (isVid ? "视频笔记" : "图文笔记"))}</span>
+          <span>· ${isVid ? "视频" : "图文"}</span>
+          <span>· 双击画面可点赞 ♥</span>
         </div>
       </article>
+      <section class="kr-xhs-comments-sec" id="kr-xhs-comments-sec"></section>
     `;
 
+    renderCommentsSection();
     renderBottomBar();
+
+    // Double-tap / double-click media stage -> floating red heart + automatic Like!
+    const mediaHit = bodyEl.querySelector("#kr-xhs-media-hit");
+    if (mediaHit) {
+      let lastTapTs = 0;
+      let singleTapTimer = null;
+      mediaHit.addEventListener("dblclick", (ev) => {
+        spawnDoubleTapHeart(ev.clientX || window.innerWidth / 2, ev.clientY || 260);
+        toggleGuideLike(guide.id, true);
+      });
+      mediaHit.addEventListener("touchend", (ev) => {
+        const now = Date.now();
+        const t = ev.changedTouches?.[0];
+        if (now - lastTapTs > 0 && now - lastTapTs < 290) {
+          if (singleTapTimer) clearTimeout(singleTapTimer);
+          lastTapTs = 0;
+          spawnDoubleTapHeart(t?.clientX || window.innerWidth / 2, t?.clientY || 260);
+          toggleGuideLike(guide.id, true);
+          ev.preventDefault();
+        } else {
+          lastTapTs = now;
+        }
+      });
+    }
+
+    // Linked workout actions inside Note
+    bodyEl.querySelector("#kr-xhs-join-linked-wk")?.addEventListener("click", () => {
+      if (wkRef?.id && KR()?.joinPartnerWorkout) {
+        closeGuidePlayer();
+        KR().joinPartnerWorkout(wkRef.id);
+      }
+    });
+    bodyEl.querySelector("#kr-xhs-log-same-wk")?.addEventListener("click", () => {
+      closeGuidePlayer();
+      KR()?.openWorkoutModal?.();
+    });
+    bodyEl.querySelector("#kr-xhs-inline-dm-btn")?.addEventListener("click", () => openDrawer("danmaku"));
+    bodyEl.querySelector("#kr-xhs-inline-complete-btn")?.addEventListener("click", (ev) => triggerFollowComplete(ev.currentTarget));
 
     // Direct video bind (when course has no video yet)
     bodyEl.querySelector("#kr-guide-bind-video-in")?.addEventListener("change", (ev) => {
@@ -1084,6 +1579,7 @@
     stickerStyle = "none";
     stickerText = "";
     selectedTags = [];
+    pendingWorkoutRef = null;
     scrubTimeSec = 1;
     const form = $("kr-guide-create-form");
     if (form) form.reset();
@@ -1091,7 +1587,7 @@
       $("kr-xhs-sticker-text").value = "";
       $("kr-xhs-sticker-text").hidden = true;
     }
-    if ($("kr-gc-category")) $("kr-gc-category").value = defaultKind === "article" ? "article" : "posture";
+    if ($("kr-gc-category")) $("kr-gc-category").value = defaultKind === "article" ? "daily" : "posture";
     if ($("kr-gc-dur-min")) $("kr-gc-dur-min").value = "8";
     if ($("kr-gc-progress-wrap")) $("kr-gc-progress-wrap").hidden = true;
     if ($("kr-gc-progress")) $("kr-gc-progress").textContent = "";
@@ -1099,7 +1595,7 @@
     if ($("kr-xhs-preview-overlay")) $("kr-xhs-preview-overlay").hidden = true;
     if ($("kr-xhs-exit-sheet")) $("kr-xhs-exit-sheet").hidden = true;
     // Collapse cell drawers cleanly
-    ["cat", "dur", "adv"].forEach((k) => {
+    ["cat", "wk", "dur", "adv"].forEach((k) => {
       const exp = $(`kr-xhs-expand-${k}`);
       const cell = $(`kr-xhs-cell-${k}`);
       if (exp) exp.hidden = true;
@@ -1107,6 +1603,7 @@
     });
     syncTitleCounter();
     syncCategoryUI();
+    syncWorkoutPickerUI();
     syncDurationUI();
     syncAdvancedUI();
     renderTopicSection();
@@ -1176,6 +1673,7 @@
       renderPublishMediaStrip();
       syncTitleCounter();
       syncCategoryUI();
+      syncWorkoutPickerUI();
       syncDurationUI();
       syncAdvancedUI();
       renderTopicSection();
@@ -1610,11 +2108,109 @@
   }
 
   function syncCategoryUI() {
-    const cat = $("kr-gc-category")?.value || "posture";
-    if ($("kr-xhs-cat-val")) $("kr-xhs-cat-val").textContent = CAT_DISPLAY[cat] || "🧘‍♀️ 体态骨盆";
+    const cat = $("kr-gc-category")?.value || "daily";
+    if ($("kr-xhs-cat-val")) $("kr-xhs-cat-val").textContent = CAT_DISPLAY[cat] || "✨ 日常碎片";
     document.querySelectorAll("#kr-xhs-cat-pills [data-cat-opt]").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.catOpt === cat);
     });
+    // Show follow-along duration row only when publishing a video or a follow-along channel
+    const durGroup = $("kr-xhs-group-dur");
+    if (durGroup) {
+      durGroup.hidden = !(createKind === "video" || FOLLOW_CATS.has(cat));
+    }
+  }
+
+  function buildWorkoutRefFromItem(w) {
+    if (!w) return null;
+    const spMap = KR()?.SPORT_MAP || {};
+    const norm = KR()?.normalizeSportType ? KR().normalizeSportType(w.type) : w.type;
+    const sp = spMap[norm] || { icon: "⚡", name: "运动打卡" };
+    return {
+      id: w.id || "",
+      title: w.title || sp.name || "运动打卡",
+      type: norm || "fitness",
+      icon: sp.icon || "⚡",
+      durationMin: Number(w.durationMin) || 0,
+      calories: Math.round(Number(w.calories) || 0),
+      distanceKm: w.distanceKm || null,
+      intensity: w.intensity || "moderate",
+      workoutDate: w.workoutDate || "",
+      isFollowAlong: false
+    };
+  }
+
+  function syncWorkoutPickerUI() {
+    const valEl = $("kr-xhs-wk-val");
+    const box = $("kr-xhs-wk-picker");
+    if (valEl) {
+      valEl.textContent = pendingWorkoutRef?.title
+        ? `${pendingWorkoutRef.icon || "⚡"} ${pendingWorkoutRef.durationMin ? `${pendingWorkoutRef.durationMin}m ` : ""}${pendingWorkoutRef.title}`
+        : "不关联";
+    }
+    if (!box) return;
+    const st = KR()?.getState ? KR().getState() : null;
+    const myRole = KR()?.myRole?.() || "him";
+    const recentMine = Array.isArray(st?.workouts)
+      ? st.workouts.filter((w) => w.ownerRole === myRole).slice(0, 5)
+      : [];
+
+    const optsHtml = [
+      `<button type="button" class="kr-xhs-wk-opt${!pendingWorkoutRef ? " is-active" : ""}" data-pick-wk="">
+         <span>不关联运动打卡</span>
+         <small>普通日常/图文分享</small>
+       </button>`,
+      ...recentMine.map((w) => {
+        const ref = buildWorkoutRefFromItem(w);
+        const active = pendingWorkoutRef?.id === w.id;
+        return `
+          <button type="button" class="kr-xhs-wk-opt${active ? " is-active" : ""}" data-pick-wk="${esc(w.id)}">
+            <span>${esc(ref.icon)} ${esc(ref.title)} · ${ref.durationMin}分钟</span>
+            <small>${esc(w.workoutDate || "")}</small>
+          </button>
+        `;
+      })
+    ].join("");
+    box.innerHTML = optsHtml;
+
+    box.querySelectorAll("[data-pick-wk]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const wid = btn.dataset.pickWk;
+        if (!wid) {
+          pendingWorkoutRef = null;
+        } else {
+          const found = recentMine.find((x) => x.id === wid);
+          pendingWorkoutRef = buildWorkoutRefFromItem(found);
+          if (pendingWorkoutRef && $("kr-gc-category")?.value === "daily") {
+            $("kr-gc-category").value = "workout";
+            syncCategoryUI();
+          }
+        }
+        syncWorkoutPickerUI();
+      });
+    });
+  }
+
+  function openShareWorkoutNote(workout) {
+    if (!workout) return;
+    closeEntrySheet();
+    KR()?.switchTab?.("guides");
+    resetPublisherState("article");
+    pendingWorkoutRef = buildWorkoutRefFromItem(workout);
+    if ($("kr-gc-category")) $("kr-gc-category").value = "workout";
+    if ($("kr-gc-title")) {
+      $("kr-gc-title").value = `${pendingWorkoutRef.icon} 今日打卡：${pendingWorkoutRef.durationMin}分钟${pendingWorkoutRef.title}`;
+    }
+    if ($("kr-gc-article-body")) {
+      $("kr-gc-article-body").value = workout.note
+        ? `${workout.note}\n✨ 刚流完汗超畅快！`
+        : `今天完成了 ${pendingWorkoutRef.durationMin} 分钟${pendingWorkoutRef.title}${pendingWorkoutRef.calories ? `，燃脂约 ${pendingWorkoutRef.calories} kcal` : ""}！🔥`;
+    }
+    selectedTags = ["今日打卡"];
+    syncTitleCounter();
+    syncCategoryUI();
+    syncWorkoutPickerUI();
+    renderTopicSection();
+    showPublisherModalStep("publish");
   }
 
   function syncDurationUI() {
@@ -1718,7 +2314,7 @@
               cover
                 ? `<img src="${cover}" alt="封面预览">`
                 : `<div class="kr-xhs-poster-fallback">
-                     <span class="kr-xhs-poster-kicker">${esc(CAT_LABELS[cat] || "教程")} · ${mins}MIN</span>
+                     <span class="kr-xhs-poster-kicker">${esc(CAT_LABELS[cat] || "笔记")} · ${mins}MIN</span>
                      <strong class="kr-xhs-poster-title">${esc(title)}</strong>
                      <span class="kr-xhs-poster-foot">${createKind === "article" ? "图文笔记" : "视频跟练"}</span>
                    </div>`
@@ -1806,6 +2402,7 @@
 
     // ---- Stage 0 Entry Sheet Events ----
     $("kr-guides-new-btn")?.addEventListener("click", openCreateGuideModal);
+    $("kr-today-new-note-btn")?.addEventListener("click", openCreateGuideModal);
     $("kr-xhs-entry-backdrop")?.addEventListener("click", closeEntrySheet);
     $("kr-xhs-entry-cancel-btn")?.addEventListener("click", closeEntrySheet);
     $("kr-xhs-draft-resume-btn")?.addEventListener("click", resumeFromSavedDraft);
@@ -2052,9 +2649,9 @@
       }
     });
 
-    // Flat Xiaohongshu Accordion Cells (归属频道 / 跟练时长 / 高级选项)
+    // Flat Xiaohongshu Accordion Cells (归属频道 / 关联运动 / 跟练时长 / 高级选项)
     const toggleCell = (key) => {
-      ["cat", "dur", "adv"].forEach((k) => {
+      ["cat", "wk", "dur", "adv"].forEach((k) => {
         const exp = $(`kr-xhs-expand-${k}`);
         const cell = $(`kr-xhs-cell-${k}`);
         if (!exp || !cell) return;
@@ -2064,6 +2661,10 @@
       });
     };
     $("kr-xhs-cell-cat")?.addEventListener("click", () => toggleCell("cat"));
+    $("kr-xhs-cell-wk")?.addEventListener("click", () => {
+      syncWorkoutPickerUI();
+      toggleCell("wk");
+    });
     $("kr-xhs-cell-dur")?.addEventListener("click", () => toggleCell("dur"));
     $("kr-xhs-cell-adv")?.addEventListener("click", () => toggleCell("adv"));
 
@@ -2154,18 +2755,21 @@
         const firstLineSummary = bodyRaw.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
         const resolvedCover = pendingCoverData || (createKind === "article" ? (pendingArticleImages[0]?.thumbUrl || pendingArticleImages[0]?.dataUrl || "") : "");
 
+        const chosenCat = $("kr-gc-category")?.value || (createKind === "article" ? "daily" : "posture");
+        const includeDuration = createKind === "video" || FOLLOW_CATS.has(chosenCat);
         const payload = {
           title,
           subtitle: firstLineSummary.slice(0, 120),
-          category: $("kr-gc-category")?.value || (createKind === "article" ? "article" : "posture"),
+          category: chosenCat,
           kind: createKind,
-          durationSec: pendingVideoDur || Math.round((Number($("kr-gc-dur-min")?.value) || 0) * 60),
+          durationSec: pendingVideoDur || (includeDuration ? Math.round((Number($("kr-gc-dur-min")?.value) || 0) * 60) : 0),
           coverData: resolvedCover,
           videoUrl: createKind === "video" ? extUrl : "",
           videoSource: pendingVideoFile ? "gdrive" : "url",
           articleBody: bodyRaw,
           steps: articleSteps,
           tags: mergedTags,
+          workoutRef: pendingWorkoutRef,
           isPeriodFriendly: Boolean($("kr-gc-period")?.checked),
           isPinned: Boolean($("kr-gc-pinned")?.checked)
         };
@@ -2210,6 +2814,7 @@
         saveGuidesSwr();
         updateGuideNavCount();
         renderGuidesGrid();
+        renderTodayNotesRail();
         KR()?.closeModal?.("kr-guide-create-modal");
         KR()?.showToast?.(`✦ 笔记已发布：「${created.title}」`, 2600);
       } finally {
@@ -2230,13 +2835,25 @@
       bindGuideEvents();
       fetchGuides(false);
     },
+    renderTodayShowcase() {
+      bindGuideEvents();
+      renderTodayNotesRail();
+      if (!loaded && !loading) fetchGuides(false);
+    },
+    openShareWorkoutNote,
+    openCreateGuideModal,
     onTabChange(tab) {
       if (tab === "guides") {
         bindGuideEvents();
         fetchGuides(false);
       } else {
+        if (tab === "today") renderTodayNotesRail();
         releaseWakeLock();
       }
     }
   };
+  if (KR()?.getState?.()?.authenticated) {
+    bindGuideEvents();
+    fetchGuides(false);
+  }
 })();

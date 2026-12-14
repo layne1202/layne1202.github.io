@@ -120,6 +120,11 @@ function cleanStr(val, maxLen = 300) {
   return val.trim().slice(0, maxLen);
 }
 
+function cleanMultiline(val, maxLen = 4000) {
+  if (typeof val !== "string") return "";
+  return val.replace(/\r\n/g, "\n").trim().slice(0, maxLen);
+}
+
 function cleanDate(val) {
   const s = cleanStr(val, 16);
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
@@ -204,17 +209,20 @@ export async function ensureGymTables(db) {
           `SELECT
              (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (
                'gym_workouts','gym_body_metrics','gym_goals','gym_photos',
-               'gym_cheers','gym_messages','gym_partner_status','gym_rest_days'
+               'gym_cheers','gym_messages','gym_partner_status','gym_rest_days',
+               'gym_guide_likes','gym_guide_comments'
              )) AS tbl_cnt,
              (SELECT COUNT(*) FROM pragma_table_info('gym_workouts') WHERE name = 'joined_from_id') AS has_joined,
+             (SELECT COUNT(*) FROM pragma_table_info('gym_guides') WHERE name = 'workout_ref_json') AS has_wk_ref,
              (SELECT COUNT(*) FROM gym_goals WHERE owner_role IN ('him','her')) AS goals_cnt,
              (SELECT COUNT(*) FROM gym_partner_status WHERE owner_role IN ('him','her')) AS status_cnt`
         )
         .first();
       if (
         probe &&
-        Number(probe.tbl_cnt) >= 8 &&
+        Number(probe.tbl_cnt) >= 10 &&
         Number(probe.has_joined) >= 1 &&
+        Number(probe.has_wk_ref) >= 1 &&
         Number(probe.goals_cnt) >= 2 &&
         Number(probe.status_cnt) >= 2
       ) {
@@ -367,7 +375,24 @@ export async function ensureGymTables(db) {
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )`,
-      `CREATE INDEX IF NOT EXISTS idx_gym_guide_notes_guide ON gym_guide_notes(guide_id, time_sec ASC)`
+      `CREATE INDEX IF NOT EXISTS idx_gym_guide_notes_guide ON gym_guide_notes(guide_id, time_sec ASC)`,
+      `CREATE TABLE IF NOT EXISTS gym_guide_likes (
+        guide_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (guide_id, role)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_guide_likes_guide ON gym_guide_likes(guide_id)`,
+      `CREATE TABLE IF NOT EXISTS gym_guide_comments (
+        id TEXT PRIMARY KEY,
+        guide_id TEXT NOT NULL,
+        author_role TEXT NOT NULL DEFAULT 'him',
+        reply_to_id TEXT NOT NULL DEFAULT '',
+        reply_to_role TEXT NOT NULL DEFAULT '',
+        text_content TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_guide_comments_guide ON gym_guide_comments(guide_id, created_at ASC)`
     ];
     if (typeof db.batch === "function") {
       await db.batch(stmts.map((sql) => db.prepare(sql)));
@@ -376,7 +401,7 @@ export async function ensureGymTables(db) {
         await db.prepare(sql).run();
       }
     }
-    // Idempotent column migration for co-workout join tracking & custom chat avatars
+    // Idempotent column migration for co-workout join tracking, custom chat avatars & note workout linkage
     try {
       const cols = await db.prepare("PRAGMA table_info(gym_workouts)").all();
       const hasJoinedCol = (cols.results || []).some((c) => c.name === "joined_from_id");
@@ -387,6 +412,11 @@ export async function ensureGymTables(db) {
       const hasAvCol = (stCols.results || []).some((c) => c.name === "avatar_data");
       if (!hasAvCol) {
         await db.prepare("ALTER TABLE gym_partner_status ADD COLUMN avatar_data TEXT NOT NULL DEFAULT ''").run();
+      }
+      const gdCols = await db.prepare("PRAGMA table_info(gym_guides)").all();
+      const hasWkRefCol = (gdCols.results || []).some((c) => c.name === "workout_ref_json");
+      if (!hasWkRefCol) {
+        await db.prepare("ALTER TABLE gym_guides ADD COLUMN workout_ref_json TEXT NOT NULL DEFAULT ''").run();
       }
     } catch {}
     const now = new Date().toISOString();
@@ -2575,10 +2605,34 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     });
   }
 
-  /* -------------------- 6C. TEACHING LIBRARY（「教程」图文/视频教学讲解库 + 心动弹幕）-------------------- */
-  const hydrateGuide = async (row, notes = []) => {
+  /* -------------------- 6C. COUPLE NOTES COMMUNITY（「笔记」万物图文/视频分享 + 点赞评论 + 心动弹幕 + 运动联动）-------------------- */
+  const sanitizeWorkoutRef = (raw) => {
+    if (!raw || typeof raw !== "object") return null;
+    const title = cleanStr(raw.title || "", 64);
+    const type = cleanStr(raw.type || "", 24);
+    const durationMin = Math.max(0, Math.min(600, Math.round(Number(raw.durationMin) || 0)));
+    if (!title && !type && !durationMin && !raw.isFollowAlong) return null;
+    return {
+      id: cleanStr(raw.id || "", 64),
+      title,
+      type,
+      icon: cleanStr(raw.icon || "⚡", 12),
+      durationMin,
+      calories: Math.max(0, Math.min(5000, Math.round(Number(raw.calories) || 0))),
+      distanceKm: parseOptionalNumber(raw.distanceKm, 0, 500, 2),
+      intensity: cleanStr(raw.intensity || "", 24),
+      workoutDate: cleanStr(raw.workoutDate || "", 16),
+      isFollowAlong: Boolean(raw.isFollowAlong)
+    };
+  };
+
+  const hydrateGuide = async (row, notes = [], likes = [], comments = []) => {
     const parseArr = (s) => {
       try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a : []; } catch { return []; }
+    };
+    const parseObj = (s) => {
+      if (!s) return null;
+      try { const o = JSON.parse(s); return o && typeof o === "object" && !Array.isArray(o) ? o : null; } catch { return null; }
     };
     let streamUrl = row.video_url || "";
     if (row.video_drive_id) {
@@ -2588,11 +2642,21 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         : `?v=${encodeURIComponent(row.video_drive_id)}`;
       streamUrl = `/api/journal/withnana/gym/guides/${encodeURIComponent(row.id)}/video${qs}`;
     }
+    const likedRoles = Array.from(new Set(likes.map((l) => (l.role === "her" ? "her" : "him"))));
+    const hydratedComments = comments.map((c) => ({
+      id: c.id,
+      guideId: c.guide_id,
+      authorRole: c.author_role === "her" ? "her" : "him",
+      replyToId: c.reply_to_id || "",
+      replyToRole: c.reply_to_role === "her" ? "her" : c.reply_to_role === "him" ? "him" : "",
+      text: c.text_content || "",
+      createdAt: c.created_at || ""
+    }));
     return {
       id: row.id,
       title: row.title || "",
       subtitle: row.subtitle || "",
-      category: row.category || "posture",
+      category: row.category || "daily",
       kind: row.kind === "article" ? "article" : "video",
       durationSec: Math.max(0, Number(row.duration_sec) || 0),
       coverData: row.cover_data || "",
@@ -2604,12 +2668,18 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       steps: parseArr(row.steps_json),
       chapters: parseArr(row.chapters_json),
       tags: parseArr(row.tags_json),
+      workoutRef: parseObj(row.workout_ref_json),
       isPeriodFriendly: Boolean(row.is_period_friendly),
       isPinned: Boolean(row.is_pinned),
       completedCount: Math.max(0, Number(row.completed_count) || 0),
       authorRole: row.author_role === "her" ? "her" : "him",
       createdAt: row.created_at || "",
       updatedAt: row.updated_at || "",
+      likedRoles,
+      likeCount: likedRoles.length,
+      likedByMe: likedRoles.includes(viewerRole),
+      comments: hydratedComments,
+      commentCount: hydratedComments.length,
       notes: notes.map((n) => ({
         id: n.id,
         guideId: n.guide_id,
@@ -2622,17 +2692,49 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     };
   };
 
+  const hydrateSingleGuide = async (gid) => {
+    const [gRow, nRes, lRes, cRes] = await Promise.all([
+      env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first(),
+      env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all(),
+      env.DB.prepare("SELECT * FROM gym_guide_likes WHERE guide_id = ?").bind(gid).all(),
+      env.DB.prepare("SELECT * FROM gym_guide_comments WHERE guide_id = ? ORDER BY created_at ASC").bind(gid).all()
+    ]);
+    if (!gRow) return null;
+    return hydrateGuide(gRow, nRes.results || [], lRes.results || [], cRes.results || []);
+  };
+
   const fetchAllGuides = async () => {
-    const [gRes, nRes] = await Promise.all([
-      env.DB.prepare("SELECT * FROM gym_guides ORDER BY is_pinned DESC, updated_at DESC LIMIT 80").all(),
-      env.DB.prepare("SELECT * FROM gym_guide_notes ORDER BY time_sec ASC, created_at ASC LIMIT 400").all()
+    const [gRes, nRes, lRes, cRes] = await Promise.all([
+      env.DB.prepare("SELECT * FROM gym_guides ORDER BY is_pinned DESC, created_at DESC LIMIT 90").all(),
+      env.DB.prepare("SELECT * FROM gym_guide_notes ORDER BY time_sec ASC, created_at ASC LIMIT 400").all(),
+      env.DB.prepare("SELECT * FROM gym_guide_likes LIMIT 500").all(),
+      env.DB.prepare("SELECT * FROM gym_guide_comments ORDER BY created_at ASC LIMIT 800").all()
     ]);
     const notesByGuide = new Map();
     for (const n of (nRes.results || [])) {
       if (!notesByGuide.has(n.guide_id)) notesByGuide.set(n.guide_id, []);
       notesByGuide.get(n.guide_id).push(n);
     }
-    return Promise.all((gRes.results || []).map((g) => hydrateGuide(g, notesByGuide.get(g.id) || [])));
+    const likesByGuide = new Map();
+    for (const l of (lRes.results || [])) {
+      if (!likesByGuide.has(l.guide_id)) likesByGuide.set(l.guide_id, []);
+      likesByGuide.get(l.guide_id).push(l);
+    }
+    const commentsByGuide = new Map();
+    for (const c of (cRes.results || [])) {
+      if (!commentsByGuide.has(c.guide_id)) commentsByGuide.set(c.guide_id, []);
+      commentsByGuide.get(c.guide_id).push(c);
+    }
+    return Promise.all(
+      (gRes.results || []).map((g) =>
+        hydrateGuide(
+          g,
+          notesByGuide.get(g.id) || [],
+          likesByGuide.get(g.id) || [],
+          commentsByGuide.get(g.id) || []
+        )
+      )
+    );
   };
 
   if (gymPath === "/guides" && method === "GET") {
@@ -2645,11 +2747,12 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
     const d = parsed.data || {};
     const title = cleanStr(d.title, 80);
-    if (!title) return jsonResponse({ error: "请填写课程或教程标题" }, 400);
+    if (!title) return jsonResponse({ error: "请填写笔记标题" }, 400);
     const now = new Date().toISOString();
     const id = cleanStr(d.id || genId("gd"), 64);
     const kind = d.kind === "article" ? "article" : "video";
-    const category = ["posture", "stretch", "period", "core", "cardio", "article"].includes(d.category) ? d.category : "posture";
+    const allowedCats = ["daily", "workout", "life", "posture", "stretch", "period", "core", "cardio", "article"];
+    const category = allowedCats.includes(d.category) ? d.category : (kind === "article" ? "daily" : "posture");
     const durationSec = Math.max(0, Math.min(7200, Math.round(Number(d.durationSec) || 0)));
     const coverData = d.coverData ? sanitizeImageDataUrl(d.coverData, 260_000) : "";
     const videoSource = d.videoSource === "url" ? "url" : "gdrive";
@@ -2667,13 +2770,14 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       label: cleanStr(ch?.label || "", 40)
     })).filter((ch) => ch.label);
     const tags = (Array.isArray(d.tags) ? d.tags : []).slice(0, 8).map((t) => cleanStr(t, 24)).filter(Boolean);
+    const wkRef = sanitizeWorkoutRef(d.workoutRef);
 
     await env.DB
       .prepare(
         `INSERT INTO gym_guides
          (id, title, subtitle, category, kind, duration_sec, cover_data, video_source, video_drive_id, video_url,
-          article_body, steps_json, chapters_json, tags_json, is_period_friendly, is_pinned, completed_count, author_role, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
+          article_body, steps_json, chapters_json, tags_json, workout_ref_json, is_period_friendly, is_pinned, completed_count, author_role, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
       )
       .bind(
         id,
@@ -2690,6 +2794,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         JSON.stringify(steps),
         JSON.stringify(chapters),
         JSON.stringify(tags),
+        wkRef ? JSON.stringify(wkRef) : "",
         d.isPeriodFriendly ? 1 : 0,
         d.isPinned ? 1 : 0,
         viewerRole,
@@ -2721,21 +2826,21 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         .run();
     }
 
-    const row = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(id).first();
-    const nRows = await env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(id).all();
     await pushGymChatEvent(env.DB, {
       fromRole: viewerRole,
       msgType: "cottage_event",
-      textContent: `🎬 ${actorName}在教程库为你收藏了新课：《${title}》`,
+      textContent: `📕 ${actorName}发布了新笔记：《${title}》`,
       payload: {
         eventKind: "gym_guide_new",
         targetId: id,
-        emoji: kind === "article" ? "📖" : "🎬",
-        title: `${actorName}收藏了新教程：《${title}》`,
-        subtitle: "点此前往运动间「教程」随时跟练 ✦"
+        emoji: kind === "article" ? "📕" : "🎬",
+        title: `${actorName}发布了新笔记：《${title}》`,
+        subtitle: wkRef?.title
+          ? `关联运动：${wkRef.title} · 点此去点赞评论 ✦`
+          : "点此前往运动间「笔记」查看并点赞评论 ✦"
       }
     });
-    return jsonResponse({ ok: true, guide: await hydrateGuide(row, nRows.results || []) }, 201);
+    return jsonResponse({ ok: true, guide: await hydrateSingleGuide(id) }, 201);
   }
 
   const guideUploadMatch = gymPath.match(/^\/guides\/([^/]+)\/upload-video$/);
@@ -2754,10 +2859,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .bind(up.driveFileId, now, gid)
       .run();
     _guideDriveIdCache.set(gid, { id: up.driveFileId, ts: Date.now() });
-    _guideDriveIdCache.set(gid, { id: up.driveFileId, ts: Date.now() });
-    const row = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first();
-    const nRows = await env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all();
-    return jsonResponse({ ok: true, driveFileId: up.driveFileId, size: up.size, guide: await hydrateGuide(row, nRows.results || []) });
+    return jsonResponse({ ok: true, driveFileId: up.driveFileId, size: up.size, guide: await hydrateSingleGuide(gid) });
   }
 
   // In-isolate LRU map for guideId -> driveFileId so video 206 Range chunks hit 0 D1 queries!
@@ -2812,16 +2914,156 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     await maybeTriggerDualWorkoutPetCameo(env.DB, today, viewerRole);
     await maybeTriggerWeeklyGoalCard(env.DB, viewerRole, actorName, today);
 
-    const [gRow, nRows, wRow] = await Promise.all([
-      env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first(),
-      env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all(),
+    const [hydratedGuide, wRow] = await Promise.all([
+      hydrateSingleGuide(gid),
       env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(wkId).first()
     ]);
     return jsonResponse({
       ok: true,
-      guide: await hydrateGuide(gRow, nRows.results || []),
+      guide: hydratedGuide,
       workout: hydrateWorkout(wRow)
     });
+  }
+
+  /* ---- Note Likes (❤️ 点赞 / 双击红心) ---- */
+  const guideLikeMatch = gymPath.match(/^\/guides\/([^/]+)\/like$/);
+  if (guideLikeMatch && method === "POST") {
+    const gid = decodeURIComponent(guideLikeMatch[1]);
+    const existing = await env.DB.prepare("SELECT id, title, author_role FROM gym_guides WHERE id = ?").bind(gid).first();
+    if (!existing) return jsonResponse({ error: "未找到该篇笔记" }, 404);
+    const parsed = await readJsonBody(request).catch(() => ({ data: {} }));
+    const d = parsed?.data || {};
+    const curLike = await env.DB
+      .prepare("SELECT role FROM gym_guide_likes WHERE guide_id = ? AND role = ?")
+      .bind(gid, viewerRole)
+      .first();
+    const wantLike = typeof d.liked === "boolean" ? d.liked : !curLike;
+    const now = new Date().toISOString();
+
+    if (wantLike && !curLike) {
+      await env.DB
+        .prepare("INSERT OR REPLACE INTO gym_guide_likes (guide_id, role, created_at) VALUES (?, ?, ?)")
+        .bind(gid, viewerRole, now)
+        .run();
+      if (existing.author_role !== viewerRole) {
+        await pushGymChatEvent(env.DB, {
+          fromRole: viewerRole,
+          msgType: "cottage_event",
+          textContent: `❤️ ${actorName}赞了你的笔记《${existing.title}》`,
+          payload: {
+            eventKind: "gym_note_like",
+            targetId: gid,
+            emoji: "❤️",
+            title: `${actorName}赞了你的笔记《${existing.title}》`,
+            subtitle: "点此前往运动间「笔记」查看互动 ✦"
+          },
+          dedupKey: `nlike_${viewerRole}_${gid}`,
+          dedupWindowMs: 24 * 60 * 60 * 1000
+        });
+      }
+    } else if (!wantLike && curLike) {
+      await env.DB
+        .prepare("DELETE FROM gym_guide_likes WHERE guide_id = ? AND role = ?")
+        .bind(gid, viewerRole)
+        .run();
+    }
+
+    const lRes = await env.DB.prepare("SELECT role FROM gym_guide_likes WHERE guide_id = ?").bind(gid).all();
+    const likedRoles = Array.from(new Set((lRes.results || []).map((l) => (l.role === "her" ? "her" : "him"))));
+    return jsonResponse({
+      ok: true,
+      liked: likedRoles.includes(viewerRole),
+      likeCount: likedRoles.length,
+      likedRoles
+    });
+  }
+
+  /* ---- Note Comments & Replies (💬 评论与回复) ---- */
+  const guideCommentDelMatch = gymPath.match(/^\/guides\/([^/]+)\/comments\/([^/]+)$/);
+  if (guideCommentDelMatch && method === "DELETE") {
+    const gid = decodeURIComponent(guideCommentDelMatch[1]);
+    const cid = decodeURIComponent(guideCommentDelMatch[2]);
+    const cRow = await env.DB
+      .prepare("SELECT id, author_role FROM gym_guide_comments WHERE id = ? AND guide_id = ?")
+      .bind(cid, gid)
+      .first();
+    if (!cRow) return jsonResponse({ error: "未找到该评论" }, 404);
+    if (cRow.author_role !== viewerRole && viewerRole !== "him") {
+      return jsonResponse({ error: "只能删除自己发表的评论" }, 403);
+    }
+    await env.DB.prepare("DELETE FROM gym_guide_comments WHERE id = ? AND guide_id = ?").bind(cid, gid).run();
+    const cRes = await env.DB
+      .prepare("SELECT * FROM gym_guide_comments WHERE guide_id = ? ORDER BY created_at ASC")
+      .bind(gid)
+      .all();
+    const comments = (cRes.results || []).map((c) => ({
+      id: c.id,
+      guideId: c.guide_id,
+      authorRole: c.author_role === "her" ? "her" : "him",
+      replyToId: c.reply_to_id || "",
+      replyToRole: c.reply_to_role === "her" ? "her" : c.reply_to_role === "him" ? "him" : "",
+      text: c.text_content || "",
+      createdAt: c.created_at || ""
+    }));
+    return jsonResponse({ ok: true, deletedId: cid, comments, commentCount: comments.length });
+  }
+
+  const guideCommentsMatch = gymPath.match(/^\/guides\/([^/]+)\/comments$/);
+  if (guideCommentsMatch && method === "POST") {
+    const gid = decodeURIComponent(guideCommentsMatch[1]);
+    const existing = await env.DB.prepare("SELECT id, title, author_role FROM gym_guides WHERE id = ?").bind(gid).first();
+    if (!existing) return jsonResponse({ error: "未找到该篇笔记" }, 404);
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const text = cleanMultiline(d.text || "", 500);
+    if (!text) return jsonResponse({ error: "评论内容不能为空" }, 400);
+
+    const cid = genId("gdc");
+    const now = new Date().toISOString();
+    const replyToId = cleanStr(d.replyToId || "", 64);
+    const replyToRole = d.replyToRole === "her" ? "her" : d.replyToRole === "him" ? "him" : "";
+
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_guide_comments (id, guide_id, author_role, reply_to_id, reply_to_role, text_content, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(cid, gid, viewerRole, replyToId, replyToRole, text, now)
+      .run();
+
+    await pushGymChatEvent(env.DB, {
+      fromRole: viewerRole,
+      msgType: "cottage_event",
+      textContent: `💬 ${actorName}评论了笔记《${existing.title}》：${text.slice(0, 32)}`,
+      payload: {
+        eventKind: "gym_note_comment",
+        targetId: gid,
+        emoji: "💬",
+        title: `${actorName}${replyToRole ? "回复了你的评论" : "评论了笔记"}《${existing.title}》`,
+        subtitle: `“${text.slice(0, 44)}${text.length > 44 ? "…" : ""}” · 点此查看回复`
+      }
+    });
+
+    const cRes = await env.DB
+      .prepare("SELECT * FROM gym_guide_comments WHERE guide_id = ? ORDER BY created_at ASC")
+      .bind(gid)
+      .all();
+    const comments = (cRes.results || []).map((c) => ({
+      id: c.id,
+      guideId: c.guide_id,
+      authorRole: c.author_role === "her" ? "her" : "him",
+      replyToId: c.reply_to_id || "",
+      replyToRole: c.reply_to_role === "her" ? "her" : c.reply_to_role === "him" ? "him" : "",
+      text: c.text_content || "",
+      createdAt: c.created_at || ""
+    }));
+    return jsonResponse({
+      ok: true,
+      comment: comments.find((c) => c.id === cid) || null,
+      comments,
+      commentCount: comments.length
+    }, 201);
   }
 
   const guideNoteDelMatch = gymPath.match(/^\/guides\/([^/]+)\/notes\/([^/]+)$/);
@@ -2930,14 +3172,14 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
           gid
         )
         .run();
-      const [gRow, nRows] = await Promise.all([
-        env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first(),
-        env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all()
-      ]);
-      return jsonResponse({ ok: true, guide: await hydrateGuide(gRow, nRows.results || []) });
+      return jsonResponse({ ok: true, guide: await hydrateSingleGuide(gid) });
     }
     if (method === "DELETE") {
-      await env.DB.prepare("DELETE FROM gym_guide_notes WHERE guide_id = ?").bind(gid).run();
+      await Promise.all([
+        env.DB.prepare("DELETE FROM gym_guide_notes WHERE guide_id = ?").bind(gid).run(),
+        env.DB.prepare("DELETE FROM gym_guide_likes WHERE guide_id = ?").bind(gid).run(),
+        env.DB.prepare("DELETE FROM gym_guide_comments WHERE guide_id = ?").bind(gid).run()
+      ]);
       await env.DB.prepare("DELETE FROM gym_guides WHERE id = ?").bind(gid).run();
       return jsonResponse({ ok: true, id: gid });
     }
