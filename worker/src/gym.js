@@ -3835,7 +3835,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
 
   const fetchAllGuides = async () => {
     const [gRes, nRes, lRes, cRes] = await Promise.all([
-      env.DB.prepare("SELECT * FROM gym_guides ORDER BY is_pinned DESC, created_at DESC LIMIT 90").all(),
+      env.DB.prepare("SELECT * FROM gym_guides ORDER BY created_at DESC LIMIT 90").all(),
       env.DB.prepare("SELECT * FROM gym_guide_notes ORDER BY time_sec ASC, created_at ASC LIMIT 400").all(),
       env.DB.prepare("SELECT * FROM gym_guide_likes LIMIT 500").all(),
       env.DB.prepare("SELECT * FROM gym_guide_comments ORDER BY created_at ASC LIMIT 800").all()

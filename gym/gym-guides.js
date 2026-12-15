@@ -302,18 +302,91 @@
   }
 
   /* ==================== 1. XHS 2-COLUMN WATERFALL MASONRY RENDER ==================== */
+  function getMasonryColCount() {
+    const w = window.innerWidth || document.documentElement?.clientWidth || 390;
+    if (w >= 1080) return 4;
+    if (w >= 720) return 3;
+    return 2;
+  }
+
+  let lastRenderedColCount = 0;
+
+  function renderGuideCardHtml(g, idx) {
+    const isVid = g.kind !== "article";
+    const au = authorInfo(g.authorRole);
+    const stepImgs = Array.isArray(g.steps) ? g.steps.filter((s) => s?.imageData).map((s) => s.imageData) : [];
+    const coverImg = g.coverData || stepImgs[0] || "";
+    const multiCount = !isVid ? Math.max(stepImgs.length, g.coverData ? 1 : 0) : 0;
+    const likeCnt = Number(g.likeCount) || 0;
+    const cmtCnt = Number(g.commentCount) || (Array.isArray(g.comments) ? g.comments.length : 0);
+    const wkRef = g.workoutRef;
+    // Staggered organic XHS aspect ratios for authentic waterfall rhythm
+    const ratioClass = coverImg
+      ? (isVid ? (idx % 3 === 0 ? "is-tall" : "is-wide") : "is-tall")
+      : (idx % 2 === 0 ? "is-tall" : "is-square");
+    const fallbackTheme = isVid
+      ? "is-video"
+      : (g.isPeriodFriendly || g.category === "period")
+        ? "is-period"
+        : g.category === "stretch"
+          ? "is-stretch"
+          : g.category === "core" || g.category === "workout"
+            ? "is-core"
+            : "";
+    const catShort = CAT_LABELS[g.category] || (isVid ? "视频" : "笔记");
+
+    return `
+      <article class="kr-xhs-card" data-guide-open="${esc(g.id)}">
+        <div class="kr-xhs-cover ${ratioClass}">
+          ${
+            coverImg
+              ? `<img src="${coverImg}" alt="${esc(g.title)}" loading="lazy">`
+              : `<div class="kr-xhs-poster-fallback ${fallbackTheme}${g.isPinned ? " has-pin" : ""}">
+                   <span class="kr-xhs-poster-kicker">${esc(catShort)} · ${isVid ? "VIDEO" : "NOTE"}</span>
+                   <div class="kr-xhs-poster-title">${esc(g.title)}</div>
+                   <span class="kr-xhs-poster-foot">${wkRef?.title ? `${esc(wkRef.icon || "⚡")} ${wkRef.durationMin ? `${wkRef.durationMin}m · ` : ""}${esc(wkRef.title)}` : (g.isPeriodFriendly ? "经期友好" : "双人笔记")}</span>
+                 </div>`
+          }
+          ${g.isPinned ? `<span class="kr-xhs-pin-dot">置顶</span>` : ""}
+          ${isVid ? `<span class="kr-xhs-play-dot" aria-hidden="true">▶</span>` : (multiCount > 1 ? `<span class="kr-xhs-multi-dot" aria-hidden="true">🖼 ${multiCount}</span>` : "")}
+          ${coverImg && wkRef?.title ? `<span class="kr-xhs-wk-pill">${esc(wkRef.icon || "⚡")} ${wkRef.durationMin ? `${wkRef.durationMin}m ` : ""}${esc(wkRef.title)}</span>` : ""}
+          ${isVid && g.durationSec > 0 ? `<span class="kr-xhs-dur">${fmtSec(g.durationSec)}</span>` : ""}
+        </div>
+        <div class="kr-xhs-card-body">
+          <h3 class="kr-xhs-card-title">${esc(g.title)}</h3>
+          <div class="kr-xhs-card-meta">
+            <span class="kr-xhs-author-mini">
+              <span class="kr-xhs-mini-av${au.isHer ? " is-her" : ""}">${esc(au.initial)}</span>
+              <span>${esc(au.name)}</span>
+              ${g.sourceRef?.platform ? `<em class="kr-xhs-src-micro" title="导入自${g.sourceRef.platform === "xhs" ? "小红书" : " X"}">${g.sourceRef.platform === "xhs" ? "📕" : "𝕏"}</em>` : ""}
+            </span>
+            <span class="kr-xhs-card-stats">
+              ${cmtCnt > 0 ? `<span class="kr-xhs-cmt-mini" title="${cmtCnt} 条评论">💬 ${cmtCnt}</span>` : ""}
+              <button type="button" class="kr-xhs-like-mini${g.likedByMe ? " is-liked" : ""}" data-card-like="${esc(g.id)}" aria-label="点赞" title="点赞笔记">
+                ${heartSvg(Boolean(g.likedByMe), 13)}
+                <span>${likeCnt || "赞"}</span>
+              </button>
+            </span>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
   function renderGuidesGrid() {
     const grid = $("kr-guides-grid");
     if (!grid) return;
 
-    const filtered = guides.filter((g) => {
-      if (activeCat === "all") return true;
-      if (activeCat === "period") return Boolean(g.isPeriodFriendly || g.category === "period");
-      if (activeCat === "follow") return FOLLOW_CATS.has(g.category);
-      if (activeCat === "workout") return g.category === "workout" || Boolean(g.workoutRef && !g.workoutRef.isFollowAlong);
-      if (activeCat === "article") return g.kind === "article" || g.category === "article";
-      return g.category === activeCat;
-    });
+    const filtered = guides
+      .filter((g) => {
+        if (activeCat === "all") return true;
+        if (activeCat === "period") return Boolean(g.isPeriodFriendly || g.category === "period");
+        if (activeCat === "follow") return FOLLOW_CATS.has(g.category);
+        if (activeCat === "workout") return g.category === "workout" || Boolean(g.workoutRef && !g.workoutRef.isFollowAlong);
+        if (activeCat === "article") return g.kind === "article" || g.category === "article";
+        return g.category === activeCat;
+      })
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
 
     if (!filtered.length) {
       grid.innerHTML = `
@@ -326,68 +399,16 @@
       return;
     }
 
-    grid.innerHTML = filtered
-      .map((g, idx) => {
-        const isVid = g.kind !== "article";
-        const au = authorInfo(g.authorRole);
-        const stepImgs = Array.isArray(g.steps) ? g.steps.filter((s) => s?.imageData).map((s) => s.imageData) : [];
-        const coverImg = g.coverData || stepImgs[0] || "";
-        const multiCount = !isVid ? Math.max(stepImgs.length, g.coverData ? 1 : 0) : 0;
-        const likeCnt = Number(g.likeCount) || 0;
-        const cmtCnt = Number(g.commentCount) || (Array.isArray(g.comments) ? g.comments.length : 0);
-        const wkRef = g.workoutRef;
-        // Staggered organic XHS aspect ratios for authentic waterfall rhythm
-        const ratioClass = coverImg
-          ? (isVid ? (idx % 3 === 0 ? "is-tall" : "is-wide") : "is-tall")
-          : (idx % 2 === 0 ? "is-tall" : "is-square");
-        const fallbackTheme = isVid
-          ? "is-video"
-          : (g.isPeriodFriendly || g.category === "period")
-            ? "is-period"
-            : g.category === "stretch"
-              ? "is-stretch"
-              : g.category === "core" || g.category === "workout"
-                ? "is-core"
-                : "";
-        const catShort = CAT_LABELS[g.category] || (isVid ? "视频" : "笔记");
+    // Strict newest-to-oldest, left-to-right distribution across columns (idx 0->col0, 1->col1, ...)
+    const colCount = getMasonryColCount();
+    lastRenderedColCount = colCount;
+    const cols = Array.from({ length: colCount }, () => []);
+    filtered.forEach((g, idx) => {
+      cols[idx % colCount].push(renderGuideCardHtml(g, idx));
+    });
 
-        return `
-          <article class="kr-xhs-card" data-guide-open="${esc(g.id)}">
-            <div class="kr-xhs-cover ${ratioClass}">
-              ${
-                coverImg
-                  ? `<img src="${coverImg}" alt="${esc(g.title)}" loading="lazy">`
-                  : `<div class="kr-xhs-poster-fallback ${fallbackTheme}${g.isPinned ? " has-pin" : ""}">
-                       <span class="kr-xhs-poster-kicker">${esc(catShort)} · ${isVid ? "VIDEO" : "NOTE"}</span>
-                       <div class="kr-xhs-poster-title">${esc(g.title)}</div>
-                       <span class="kr-xhs-poster-foot">${wkRef?.title ? `${esc(wkRef.icon || "⚡")} ${wkRef.durationMin ? `${wkRef.durationMin}m · ` : ""}${esc(wkRef.title)}` : (g.isPeriodFriendly ? "经期友好" : "双人笔记")}</span>
-                     </div>`
-              }
-              ${g.isPinned ? `<span class="kr-xhs-pin-dot">置顶</span>` : ""}
-              ${isVid ? `<span class="kr-xhs-play-dot" aria-hidden="true">▶</span>` : (multiCount > 1 ? `<span class="kr-xhs-multi-dot" aria-hidden="true">🖼 ${multiCount}</span>` : "")}
-              ${coverImg && wkRef?.title ? `<span class="kr-xhs-wk-pill">${esc(wkRef.icon || "⚡")} ${wkRef.durationMin ? `${wkRef.durationMin}m ` : ""}${esc(wkRef.title)}</span>` : ""}
-              ${isVid && g.durationSec > 0 ? `<span class="kr-xhs-dur">${fmtSec(g.durationSec)}</span>` : ""}
-            </div>
-            <div class="kr-xhs-card-body">
-              <h3 class="kr-xhs-card-title">${esc(g.title)}</h3>
-              <div class="kr-xhs-card-meta">
-                <span class="kr-xhs-author-mini">
-                  <span class="kr-xhs-mini-av${au.isHer ? " is-her" : ""}">${esc(au.initial)}</span>
-                  <span>${esc(au.name)}</span>
-                  ${g.sourceRef?.platform ? `<em class="kr-xhs-src-micro" title="导入自${g.sourceRef.platform === "xhs" ? "小红书" : " X"}">${g.sourceRef.platform === "xhs" ? "📕" : "𝕏"}</em>` : ""}
-                </span>
-                <span class="kr-xhs-card-stats">
-                  ${cmtCnt > 0 ? `<span class="kr-xhs-cmt-mini" title="${cmtCnt} 条评论">💬 ${cmtCnt}</span>` : ""}
-                  <button type="button" class="kr-xhs-like-mini${g.likedByMe ? " is-liked" : ""}" data-card-like="${esc(g.id)}" aria-label="点赞" title="点赞笔记">
-                    ${heartSvg(Boolean(g.likedByMe), 13)}
-                    <span>${likeCnt || "赞"}</span>
-                  </button>
-                </span>
-              </div>
-            </div>
-          </article>
-        `;
-      })
+    grid.innerHTML = cols
+      .map((cards) => `<div class="kr-guides-col">${cards.join("")}</div>`)
       .join("");
 
     grid.querySelectorAll("[data-card-like]").forEach((btn) => {
@@ -2996,6 +3017,13 @@
         renderGuidesGrid();
       });
     });
+
+    window.addEventListener("resize", () => {
+      const nextCols = getMasonryColCount();
+      if (nextCols !== lastRenderedColCount && guides.length) {
+        renderGuidesGrid();
+      }
+    }, { passive: true });
 
     // ---- Stage 0 Entry Sheet & Social Link Importer Events ----
     $("kr-guides-new-btn")?.addEventListener("click", openCreateGuideModal);

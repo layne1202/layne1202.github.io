@@ -242,8 +242,13 @@ function parseCookies(cookieHeader) {
     const idx = part.indexOf("=");
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
-    const val = part.slice(idx + 1).trim();
-    if (key) map[key] = decodeURIComponent(val);
+    const rawVal = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      map[key] = decodeURIComponent(rawVal);
+    } catch {
+      map[key] = rawVal;
+    }
   }
   return map;
 }

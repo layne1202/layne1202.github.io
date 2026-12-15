@@ -92,29 +92,38 @@
   border: 1.8px solid var(--kr-bg);
 }
 
-/* ==================== 2. XHS 2-COLUMN WATERFALL MASONRY FEED ==================== */
+/* ==================== 2. XHS 2-COLUMN WATERFALL MASONRY FEED (STRICT LEFT->RIGHT) ==================== */
 .kr-guides-masonry {
-  column-count: 2;
-  column-gap: 9px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+}
+.kr-guides-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.kr-guide-empty {
   width: 100%;
 }
 @media (min-width: 720px) {
-  .kr-guides-masonry {
-    column-count: 3;
-    column-gap: 14px;
+  .kr-guides-masonry,
+  .kr-guides-col {
+    gap: 14px;
   }
 }
 @media (min-width: 1080px) {
-  .kr-guides-masonry {
-    column-count: 4;
-    column-gap: 16px;
+  .kr-guides-masonry,
+  .kr-guides-col {
+    gap: 16px;
   }
 }
 
 .kr-xhs-card {
-  break-inside: avoid;
-  -webkit-column-break-inside: avoid;
-  margin-bottom: 9px;
+  width: 100%;
   border-radius: 14px;
   background: var(--kr-surface);
   border: 1px solid rgba(128, 112, 96, 0.12);
@@ -125,7 +134,6 @@
 }
 @media (min-width: 720px) {
   .kr-xhs-card {
-    margin-bottom: 14px;
     border-radius: 16px;
   }
   .kr-xhs-card:hover {
