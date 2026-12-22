@@ -8,7 +8,7 @@
 
   const SITE_API = "/api/journal/site";
   const DARK_KEY = "homepage-dark-mode";
-  const FRAGMENT_URL = "assets/home-shell.fragment.json?v=20261222a";
+  const FRAGMENT_URL = "assets/home-shell.fragment.json?v=20261222b";
   let isMounted = false;
   let isMounting = false;
 
