@@ -3,19 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>个人工作台 · WeTab 唯美桌面</title>
+    <title>个人工作台 · WeTab 桌面</title>
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#1e293b" />
-    <link rel="stylesheet" href="desk.css?v=20261224d" />
+    <link rel="stylesheet" href="desk.css?v=20261224f" />
   </head>
   <body>
     <!-- Full-bleed Wallpaper Backdrop -->
     <div id="wp-layer" class="wp-layer" aria-hidden="true"></div>
     <div id="wp-dim" class="wp-dim" aria-hidden="true"></div>
 
-    <!-- Minimalist Auth Gate -->
+    <!-- Auth Gate -->
     <main id="desk-gate" class="desk-gate" hidden>
-      <div class="glass-card gate-card">
+      <div class="glass-dialog gate-card">
         <div class="gate-brand">
           <span class="gate-logo" aria-hidden="true">
             <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
@@ -25,7 +25,7 @@
             <p>统一身份验证 · 仅主理人账号可访问</p>
           </div>
         </div>
-        <form id="desk-login-form" class="gate-form" autocomplete="on">
+        <form id="desk-login-form" class="editor-form" autocomplete="on">
           <label class="field">
             <span>账号</span>
             <input id="gate-username" type="text" name="username" autocomplete="username" placeholder="输入主理人账号" required />
@@ -34,7 +34,7 @@
             <span>密码</span>
             <input id="gate-password" type="password" name="password" autocomplete="current-password" placeholder="输入登录密码" required />
           </label>
-          <label class="gate-remember">
+          <label class="check-row">
             <input id="gate-remember" type="checkbox" checked />
             <span>记住我 30 天</span>
           </label>
@@ -49,10 +49,14 @@
       </div>
     </main>
 
-    <!-- Main WeTab-Style Desktop Stage -->
+    <!-- Main WeTab Desktop Stage -->
     <div id="desk-app" class="desk-stage" hidden>
-      <!-- Subtle Floating Corner Utilities -->
+      <!-- Top-right subtle glass pills -->
       <div class="corner-right">
+        <button id="edit-mode-btn" class="corner-pill-btn" type="button" title="进入整理模式（编辑/删除/排序）">
+          <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
+          <span id="edit-mode-label">整理</span>
+        </button>
         <span id="desk-sync-chip" class="sync-pill" data-state="synced">已同步</span>
         <button id="quick-wp-btn" class="corner-icon-btn" type="button" title="随机换壁纸" aria-label="随机换壁纸">
           <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
@@ -60,6 +64,9 @@
         <a class="corner-icon-btn" href="../journal/" title="前往午后书房" aria-label="前往午后书房">
           <svg viewBox="0 0 24 24"><path d="M2 5.5A2.5 2.5 0 014.5 3H10a2 2 0 012 2v14a1.5 1.5 0 00-1.5-1.5H4.5A2.5 2.5 0 012 15V5.5z"/><path d="M22 5.5A2.5 2.5 0 0019.5 3H14a2 2 0 00-2 2v14a1.5 1.5 0 011.5-1.5h6A2.5 2.5 0 0022 15V5.5z"/></svg>
         </a>
+        <button id="minimal-btn" class="corner-icon-btn" type="button" title="极简模式（隐藏/显示小组件）" aria-label="极简模式">
+          <svg viewBox="0 0 24 24"><path d="M11 20A7 7 0 019.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+        </button>
         <button id="lock-btn" class="corner-icon-btn" type="button" title="锁定退出" aria-label="锁定退出">
           <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>
         </button>
@@ -82,145 +89,55 @@
         </form>
       </header>
 
-      <!-- WeTab Rounded Glass Widget & App Icon Grid -->
-      <main class="wt-grid" id="wt-grid">
-        <!-- 1. Anniversary 2x2 -->
-        <div class="wt-slot wt-span-2x2" data-widget="anniversary">
-          <button id="w-anni" class="w-card w-anni" type="button" aria-label="编辑纪念日">
-            <span id="anni-title" class="w-anni-kicker">重要纪念日</span>
-            <span class="w-anni-num"><strong id="anni-days">--</strong><small>天</small></span>
-            <span id="anni-date" class="w-anni-sub">--</span>
-          </button>
-          <span class="wt-label">纪念日</span>
-        </div>
+      <!-- Dynamic Widget & Icon Grid (1:1 WeTab: 1x1, 1x2, 2x2, 2x4, dense, drag-and-drop) -->
+      <main id="wt-grid" class="wt-grid" aria-label="桌面小组件与快捷方式"></main>
 
-        <!-- 2. To-do 4x2 Wide Glass Card -->
-        <div class="wt-slot wt-span-4x2" data-widget="todo">
-          <section class="w-card w-todo" aria-label="待办事项">
-            <div class="w-todo-left">
-              <div class="w-todo-ico" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4.5"/></svg>
-              </div>
-              <div class="w-todo-label">To do</div>
-              <div class="w-todo-count"><strong id="todo-count-num">0</strong><small>条记录</small></div>
-            </div>
-            <div class="w-todo-right">
-              <div class="w-todo-head">
-                <button id="todo-new-btn" class="w-todo-new" type="button">新建计划 »</button>
-              </div>
-              <ul id="todo-preview-list" class="w-todo-list"></ul>
-            </div>
-          </section>
-          <span class="wt-label">待办</span>
-        </div>
-
-        <!-- 3. App Icons injected here (1x1 squircles) -->
-        <div id="app-icons-anchor" class="wt-icons-fragment"></div>
-
-        <!-- 4. Countdown / Festival & DDL 2x2 -->
-        <div class="wt-slot wt-span-2x2" data-widget="countdown">
-          <button id="w-ddl" class="w-card w-ddl" type="button" aria-label="管理 DDL 与节日倒计时">
-            <span class="w-ddl-ribbon">Next</span>
-            <div class="w-ddl-hero">
-              <div class="w-ddl-big"><strong id="ddl-hero-days">--</strong><small>天</small></div>
-              <div id="ddl-hero-name" class="w-ddl-name">暂无日程</div>
-              <div id="ddl-hero-date" class="w-ddl-date">--</div>
-            </div>
-            <ul id="ddl-mini-list" class="w-ddl-list"></ul>
-          </button>
-          <span class="wt-label">节日 · DDL</span>
-        </div>
-
-        <!-- 5. Calendar Tear-off 2x1 -->
-        <div class="wt-slot wt-span-2x1" data-widget="calendar">
-          <div class="w-card w-cal">
-            <div class="w-cal-day-wrap">
-              <strong id="cal-day">--</strong>
-              <span id="cal-weekday">--</span>
-            </div>
-            <div class="w-cal-meta">
-              <div id="cal-ym">--</div>
-              <div id="cal-lunar">--</div>
-            </div>
-          </div>
-          <span class="wt-label">日历</span>
-        </div>
-
-        <!-- 6. Dual-City Weather 2x1 x2 -->
-        <div class="wt-slot wt-span-2x1" data-widget="weather">
-          <button id="w-weather-a" class="w-card w-weather" type="button" aria-label="设置城市 A 天气">
-            <strong id="wa-temp" class="w-temp">--°</strong>
-            <div class="w-weather-info">
-              <div class="w-city-row"><span id="wa-name">太原·小店</span><span id="wa-ico" class="w-wico">⛅</span></div>
-              <div id="wa-desc" class="w-wdesc">加载中…</div>
-            </div>
-          </button>
-          <span class="wt-label">天气</span>
-        </div>
-
-        <div class="wt-slot wt-span-2x1" data-widget="weather">
-          <button id="w-weather-b" class="w-card w-weather" type="button" aria-label="设置城市 B 天气">
-            <strong id="wb-temp" class="w-temp">--°</strong>
-            <div class="w-weather-info">
-              <div class="w-city-row"><span id="wb-name">上海·杨浦</span><span id="wb-ico" class="w-wico">🌤</span></div>
-              <div id="wb-desc" class="w-wdesc">加载中…</div>
-            </div>
-          </button>
-          <span class="wt-label">双城天气</span>
-        </div>
-
-        <!-- 7. Membership & Subscriptions 2x2 -->
-        <div class="wt-slot wt-span-2x2" data-widget="subs">
-          <button id="w-subs" class="w-card w-subs" type="button" aria-label="打开会员与订阅管理">
-            <div class="w-subs-head">
-              <span>会员与订阅</span>
-              <span id="w-subs-soon" class="w-subs-badge" hidden>0 临期</span>
-            </div>
-            <div class="w-subs-price">
-              <strong id="w-subs-monthly">¥0</strong>
-              <small>/ 月估算</small>
-            </div>
-            <div id="w-subs-summary" class="w-subs-foot">点击记录与管理订阅</div>
-            <div class="w-subs-bar"><span id="w-subs-bar-fill"></span></div>
-          </button>
-          <span class="wt-label">会员订阅</span>
-        </div>
-
-        <!-- 8. Notebook Scratchpad 2x1 -->
-        <div class="wt-slot wt-span-2x1" data-widget="note">
-          <button id="w-note" class="w-card w-note" type="button" aria-label="打开暂存便签">
-            <span class="w-note-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
-            </span>
-            <div class="w-note-copy">
-              <strong>Notebook</strong>
-              <small id="w-note-preview">新建笔记 »</small>
-            </div>
-          </button>
-          <span class="wt-label">笔记</span>
-        </div>
-
-        <!-- 9. Add Icon Button 1x1 -->
-        <div class="wt-slot wt-span-1x1">
-          <button id="add-tile-btn" class="w-add-tile" type="button" title="添加快捷图标" aria-label="添加快捷图标">
-            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-          </button>
-          <span class="wt-label">&nbsp;</span>
-        </div>
-      </main>
-
-      <!-- Bottom-left Settings Gear (WeTab Classic) -->
+      <!-- Bottom-left Settings Gear -->
       <button id="settings-btn" class="gear-btn" type="button" title="壁纸与桌面设置" aria-label="壁纸与桌面设置">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
       </button>
+
+      <!-- Floating Edit Mode Done Bar -->
+      <div id="edit-bar" class="edit-bar" hidden>
+        <span>整理模式：拖动可换位，点击组件右上角可编辑 / 改尺寸 / 删除</span>
+        <button id="edit-add-btn" class="btn btn-sm btn-secondary" type="button">+ 添加</button>
+        <button id="edit-done-btn" class="btn btn-sm btn-primary" type="button">完成</button>
+      </div>
     </div>
 
-    <!-- Wallpaper & Personalization Drawer -->
+    <!-- Context Menu (Right-click or ⋯ button) -->
+    <div id="ctx-menu" class="ctx-menu" role="menu" hidden></div>
+
+    <!-- Add Widget & Icon Store Drawer -->
+    <div id="store-drawer" class="drawer-backdrop is-right" hidden>
+      <aside class="settings-panel" role="dialog" aria-modal="true" aria-label="添加小组件与快捷图标">
+        <div class="panel-head">
+          <h2>添加到桌面</h2>
+          <button class="panel-close" data-close-drawer="store-drawer" type="button" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+
+        <div class="seg-tabs full-tabs" role="tablist">
+          <button class="seg-tab is-active" type="button" data-store-tab="widgets">小组件 (11)</button>
+          <button class="seg-tab" type="button" data-store-tab="icons">快捷图标</button>
+        </div>
+
+        <div id="store-widgets-pane" class="store-pane"></div>
+        <div id="store-icons-pane" class="store-pane" hidden>
+          <button id="store-custom-icon-btn" class="btn btn-primary btn-block" type="button">+ 添加自定义图标</button>
+          <div class="store-sub-title">热门常用预设（点击即添加）</div>
+          <div id="preset-icons-grid" class="preset-icons-grid"></div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Wallpaper & Appearance Settings Drawer -->
     <div id="settings-drawer" class="drawer-backdrop" hidden>
       <aside class="settings-panel" role="dialog" aria-modal="true" aria-label="壁纸与桌面设置">
         <div class="panel-head">
           <h2>壁纸与外观</h2>
-          <button id="settings-close" class="panel-close" type="button" aria-label="关闭">
+          <button class="panel-close" data-close-drawer="settings-drawer" type="button" aria-label="关闭">
             <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
           </button>
         </div>
@@ -247,26 +164,33 @@
           </div>
 
           <div class="panel-section">
-            <h3>视觉氛围</h3>
+            <h3>视觉氛围与布局</h3>
             <label class="slider-row">
               <span>壁纸模糊</span>
               <input id="opt-blur" type="range" min="0" max="18" step="1" />
-              <em id="opt-blur-val">2px</em>
+              <em id="opt-blur-val">1px</em>
             </label>
             <label class="slider-row">
               <span>遮罩暗度</span>
               <input id="opt-dim" type="range" min="0" max="55" step="1" />
-              <em id="opt-dim-val">18%</em>
+              <em id="opt-dim-val">16%</em>
             </label>
+            <div class="toggle-grid">
+              <label class="toggle-chip"><input id="opt-dark-glass" type="checkbox" /><span>暗色玻璃卡片</span></label>
+              <label class="toggle-chip"><input id="opt-hide-labels" type="checkbox" /><span>隐藏桌面名称</span></label>
+            </div>
           </div>
 
           <div class="panel-section">
-            <h3>组件显示</h3>
-            <div class="toggle-grid">
-              <label class="toggle-chip"><input type="checkbox" data-toggle-widget="anniversary" /><span>纪念日</span></label>
-              <label class="toggle-chip"><input type="checkbox" data-toggle-widget="calendar" /><span>日历</span></label>
-              <label class="toggle-chip"><input type="checkbox" data-toggle-widget="weather" /><span>双城天气</span></label>
+            <h3>备份与恢复</h3>
+            <div class="backup-row">
+              <button id="export-json-btn" class="btn btn-sm btn-secondary" type="button">导出配置 JSON</button>
+              <label class="btn btn-sm btn-secondary" style="cursor:pointer;">
+                <input id="import-json-input" type="file" accept="application/json" hidden />
+                <span>导入恢复</span>
+              </label>
             </div>
+            <button id="reset-layout-btn" class="text-btn text-danger" type="button" style="margin-top:10px;">重置为默认桌面布局</button>
           </div>
         </div>
       </aside>
@@ -277,7 +201,7 @@
       <div class="glass-dialog cmd-dialog" role="dialog" aria-modal="true" aria-label="快捷命令面板">
         <div class="cmd-input-wrap">
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="cmd-input" type="text" placeholder="搜索入口、订阅、待办、壁纸或快捷命令…" autocomplete="off" />
+          <input id="cmd-input" type="text" placeholder="搜索入口、组件、订阅、壁纸或快捷命令…" autocomplete="off" />
           <kbd>ESC</kbd>
         </div>
         <ul id="cmd-results" class="cmd-results"></ul>
@@ -334,7 +258,7 @@
         <div class="panel-head">
           <h2>节日与 DDL 倒计时</h2>
           <div class="modal-head-actions">
-            <button id="add-ddl-btn" class="btn btn-sm btn-primary" type="button">+ 新增 DDL</button>
+            <button id="add-ddl-btn" class="btn btn-sm btn-primary" type="button">+ 新增</button>
             <button class="panel-close" data-close-modal="ddl-modal" type="button" aria-label="关闭">
               <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
             </button>
@@ -380,6 +304,6 @@
 
     <div id="desk-toast" class="desk-toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="desk.js?v=20261224c"></script>
+    <script src="desk.js?v=20261224f"></script>
   </body>
 </html>

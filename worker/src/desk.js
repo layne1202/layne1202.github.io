@@ -28,12 +28,15 @@ export function buildDefaultDeskState() {
     subscriptions: [],
     scratchpad: "",
     anniversary: { title: "重要纪念日", date: "2024-02-14" },
+    birthdays: [],
+    widgets: [],
     prefs: {
       wallpaperId: "sunset_beach",
       customWallpaper: "",
-      blur: 2,
-      dim: 18,
-      glassOpacity: 78,
+      blur: 1,
+      dim: 16,
+      glassTheme: "light",
+      hideLabels: false,
       searchEngine: "bing",
       cityA: { name: "太原·小店", lat: 37.79, lon: 112.56 },
       cityB: { name: "上海·杨浦", lat: 31.26, lon: 121.52 },
@@ -101,6 +104,8 @@ function sanitizeDeskPayload(raw) {
     subscriptions: arrOrEmpty(raw.subscriptions, 120),
     scratchpad: strOrEmpty(raw.scratchpad, 40000),
     anniversary: raw.anniversary && typeof raw.anniversary === "object" ? raw.anniversary : undefined,
+    birthdays: arrOrEmpty(raw.birthdays, 40),
+    widgets: arrOrEmpty(raw.widgets, 80),
     prefs: raw.prefs && typeof raw.prefs === "object" ? raw.prefs : undefined,
     links: arrOrEmpty(raw.links, 24)
   };
