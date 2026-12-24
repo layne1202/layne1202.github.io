@@ -33,6 +33,7 @@ import {
   handleUnlockPublicResumeShare
 } from "./resume-shares.js";
 import { handleWithNanaRequest } from "./withnana.js";
+import { handleDeskRequest } from "./desk.js";
 
 function scheduleBg(ctx, promise) {
   if (ctx && typeof ctx.waitUntil === "function") {
@@ -4354,6 +4355,10 @@ export default {
           );
         }
         return withCors(jsonResponse({ error: "未登录或登录已过期，请重新验证身份。" }, 401));
+      }
+
+      if (path === "/api/journal/desk" || path.startsWith("/api/journal/desk/")) {
+        return withCors(await handleDeskRequest(request, env, path, method, jsonResponse, readJsonBody));
       }
 
       if (path === "/api/journal/auth/me" && method === "GET") {
