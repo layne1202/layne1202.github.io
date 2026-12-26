@@ -34,6 +34,12 @@ import {
 } from "./resume-shares.js";
 import { handleWithNanaRequest } from "./withnana.js";
 import { handleDeskRequest } from "./desk.js";
+import {
+  ensureExpressionTable,
+  getExpressionSummary,
+  handleExpressionIngest,
+  handleExpressionRequest
+} from "./expression.js";
 
 function scheduleBg(ctx, promise) {
   if (ctx && typeof ctx.waitUntil === "function") {
@@ -1640,10 +1646,11 @@ async function collectBootstrapPayload(env) {
   await Promise.all([
     ensureSeedHabits(env.DB),
     ensureExtendedTables(env.DB),
-    ensureDiaryTable(env.DB)
+    ensureDiaryTable(env.DB),
+    ensureExpressionTable(env.DB)
   ]);
   const todayStr = getBeijingToday();
-  const [entriesRes, habitsRes, logsRes, insightsRes, annotationsRes, capsulesRes, diariesRes, preferences] = await Promise.all([
+  const [entriesRes, habitsRes, logsRes, insightsRes, annotationsRes, capsulesRes, diariesRes, preferences, expressionSummary] = await Promise.all([
     env.DB.prepare("SELECT * FROM entries ORDER BY entry_date DESC, updated_at DESC").all(),
     env.DB.prepare("SELECT * FROM habits ORDER BY sort_order ASC, created_at ASC").all(),
     env.DB.prepare("SELECT habit_id, log_date, completed, note, updated_at FROM habit_logs ORDER BY log_date DESC").all(),
@@ -1651,7 +1658,8 @@ async function collectBootstrapPayload(env) {
     env.DB.prepare("SELECT * FROM annotations ORDER BY created_at ASC").all(),
     env.DB.prepare("SELECT * FROM time_capsules ORDER BY unlock_date ASC, created_at DESC").all(),
     env.DB.prepare("SELECT * FROM diaries ORDER BY diary_date DESC, created_at DESC").all(),
-    loadPreferences(env.DB)
+    loadPreferences(env.DB),
+    getExpressionSummary(env.DB)
   ]);
 
   return {
@@ -1669,6 +1677,7 @@ async function collectBootstrapPayload(env) {
     capsules: (capsulesRes.results || []).map((row) => hydrateCapsule(row, todayStr)),
     diaries: (diariesRes.results || []).map(hydrateDiary),
     preferences,
+    expressionSummary,
     serverTime: new Date().toISOString()
   };
 }
@@ -4326,6 +4335,16 @@ export default {
         );
       }
 
+      if (path === "/api/journal/expression/ingest" && method === "POST") {
+        return withCors(
+          await handleExpressionIngest(request, env, {
+            jsonResponse,
+            readJsonBody,
+            timingSafeEqualString
+          })
+        );
+      }
+
       // All endpoints below require a valid authenticated session
       if (!isServerConfigured(env)) {
         return withCors(jsonResponse({ error: "服务尚未完成密钥配置" }, 503));
@@ -4359,6 +4378,15 @@ export default {
 
       if (path === "/api/journal/desk" || path.startsWith("/api/journal/desk/")) {
         return withCors(await handleDeskRequest(request, env, path, method, jsonResponse, readJsonBody));
+      }
+
+      if (path === "/api/journal/expression" || path.startsWith("/api/journal/expression/")) {
+        return withCors(
+          await handleExpressionRequest(request, env, path, method, {
+            jsonResponse,
+            readJsonBody
+          })
+        );
       }
 
       if (path === "/api/journal/auth/me" && method === "GET") {

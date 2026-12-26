@@ -382,3 +382,24 @@ CREATE TABLE IF NOT EXISTS wn_cottage_v2 (
   prefs_json TEXT NOT NULL DEFAULT '{}',
   updated_at TEXT NOT NULL DEFAULT ''
 );
+
+-- Daily Expression Studio (表达日课 · Private D1 Storage)
+CREATE TABLE IF NOT EXISTS expression_issues (
+  id TEXT PRIMARY KEY,
+  issue_num INTEGER NOT NULL UNIQUE,
+  issue_date TEXT NOT NULL,
+  title TEXT NOT NULL,
+  theme_category TEXT NOT NULL DEFAULT '',
+  stage_label TEXT NOT NULL DEFAULT '',
+  weekly_focus TEXT NOT NULL DEFAULT '',
+  daily_pattern TEXT NOT NULL DEFAULT '',
+  payload_json TEXT NOT NULL,
+  completed_at TEXT DEFAULT NULL,
+  checklist_json TEXT NOT NULL DEFAULT '{}',
+  saved_keys_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_expression_issues_num ON expression_issues(issue_num DESC);
+CREATE INDEX IF NOT EXISTS idx_expression_issues_date ON expression_issues(issue_date DESC);

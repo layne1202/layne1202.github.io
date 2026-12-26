@@ -1393,3 +1393,117 @@ test("Sliding 14-day session renewal refreshes remembered tokens with <7d left, 
   assert.equal((await resShort.json()).authenticated, true);
   assert.equal(resShort.headers.get("set-cookie"), null);
 });
+
+test("Daily Expression Studio — Bearer Ingest, Auth Isolation, Progress & Habit Stamp", async (t) => {
+  const ingestToken = "test-expression-ingest-token-0123456789abcdef";
+  const ctx = await startLocalServer({
+    port: 0,
+    dbPath: ":memory:",
+    username: "layne",
+    password: "SuperSecureTestPassword#2026",
+    extraEnv: { EXPRESSION_INGEST_TOKEN: ingestToken }
+  });
+  t.after(async () => {
+    await ctx.close();
+  });
+
+  const api = (pathname, opts = {}) => fetch(`${ctx.baseUrl}${pathname}`, opts);
+
+  // 1. Unauthenticated browser fetch is blocked
+  const unauthGet = await api("/api/journal/expression/issues");
+  assert.equal(unauthGet.status, 401);
+
+  // 2. Wrong Bearer token is rejected on /ingest
+  const badIngest = await api("/api/journal/expression/ingest", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer wrong-token-value"
+    },
+    body: JSON.stringify({ issueNum: 1, issueDate: "2026-12-23", title: "测试期" })
+  });
+  assert.equal(badIngest.status, 401);
+
+  // 3. Valid Bearer token ingests an issue cleanly
+  const okIngest = await api("/api/journal/expression/ingest", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${ingestToken}`
+    },
+    body: JSON.stringify({
+      issueNum: 1,
+      issueDate: "2026-12-23",
+      title: "管理不是盯人",
+      themeCategory: "职场管理",
+      stageLabel: "脚手架模仿期（第 1/14 天）",
+      weeklyFocus: "少说口头禅",
+      dailyPattern: "表面看是……但真正的问题在于……",
+      articles: [{ kind: "commentary", title: "示例评论", paragraphs: [{ tag: "发生了啥", text: "测试段落" }] }],
+      drills: [{ id: "d_retell", step: "练 01", title: "三句话复述" }]
+    })
+  });
+  assert.equal(okIngest.status, 200);
+  const ingData = await okIngest.json();
+  assert.equal(ingData.ok, true);
+  assert.equal(ingData.summary.totalIssues, 1);
+  assert.equal(ingData.summary.latestIssue.completed, false);
+
+  // 4. Login as owner and verify bootstrap carries expressionSummary + issues list loads
+  const loginRes = await api("/api/journal/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "layne", password: "SuperSecureTestPassword#2026" })
+  });
+  assert.equal(loginRes.status, 200);
+  const cookie = extractCookie(loginRes.headers.get("set-cookie"));
+
+  const boot = await (await api("/api/journal/bootstrap", { headers: { Cookie: cookie } })).json();
+  assert.equal(boot.expressionSummary.totalIssues, 1);
+  assert.equal(boot.expressionSummary.latestIssue.issueNum, 1);
+
+  const listRes = await (await api("/api/journal/expression/issues", { headers: { Cookie: cookie } })).json();
+  assert.equal(listRes.issues.length, 1);
+  assert.equal(listRes.issues[0].title, "管理不是盯人");
+
+  // 5. Patch progress + stamp completion auto-creates habit_expression and logs today
+  const progRes = await api("/api/journal/expression/issues/1/progress", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({
+      checklist: { d_retell: true, weekly_focus_done: true },
+      addSavedKey: "pattern_1",
+      completed: true,
+      logDate: "2026-12-27"
+    })
+  });
+  assert.equal(progRes.status, 200);
+  const progData = await progRes.json();
+  assert.equal(progData.issue.completed, true);
+  assert.equal(progData.issue.checklist.d_retell, true);
+  assert.deepEqual(progData.issue.savedKeys, ["pattern_1"]);
+  assert.equal(progData.habit.id, "habit_expression");
+  assert.equal(progData.habitLog.logDate, "2026-12-27");
+  assert.equal(progData.habitLog.completed, true);
+
+  // 6. Re-ingesting the same issueNum updates content WITHOUT wiping user progress/completion
+  const reIngest = await api("/api/journal/expression/ingest", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${ingestToken}`
+    },
+    body: JSON.stringify({
+      issueNum: 1,
+      issueDate: "2026-12-23",
+      title: "管理不是盯人（修订版）",
+      dailyPattern: "表面看是……但真正的问题在于……"
+    })
+  });
+  assert.equal(reIngest.status, 200);
+  const afterList = await (await api("/api/journal/expression/issues", { headers: { Cookie: cookie } })).json();
+  assert.equal(afterList.issues[0].title, "管理不是盯人（修订版）");
+  assert.equal(afterList.issues[0].completed, true);
+  assert.equal(afterList.issues[0].checklist.d_retell, true);
+  assert.deepEqual(afterList.issues[0].savedKeys, ["pattern_1"]);
+});

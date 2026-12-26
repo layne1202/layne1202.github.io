@@ -819,7 +819,9 @@ export async function startLocalServer(options = {}) {
     WITHNANA_HER_CODE: options.withnanaHerCode || process.env.WITHNANA_HER_CODE || fileVars.WITHNANA_HER_CODE || "",
     WITHNANA_HIM_PHONE: options.withnanaHimPhone || process.env.WITHNANA_HIM_PHONE || fileVars.WITHNANA_HIM_PHONE || "",
     WITHNANA_HER_PHONE: options.withnanaHerPhone || process.env.WITHNANA_HER_PHONE || fileVars.WITHNANA_HER_PHONE || "",
-    ...(typeof options.googleFetch === "function" ? { __GOOGLE_FETCH: options.googleFetch } : {})
+    EXPRESSION_INGEST_TOKEN: options.expressionIngestToken || process.env.EXPRESSION_INGEST_TOKEN || fileVars.EXPRESSION_INGEST_TOKEN || "",
+    ...(typeof options.googleFetch === "function" ? { __GOOGLE_FETCH: options.googleFetch } : {}),
+    ...(options.extraEnv && typeof options.extraEnv === "object" ? options.extraEnv : {})
   };
 
   const server = http.createServer(async (req, res) => {

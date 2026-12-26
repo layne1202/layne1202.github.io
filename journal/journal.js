@@ -1123,6 +1123,7 @@
     window.StudyDiary?.wipeSessionSecrets?.({ clearDrafts: clearLocalDrafts, reason: "logout" });
     window.StudyReader?.resetSession?.();
     window.StudyGoogle?.resetSession?.();
+    window.StudyExpression?.resetSession?.();
     window.StudyAtelier?.pauseForLogout?.();
   }
 
@@ -1311,6 +1312,7 @@
     state.annotations = data.annotations || [];
     state.capsules = data.capsules || [];
     state.diaries = data.diaries || [];
+    state.expressionSummary = data.expressionSummary || null;
     state.preferences = { ...state.preferences, ...(data.preferences || {}) };
     bumpDataCaches();
     window.StudySeal?.syncFromPreferences?.(state.preferences);
@@ -1347,6 +1349,9 @@
     }
     if (window.StudyGoogle && typeof window.StudyGoogle.onBootstrap === "function") {
       window.StudyGoogle.onBootstrap();
+    }
+    if (window.StudyExpression && typeof window.StudyExpression.onBootstrap === "function") {
+      window.StudyExpression.onBootstrap(state.expressionSummary);
     }
     startGentleReminderLoop();
     window.requestAnimationFrame(syncAllSliders);
@@ -4249,6 +4254,9 @@
       if (window.StudyCraft && typeof window.StudyCraft.onViewChange === "function") {
         window.StudyCraft.onViewChange(viewName);
       }
+      if (window.StudyExpression && typeof window.StudyExpression.onViewChange === "function") {
+        window.StudyExpression.onViewChange(viewName);
+      }
       window.scrollTo({ top: 0, behavior: "instant" });
       window.requestAnimationFrame(syncAllSliders);
     };
@@ -4523,6 +4531,7 @@
       { group: "快捷动作", title: state.zenMode ? "退出禅意专注模式" : "进入禅意专注写作模式", sub: "⌘⇧F", run: () => (state.zenMode ? exitZenMode() : enterZenMode()) },
       { group: "快捷动作", title: "记一篇新的读书心得", sub: "Reading Note", run: () => { switchView("today"); state.editor = createEmptyEditor(getTodayStr(), "reading"); state.selectedDate = getTodayStr(); setDirtyState(false); renderTodayWorkspace(); $("book-title-input").focus(); } },
       { group: "快捷动作", title: "新建个人知识 / 原则卡片", sub: "Knowledge Vault", run: () => openInsightModal({}) },
+      { group: "快捷动作", title: "进入表达日课（15 分钟开口练）", sub: "Expression Studio", run: () => window.StudyExpression?.openStudio?.() },
       { group: "快捷动作", title: "开启知识卡片温故练习", sub: "Spaced Review", run: () => openFlashcardDeck() },
       { group: "快捷动作", title: "封缄一封「时光慢递」给未来的信", sub: "Time Capsule", run: () => openCapsuleComposer() },
       { group: "快捷动作", title: "刊印《书房月刊 / 年刊》排版 PDF", sub: "Chronicle", run: () => openChronicleModal() },
@@ -7764,20 +7773,27 @@
         el.hidden = el.dataset.vaultAction !== state.vaultTab;
       });
     };
+    const switchVaultTab = (tabName) => {
+      if (!tabName) return;
+      state.vaultTab = tabName;
+      document.querySelectorAll("[data-vault-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.vaultTab === tabName));
+      $("vault-panel-insights").hidden = state.vaultTab !== "insights";
+      $("vault-panel-books").hidden = state.vaultTab !== "books";
+      if ($("vault-panel-constellation")) $("vault-panel-constellation").hidden = state.vaultTab !== "constellation";
+      if ($("vault-panel-expression")) $("vault-panel-expression").hidden = state.vaultTab !== "expression";
+      syncVaultHeaderActions();
+      if (window.StudyAtelier && typeof window.StudyAtelier.onVaultTabChange === "function") {
+        window.StudyAtelier.onVaultTabChange(state.vaultTab);
+      }
+      if (window.StudyExpression && typeof window.StudyExpression.onVaultTabChange === "function") {
+        window.StudyExpression.onVaultTabChange(state.vaultTab);
+      }
+      window.requestAnimationFrame(syncAllSliders);
+    };
+    window.__studySwitchVaultTab = switchVaultTab;
     syncVaultHeaderActions();
     document.querySelectorAll("[data-vault-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.vaultTab = btn.dataset.vaultTab;
-        document.querySelectorAll("[data-vault-tab]").forEach((b) => b.classList.toggle("is-active", b === btn));
-        $("vault-panel-insights").hidden = state.vaultTab !== "insights";
-        $("vault-panel-books").hidden = state.vaultTab !== "books";
-        if ($("vault-panel-constellation")) $("vault-panel-constellation").hidden = state.vaultTab !== "constellation";
-        syncVaultHeaderActions();
-        if (window.StudyAtelier && typeof window.StudyAtelier.onVaultTabChange === "function") {
-          window.StudyAtelier.onVaultTabChange(state.vaultTab);
-        }
-        window.requestAnimationFrame(syncAllSliders);
-      });
+      btn.addEventListener("click", () => switchVaultTab(btn.dataset.vaultTab));
     });
     document.querySelectorAll("#insight-category-filters button").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -8929,6 +8945,7 @@
     getStudyClockNow,
     getTodayStr,
     switchView,
+    switchVaultTab: (tabName) => window.__studySwitchVaultTab?.(tabName),
     openModal,
     closeModal,
     openInsightModal,

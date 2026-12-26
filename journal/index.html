@@ -88,6 +88,7 @@
     <link rel="stylesheet" href="sanctuary-atelier.css?v=20261214p">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261206p">
     <link rel="stylesheet" href="sanctuary-motion.css?v=20261206p">
+    <link rel="stylesheet" href="sanctuary-expression.css?v=20261227a">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261206p" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="sanctuary-google.css?v=20261206p"></noscript>
   </head>
@@ -1677,6 +1678,9 @@
             </div>
           </div>
 
+          <!-- Subtle Daily Expression Studio Reminder Capsule (auto-hides once stamped) -->
+          <div id="expression-today-banner" class="expr-today-banner" hidden></div>
+
           <!-- Compact Date & Paper-Tab Template Bar -->
           <div class="date-toolbar">
             <div class="date-nav">
@@ -2326,6 +2330,7 @@
               <button class="btn-ghost-sm" type="button" id="new-reading-shortcut-btn" data-vault-action="books">+ 记读书心得</button>
               <button class="btn-ghost-sm" type="button" id="toggle-add-book-btn" data-vault-action="books">+ 上架新书</button>
               <button class="btn-primary btn-sm" type="button" id="import-ebook-btn" data-vault-action="books">+ 导入电子书</button>
+              <button class="btn-ghost-sm" type="button" id="expr-refresh-btn" data-vault-action="expression" hidden>↻ 同步期数</button>
               <input id="import-ebook-input" type="file" accept=".epub,.pdf,.mobi,.azw3,.kf8,.fb2,.cbz,.txt,.md" multiple hidden>
             </div>
           </div>
@@ -2342,6 +2347,10 @@
             <button class="subtab-btn" type="button" data-vault-tab="constellation">
               <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><circle cx="5.5" cy="7.5" r="1.4"/><circle cx="18.5" cy="8.5" r="1.4"/><circle cx="16.5" cy="18" r="1.4"/><path d="M10.2 10.6L6.7 8.2M13.9 10.9L17.3 9.2M13.2 13.8L15.6 16.8"/></svg>
               认知星轨 <span id="vault-stars-count">✦</span>
+            </button>
+            <button class="subtab-btn" type="button" data-vault-tab="expression">
+              <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3z"/><path d="M19 10v1a7 7 0 01-14 0v-1M12 18v3M8.5 21h7"/></svg>
+              表达日课 <span id="vault-expression-count">0</span>
             </button>
           </div>
 
@@ -2496,6 +2505,9 @@
               <div id="constellation-islands-list" class="constellation-islands-list"></div>
             </div>
           </div>
+
+          <!-- Sub-panel D: Daily Expression Studio (表达日课) -->
+          <div id="vault-panel-expression" class="vault-panel" hidden></div>
         </section>
 
         <!-- ========== VIEW 4: VISUAL STATISTICS & ANALYTICS ========== -->
@@ -3960,11 +3972,12 @@
     <script src="wisdom-bank.js?v=20261206p" defer></script>
     <script src="sanctuary-seal.js?v=20261206p" defer></script>
     <script src="sanctuary-motion.js?v=20261206p" defer></script>
-    <script src="journal.js?v=20261214p" defer></script>
+    <script src="journal.js?v=20261227a" defer></script>
     <script src="diary.js?v=20261206p" defer></script>
     <script src="sanctuary-window-scenes.js?v=20261206p" defer></script>
     <script src="sanctuary-atelier.js?v=20261206p" defer></script>
     <script src="sanctuary-craft.js?v=20261206p" defer></script>
     <script src="sanctuary-google.js?v=20261206p" defer></script>
+    <script src="sanctuary-expression.js?v=20261227a" defer></script>
   </body>
 </html>
