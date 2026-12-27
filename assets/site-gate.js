@@ -162,6 +162,25 @@
     }
   }
 
+  function applyBlockedState(msg) {
+    const input = $("gate-access-key");
+    const eye = $("gate-pwd-eye");
+    const btn = $("gate-submit");
+    const card = document.querySelector(".gate-card");
+    if (input) {
+      input.value = "";
+      input.disabled = true;
+      input.placeholder = "访问已限制";
+    }
+    if (eye) eye.disabled = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "已禁止访问";
+    }
+    if (card) card.classList.add("is-blocked");
+    showGateBanner(msg || "当前 IP 已被加入黑名单，仅管理员可解除。");
+  }
+
   async function handleUnlockSubmit(ev) {
     ev.preventDefault();
     showGateBanner("");
@@ -170,14 +189,14 @@
     const btn = $("gate-submit");
 
     if (!key) {
-      showGateBanner("请输入访问密钥。");
+      showGateBanner("请输入口令。");
       keyInput?.focus();
       return;
     }
 
     if (btn) {
       btn.disabled = true;
-      btn.textContent = "正在验证……";
+      btn.textContent = "验证中……";
     }
 
     try {
@@ -185,22 +204,26 @@
         method: "POST",
         body: JSON.stringify({ key })
       });
+      if (res.status === 403 || res.data?.blocked) {
+        applyBlockedState(res.data?.error || "连续 2 次验证失败，当前 IP 已被加入黑名单，仅管理员可解除。");
+        return;
+      }
       if (!res.ok || !res.data?.ok) {
-        showGateBanner(res.data?.error || "访问密钥不正确，请重试。");
+        showGateBanner(res.data?.error || "口令不正确。");
         if (btn) {
           btn.disabled = false;
-          btn.textContent = "进入主页";
+          btn.textContent = "进入";
         }
         keyInput?.select();
         return;
       }
-      if (btn) btn.textContent = "正在展开主页……";
+      if (btn) btn.textContent = "正在进入……";
       await mountPureHomepage();
     } catch {
-      showGateBanner("无法连接验证服务，请检查网络后重试。");
+      showGateBanner("验证服务暂不可用，请稍后重试。");
       if (btn) {
         btn.disabled = false;
-        btn.textContent = "进入主页";
+        btn.textContent = "进入";
       }
     }
   }
@@ -217,12 +240,14 @@
       input.type = show ? "text" : "password";
       btn.textContent = show ? "隐藏" : "显示";
     });
-    $("gate-badge-wrap")?.addEventListener("click", (ev) => {
-      ev.currentTarget.classList.toggle("is-open");
-    });
 
     try {
       const check = await apiFetch("/access");
+      if (check.status === 403 || check.data?.blocked) {
+        revealGate();
+        applyBlockedState(check.data?.error || "当前访问已被限制，仅管理员可解除。");
+        return;
+      }
       if (check.ok && check.data?.unlocked) {
         await mountPureHomepage();
         return;

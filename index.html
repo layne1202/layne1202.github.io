@@ -6,10 +6,8 @@
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
     <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
     <meta name="bingbot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
-    <title>Zhenguo Wang · Private Academic Homepage</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500&family=Noto+Serif+SC:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&family=Saira+Extra+Condensed:wght@500;700;800&display=swap" rel="stylesheet">
+    <meta name="referrer" content="no-referrer">
+    <title>Access</title>
     <script>
       (function () {
         try {
@@ -19,70 +17,56 @@
         } catch (e) {}
       })();
     </script>
-    <link id="site-gate-css" rel="stylesheet" href="assets/site-gate.css?v=20261202a">
+    <link id="site-gate-css" rel="stylesheet" href="assets/site-gate.css?v=20261227a">
   </head>
   <body class="is-site-locked">
-    <!-- Silent Boot Veil while verifying existing HttpOnly homepage access cookie -->
+    <!-- Silent Boot Veil -->
     <div id="site-boot-veil" class="site-boot-veil" aria-hidden="true">
       <div class="boot-emblem-stack">
         <div class="boot-seal">
           <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
         </div>
-        <p class="boot-caption">正在核验访问密钥……</p>
       </div>
     </div>
 
-    <!-- Minimalist Access Key Gate for Academic Homepage -->
+    <!-- Ultra-Minimal Neutral Access Gate (Zero Identity / Purpose Disclosure) -->
     <main id="site-lock-gate" class="site-lock-gate" hidden>
       <div class="gate-top-tools">
         <button id="gate-theme-toggle" class="gate-theme-btn" type="button" aria-pressed="false">深色</button>
       </div>
 
-      <section class="gate-card" aria-label="个人主页访问验证">
+      <section class="gate-card gate-card-minimal" aria-label="访问验证">
         <div class="gate-seal-box" aria-hidden="true">
           <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/><circle cx="12" cy="15.5" r="1.2"/></svg>
         </div>
-        <p class="gate-eyebrow">ACADEMIC HOMEPAGE</p>
-        <h1 class="gate-title">个人学术主页</h1>
-        <p class="gate-subtitle">请输入访问密钥浏览学术主页内容。<br>Enter the access key to view this homepage.</p>
+        <h1 class="gate-title">访问验证</h1>
 
-        <div id="gate-status-banner" class="gate-banner" hidden></div>
+        <div id="gate-status-banner" class="gate-banner" role="alert" hidden></div>
 
         <form id="gate-form" class="gate-form" autocomplete="off" novalidate>
           <div class="gate-field">
-            <label for="gate-access-key">访问密钥 / Access Key</label>
             <div class="gate-pwd-wrap">
               <input
                 id="gate-access-key"
                 name="accessKey"
                 type="password"
+                maxlength="128"
                 autocomplete="off"
                 autocapitalize="none"
                 spellcheck="false"
-                placeholder="输入访问密钥"
+                placeholder="输入访问口令"
+                aria-label="访问口令"
                 required
               >
-              <button id="gate-pwd-eye" class="gate-pwd-eye" type="button" aria-label="显示或隐藏密钥">显示</button>
+              <button id="gate-pwd-eye" class="gate-pwd-eye" type="button" aria-label="显示或隐藏口令">显示</button>
             </div>
           </div>
 
-          <button id="gate-submit" class="gate-submit-btn" type="submit">进入主页</button>
+          <button id="gate-submit" class="gate-submit-btn" type="submit">进入</button>
         </form>
-
-        <div class="gate-rule" aria-hidden="true"><span>✦</span></div>
-
-        <div id="gate-badge-wrap" class="gate-badge-wrap" tabindex="0">
-          <span class="gate-badge">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9.5" r="3.2"/><path d="M10.4 12.2L9.2 19h5.6l-1.2-6.8"/></svg>
-            <span>服务端加密校验 · 30 天免重复输入</span>
-          </span>
-          <div class="gate-tip" role="tooltip">
-            PBKDF2-SHA256 服务端校验 · HttpOnly SameSite 独立会话 · 5 次防爆破冷却
-          </div>
-        </div>
       </section>
     </main>
 
-    <script src="assets/site-gate.js?v=20261222b"></script>
+    <script src="assets/site-gate.js?v=20261227a"></script>
   </body>
 </html>

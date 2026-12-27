@@ -53,6 +53,8 @@ const SESSION_COOKIE = "journal_session";
 const HOME_ACCESS_COOKIE = "home_access";
 const PBKDF2_ITERATIONS = 100000; // Maximum supported by Cloudflare Workers Web Crypto API
 const MAX_LOGIN_FAILURES = 5;
+const HOME_MAX_FAILURES = 2; // 2 wrong homepage keys -> permanent IP blacklist (owner-only unblock)
+const HOME_SESSION_SECONDS = 7 * 24 * 60 * 60; // Tightened 7-day visitor cookie
 const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 const SHORT_SESSION_SECONDS = 24 * 60 * 60; // 24 hours
 const REMEMBER_SESSION_SECONDS = 30 * 24 * 60 * 60; // Unified 30-day session across all spaces
@@ -97,6 +99,8 @@ function securityHeaders(extra = {}) {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex, nofollow, noarchive",
+    "X-Permitted-Cross-Domain-Policies": "none",
     "Cache-Control": "no-store, no-cache, must-revalidate, private",
     "Pragma": "no-cache",
     ...extra
@@ -346,12 +350,12 @@ function isRequestHttps(request) {
 }
 
 function getClientIp(request) {
-  return (
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-real-ip") ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "local"
-  );
+  const cfIp = request.headers.get("cf-connecting-ip");
+  if (cfIp && cfIp.trim()) return cfIp.trim().slice(0, 64);
+  const realIp = request.headers.get("x-real-ip");
+  if (realIp && realIp.trim()) return realIp.trim().slice(0, 64);
+  const fwd = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return (fwd || "local").slice(0, 64);
 }
 
 function checkSameOrigin(request, env) {
@@ -624,49 +628,122 @@ function buildClearHomeAccessCookie(isHttps, crossSubdomain = false) {
   return attrs.join("; ");
 }
 
+let _siteSecurityTablesReady = false;
+
+async function ensureSiteSecurityTables(env) {
+  if (_siteSecurityTablesReady || !env?.DB) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS site_ip_blacklist (
+      ip TEXT PRIMARY KEY,
+      fail_count INTEGER NOT NULL DEFAULT 2,
+      reason TEXT NOT NULL DEFAULT 'homepage_key_failures',
+      user_agent TEXT NOT NULL DEFAULT '',
+      country TEXT NOT NULL DEFAULT '',
+      blocked_at TEXT NOT NULL
+    )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS site_access_config (
+      id TEXT PRIMARY KEY,
+      key_hash TEXT NOT NULL DEFAULT '',
+      key_salt TEXT NOT NULL DEFAULT '',
+      token_version INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT ''
+    )`
+  ).run();
+  try {
+    const cols = await env.DB.prepare("PRAGMA table_info(site_access_config)").all();
+    const hasVer = (cols.results || []).some((c) => c.name === "token_version");
+    if (!hasVer) {
+      await env.DB.prepare("ALTER TABLE site_access_config ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1").run();
+    }
+  } catch {}
+  _siteSecurityTablesReady = true;
+}
+
+async function isIpBlacklisted(env, ip) {
+  if (!env?.DB || !ip) return null;
+  await ensureSiteSecurityTables(env);
+  return env.DB
+    .prepare("SELECT ip, fail_count, reason, country, blocked_at FROM site_ip_blacklist WHERE ip = ?")
+    .bind(ip)
+    .first()
+    .catch(() => null);
+}
+
+async function getHomeTokenVersion(env) {
+  if (!env?.DB) return 1;
+  await ensureSiteSecurityTables(env);
+  const row = await env.DB
+    .prepare("SELECT token_version FROM site_access_config WHERE id = 'homepage'")
+    .first()
+    .catch(() => null);
+  return Math.max(1, Number(row?.token_version || 1));
+}
+
 async function checkHomeAccess(request, env) {
-  if (!env?.SESSION_SECRET) return false;
+  if (!env?.SESSION_SECRET) return { unlocked: false, isOwner: false, blocked: false };
+  // Owner session always bypasses IP blacklist to prevent accidental self-lockout
+  if (isServerConfigured(env)) {
+    const ownerSess = await checkAuth(request, env);
+    if (ownerSess) return { unlocked: true, isOwner: true, blocked: false };
+  }
+  const ip = getClientIp(request);
+  const bl = await isIpBlacklisted(env, ip);
+  if (bl) return { unlocked: false, isOwner: false, blocked: true };
+
   const cookies = parseCookies(request.headers.get("cookie") || "");
   const tok = cookies[HOME_ACCESS_COOKIE];
   if (tok) {
     const payload = await verifySessionToken(tok, env.SESSION_SECRET);
-    if (payload && payload.sub === "site:home") return true;
+    const tokenVer = await getHomeTokenVersion(env);
+    const expectedSub = `site:home:v${tokenVer}`;
+    if (payload && (payload.sub === expectedSub || (tokenVer === 1 && payload.sub === "site:home"))) {
+      return { unlocked: true, isOwner: false, blocked: false };
+    }
   }
-  if (isServerConfigured(env)) {
-    const ownerSess = await checkAuth(request, env);
-    if (ownerSess) return true;
-  }
-  return false;
+  return { unlocked: false, isOwner: false, blocked: false };
 }
 
 async function handleSiteAccess(request, env) {
-  const unlocked = await checkHomeAccess(request, env);
-  return jsonResponse({ ok: true, unlocked });
+  const status = await checkHomeAccess(request, env);
+  if (status.blocked) {
+    return jsonResponse(
+      { ok: false, unlocked: false, blocked: true, error: "当前访问已被限制，仅管理员可解除。" },
+      403
+    );
+  }
+  return jsonResponse({ ok: true, unlocked: status.unlocked });
 }
 
 async function handleSiteUnlock(request, env) {
   if (!env?.DB || !env?.SESSION_SECRET) {
-    return jsonResponse({ error: "服务尚未完成配置" }, 503);
+    return jsonResponse({ error: "服务暂不可用" }, 503);
   }
+  await ensureSiteSecurityTables(env);
+
+  // Owner already authenticated via Study session can unlock seamlessly
+  const isOwner = isServerConfigured(env) ? Boolean(await checkAuth(request, env)) : false;
+  const ip = getClientIp(request);
+  if (!isOwner) {
+    const existingBl = await isIpBlacklisted(env, ip);
+    if (existingBl) {
+      return jsonResponse(
+        { ok: false, blocked: true, error: "当前访问已被限制，仅管理员可解除。" },
+        403
+      );
+    }
+  }
+
   const parsed = await readJsonBody(request);
   if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
   const rawKey = typeof parsed.data?.key === "string" ? parsed.data.key.trim() : "";
-  if (!rawKey) return jsonResponse({ error: "请输入访问密钥" }, 400);
-
-  const ipKey = `site_home:${getClientIp(request)}`;
-  const now = Date.now();
-  const attempt = await env.DB
-    .prepare("SELECT fail_count, locked_until FROM login_attempts WHERE ip_key = ?")
-    .bind(ipKey)
-    .first();
-  if (attempt && Number(attempt.locked_until) > now) {
-    const remainMin = Math.max(1, Math.ceil((Number(attempt.locked_until) - now) / 60000));
-    return jsonResponse({ error: `尝试次数过多，请约 ${remainMin} 分钟后再试。` }, 429);
-  }
+  if (!rawKey) return jsonResponse({ error: "请输入访问口令" }, 400);
+  if (rawKey.length > 128) return jsonResponse({ error: "口令格式无效" }, 400);
 
   let valid = false;
   const cfg = await env.DB
-    .prepare("SELECT key_hash, key_salt FROM site_access_config WHERE id = 'homepage'")
+    .prepare("SELECT key_hash, key_salt, token_version FROM site_access_config WHERE id = 'homepage'")
     .first()
     .catch(() => null);
   if (cfg?.key_hash && cfg?.key_salt) {
@@ -676,33 +753,62 @@ async function handleSiteUnlock(request, env) {
     valid = timingSafeEqualString(rawKey, String(env.HOMEPAGE_ACCESS_KEY).trim());
   }
 
+  const ipKey = `site_home:${ip}`;
+  const now = Date.now();
+
   if (!valid) {
-    const prevCount = attempt && Number(attempt.locked_until) <= now && Number(attempt.locked_until) > 0 ? 0 : Number(attempt?.fail_count || 0);
-    const nextCount = prevCount + 1;
-    const lockedUntil = nextCount >= MAX_LOGIN_FAILURES ? now + LOCK_DURATION_MS : 0;
+    if (isOwner) {
+      return jsonResponse({ ok: false, error: "口令不正确" }, 401);
+    }
+    const attempt = await env.DB
+      .prepare("SELECT fail_count FROM login_attempts WHERE ip_key = ?")
+      .bind(ipKey)
+      .first();
+    const nextCount = Number(attempt?.fail_count || 0) + 1;
+
+    if (nextCount >= HOME_MAX_FAILURES) {
+      const ua = String(request.headers.get("user-agent") || "").slice(0, 180);
+      const country = String(request.cf?.country || request.headers.get("cf-ipcountry") || "").slice(0, 16);
+      const nowIso = new Date().toISOString();
+      await env.DB
+        .prepare(
+          `INSERT INTO site_ip_blacklist (ip, fail_count, reason, user_agent, country, blocked_at)
+           VALUES (?, ?, 'homepage_key_failures', ?, ?, ?)
+           ON CONFLICT(ip) DO UPDATE SET fail_count = excluded.fail_count, user_agent = excluded.user_agent, country = excluded.country, blocked_at = excluded.blocked_at`
+        )
+        .bind(ip, nextCount, ua, country, nowIso)
+        .run();
+      await env.DB.prepare("DELETE FROM login_attempts WHERE ip_key = ?").bind(ipKey).run();
+      return jsonResponse(
+        { ok: false, blocked: true, error: "连续 2 次验证失败，当前 IP 已被永久封禁，仅管理员可解除。" },
+        403
+      );
+    }
+
     await env.DB
       .prepare(
         `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(ip_key) DO UPDATE SET fail_count = excluded.fail_count, locked_until = excluded.locked_until, updated_at = excluded.updated_at`
+         VALUES (?, ?, 0, ?)
+         ON CONFLICT(ip_key) DO UPDATE SET fail_count = excluded.fail_count, locked_until = 0, updated_at = excluded.updated_at`
       )
-      .bind(ipKey, nextCount, lockedUntil, now)
+      .bind(ipKey, nextCount, now)
       .run();
-    const remain = Math.max(0, MAX_LOGIN_FAILURES - nextCount);
+    const remain = Math.max(0, HOME_MAX_FAILURES - nextCount);
     return jsonResponse(
-      { error: remain > 0 ? `访问密钥不正确，还有 ${remain} 次尝试机会。` : "尝试次数过多，请 15 分钟后再试。" },
-      lockedUntil ? 429 : 401
+      { ok: false, remaining: remain, error: `口令不正确，剩余 ${remain} 次尝试机会。` },
+      401
     );
   }
 
   await env.DB.prepare("DELETE FROM login_attempts WHERE ip_key = ?").bind(ipKey).run();
+  const tokenVer = Math.max(1, Number(cfg?.token_version || 1));
   const isHttps = isRequestHttps(request);
   const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
-  const { token } = await createSessionToken("site:home", env.SESSION_SECRET, REMEMBER_SESSION_SECONDS);
+  const { token } = await createSessionToken(`site:home:v${tokenVer}`, env.SESSION_SECRET, HOME_SESSION_SECONDS);
   return jsonResponse(
     { ok: true, unlocked: true },
     200,
-    { "Set-Cookie": buildHomeAccessCookie(token, REMEMBER_SESSION_SECONDS, isHttps, crossSubdomain) }
+    { "Set-Cookie": buildHomeAccessCookie(token, HOME_SESSION_SECONDS, isHttps, crossSubdomain) }
   );
 }
 
@@ -4206,10 +4312,14 @@ export default {
       }
 
       if ((path === "/api/site/collect" || path === "/api/journal/site/collect") && method === "POST") {
+        const bl = await isIpBlacklisted(env, getClientIp(request));
+        if (bl) return withCors(jsonResponse({ error: "Access denied" }, 403));
         return withCors(await handleSiteCollect(request, env));
       }
 
       if ((path === "/api/site/summary" || path === "/api/journal/site/summary") && method === "GET") {
+        const bl = await isIpBlacklisted(env, getClientIp(request));
+        if (bl) return withCors(jsonResponse({ error: "Access denied" }, 403));
         return withCors(await handleSiteSummary(env));
       }
 
@@ -4378,6 +4488,106 @@ export default {
 
       if (path === "/api/journal/desk" || path.startsWith("/api/journal/desk/")) {
         return withCors(await handleDeskRequest(request, env, path, method, jsonResponse, readJsonBody));
+      }
+
+      // Owner-Only Homepage Security & IP Blacklist Management (Strictly behind checkAuth!)
+      if (path === "/api/journal/security/blacklist" && method === "GET") {
+        await ensureSiteSecurityTables(env);
+        const [blRes, tokenVer] = await Promise.all([
+          env.DB
+            .prepare("SELECT ip, fail_count, reason, user_agent, country, blocked_at FROM site_ip_blacklist ORDER BY blocked_at DESC LIMIT 200")
+            .all(),
+          getHomeTokenVersion(env)
+        ]);
+        return withCors(
+          jsonResponse({
+            ok: true,
+            currentIp: getClientIp(request),
+            tokenVersion: tokenVer,
+            blacklist: blRes.results || []
+          })
+        );
+      }
+
+      if (path === "/api/journal/security/blacklist/unblock" && method === "POST") {
+        await ensureSiteSecurityTables(env);
+        const parsed = await readJsonBody(request);
+        if (parsed.error) return withCors(jsonResponse({ error: parsed.error }, parsed.status));
+        if (parsed.data?.all === true) {
+          await env.DB.prepare("DELETE FROM site_ip_blacklist").run();
+          await env.DB.prepare("DELETE FROM login_attempts WHERE ip_key LIKE 'site_home:%'").run();
+          return withCors(jsonResponse({ ok: true, clearedAll: true }));
+        }
+        const targetIp = String(parsed.data?.ip || "").trim().slice(0, 64);
+        if (!targetIp) return withCors(jsonResponse({ error: "缺少待解除的 IP 地址" }, 400));
+        await env.DB.prepare("DELETE FROM site_ip_blacklist WHERE ip = ?").bind(targetIp).run();
+        await env.DB.prepare("DELETE FROM login_attempts WHERE ip_key = ? OR ip_key = ?").bind(`site_home:${targetIp}`, targetIp).run();
+        return withCors(jsonResponse({ ok: true, unblockedIp: targetIp }));
+      }
+
+      if (path === "/api/journal/security/blacklist/block" && method === "POST") {
+        await ensureSiteSecurityTables(env);
+        const parsed = await readJsonBody(request);
+        if (parsed.error) return withCors(jsonResponse({ error: parsed.error }, parsed.status));
+        const targetIp = String(parsed.data?.ip || "").trim().slice(0, 64);
+        if (!targetIp) return withCors(jsonResponse({ error: "请输入有效的 IP 地址" }, 400));
+        if (targetIp === getClientIp(request)) {
+          return withCors(jsonResponse({ error: "不能手动封禁你当前正在使用的 IP" }, 400));
+        }
+        const reason = String(parsed.data?.reason || "manual_owner_block").trim().slice(0, 64);
+        const nowIso = new Date().toISOString();
+        await env.DB
+          .prepare(
+            `INSERT INTO site_ip_blacklist (ip, fail_count, reason, user_agent, country, blocked_at)
+             VALUES (?, 2, ?, 'manual', '', ?)
+             ON CONFLICT(ip) DO UPDATE SET reason = excluded.reason, blocked_at = excluded.blocked_at`
+          )
+          .bind(targetIp, reason, nowIso)
+          .run();
+        return withCors(jsonResponse({ ok: true, blockedIp: targetIp }));
+      }
+
+      if (path === "/api/journal/security/revoke-visitors" && method === "POST") {
+        await ensureSiteSecurityTables(env);
+        const curVer = await getHomeTokenVersion(env);
+        const nextVer = curVer + 1;
+        const nowIso = new Date().toISOString();
+        const existing = await env.DB.prepare("SELECT key_hash, key_salt FROM site_access_config WHERE id = 'homepage'").first().catch(() => null);
+        await env.DB
+          .prepare(
+            `INSERT INTO site_access_config (id, key_hash, key_salt, token_version, updated_at)
+             VALUES ('homepage', ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET token_version = excluded.token_version, updated_at = excluded.updated_at`
+          )
+          .bind(existing?.key_hash || "", existing?.key_salt || "", nextVer, nowIso)
+          .run();
+        return withCors(jsonResponse({ ok: true, tokenVersion: nextVer }));
+      }
+
+      if (path === "/api/journal/security/homepage-key" && method === "POST") {
+        await ensureSiteSecurityTables(env);
+        const parsed = await readJsonBody(request);
+        if (parsed.error) return withCors(jsonResponse({ error: parsed.error }, parsed.status));
+        const newKey = typeof parsed.data?.key === "string" ? parsed.data.key.trim() : "";
+        if (newKey.length < 8 || newKey.length > 128) {
+          return withCors(jsonResponse({ error: "访问口令长度需在 8 到 128 位之间" }, 400));
+        }
+        const saltBytes = new Uint8Array(16);
+        crypto.getRandomValues(saltBytes);
+        const saltHex = bytesToHex(saltBytes);
+        const hashHex = await derivePasswordHash(newKey, saltHex, PBKDF2_ITERATIONS);
+        const curVer = await getHomeTokenVersion(env);
+        const nextVer = parsed.data?.revokeAll === false ? curVer : curVer + 1;
+        const nowIso = new Date().toISOString();
+        await env.DB
+          .prepare(
+            `INSERT INTO site_access_config (id, key_hash, key_salt, token_version, updated_at)
+             VALUES ('homepage', ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET key_hash = excluded.key_hash, key_salt = excluded.key_salt, token_version = excluded.token_version, updated_at = excluded.updated_at`
+          )
+          .bind(hashHex, saltHex, nextVer, nowIso)
+          .run();
+        return withCors(jsonResponse({ ok: true, tokenVersion: nextVer, updatedAt: nowIso }));
       }
 
       if (path === "/api/journal/expression" || path.startsWith("/api/journal/expression/")) {

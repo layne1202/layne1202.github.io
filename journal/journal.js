@@ -8013,6 +8013,98 @@
       }
     });
 
+    // Owner-Only Homepage Security & IP Blacklist Controls
+    async function refreshSiteBlacklistUi() {
+      const metaEl = $("sec-blacklist-meta");
+      const listEl = $("sec-blacklist-list");
+      const clearBtn = $("sec-clear-bl-btn");
+      if (!metaEl || !listEl) return;
+      metaEl.textContent = "正在读取安全状态…";
+      try {
+        const res = await apiFetch("/security/blacklist");
+        if (!res.ok || !res.data?.ok) {
+          metaEl.textContent = res.data?.error || "暂时无法读取黑名单（需部署新版 Worker）";
+          return;
+        }
+        const items = res.data.blacklist || [];
+        metaEl.textContent = `当前已封禁 ${items.length} 个 IP · 会话版本 v${res.data.tokenVersion || 1} · 你的 IP：${res.data.currentIp || "未知"}`;
+        if (clearBtn) clearBtn.hidden = items.length === 0;
+        if (!items.length) {
+          listEl.innerHTML = `<div style="padding:8px 10px;border-radius:10px;border:1px dashed var(--line);font-size:0.8rem;color:var(--ink-muted);">当前没有被封禁的 IP，非常安全。</div>`;
+          return;
+        }
+        listEl.innerHTML = items
+          .map((item) => {
+            const safeIp = escapeHtml(item.ip);
+            const where = item.country ? ` · ${escapeHtml(item.country)}` : "";
+            const when = item.blocked_at ? escapeHtml(String(item.blocked_at).replace("T", " ").slice(0, 16)) : "";
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-soft,rgba(0,0,0,0.02));font-size:0.8rem;">
+              <div style="min-width:0;">
+                <strong style="font-family:monospace;">${safeIp}</strong>${where}
+                <div style="font-size:0.74rem;color:var(--ink-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${when} · 失败 ${Number(item.fail_count || 2)} 次</div>
+              </div>
+              <button type="button" class="btn-ghost-sm" data-sec-unblock-ip="${safeIp}">解除封禁</button>
+            </div>`;
+          })
+          .join("");
+      } catch {
+        metaEl.textContent = "读取安全状态失败";
+      }
+    }
+
+    $("sec-refresh-bl-btn")?.addEventListener("click", refreshSiteBlacklistUi);
+    $("sec-clear-bl-btn")?.addEventListener("click", async () => {
+      if (!window.confirm("确定解除全部已封禁的 IP 吗？")) return;
+      const res = await apiFetch("/security/blacklist/unblock", { method: "POST", body: JSON.stringify({ all: true }) });
+      if (res.ok) {
+        showToast("已清空全部 IP 黑名单 ✓");
+        refreshSiteBlacklistUi();
+      } else {
+        showToast(res.data?.error || "操作失败");
+      }
+    });
+    $("sec-blacklist-list")?.addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("[data-sec-unblock-ip]");
+      if (!btn) return;
+      const ip = btn.getAttribute("data-sec-unblock-ip");
+      btn.disabled = true;
+      const res = await apiFetch("/security/blacklist/unblock", { method: "POST", body: JSON.stringify({ ip }) });
+      if (res.ok) {
+        showToast(`已解除 ${ip} 的封禁 ✓`);
+        refreshSiteBlacklistUi();
+      } else {
+        btn.disabled = false;
+        showToast(res.data?.error || "解除失败");
+      }
+    });
+    $("sec-revoke-visitors-btn")?.addEventListener("click", async () => {
+      if (!window.confirm("确定让所有已解锁主页的访客 Cookie 立刻失效吗？（你自己已登录书房不受影响）")) return;
+      const res = await apiFetch("/security/revoke-visitors", { method: "POST" });
+      if (res.ok) {
+        showToast(`已使全部旧访客会话失效（v${res.data.tokenVersion}）✓`);
+        refreshSiteBlacklistUi();
+      } else {
+        showToast(res.data?.error || "操作失败");
+      }
+    });
+    $("sec-homekey-form")?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const inp = $("sec-new-homekey");
+      const key = (inp?.value || "").trim();
+      if (key.length < 8) {
+        showToast("新口令长度至少需要 8 位");
+        return;
+      }
+      const res = await apiFetch("/security/homepage-key", { method: "POST", body: JSON.stringify({ key, revokeAll: true }) });
+      if (res.ok) {
+        inp.value = "";
+        showToast("主页口令已更新，所有旧访客需重新验证 ✓");
+        refreshSiteBlacklistUi();
+      } else {
+        showToast(res.data?.error || "更新口令失败");
+      }
+    });
+
     // Settings & Backup
     document.querySelectorAll("[data-open-settings]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -8020,6 +8112,7 @@
         $("pref-reminder-enabled").checked = Boolean(state.preferences.reminderEnabled);
         $("pref-reminder-message").value = state.preferences.reminderMessage || "";
         window.StudyGoogle?.refreshStatus?.();
+        refreshSiteBlacklistUi();
         openModal("settings-modal");
       });
     });

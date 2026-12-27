@@ -181,6 +181,36 @@ body.is-site-locked {
   text-align: center;
 }
 
+.gate-card-minimal {
+  width: min(100%, 368px);
+  padding: 2.2rem 1.9rem 2rem;
+}
+
+.gate-card-minimal .gate-title {
+  margin-bottom: 1.35rem;
+  font-size: 1.28rem;
+  letter-spacing: 0.08em;
+}
+
+.gate-card-minimal .gate-seal-box {
+  width: 50px;
+  height: 50px;
+  margin-bottom: 1rem;
+  border-radius: 15px;
+}
+
+.gate-card.is-blocked .gate-seal-box {
+  color: var(--gate-danger);
+  border-color: rgba(179, 66, 48, 0.34);
+  background: var(--gate-danger-bg);
+}
+
+.gate-card.is-blocked input:disabled,
+.gate-card.is-blocked button:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
 .gate-seal-box {
   width: 58px;
   height: 58px;

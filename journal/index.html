@@ -3109,6 +3109,22 @@
             </div>
           </form>
 
+          <div class="settings-block" id="site-security-settings-block">
+            <h4>主页安全 · IP 黑名单与口令</h4>
+            <p class="settings-desc">连续 2 次输错主页口令的 IP 会被永久拉黑，仅你在此登录书房后可解除；也可一键使全部访客会话失效或在线更换口令。</p>
+            <div class="settings-btn-row" style="margin-bottom:0.65rem;">
+              <button class="btn-ghost-sm" type="button" id="sec-refresh-bl-btn">刷新黑名单</button>
+              <button class="btn-ghost-sm" type="button" id="sec-revoke-visitors-btn">踢出所有访客会话</button>
+              <button class="btn-ghost-sm" type="button" id="sec-clear-bl-btn" hidden>全部解除</button>
+            </div>
+            <div id="sec-blacklist-meta" class="settings-desc" style="margin-bottom:0.45rem;font-size:0.78rem;">加载中…</div>
+            <div id="sec-blacklist-list" style="display:grid;gap:6px;margin-bottom:0.85rem;"></div>
+            <form id="sec-homekey-form" class="settings-btn-row" style="align-items:center;gap:6px;">
+              <input id="sec-new-homekey" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="新主页口令（至少 8 位）" style="flex:1;min-width:150px;">
+              <button class="btn-primary btn-sm" type="submit">更换口令</button>
+            </form>
+          </div>
+
           <div class="settings-block">
             <h4>数据主权与离线备份</h4>
             <p class="settings-desc">所有反思记录、读书心得、打卡与知识卡片完全属于你，可随时一键导出保存或恢复。</p>
@@ -3989,7 +4005,7 @@
     <script src="wisdom-bank.js?v=20261206p" defer></script>
     <script src="sanctuary-seal.js?v=20261206p" defer></script>
     <script src="sanctuary-motion.js?v=20261206p" defer></script>
-    <script src="journal.js?v=20261227b" defer></script>
+    <script src="journal.js?v=20261227c" defer></script>
     <script src="diary.js?v=20261206p" defer></script>
     <script src="sanctuary-window-scenes.js?v=20261206p" defer></script>
     <script src="sanctuary-atelier.js?v=20261206p" defer></script>
