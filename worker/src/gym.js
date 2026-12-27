@@ -28,7 +28,9 @@ import {
   readDriveEntityDataUrl,
   uploadGymGuideVideoToDrive,
   streamGymGuideVideoFromDrive,
-  signGymVideoTicket
+  signGymVideoTicket,
+  syncGymStrengthToDrive,
+  restoreGymStrengthFromDrive
 } from "./google-sync.js";
 
 const _guideDriveIdCache = new Map(); // guideId -> { id, ts }
@@ -1517,7 +1519,12 @@ export async function ensureGymTables(db) {
         byte_size INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL
       )`,
-      `CREATE INDEX IF NOT EXISTS idx_gym_guide_media_guide ON gym_guide_media(guide_id)`
+      `CREATE INDEX IF NOT EXISTS idx_gym_guide_media_guide ON gym_guide_media(guide_id)`,
+      `CREATE TABLE IF NOT EXISTS gym_strength_state (
+        owner_role TEXT PRIMARY KEY,
+        state_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
     ];
     if (typeof db.batch === "function") {
       await db.batch(stmts.map((sql) => db.prepare(sql)));
@@ -4619,6 +4626,309 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       await env.DB.prepare("DELETE FROM gym_guides WHERE id = ?").bind(gid).run();
       return jsonResponse({ ok: true, id: gid });
     }
+  }
+
+  /* -------------------- 6B. OPENGYM STRENGTH & ROUTINES (DUAL-ROLE + GOOGLE DRIVE) -------------------- */
+  function buildDefaultStrengthState(role) {
+    if (role === "her") {
+      return {
+        version: 1,
+        defaultRestSec: 60,
+        customExercises: [],
+        routines: [
+          {
+            id: "rt_her_posture",
+            name: "体态改善 · 骨盆与肩背",
+            category: "posture",
+            accent: "mint",
+            exercises: [
+              { exerciseId: "ex_deadbug", name: "死虫式核心控制", muscle: "core", mode: "reps", defaultSets: 3, targetReps: 12, restSec: 45 },
+              { exerciseId: "ex_glute_bridge", name: "仰卧臀桥（骨盆中立）", muscle: "legs", mode: "reps", defaultSets: 3, targetReps: 15, restSec: 45 },
+              { exerciseId: "ex_wall_angel", name: "靠墙天使（改善圆肩）", muscle: "posture", mode: "reps", defaultSets: 3, targetReps: 12, restSec: 45 },
+              { exerciseId: "ex_hip_flexor", name: "弓步髂腰肌拉伸", muscle: "posture", mode: "timed", defaultSets: 2, targetSec: 45, restSec: 30 }
+            ]
+          },
+          {
+            id: "rt_her_sculpt",
+            name: "臀腿核心轻塑形",
+            category: "fitness",
+            accent: "amber",
+            exercises: [
+              { exerciseId: "ex_goblet_squat", name: "高脚杯深蹲", muscle: "legs", mode: "weight", defaultSets: 3, targetReps: 12, restSec: 60 },
+              { exerciseId: "ex_rdl_db", name: "哑铃罗马尼亚硬拉", muscle: "legs", mode: "weight", defaultSets: 3, targetReps: 12, restSec: 60 },
+              { exerciseId: "ex_plank", name: "平板支撑", muscle: "core", mode: "timed", defaultSets: 3, targetSec: 45, restSec: 45 }
+            ]
+          },
+          {
+            id: "rt_her_relax",
+            name: "睡前肩颈舒展拉伸",
+            category: "posture",
+            accent: "violet",
+            exercises: [
+              { exerciseId: "ex_cat_cow", name: "猫牛式脊柱灵活", muscle: "posture", mode: "timed", defaultSets: 2, targetSec: 60, restSec: 20 },
+              { exerciseId: "ex_child_pose", name: "婴儿式背部放松", muscle: "posture", mode: "timed", defaultSets: 2, targetSec: 60, restSec: 20 },
+              { exerciseId: "ex_neck_stretch", name: "斜方肌轻柔拉伸", muscle: "posture", mode: "timed", defaultSets: 2, targetSec: 45, restSec: 20 }
+            ]
+          }
+        ],
+        sessions: []
+      };
+    }
+    return {
+      version: 1,
+      defaultRestSec: 90,
+      customExercises: [],
+      routines: [
+        {
+          id: "rt_him_push",
+          name: "推日 · 胸肩三头",
+          category: "fitness",
+          accent: "amber",
+          exercises: [
+            { exerciseId: "ex_bench_barbell", name: "杠铃平板卧推", muscle: "chest", mode: "weight", defaultSets: 4, targetReps: 8, restSec: 120 },
+            { exerciseId: "ex_incline_db", name: "上斜哑铃卧推", muscle: "chest", mode: "weight", defaultSets: 3, targetReps: 10, restSec: 90 },
+            { exerciseId: "ex_ohp_db", name: "坐姿哑铃推举", muscle: "shoulders", mode: "weight", defaultSets: 3, targetReps: 10, restSec: 90 },
+            { exerciseId: "ex_lat_raise", name: "哑铃侧平举", muscle: "shoulders", mode: "weight", defaultSets: 3, targetReps: 15, restSec: 60 },
+            { exerciseId: "ex_tricep_pushdown", name: "绳索下压", muscle: "arms", mode: "weight", defaultSets: 3, targetReps: 12, restSec: 60 }
+          ]
+        },
+        {
+          id: "rt_him_pull",
+          name: "拉日 · 背二头",
+          category: "fitness",
+          accent: "mint",
+          exercises: [
+            { exerciseId: "ex_pullup", name: "引体向上 / 高位下拉", muscle: "back", mode: "weight", defaultSets: 4, targetReps: 8, restSec: 120 },
+            { exerciseId: "ex_barbell_row", name: "杠铃划船", muscle: "back", mode: "weight", defaultSets: 4, targetReps: 10, restSec: 90 },
+            { exerciseId: "ex_face_pull", name: "面拉（后束与体态）", muscle: "shoulders", mode: "weight", defaultSets: 3, targetReps: 15, restSec: 60 },
+            { exerciseId: "ex_bicep_curl", name: "哑铃弯举", muscle: "arms", mode: "weight", defaultSets: 3, targetReps: 12, restSec: 60 }
+          ]
+        },
+        {
+          id: "rt_him_legs",
+          name: "腿与核心",
+          category: "fitness",
+          accent: "violet",
+          exercises: [
+            { exerciseId: "ex_squat_barbell", name: "杠铃深蹲", muscle: "legs", mode: "weight", defaultSets: 4, targetReps: 8, restSec: 120 },
+            { exerciseId: "ex_rdl_barbell", name: "罗马尼亚硬拉", muscle: "legs", mode: "weight", defaultSets: 3, targetReps: 10, restSec: 90 },
+            { exerciseId: "ex_leg_press", name: "器械倒蹬", muscle: "legs", mode: "weight", defaultSets: 3, targetReps: 12, restSec: 90 },
+            { exerciseId: "ex_plank", name: "平板支撑", muscle: "core", mode: "timed", defaultSets: 3, targetSec: 60, restSec: 45 }
+          ]
+        }
+      ],
+      sessions: []
+    };
+  }
+
+  function sanitizeStrengthState(raw, role) {
+    const def = buildDefaultStrengthState(role);
+    if (!raw || typeof raw !== "object") return def;
+    const clean = {
+      version: 1,
+      defaultRestSec: Math.max(15, Math.min(300, Math.round(Number(raw.defaultRestSec) || def.defaultRestSec))),
+      customExercises: Array.isArray(raw.customExercises) ? raw.customExercises.slice(0, 120) : [],
+      routines: Array.isArray(raw.routines) ? raw.routines.slice(0, 40) : def.routines,
+      sessions: Array.isArray(raw.sessions) ? raw.sessions.slice(0, 360) : []
+    };
+    const serialized = JSON.stringify(clean);
+    if (serialized.length > 350 * 1024) {
+      return { error: "力量训练档案体积超过 350 KB 上限" };
+    }
+    return { state: clean, serialized };
+  }
+
+  async function loadRoleStrength(role) {
+    const row = await env.DB.prepare("SELECT state_json, updated_at FROM gym_strength_state WHERE owner_role = ?").bind(role).first().catch(() => null);
+    if (!row || !row.state_json) return { ...buildDefaultStrengthState(role), updatedAt: null };
+    try {
+      const parsed = JSON.parse(row.state_json);
+      return { ...buildDefaultStrengthState(role), ...parsed, updatedAt: row.updated_at || null };
+    } catch {
+      return { ...buildDefaultStrengthState(role), updatedAt: null };
+    }
+  }
+
+  function summarizePartnerStrength(st) {
+    const sessions = Array.isArray(st?.sessions) ? st.sessions : [];
+    const cutoff = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    const week = sessions.filter((s) => (s.date || "") >= cutoff);
+    const totalVol = week.reduce((sum, s) => sum + (Number(s.totalVolumeKg) || 0), 0);
+    const totalPrs = week.reduce((sum, s) => sum + (Number(s.prCount) || 0), 0);
+    const latest = sessions[0] || null;
+    return {
+      weekSessions: week.length,
+      weekVolumeKg: Math.round(totalVol),
+      weekPrs: totalPrs,
+      totalSessions: sessions.length,
+      latest: latest
+        ? { title: latest.title || "力量训练", date: latest.date || "", durationMin: latest.durationMin || 0, prCount: latest.prCount || 0 }
+        : null
+    };
+  }
+
+  if (gymPath === "/strength" && method === "GET") {
+    const [myState, partnerState, gConn] = await Promise.all([
+      loadRoleStrength(viewerRole),
+      loadRoleStrength(partnerRole),
+      env.DB.prepare("SELECT email, updated_at FROM google_connections LIMIT 1").first().catch(() => null)
+    ]);
+    return jsonResponse({
+      ok: true,
+      role: viewerRole,
+      myState,
+      partnerSummary: summarizePartnerStrength(partnerState),
+      driveConnected: Boolean(gConn?.email)
+    });
+  }
+
+  if (gymPath === "/strength" && (method === "PUT" || method === "POST")) {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const candidate = parsed.data?.state || parsed.data;
+    const res = sanitizeStrengthState(candidate, viewerRole);
+    if (res.error) return jsonResponse({ error: res.error }, 413);
+    const now = new Date().toISOString();
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_strength_state (owner_role, state_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(owner_role) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`
+      )
+      .bind(viewerRole, res.serialized, now)
+      .run();
+    scheduleBg(mirrorGymRecordsToDrive(env, "strength"));
+    return jsonResponse({ ok: true, updatedAt: now });
+  }
+
+  if (gymPath === "/strength/finish" && method === "POST") {
+    const parsed = await readJsonBody(request);
+    if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
+    const d = parsed.data || {};
+    const sess = d.session;
+    if (!sess || typeof sess !== "object") return jsonResponse({ error: "缺少训练会话数据" }, 400);
+
+    const curState = await loadRoleStrength(viewerRole);
+    const now = new Date().toISOString();
+    const workoutDate = cleanDate(sess.date) || getBeijingToday();
+    const durationMin = Math.max(1, Math.min(360, Math.round(Number(sess.durationMin) || 30)));
+    const totalVolumeKg = Math.max(0, Math.round(Number(sess.totalVolumeKg) || 0));
+    const totalSets = Math.max(0, Math.round(Number(sess.totalSets) || 0));
+    const prCount = Math.max(0, Math.round(Number(sess.prCount) || 0));
+    const title = cleanStr(sess.title || "力量训练", 60) || "力量训练";
+    const category = sess.category === "posture" ? "posture" : "fitness";
+
+    const cleanSession = {
+      id: cleanStr(sess.id || "", 40) || genId("ogs"),
+      routineId: cleanStr(sess.routineId || "", 40),
+      title,
+      category,
+      date: workoutDate,
+      finishedAt: now,
+      durationMin,
+      totalSets,
+      totalVolumeKg,
+      prCount,
+      prNames: Array.isArray(sess.prNames) ? sess.prNames.slice(0, 8).map((x) => cleanStr(x, 36)) : [],
+      muscles: Array.isArray(sess.muscles) ? sess.muscles.slice(0, 10).map((x) => cleanStr(x, 20)) : [],
+      exercises: Array.isArray(sess.exercises) ? sess.exercises.slice(0, 24) : [],
+      note: cleanStr(sess.note || "", 300)
+    };
+
+    const nextSessions = [cleanSession, ...(curState.sessions || []).filter((x) => x.id !== cleanSession.id)].slice(0, 360);
+    const nextStateObj = { ...curState, sessions: nextSessions };
+    if (d.updatedRoutines && Array.isArray(d.updatedRoutines)) {
+      nextStateObj.routines = d.updatedRoutines.slice(0, 40);
+    }
+    const sanitized = sanitizeStrengthState(nextStateObj, viewerRole);
+    if (sanitized.error) return jsonResponse({ error: sanitized.error }, 413);
+
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_strength_state (owner_role, state_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(owner_role) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`
+      )
+      .bind(viewerRole, sanitized.serialized, now)
+      .run();
+
+    // Auto-create linked gym_workouts entry so weekly rings, streaks, and Cottage chat sync seamlessly!
+    const wkId = genId("wk");
+    const calories = estimateCalories(category, durationMin, totalSets >= 12 ? "intense" : "moderate");
+    const summaryParts = [`${totalSets} 组`];
+    if (totalVolumeKg > 0) summaryParts.push(`总容量 ${totalVolumeKg.toLocaleString("zh-CN")} kg`);
+    if (prCount > 0) summaryParts.push(`🏆 ${prCount} 项新 PR`);
+    const wkNote = cleanStr(`${summaryParts.join(" · ")}${cleanSession.note ? ` · ${cleanSession.note}` : ""}`, 400);
+
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_workouts
+         (id, owner_role, workout_date, type, duration_min, distance_km, calories, intensity, title, note, location, joined_from_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, '', '', ?, ?)`
+      )
+      .bind(wkId, viewerRole, workoutDate, category, durationMin, calories, totalSets >= 12 ? "intense" : "moderate", title, wkNote, now, now)
+      .run();
+
+    const partnerSameDay = await env.DB
+      .prepare("SELECT id FROM gym_workouts WHERE owner_role = ? AND workout_date = ? LIMIT 1")
+      .bind(partnerRole, workoutDate)
+      .first();
+    const coWorkoutTriggered = Boolean(partnerSameDay?.id);
+
+    if (d.shareToChat !== false && workoutDate === getBeijingToday()) {
+      await pushGymChatEvent(env.DB, {
+        fromRole: viewerRole,
+        msgType: "cottage_event",
+        textContent: `🏋️ ${actorName}完成了「${title}」(${durationMin} 分钟 · ${summaryParts.join(" · ")})`,
+        payload: {
+          eventKind: "gym_workout",
+          targetId: wkId,
+          emoji: prCount > 0 ? "🏆" : category === "posture" ? "🧘‍♀️" : "🏋️",
+          title: `${actorName}完成了「${title}」· ${durationMin} 分钟`,
+          subtitle: `${summaryParts.join(" · ")} · 快给 TA 递冰水夸夸 🧊`
+        },
+        dedupKey: `og_push_${viewerRole}`,
+        dedupWindowMs: 5 * 60 * 1000
+      });
+    }
+    if (coWorkoutTriggered) {
+      await maybeTriggerDualWorkoutPetCameo(env.DB, workoutDate, viewerRole);
+    }
+    if (typeof rewardCottage === "function") {
+      await rewardCottage(env.DB, {
+        actor: viewerRole,
+        warmthDelta: coWorkoutTriggered ? 25 : 12,
+        plantDelta: coWorkoutTriggered ? 10 : 5,
+        actionType: "gym",
+        logMessage: `${actorName}在 OpenGym 力量室完成了「${title}」(${summaryParts.join(" · ")}) ✦`
+      }).catch(() => {});
+    }
+
+    const wkRow = await env.DB.prepare("SELECT * FROM gym_workouts WHERE id = ?").bind(wkId).first();
+    scheduleBg(mirrorGymRecordsToDrive(env, "all"));
+    return jsonResponse({ ok: true, session: cleanSession, workout: hydrateWorkout(wkRow), coWorkoutTriggered, updatedAt: now }, 201);
+  }
+
+  if (gymPath === "/strength/drive-sync" && method === "POST") {
+    const result = await syncGymStrengthToDrive(env);
+    return jsonResponse(result, result.ok ? 200 : 400);
+  }
+
+  if (gymPath === "/strength/drive-restore" && method === "POST") {
+    const result = await restoreGymStrengthFromDrive(env, viewerRole);
+    if (!result.ok) return jsonResponse(result, 404);
+    const sanitized = sanitizeStrengthState(result.state, viewerRole);
+    if (sanitized.error) return jsonResponse({ ok: false, error: sanitized.error }, 413);
+    const now = new Date().toISOString();
+    await env.DB
+      .prepare(
+        `INSERT INTO gym_strength_state (owner_role, state_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(owner_role) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`
+      )
+      .bind(viewerRole, sanitized.serialized, now)
+      .run();
+    return jsonResponse({ ok: true, myState: sanitized.state, backupUpdatedAt: result.backupUpdatedAt, updatedAt: now });
   }
 
   /* -------------------- 7. PERSONAL BACKUP EXPORT (PRIVACY-SAFE) -------------------- */

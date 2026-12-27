@@ -781,6 +781,7 @@
     markAllTabsDirty();
     renderNavBadges();
     if (isFinal) window.KineticGuides?.onBoot?.();
+    if (isFinal) window.KineticStrength?.onBoot?.();
     const wantGuides =
       window.location.hash === "#guides" || new URLSearchParams(window.location.search).get("tab") === "guides";
     if (wantGuides) switchTab("guides");
@@ -890,6 +891,7 @@
     });
     renderActiveTab();
     window.KineticGuides?.onTabChange?.(tab);
+    window.KineticStrength?.onTabChange?.(tab);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 

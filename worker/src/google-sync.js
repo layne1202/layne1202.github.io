@@ -2387,10 +2387,92 @@ export async function mirrorGymRecordsToDrive(env, scope = "all", existingAccess
         useCoupleFolders: true
       });
     }
+    if (doScope("strength")) {
+      const sRes = await env.DB.prepare("SELECT owner_role, state_json, updated_at FROM gym_strength_state ORDER BY owner_role ASC").all().catch(() => ({ results: [] }));
+      const byRole = {};
+      const mdLines = [`# OpenGym Strength & Routine Archive`, ``, `> Updated: ${nowIso}`, ``];
+      for (const r of sRes.results || []) {
+        let parsed = null;
+        try { parsed = JSON.parse(r.state_json); } catch {}
+        if (!parsed) continue;
+        byRole[r.owner_role] = { ...parsed, updatedAt: r.updated_at || parsed.updatedAt || nowIso };
+        const sessions = Array.isArray(parsed.sessions) ? parsed.sessions : [];
+        const routines = Array.isArray(parsed.routines) ? parsed.routines : [];
+        mdLines.push(`## ${r.owner_role === "her" ? "娜娜 (her)" : "振国 (him)"}`);
+        mdLines.push(`- 计划数：${routines.length} · 历史训练：${sessions.length} 次`);
+        for (const s of sessions.slice(0, 20)) {
+          mdLines.push(`  - ${s.date || ""} · **${s.title || "力量训练"}** (${s.durationMin || 0} min · ${Math.round(s.totalVolumeKg || 0)} kg · ${s.prCount || 0} PR)`);
+        }
+        mdLines.push(``);
+      }
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "gym_archive:strength-json",
+        folderKey: "KineticWorkouts",
+        fileName: "opengym-strength.json",
+        mimeType: "application/json; charset=utf-8",
+        bytes: textEncoder.encode(JSON.stringify({ format: "opengym-kinetic-v1", updatedAt: nowIso, profiles: byRole }, null, 2)),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+      await upsertMappedDriveBinary(env, access, {
+        entityKey: "gym_archive:strength-md",
+        folderKey: "KineticWorkouts",
+        fileName: "strength-summary.md",
+        mimeType: "text/markdown; charset=utf-8",
+        bytes: textEncoder.encode(mdLines.join("\n")),
+        localUpdatedAt: nowIso,
+        useCoupleFolders: true
+      });
+    }
     return true;
   } catch (err) {
     console.warn("[google-drive-mirror-gym-records]", err?.message || err);
     return false;
+  }
+}
+
+export async function syncGymStrengthToDrive(env) {
+  try {
+    const access = await getValidGoogleAccess(env);
+    if (!access) {
+      return { ok: false, error: "尚未在午后书房连接 Google 云盘（请由主理人在书房授权 Google Drive）。" };
+    }
+    const nowIso = new Date().toISOString();
+    const sRes = await env.DB.prepare("SELECT owner_role, state_json, updated_at FROM gym_strength_state ORDER BY owner_role ASC").all().catch(() => ({ results: [] }));
+    const byRole = {};
+    for (const r of sRes.results || []) {
+      try { byRole[r.owner_role] = { ...JSON.parse(r.state_json), updatedAt: r.updated_at || nowIso }; } catch {}
+    }
+    await upsertMappedDriveBinary(env, access, {
+      entityKey: "gym_archive:strength-json",
+      folderKey: "KineticWorkouts",
+      fileName: "opengym-strength.json",
+      mimeType: "application/json; charset=utf-8",
+      bytes: textEncoder.encode(JSON.stringify({ format: "opengym-kinetic-v1", updatedAt: nowIso, profiles: byRole }, null, 2)),
+      localUpdatedAt: nowIso,
+      useCoupleFolders: true
+    });
+    return { ok: true, syncedAt: nowIso, profilesCount: Object.keys(byRole).length };
+  } catch (err) {
+    return { ok: false, error: `Google 云盘同步失败：${err?.message || "未知错误"}` };
+  }
+}
+
+export async function restoreGymStrengthFromDrive(env, ownerRole) {
+  try {
+    const bin = await readDriveEntityBinary(env, "gym_archive:strength-json");
+    if (!bin || !bin.bytes) {
+      return { ok: false, error: "Google 云盘中暂未找到 opengym-strength.json 备份，请先执行一次同步。" };
+    }
+    const text = new TextDecoder().decode(bin.bytes);
+    const parsed = JSON.parse(text);
+    const profile = parsed?.profiles?.[ownerRole] || (parsed?.routines || parsed?.sessions ? parsed : null);
+    if (!profile || typeof profile !== "object") {
+      return { ok: false, error: `云盘备份中暂未包含当前角色（${ownerRole}）的训练记录。` };
+    }
+    return { ok: true, state: profile, backupUpdatedAt: parsed?.updatedAt || null };
+  } catch (err) {
+    return { ok: false, error: `从 Google 云盘恢复失败：${err?.message || "解析错误"}` };
   }
 }
 

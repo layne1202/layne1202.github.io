@@ -45,6 +45,7 @@
     </script>
     <link rel="stylesheet" href="gym.css?v=20261209d">
     <link rel="stylesheet" href="gym-guides.css?v=20261215a">
+    <link rel="stylesheet" href="gym-strength.css?v=20261227c">
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
     <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261214r">
@@ -208,6 +209,9 @@
             </button>
           </div>
 
+          <!-- OpenGym Strength & Routine Studio (Dual-Role: Him Weights / Her Posture & Sculpt) -->
+          <article id="kr-og-card" class="kr-card kr-og-card" hidden></article>
+
           <!-- Full-Width Recent Couple Activity Stream (Clean & Uncluttered) -->
           <article class="kr-card kr-recent-card">
             <div class="kr-card-head">
@@ -341,6 +345,9 @@
               <div class="kr-heatmap-foot" id="kr-heatmap-foot"></div>
             </article>
           </div>
+
+          <!-- OpenGym 7-Day Muscle Heatmap & Personal Records -->
+          <article id="kr-og-stats-card" class="kr-card kr-og-stats-card" hidden></article>
 
           <!-- Full Filterable Workout History -->
           <article class="kr-card">
@@ -1352,12 +1359,16 @@
     <!-- Hidden temporary canvas for Poster Export (kept 0x0 when idle -> 0 VRAM!) -->
     <canvas id="kr-poster-canvas" width="0" height="0" hidden></canvas>
 
+    <!-- OpenGym Strength Modals Container -->
+    <div id="kr-og-modals-root"></div>
+
     <!-- Toast Notification -->
     <div id="kr-toast" class="kr-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261214s" defer></script>
-    <script src="gym.js?v=20261214v" defer></script>
+    <script src="gym.js?v=20261227a" defer></script>
     <script src="gym-guides.js?v=20261215a" defer></script>
+    <script src="gym-strength.js?v=20261227b" defer></script>
   </body>
 </html>
