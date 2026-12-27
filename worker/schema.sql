@@ -403,3 +403,9 @@ CREATE TABLE IF NOT EXISTS expression_issues (
 
 CREATE INDEX IF NOT EXISTS idx_expression_issues_num ON expression_issues(issue_num DESC);
 CREATE INDEX IF NOT EXISTS idx_expression_issues_date ON expression_issues(issue_date DESC);
+
+CREATE TABLE IF NOT EXISTS expression_ingest_config (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

@@ -30,6 +30,13 @@ export async function ensureExpressionTable(db) {
     ).run();
     await db.prepare("CREATE INDEX IF NOT EXISTS idx_expression_issues_num ON expression_issues(issue_num DESC)").run();
     await db.prepare("CREATE INDEX IF NOT EXISTS idx_expression_issues_date ON expression_issues(issue_date DESC)").run();
+    await db.prepare(
+      `CREATE TABLE IF NOT EXISTS expression_ingest_config (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`
+    ).run();
     expressionSchemaByDb.set(db, true);
   } catch (err) {
     console.error("[ensureExpressionTable]", err);
@@ -263,22 +270,44 @@ async function ensureAndStampExpressionHabit(db, logDate, completed) {
   };
 }
 
+async function sha256Hex(str) {
+  const bytes = new TextEncoder().encode(str);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export async function handleExpressionIngest(request, env, { jsonResponse, readJsonBody, timingSafeEqualString }) {
+  await ensureExpressionTable(env.DB);
   const configuredToken = typeof env.EXPRESSION_INGEST_TOKEN === "string" ? env.EXPRESSION_INGEST_TOKEN.trim() : "";
-  if (configuredToken.length < 24) {
+  const hashRow = configuredToken.length < 24
+    ? await env.DB.prepare("SELECT value FROM expression_ingest_config WHERE key = 'token_sha256'").first().catch(() => null)
+    : null;
+  const configuredHash = typeof hashRow?.value === "string" ? hashRow.value.trim().toLowerCase() : "";
+
+  if (configuredToken.length < 24 && !/^[0-9a-f]{64}$/.test(configuredHash)) {
     return jsonResponse({ error: "表达日课自动写入密钥未配置" }, 503);
   }
+
   const authHeader = request.headers.get("authorization") || "";
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   const providedToken = match ? match[1].trim() : "";
-  if (!providedToken || !timingSafeEqualString(providedToken, configuredToken)) {
+  if (!providedToken) {
+    return jsonResponse({ error: "写入令牌无效" }, 401);
+  }
+
+  let authorized = false;
+  if (configuredToken.length >= 24 && timingSafeEqualString(providedToken, configuredToken)) {
+    authorized = true;
+  } else if (/^[0-9a-f]{64}$/.test(configuredHash)) {
+    const providedHash = await sha256Hex(providedToken);
+    authorized = timingSafeEqualString(providedHash, configuredHash);
+  }
+  if (!authorized) {
     return jsonResponse({ error: "写入令牌无效" }, 401);
   }
 
   const parsed = await readJsonBody(request, 600_000);
   if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
-
-  await ensureExpressionTable(env.DB);
   const rawList = Array.isArray(parsed.data?.issues) ? parsed.data.issues : [parsed.data];
   if (!rawList.length || rawList.length > 60) {
     return jsonResponse({ error: "单次同步期数需在 1–60 期之间" }, 400);
