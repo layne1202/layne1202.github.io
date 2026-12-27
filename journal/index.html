@@ -779,7 +779,7 @@
           <div id="dock-more-menu" class="dock-more-popover" hidden>
             <button class="dock-pop-item" type="button" data-open-settings>
               <svg class="sf-ico sf-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-              <span>Google 联动与备份</span>
+              <span>安全、联动与设置</span>
             </button>
             <button class="dock-pop-item" type="button" data-theme-toggle aria-pressed="false">
               <span class="lamp-ico-slot" aria-hidden="true"></span>
@@ -2929,14 +2929,30 @@
       <div class="modal-dialog modal-md">
         <header class="modal-header">
           <div>
-            <div class="modal-kicker">GOOGLE ECOSYSTEM · REMINDER &amp; DATA SOVEREIGNTY</div>
-            <h3 class="modal-title" id="settings-modal-title">Google 联动、提醒与归档</h3>
+            <div class="modal-kicker">SECURITY · GOOGLE ECOSYSTEM &amp; ARCHIVE</div>
+            <h3 class="modal-title" id="settings-modal-title">主页安全、联动与归档</h3>
           </div>
           <button class="modal-close-btn" type="button" data-close-modal="settings-modal" aria-label="关闭">
             <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
         </header>
         <div class="modal-body settings-stack">
+          <div class="settings-block" id="site-security-settings-block">
+            <h4>🛡️ 主页安全 · IP 黑名单与口令</h4>
+            <p class="settings-desc">连续 2 次输错主页口令的 IP 会被永久拉黑，仅你在此登录书房后可解除；也可一键使全部访客会话失效或在线更换口令。</p>
+            <div class="settings-btn-row" style="margin-bottom:0.65rem;">
+              <button class="btn-ghost-sm" type="button" id="sec-refresh-bl-btn">刷新黑名单</button>
+              <button class="btn-ghost-sm" type="button" id="sec-revoke-visitors-btn">踢出所有访客会话</button>
+              <button class="btn-ghost-sm" type="button" id="sec-clear-bl-btn" hidden>全部解除</button>
+            </div>
+            <div id="sec-blacklist-meta" class="settings-desc" style="margin-bottom:0.45rem;font-size:0.78rem;">加载中…</div>
+            <div id="sec-blacklist-list" style="display:grid;gap:6px;margin-bottom:0.85rem;"></div>
+            <form id="sec-homekey-form" class="settings-btn-row" style="align-items:center;gap:6px;">
+              <input id="sec-new-homekey" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="新主页口令（至少 8 位）" style="flex:1;min-width:150px;">
+              <button class="btn-primary btn-sm" type="submit">更换口令</button>
+            </form>
+          </div>
+
           <div id="google-sync-settings-block" class="settings-block google-settings-block">
             <div class="gsync-head-row">
               <h4>Google 账号联动（日历 · 云盘 · 跨设备云书库）</h4>
@@ -3108,22 +3124,6 @@
               <button class="btn-ghost-sm" type="button" id="download-ics-btn">下载每日日历提醒 (.ics)</button>
             </div>
           </form>
-
-          <div class="settings-block" id="site-security-settings-block">
-            <h4>主页安全 · IP 黑名单与口令</h4>
-            <p class="settings-desc">连续 2 次输错主页口令的 IP 会被永久拉黑，仅你在此登录书房后可解除；也可一键使全部访客会话失效或在线更换口令。</p>
-            <div class="settings-btn-row" style="margin-bottom:0.65rem;">
-              <button class="btn-ghost-sm" type="button" id="sec-refresh-bl-btn">刷新黑名单</button>
-              <button class="btn-ghost-sm" type="button" id="sec-revoke-visitors-btn">踢出所有访客会话</button>
-              <button class="btn-ghost-sm" type="button" id="sec-clear-bl-btn" hidden>全部解除</button>
-            </div>
-            <div id="sec-blacklist-meta" class="settings-desc" style="margin-bottom:0.45rem;font-size:0.78rem;">加载中…</div>
-            <div id="sec-blacklist-list" style="display:grid;gap:6px;margin-bottom:0.85rem;"></div>
-            <form id="sec-homekey-form" class="settings-btn-row" style="align-items:center;gap:6px;">
-              <input id="sec-new-homekey" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="新主页口令（至少 8 位）" style="flex:1;min-width:150px;">
-              <button class="btn-primary btn-sm" type="submit">更换口令</button>
-            </form>
-          </div>
 
           <div class="settings-block">
             <h4>数据主权与离线备份</h4>
@@ -4005,7 +4005,7 @@
     <script src="wisdom-bank.js?v=20261206p" defer></script>
     <script src="sanctuary-seal.js?v=20261206p" defer></script>
     <script src="sanctuary-motion.js?v=20261206p" defer></script>
-    <script src="journal.js?v=20261227c" defer></script>
+    <script src="journal.js?v=20261227d" defer></script>
     <script src="diary.js?v=20261206p" defer></script>
     <script src="sanctuary-window-scenes.js?v=20261206p" defer></script>
     <script src="sanctuary-atelier.js?v=20261206p" defer></script>

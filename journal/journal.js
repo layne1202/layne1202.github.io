@@ -4570,7 +4570,8 @@
       { group: "系统设置", title: "光影：随天光自动调光", sub: "Auto Light", run: () => applyAmbientLight("auto", { persist: true, silent: false }) },
       { group: "系统设置", title: "光影：午后暖阳书房", sub: "Afternoon", run: () => applyAmbientLight("afternoon", { persist: true, silent: false }) },
       { group: "系统设置", title: "光影：点亮深夜复古台灯", sub: "Desk Lamp", run: () => applyAmbientLight("night", { persist: true, silent: false }) },
-      { group: "系统设置", title: "温柔提醒与 Markdown / JSON 备份", sub: "Settings", run: () => openModal("settings-modal") },
+      { group: "系统设置", title: "主页安全 · IP 黑名单解封与口令", sub: "Security / Blacklist", run: () => { openModal("settings-modal"); $("sec-refresh-bl-btn")?.click(); } },
+      { group: "系统设置", title: "温柔提醒与 Markdown / JSON 备份", sub: "Settings", run: () => { openModal("settings-modal"); $("sec-refresh-bl-btn")?.click(); } },
       { group: "系统设置", title: "返回学术主页 (zhenguowang.dpdns.org)", sub: "Homepage", run: () => { window.location.href = "../"; } }
     ];
 
