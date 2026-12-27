@@ -246,6 +246,7 @@
     user: null,
     activeView: "today",
     vaultTab: "books",
+    statsTab: "overview",
     reviewMode: "cards",
     calendarYear: _initBjNow.getUTCFullYear(),
     calendarMonth: _initBjNow.getUTCMonth(),
@@ -2523,7 +2524,8 @@
     populateReviewFilters();
     const grid = $("review-cards-grid");
     const list = getFilteredReviewEntries();
-    $("nav-badge-review").textContent = String(state.entries.length);
+    const revBadge = $("nav-badge-review");
+    if (revBadge) revBadge.textContent = String(state.entries.length);
     grid.innerHTML = "";
 
     if (!list.length) {
@@ -4178,10 +4180,19 @@
     if (viewName === "review") {
       renderReviewWall();
       if (state.reviewMode === "calendar") renderMonthCalendar();
+      if (state.reviewMode === "capsules") renderCapsulesPanel();
     } else if (viewName === "vault") {
       renderVaultView();
     } else if (viewName === "stats") {
-      renderStatsView();
+      if (state.statsTab === "review") {
+        dirtyViews.delete("review");
+        renderReviewWall();
+        if (state.reviewMode === "calendar") renderMonthCalendar();
+        if (state.reviewMode === "capsules") renderCapsulesPanel();
+        if (state.reviewMode === "thread") window.StudyCraft?.renderReviewThread?.();
+      } else {
+        renderStatsView();
+      }
     }
   }
 
@@ -4190,6 +4201,8 @@
     updateNavBadgesOnly();
     if (dirtyViews.has(state.activeView)) {
       flushDirtyViewIfActive(state.activeView);
+    } else if (state.activeView === "stats" && state.statsTab === "review" && dirtyViews.has("review")) {
+      flushDirtyViewIfActive("review");
     }
   }
 
@@ -4202,16 +4215,25 @@
   const VIEW_TITLES = {
     today: "今日手札",
     diary: "案头日记",
-    review: "时光回顾",
+    expression: "表达日课",
     vault: "读书与沉淀",
-    stats: "成长统计"
+    stats: "足迹与回顾"
   };
 
-  function switchView(viewName) {
+  function switchView(rawViewName) {
+    let viewName = rawViewName;
+    let targetStatsTab = null;
+    if (rawViewName === "review") {
+      viewName = "stats";
+      targetStatsTab = "review";
+    }
     if (!VIEW_TITLES[viewName]) return;
     const performSwitch = () => {
       if (state.zenMode && viewName !== "today") exitZenMode();
       state.activeView = viewName;
+      if (targetStatsTab && typeof window.__studySwitchStatsTab === "function") {
+        window.__studySwitchStatsTab(targetStatsTab, { silentScroll: true });
+      }
       document.querySelectorAll(".workspace-view").forEach((sec) => {
         const active = sec.id === `view-${viewName}`;
         sec.hidden = !active;
@@ -4230,11 +4252,6 @@
       if (viewName === "diary" && window.StudyDiary && typeof window.StudyDiary.onEnterView === "function") {
         window.StudyDiary.onEnterView();
       }
-      if (viewName === "review") {
-        dirtyViews.delete("review");
-        renderReviewWall();
-        if (state.reviewMode === "calendar") renderMonthCalendar();
-      }
       if (viewName === "vault") {
         dirtyViews.delete("vault");
         renderVaultView();
@@ -4245,8 +4262,16 @@
         }
       }
       if (viewName === "stats") {
-        dirtyViews.delete("stats");
-        renderStatsView();
+        if (state.statsTab === "review") {
+          dirtyViews.delete("review");
+          renderReviewWall();
+          if (state.reviewMode === "calendar") renderMonthCalendar();
+          if (state.reviewMode === "capsules") renderCapsulesPanel();
+          if (state.reviewMode === "thread") window.StudyCraft?.renderReviewThread?.();
+        } else {
+          dirtyViews.delete("stats");
+          renderStatsView();
+        }
       }
       if (window.StudyAtelier && typeof window.StudyAtelier.onViewChange === "function") {
         window.StudyAtelier.onViewChange(viewName);
@@ -4329,7 +4354,7 @@
   }
 
   function syncAllSliders() {
-    document.querySelectorAll(".template-tabs, .vault-subtabs, .range-switch").forEach(syncSegmentedGroup);
+    document.querySelectorAll(".template-tabs, .vault-subtabs, .stats-subtabs, .range-switch").forEach(syncSegmentedGroup);
   }
 
   function initSpecularSheen() {
@@ -4538,9 +4563,10 @@
       { group: "快捷动作", title: "拉下防窥宣纸帘幕（隐私隐身）", sub: "⌘.", run: () => togglePrivacyVeil(true) },
       { group: "快捷动作", title: "随机漫步一篇历史反思", sub: "Serendipity", run: () => { if (state.entries.length) openEntryModal(state.entries, Math.floor(Math.random() * state.entries.length)); else showToast("暂无历史记录"); } },
       { group: "视图跳转", title: "今日格志工作台", sub: "Today", run: () => switchView("today") },
-      { group: "视图跳转", title: "时光回顾 · 卡片墙与月历", sub: "Archive", run: () => switchView("review") },
+      { group: "视图跳转", title: "表达日课 · 每日开口训练", sub: "Expression", run: () => switchView("expression") },
       { group: "视图跳转", title: "读书书架与认知沉淀库", sub: "Vault", run: () => switchView("vault") },
-      { group: "视图跳转", title: "成长统计与海洋热力图", sub: "Analytics", run: () => switchView("stats") },
+      { group: "视图跳转", title: "足迹 · 节律洞察与热力图", sub: "Analytics", run: () => { window.__studySwitchStatsTab?.("overview"); switchView("stats"); } },
+      { group: "视图跳转", title: "足迹 · 时光回顾与月历", sub: "Archive", run: () => switchView("review") },
       { group: "系统设置", title: "光影：随天光自动调光", sub: "Auto Light", run: () => applyAmbientLight("auto", { persist: true, silent: false }) },
       { group: "系统设置", title: "光影：午后暖阳书房", sub: "Afternoon", run: () => applyAmbientLight("afternoon", { persist: true, silent: false }) },
       { group: "系统设置", title: "光影：点亮深夜复古台灯", sub: "Desk Lamp", run: () => applyAmbientLight("night", { persist: true, silent: false }) },
@@ -7780,13 +7806,9 @@
       $("vault-panel-insights").hidden = state.vaultTab !== "insights";
       $("vault-panel-books").hidden = state.vaultTab !== "books";
       if ($("vault-panel-constellation")) $("vault-panel-constellation").hidden = state.vaultTab !== "constellation";
-      if ($("vault-panel-expression")) $("vault-panel-expression").hidden = state.vaultTab !== "expression";
       syncVaultHeaderActions();
       if (window.StudyAtelier && typeof window.StudyAtelier.onVaultTabChange === "function") {
         window.StudyAtelier.onVaultTabChange(state.vaultTab);
-      }
-      if (window.StudyExpression && typeof window.StudyExpression.onVaultTabChange === "function") {
-        window.StudyExpression.onVaultTabChange(state.vaultTab);
       }
       window.requestAnimationFrame(syncAllSliders);
     };
@@ -7794,6 +7816,40 @@
     syncVaultHeaderActions();
     document.querySelectorAll("[data-vault-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchVaultTab(btn.dataset.vaultTab));
+    });
+
+    // Stats View Sub-tabs (节律与洞察 | 时光回顾)
+    const syncStatsHeaderActions = () => {
+      document.querySelectorAll("[data-stats-action]").forEach((el) => {
+        el.hidden = el.dataset.statsAction !== state.statsTab;
+      });
+    };
+    const switchStatsTab = (tabName) => {
+      const next = tabName === "review" ? "review" : "overview";
+      state.statsTab = next;
+      document.querySelectorAll("[data-stats-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.statsTab === next));
+      if ($("stats-panel-overview")) $("stats-panel-overview").hidden = next !== "overview";
+      if ($("stats-panel-review")) $("stats-panel-review").hidden = next !== "review";
+      syncStatsHeaderActions();
+      if (state.activeView === "stats") {
+        if (next === "review") {
+          dirtyViews.delete("review");
+          renderReviewWall();
+          if (state.reviewMode === "calendar") renderMonthCalendar();
+          if (state.reviewMode === "capsules") renderCapsulesPanel();
+          if (state.reviewMode === "thread") window.StudyCraft?.renderReviewThread?.();
+        } else {
+          dirtyViews.delete("stats");
+          renderStatsView();
+          window.StudyCraft?.onViewChange?.("stats");
+        }
+      }
+      window.requestAnimationFrame(syncAllSliders);
+    };
+    window.__studySwitchStatsTab = switchStatsTab;
+    syncStatsHeaderActions();
+    document.querySelectorAll("[data-stats-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchStatsTab(btn.dataset.statsTab));
     });
     document.querySelectorAll("#insight-category-filters button").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -8645,7 +8701,7 @@
     });
 
     // Sync sliders on segmented clicks & window resize
-    document.querySelectorAll(".template-tabs button, .vault-subtabs button, .range-switch button").forEach((btn) => {
+    document.querySelectorAll(".template-tabs button, .vault-subtabs button, .stats-subtabs button, .range-switch button").forEach((btn) => {
       btn.addEventListener("click", () => window.requestAnimationFrame(syncAllSliders));
     });
     window.addEventListener("resize", () => window.requestAnimationFrame(syncAllSliders));
@@ -8946,6 +9002,7 @@
     getTodayStr,
     switchView,
     switchVaultTab: (tabName) => window.__studySwitchVaultTab?.(tabName),
+    switchStatsTab: (tabName) => window.__studySwitchStatsTab?.(tabName),
     openModal,
     closeModal,
     openInsightModal,

@@ -2118,13 +2118,15 @@
       if (viewName === "diary") {
         syncSilkRibbonUi();
         renderDiaryMarginNotes();
-      } else if (viewName === "review" && bridge()?.state?.reviewMode === "thread") {
-        renderReviewThread();
       } else if (viewName === "vault") {
         applyBookshelfViewMode(true);
         renderConstellationIslands();
       } else if (viewName === "stats") {
-        renderCraftStats();
+        if (bridge()?.state?.statsTab === "review" && bridge()?.state?.reviewMode === "thread") {
+          renderReviewThread();
+        } else {
+          renderCraftStats();
+        }
       }
     }
   };

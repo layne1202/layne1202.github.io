@@ -88,7 +88,7 @@
     <link rel="stylesheet" href="sanctuary-atelier.css?v=20261214p">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261206p">
     <link rel="stylesheet" href="sanctuary-motion.css?v=20261206p">
-    <link rel="stylesheet" href="sanctuary-expression.css?v=20261227a">
+    <link rel="stylesheet" href="sanctuary-expression.css?v=20261227b">
     <link rel="stylesheet" href="sanctuary-google.css?v=20261206p" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="sanctuary-google.css?v=20261206p"></noscript>
   </head>
@@ -736,12 +736,12 @@
             <span class="nav-label">日记</span>
             <span class="nav-badge" id="nav-badge-diary">0</span>
           </button>
-          <button class="nav-item" type="button" data-view="review" title="时光回顾">
+          <button class="nav-item" type="button" data-view="expression" title="表达日课 · 每日 15 分钟开口训练">
             <span class="nav-ico-wrap">
-              <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h10M7 13h6"/></svg>
+              <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3z"/><path d="M19 10v1a7 7 0 01-14 0v-1M12 18v3M8.5 21h7"/></svg>
             </span>
-            <span class="nav-label">回顾</span>
-            <span class="nav-badge" id="nav-badge-review">0</span>
+            <span class="nav-label">表达</span>
+            <span class="nav-badge" id="nav-badge-expression">0期</span>
           </button>
           <button class="nav-item" type="button" data-view="vault" title="读书书架与认知沉淀">
             <span class="nav-ico-wrap">
@@ -750,7 +750,7 @@
             <span class="nav-label">书架</span>
             <span class="nav-badge" id="nav-badge-vault">0</span>
           </button>
-          <button class="nav-item" type="button" data-view="stats" title="反思足迹与统计">
+          <button class="nav-item" type="button" data-view="stats" title="足迹洞察与时光回顾">
             <span class="nav-ico-wrap">
               <svg class="sf-ico nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 15v-4M12 15V7M17 15v-6"/></svg>
             </span>
@@ -2217,101 +2217,19 @@
           </div>
         </section>
 
-        <!-- ========== VIEW 2: TIMELINE REVIEW (CARDS & MODAL) ========== -->
-        <section id="view-review" class="workspace-view" aria-label="时光回顾" hidden>
+        <!-- ========== VIEW 2: DAILY EXPRESSION ATELIER (表达日课 · 独立一级目录) ========== -->
+        <section id="view-expression" class="workspace-view" aria-label="表达日课" hidden>
           <div class="view-header">
             <div>
-              <p class="view-kicker">REFLECTION ARCHIVE</p>
-              <h2 class="view-title">时光手札墙</h2>
+              <p class="view-kicker">DAILY EXPRESSION ATELIER</p>
+              <h2 class="view-title">表达日课</h2>
             </div>
             <div class="view-header-actions">
-              <div class="range-switch" id="review-mode-switch" role="tablist" aria-label="回顾视图模式">
-                <button class="is-active" type="button" data-review-mode="cards">卡片墙</button>
-                <button type="button" data-review-mode="thread">脉络长卷</button>
-                <button type="button" data-review-mode="calendar">月历视图</button>
-                <button type="button" data-review-mode="capsules">时光慢递</button>
-              </div>
-              <button class="btn-ghost-sm" type="button" data-open-chronicle>刊印月刊</button>
-              <button class="btn-ghost-sm" type="button" id="random-review-btn">
-                <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
-                <span>随机漫步</span>
-              </button>
+              <span class="expr-header-stat" id="expr-header-stat" hidden></span>
+              <button class="btn-ghost-sm" type="button" id="expr-refresh-btn">↻ 同步期数</button>
             </div>
           </div>
-
-          <div class="filter-bar" id="review-filter-bar">
-            <div class="search-box">
-              <input
-                id="review-search-input"
-                type="search"
-                placeholder="检索反思内容、书名、金句或标签……"
-              >
-            </div>
-            <div class="filter-pills" id="review-type-filters">
-              <button class="filter-pill is-active" type="button" data-filter-type="all">全部</button>
-              <button class="filter-pill" type="button" data-filter-type="daily">每日手札</button>
-              <button class="filter-pill" type="button" data-filter-type="research">科研复盘</button>
-              <button class="filter-pill" type="button" data-filter-type="reading">读书心得</button>
-              <button class="filter-pill" type="button" data-filter-type="review">阶段复盘</button>
-              <button class="filter-pill" type="button" data-filter-type="starred">★ 里程碑</button>
-            </div>
-            <div class="filter-selects">
-              <select id="review-tag-filter" aria-label="按标签筛选">
-                <option value="">全部标签</option>
-              </select>
-              <select id="review-month-filter" aria-label="按月份筛选">
-                <option value="">全部月份</option>
-              </select>
-            </div>
-          </div>
-
-          <div id="review-cards-grid" class="review-cards-grid"></div>
-
-          <!-- Architectural Month Calendar View -->
-          <div id="review-calendar-panel" class="calendar-panel" hidden>
-            <div class="calendar-head">
-              <button class="btn-icon-soft" type="button" id="cal-prev-month" aria-label="上个月">
-                <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-              </button>
-              <h3 id="cal-month-title" class="calendar-month-title">2026 年 11 月</h3>
-              <button class="btn-icon-soft" type="button" id="cal-next-month" aria-label="下个月">
-                <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-              </button>
-            </div>
-            <div class="calendar-weekdays" aria-hidden="true">
-              <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
-            </div>
-            <div id="calendar-days-grid" class="calendar-days-grid"></div>
-          </div>
-
-          <!-- Time Capsule Letters Panel (时光慢递 · 朱砂火漆封缄) -->
-          <div id="review-capsules-panel" class="capsules-panel" hidden>
-            <div class="capsules-head">
-              <div>
-                <h3>时光慢递 · 致未来自己的一封信</h3>
-                <p class="stats-panel-sub">以朱砂火漆封缄写给未来某日的信件，未到启封日期前由服务端严格锁存。</p>
-              </div>
-              <button class="btn-primary btn-sm" type="button" id="new-capsule-btn">+ 封缄一封新信</button>
-            </div>
-            <div id="capsules-grid" class="capsules-grid"></div>
-          </div>
-
-          <!-- Topic Storyline Vertical Scroll Panel (主题脉络长卷) -->
-          <div id="review-thread-panel" class="thread-panel" hidden>
-            <div class="thread-head">
-              <div>
-                <h3>主题脉络长卷 · Topic Storyline</h3>
-                <p class="stats-panel-sub">择一主题或关键词，将散落数月的手札与自由日记沿时间轴串为连贯演变长卷</p>
-              </div>
-              <button type="button" class="btn-ghost-sm" id="thread-export-md-btn">导出脉络 Markdown</button>
-            </div>
-            <div class="thread-controls-bar">
-              <input id="thread-keyword-input" class="thread-keyword-input" type="search" placeholder="输入主题词、标签或课题名（如 科研、北太平洋、睡眠）……">
-              <div id="thread-topic-pills" class="thread-topic-pills" role="group" aria-label="高频主题快选"></div>
-            </div>
-            <div id="thread-summary-bar" class="thread-summary-bar"></div>
-            <div id="thread-timeline-list" class="thread-timeline-list"></div>
-          </div>
+          <div id="expression-studio-root"></div>
         </section>
 
         <!-- ========== VIEW 3: READING SHELF & KNOWLEDGE VAULT ========== -->
@@ -2330,7 +2248,6 @@
               <button class="btn-ghost-sm" type="button" id="new-reading-shortcut-btn" data-vault-action="books">+ 记读书心得</button>
               <button class="btn-ghost-sm" type="button" id="toggle-add-book-btn" data-vault-action="books">+ 上架新书</button>
               <button class="btn-primary btn-sm" type="button" id="import-ebook-btn" data-vault-action="books">+ 导入电子书</button>
-              <button class="btn-ghost-sm" type="button" id="expr-refresh-btn" data-vault-action="expression" hidden>↻ 同步期数</button>
               <input id="import-ebook-input" type="file" accept=".epub,.pdf,.mobi,.azw3,.kf8,.fb2,.cbz,.txt,.md" multiple hidden>
             </div>
           </div>
@@ -2347,10 +2264,6 @@
             <button class="subtab-btn" type="button" data-vault-tab="constellation">
               <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><circle cx="5.5" cy="7.5" r="1.4"/><circle cx="18.5" cy="8.5" r="1.4"/><circle cx="16.5" cy="18" r="1.4"/><path d="M10.2 10.6L6.7 8.2M13.9 10.9L17.3 9.2M13.2 13.8L15.6 16.8"/></svg>
               认知星轨 <span id="vault-stars-count">✦</span>
-            </button>
-            <button class="subtab-btn" type="button" data-vault-tab="expression">
-              <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3z"/><path d="M19 10v1a7 7 0 01-14 0v-1M12 18v3M8.5 21h7"/></svg>
-              表达日课 <span id="vault-expression-count">0</span>
             </button>
           </div>
 
@@ -2505,23 +2418,39 @@
               <div id="constellation-islands-list" class="constellation-islands-list"></div>
             </div>
           </div>
-
-          <!-- Sub-panel D: Daily Expression Studio (表达日课) -->
-          <div id="vault-panel-expression" class="vault-panel" hidden></div>
         </section>
 
-        <!-- ========== VIEW 4: VISUAL STATISTICS & ANALYTICS ========== -->
-        <section id="view-stats" class="workspace-view" aria-label="成长统计可视化" hidden>
+        <!-- ========== VIEW 4: GROWTH FOOTPRINT & TIMELINE ARCHIVE (足迹洞察 + 时光回顾) ========== -->
+        <section id="view-stats" class="workspace-view" aria-label="足迹洞察与时光回顾" hidden>
           <div class="view-header">
             <div>
-              <p class="view-kicker">GROWTH CHRONICLE</p>
-              <h2 class="view-title">书房足迹与节律洞察</h2>
+              <p class="view-kicker">GROWTH CHRONICLE &amp; ARCHIVE</p>
+              <h2 class="view-title">足迹与时光回顾</h2>
             </div>
             <div class="view-header-actions">
-              <button class="btn-primary btn-sm" type="button" data-open-chronicle>刊印书房月刊 (PDF)</button>
-              <button class="btn-ghost-sm" type="button" data-open-settings>导出数据归档</button>
+              <button class="btn-primary btn-sm" type="button" data-open-chronicle data-stats-action="overview">刊印书房月刊 (PDF)</button>
+              <button class="btn-ghost-sm" type="button" data-open-settings data-stats-action="overview">导出数据归档</button>
+              <button class="btn-ghost-sm" type="button" data-open-chronicle data-stats-action="review" hidden>刊印月刊</button>
+              <button class="btn-ghost-sm" type="button" id="random-review-btn" data-stats-action="review" hidden>
+                <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+                <span>随机漫步</span>
+              </button>
             </div>
           </div>
+
+          <div class="stats-subtabs" role="tablist" aria-label="足迹与回顾切换">
+            <button class="subtab-btn is-active" type="button" data-stats-tab="overview">
+              <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M7 15v-4M12 15V7M17 15v-6"/></svg>
+              节律与洞察
+            </button>
+            <button class="subtab-btn" type="button" data-stats-tab="review">
+              <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h10M7 13h6"/></svg>
+              时光回顾 <span id="nav-badge-review">0</span>
+            </button>
+          </div>
+
+          <!-- Stats Sub-panel A: Footprint & Rhythm Analytics -->
+          <div id="stats-panel-overview" class="stats-subpanel">
 
           <div class="kpi-grid" id="stats-kpi-grid"></div>
 
@@ -2661,6 +2590,94 @@
               <div id="template-distribution" class="template-distribution"></div>
             </div>
           </div>
+          </div>
+
+          <!-- Stats Sub-panel B: Timeline Archive (时光回顾 · 移入足迹页内) -->
+          <div id="stats-panel-review" class="stats-subpanel" hidden>
+            <div class="stats-review-toolbar">
+              <div class="range-switch" id="review-mode-switch" role="tablist" aria-label="回顾视图模式">
+                <button class="is-active" type="button" data-review-mode="cards">卡片墙</button>
+                <button type="button" data-review-mode="thread">脉络长卷</button>
+                <button type="button" data-review-mode="calendar">月历视图</button>
+                <button type="button" data-review-mode="capsules">时光慢递</button>
+              </div>
+              <p class="stats-review-hint">按卡片、主题脉络、月历或朱砂慢递回望过往手札</p>
+            </div>
+
+            <div class="filter-bar" id="review-filter-bar">
+              <div class="search-box">
+                <input
+                  id="review-search-input"
+                  type="search"
+                  placeholder="检索反思内容、书名、金句或标签……"
+                >
+              </div>
+              <div class="filter-pills" id="review-type-filters">
+                <button class="filter-pill is-active" type="button" data-filter-type="all">全部</button>
+                <button class="filter-pill" type="button" data-filter-type="daily">每日手札</button>
+                <button class="filter-pill" type="button" data-filter-type="research">科研复盘</button>
+                <button class="filter-pill" type="button" data-filter-type="reading">读书心得</button>
+                <button class="filter-pill" type="button" data-filter-type="review">阶段复盘</button>
+                <button class="filter-pill" type="button" data-filter-type="starred">★ 里程碑</button>
+              </div>
+              <div class="filter-selects">
+                <select id="review-tag-filter" aria-label="按标签筛选">
+                  <option value="">全部标签</option>
+                </select>
+                <select id="review-month-filter" aria-label="按月份筛选">
+                  <option value="">全部月份</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="review-cards-grid" class="review-cards-grid"></div>
+
+            <!-- Architectural Month Calendar View -->
+            <div id="review-calendar-panel" class="calendar-panel" hidden>
+              <div class="calendar-head">
+                <button class="btn-icon-soft" type="button" id="cal-prev-month" aria-label="上个月">
+                  <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                </button>
+                <h3 id="cal-month-title" class="calendar-month-title">2026 年 11 月</h3>
+                <button class="btn-icon-soft" type="button" id="cal-next-month" aria-label="下个月">
+                  <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+                </button>
+              </div>
+              <div class="calendar-weekdays" aria-hidden="true">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div id="calendar-days-grid" class="calendar-days-grid"></div>
+            </div>
+
+            <!-- Time Capsule Letters Panel (时光慢递 · 朱砂火漆封缄) -->
+            <div id="review-capsules-panel" class="capsules-panel" hidden>
+              <div class="capsules-head">
+                <div>
+                  <h3>时光慢递 · 致未来自己的一封信</h3>
+                  <p class="stats-panel-sub">以朱砂火漆封缄写给未来某日的信件，未到启封日期前由服务端严格锁存。</p>
+                </div>
+                <button class="btn-primary btn-sm" type="button" id="new-capsule-btn">+ 封缄一封新信</button>
+              </div>
+              <div id="capsules-grid" class="capsules-grid"></div>
+            </div>
+
+            <!-- Topic Storyline Vertical Scroll Panel (主题脉络长卷) -->
+            <div id="review-thread-panel" class="thread-panel" hidden>
+              <div class="thread-head">
+                <div>
+                  <h3>主题脉络长卷 · Topic Storyline</h3>
+                  <p class="stats-panel-sub">择一主题或关键词，将散落数月的手札与自由日记沿时间轴串为连贯演变长卷</p>
+                </div>
+                <button type="button" class="btn-ghost-sm" id="thread-export-md-btn">导出脉络 Markdown</button>
+              </div>
+              <div class="thread-controls-bar">
+                <input id="thread-keyword-input" class="thread-keyword-input" type="search" placeholder="输入主题词、标签或课题名（如 科研、北太平洋、睡眠）……">
+                <div id="thread-topic-pills" class="thread-topic-pills" role="group" aria-label="高频主题快选"></div>
+              </div>
+              <div id="thread-summary-bar" class="thread-summary-bar"></div>
+              <div id="thread-timeline-list" class="thread-timeline-list"></div>
+            </div>
+          </div>
         </section>
         <!-- Late-Night Scholar Whisper (Fades in gently after Beijing 23:30 while writing) -->
         <div id="late-night-whisper" class="late-night-whisper" hidden>
@@ -2701,9 +2718,9 @@
           <svg class="sf-ico tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 016.5 3H19v18H6.5A2.5 2.5 0 014 18.5v-13z"/><path d="M8 8h7M8 12h5"/></svg>
           <span>手札</span>
         </button>
-        <button class="bottom-tab" type="button" data-view="review">
-          <svg class="sf-ico tab-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h10M7 13h6"/></svg>
-          <span>回顾</span>
+        <button class="bottom-tab" type="button" data-view="expression">
+          <svg class="sf-ico tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3z"/><path d="M19 10v1a7 7 0 01-14 0v-1M12 18v3M8.5 21h7"/></svg>
+          <span>表达</span>
         </button>
         <button class="bottom-tab bottom-tab-quick" type="button" data-open-quick-capture aria-label="闪念速记" title="3 秒闪念速记">
           <span class="bottom-quick-seal" aria-hidden="true">
@@ -3972,12 +3989,12 @@
     <script src="wisdom-bank.js?v=20261206p" defer></script>
     <script src="sanctuary-seal.js?v=20261206p" defer></script>
     <script src="sanctuary-motion.js?v=20261206p" defer></script>
-    <script src="journal.js?v=20261227a" defer></script>
+    <script src="journal.js?v=20261227b" defer></script>
     <script src="diary.js?v=20261206p" defer></script>
     <script src="sanctuary-window-scenes.js?v=20261206p" defer></script>
     <script src="sanctuary-atelier.js?v=20261206p" defer></script>
-    <script src="sanctuary-craft.js?v=20261206p" defer></script>
+    <script src="sanctuary-craft.js?v=20261227b" defer></script>
     <script src="sanctuary-google.js?v=20261206p" defer></script>
-    <script src="sanctuary-expression.js?v=20261227a" defer></script>
+    <script src="sanctuary-expression.js?v=20261227b" defer></script>
   </body>
 </html>

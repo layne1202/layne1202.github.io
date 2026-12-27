@@ -1,8 +1,10 @@
 /* ============================================================================
-   SANCTUARY EXPRESSION STUDIO — 午后书房 · 表达日课交互引擎
+   SANCTUARY EXPRESSION ATELIER — 午后书房 · 独立一级「表达日课」交互引擎
+   - Top-level #view-expression mounted inside #expression-studio-root
+   - Tactile fill-in-the-blank slots + 4-lens detail highlights
    - Frosted-glass article veil ("遮住原文")
    - True native <details> disclosure for oral reference answers
-   - Quiet two-phase countdown timer (Think -> Speak) with gentle WebAudio chime
+   - Quiet two-phase countdown timer (Think -> Speak) with soft WebAudio chime
    - Local-only IndexedDB voice recorder + Day 1 baseline side-by-side player
    - 1-click save to Knowledge & Principles Vault (insights)
    - 1-click completion stamp -> auto-stamps "表达日课" habit & updates stats
@@ -21,11 +23,9 @@
   let activeIssueNum = null;
   let veiledArticles = new Set();
 
-  // Active countdown timer state
   let timerInterval = null;
   let activeTimerKey = null;
 
-  // Active MediaRecorder state
   let mediaRecorder = null;
   let activeStream = null;
   let recordedChunks = [];
@@ -49,6 +49,21 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
+  }
+
+  function formatScaffoldText(raw) {
+    const escaped = escapeHtml(raw || "");
+    return escaped
+      .replace(/\[___\]/g, '<span class="expr-blank" aria-label="填空">&nbsp;</span>')
+      .replace(/\[([^\]]{1,16})\]/g, '<span class="expr-blank">$1</span>')
+      .replace(/_{3,}/g, '<span class="expr-blank" aria-label="填空">&nbsp;</span>');
+  }
+
+  function formatDetail4Text(raw) {
+    return escapeHtml(raw || "").replace(
+      /\[(场景|神态|神态\/动作|原话|内心)\]/g,
+      '<span class="expr-lens-chip">$1</span>'
+    );
   }
 
   function safeUrl(raw) {
@@ -228,10 +243,28 @@
     });
   }
 
-  function updateCountBadges() {
-    const countEl = $("vault-expression-count");
+  function updateBadges() {
+    const navBadge = $("nav-badge-expression");
+    const headerStat = $("expr-header-stat");
     const total = loaded ? issues.length : (summary?.totalIssues ?? 0);
-    if (countEl) countEl.textContent = String(total);
+    const completed = loaded ? issues.filter((i) => i.completed).length : (summary?.completedIssues ?? 0);
+    const latest = summary?.latestIssue || (issues.length ? issues[0] : null);
+
+    if (navBadge) {
+      if (latest && !latest.completed) {
+        navBadge.textContent = "待练";
+      } else {
+        navBadge.textContent = total > 0 ? `${total}期` : "0期";
+      }
+    }
+    if (headerStat) {
+      if (total > 0) {
+        headerStat.hidden = false;
+        headerStat.textContent = `已落印 ${completed} / ${total} 期`;
+      } else {
+        headerStat.hidden = true;
+      }
+    }
   }
 
   /* ======================== API FETCHING & PERSISTENCE ======================== */
@@ -273,7 +306,7 @@
         summary = { totalIssues: 0, completedIssues: 0, latestIssue: null };
         activeIssueNum = null;
       }
-      updateCountBadges();
+      updateBadges();
       renderTodayBanner();
     })().finally(() => {
       loadingPromise = null;
@@ -302,7 +335,6 @@
       summary = res.data.summary;
     }
 
-    // Sync habit_expression stamp directly into StudyDiaryBridge state
     if (res.data?.habit) {
       const h = res.data.habit;
       const hIdx = b.state.habits.findIndex((x) => x.id === h.id);
@@ -318,7 +350,7 @@
       b.renderStatsView?.();
     }
 
-    updateCountBadges();
+    updateBadges();
     renderTodayBanner();
     return res.data;
   }
@@ -364,7 +396,7 @@
       btnEl.disabled = true;
       btnEl.textContent = "已入原则库 ✓";
     }
-    b.showToast("已存入「个人知识与原则库」，可随时温故练习");
+    b.showToast("已存入书架「个人知识与原则库」，可随时温故练习");
   }
 
   /* ======================== RENDER STUDIO ======================== */
@@ -378,8 +410,20 @@
     return `<button type="button" class="expr-save-btn${isSaved ? " is-saved" : ""}" data-expr-save-key="${escapeHtml(saveKey)}"${isSaved ? " disabled" : ""}>${isSaved ? "已入原则库 ✓" : escapeHtml(label)}</button>`;
   }
 
+  function syncStepMeter(issue) {
+    const drills = Array.isArray(issue?.payload?.drills) ? issue.payload.drills : [];
+    const checklist = issue?.checklist || {};
+    const done = drills.filter((d) => Boolean(checklist[d.id])).length;
+    const total = drills.length || 1;
+    const pct = Math.round((done / total) * 100);
+    const fill = $("expr-step-fill");
+    const txt = $("expr-step-text");
+    if (fill) fill.style.width = `${pct}%`;
+    if (txt) txt.textContent = `${done}/${drills.length}`;
+  }
+
   function renderStudio() {
-    const panel = $("vault-panel-expression");
+    const panel = $("expression-studio-root");
     if (!panel) return;
 
     stopActiveTimer();
@@ -409,8 +453,8 @@
     const completedCount = issues.filter((i) => i.completed).length;
     const drills = Array.isArray(p.drills) ? p.drills : [];
     const checkedDrills = drills.filter((d) => Boolean(checklist[d.id])).length;
+    const stepPct = drills.length ? Math.round((checkedDrills / drills.length) * 100) : 0;
 
-    // Issue switcher pills
     const pillsHtml = issues
       .map((it) => {
         const active = it.issueNum === issue.issueNum;
@@ -425,7 +469,6 @@
       })
       .join("");
 
-    // Yesterday Relay Card
     let relayHtml = "";
     if (p.yesterdayRelay) {
       const r = p.yesterdayRelay;
@@ -436,7 +479,7 @@
         <section class="expr-card expr-relay-card" aria-label="昨日表达启发卡">
           <div class="expr-card-head">
             <div>
-              <span class="expr-card-kicker">⓪ 30 秒 · 昨日表达启发卡（${escapeHtml(fromNum)}）</span>
+              <span class="expr-card-kicker">⓪ 30 秒 · 昨日回响笺（${escapeHtml(fromNum)}）</span>
               <h3 class="expr-card-title">先花半分钟热机，把昨天练的武器带进今天</h3>
             </div>
           </div>
@@ -472,7 +515,6 @@
       `;
     }
 
-    // Weekly Cheat Sheet (every 7th issue)
     let weeklySheetHtml = "";
     if (p.weeklyCheatSheet && typeof p.weeklyCheatSheet === "object") {
       const ws = p.weeklyCheatSheet;
@@ -491,7 +533,6 @@
       `;
     }
 
-    // Articles with Frosted-Glass Veil toggle
     const articles = Array.isArray(p.articles) ? p.articles : [];
     const allVeiled = articles.length > 0 && articles.every((_, idx) => veiledArticles.has(`${issue.issueNum}_${idx}`));
     const articlesHtml = articles.length
@@ -499,7 +540,7 @@
         <section class="expr-card" aria-label="听感热身素材">
           <div class="expr-card-head">
             <div>
-              <span class="expr-card-kicker">① 听感热身（2 分钟 · 顺着标签快读，别抠字眼）</span>
+              <span class="expr-card-kicker">① 案头双篇（2 分钟 · 顺着标签快读，别抠字眼）</span>
               <h3 class="expr-card-title">读完点右侧「遮住原文」，直接靠记忆开口复述</h3>
             </div>
             <button type="button" class="btn-ghost-sm" id="expr-veil-all-btn">
@@ -557,7 +598,6 @@
       `
       : "";
 
-    // Daily Weapon Card (1 Pattern + 3 Upgrades)
     let weaponHtml = "";
     if (p.dailyWeapon) {
       const w = p.dailyWeapon;
@@ -575,7 +615,7 @@
             <div class="expr-pattern-box">
               <div>
                 <div class="expr-pattern-text">${escapeHtml(w.pattern)}</div>
-                ${w.patternTip ? `<div style="font-size:0.79rem;color:var(--muted);margin-top:0.2rem;">${escapeHtml(w.patternTip)}</div>` : ""}
+                ${w.patternTip ? `<div style="font-size:0.79rem;color:var(--muted);margin-top:0.22rem;">${escapeHtml(w.patternTip)}</div>` : ""}
               </div>
               ${renderSaveButtonHtml(patternKey, savedKeys, "✦ 句型入原则库")}
             </div>
@@ -592,7 +632,7 @@
                         ${renderSaveButtonHtml(uKey, savedKeys)}
                       </div>
                       <div class="expr-upgrade-before">❌ 原话：${escapeHtml(u.before || "")}</div>
-                      <div class="expr-upgrade-after">✅ 白描：${escapeHtml(u.after || "")}</div>
+                      <div class="expr-upgrade-after">✅ 白描：${formatDetail4Text(u.after || "")}</div>
                     </div>
                   `;
                 }
@@ -611,7 +651,6 @@
       `;
     }
 
-    // Interactive Drills Stack
     const drillsHtml = drills
       .map((drill) => {
         const isDone = Boolean(checklist[drill.id]);
@@ -636,13 +675,12 @@
             (sc) => `
               <div class="expr-scaffold-box">
                 ${sc.label ? `<span class="expr-scaffold-label">${escapeHtml(sc.label)}</span>` : ""}
-                <div>${escapeHtml(sc.text || "")}</div>
+                <div>${formatScaffoldText(sc.text || "")}</div>
               </div>
             `
           )
           .join("");
 
-        // Quick-answer items (练06)
         let qaHtml = "";
         if (Array.isArray(drill.items) && drill.items.length) {
           qaHtml = `
@@ -653,7 +691,7 @@
                     <div class="expr-qa-item">
                       ${item.badge ? `<span class="expr-qa-badge">${escapeHtml(item.badge)}</span>` : ""}
                       <p class="expr-qa-q">${idx + 1}. ${escapeHtml(item.question || "")}</p>
-                      ${item.starter ? `<div class="expr-qa-starter"><strong>救场首句：</strong>${escapeHtml(item.starter)}</div>` : ""}
+                      ${item.starter ? `<div class="expr-qa-starter"><strong>救场首句：</strong>${formatScaffoldText(item.starter)}</div>` : ""}
                       <details class="expr-disclosure">
                         <summary>揭晓 30 秒口语示范（先开口再点）</summary>
                         <div class="expr-disclosure-body">
@@ -669,7 +707,6 @@
           `;
         }
 
-        // Standard drill demo disclosure
         let demoHtml = "";
         if (drill.demo) {
           const d = drill.demo;
@@ -696,7 +733,6 @@
           `;
         }
 
-        // Local Voice Recorder & Day 1 Comparison Vault (embedded in 练 02+04)
         let recorderHtml = "";
         if (drill.hasRecorder) {
           const weeklyChecked = Boolean(checklist.weekly_focus_done);
@@ -748,12 +784,11 @@
       })
       .join("");
 
-    // Stamp Footer
     const stampBarHtml = `
       <div class="expr-stamp-bar">
         <div class="expr-stamp-copy">
           <strong>${issue.completed ? `第 ${numStr} 期已完成落印` : `练完（或跟读完 2 遍示范）即可今日落印`}</strong>
-          <span>本步进度 ${checkedDrills}/${drills.length} · 累计落印 ${completedCount}/${issues.length} 期 · 落印后自动点亮书房「表达日课」印章</span>
+          <span>本期进度 ${checkedDrills}/${drills.length} · 累计落印 ${completedCount}/${issues.length} 期 · 落印后自动点亮书房「表达日课」印章</span>
         </div>
         <button type="button" class="expr-stamp-btn${issue.completed ? " is-stamped" : ""}" id="expr-stamp-btn">
           <span>${issue.completed ? "✓ 已落表达印章（可撤销）" : "印 · 今日表达落印"}</span>
@@ -765,23 +800,22 @@
       <div class="expr-studio">
         <div class="expr-switcher-bar">
           <div class="expr-issue-pills" role="tablist" aria-label="往期表达日课切换">${pillsHtml}</div>
-          <div class="expr-stage-meta">
+          <div class="expr-progress-meta">
             ${issue.stageLabel ? `<span class="expr-stage-badge">${escapeHtml(issue.stageLabel)}</span>` : ""}
-            <span>累计 ${completedCount}/${issues.length} 期</span>
+            <span class="expr-step-meter" title="本期练习步进">
+              <span class="expr-step-track"><span class="expr-step-fill" id="expr-step-fill" style="width:${stepPct}%"></span></span>
+              <span id="expr-step-text">${checkedDrills}/${drills.length}</span>
+            </span>
           </div>
         </div>
 
         <header class="expr-hero">
-          <div class="expr-hero-top">
-            <div>
-              <div class="expr-hero-kicker">表达日课 · 第 ${numStr} 期 · ${escapeHtml(issue.issueDate)}</div>
-              <h3 class="expr-hero-title">${escapeHtml(issue.title)}</h3>
-              <div class="expr-hero-meta">
-                ${issue.themeCategory ? `<span>主题：${escapeHtml(issue.themeCategory)}</span>` : ""}
-                <span>全程 12–15 分钟</span>
-                ${issue.weeklyFocus ? `<span>${escapeHtml(issue.weeklyFocus)}</span>` : ""}
-              </div>
-            </div>
+          <div class="expr-hero-kicker">第 ${numStr} 期 · ${escapeHtml(issue.issueDate)}</div>
+          <h3 class="expr-hero-title">${escapeHtml(issue.title)}</h3>
+          <div class="expr-hero-meta">
+            ${issue.themeCategory ? `<span>主题：${escapeHtml(issue.themeCategory)}</span>` : ""}
+            <span>全程 12–15 分钟</span>
+            ${issue.weeklyFocus ? `<span>${escapeHtml(issue.weeklyFocus)}</span>` : ""}
           </div>
           ${p.minimalPlan ? `<div class="expr-minimal-strip"><strong>⏱ 5 分钟保底方案：</strong>${escapeHtml(p.minimalPlan)}</div>` : ""}
         </header>
@@ -801,11 +835,10 @@
 
   /* ======================== EVENT WIRING ======================== */
   function bindStudioEvents(issue) {
-    const panel = $("vault-panel-expression");
+    const panel = $("expression-studio-root");
     if (!panel) return;
     const p = issue.payload || {};
 
-    // Switch issue
     panel.querySelectorAll("[data-select-issue]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const num = Number(btn.dataset.selectIssue);
@@ -816,7 +849,6 @@
       });
     });
 
-    // Veil all articles toggle
     $("expr-veil-all-btn")?.addEventListener("click", () => {
       const arts = Array.isArray(p.articles) ? p.articles : [];
       const allVeiled = arts.every((_, idx) => veiledArticles.has(`${issue.issueNum}_${idx}`));
@@ -828,7 +860,6 @@
       syncVeilDom(issue);
     });
 
-    // Individual veil toggle
     panel.querySelectorAll("[data-toggle-veil]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.toggleVeil;
@@ -838,7 +869,6 @@
       });
     });
 
-    // Save to Insights buttons
     panel.querySelectorAll("[data-expr-save-key]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.exprSaveKey;
@@ -847,28 +877,26 @@
       });
     });
 
-    // Quiet two-phase countdown timers
     panel.querySelectorAll("[data-timer-key]").forEach((btn) => {
       btn.addEventListener("click", () => handleTimerToggle(btn));
     });
 
-    // Per-drill completion checkboxes
     panel.querySelectorAll("[data-drill-check]").forEach((cb) => {
       cb.addEventListener("change", async () => {
         const drillId = cb.dataset.drillCheck;
         const done = cb.checked;
         const card = cb.closest("[data-drill-card]");
         card?.classList.toggle("is-done", done);
+        issue.checklist = { ...(issue.checklist || {}), [drillId]: done };
+        syncStepMeter(issue);
         await patchIssueProgress(issue.issueNum, { checklist: { [drillId]: done } });
       });
     });
 
-    // Weekly focus self-check
     $("expr-weekly-focus-cb")?.addEventListener("change", async (ev) => {
       await patchIssueProgress(issue.issueNum, { checklist: { weekly_focus_done: Boolean(ev.target.checked) } });
     });
 
-    // Debounced short note persistence
     $("expr-reflection-note")?.addEventListener("input", (ev) => {
       const val = ev.target.value;
       if (noteSaveTimer) window.clearTimeout(noteSaveTimer);
@@ -877,10 +905,8 @@
       }, 900);
     });
 
-    // Local voice recorder button
     $("expr-rec-toggle-btn")?.addEventListener("click", () => toggleLocalRecorder(issue));
 
-    // Stamp completion button
     $("expr-stamp-btn")?.addEventListener("click", async () => {
       const btn = $("expr-stamp-btn");
       if (!btn) return;
@@ -905,7 +931,7 @@
   }
 
   function syncVeilDom(issue) {
-    const panel = $("vault-panel-expression");
+    const panel = $("expression-studio-root");
     if (!panel) return;
     const arts = Array.isArray(issue.payload?.articles) ? issue.payload.articles : [];
     const allVeiled = arts.length > 0 && arts.every((_, idx) => veiledArticles.has(`${issue.issueNum}_${idx}`));
@@ -983,7 +1009,7 @@
 
   /* ======================== QUIET COUNTDOWN TIMER ======================== */
   function resetAllTimerButtons() {
-    const panel = $("vault-panel-expression");
+    const panel = $("expression-studio-root");
     if (!panel) return;
     panel.querySelectorAll("[data-timer-key]").forEach((btn) => {
       btn.classList.remove("is-thinking", "is-speaking", "is-finished");
@@ -1106,7 +1132,6 @@
               issueNum: issue.issueNum,
               issueDate: issue.issueDate
             });
-            // Auto-seed Day 1 baseline on very first recording if none exists yet
             const existingDay1 = await getAudioClip("day1_baseline");
             if (!existingDay1) {
               await saveAudioClip("day1_baseline", blob, {
@@ -1139,7 +1164,7 @@
           label.textContent = "重新录音";
         }
       }, 1000);
-    } catch (err) {
+    } catch {
       stopActiveRecorder(true);
       if (status) {
         status.hidden = false;
@@ -1225,8 +1250,7 @@
     const b = bridge();
     if (!b) return;
     if (targetIssueNum) activeIssueNum = Number(targetIssueNum);
-    b.switchView("vault");
-    b.switchVaultTab?.("expression");
+    b.switchView("expression");
     if (!loaded) {
       renderStudio();
       await loadIssues(false);
@@ -1239,7 +1263,7 @@
 
   function handleDeepLinkHash() {
     const hash = window.location.hash || "";
-    const match = hash.match(/^#vault\/expression(?:\/(\d+))?$/i);
+    const match = hash.match(/^#(?:vault\/)?expression(?:\/(\d+))?$/i);
     if (!match) return false;
     const issueNum = match[1] ? Number(match[1]) : null;
     openExpressionStudio(issueNum);
@@ -1266,30 +1290,21 @@
   window.StudyExpression = {
     onBootstrap(bootSummary) {
       summary = bootSummary || null;
-      updateCountBadges();
+      updateBadges();
       renderTodayBanner();
-      if (!handleDeepLinkHash() && bridge()?.state?.activeView === "vault" && bridge()?.state?.vaultTab === "expression") {
+      if (!handleDeepLinkHash() && bridge()?.state?.activeView === "expression") {
         loadIssues(false).then(renderStudio);
       }
     },
-    onVaultTabChange(tabName) {
-      if (tabName === "expression") {
+    onViewChange(viewName) {
+      if (viewName === "expression") {
         renderStudio();
         loadIssues(false).then(() => {
-          if (bridge()?.state?.vaultTab === "expression") renderStudio();
+          if (bridge()?.state?.activeView === "expression") renderStudio();
         });
       } else {
         stopActiveTimer();
         stopActiveRecorder(true);
-      }
-    },
-    onViewChange(viewName) {
-      if (viewName !== "vault") {
-        stopActiveTimer();
-        stopActiveRecorder(true);
-      } else if (bridge()?.state?.vaultTab === "expression") {
-        renderStudio();
-        if (!loaded) loadIssues(false).then(renderStudio);
       }
     },
     openStudio: openExpressionStudio,
@@ -1308,8 +1323,9 @@
         banner.hidden = true;
         banner.innerHTML = "";
       }
-      const panel = $("vault-panel-expression");
+      const panel = $("expression-studio-root");
       if (panel) panel.innerHTML = "";
+      updateBadges();
     }
   };
 })();
