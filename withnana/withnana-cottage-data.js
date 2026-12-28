@@ -294,7 +294,7 @@
     return "night";
   }
 
-  const FESTIVAL_PLATE_VERSION = "20261228b";
+  const FESTIVAL_PLATE_VERSION = "20261228d";
   const FESTIVAL_PLATE_IDS = new Set([
     "spring", "lantern", "valentine", "qingming", "dragonboat",
     "qixi", "midautumn", "national", "halloween", "solstice",
@@ -314,7 +314,7 @@
     { id: "halloween", label: "🎃 万圣秋夜", short: "万圣", pill: "🎃 万圣秋夜", desc: "复古白陶南瓜、暖光南瓜灯与肉桂拿铁", particle: "lantern" },
     { id: "solstice", label: "🥟 冬至暖饺", short: "冬至", pill: "🥟 冬至暖饺", desc: "腊梅松枝蜡烛、太原热饺与上海桂花汤圆", particle: "snow_gold" },
     { id: "christmas", label: "🎄 圣诞暖冬", short: "圣诞", pill: "🎄 圣诞暖冬", desc: "完整7尺黄铜星顶圣诞树、松枝花环与礼盒", particle: "snow_gold" },
-    { id: "newyear", label: "🎆 跨年元旦", short: "跨年", pill: "🎆 跨年元旦", desc: "黄铜香槟冰桶、水晶笛杯与星灯橄榄树", particle: "confetti" },
+    { id: "newyear", label: "🎆 跨年元旦", short: "跨年", pill: "🎆 跨年元旦", desc: "红金彩旗星灯、HAPPY NEW YEAR 烛台花环、红金气球礼盒与双城烟花", particle: "confetti" },
     { id: "birthday", label: "🎂 专属生日", short: "生日", pill: "🎂 专属生日", desc: "五支金烛奶油果莓蛋糕、气球与花束", particle: "confetti" },
     { id: "reunion", label: "✦ 重逢相聚", short: "重逢", pill: "✦ 重逢相聚", desc: "郁金香芍药花束、热饮点心与蜂蜡长烛", particle: "petal" },
     { id: "none", label: "静谧日常（原生客厅）", short: "日常", pill: "", desc: "极简法式暖居，不加载节日实景", particle: "none" }

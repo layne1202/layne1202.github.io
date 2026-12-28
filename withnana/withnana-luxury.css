@@ -3311,18 +3311,14 @@ body.is-candlelight .wn-table-turntable { filter: brightness(0.76) sepia(0.18); 
 .wn-cottage-shell.is-lamp-off-night .wn-table-turntable { filter: brightness(0.56) sepia(0.22) !important; }
 
 /* Per-Festival Zero-Floating Grounded Turntable Coordinates (Audited Pixel-by-Pixel Across All 14 Festival Plates!) */
-/* Open Coffee Table Festivals (Christmas & New Year): Turntable rests cleanly on far-left marble coffee table (zero overlap with cups!) */
+/* Open Coffee Table Festival (Christmas): Turntable rests cleanly on far-left marble coffee table */
 .wn-cottage-shell[data-festival="christmas"] .wn-table-turntable {
   left: 42.6%;
   top: 77.6%;
   width: 6.6%;
 }
-.wn-cottage-shell[data-festival="newyear"] .wn-table-turntable {
-  left: 42.4%;
-  top: 77.8%;
-  width: 6.5%;
-}
-/* All 12 Occupied-Coffee-Table Festivals: Grounded flat on the open walnut desk between lamp (78.8%) and brass mailbox (89.8%) so Mailbox stays 100% accessible all 365 days! */
+/* All 13 Occupied-Coffee-Table Festivals (incl. New Year Champagne Feast): Grounded flat on open walnut desk between lamp (78.8%) and brass mailbox (89.8%)! */
+.wn-cottage-shell[data-festival="newyear"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="birthday"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="spring"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="lantern"] .wn-table-turntable,
