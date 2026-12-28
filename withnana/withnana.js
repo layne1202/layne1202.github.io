@@ -430,15 +430,73 @@
   }
 
   let toastTimer = 0;
-  function showToast(msg, ms = 2400) {
+  let toastHideTimer = 0;
+  function dismissToastNow() {
     const el = $("wn-toast");
     if (!el) return;
-    el.textContent = msg;
+    if (toastTimer) { window.clearTimeout(toastTimer); toastTimer = 0; }
+    if (toastHideTimer) { window.clearTimeout(toastHideTimer); toastHideTimer = 0; }
+    el.classList.remove("is-visible", "has-action");
+    el.hidden = true;
+    el.innerHTML = "";
+  }
+  function showToast(msg, msOrOpts = 2400) {
+    const el = $("wn-toast");
+    if (!el) return;
+    const opts = typeof msOrOpts === "object" && msOrOpts !== null ? msOrOpts : { duration: Number(msOrOpts) || 2400 };
+    const duration = Math.max(1200, Number(opts.duration) || (opts.action ? 4600 : 2400));
+    const action = opts.action && typeof opts.action.onClick === "function" ? opts.action : null;
+
+    if (toastTimer) { window.clearTimeout(toastTimer); toastTimer = 0; }
+    if (toastHideTimer) { window.clearTimeout(toastHideTimer); toastHideTimer = 0; }
+
+    el.innerHTML = "";
+    const msgSpan = document.createElement("span");
+    msgSpan.className = "wn-toast-msg";
+    msgSpan.textContent = String(msg || "");
+    el.appendChild(msgSpan);
+
+    if (action) {
+      const actBtn = document.createElement("button");
+      actBtn.type = "button";
+      actBtn.className = "wn-toast-act";
+      actBtn.textContent = String(action.label || "查看 ›");
+      actBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        dismissToastNow();
+        try { action.onClick(); } catch {}
+      });
+      el.appendChild(actBtn);
+    }
+
+    el.classList.toggle("has-action", Boolean(action));
     el.hidden = false;
-    if (toastTimer) window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => {
-      el.hidden = true;
-    }, ms);
+    el.classList.remove("is-visible");
+    void el.offsetWidth;
+    el.classList.add("is-visible");
+
+    const scheduleHide = (waitMs) => {
+      if (toastTimer) window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => {
+        toastTimer = 0;
+        el.classList.remove("is-visible");
+        toastHideTimer = window.setTimeout(() => {
+          toastHideTimer = 0;
+          if (!el.classList.contains("is-visible")) {
+            el.hidden = true;
+            el.innerHTML = "";
+          }
+        }, 200);
+      }, waitMs);
+    };
+
+    el.onmouseenter = () => {
+      if (toastTimer) { window.clearTimeout(toastTimer); toastTimer = 0; }
+    };
+    el.onmouseleave = () => {
+      if (!el.hidden && el.classList.contains("is-visible")) scheduleHide(1600);
+    };
+    scheduleHide(duration);
   }
 
   async function apiFetch(subPath, opts = {}) {

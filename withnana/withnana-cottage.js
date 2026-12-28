@@ -654,6 +654,10 @@
             : "♫ 黑胶唱片 · 设置音乐";
       }
       if (miniBar) {
+        const setMiniVisible = (vis) => {
+          miniBar.hidden = !vis;
+          shell.classList.toggle("has-vinyl-mini", Boolean(vis));
+        };
         const pendingCo = this.pendingCoListen;
         const pendingTr = this.pendingAutoPlayTrack;
         const remoteCo = this.remoteLiveSync;
@@ -681,7 +685,7 @@
               : curMusic.favoritesOnly
                 ? `<span class="wn-vmini-fav-tag">喜欢</span><span>${esc(curMusic.track.artist || "云盘黑胶")}</span>`
                 : `<span>${esc(curMusic.track.artist || "云盘黑胶")}</span>`;
-          miniBar.hidden = false;
+          setMiniVisible(true);
           miniBar.classList.remove("is-armed", "is-colisten-armed");
           miniBar.classList.toggle("is-colisten", Boolean(this.coListeningWith));
           miniBar.classList.toggle("is-local-muted", isLocalMuted);
@@ -702,7 +706,7 @@
             </div>
           `;
         } else if (remoteCo?.track && isLocalMuted) {
-          miniBar.hidden = false;
+          setMiniVisible(true);
           miniBar.classList.remove("is-armed", "is-colisten-armed");
           miniBar.classList.add("is-colisten", "is-local-muted");
           miniBar.innerHTML = `
@@ -720,7 +724,7 @@
             </div>
           `;
         } else if (pendingCo?.track) {
-          miniBar.hidden = false;
+          setMiniVisible(true);
           miniBar.classList.remove("is-colisten", "is-local-muted");
           miniBar.classList.add("is-armed", "is-colisten-armed");
           miniBar.innerHTML = `
@@ -739,7 +743,7 @@
             </div>
           `;
         } else if (pendingTr) {
-          miniBar.hidden = false;
+          setMiniVisible(true);
           miniBar.classList.remove("is-colisten", "is-colisten-armed", "is-local-muted");
           miniBar.classList.add("is-armed");
           miniBar.innerHTML = `
@@ -757,7 +761,7 @@
             </div>
           `;
         } else {
-          miniBar.hidden = true;
+          setMiniVisible(false);
           miniBar.classList.remove("is-armed", "is-colisten", "is-colisten-armed", "is-local-muted");
           miniBar.innerHTML = "";
         }
@@ -2306,7 +2310,7 @@
           else if (act === "lamp") this.toggleLamp();
           else if (act === "mailbox") {
             this.host.switchTab("letters");
-            this.showSpotPeekChip("mailbox");
+            this.showSpotToast("mailbox", "✉️ 已打开火漆信笺");
           }
           else if (act === "fortune") this.interactLeftArt();
           else if (act === "vase") this.interactVase();
@@ -3681,7 +3685,7 @@
         // Stop ONLY fireplace/ambient mixer — NEVER interrupt the vinyl record!
         CD.CottageAudio.stopMixer?.();
         this.spawnSceneFloat(10.8, 72, ["✨", "🔥"], 4);
-        this.host.showToast(musicActive ? "🔥 已收起背景炉火声，唱片继续播放" : "🔥 炉火轻摇，已收起壁炉柴火声", 1900);
+        this.showSpotToast("fireplace", musicActive ? "🔥 已收起背景炉火声，唱片继续播放" : "🔥 炉火轻摇，已收起壁炉柴火声");
       } else {
         CD.CottageAudio.startMixer({ fireplace: 0.68, rain: 0, purr: 0, piano: 0 });
         this.spawnSceneFloat(10.8, 72, ["✨", "🔥", "✦"], 7);
@@ -3701,15 +3705,14 @@
         } else {
           this.showPetBubble("pet_cat", "烤烤壁炉好暖和呀~ 🔥", 2800);
         }
-        this.host.showToast(
+        this.showSpotToast(
+          "fireplace",
           musicActive
-            ? "🔥 炉火已转为低声白噪伴奏，衬托黑胶音乐（再点关闭）"
-            : "🔥 添了一块胡桃木柴，炉火窜起正噼啪作响（再点静默）",
-          2500
+            ? "🔥 炉火转为白噪伴奏（再点关闭）"
+            : "🔥 添了胡桃木柴，炉火正噼啪作响"
         );
       }
       this.syncState(false);
-      this.showSpotPeekChip("fireplace");
     }
 
     syncCupsVisual(shellEl = null) {
@@ -3764,9 +3767,9 @@
 
     interactSofa() {
       const whispers = [
-        "🛋 留好你最爱的羊羔绒角落，下次见面窝着看老电影 ✦",
-        "🛋 靠垫已经拍松啦，随时等你靠过来休息一会儿",
-        "🛋 软乎乎的羊羔绒沙发已整理好，随时欢迎回来躺平"
+        "🛋️ 留好最软的角落，等你窝着看电影",
+        "🛋️ 靠垫已经拍松啦，随时等你靠过来",
+        "🛋️ 羊羔绒沙发理平啦，欢迎回来躺平"
       ];
       CD.CottageAudio.playFoley("purr_stroke");
       this.spawnSceneFloat(50, 65, ["✦", "♡", "☁"], 4);
@@ -3787,8 +3790,7 @@
           bubble: "汪！我在沙发边陪你们看电影 ✦"
         });
       }
-      this.host.showToast(whispers[Math.floor(Math.random() * whispers.length)], 2400);
-      this.showSpotPeekChip("sofa");
+      this.showSpotToast("sofa", whispers[Math.floor(Math.random() * whispers.length)]);
     }
 
     getHidingSpotsMap(prefs = null) {
@@ -3861,29 +3863,35 @@
       }
     }
 
+    showSpotToast(spotId, message, duration = 4800) {
+      const meta = HIDING_SPOT_MAP[spotId];
+      if (!meta) {
+        this.host.showToast(message, duration);
+        return;
+      }
+      const shortActMap = {
+        sofa: "摸靠垫后 ›",
+        lamp: "抬灯座 ›",
+        vase: "搬花瓶 ›",
+        fireplace: "翻小铁盒 ›",
+        mailbox: "看信盘底 ›"
+      };
+      this.host.showToast(message, {
+        duration,
+        action: {
+          label: shortActMap[spotId] || `${meta.actionLabel} ›`,
+          onClick: () => {
+            CD.CottageAudio.playFoley("chime");
+            this.openRugSecretModal("spot", null, spotId);
+          }
+        }
+      });
+    }
+
     showSpotPeekChip(spotId) {
       const meta = HIDING_SPOT_MAP[spotId];
       if (!meta) return;
-      this.hideSpotPeekChip();
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.id = "wn-spot-peek-chip";
-      chip.className = "wn-spot-peek-chip";
-      chip.innerHTML = `<span class="wn-spc-ico" aria-hidden="true">${meta.icon}</span><span class="wn-spc-txt">${esc(meta.actionLabel)}</span><span class="wn-spc-arr" aria-hidden="true">›</span>`;
-      chip.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        this.hideSpotPeekChip();
-        CD.CottageAudio.playFoley("chime");
-        this.openRugSecretModal("spot", null, spotId);
-      });
-      document.body.appendChild(chip);
-      this.spotPeekChipEl = chip;
-      requestAnimationFrame(() => chip.classList.add("is-visible"));
-      this.spotPeekChipTimer = window.setTimeout(() => {
-        if (!this.spotPeekChipEl) return;
-        this.spotPeekChipEl.classList.remove("is-visible");
-        window.setTimeout(() => this.hideSpotPeekChip(), 240);
-      }, 5500);
+      this.showSpotToast(spotId, `${meta.icon} ${meta.label}`, 4600);
     }
 
     syncRugVisual(shellEl = null) {
@@ -4593,8 +4601,7 @@
         "💧 橄榄枝挂上细密水珠，屋里飘起淡淡草木清香 ✦",
         "🌱 认真照顾着这束枝叶，等下一次相聚一起看它抽新芽"
       ];
-      this.host.showToast(lines[Math.floor(Math.random() * lines.length)], 2500);
-      this.showSpotPeekChip("vase");
+      this.showSpotToast("vase", lines[Math.floor(Math.random() * lines.length)]);
     }
 
     interactTapestry() {
@@ -4693,8 +4700,7 @@
       }
       this.syncState(false);
       const meta = LAMP_LEVEL_META[nextLevel] || LAMP_LEVEL_META[0];
-      this.host.showToast(meta.toast, 1600);
-      this.showSpotPeekChip("lamp");
+      this.showSpotToast("lamp", meta.toast, 4200);
       // Coalesce rapid taps into a single cloud D1 sync so partner sees the change live!
       if (this.lampSyncTimer) clearTimeout(this.lampSyncTimer);
       this.lampSyncTimer = window.setTimeout(async () => {
