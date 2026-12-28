@@ -294,7 +294,7 @@
     return "night";
   }
 
-  const FESTIVAL_PLATE_VERSION = "20261207ze";
+  const FESTIVAL_PLATE_VERSION = "20261228a";
   const FESTIVAL_PLATE_IDS = new Set([
     "spring", "lantern", "valentine", "qingming", "dragonboat",
     "qixi", "midautumn", "national", "halloween", "solstice",
@@ -2502,21 +2502,21 @@
       const gain = this.perceptualGain(clamped);
       const a = this.musicEl;
       if (a) {
-        a.muted = clamped <= 0.005;
+        a.muted = Boolean(this.localMuted) || clamped <= 0.005;
         if (!this.usesNativeBackgroundEngine() && a === this.gainMusicEl && this.musicGainNode && this.ctx) {
           if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
             this.ctx.resume().catch(() => {});
           }
           try {
             this.musicGainNode.gain.cancelScheduledValues(this.ctx.currentTime);
-            this.musicGainNode.gain.setTargetAtTime(gain, this.ctx.currentTime, smooth ? 0.025 : 0.004);
+            this.musicGainNode.gain.setTargetAtTime(this.localMuted ? 0.0001 : gain, this.ctx.currentTime, smooth ? 0.025 : 0.004);
           } catch {
-            this.musicGainNode.gain.value = gain;
+            this.musicGainNode.gain.value = this.localMuted ? 0.0001 : gain;
           }
           try { a.volume = 1; } catch {}
         } else {
           // Native <audio>: full 1.0 native loudness on iOS background mode, scaled on non-iOS fallback
-          try { a.volume = IS_IOS_AUDIO ? 1 : Math.min(1, gain); } catch {}
+          try { a.volume = this.localMuted ? 0 : (IS_IOS_AUDIO ? 1 : Math.min(1, gain)); } catch {}
         }
       }
       if (this.mixerMasterGain && this.ctx) {
@@ -2554,8 +2554,17 @@
         autoPlayDaily: this.autoPlayDaily,
         favorites: [...this.favoriteIds],
         favoritesOnly: this.favoritesOnly,
+        localMuted: Boolean(this.localMuted),
         nativeVolumeManaged: this.usesNativeBackgroundEngine()
       };
+    },
+
+    setLocalMute(muted) {
+      this.localMuted = Boolean(muted);
+      try { sessionStorage.setItem("withnana-vinyl-local-muted", this.localMuted ? "1" : "0"); } catch {}
+      this.applyEffectiveVolume(this.musicVolume, true);
+      this.notifyMusicListeners("state");
+      return this.localMuted;
     },
 
     fadeVolumeTo(targetVol, durationMs = 550) {

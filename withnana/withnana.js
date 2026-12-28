@@ -1114,6 +1114,7 @@
     syncPasskeyNudgeUi();
     renderAll();
     cottage?.setActive(state.activeTab === "now");
+    cottage?.checkLiveSyncFromState?.();
     window.WithNanaChatBridge?.onCottageBoot?.(state, {
       showToast,
       switchTab,

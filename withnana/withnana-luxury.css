@@ -10111,3 +10111,269 @@ h1, h2, h3, h4,
   line-height: 1.15;
   font-kerning: normal;
 }
+
+/* ==========================================================================
+   Whole-House 12-Spot Hiding System & Independent Local Vinyl Mute (v20261228a)
+   ========================================================================== */
+.wn-spot-flip-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 13px;
+  border-radius: var(--r-card-in, 14px);
+  border: 0.5px dashed rgba(176, 134, 75, 0.44);
+  background: linear-gradient(135deg, rgba(212, 166, 114, 0.09), rgba(184, 93, 75, 0.05));
+  color: var(--text-strong);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.wn-spot-flip-btn:hover {
+  border-color: rgba(184, 93, 75, 0.56);
+  background: linear-gradient(135deg, rgba(212, 166, 114, 0.16), rgba(184, 93, 75, 0.09));
+}
+.wn-spot-flip-btn:active {
+  transform: scale(0.985);
+}
+.wn-spot-flip-btn em {
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--lux-rose, #B85240);
+  white-space: nowrap;
+}
+body.is-candlelight .wn-spot-flip-btn {
+  border-color: rgba(235, 194, 138, 0.28);
+  background: linear-gradient(135deg, rgba(235, 194, 138, 0.09), rgba(210, 120, 102, 0.06));
+}
+
+/* Non-intrusive 5.5s Floating Peek Chip for Instant-Tap Living Room Objects */
+.wn-spot-peek-chip {
+  position: fixed;
+  left: 50%;
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  z-index: 1090;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 0.5px solid rgba(186, 142, 86, 0.42);
+  background: rgba(252, 248, 241, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #2E2118;
+  font-size: 0.80rem;
+  font-weight: 600;
+  box-shadow: 0 12px 30px -10px rgba(34, 22, 12, 0.26);
+  cursor: pointer;
+  opacity: 0;
+  transform: translate(-50%, 10px) scale(0.96);
+  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1), background 150ms ease;
+  white-space: nowrap;
+  max-width: calc(100vw - 32px);
+  -webkit-tap-highlight-color: transparent;
+}
+.wn-spot-peek-chip.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.wn-spot-peek-chip:active {
+  transform: translate(-50%, 1px) scale(0.96);
+}
+.wn-spot-peek-chip .wn-spc-arr {
+  color: #B85240;
+  font-size: 1rem;
+  line-height: 1;
+  font-weight: 700;
+}
+body.is-candlelight .wn-spot-peek-chip {
+  background: rgba(34, 27, 22, 0.94);
+  border-color: rgba(235, 194, 138, 0.30);
+  color: #F6EFE5;
+  box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.55);
+}
+@media (min-width: 761px) {
+  .wn-spot-peek-chip {
+    bottom: 72px;
+  }
+}
+
+/* Compact 12-Spot Horizontal Switcher inside Hiding Modal */
+.wn-spot-switcher {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  margin: -2px -2px 0;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.wn-spot-switcher::-webkit-scrollbar {
+  display: none;
+}
+.wn-spot-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card, #FFFDF9);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
+}
+.wn-spot-pill span {
+  font-size: 0.84rem;
+  line-height: 1;
+}
+.wn-spot-pill em {
+  font-style: normal;
+}
+.wn-spot-pill.is-active {
+  background: linear-gradient(135deg, #C78449, #B45546);
+  border-color: transparent;
+  color: #FFFDF9;
+  box-shadow: 0 6px 14px -6px rgba(180, 85, 70, 0.45);
+}
+.wn-spot-pill:active {
+  transform: scale(0.95);
+}
+.wn-spot-mine-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--lux-gold, #B68243);
+  flex-shrink: 0;
+}
+.wn-spot-pill.is-active .wn-spot-mine-dot {
+  background: #FFF6DC;
+}
+
+/* Self-Only Hidden Spots Summary Accordion */
+.wn-spot-self-bar {
+  border-radius: var(--r-card-in, 14px);
+  border: 0.5px solid var(--lux-hairline);
+  background: rgba(164, 134, 96, 0.06);
+  overflow: hidden;
+}
+body.is-candlelight .wn-spot-self-bar {
+  background: rgba(255, 240, 218, 0.04);
+}
+.wn-spot-self-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.wn-spot-self-toggle strong {
+  color: var(--lux-rose, #B85240);
+  font-variant-numeric: tabular-nums;
+}
+.wn-spot-self-toggle em {
+  font-style: normal;
+  font-size: 0.70rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.wn-spot-self-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 11px 11px;
+}
+.wn-spot-self-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: var(--r-nest, 10px);
+  border: 0.5px solid var(--lux-hairline);
+  background: var(--lux-card, #FFFDF9);
+  color: var(--text-strong);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wn-spot-self-chip small {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--muted);
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wn-spot-self-chip.is-cur {
+  border-color: rgba(184, 93, 75, 0.45);
+  background: rgba(184, 93, 75, 0.08);
+}
+
+/* Independent Local-Only Vinyl Mute Indicator (Mini-Bar & Studio) */
+.wn-vmini-btn.is-mute {
+  color: rgba(255, 244, 232, 0.78);
+}
+.wn-vmini-btn.is-mute.is-muted {
+  color: #F4A391;
+  background: rgba(238, 126, 104, 0.22);
+}
+.wn-vinyl-mini-bar.is-local-muted {
+  border-color: rgba(244, 163, 145, 0.36);
+}
+.wn-vs-local-mute-row {
+  margin-top: 8px;
+}
+.wn-vs-local-mute-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  border: 0.5px solid var(--lux-hairline);
+  background: rgba(164, 134, 96, 0.08);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.wn-vs-local-mute-btn .wn-vs-svg {
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+}
+.wn-vs-local-mute-btn.is-muted {
+  background: rgba(184, 82, 64, 0.13);
+  border-color: rgba(184, 82, 64, 0.42);
+  color: var(--lux-rose, #B85240);
+}
+body.is-candlelight .wn-vs-local-mute-btn {
+  background: rgba(255, 240, 218, 0.06);
+}
+body.is-candlelight .wn-vs-local-mute-btn.is-muted {
+  background: rgba(238, 126, 104, 0.16);
+  border-color: rgba(238, 126, 104, 0.42);
+  color: #F4A391;
+}

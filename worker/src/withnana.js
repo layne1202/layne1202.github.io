@@ -1295,10 +1295,13 @@ function hydrateCottageV2(row, opts = {}) {
         }))
         .filter((n) => n.id && n.song),
       rugSecrets: (() => {
-        const normItem = (raw, fallbackBy) => {
+        const normItem = (raw, fallbackBy, fallbackSpot = "rug") => {
           if (!raw || typeof raw !== "object" || !cleanStr(raw.id || "", 48)) return null;
+          const validSpots = new Set(["rug", "frame1", "frame2", "left_art", "tapestry", "sofa", "turntable", "lamp", "vase", "fireplace", "mailbox", "olive"]);
+          const sid = validSpots.has(raw.spotId) ? raw.spotId : fallbackSpot;
           return {
             id: cleanStr(raw.id || "", 48),
+            spotId: sid,
             kind: ["stash_money", "love_note", "coupon", "candy"].includes(raw.kind) ? raw.kind : "stash_money",
             amount: Number.isFinite(Number(raw.amount))
               ? Math.max(0, Math.min(999999, Math.round(Number(raw.amount) * 100) / 100))
@@ -1318,16 +1321,57 @@ function hydrateCottageV2(row, opts = {}) {
           };
         };
         const rawMap = prefsRaw?.rugSecrets && typeof prefsRaw.rugSecrets === "object" ? prefsRaw.rugSecrets : null;
-        let him = normItem(rawMap?.him, "him");
-        let her = normItem(rawMap?.her, "her");
+        let him = normItem(rawMap?.him, "him", "rug");
+        let her = normItem(rawMap?.her, "her", "rug");
         if (!him && !her && prefsRaw?.rugSecret) {
-          const legacy = normItem(prefsRaw.rugSecret, "him");
+          const legacy = normItem(prefsRaw.rugSecret, "him", "rug");
           if (legacy) {
             if (legacy.by === "her") her = legacy;
             else him = legacy;
           }
         }
         return { him, her };
+      })(),
+      hidingSpots: (() => {
+        const validSpots = ["rug", "frame1", "frame2", "left_art", "tapestry", "sofa", "turntable", "lamp", "vase", "fireplace", "mailbox", "olive"];
+        const normSpotItem = (raw, fallbackBy, spotId) => {
+          if (!raw || typeof raw !== "object" || !cleanStr(raw.id || "", 48)) return null;
+          return {
+            id: cleanStr(raw.id || "", 48),
+            spotId,
+            kind: ["stash_money", "love_note", "coupon", "candy"].includes(raw.kind) ? raw.kind : "stash_money",
+            amount: Number.isFinite(Number(raw.amount))
+              ? Math.max(0, Math.min(999999, Math.round(Number(raw.amount) * 100) / 100))
+              : 0,
+            stashCount: Math.max(1, Math.min(999, Math.floor(Number(raw.stashCount) || 1))),
+            title: cleanStr(raw.title || "", 60),
+            note: cleanStr(raw.note || "", 160),
+            by: raw.by === "her" ? "her" : raw.by === "him" ? "him" : fallbackBy,
+            createdAt: cleanStr(raw.createdAt || "", 40),
+            status: ["hidden", "confiscated", "spared"].includes(raw.status) ? raw.status : "hidden",
+            foundBy: raw.foundBy === "her" ? "her" : raw.foundBy === "him" ? "him" : "",
+            foundAt: cleanStr(raw.foundAt || "", 40),
+            replyNote: cleanStr(raw.replyNote || "", 160),
+            peekedByPartner: Boolean(raw.peekedByPartner),
+            peekedAt: cleanStr(raw.peekedAt || "", 40),
+            updatedAtMs: Math.max(0, Math.floor(Number(raw.updatedAtMs) || 0))
+          };
+        };
+        const out = { him: {}, her: {} };
+        const rawHS = prefsRaw?.hidingSpots && typeof prefsRaw.hidingSpots === "object" ? prefsRaw.hidingSpots : null;
+        for (const role of ["him", "her"]) {
+          const roleObj = rawHS?.[role] && typeof rawHS[role] === "object" ? rawHS[role] : {};
+          for (const sid of validSpots) {
+            const item = normSpotItem(roleObj[sid], role, sid);
+            if (item) out[role][sid] = item;
+          }
+          if (!out[role].rug) {
+            const leg = prefsRaw?.rugSecrets?.[role] || (prefsRaw?.rugSecret && (prefsRaw.rugSecret.by || "him") === role ? prefsRaw.rugSecret : null);
+            const migrated = normSpotItem(leg, role, "rug");
+            if (migrated) out[role].rug = migrated;
+          }
+        }
+        return out;
       })(),
       rugSecret:
         prefsRaw?.rugSecret && typeof prefsRaw.rugSecret === "object" && cleanStr(prefsRaw.rugSecret.id || "", 48)
@@ -3356,6 +3400,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       musicLive: v2.prefs.music?.liveSync || null,
       musicFavorites: v2.prefs.music?.favorites || [],
       rugSecrets: v2.prefs.rugSecrets || { him: null, her: null },
+      hidingSpots: v2.prefs.hidingSpots || { him: {}, her: {} },
       rugSecret: v2.prefs.rugSecret || null,
       rugFund: v2.prefs.rugFund || 0,
       periodCare: v2.prefs.periodCare || null,
@@ -5365,54 +5410,119 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         him: cur.rugSecrets?.him || null,
         her: cur.rugSecrets?.her || null
       },
+      hidingSpots: {
+        him: cur.hidingSpots?.him && typeof cur.hidingSpots.him === "object" ? { ...cur.hidingSpots.him } : {},
+        her: cur.hidingSpots?.her && typeof cur.hidingSpots.her === "object" ? { ...cur.hidingSpots.her } : {}
+      },
       rugSecret: cur.rugSecret || null,
       rugFund: cur.rugFund || 0,
       rugHistory: Array.isArray(cur.rugHistory) ? cur.rugHistory : [],
       periodCare: normalizePeriodCare(cur.periodCare)
     };
-    // Rug Secret Stash Updates (dual-side him & her: hide with stash_money accumulation / confiscate / put_back silent / retrieve)
+    // Whole-House 12-Spot Hiding System (dual-side him & her, unified total stash_money accumulation / silent put_back / confiscate)
     if (d.rugSecret !== undefined) {
-      const otherRole = viewerRole === "her" ? "him" : "her";
-      const curMap = {
-        him: cur.rugSecrets?.him || (cur.rugSecret && cur.rugSecret.by === "him" ? cur.rugSecret : null),
-        her: cur.rugSecrets?.her || (cur.rugSecret && cur.rugSecret.by === "her" ? cur.rugSecret : null)
+      const VALID_SPOTS = new Set(["rug", "frame1", "frame2", "left_art", "tapestry", "sofa", "turntable", "lamp", "vase", "fireplace", "mailbox", "olive"]);
+      const SPOT_LABELS = {
+        rug: "羊绒地毯下",
+        frame1: "右墙左相框背面",
+        frame2: "右墙右相框背面",
+        left_art: "左侧壁画背面",
+        tapestry: "编织挂毯背面",
+        sofa: "沙发靠垫后面",
+        turntable: "黑胶唱片机底座",
+        lamp: "晚安台灯底座下",
+        vase: "壁炉花瓶底座下",
+        fireplace: "壁炉边小铁盒",
+        mailbox: "黄铜信盘底部暗格",
+        olive: "橄榄树花盆鹅卵石下"
       };
+      const otherRole = viewerRole === "her" ? "him" : "her";
+      const hs = {
+        him: { ...(nextPrefs.hidingSpots.him || {}) },
+        her: { ...(nextPrefs.hidingSpots.her || {}) }
+      };
+      if (!hs.him.rug && cur.rugSecrets?.him) hs.him.rug = { ...cur.rugSecrets.him, spotId: "rug" };
+      if (!hs.her.rug && cur.rugSecrets?.her) hs.her.rug = { ...cur.rugSecrets.her, spotId: "rug" };
+
+      const getUnifiedMoney = (role) => {
+        const entries = Object.values(hs[role] || {}).filter((x) => x && x.status === "hidden" && x.kind === "stash_money");
+        if (!entries.length) return { amount: 0, stashCount: 0, hasHidden: false };
+        let maxAmt = 0;
+        let maxCnt = 0;
+        for (const e of entries) {
+          if ((Number(e.amount) || 0) > maxAmt) maxAmt = Number(e.amount) || 0;
+          if ((Number(e.stashCount) || 1) > maxCnt) maxCnt = Number(e.stashCount) || 1;
+        }
+        return { amount: maxAmt, stashCount: maxCnt, hasHidden: true };
+      };
+
       if (d.rugSecret === null) {
-        curMap[viewerRole] = null;
+        delete hs[viewerRole].rug;
       } else if (typeof d.rugSecret === "object") {
         const rs = d.rugSecret;
+        const spotId = VALID_SPOTS.has(rs.spotId) ? rs.spotId : "rug";
+        const spotLabel = SPOT_LABELS[spotId] || "羊绒地毯下";
         const action = cleanStr(rs.action || "hide", 24);
+
         if (action === "retrieve") {
-          curMap[viewerRole] = null;
+          const curItem = hs[viewerRole][spotId];
+          delete hs[viewerRole][spotId];
+          if (curItem && curItem.kind === "stash_money") {
+            for (const k of Object.keys(hs[viewerRole])) {
+              if (hs[viewerRole][k]?.kind === "stash_money" && hs[viewerRole][k]?.status === "hidden") {
+                delete hs[viewerRole][k];
+              }
+            }
+          }
         } else if (action === "hide") {
           const kind = ["stash_money", "love_note", "coupon", "candy"].includes(rs.kind) ? rs.kind : "stash_money";
           const addAmt = Number.isFinite(Number(rs.amount))
             ? Math.max(0, Math.min(99999, Math.round(Number(rs.amount) * 100) / 100))
             : 0;
-          const prevOwn = curMap[viewerRole];
-          // Accumulate private stash money whenever own previous stash_money is still hidden under the rug!
-          if (kind === "stash_money" && prevOwn && prevOwn.status === "hidden" && prevOwn.kind === "stash_money") {
-            const totalAmt = Math.min(999999, Math.round(((Number(prevOwn.amount) || 0) + addAmt) * 100) / 100);
-            const nextCount = Math.min(999, (Number(prevOwn.stashCount) || 1) + 1);
-            const nextNote = cleanStr(rs.note || "", 160) || prevOwn.note || "";
-            curMap[viewerRole] = {
-              ...prevOwn,
+          if (kind === "stash_money") {
+            const unified = getUnifiedMoney(viewerRole);
+            const totalAmt = Math.min(999999, Math.round((unified.amount + addAmt) * 100) / 100);
+            const nextCount = Math.min(999, unified.stashCount + 1);
+            const prevSpot = hs[viewerRole][spotId];
+            const nextNote = cleanStr(rs.note || "", 160) || (prevSpot?.kind === "stash_money" ? prevSpot.note : "") || "";
+            const updatedEntry = {
+              id: (prevSpot && prevSpot.status === "hidden" && prevSpot.kind === "stash_money" && prevSpot.id) || cleanStr(rs.id || genId("hide"), 48),
+              spotId,
+              kind: "stash_money",
               amount: totalAmt,
               stashCount: nextCount,
               title: `偷藏的私房钱 ¥${totalAmt}`,
               note: nextNote,
+              by: viewerRole,
+              createdAt: prevSpot?.createdAt || now,
               status: "hidden",
+              foundBy: "",
+              foundAt: "",
+              replyNote: "",
               peekedByPartner: false,
               peekedAt: "",
               updatedAtMs: Date.now()
             };
+            hs[viewerRole][spotId] = updatedEntry;
+            for (const k of Object.keys(hs[viewerRole])) {
+              if (k !== spotId && hs[viewerRole][k]?.kind === "stash_money" && hs[viewerRole][k]?.status === "hidden") {
+                hs[viewerRole][k] = {
+                  ...hs[viewerRole][k],
+                  amount: totalAmt,
+                  stashCount: nextCount,
+                  title: `偷藏的私房钱 ¥${totalAmt}`,
+                  updatedAtMs: updatedEntry.updatedAtMs
+                };
+              }
+            }
           } else {
-            curMap[viewerRole] = {
-              id: cleanStr(rs.id || genId("rug"), 48),
+            hs[viewerRole][spotId] = {
+              id: cleanStr(rs.id || genId("hide"), 48),
+              spotId,
               kind,
-              amount: kind === "stash_money" ? addAmt : 0,
+              amount: 0,
               stashCount: 1,
-              title: kind === "stash_money" ? `偷藏的私房钱 ¥${addAmt}` : cleanStr(rs.title || "地毯下的小秘密", 60),
+              title: cleanStr(rs.title || `藏在${spotLabel}的小秘密`, 60),
               note: cleanStr(rs.note || "", 160),
               by: viewerRole,
               createdAt: now,
@@ -5426,11 +5536,10 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
             };
           }
         } else if (action === "put_back" || action === "spare") {
-          // Silent put-back: keep status="hidden", keep full accumulated amount, do NOT bump updatedAtMs so hider gets ZERO notification!
           const targetRole = rs.targetRole === "him" || rs.targetRole === "her" ? rs.targetRole : otherRole;
-          const target = curMap[targetRole];
+          const target = hs[targetRole]?.[spotId];
           if (target && target.status === "hidden" && target.by !== viewerRole) {
-            curMap[targetRole] = {
+            hs[targetRole][spotId] = {
               ...target,
               peekedByPartner: true,
               peekedAt: now
@@ -5438,10 +5547,13 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           }
         } else if (action === "confiscate") {
           const targetRole = rs.targetRole === "him" || rs.targetRole === "her" ? rs.targetRole : otherRole;
-          const target = curMap[targetRole];
+          const target = hs[targetRole]?.[spotId];
           if (target && target.status === "hidden" && target.by !== viewerRole) {
+            const unifiedAmt = target.kind === "stash_money" ? Math.max(target.amount || 0, getUnifiedMoney(targetRole).amount) : 0;
             const updatedSecret = {
               ...target,
+              amount: unifiedAmt,
+              title: target.kind === "stash_money" ? `偷藏的私房钱 ¥${unifiedAmt}` : target.title,
               status: "confiscated",
               foundBy: viewerRole,
               foundAt: now,
@@ -5449,16 +5561,24 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
               peekedByPartner: false,
               updatedAtMs: Date.now()
             };
-            curMap[targetRole] = updatedSecret;
-            if (target.kind === "stash_money" && target.amount > 0) {
-              nextPrefs.rugFund = Math.round(((cur.rugFund || 0) + target.amount) * 100) / 100;
+            hs[targetRole][spotId] = updatedSecret;
+            if (target.kind === "stash_money") {
+              if (unifiedAmt > 0) {
+                nextPrefs.rugFund = Math.round(((cur.rugFund || 0) + unifiedAmt) * 100) / 100;
+              }
+              for (const k of Object.keys(hs[targetRole])) {
+                if (k !== spotId && hs[targetRole][k]?.kind === "stash_money" && hs[targetRole][k]?.status === "hidden") {
+                  delete hs[targetRole][k];
+                }
+              }
             }
             nextPrefs.rugHistory = [
               {
                 id: updatedSecret.id,
+                spotId,
                 kind: updatedSecret.kind,
                 amount: updatedSecret.amount,
-                title: updatedSecret.title,
+                title: `${updatedSecret.title}（${spotLabel}）`,
                 note: updatedSecret.note,
                 by: updatedSecret.by,
                 status: "confiscated",
@@ -5467,25 +5587,29 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
                 replyNote: updatedSecret.replyNote
               },
               ...(cur.rugHistory || []).filter((h) => h.id !== updatedSecret.id)
-            ].slice(0, 16);
+            ].slice(0, 20);
             const finderName = viewerRole === "him" ? "振国" : "娜娜";
             await pushCoupleChatEvent(env.DB, {
               fromRole: viewerRole,
-              textContent: `💰 ${finderName}打扫地毯抓包成功，没收了「${updatedSecret.title}」`,
+              textContent: `💰 ${finderName}在【${spotLabel}】抓包成功，${target.kind === "stash_money" ? "没收了" : "收下了"}「${updatedSecret.title}」`,
               payload: {
                 eventKind: "rug_confiscate",
                 targetId: updatedSecret.id,
-                emoji: "💰",
-                title: `地毯充公收据：${updatedSecret.title}`,
-                subtitle: updatedSecret.replyNote ? `${finderName}留言：“${updatedSecret.replyNote}”` : `${finderName}已将其光荣转入双人甜蜜基金 ✦`
+                emoji: target.kind === "stash_money" ? "💰" : "🎁",
+                title: `${spotLabel}充公收据：${updatedSecret.title}`,
+                subtitle: updatedSecret.replyNote
+                  ? `${finderName}留言：“${updatedSecret.replyNote}”`
+                  : target.kind === "stash_money"
+                    ? `${finderName}已将其光荣转入双人甜蜜基金 ✦`
+                    : `${finderName}开心收下了这份藏在${spotLabel}的惊喜 ✦`
               }
             });
           }
         }
       }
-      nextPrefs.rugSecrets = curMap;
-      // Keep legacy single rugSecret mirror populated for backward compatibility
-      nextPrefs.rugSecret = curMap[otherRole] || curMap[viewerRole] || null;
+      nextPrefs.hidingSpots = hs;
+      nextPrefs.rugSecrets = { him: hs.him.rug || null, her: hs.her.rug || null };
+      nextPrefs.rugSecret = hs[otherRole].rug || hs[viewerRole].rug || null;
     }
     // Period Care & Warm Tea Calendar Updates (start/end/log/sos/tea_card/templates)
     let updatedCupsJson = null;
