@@ -1218,10 +1218,10 @@
 
                 <!-- Layer 1: Photorealistic 16:10 Architectural Digest Living Room Plates (Day + Evening Firelight + Lazy Photorealistic Festival Editions) -->
                 <div class="wn-room-svg-layer" id="wn-room-svg-layer">
-                  <img class="wn-room-photo is-day" src="art/living-day.webp?v=20261207s" alt="双城实景客厅" decoding="async" fetchpriority="high" draggable="false">
-                  <img class="wn-room-photo is-night" src="art/living-night.webp?v=20261207s" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false">
+                  <img class="wn-room-photo is-day" src="art/living-day.webp?v=20261228b" alt="双城实景客厅" decoding="async" fetchpriority="high" draggable="false">
+                  <img class="wn-room-photo is-night" src="art/living-night.webp?v=20261228b" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false">
                   <img class="wn-room-photo is-lamp-off-patch" src="art/lamp-off-patch.webp?v=20261207zg" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false">
-                  <img class="wn-room-photo is-festival" id="wn-room-festival-photo" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false" hidden>
+                  <img class="wn-room-photo is-festival" id="wn-room-festival-photo" alt="" aria-hidden="true" decoding="async" draggable="false" hidden>
                   <div class="wn-curtain-veil" id="wn-curtain-veil" aria-hidden="true"></div>
                 </div>
 
@@ -1821,22 +1821,32 @@
           if (festImg.dataset.festId !== festId) {
             festImg.dataset.festId = festId;
             festImg.classList.remove("is-loaded");
+            shell.classList.remove("has-festival-loaded");
             festImg.hidden = false;
             festImg.onload = () => {
-              if (festImg.dataset.festId === festId) festImg.classList.add("is-loaded");
+              if (festImg.dataset.festId === festId) {
+                festImg.classList.add("is-loaded");
+                shell.classList.add("has-festival-loaded");
+              }
             };
             festImg.onerror = () => {
               festImg.classList.remove("is-loaded");
+              shell.classList.remove("has-festival-loaded");
               festImg.hidden = true;
             };
             festImg.src = festUrl;
             if (festImg.complete && festImg.naturalWidth > 0) {
               festImg.classList.add("is-loaded");
+              shell.classList.add("has-festival-loaded");
             }
+          } else if (festImg.complete && festImg.naturalWidth > 0) {
+            festImg.classList.add("is-loaded");
+            shell.classList.add("has-festival-loaded");
           }
         } else if (festImg.dataset.festId !== "none") {
           festImg.dataset.festId = "none";
           festImg.classList.remove("is-loaded");
+          shell.classList.remove("has-festival-loaded");
           festImg.hidden = true;
           festImg.removeAttribute("src");
         }
@@ -1844,8 +1854,8 @@
       const festLayer = shell.querySelector("#wn-festival-layer");
       if (festLayer && festLayer.innerHTML) festLayer.innerHTML = "";
       shell.dataset.festival = festId;
-      if ((festId === "valentine" || festId === "christmas") && this.petPositions.pet_cat?.zone === "sofa" && this.petPositions.pet_cat.x < 59.6) {
-        this.petPositions.pet_cat.x = 60.4;
+      if (["valentine", "christmas", "newyear", "birthday", "reunion"].includes(festId) && this.petPositions.pet_cat?.zone === "sofa" && this.petPositions.pet_cat.x < 60.2) {
+        this.petPositions.pet_cat.x = 61.2;
       }
 
       // Real outdoor astronomical sky phase per city
@@ -4828,10 +4838,10 @@
     /* ==================== 6. UNIFIED LEFT-WALL BOWLS, EXCLUSIVE EATING LOCK & LONG-HOLD PET BRAINS ==================== */
     getCatRightSofaSpot() {
       const festId = this.container?.querySelector("#wn-cottage-shell")?.dataset.festival || "none";
-      const centerBusy = festId === "valentine" || festId === "birthday" || festId === "reunion" || festId === "christmas";
-      const minX = centerBusy ? 59.4 : 56.6;
-      const maxX = centerBusy ? 61.4 : 60.4;
-      // Grounded comfortably on the plush bouclé sofa seat cushion (balanced height, zero floating or sinking)
+      const centerBusy = ["valentine", "birthday", "reunion", "christmas", "newyear"].includes(festId);
+      const minX = centerBusy ? 60.4 : 57.2;
+      const maxX = centerBusy ? 62.4 : 60.8;
+      // Grounded comfortably on the plush bouclé sofa seat cushion (clear of festive centerpieces!)
       return { x: Number((minX + Math.random() * (maxX - minX)).toFixed(1)), y: 73.1 };
     }
 
@@ -5181,9 +5191,9 @@
       this.activeEaterUntil = Date.now() + 26000;
       this.lastEaterPetId = petId;
 
-      // Left-of-window floor-grounded shared bowl sits at left: 19.6%, top: 81.8% -> snout aligns directly in front of food/water bowl
-      const bowlX = isFood ? 20.8 : 22.4;
-      const bowlY = 84.2;
+      // Floor-grounded shared bowl sits at left: 22.8%, top: 83.2% -> snout aligns directly in front of food/water bowl
+      const bowlX = isFood ? 23.8 : 25.2;
+      const bowlY = 85.2;
       const pose = isFood ? "eat" : "drink";
       const pool = CD.PET_WHISPERS[sp]?.[pose] || ["好香呀 ✦"];
       const line = pool[Math.floor(Math.random() * pool.length)];
@@ -5279,8 +5289,8 @@
       let cy = Math.max(83.6, Math.min(96.6, Number(y) || 95.0));
       if (cy < 91.5 && cx < 18.2) cx = 18.6;
       if (cy < 90.0 && cx > 76.2) cx = 75.8;
-      if (!allowBowls && cx >= 19.5 && cx <= 28.0 && cy < 86.8) {
-        cy = 87.2;
+      if (!allowBowls && cx >= 20.6 && cx <= 27.6 && cy < 87.6) {
+        cy = 88.0;
       }
       const el = this.getCoffeeTableEllipse();
       const nx = (cx - el.cx) / el.rx;

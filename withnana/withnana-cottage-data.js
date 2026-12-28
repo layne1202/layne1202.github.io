@@ -294,7 +294,7 @@
     return "night";
   }
 
-  const FESTIVAL_PLATE_VERSION = "20261228a";
+  const FESTIVAL_PLATE_VERSION = "20261228b";
   const FESTIVAL_PLATE_IDS = new Set([
     "spring", "lantern", "valentine", "qingming", "dragonboat",
     "qixi", "midautumn", "national", "halloween", "solstice",

@@ -1688,7 +1688,7 @@ body.is-clean-frame .wn-main {
 /* Live Real-Time Kodak Portra Twin-City Window Vista Positioned Behind the Twin French Arches */
 .wn-window-vista-canvas {
   position: absolute !important;
-  left: 35.4% !important;
+  left: 35.2% !important;
   top: 12.2% !important;
   width: 30.2% !important;
   height: 50.2% !important;
@@ -1777,6 +1777,12 @@ body.is-candlelight .wn-room-photo.is-night {
 }
 .wn-room-photo.is-festival.is-loaded {
   opacity: 1;
+}
+/* Strict Layer Isolation: hide base day/night plates once festival plate has faded in so zero underlying mullions/curtains bleed through! */
+.wn-cottage-shell.has-festival-loaded .wn-room-photo.is-day,
+.wn-cottage-shell.has-festival-loaded .wn-room-photo.is-night {
+  opacity: 0 !important;
+  transition: opacity 480ms ease;
 }
 /* Keep festival hearth natural while ensuring manual table-lamp switch always illuminates clearly */
 .wn-cottage-shell[data-festival]:not([data-festival="none"]) .wn-fire-bounce {
@@ -1897,34 +1903,68 @@ body.is-candlelight .wn-cottage-shell[data-lamp-level="1"] .wn-lamp-off-veil {
   50% { transform: translate(-50%, -4px) scale(1.1); opacity: 1; }
 }
 
-/* Three Color-Harmonized Walnut Wall Frames: Left-of-Window Vertical (#wn-wf-2) + Right-Wall Diptych (#wn-wf-1 & #wn-wf-3) */
+/* Plan B Unified Matched Twin Walnut Gallery Frames (#wn-wf-1 & #wn-wf-3) + Left-Wall Visit Chronicle Plaque (#wn-wf-2 below Tapestry) */
 .wn-wf-1,
 .wn-wf-2,
 .wn-wf-3 {
   display: block !important;
-  top: 32.64% !important;
-  width: 6.18% !important;
-  height: 8.04% !important;
   transform: none !important;
-  border-radius: 1px !important;
-  padding: 0 !important;
-  background: transparent !important;
   overflow: visible !important;
   z-index: 12 !important;
 }
-.wn-wf-1 {
-  left: 72.76% !important;
-  top: 32.16% !important;
-  width: 6.84% !important;
-  height: 8.96% !important;
-  border: 2px solid #4A3321 !important;
-  box-shadow: 0 3px 10px -2px rgba(24, 14, 6, 0.36), inset 0 1px 4px rgba(24, 14, 6, 0.45) !important;
+.wn-wf-1,
+.wn-wf-3 {
+  top: 31.20% !important;
+  width: 6.70% !important;
+  height: 9.00% !important;
+  padding: 2.5px !important;
+  box-sizing: border-box !important;
+  border-radius: 1.5px !important;
+  background: #EFE7DA !important;
+  border: 2.5px solid #4A3321 !important;
+  box-shadow:
+    0 4px 10px -2px rgba(22, 13, 6, 0.38),
+    0 1px 2px rgba(22, 13, 6, 0.24),
+    inset 0 0 0 1px rgba(42, 26, 14, 0.16) !important;
+  transition: transform 180ms ease, background 700ms ease, border-color 700ms ease !important;
 }
+.wn-wf-1 {
+  left: 74.10% !important;
+}
+.wn-wf-3 {
+  left: 81.90% !important;
+}
+.wn-cottage-shell.is-dusk-glow .wn-wf-1,
+.wn-cottage-shell.is-dusk-glow .wn-wf-3 {
+  background: #CFC2AE !important;
+  border-color: #3E2A1B !important;
+}
+.wn-cottage-shell.is-night-glow .wn-wf-1,
+.wn-cottage-shell.is-night-glow .wn-wf-3,
+body.is-candlelight .wn-wf-1,
+body.is-candlelight .wn-wf-3,
+.wn-cottage-shell[data-festival]:not([data-festival="none"]):not([data-festival="spring"]) .wn-wf-1,
+.wn-cottage-shell[data-festival]:not([data-festival="none"]):not([data-festival="spring"]) .wn-wf-3 {
+  background: #AA9A84 !important;
+  border-color: #362417 !important;
+}
+.wn-cottage-shell.is-lamp-lit .wn-wf-1,
+.wn-cottage-shell.is-lamp-lit .wn-wf-3 {
+  background: #D6C8B2 !important;
+  border-color: #46301F !important;
+}
+.wn-cottage-shell.is-lamp-off-night .wn-wf-1,
+.wn-cottage-shell.is-lamp-off-night .wn-wf-3 {
+  background: #7A6E60 !important;
+  border-color: #2A1C12 !important;
+}
+/* Left-wall Visit Chronicle sits cleanly BELOW the woven tapestry (zero overlap with .wn-hs-tapestry; clean invisible wainscoting anchor until hover!) */
 .wn-wf-2 {
   left: 17.75% !important;
-  top: 28.55% !important;
+  top: 47.40% !important;
   width: 7.75% !important;
-  height: 15.85% !important;
+  height: 13.60% !important;
+  padding: 0 !important;
   border: 0 !important;
   border-radius: 2px !important;
   background: transparent !important;
@@ -1936,7 +1976,7 @@ body.is-candlelight .wn-cottage-shell[data-lamp-level="1"] .wn-lamp-off-veil {
   box-shadow: none !important;
 }
 .wn-wf-2.is-visitbook:hover {
-  transform: none !important;
+  transform: scale(1.03) !important;
   background: radial-gradient(ellipse at center, rgba(255, 244, 222, 0.14) 0%, transparent 72%) !important;
 }
 .wn-vb-plaque {
@@ -2024,45 +2064,7 @@ body.is-candlelight .wn-cottage-shell.is-fire-lit .wn-vb-plaque {
 .wn-cottage-shell.is-lamp-off-night .wn-vb-plaque {
   filter: brightness(0.54) sepia(0.26);
 }
-.wn-wf-3 {
-  left: 80.70% !important;
-  border: 0 !important;
-  box-shadow: inset 0 1px 4px rgba(24, 14, 6, 0.45) !important;
-}
-/* Pixel-locked per-festival wall frame alignment (2D cross-correlation audited across all 14 fest-*.webp plates) */
-.wn-cottage-shell[data-festival="christmas"] .wn-wf-3 {
-  left: 80.08% !important;
-  top: 31.86% !important;
-}
-.wn-cottage-shell[data-festival="christmas"] .wn-wf-1 {
-  left: 72.14% !important;
-  top: 31.38% !important;
-}
-.wn-cottage-shell[data-festival="valentine"] .wn-wf-3 {
-  left: 80.70% !important;
-  top: 30.25% !important;
-  height: 8.40% !important;
-}
-.wn-cottage-shell[data-festival="valentine"] .wn-wf-1 {
-  left: 72.76% !important;
-  top: 29.85% !important;
-}
-.wn-cottage-shell[data-festival="midautumn"] .wn-wf-3 {
-  left: 80.77% !important;
-  top: 31.86% !important;
-}
-.wn-cottage-shell[data-festival="midautumn"] .wn-wf-1 {
-  left: 72.83% !important;
-  top: 31.38% !important;
-}
-.wn-cottage-shell[data-festival="spring"] .wn-wf-3 {
-  left: 80.63% !important;
-  top: 33.20% !important;
-}
-.wn-cottage-shell[data-festival="spring"] .wn-wf-1 {
-  left: 72.69% !important;
-  top: 32.72% !important;
-}
+/* All 16 right walls are now clean Venetian plaster -> twin walnut frames stay 100% locked across every season & festival! */
 /* Invisible expanded touch target so tapping any frame on mobile is effortless */
 .wn-wf-1::after,
 .wn-wf-2::after,
@@ -2121,16 +2123,14 @@ body.is-candlelight .wn-cottage-shell.is-fire-lit .wn-wf-2 img {
 .wn-cottage-shell.is-lamp-off-night .wn-wf-2 img {
   filter: brightness(0.54) saturate(0.74) sepia(0.24);
 }
-.wn-wf-1.is-empty {
-  background: rgba(232, 222, 206, 0.72) !important;
+.wn-wf-1.is-empty,
+.wn-wf-3.is-empty {
+  background: rgba(236, 228, 214, 0.88) !important;
 }
 .wn-wf-2.is-empty {
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
-}
-.wn-wf-3.is-empty {
-  background: transparent !important;
 }
 .wn-wf-empty-ico {
   position: absolute;
@@ -3050,11 +3050,11 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   z-index: 7 !important;
 }
 .wn-hs-tapestry {
-  left: 17.2% !important;
-  top: 47.0% !important;
-  width: 9.8% !important;
-  height: 22.0% !important;
-  z-index: 6 !important;
+  left: 17.4% !important;
+  top: 27.6% !important;
+  width: 8.2% !important;
+  height: 17.5% !important;
+  z-index: 7 !important;
 }
 .wn-hs-curtain-left {
   left: 27.6% !important;
@@ -3106,6 +3106,12 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   height: 11% !important;
   z-index: 9 !important;
 }
+/* Separate Warm-Tea Period Cups hotspot cleanly from left-side turntable on Christmas & New Year */
+.wn-cottage-shell[data-festival="christmas"] .wn-hs-cups,
+.wn-cottage-shell[data-festival="newyear"] .wn-hs-cups {
+  left: 49.0% !important;
+  width: 10.6% !important;
+}
 .wn-hs-rug {
   left: 18% !important;
   top: 82.5% !important;
@@ -3116,16 +3122,16 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
 .wn-hs-lamp {
   left: 74.5% !important;
   top: 43% !important;
-  width: 8.6% !important;
+  width: 8.4% !important;
   height: 18% !important;
   z-index: 9 !important;
 }
 .wn-hs-mailbox {
   left: 87.6% !important;
-  top: 52.5% !important;
-  width: 7.4% !important;
-  height: 11.5% !important;
-  z-index: 10 !important;
+  top: 53.0% !important;
+  width: 5.8% !important;
+  height: 10.5% !important;
+  z-index: 11 !important;
 }
 .wn-hs-console {
   left: 74.5% !important;
@@ -3135,9 +3141,9 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   z-index: 8 !important;
 }
 .wn-hs-olive {
-  left: 89% !important;
+  left: 93.2% !important;
   top: 23% !important;
-  width: 11% !important;
+  width: 6.8% !important;
   height: 60% !important;
   z-index: 6 !important;
 }
@@ -3180,17 +3186,30 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   100% { transform: scale(5.4); opacity: 0; }
 }
 
-/* Floor-Grounded Unified Left-Wall Ceramic Pet Feeding Station (Planted Solidly on Herringbone Floor!) */
+/* Floor-Grounded Unified Left-Wall Ceramic Pet Feeding Station (Relocated clear of Doubao + Circadian Harmonized!) */
 .wn-pet-bowl-wrap {
   position: absolute;
   z-index: 13;
   transform: translate(-50%, -100%);
   pointer-events: auto;
+  transition: filter 800ms ease;
 }
 .wn-pet-bowl-wrap.is-shared {
-  left: 19.6%;
-  top: 81.8%;
-  width: 5.6%;
+  left: 22.8%;
+  top: 83.2%;
+  width: 5.1%;
+}
+.wn-cottage-shell.is-dusk-glow .wn-pet-bowl-wrap {
+  filter: brightness(0.86) sepia(0.12);
+}
+.wn-cottage-shell.is-night-glow .wn-pet-bowl-wrap,
+.wn-cottage-shell.is-goodnight .wn-pet-bowl-wrap,
+body.is-candlelight .wn-pet-bowl-wrap,
+.wn-cottage-shell[data-festival]:not([data-festival="none"]):not([data-festival="spring"]) .wn-pet-bowl-wrap {
+  filter: brightness(0.74) sepia(0.18) contrast(0.96);
+}
+.wn-cottage-shell.is-lamp-off-night .wn-pet-bowl-wrap {
+  filter: brightness(0.58) sepia(0.22);
 }
 /* Minimalist Shallow-Perspective Walnut Vinyl Deck (Harmonized Flat on Coffee Table Right + Festival Adaptive) */
 .wn-table-turntable {
@@ -3292,32 +3311,20 @@ body.is-candlelight .wn-table-turntable { filter: brightness(0.76) sepia(0.18); 
 .wn-cottage-shell.is-lamp-off-night .wn-table-turntable { filter: brightness(0.56) sepia(0.22) !important; }
 
 /* Per-Festival Zero-Floating Grounded Turntable Coordinates (Audited Pixel-by-Pixel Across All 14 Festival Plates!) */
-/* Open Coffee Table Festivals (Christmas & New Year): Turntable rests cleanly on open left marble coffee table */
+/* Open Coffee Table Festivals (Christmas & New Year): Turntable rests cleanly on far-left marble coffee table (zero overlap with cups!) */
 .wn-cottage-shell[data-festival="christmas"] .wn-table-turntable {
-  left: 43.2%;
+  left: 42.6%;
   top: 77.6%;
-  width: 7.0%;
+  width: 6.6%;
 }
 .wn-cottage-shell[data-festival="newyear"] .wn-table-turntable {
-  left: 42.6%;
+  left: 42.4%;
   top: 77.8%;
-  width: 6.8%;
+  width: 6.5%;
 }
-/* Birthday: Coffee table holds cake & plates, right desk edge has balloons -> grounded flat between lamp & balloons */
-.wn-cottage-shell[data-festival="birthday"] .wn-table-turntable {
-  left: 84.8%;
-  top: 62.0%;
-  width: 7.0%;
-  filter: drop-shadow(0 3px 5px rgba(22, 12, 6, 0.52));
-}
-/* Spring Festival: Kumquat branches frame far right edge -> grounded flat over brass letter tray spot at x=88.2% */
-.wn-cottage-shell[data-festival="spring"] .wn-table-turntable {
-  left: 88.2%;
-  top: 62.1%;
-  width: 7.4%;
-  filter: drop-shadow(0 3px 5px rgba(22, 12, 6, 0.56));
-}
-/* All Other Occupied-Coffee-Table Festivals: Grounded flat squarely over the right-desk mailbox letter tray spot! */
+/* All 12 Occupied-Coffee-Table Festivals: Grounded flat on the open walnut desk between lamp (78.8%) and brass mailbox (89.8%) so Mailbox stays 100% accessible all 365 days! */
+.wn-cottage-shell[data-festival="birthday"] .wn-table-turntable,
+.wn-cottage-shell[data-festival="spring"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="lantern"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="valentine"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="dragonboat"] .wn-table-turntable,
@@ -3328,26 +3335,10 @@ body.is-candlelight .wn-table-turntable { filter: brightness(0.76) sepia(0.18); 
 .wn-cottage-shell[data-festival="qixi"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="reunion"] .wn-table-turntable,
 .wn-cottage-shell[data-festival="solstice"] .wn-table-turntable {
-  left: 89.2%;
+  left: 84.4%;
   top: 62.1%;
-  width: 7.6%;
+  width: 6.4%;
   filter: drop-shadow(0 3px 5px rgba(22, 12, 6, 0.56));
-}
-/* Temporarily hide desk mailbox hotspot whenever turntable occupies the desk letter-tray spot during these festivals */
-.wn-cottage-shell[data-festival="birthday"] .wn-hs-mailbox,
-.wn-cottage-shell[data-festival="spring"] .wn-hs-mailbox,
-.wn-cottage-shell[data-festival="lantern"] .wn-hs-mailbox,
-.wn-cottage-shell[data-festival="valentine"] .wn-hs-mailbox,
-.wn-cottage-shell[data-festival="dragonboat"] .wn-hs-mailbox,
-.wn-cottage-shell[data-festival="halloween"] .wn-hs-mailbox,
-.wn-cottage-shell[data-festival="midautumn"] .wn-hs-mailbox,
-.wn-cottage-shell[data-festival="national"] .wn-hs-mailbox,
-.wn-cottage-shell[data-festival="qingming"] .wn-hs-mailbox,
-.wn-cottage-shell[data-festival="qixi"] .wn-hs-mailbox,
-.wn-cottage-shell[data-festival="reunion"] .wn-hs-mailbox,
-.wn-cottage-shell[data-festival="solstice"] .wn-hs-mailbox {
-  display: none !important;
-  pointer-events: none !important;
 }
 
 /* Vinyl Record Player & Cloud MP3 Studio Modal */
@@ -3895,15 +3886,17 @@ body.is-candlelight .wn-bowl-svg {
   width: 100%;
   height: 100%;
   display: block;
+  filter: drop-shadow(0 3px 3.5px rgba(34, 20, 10, 0.24));
   transition: filter 850ms ease;
 }
 .wn-cottage-shell.is-dusk-glow .wn-pet-svg {
-  filter: brightness(0.93) sepia(0.06);
+  filter: brightness(0.93) sepia(0.06) drop-shadow(0 3px 4px rgba(24, 14, 8, 0.30));
 }
 .wn-cottage-shell.is-night-glow .wn-pet-svg,
 .wn-cottage-shell.is-goodnight .wn-pet-svg,
-body.is-candlelight .wn-pet-svg {
-  filter: brightness(0.82) sepia(0.14);
+body.is-candlelight .wn-pet-svg,
+.wn-cottage-shell[data-festival]:not([data-festival="none"]):not([data-festival="spring"]) .wn-pet-svg {
+  filter: brightness(0.84) sepia(0.14) drop-shadow(0 3px 4.5px rgba(18, 10, 4, 0.40));
 }
 .wn-pet-name-tag {
   bottom: -18px !important;

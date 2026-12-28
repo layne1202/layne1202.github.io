@@ -5,7 +5,7 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20261228a";
+const SW_VERSION = "20261228b";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -14,19 +14,19 @@ const PRECACHE_URLS = [
   "/withnana/icon-192.png?v=20261214s",
   "/withnana/withnana.css?v=20261214s",
   "/withnana/withnana-cottage.css?v=20261209a",
-  "/withnana/withnana-luxury.css?v=20261228a",
+  "/withnana/withnana-luxury.css?v=20261228b",
   "/withnana/withnana-data.js?v=20261207zu",
   "/withnana/withnana-vista.js?v=20261209c",
-  "/withnana/withnana-cottage-data.js?v=20261228a",
-  "/withnana/withnana-cottage.js?v=20261228a",
+  "/withnana/withnana-cottage-data.js?v=20261228b",
+  "/withnana/withnana-cottage.js?v=20261228b",
   "/withnana/withnana-delight.js?v=20261207y",
   "/withnana/withnana.js?v=20261228a",
   "/withnana/withnana-chat-bridge.js?v=20261214u",
   "/withnana/withnana-chat-theme.css?v=20261214i",
   "/withnana/withnana-map.js?v=20261214h",
   "/withnana/withnana-report.js?v=20261208i",
-  "/withnana/art/living-day.webp?v=20261207s",
-  "/withnana/art/living-night.webp?v=20261207s",
+  "/withnana/art/living-day.webp?v=20261228b",
+  "/withnana/art/living-night.webp?v=20261228b",
   "/withnana/art/lamp-off-patch.webp?v=20261207zg",
   "/gym/",
   "/gym/gym.css?v=20261209d",
