@@ -1412,7 +1412,20 @@ function hydrateCottageV2(row, opts = {}) {
           replyNote: cleanStr(h?.replyNote || "", 160)
         }))
         .filter((h) => h.id && h.title),
-      periodCare: normalizePeriodCare(prefsRaw?.periodCare)
+      periodCare: normalizePeriodCare(prefsRaw?.periodCare),
+      petBowls: (() => {
+        const raw = prefsRaw?.petBowls && typeof prefsRaw.petBowls === "object" ? prefsRaw.petBowls : null;
+        if (!raw) return null;
+        return {
+          food: Number.isFinite(Number(raw.food)) ? Math.max(0, Math.min(2, Math.round(Number(raw.food)))) : 1,
+          water: Number.isFinite(Number(raw.water)) ? Math.max(0, Math.min(2, Math.round(Number(raw.water)))) : 2,
+          lastAction: ["refill_both", "refill_food", "refill_water", "eat", "drink"].includes(raw.lastAction)
+            ? raw.lastAction
+            : "",
+          by: raw.by === "her" ? "her" : raw.by === "him" ? "him" : "",
+          updatedAtMs: Math.max(0, Math.floor(Number(raw.updatedAtMs) || 0))
+        };
+      })()
     },
     presence: deriveCottagePresence(prefsRaw, "", Date.now()),
     updatedAt: row?.updated_at || ""
@@ -3401,6 +3414,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       rugSecret: v2.prefs.rugSecret || null,
       rugFund: v2.prefs.rugFund || 0,
       periodCare: v2.prefs.periodCare || null,
+      petBowls: v2.prefs.petBowls || null,
       serverNowMs: Date.now(),
       notesCount: v2.notes.length,
       unreadMailCount: unreadLetters,
@@ -5414,7 +5428,30 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       rugSecret: cur.rugSecret || null,
       rugFund: cur.rugFund || 0,
       rugHistory: Array.isArray(cur.rugHistory) ? cur.rugHistory : [],
-      periodCare: normalizePeriodCare(cur.periodCare)
+      periodCare: normalizePeriodCare(cur.periodCare),
+      petBowls: (() => {
+        if (!d.petBowls || typeof d.petBowls !== "object") return cur.petBowls || null;
+        const act = ["refill_both", "refill_food", "refill_water", "eat", "drink"].includes(d.petBowls.lastAction)
+          ? d.petBowls.lastAction
+          : "";
+        const isConsume = act === "eat" || act === "drink";
+        const nowTs = Date.now();
+        // Guard against a stale consume event from one device overwriting a refill from the partner just seconds ago
+        if (isConsume && cur.petBowls && cur.petBowls.updatedAtMs && nowTs - cur.petBowls.updatedAtMs < 4000) {
+          return cur.petBowls;
+        }
+        return {
+          food: Number.isFinite(Number(d.petBowls.food))
+            ? Math.max(0, Math.min(2, Math.round(Number(d.petBowls.food))))
+            : (cur.petBowls?.food ?? 1),
+          water: Number.isFinite(Number(d.petBowls.water))
+            ? Math.max(0, Math.min(2, Math.round(Number(d.petBowls.water))))
+            : (cur.petBowls?.water ?? 2),
+          lastAction: act || (cur.petBowls?.lastAction || ""),
+          by: viewerRole,
+          updatedAtMs: nowTs
+        };
+      })()
     };
     // Whole-House 12-Spot Hiding System (dual-side him & her, unified total stash_money accumulation / silent put_back / confiscate)
     if (d.rugSecret !== undefined) {

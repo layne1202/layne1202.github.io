@@ -2130,7 +2130,10 @@
       const heartEl = shell.querySelector("#wn-together-heart");
       if (heartEl) heartEl.hidden = !togetherActive;
 
-      // Render unified left-wall ceramic food & water bowls + coffee-table vinyl turntable
+      // Render unified left-wall ceramic food & water bowls (synced across both partners via D1!) + vinyl turntable
+      if (v2?.prefs?.petBowls) {
+        this.syncBowlsFromCloud(v2.prefs.petBowls, { fromPulse: false, st, shell });
+      }
       this.renderPetBowls(shell);
       const vtSlot = shell.querySelector("#wn-vt-art-slot");
       if (vtSlot && !vtSlot.dataset.ready && typeof CD.buildVinylTurntableSvg === "function") {
@@ -3072,6 +3075,10 @@
             this.host.showToast(`🚪 ${otherName}刚刚推门回到小屋 · 今日第 ${todayCnt} 次来访`, 2600);
           }
         }
+      }
+      // Real-time dual-partner Pet Food & Water Bowls sync (cat & dog bowls stay 100% in sync!)
+      if (d.petBowls && typeof d.petBowls === "object") {
+        this.syncBowlsFromCloud(d.petBowls, { fromPulse: Boolean(prev), st });
       }
       // Real-time dual-partner table lamp sync
       const lampNow = d.lampState;
@@ -4352,17 +4359,6 @@
 
         body.innerHTML = `
           <div class="wn-rug-modal">
-            <!-- Compact 12-Spot Horizontal Switcher (Zero spoiler of partner's spots; self dots only!) -->
-            <div class="wn-spot-switcher" role="tablist" aria-label="客厅 12 处藏匿点">
-              ${HIDING_SPOTS.map((s) => {
-                const isAct = s.id === activeSpotId;
-                const hasMine = ownHiddenSet.has(s.id);
-                return `<button type="button" class="wn-spot-pill${isAct ? " is-active" : ""}${hasMine ? " has-mine" : ""}" data-spot-pick="${s.id}" role="tab" aria-selected="${isAct}" title="${esc(s.label)}">
-                  <span>${s.icon}</span><em>${esc(s.short)}</em>${hasMine ? `<i class="wn-spot-mine-dot" aria-hidden="true"></i>` : ""}
-                </button>`;
-              }).join("")}
-            </div>
-
             ${partnerFoundCardHtml}
             ${inspectionCardHtml}
 
@@ -4469,12 +4465,6 @@
             }
           </div>
         `;
-
-        // Auto-scroll active spot pill gently into view inside horizontal strip
-        const activePill = body.querySelector(`.wn-spot-pill[data-spot-pick="${activeSpotId}"]`);
-        if (activePill && typeof activePill.scrollIntoView === "function") {
-          try { activePill.scrollIntoView({ behavior: "instant", inline: "center", block: "nearest" }); } catch {}
-        }
 
         body.querySelectorAll("[data-spot-pick]").forEach((btn) => {
           btn.addEventListener("click", () => {
@@ -5062,14 +5052,17 @@
     }
 
     loadBowlState() {
-      const def = { food: 1, water: 2 };
+      const def = { food: 1, water: 2, updatedAtMs: 0, by: "", lastAction: "" };
       try {
         const raw = localStorage.getItem(BOWL_STORAGE_KEY);
         if (raw) {
           const p = JSON.parse(raw);
           return {
             food: Math.max(0, Math.min(2, Number(p?.food ?? 1))),
-            water: Math.max(0, Math.min(2, Number(p?.water ?? 2)))
+            water: Math.max(0, Math.min(2, Number(p?.water ?? 2))),
+            updatedAtMs: Math.max(0, Math.floor(Number(p?.updatedAtMs || 0))),
+            by: p?.by === "her" ? "her" : p?.by === "him" ? "him" : "",
+            lastAction: String(p?.lastAction || "")
           };
         }
         const legacy = localStorage.getItem("withnana-pet-bowls-v1");
@@ -5077,7 +5070,10 @@
           const lp = JSON.parse(legacy);
           return {
             food: Math.max(0, Math.min(2, Math.max(Number(lp?.cat?.food ?? 1), Number(lp?.dog?.food ?? 1)))),
-            water: Math.max(0, Math.min(2, Math.max(Number(lp?.cat?.water ?? 2), Number(lp?.dog?.water ?? 2))))
+            water: Math.max(0, Math.min(2, Math.max(Number(lp?.cat?.water ?? 2), Number(lp?.dog?.water ?? 2)))),
+            updatedAtMs: 0,
+            by: "",
+            lastAction: ""
           };
         }
       } catch {}
@@ -5086,6 +5082,94 @@
 
     saveBowlState() {
       try { localStorage.setItem(BOWL_STORAGE_KEY, JSON.stringify(this.bowls)); } catch {}
+    }
+
+    syncBowlsFromCloud(cloudBowls, { fromPulse = false, st = null, shell = null } = {}) {
+      if (!cloudBowls || typeof cloudBowls !== "object") return;
+      const cloudTs = Math.max(0, Math.floor(Number(cloudBowls.updatedAtMs || 0)));
+      const localTs = Math.max(0, Math.floor(Number(this.bowls?.updatedAtMs || 0)));
+      // Accept cloud state whenever cloud is newer (or on initial load before local has a synced timestamp)
+      if (cloudTs <= 0 || (localTs > 0 && cloudTs <= localTs)) return;
+
+      const nextFood = Math.max(0, Math.min(2, Math.round(Number(cloudBowls.food ?? 1))));
+      const nextWater = Math.max(0, Math.min(2, Math.round(Number(cloudBowls.water ?? 2))));
+      const nextAction = String(cloudBowls.lastAction || "");
+      const nextBy = cloudBowls.by === "her" ? "her" : cloudBowls.by === "him" ? "him" : "";
+
+      this.bowls = {
+        food: nextFood,
+        water: nextWater,
+        updatedAtMs: cloudTs,
+        by: nextBy,
+        lastAction: nextAction
+      };
+      this.saveBowlState();
+      const stateRef = st || this.host.getState?.();
+      if (stateRef?.cottageV2?.prefs) stateRef.cottageV2.prefs.petBowls = { ...this.bowls };
+      this.renderPetBowls(shell);
+
+      if (fromPulse && nextBy && stateRef?.viewer?.role && nextBy !== stateRef.viewer.role) {
+        const partnerName = nextBy === "him" ? (stateRef.profile?.him?.name || "振国") : (stateRef.profile?.her?.name || "娜娜");
+        if (nextAction === "refill_both" || nextAction === "refill_food" || nextAction === "refill_water") {
+          const isBoth = nextAction === "refill_both";
+          const isFood = nextAction === "refill_food" || isBoth;
+          CD.CottageAudio.playFoley(isFood ? "kibble" : "water");
+          this.spawnSceneFloat(
+            23.2,
+            77.4,
+            isBoth ? ["🥣", "💧", "🐟", "🦴", "✨"] : isFood ? ["🥣", "🐟", "🦴", "✨"] : ["💧", "✨", "🫧"],
+            isBoth ? 6 : 4
+          );
+          const msg = isBoth
+            ? `🥣💧 ${partnerName}刚一键添满了猫粮狗粮与清水 ✦`
+            : isFood
+              ? `🥣 ${partnerName}刚给糯米和豆包添满了猫粮狗粮 ✦`
+              : `💧 ${partnerName}刚给糯米和豆包换上了新鲜清水 ✦`;
+          this.host.showToast(msg, 2800);
+          if (!this.activeEaterPetId) {
+            const firstId = this.lastEaterPetId === "pet_cat" ? "pet_dog" : "pet_cat";
+            this.sendPetToBowl(firstId, isFood ? "food" : "water", { syncConsume: false });
+          }
+        }
+      }
+    }
+
+    pushBowlsToCloud(lastAction = "refill_food") {
+      const st = this.host.getState?.();
+      const myRole = st?.viewer?.role || "him";
+      const reqSeq = (this._bowlSyncSeq = (this._bowlSyncSeq || 0) + 1);
+      this.bowls.updatedAtMs = Date.now();
+      this.bowls.by = myRole;
+      this.bowls.lastAction = lastAction;
+      this.saveBowlState();
+      if (st?.cottageV2?.prefs) {
+        st.cottageV2.prefs.petBowls = { ...this.bowls };
+      }
+      this.host.apiFetch("/home/prefs", {
+        method: "PUT",
+        body: JSON.stringify({
+          petBowls: {
+            food: this.bowls.food,
+            water: this.bowls.water,
+            lastAction
+          }
+        })
+      }).then((res) => {
+        if (reqSeq !== this._bowlSyncSeq) return;
+        const saved = res?.ok ? res.data?.cottageV2?.prefs?.petBowls : null;
+        if (saved && Number(saved.updatedAtMs || 0) > 0) {
+          // Always adopt authoritative server timestamp to avoid client clock skew across partners
+          this.bowls.updatedAtMs = Number(saved.updatedAtMs);
+          this.bowls.food = Number(saved.food ?? this.bowls.food);
+          this.bowls.water = Number(saved.water ?? this.bowls.water);
+          this.bowls.by = saved.by || this.bowls.by;
+          this.bowls.lastAction = saved.lastAction || this.bowls.lastAction;
+          this.saveBowlState();
+          const liveSt = this.host.getState?.();
+          if (liveSt?.cottageV2?.prefs) liveSt.cottageV2.prefs.petBowls = saved;
+          this.renderPetBowls();
+        }
+      }).catch(() => {});
     }
 
     renderPetBowls(shellEl = null) {
@@ -5121,7 +5205,7 @@
       } else {
         this.bowls[kind] = 2;
       }
-      this.saveBowlState();
+      this.pushBowlsToCloud(isBoth ? "refill_both" : isFood ? "refill_food" : "refill_water");
       this.renderPetBowls();
 
       CD.CottageAudio.playFoley(isFood ? "kibble" : "water");
@@ -5294,7 +5378,7 @@
       }
     }
 
-    sendPetToBowl(petId, kind = "food") {
+    sendPetToBowl(petId, kind = "food", { syncConsume = true } = {}) {
       // Auto-expire stale bowl lock watchdog (>26s) so interruptions can NEVER cause a deadlock!
       if (this.activeEaterPetId && this.activeEaterUntil && Date.now() > this.activeEaterUntil) {
         this.activeEaterPetId = "";
@@ -5325,9 +5409,9 @@
 
       const finishMeal = () => {
         if (!this.mounted) return;
-        if (this.bowls[kind] > 0) {
+        if (syncConsume && this.bowls[kind] > 0) {
           this.bowls[kind] = Math.max(0, this.bowls[kind] - 1);
-          this.saveBowlState();
+          this.pushBowlsToCloud(isFood ? "eat" : "drink");
           this.renderPetBowls();
         }
         this.petPositions[petId].pose = "purring";
