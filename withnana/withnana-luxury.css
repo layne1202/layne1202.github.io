@@ -1943,8 +1943,8 @@ body.is-candlelight .wn-cottage-shell[data-lamp-level="1"] .wn-lamp-off-veil {
 .wn-cottage-shell.is-night-glow .wn-wf-3,
 body.is-candlelight .wn-wf-1,
 body.is-candlelight .wn-wf-3,
-.wn-cottage-shell[data-festival]:not([data-festival="none"]):not([data-festival="spring"]) .wn-wf-1,
-.wn-cottage-shell[data-festival]:not([data-festival="none"]):not([data-festival="spring"]) .wn-wf-3 {
+.wn-cottage-shell[data-festival]:not([data-festival="none"]) .wn-wf-1,
+.wn-cottage-shell[data-festival]:not([data-festival="none"]) .wn-wf-3 {
   background: #AA9A84 !important;
   border-color: #362417 !important;
 }
@@ -3205,7 +3205,7 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
 .wn-cottage-shell.is-night-glow .wn-pet-bowl-wrap,
 .wn-cottage-shell.is-goodnight .wn-pet-bowl-wrap,
 body.is-candlelight .wn-pet-bowl-wrap,
-.wn-cottage-shell[data-festival]:not([data-festival="none"]):not([data-festival="spring"]) .wn-pet-bowl-wrap {
+.wn-cottage-shell[data-festival]:not([data-festival="none"]) .wn-pet-bowl-wrap {
   filter: brightness(0.74) sepia(0.18) contrast(0.96);
 }
 .wn-cottage-shell.is-lamp-off-night .wn-pet-bowl-wrap {
@@ -3891,7 +3891,7 @@ body.is-candlelight .wn-bowl-svg {
 .wn-cottage-shell.is-night-glow .wn-pet-svg,
 .wn-cottage-shell.is-goodnight .wn-pet-svg,
 body.is-candlelight .wn-pet-svg,
-.wn-cottage-shell[data-festival]:not([data-festival="none"]):not([data-festival="spring"]) .wn-pet-svg {
+.wn-cottage-shell[data-festival]:not([data-festival="none"]) .wn-pet-svg {
   filter: brightness(0.84) sepia(0.14) drop-shadow(0 3px 4.5px rgba(18, 10, 4, 0.40));
 }
 .wn-pet-name-tag {

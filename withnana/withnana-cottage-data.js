@@ -294,7 +294,7 @@
     return "night";
   }
 
-  const FESTIVAL_PLATE_VERSION = "20261228d";
+  const FESTIVAL_PLATE_VERSION = "20261228e";
   const FESTIVAL_PLATE_IDS = new Set([
     "spring", "lantern", "valentine", "qingming", "dragonboat",
     "qixi", "midautumn", "national", "halloween", "solstice",
@@ -303,8 +303,8 @@
 
   const FESTIVAL_THEMES = [
     { id: "auto", label: "自动按真实节日（智能分层）", short: "自动", pill: "", desc: "圣诞/春节提前 10 天 · 大节提前 5 天 · 生日重逢优先", particle: "none" },
-    { id: "spring", label: "🏮 新春佳节", short: "新春", pill: "🏮 新春佳节", desc: "红金宫灯、年桔红梅与绒面烫金福字", particle: "gold_red" },
-    { id: "lantern", label: "🏮 元宵花灯", short: "元宵", pill: "🏮 元宵花灯", desc: "荷花丝绸宫灯、热桂花汤圆与小玉兔灯", particle: "lantern" },
+    { id: "spring", label: "🏮 新春佳节", short: "新春", pill: "🏮 新春佳节", desc: "大红宫灯中国结、烫金福字年宵花桶、年桔红包礼盒与双城新春烟花", particle: "gold_red" },
+    { id: "lantern", label: "🏮 元宵花灯", short: "元宵", pill: "🏮 元宵花灯", desc: "丝绸花灯猜谜灯串、玉兔灯热汤圆、火树银花灯树与双城孔明灯", particle: "lantern" },
     { id: "valentine", label: "🌹 情人节 / 520", short: "情人节", pill: "🌹 情人节", desc: "水晶瓶园艺玫瑰、黄铜长烛与花瓣", particle: "petal" },
     { id: "qingming", label: "🌿 清明春茶", short: "清明", pill: "🌿 清明春茶", desc: "青瓷垂柳玉兰、龙井新茶与翡翠青团", particle: "petal" },
     { id: "dragonboat", label: "🎋 端午安康", short: "端午", pill: "🎋 端午安康", desc: "艾草菖蒲石榴花、五彩香囊与竹编粽盘", particle: "osmanthus" },

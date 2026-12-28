@@ -390,7 +390,9 @@
       this.particles = [];
       this.shootingStars = [];
       this.windowFireworks = [];
+      this.windowLanterns = [];
       this.nextAutoFireworkAt = 0;
+      this.nextAutoLanternAt = 0;
       this.clinkSparks = [];
       this.decorActiveSlot = "wallpaper";
       this.openRadialPetId = "";
@@ -1860,7 +1862,7 @@
       const festLayer = shell.querySelector("#wn-festival-layer");
       if (festLayer && festLayer.innerHTML) festLayer.innerHTML = "";
       shell.dataset.festival = festId;
-      if (["valentine", "christmas", "newyear", "birthday", "reunion"].includes(festId) && this.petPositions.pet_cat?.zone === "sofa" && this.petPositions.pet_cat.x < 60.2) {
+      if (["valentine", "christmas", "newyear", "birthday", "reunion", "spring", "lantern"].includes(festId) && this.petPositions.pet_cat?.zone === "sofa" && this.petPositions.pet_cat.x < 60.2) {
         this.petPositions.pet_cat.x = 61.2;
       }
 
@@ -3104,15 +3106,63 @@
       }
     }
 
-    spawnWindowFireworkBurst(pane = "random", silent = true) {
+    spawnWindowSkyLantern(pane = "random") {
       const reduced = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
       if (reduced) return;
-      const palettes = [
-        ["255,214,118", "255,244,210"],
-        ["238,108,96", "255,214,132"],
-        ["255,176,98", "255,238,196"],
-        ["244,122,118", "255,228,158"]
-      ];
+      if (this.windowLanterns.length >= 9) return;
+      const isLeft = pane === "left" ? true : pane === "right" ? false : Math.random() < 0.5;
+      const x = isLeft ? (0.14 + Math.random() * 0.28) : (0.58 + Math.random() * 0.28);
+      this.windowLanterns.push({
+        x,
+        y: 0.72 + Math.random() * 0.14,
+        vy: -(0.00055 + Math.random() * 0.00038),
+        swayAmp: 0.00035 + Math.random() * 0.0003,
+        swayFreq: 0.0014 + Math.random() * 0.0012,
+        phase: Math.random() * Math.PI * 2,
+        size: 0.65 + Math.random() * 0.55,
+        alpha: 0
+      });
+    }
+
+    triggerLanternWishes() {
+      CD.CottageAudio.playFoley("chime");
+      if (navigator.vibrate) try { navigator.vibrate([10, 24, 14]); } catch {}
+      ["left", "right", "left"].forEach((pane, idx) => {
+        setTimeout(() => {
+          if (!this.mounted) return;
+          this.spawnWindowSkyLantern(pane);
+          if (idx === 1) this.spawnWindowSkyLantern("right");
+        }, idx * 240);
+      });
+      if (!this.petJumpRafs.pet_cat) this.petPositions.pet_cat.pose = "look_up";
+      if (!this.petJumpRafs.pet_dog) this.petPositions.pet_dog.pose = "look_up";
+      this.syncState(false);
+      if (this.lookUpTimer) clearTimeout(this.lookUpTimer);
+      this.lookUpTimer = setTimeout(() => {
+        this.lookUpTimer = 0;
+        if (!this.mounted) return;
+        if (this.petPositions.pet_cat.pose === "look_up") this.petPositions.pet_cat.pose = "cozy";
+        if (this.petPositions.pet_dog.pose === "look_up") this.petPositions.pet_dog.pose = "cozy";
+        this.syncState(false);
+      }, 2800);
+    }
+
+    spawnWindowFireworkBurst(pane = "random", silent = true, theme = "newyear") {
+      const reduced = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      if (reduced) return;
+      const palettes = theme === "spring"
+        ? [
+            ["238,68,58", "255,212,102"],
+            ["255,198,86", "255,240,190"],
+            ["246,96,74", "255,224,132"],
+            ["255,162,72", "255,232,168"]
+          ]
+        : [
+            ["255,214,118", "255,244,210"],
+            ["238,108,96", "255,214,132"],
+            ["255,176,98", "255,238,196"],
+            ["244,122,118", "255,228,158"]
+          ];
       const pick = palettes[Math.floor(Math.random() * palettes.length)];
       const isLeft = pane === "left" ? true : pane === "right" ? false : Math.random() < 0.5;
       // Vista coordinates: left arch center ~0.27 (0.14..0.41), right arch center ~0.73 (0.59..0.86), upper sky y=0.14..0.38
@@ -3141,17 +3191,19 @@
       }
     }
 
-    triggerSkyFireworks() {
-      const palette = ["255,214,118", "238,106,96", "255,244,210", "255,176,112"];
+    triggerSkyFireworks(theme = "newyear") {
+      const palette = theme === "spring"
+        ? ["238,68,58", "255,212,102", "255,238,186", "246,102,78"]
+        : ["255,214,118", "238,106,96", "255,244,210", "255,176,112"];
       const panes = ["left", "right", "left"];
       CD.CottageAudio.playFoley("chime");
       if (navigator.vibrate) try { navigator.vibrate([12, 26, 16]); } catch {}
       panes.forEach((p, idx) => {
         setTimeout(() => {
           if (!this.mounted) return;
-          this.spawnWindowFireworkBurst(p, true);
+          this.spawnWindowFireworkBurst(p, true, theme);
           if (idx === 1) {
-            setTimeout(() => { if (this.mounted) this.spawnWindowFireworkBurst("right", true); }, 160);
+            setTimeout(() => { if (this.mounted) this.spawnWindowFireworkBurst("right", true, theme); }, 160);
             CD.CottageAudio.playFoley("clink");
           }
           // Subtle inner sparkle accent reflected near upper arch
@@ -3259,8 +3311,14 @@
       const rightPhase = this.resolveCitySkyPhase(st.twinWeather?.her);
       const curFest = this.container?.querySelector("#wn-cottage-shell")?.dataset.festival || "none";
       if (curFest === "newyear") {
-        this.triggerSkyFireworks();
+        this.triggerSkyFireworks("newyear");
         this.host.showToast("🎆 双城夜空为你放了一轮新年烟花！HAPPY NEW YEAR ✦", 2600);
+      } else if (curFest === "spring") {
+        this.triggerSkyFireworks("spring");
+        this.host.showToast("🧨 双城夜空为你绽放新春烟花！祝新岁平安喜乐 ✦", 2600);
+      } else if (curFest === "lantern") {
+        this.triggerLanternWishes();
+        this.host.showToast("🏮 双城夜空放飞了许愿孔明灯，愿人月两团圆 ✦", 2600);
       } else if (leftPhase === "night" || rightPhase === "night" || leftPhase === "dusk" || rightPhase === "dusk") {
         this.triggerShootingStar(st.viewer?.role || "him");
       } else {
@@ -4870,11 +4928,20 @@
 
       const sp = res.data.pet.species;
       const curFestId = this.container?.querySelector("#wn-cottage-shell")?.dataset.festival || "none";
-      const nyWhispers = sp === "cat"
-        ? ["喵～新年快乐！烟花亮起来好暖呀 🎆", "HAPPY NEW YEAR ♡ 新一年也要陪你们黏在一起", "喵！新年的红丝带和小鱼干我全都要 🎀"]
-        : ["汪！新年快乐！祝你们新一年天天开心 🎆", "HAPPY NEW YEAR ✦ 一起看窗外跨年烟花呀！", "汪汪！新年第一份抱抱先送给你们 🧧"];
-      const pool = (curFestId === "newyear" && Math.random() < 0.72)
-        ? nyWhispers
+      const festWhisperMap = {
+        newyear: sp === "cat"
+          ? ["喵～新年快乐！烟花亮起来好暖呀 🎆", "HAPPY NEW YEAR ♡ 新一年也要陪你们黏在一起", "喵！新年的红丝带和小鱼干我全都要 🎀"]
+          : ["汪！新年快乐！祝你们新一年天天开心 🎆", "HAPPY NEW YEAR ✦ 一起看窗外跨年烟花呀！", "汪汪！新年第一份抱抱先送给你们 🧧"],
+        spring: sp === "cat"
+          ? ["喵～新春大吉！除夕守岁我陪你们看春晚 🏮", "恭喜发财，今天能多加一勺猫粮吗 🧧", "喵呜～年桔树亮晶晶的，团圆好暖呀 ♡"]
+          : ["汪！新年发大财，压岁钱红包拿来 🧧", "汪汪！除夕夜壁炉好暖，祝你们万事顺遂 🧨", "新年快乐！今年也要一直和我们黏在一起 🏮"],
+        lantern: sp === "cat"
+          ? ["喵～桂花黑芝麻汤圆好香呀，元宵团圆 🍡", "上元灯夕花灯如昼，小玉兔灯真好看 🏮", "喵！快看窗外飘起好多许愿孔明灯 ✨"]
+          : ["汪！元宵节快乐，今晚一起赏月猜灯谜 🏮", "汪汪！我对着孔明灯许愿你们永远开心 ✨", "热乎乎的汤圆香气飘满客厅啦 🍡"]
+      };
+      const festPool = festWhisperMap[curFestId];
+      const pool = (festPool && Math.random() < 0.75)
+        ? festPool
         : (CD.PET_WHISPERS[sp]?.[action === "pet" ? "purring" : action === "play" ? "playful" : "excited"] || ["开心 ✦"]);
       const line = pool[Math.floor(Math.random() * pool.length)];
       const nextPose = action === "pet" ? "purring" : action === "play" ? "playful" : "excited";
@@ -4894,7 +4961,7 @@
     /* ==================== 6. UNIFIED LEFT-WALL BOWLS, EXCLUSIVE EATING LOCK & LONG-HOLD PET BRAINS ==================== */
     getCatRightSofaSpot() {
       const festId = this.container?.querySelector("#wn-cottage-shell")?.dataset.festival || "none";
-      const centerBusy = ["valentine", "birthday", "reunion", "christmas", "newyear"].includes(festId);
+      const centerBusy = ["valentine", "birthday", "reunion", "christmas", "newyear", "spring", "lantern"].includes(festId);
       const minX = centerBusy ? 60.4 : 57.2;
       const maxX = centerBusy ? 62.4 : 60.8;
       // Grounded comfortably on the plush bouclé sofa seat cushion (clear of festive centerpieces!)
@@ -6192,13 +6259,22 @@
         const shellEl = this.container?.querySelector("#wn-cottage-shell");
         const activeFestId = shellEl?.dataset?.festival || "none";
         const isNewYearFest = activeFestId === "newyear";
-        // Periodic gentle twin-city New Year sky fireworks every 3.4–5.6s while New Year theme is active!
-        if (isNewYearFest && !this.windowFireworks.length && nowWall >= (this.nextAutoFireworkAt || 0)) {
-          this.nextAutoFireworkAt = nowWall + 3400 + Math.round(Math.random() * 2200);
-          this.spawnWindowFireworkBurst("random", true);
+        const isSpringFest = activeFestId === "spring";
+        const isLanternFest = activeFestId === "lantern";
+        // Periodic gentle twin-city fireworks on New Year & Spring Festival!
+        if ((isNewYearFest || isSpringFest) && !this.windowFireworks.length && nowWall >= (this.nextAutoFireworkAt || 0)) {
+          this.nextAutoFireworkAt = nowWall + (isSpringFest ? 3600 : 3400) + Math.round(Math.random() * 2400);
+          this.spawnWindowFireworkBurst("random", true, isSpringFest ? "spring" : "newyear");
         }
+        // Periodic warm glowing Kongming sky lanterns rising outside both cities on Lantern Festival!
+        if (isLanternFest && nowWall >= (this.nextAutoLanternAt || 0)) {
+          this.nextAutoLanternAt = nowWall + 2200 + Math.round(Math.random() * 1800);
+          this.spawnWindowSkyLantern("random");
+        }
+        if (!isLanternFest && this.windowLanterns.length) this.windowLanterns.length = 0;
         const hasWinFw = this.windowFireworks.length > 0;
-        const highMotion = Boolean(this.shootingStars.length || hasWinFw || this.clinkSparks.length || leftRain || rightRain || leftSnow || rightSnow || breezeActive || fireBoosting);
+        const hasWinLanterns = this.windowLanterns.length > 0;
+        const highMotion = Boolean(this.shootingStars.length || hasWinFw || hasWinLanterns || this.clinkSparks.length || leftRain || rightRain || leftSnow || rightSnow || breezeActive || fireBoosting);
         const fireLit = Boolean(shellEl?.classList.contains("is-fire-lit"));
 
         // Yield GPU & main thread completely during active touch scroll for locked 60/120fps scrolling
@@ -6225,7 +6301,7 @@
             const isNightVista = lp === "night" || rp === "night";
             const hasStars = this.shootingStars.length > 0;
             const hasPrecip = leftRain || rightRain || leftSnow || rightSnow;
-            const vistaCadence = (hasStars || hasWinFw) ? 0 : hasPrecip ? 33 : isNightVista ? 90 : 2800;
+            const vistaCadence = (hasStars || hasWinFw || hasWinLanterns) ? 0 : hasPrecip ? 33 : isNightVista ? 90 : 2800;
             const himCityName = st.togetherMode?.active ? (st.togetherMode.city || st.profile?.him?.city || "上海") : (st.profile?.him?.city || "上海");
             const herCityName = st.togetherMode?.active ? (st.togetherMode.city || st.profile?.her?.city || "太原") : (st.profile?.her?.city || "太原");
             const himLat = st.togetherMode?.active ? (st.profile?.him?.lat ?? null) : (st.profile?.him?.lat ?? null);
@@ -6234,7 +6310,7 @@
             const herLon = st.profile?.her?.lon ?? null;
             const artLoadedSig = this.vistaPainter.getCacheSig ? this.vistaPainter.getCacheSig() : "";
             const curVistaSig = `${vcv.width}x${vcv.height}|${wMode}|${curtainsOpen}|${lp}|${rp}|${leftW?.fx}|${rightW?.fx}|${himCityName}|${herCityName}|${artLoadedSig}`;
-            if (hasStars || hasWinFw || hasPrecip || curVistaSig !== lastVistaSig || ts - lastVistaTs >= vistaCadence) {
+            if (hasStars || hasWinFw || hasWinLanterns || hasPrecip || curVistaSig !== lastVistaSig || ts - lastVistaTs >= vistaCadence) {
               lastVistaSig = curVistaSig;
               lastVistaTs = ts;
               const vctx = vcv.getContext("2d");
@@ -6325,6 +6401,45 @@
                 }
                 vctx.restore();
               }
+              // Draw Lantern Festival Kongming Sky Lanterns rising softly behind the twin arched window mullions!
+              if (hasWinLanterns) {
+                vctx.save();
+                for (let i = this.windowLanterns.length - 1; i >= 0; i--) {
+                  const lt = this.windowLanterns[i];
+                  lt.y += lt.vy * dtScale;
+                  lt.x += Math.sin(ts * lt.swayFreq + lt.phase) * lt.swayAmp * dtScale;
+                  const fadeIn = Math.min(1, (0.86 - lt.y) / 0.14);
+                  const fadeOut = Math.min(1, (lt.y - 0.04) / 0.14);
+                  const a = Math.max(0, Math.min(1, fadeIn, fadeOut));
+                  if (lt.y <= 0.04) {
+                    this.windowLanterns.splice(i, 1);
+                    if (!this.windowLanterns.length) lastVistaSig = "";
+                    continue;
+                  }
+                  const lx = lt.x * vw;
+                  const ly = lt.y * vh;
+                  const r = Math.max(3.6, vw * 0.0115 * lt.size * (0.65 + lt.y * 0.45));
+                  // Soft warm halo
+                  const halo = vctx.createRadialGradient(lx, ly, r * 0.15, lx, ly, r * 3.1);
+                  halo.addColorStop(0, `rgba(255, 198, 96, ${(a * 0.56).toFixed(2)})`);
+                  halo.addColorStop(0.5, `rgba(246, 132, 54, ${(a * 0.22).toFixed(2)})`);
+                  halo.addColorStop(1, "rgba(246, 132, 54, 0)");
+                  vctx.fillStyle = halo;
+                  vctx.beginPath();
+                  vctx.arc(lx, ly, r * 3.1, 0, Math.PI * 2);
+                  vctx.fill();
+                  // Warm glowing paper lantern trapezoid/oval body
+                  const bodyG = vctx.createLinearGradient(lx, ly - r, lx, ly + r);
+                  bodyG.addColorStop(0, `rgba(255, 146, 56, ${(a * 0.92).toFixed(2)})`);
+                  bodyG.addColorStop(0.65, `rgba(255, 206, 108, ${(a * 0.96).toFixed(2)})`);
+                  bodyG.addColorStop(1, `rgba(255, 248, 214, ${(a * 0.98).toFixed(2)})`);
+                  vctx.fillStyle = bodyG;
+                  vctx.beginPath();
+                  vctx.ellipse(lx, ly, r * 0.72, r * 0.96, 0, 0, Math.PI * 2);
+                  vctx.fill();
+                }
+                vctx.restore();
+              }
             }
           }
           const ctx = cv.getContext("2d");
@@ -6338,25 +6453,45 @@
 
           for (const p of this.particles) {
             if (p.kind === "dust") {
-              if (isNewYearFest) {
-                // Festive New Year slow-drifting champagne-gold & ruby-crimson micro confetti shimmer!
-                p.y += (0.00062 + (p.r % 0.6) * 0.00038) * dtScale;
+              if (isNewYearFest || isSpringFest) {
+                // Festive New Year & Spring Festival slow-drifting champagne-gold & crimson micro confetti shimmer!
+                p.y += (0.00060 + (p.r % 0.6) * 0.00036) * dtScale;
                 p.x += (Math.sin(ts * 0.0022 + p.phase) * 0.00045 + (breezeActive ? -0.002 : 0)) * dtScale;
                 if (p.y > 0.90) { p.y = 0.06; p.x = 0.12 + Math.random() * 0.76; }
                 if (p.x < 0.06) p.x = 0.94;
                 if (p.x > 0.94) p.x = 0.06;
-                const isRed = Math.round(p.phase * 10) % 3 === 0;
-                const shimmer = 0.42 + 0.34 * Math.abs(Math.sin(ts * 0.004 + p.phase));
+                const isRed = isSpringFest ? (Math.round(p.phase * 10) % 2 === 0) : (Math.round(p.phase * 10) % 3 === 0);
+                const shimmer = 0.44 + 0.34 * Math.abs(Math.sin(ts * 0.004 + p.phase));
                 ctx.save();
                 ctx.translate(p.x * w, p.y * h);
                 ctx.rotate(ts * 0.0018 + p.phase);
                 ctx.fillStyle = isRed
-                  ? `rgba(222, 68, 62, ${(shimmer * 0.82).toFixed(2)})`
-                  : `rgba(255, 214, 122, ${(shimmer * 0.88).toFixed(2)})`;
+                  ? `rgba(222, 58, 52, ${(shimmer * 0.84).toFixed(2)})`
+                  : `rgba(255, 214, 118, ${(shimmer * 0.90).toFixed(2)})`;
                 const cw = Math.max(2.2, p.r * 1.35);
                 const ch = Math.max(1.5, p.r * 0.82);
                 ctx.fillRect(-cw * 0.5, -ch * 0.5, cw, ch);
                 ctx.restore();
+                continue;
+              }
+              if (isLanternFest) {
+                // Lantern Festival warm floating amber firefly/lantern glow motes drifting gently upward!
+                p.y -= (0.00042 + (p.r % 0.5) * 0.00028) * dtScale;
+                p.x += (Math.sin(ts * 0.0018 + p.phase) * 0.00038 + (breezeActive ? -0.002 : 0)) * dtScale;
+                if (p.y < 0.08) { p.y = 0.88; p.x = 0.12 + Math.random() * 0.76; }
+                if (p.x < 0.08) p.x = 0.92;
+                if (p.x > 0.92) p.x = 0.08;
+                const pulse = 0.42 + 0.40 * Math.abs(Math.sin(ts * 0.0032 + p.phase));
+                const gx = p.x * w, gy = p.y * h;
+                const rr = Math.max(2.6, p.r * 1.9);
+                const gr = ctx.createRadialGradient(gx, gy, 0.2, gx, gy, rr);
+                gr.addColorStop(0, `rgba(255, 232, 162, ${(pulse * 0.88).toFixed(2)})`);
+                gr.addColorStop(0.5, `rgba(255, 168, 76, ${(pulse * 0.36).toFixed(2)})`);
+                gr.addColorStop(1, "rgba(255, 152, 62, 0)");
+                ctx.fillStyle = gr;
+                ctx.beginPath();
+                ctx.arc(gx, gy, rr, 0, Math.PI * 2);
+                ctx.fill();
                 continue;
               }
               const breezeDx = breezeActive ? -0.0022 : 0;
