@@ -1311,44 +1311,46 @@ function safeJsonParse(raw, fallback = {}) {
   }
 }
 
-/* ==================== SCHEMA INITIALIZATION (PER-DB WEAKMAP CACHED) ==================== */
-const gymSchemaPromisesByDb = new WeakMap();
+/* ==================== SCHEMA INITIALIZATION (PER-DB WEAKSET READY FLAG) ==================== */
+// Store ONLY completion readiness (WeakSet), NEVER an in-flight Promise!
+// In Cloudflare Workers, caching an in-flight Promise across requests causes a canceled cold request
+// to permanently poison the isolate with cross-request IoContext errors (instant 1ms HTTP 500s).
+const gymSchemaReadyByDb = new WeakSet();
 
 export async function ensureGymTables(db) {
-  let pending = gymSchemaPromisesByDb.get(db);
-  if (pending) return pending;
-  pending = (async () => {
-    // 1-query read-only fast path: avoids 20+ sequential DDL/seed D1 RPCs on live D1
-    try {
-      const probe = await db
-        .prepare(
-          `SELECT
-             (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (
-               'gym_workouts','gym_body_metrics','gym_goals','gym_photos',
-               'gym_cheers','gym_messages','gym_partner_status','gym_rest_days',
-               'gym_guide_likes','gym_guide_comments','gym_guide_media'
-             )) AS tbl_cnt,
-             (SELECT COUNT(*) FROM pragma_table_info('gym_workouts') WHERE name = 'joined_from_id') AS has_joined,
-             (SELECT COUNT(*) FROM pragma_table_info('gym_guides') WHERE name = 'workout_ref_json') AS has_wk_ref,
-             (SELECT COUNT(*) FROM pragma_table_info('gym_guides') WHERE name = 'source_ref_json') AS has_src_ref,
-             (SELECT COUNT(*) FROM gym_goals WHERE owner_role IN ('him','her')) AS goals_cnt,
-             (SELECT COUNT(*) FROM gym_partner_status WHERE owner_role IN ('him','her')) AS status_cnt`
-        )
-        .first();
-      if (
-        probe &&
-        Number(probe.tbl_cnt) >= 11 &&
-        Number(probe.has_joined) >= 1 &&
-        Number(probe.has_wk_ref) >= 1 &&
-        Number(probe.has_src_ref) >= 1 &&
-        Number(probe.goals_cnt) >= 2 &&
-        Number(probe.status_cnt) >= 2
-      ) {
-        return;
-      }
-    } catch {
-      // Fresh/unmigrated DB — fall through to DDL + seed
+  if (!db || gymSchemaReadyByDb.has(db)) return;
+  // 1-query read-only fast path: avoids 20+ sequential DDL/seed D1 RPCs on live D1
+  try {
+    const probe = await db
+      .prepare(
+        `SELECT
+           (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (
+             'gym_workouts','gym_body_metrics','gym_goals','gym_photos',
+             'gym_cheers','gym_messages','gym_partner_status','gym_rest_days',
+             'gym_guide_likes','gym_guide_comments','gym_guide_media'
+           )) AS tbl_cnt,
+           (SELECT COUNT(*) FROM pragma_table_info('gym_workouts') WHERE name = 'joined_from_id') AS has_joined,
+           (SELECT COUNT(*) FROM pragma_table_info('gym_guides') WHERE name = 'workout_ref_json') AS has_wk_ref,
+           (SELECT COUNT(*) FROM pragma_table_info('gym_guides') WHERE name = 'source_ref_json') AS has_src_ref,
+           (SELECT COUNT(*) FROM gym_goals WHERE owner_role IN ('him','her')) AS goals_cnt,
+           (SELECT COUNT(*) FROM gym_partner_status WHERE owner_role IN ('him','her')) AS status_cnt`
+      )
+      .first();
+    if (
+      probe &&
+      Number(probe.tbl_cnt) >= 11 &&
+      Number(probe.has_joined) >= 1 &&
+      Number(probe.has_wk_ref) >= 1 &&
+      Number(probe.has_src_ref) >= 1 &&
+      Number(probe.goals_cnt) >= 2 &&
+      Number(probe.status_cnt) >= 2
+    ) {
+      gymSchemaReadyByDb.add(db);
+      return;
     }
+  } catch {
+    // Fresh/unmigrated DB — fall through to DDL + seed
+  }
     const stmts = [
       `CREATE TABLE IF NOT EXISTS gym_workouts (
         id TEXT PRIMARY KEY,
@@ -1590,12 +1592,7 @@ export async function ensureGymTables(db) {
       )
       .bind(now)
       .run();
-  })().catch((err) => {
-    gymSchemaPromisesByDb.delete(db);
-    throw err;
-  });
-  gymSchemaPromisesByDb.set(db, pending);
-  return pending;
+  gymSchemaReadyByDb.add(db);
 }
 
 /* ==================== HYDRATORS & SUMMARY ENGINE ==================== */

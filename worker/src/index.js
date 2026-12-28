@@ -4935,7 +4935,11 @@ export default {
       if (error instanceof URIError) {
         return withCors(jsonResponse({ error: "无效的 URL 编码参数" }, 400));
       }
-      console.error("[journal-worker-error]", error);
+      console.error(
+        "[journal-worker-error]",
+        `${error?.name || typeof error}: ${error?.message || String(error)}`,
+        error?.stack || ""
+      );
       return withCors(jsonResponse({ error: "服务器内部错误，请稍后重试。" }, 500));
     }
   }
