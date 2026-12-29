@@ -411,6 +411,11 @@
       this.petActionTimers = { pet_cat: 0, pet_dog: 0 };
       this.petBusyUntil = { pet_cat: 0, pet_dog: 0 };
       this.petJumpRafs = { pet_cat: 0, pet_dog: 0 };
+      this.petMusicTimer = 0;
+      this.petGrooveResetTimers = { pet_cat: 0, pet_dog: 0 };
+      this.wasMusicPlayingForPets = false;
+      this.lastMusicTrackId = "";
+      this.confiscatedAlertTimer = 0;
       this.petBurstLeft = { pet_cat: 2, pet_dog: 2 };
       this.catSofaTurns = 0;
       this.bowls = this.loadBowlState();
@@ -503,12 +508,14 @@
       Object.keys(this.petJumpRafs).forEach((k) => {
         if (this.petJumpRafs[k]) { cancelAnimationFrame(this.petJumpRafs[k]); this.petJumpRafs[k] = 0; }
       });
+      if (this.petMusicTimer) { clearTimeout(this.petMusicTimer); this.petMusicTimer = 0; }
     }
 
     resumeVisualLoops() {
       if (!this.isVisuallyRunning()) return;
       if (!this.petBrainTimers.pet_cat && !this.petBrainTimers.pet_dog) this.startAiLoop();
       if (!this.fxRaf) this.startFxLoop();
+      this.syncPetMusicLoop();
     }
 
     setActive(active) {
@@ -550,14 +557,18 @@
       this.resumeVisualLoops();
       this.startPulseLoop();
       if (this.turntableUnsub) { try { this.turntableUnsub(); } catch {} }
-      this.turntableUnsub = CD.CottageAudio.onMusicChange((_snap, reason) => {
-        if (reason === "state") this.syncTurntableVisual();
+      this.turntableUnsub = CD.CottageAudio.onMusicChange((snap, reason) => {
+        if (reason === "state") {
+          this.syncTurntableVisual();
+          this.handleMusicStateForPets(snap);
+        }
       });
       this.initMusicSystem();
       const bootPres = this.host.getState?.()?.presence;
       if (bootPres && typeof bootPres === "object") {
         this.applyPresenceSnapshot(bootPres, { isBoot: true, source: "boot" });
       }
+      this.checkConfiscatedAlerts(this.host.getState?.(), { isBoot: true });
     }
 
     setupViewportObserver() {
@@ -609,6 +620,11 @@
         if (this.petJumpRafs[pid]) { cancelAnimationFrame(this.petJumpRafs[pid]); this.petJumpRafs[pid] = 0; }
       });
       this.cachedSceneRect = null;
+      if (this.petMusicTimer) { clearTimeout(this.petMusicTimer); this.petMusicTimer = 0; }
+      if (this.confiscatedAlertTimer) { clearTimeout(this.confiscatedAlertTimer); this.confiscatedAlertTimer = 0; }
+      Object.keys(this.petGrooveResetTimers || {}).forEach((pid) => {
+        if (this.petGrooveResetTimers[pid]) { clearTimeout(this.petGrooveResetTimers[pid]); this.petGrooveResetTimers[pid] = 0; }
+      });
       try { CD.CottageAudio.stopAll(); } catch {}
       this.lastSvgSig = "";
       this.lastPetSig = { pet_cat: "", pet_dog: "" };
@@ -1239,7 +1255,9 @@
                 <!-- Layer 2: Mid-Depth Interactive Objects (Real Wall Frames + 14 Tactile Living Room Objects) -->
                 <div class="wn-layer-mid">
                   <button type="button" class="wn-wall-frame wn-wf-1" id="wn-wf-1" data-frame-slot="frame1" aria-label="右墙左画框 · 点击选照片"></button>
-                  <button type="button" class="wn-wall-frame wn-wf-2 is-visitbook" id="wn-wf-2" aria-label="双城来访手札 · 点击查看双方来访时间与次数"></button>
+                  <button type="button" class="wn-wall-frame wn-wf-2 is-visitbook" id="wn-wf-2" aria-label="左侧挂毯 · 小屋来访手札（记录振国与娜娜到访时间）">
+                    <span class="wn-hotspot-tip">📖 双城来访手札</span>
+                  </button>
                   <button type="button" class="wn-wall-frame wn-wf-3" id="wn-wf-3" data-frame-slot="frame2" aria-label="右墙右画框 · 点击选照片"></button>
 
                   <button type="button" class="wn-hotspot wn-hs-left-art" data-cottage-action="fortune" aria-label="左侧挂画 · 抽一支双城今日幸运签">
@@ -1247,9 +1265,6 @@
                   </button>
                   <button type="button" class="wn-hotspot wn-hs-vase" data-cottage-action="vase" aria-label="壁炉花瓶 · 给橄榄枝洒水养护">
                     <span class="wn-hotspot-tip">💧 养护花瓶绿植</span>
-                  </button>
-                  <button type="button" class="wn-hotspot wn-hs-tapestry" data-cottage-action="notes" aria-label="左侧护墙板 · 双人客厅便利贴墙">
-                    <span class="wn-hotspot-tip">📌 客厅便利贴墙</span>
                   </button>
 
                   <button type="button" class="wn-hotspot wn-hs-window" data-cottage-action="window-weather" aria-label="点击窗户显示或隐藏双城实时天气">
@@ -2054,19 +2069,21 @@
         }
       });
 
-      // Left-of-Window Visit Chronicle (#wn-wf-2): invisible over the original wall tapestry until clicked!
+      // Left-of-Window Visit Chronicle (#wn-wf-2): sits cleanly over the woven wall tapestry!
       const visitFrameEl = shell.querySelector("#wn-wf-2");
       if (visitFrameEl) {
         visitFrameEl.hidden = false;
         visitFrameEl.classList.add("is-visitbook");
         visitFrameEl.classList.remove("is-empty", "is-loading");
-        visitFrameEl.title = "点击打开小屋来访手札";
-        visitFrameEl.setAttribute("aria-label", "小屋来访手札 · 点击查看来访时间与次数");
-        if (visitFrameEl.dataset.sig !== "vb-clean") {
-          visitFrameEl.dataset.sig = "vb-clean";
-          visitFrameEl.innerHTML = "";
+        visitFrameEl.title = "点击查看振国与娜娜的来访时间记录";
+        visitFrameEl.setAttribute("aria-label", "小屋来访手札 · 点击查看振国与娜娜到访时间与次数");
+        if (visitFrameEl.dataset.sig !== "vb-clean-tip") {
+          visitFrameEl.dataset.sig = "vb-clean-tip";
+          visitFrameEl.innerHTML = `<span class="wn-hotspot-tip">📖 双城来访手札</span>`;
         }
       }
+      // Check unseen confiscated hiding-spot alerts whenever live bootstrap refreshes state
+      this.checkConfiscatedAlerts(st, { isBoot: true });
 
       // Patch Corkboard Mini Sticky Notes
       const corkEl = shell.querySelector("#wn-cork-sticky-layer");
@@ -2999,24 +3016,10 @@
           if (maxHiddenTs(nextSpots[partnerRole]) > maxHiddenTs(prevSpots[partnerRole])) {
             this.host.showToast(`✨ 刚才隐约听见屋里传来轻轻翻动东西的声音，${partnerName}好像藏了个小秘密…`, 3600);
           }
-          // Caught notification: find any newly confiscated spot of myRole (names the exact spot!)
-          for (const [sid, nextOwn] of Object.entries(nextSpots[myRole] || {})) {
-            const prevOwn = prevSpots[myRole]?.[sid] || null;
-            if (
-              nextOwn &&
-              nextOwn.status === "confiscated" &&
-              nextOwn.foundBy !== myRole &&
-              Number(nextOwn.updatedAtMs || 0) > Number(prevOwn?.updatedAtMs || 0)
-            ) {
-              const sm = HIDING_SPOT_MAP[sid] || HIDING_SPOT_MAP.rug;
-              const replyTxt = nextOwn.replyNote ? ` · TA留言：“${nextOwn.replyNote}”` : "";
-              this.host.showToast(
-                `😱 糟糕！${partnerName}翻看【${sm.label}】时发现了你藏的「${nextOwn.title}」，已光荣没收充公${replyTxt}`,
-                4800
-              );
-              break;
-            }
-          }
+          // Caught notification: check both real-time pulse and unseen offline confiscations!
+          this.checkConfiscatedAlerts(st, { isBoot: false });
+        } else {
+          this.checkConfiscatedAlerts(st, { isBoot: true });
         }
       }
       if (!prev) return;
@@ -3468,8 +3471,26 @@
             }
           </div>
           <p class="wn-vb-footnote">每次打开小屋自动记一笔（60 分钟内重复刷新不重复计数，时间轴仅显示近 3 天记录），数据双向同步并归档至云盘。</p>
+          <div class="wn-vb-links">
+            <button type="button" class="wn-spot-flip-btn" id="wn-vb-spot-tapestry">
+              <span>🧵 掀开编织挂毯背面</span>
+              <em>翻找或藏小秘密 ›</em>
+            </button>
+            <button type="button" class="wn-spot-flip-btn" id="wn-vb-open-notes">
+              <span>📌 客厅温馨便利贴墙</span>
+              <em>写张小叮嘱 ›</em>
+            </button>
+          </div>
         </div>
       `;
+      bodyEl.querySelector("#wn-vb-spot-tapestry")?.addEventListener("click", () => {
+        CD.CottageAudio.playFoley("chime");
+        this.openRugSecretModal("spot", null, "tapestry");
+      });
+      bodyEl.querySelector("#wn-vb-open-notes")?.addEventListener("click", () => {
+        CD.CottageAudio.playFoley("chime");
+        this.openNotesModal();
+      });
       this.host.openModal("wn-simple-modal");
     }
 
@@ -4184,6 +4205,256 @@
         }
       }
       this.openRugSecretModal("event", picked, "rug");
+    }
+
+    // Offline + Real-Time Caught/Confiscated Alert (guarantees hider is ALWAYS notified upon entering Cottage!)
+    getSeenConfiscatedSet() {
+      try {
+        const raw = localStorage.getItem("withnana-seen-confiscated-v1");
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : []);
+      } catch {
+        return new Set();
+      }
+    }
+
+    markConfiscatedSeen(key) {
+      if (!key) return;
+      try {
+        const list = [...this.getSeenConfiscatedSet()];
+        if (!list.includes(key)) {
+          list.unshift(key);
+          localStorage.setItem("withnana-seen-confiscated-v1", JSON.stringify(list.slice(0, 40)));
+        }
+      } catch {}
+    }
+
+    checkConfiscatedAlerts(st, { isBoot = false } = {}) {
+      if (!st?.cottageV2?.prefs || !st?.viewer?.role || !this.mounted) return;
+      const myRole = st.viewer.role;
+      const prefs = st.cottageV2.prefs;
+      const seen = this.getSeenConfiscatedSet();
+      const candidates = [];
+
+      const spots = this.getHidingSpotsMap(prefs);
+      for (const [sid, item] of Object.entries(spots[myRole] || {})) {
+        if (!item || item.status !== "confiscated" || item.foundBy === myRole) continue;
+        const ts = Number(item.updatedAtMs || Date.parse(item.foundAt || "") || 0);
+        const key = `${item.id}:${ts || item.foundAt || sid}`;
+        if (!seen.has(key)) {
+          candidates.push({
+            key,
+            ts,
+            spotId: sid,
+            kind: item.kind || "stash_money",
+            amount: Number(item.amount || 0),
+            title: item.title || "小秘密",
+            replyNote: item.replyNote || "",
+            foundBy: item.foundBy || (myRole === "him" ? "her" : "him"),
+            foundAt: item.foundAt || ""
+          });
+        }
+      }
+
+      const cutoffMs = Date.now() - 14 * 24 * 3600 * 1000;
+      const hist = Array.isArray(prefs.rugHistory) ? prefs.rugHistory : [];
+      for (const h of hist) {
+        if (!h || h.by !== myRole || h.status !== "confiscated" || h.foundBy === myRole) continue;
+        const ts = Date.parse(h.foundAt || "") || 0;
+        if (ts && ts < cutoffMs) continue;
+        const sid = h.spotId && HIDING_SPOT_MAP[h.spotId] ? h.spotId : "rug";
+        const key = `${h.id}:${ts || h.foundAt || sid}`;
+        const dupId = candidates.some((c) => c.key.startsWith(`${h.id}:`));
+        const seenSameId = [...seen].some((k) => k.startsWith(`${h.id}:`));
+        if (!seen.has(key) && !dupId && !seenSameId) {
+          candidates.push({
+            key,
+            ts,
+            spotId: sid,
+            kind: h.kind || "stash_money",
+            amount: Number(h.amount || 0),
+            title: h.title || "小秘密",
+            replyNote: h.replyNote || "",
+            foundBy: h.foundBy || (myRole === "him" ? "her" : "him"),
+            foundAt: h.foundAt || ""
+          });
+        }
+      }
+
+      if (!candidates.length) return;
+      candidates.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      const latest = candidates[0];
+      candidates.forEach((c) => this.markConfiscatedSeen(c.key));
+
+      const showNow = () => {
+        if (!this.mounted || !this.tabActive) return;
+        this.openConfiscatedNoticeModal(latest, this.host.getState?.() || st);
+      };
+
+      if (this.confiscatedAlertTimer) { clearTimeout(this.confiscatedAlertTimer); this.confiscatedAlertTimer = 0; }
+      if (isBoot) {
+        this.confiscatedAlertTimer = window.setTimeout(() => {
+          this.confiscatedAlertTimer = 0;
+          showNow();
+        }, 850);
+      } else {
+        showNow();
+      }
+    }
+
+    openConfiscatedNoticeModal(item, st) {
+      if (!item) return;
+      const myRole = st?.viewer?.role || "him";
+      const partnerName = myRole === "him" ? (st?.profile?.her?.name || "娜娜") : (st?.profile?.him?.name || "振国");
+      const spotMeta = HIDING_SPOT_MAP[item.spotId] || HIDING_SPOT_MAP.rug;
+      const isMoney = item.kind === "stash_money";
+      const fundTotal = Number(st?.cottageV2?.prefs?.rugFund || 0);
+      const foundTimeStr = (() => {
+        const ms = Date.parse(item.foundAt || "") || item.ts || 0;
+        if (!ms) return "";
+        const bj = new Date(ms + 8 * 3600 * 1000);
+        return `${bj.toISOString().slice(5, 10)} ${bj.toISOString().slice(11, 16)}`;
+      })();
+
+      CD.CottageAudio.playFoley("chime");
+      this.spawnSceneFloat(50, 74, isMoney ? ["😱", "💰", "💸", "♡"] : ["💕", "🎁", "✨", "♡"], 9);
+
+      const existingModal = document.getElementById("wn-simple-modal");
+      if (existingModal && !existingModal.hidden) {
+        const replyTxt = item.replyNote ? ` · “${item.replyNote}”` : "";
+        this.host.showToast(
+          `😱 ${partnerName}翻看【${spotMeta.label}】时没收了你的「${item.title}」${replyTxt}`,
+          {
+            duration: 5600,
+            action: { label: "去看看 ›", onClick: () => this.openRugSecretModal("spot", null, item.spotId) }
+          }
+        );
+        return;
+      }
+
+      const titleEl = document.getElementById("wn-simple-title");
+      const bodyEl = document.getElementById("wn-simple-body");
+      if (!titleEl || !bodyEl) return;
+
+      titleEl.textContent = isMoney ? "😱 糟糕！私房钱被抓包充公啦" : "💕 你藏的小惊喜被发现啦";
+      bodyEl.innerHTML = `
+        <div class="wn-caught-alert-modal">
+          <div class="wn-caught-alert-hero">
+            <span class="wn-caught-alert-ico" aria-hidden="true">${isMoney ? "💰" : "🎁"}</span>
+            <div class="wn-caught-alert-copy">
+              <span class="wn-caught-alert-pill">${spotMeta.icon} 抓包地点 · ${esc(spotMeta.label)}${foundTimeStr ? ` · ${esc(foundTimeStr)}` : ""}</span>
+              <h4>${esc(item.title)}</h4>
+              <p>${esc(partnerName)}在翻看${esc(spotMeta.label)}时眼尖发现了你藏的小秘密${isMoney ? "，全屋私房钱已光荣充公归零并转入双人甜蜜基金！" : "，并且开心收下了这份心意 ♡"}</p>
+            </div>
+          </div>
+          ${item.replyNote ? `<blockquote class="wn-rug-caught-note">${esc(partnerName)}现场留言：“${esc(item.replyNote)}”</blockquote>` : ""}
+          ${isMoney ? `<div class="wn-rug-fund-bar"><div class="wn-rug-fund-left"><span>💰 当前双人甜蜜基金</span><strong>¥${fundTotal.toLocaleString("zh-CN")}</strong></div><span class="wn-rug-fund-hint">换个更隐秘的角落重新攒吧～</span></div>` : ""}
+          <div class="wn-caught-alert-acts">
+            <button type="button" class="wn-btn-primary wn-btn-sm" id="wn-caught-ack-btn">${isMoney ? "认栽啦 😂" : "好开心 ♡"}</button>
+            <button type="button" class="wn-ghost-btn wn-btn-sm" id="wn-caught-inspect-btn">去看看${esc(spotMeta.short)}</button>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelector("#wn-caught-ack-btn")?.addEventListener("click", () => {
+        this.host.closeModal("wn-simple-modal");
+      });
+      bodyEl.querySelector("#wn-caught-inspect-btn")?.addEventListener("click", () => {
+        this.openRugSecretModal("spot", null, item.spotId);
+      });
+      this.host.openModal("wn-simple-modal");
+    }
+
+    // Playful random pet reactions when vinyl music is playing unmuted!
+    handleMusicStateForPets(snap) {
+      const ms = snap || CD.CottageAudio.getMusicState?.() || {};
+      const audible = Boolean(ms.playing && !CD.CottageAudio.localMuted);
+      const trackId = ms.track?.id || ms.track?.title || "";
+      const justStarted = audible && (!this.wasMusicPlayingForPets || (trackId && trackId !== this.lastMusicTrackId));
+      this.wasMusicPlayingForPets = audible;
+      if (trackId) this.lastMusicTrackId = trackId;
+
+      if (!audible) {
+        if (this.petMusicTimer) { clearTimeout(this.petMusicTimer); this.petMusicTimer = 0; }
+        return;
+      }
+      if (justStarted && this.isVisuallyRunning()) {
+        if (this.petMusicTimer) { clearTimeout(this.petMusicTimer); this.petMusicTimer = 0; }
+        this.petMusicTimer = window.setTimeout(() => {
+          this.petMusicTimer = 0;
+          this.triggerPetMusicGroove({ isTrackStart: true });
+          this.syncPetMusicLoop();
+        }, randRange(1500, 2500));
+      } else {
+        this.syncPetMusicLoop();
+      }
+    }
+
+    syncPetMusicLoop() {
+      if (this.petMusicTimer) return;
+      const ms = CD.CottageAudio.getMusicState?.() || {};
+      if (!ms.playing || CD.CottageAudio.localMuted || !this.isVisuallyRunning()) return;
+      this.petMusicTimer = window.setTimeout(() => {
+        this.petMusicTimer = 0;
+        const cur = CD.CottageAudio.getMusicState?.() || {};
+        if (!cur.playing || CD.CottageAudio.localMuted || !this.isVisuallyRunning()) return;
+        this.triggerPetMusicGroove({ isTrackStart: false });
+        this.syncPetMusicLoop();
+      }, randRange(16000, 28000));
+    }
+
+    triggerPetMusicGroove({ isTrackStart = false } = {}) {
+      if (!this.isVisuallyRunning() || !this.container) return;
+      const ms = CD.CottageAudio.getMusicState?.() || {};
+      if (!ms.playing || CD.CottageAudio.localMuted) return;
+      const now = Date.now();
+      const bjHr = CD.getBeijingHour ? CD.getBeijingHour() : 20;
+      const isDeepNight = bjHr >= 23.5 || bjHr < 6.0;
+      if (isDeepNight && !isTrackStart) return;
+
+      const eligible = ["pet_cat", "pet_dog"].filter((pid) => {
+        if (this.activeEaterPetId === pid) return false;
+        if (now < (this.petBusyUntil[pid] || 0)) return false;
+        return true;
+      });
+      if (!eligible.length) return;
+      const petId = eligible[Math.floor(Math.random() * eligible.length)];
+      const isCat = petId === "pet_cat";
+      const sp = isCat ? "cat" : "dog";
+      const pos = this.petPositions[petId];
+      if (!pos) return;
+
+      const happyPoses = isCat
+        ? (pos.zone === "sofa" ? ["knead", "purring", "curious_tilt", "stretch"] : ["belly_roll", "bat_yarn", "purring", "curious_tilt"])
+        : ["tail_chase", "fetch_hop", "play_bow", "belly_rub", "purring"];
+      const nextPose = happyPoses[Math.floor(Math.random() * happyPoses.length)];
+      pos.pose = nextPose;
+      this.petBusyUntil[petId] = now + 4200;
+      this.setPetPoseHold(petId, nextPose, randRange(9000, 14000));
+      this.syncState(false);
+
+      const actorEl = this.container.querySelector(isCat ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
+      if (actorEl) {
+        actorEl.classList.remove("is-music-groove");
+        void actorEl.offsetWidth;
+        actorEl.classList.add("is-music-groove");
+        if (this.petGrooveResetTimers[petId]) clearTimeout(this.petGrooveResetTimers[petId]);
+        this.petGrooveResetTimers[petId] = window.setTimeout(() => {
+          actorEl.classList.remove("is-music-groove");
+          this.petGrooveResetTimers[petId] = 0;
+        }, 3800);
+      }
+
+      const notes = ["🎵", "🎶", "✨", "♡"];
+      this.spawnBurst(petId, notes[Math.floor(Math.random() * 2)], 3);
+      const trackTitle = String(ms.track?.title || "").trim().slice(0, 18);
+      const pool = CD.PET_WHISPERS[sp]?.music || ["跟着音乐摇尾巴 🎵"];
+      let line = pool[Math.floor(Math.random() * pool.length)];
+      if (trackTitle && (isTrackStart || Math.random() < 0.36)) {
+        line = isCat
+          ? `喵呜～正在放《${trackTitle}》，耳朵跟着节拍摇起来 🎵`
+          : `汪！听见《${trackTitle}》尾巴忍不住跟着打拍子 🎶`;
+      }
+      this.showPetBubble(petId, line, 3400);
     }
 
     openRugSecretModal(initialMode = "event", randomEvent = null, initialSpotId = "rug") {
@@ -8352,8 +8623,20 @@
           btn.addEventListener("click", async () => {
             const tid = btn.dataset.delTrack;
             if (!tid) return;
-            const tr = this.cloudTracks.find((x) => x.id === tid);
-            if (!window.confirm(`确定从 Google 云盘唱片架移除「${tr?.title || "这首唱片"}」吗？`)) return;
+            if (btn.dataset.armed !== "1") {
+              btn.dataset.armed = "1";
+              const orig = btn.textContent;
+              btn.textContent = "确认？";
+              window.setTimeout(() => {
+                if (btn.dataset.armed === "1") {
+                  btn.dataset.armed = "";
+                  btn.textContent = orig;
+                }
+              }, 3200);
+              return;
+            }
+            btn.dataset.armed = "";
+            btn.disabled = true;
             const res = await this.host.apiFetch(`/music/${encodeURIComponent(tid)}`, { method: "DELETE" });
             if (res.ok) {
               if (CD.CottageAudio.musicTrack?.id === tid) CD.CottageAudio.stopCloudTrack();
@@ -8361,6 +8644,8 @@
               this.host.showToast("已从云盘唱片架移除", 1800);
               this.syncTurntableVisual();
               renderStudio();
+            } else {
+              btn.disabled = false;
             }
           });
         });

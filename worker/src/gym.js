@@ -4815,9 +4815,11 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const title = cleanStr(sess.title || "力量训练", 60) || "力量训练";
     const category = sess.category === "posture" ? "posture" : "fitness";
 
+    const wkId = genId("wk");
     const cleanSession = {
       id: cleanStr(sess.id || "", 40) || genId("ogs"),
       routineId: cleanStr(sess.routineId || "", 40),
+      linkedWorkoutId: wkId,
       title,
       category,
       date: workoutDate,
@@ -4850,7 +4852,6 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .run();
 
     // Auto-create linked gym_workouts entry so weekly rings, streaks, and Cottage chat sync seamlessly!
-    const wkId = genId("wk");
     const calories = estimateCalories(category, durationMin, totalSets >= 12 ? "intense" : "moderate");
     const summaryParts = [`${totalSets} 组`];
     if (totalVolumeKg > 0) summaryParts.push(`总容量 ${totalVolumeKg.toLocaleString("zh-CN")} kg`);

@@ -309,7 +309,7 @@
             </div>
           </div>
           <div class="kr-og-active-foot">
-            <button type="button" class="kr-og-mini-btn is-danger" id="kr-og-discard-btn">放弃本次</button>
+            <button type="button" class="kr-og-mini-btn is-danger" id="kr-og-discard-btn">🗑 放弃/删除本次</button>
             <button type="button" class="kr-btn-ghost" id="kr-og-add-ex-btn">+ 添加动作</button>
           </div>
         </div>
@@ -402,13 +402,19 @@
       ? `<span>🤝 <strong>${esc(partnerNm)}</strong> 近 7 天已完成 <strong>${ps.weekSessions}</strong> 次力量/计划训练${ps.weekPrs > 0 ? ` · 🏆 突破 ${ps.weekPrs} 项 PR` : ""}</span>`
       : `<span>🤝 <strong>${esc(partnerNm)}</strong> 也在同一训练室 · 完成训练自动同步打卡并提醒 TA</span>`;
 
+    const activeDoneSets = activeWorkout
+      ? (activeWorkout.exercises || []).reduce((acc, ex) => acc + (ex.sets || []).filter((s) => s.done).length, 0)
+      : 0;
     const resumeHtml = activeWorkout
       ? `<div class="kr-og-resume-bar" id="kr-og-resume-bar">
           <div>
             <strong>🔥 训练进行中：${esc(activeWorkout.title)}</strong>
-            <small>已用时 ${formatElapsed(activeWorkout.startedAt)} · 点此继续记组</small>
+            <small>已用时 ${formatElapsed(activeWorkout.startedAt)} · 已完成 ${activeDoneSets} 组</small>
           </div>
-          <span class="kr-og-start-btn">继续 ▶</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button type="button" class="kr-og-mini-btn is-danger" id="kr-og-resume-discard-btn">删除</button>
+            <span class="kr-og-start-btn">继续 ▶</span>
+          </div>
         </div>`
       : "";
 
@@ -586,8 +592,34 @@
   }
 
   /* ==================== ACTIVE WORKOUT FLOW ==================== */
-  function startWorkoutFromRoutine(rt) {
-    if (activeWorkout && !window.confirm("当前有一场未完成的训练，要覆盖并开始新训练吗？")) return;
+  function armTwoTapConfirm(btn, armedText, resetText) {
+    if (!btn) return true;
+    if (btn.dataset.armed === "1") {
+      btn.dataset.armed = "";
+      if (btn._armTimer) { clearTimeout(btn._armTimer); btn._armTimer = 0; }
+      return true;
+    }
+    btn.dataset.armed = "1";
+    const orig = resetText || btn.textContent;
+    btn.textContent = armedText;
+    btn._armTimer = window.setTimeout(() => {
+      if (btn.dataset.armed === "1") {
+        btn.dataset.armed = "";
+        btn.textContent = orig;
+      }
+      btn._armTimer = 0;
+    }, 3500);
+    return false;
+  }
+
+  function startWorkoutFromRoutine(rt, triggerBtn = null) {
+    if (activeWorkout) {
+      const doneCnt = (activeWorkout.exercises || []).reduce((acc, ex) => acc + (ex.sets || []).filter((s) => s.done).length, 0);
+      if (doneCnt > 0 && !armTwoTapConfirm(triggerBtn, "确认覆盖？", triggerBtn?.textContent)) {
+        kr()?.showToast?.("当前有一场已记组的训练，再点一次覆盖开练", 2600);
+        return;
+      }
+    }
     const { prevByEx } = buildHistoryIndex();
     const exercises = (rt?.exercises || []).map((ex) => {
       const prevSets = prevByEx[ex.exerciseId || ex.name] || [];
@@ -787,7 +819,11 @@
         body: JSON.stringify({ session, shareToChat: true })
       });
       if (!res?.ok) throw new Error(res?.data?.error || "保存失败");
-      myState.sessions = [res.data.session || session, ...(myState.sessions || [])];
+      const savedSess = res.data.session || session;
+      if (res.data.workout?.id && !savedSess.linkedWorkoutId) {
+        savedSess.linkedWorkoutId = res.data.workout.id;
+      }
+      myState.sessions = [savedSess, ...(myState.sessions || [])];
       if (res.data.workout && kr()?.getState) {
         const st = kr().getState();
         st.workouts = [res.data.workout, ...(st.workouts || [])];
@@ -942,8 +978,13 @@
   function bindModalEvents() {
     $("kr-og-active-backdrop").addEventListener("click", () => closeActiveModal(true));
     $("kr-og-min-btn").addEventListener("click", () => closeActiveModal(true));
-    $("kr-og-discard-btn").addEventListener("click", () => {
-      if (window.confirm("确定放弃当前未保存的训练？")) closeActiveModal(false);
+    $("kr-og-discard-btn").addEventListener("click", (ev) => {
+      const btn = ev.currentTarget;
+      const doneCnt = (activeWorkout?.exercises || []).reduce((acc, ex) => acc + (ex.sets || []).filter((s) => s.done).length, 0);
+      // Zero-friction 1-tap cancel when user tapped by mistake & completed 0 sets; 2-tap confirm otherwise (never window.confirm!)
+      if (doneCnt > 0 && !armTwoTapConfirm(btn, "确认放弃？", "🗑 放弃/删除本次")) return;
+      closeActiveModal(false);
+      kr()?.showToast?.(doneCnt > 0 ? "已放弃并删除本次训练" : "已取消本次未开始的训练 ✓", 2000);
     });
     $("kr-og-finish-btn").addEventListener("click", finishActiveWorkout);
     $("kr-og-act-title").addEventListener("input", (e) => {
@@ -1024,9 +1065,9 @@
       }
     });
 
-    $("kr-og-drive-pull-btn").addEventListener("click", async () => {
-      if (!window.confirm("从 Google 云盘恢复你的力量训练计划和历史记录？")) return;
-      const btn = $("kr-og-drive-pull-btn");
+    $("kr-og-drive-pull-btn").addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      if (!armTwoTapConfirm(btn, "再点确认从云盘恢复", "⬇️ 从云盘恢复我的档案")) return;
       btn.disabled = true; btn.textContent = "恢复中…";
       try {
         const res = await kr().apiFetch(`${API_BASE}/drive-restore`, { method: "POST" });
@@ -1068,8 +1109,18 @@
     const closeId = e.target.closest("[data-og-close]")?.dataset?.ogClose;
     if (closeId) { $(closeId).hidden = true; return; }
 
+    const resumeDiscardBtn = e.target.closest("#kr-og-resume-discard-btn");
+    if (resumeDiscardBtn) {
+      e.stopPropagation();
+      const doneCnt = (activeWorkout?.exercises || []).reduce((acc, ex) => acc + (ex.sets || []).filter((s) => s.done).length, 0);
+      if (doneCnt > 0 && !armTwoTapConfirm(resumeDiscardBtn, "确认删？", "删除")) return;
+      closeActiveModal(false);
+      kr()?.showToast?.(doneCnt > 0 ? "已删除未完成的训练 ✓" : "已取消本次误触训练 ✓", 2000);
+      return;
+    }
+
     if (e.target.closest("#kr-og-resume-bar")) { openActiveModal(); return; }
-    if (e.target.closest("#kr-og-start-empty-btn")) { startWorkoutFromRoutine(null); return; }
+    if (e.target.closest("#kr-og-start-empty-btn")) { startWorkoutFromRoutine(null, e.target.closest("#kr-og-start-empty-btn")); return; }
     if (e.target.closest("#kr-og-new-rt-btn")) { openRoutineEditor(null); return; }
     if (e.target.closest("#kr-og-open-drive-btn") || e.target.closest("[data-og-open-drive]")) {
       mountModalsOnce();
@@ -1078,10 +1129,11 @@
     }
     if (e.target.closest("#kr-og-jump-pr-btn")) { kr()?.switchTab?.("logs"); return; }
 
-    const startId = e.target.closest("[data-og-start]")?.dataset?.ogStart;
+    const startBtn = e.target.closest("[data-og-start]");
+    const startId = startBtn?.dataset?.ogStart;
     if (startId) {
       const rt = (myState?.routines || []).find((x) => x.id === startId);
-      if (rt) startWorkoutFromRoutine(rt);
+      if (rt) startWorkoutFromRoutine(rt, startBtn);
       return;
     }
 
@@ -1092,22 +1144,49 @@
       return;
     }
 
-    const delRtId = e.target.closest("[data-og-del-rt]")?.dataset?.ogDelRt;
+    const delRtBtn = e.target.closest("[data-og-del-rt]");
+    const delRtId = delRtBtn?.dataset?.ogDelRt;
     if (delRtId) {
-      if (!window.confirm("删除这个训练计划？")) return;
+      if (!armTwoTapConfirm(delRtBtn, "确认？", "删")) return;
       myState.routines = (myState.routines || []).filter((x) => x.id !== delRtId);
       renderTodayCard();
       syncStateToServer();
+      kr()?.showToast?.("已删除训练计划 ✓");
       return;
     }
 
-    const delSessId = e.target.closest("[data-og-del-sess]")?.dataset?.ogDelSess;
+    const delSessBtn = e.target.closest("[data-og-del-sess]");
+    const delSessId = delSessBtn?.dataset?.ogDelSess;
     if (delSessId) {
-      if (!window.confirm("删除这条力量训练记录？")) return;
+      if (!armTwoTapConfirm(delSessBtn, "确认删？", "删除")) return;
+      const targetSess = (myState.sessions || []).find((x) => x.id === delSessId) || null;
       myState.sessions = (myState.sessions || []).filter((x) => x.id !== delSessId);
       renderLogsStatsCard();
       syncStateToServer();
-      kr()?.showToast?.("已删除记录");
+      // Also delete the linked gym_workouts check-in so Today feed, Weekly Rings & Heatmap stay 100% synced!
+      if (targetSess && kr()?.getState) {
+        const st = kr().getState();
+        const me = kr().myRole?.() || "him";
+        const linkedWk = (st.workouts || []).find((w) => {
+          if (w.ownerRole !== me) return false;
+          if (targetSess.linkedWorkoutId && w.id === targetSess.linkedWorkoutId) return true;
+          return w.workoutDate === targetSess.date && w.title === targetSess.title && Number(w.durationMin) === Number(targetSess.durationMin);
+        });
+        if (linkedWk?.id) {
+          kr().apiFetch(`${kr().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(linkedWk.id)}`, { method: "DELETE" })
+            .then((r) => {
+              if (r?.ok) {
+                st.workouts = (st.workouts || []).filter((w) => w.id !== linkedWk.id);
+                kr().recomputeClientSummary?.();
+                kr().markTabsDirty?.(["today", "logs"]);
+                kr().renderNavBadges?.();
+                kr().renderActiveTab?.();
+              }
+            })
+            .catch(() => {});
+        }
+      }
+      kr()?.showToast?.("已删除这条力量训练记录 ✓");
       return;
     }
 
@@ -1256,6 +1335,19 @@
     onTabChange(tab) {
       if (tab === "today") renderTodayCard();
       else if (tab === "logs") renderLogsStatsCard();
+    },
+    removeLinkedSession(workout) {
+      if (!workout || !myState?.sessions?.length) return;
+      const before = myState.sessions.length;
+      myState.sessions = myState.sessions.filter((s) => {
+        if (s.linkedWorkoutId && s.linkedWorkoutId === workout.id) return false;
+        if (s.date === workout.workoutDate && s.title === workout.title && Number(s.durationMin) === Number(workout.durationMin)) return false;
+        return true;
+      });
+      if (myState.sessions.length !== before) {
+        renderLogsStatsCard();
+        syncStateToServer();
+      }
     },
     render: renderAll
   };

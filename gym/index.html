@@ -38,7 +38,9 @@
           }
           // Register Instant App-Shell Service Worker immediately (caches both /gym/ and /withnana/ locally!)
           if ("serviceWorker" in navigator) {
-            navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+            navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
+              .then(function (reg) { try { reg.update(); } catch (e) {} })
+              .catch(function () {});
           }
         } catch (e) {}
       })();
@@ -48,8 +50,8 @@
     <link rel="stylesheet" href="gym-strength.css?v=20261227c">
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
-    <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261214r">
-    <link rel="prefetch" href="../withnana/withnana.js?v=20261214m">
+    <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20261229a">
+    <link rel="prefetch" href="../withnana/withnana.js?v=20261229a">
   </head>
   <body>
     <!-- Ambient Kinetic Studio Backdrop -->
@@ -1367,8 +1369,8 @@
 
     <script src="../assets/site-sso.js?v=20261207m" defer></script>
     <script src="../assets/withnana-security.js?v=20261214s" defer></script>
-    <script src="gym.js?v=20261227a" defer></script>
+    <script src="gym.js?v=20261229a" defer></script>
     <script src="gym-guides.js?v=20261215a" defer></script>
-    <script src="gym-strength.js?v=20261227b" defer></script>
+    <script src="gym-strength.js?v=20261229a" defer></script>
   </body>
 </html>

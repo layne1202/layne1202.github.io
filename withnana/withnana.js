@@ -6475,12 +6475,24 @@
       if (portalState.open) restorePortalVinylPosition();
     });
 
-    // Browser Back button / iOS swipe-back returns cleanly to 暖居 without interrupting music
-    window.addEventListener("popstate", (ev) => {
-      if (portalState.open && !ev.state?.wnPortal) {
+    // Browser Back button / iOS PWA swipe-back returns cleanly to 暖居 without blank screen or music cut
+    const closeIfPortalPopped = () => {
+      if (portalState.open && !window.history.state?.wnPortal && !String(window.location.hash || "").startsWith("#portal-")) {
         closeRoomPortal({ fromPopState: true });
       }
+    };
+    window.addEventListener("popstate", closeIfPortalPopped);
+    window.addEventListener("hashchange", closeIfPortalPopped);
+    window.addEventListener("pageshow", (ev) => {
+      const veil = $("wn-boot-veil");
+      if (veil && state.authenticated) veil.hidden = true;
+      const curtain = $("wn-door-curtain");
+      if (curtain) curtain.hidden = true;
+      if (ev.persisted || (portalState.open && !String(window.location.hash || "").startsWith("#portal-"))) {
+        closeIfPortalPopped();
+      }
     });
+    $("wn-rp-escape-btn")?.addEventListener("click", () => closeRoomPortal());
 
     // Same-origin cross-room doorway bridge (Gym <-> Study <-> Cottage)
     window.addEventListener("message", (ev) => {
@@ -6520,14 +6532,15 @@
 
   function openRoomPortal(room, href, { replaceHistory = false } = {}) {
     const portalEl = $("wn-room-portal");
-    const frameEl = $("wn-room-portal-frame");
-    if (!portalEl || !frameEl) {
+    const stageEl = $("wn-room-portal-stage");
+    if (!portalEl || !stageEl) {
       window.location.href = href || (room === "journal" ? "../journal/" : "../gym/");
       return;
     }
     initPortalControlsOnce();
     if (portalState.clearTimer) { clearTimeout(portalState.clearTimer); portalState.clearTimer = 0; }
     if (portalState.loaderTimer) { clearTimeout(portalState.loaderTimer); portalState.loaderTimer = 0; }
+    if (portalState.escapeTimer) { clearTimeout(portalState.escapeTimer); portalState.escapeTimer = 0; }
 
     // Close mobile More Sheet if open so returning to 暖居 is clean
     const moreSheet = $("wn-mob-more-sheet");
@@ -6554,8 +6567,11 @@
 
     const loaderTxt = $("wn-rp-loader-txt");
     if (loaderTxt) loaderTxt.textContent = room === "journal" ? "正在推门进入午后书房…" : "正在推门进入栖光运动间…";
-    frameEl.title = room === "journal" ? "午后书房 · Journal" : "栖光运动间 · Kinetic Room";
-    document.title = frameEl.title;
+    const escBtn = $("wn-rp-escape-btn");
+    if (escBtn) escBtn.hidden = true;
+
+    const frameTitle = room === "journal" ? "午后书房 · Journal" : "栖光运动间 · Kinetic Room";
+    document.title = frameTitle;
 
     portalEl.classList.remove("is-loaded");
     portalEl.hidden = false;
@@ -6585,16 +6601,48 @@
       }
     } catch {}
 
+    // Mount a brand-new iframe with src set BEFORE inserting into DOM:
+    // Eliminates the iOS PWA joint-session-history `about:blank -> /gym/` trap that caused blank swipe-back screens!
+    stageEl.innerHTML = "";
+    const freshFrame = document.createElement("iframe");
+    freshFrame.id = "wn-room-portal-frame";
+    freshFrame.className = "wn-room-portal-frame";
+    freshFrame.title = frameTitle;
+    freshFrame.setAttribute("allow", "autoplay; fullscreen; geolocation; clipboard-write");
+    freshFrame.addEventListener("load", () => {
+      if (!portalState.open) return;
+      try {
+        const curHref = freshFrame.contentWindow?.location?.href || "";
+        // Watchdog: if iOS WebKit ever navigates the iframe to about:blank on swipe-back, close portal immediately!
+        if (!curHref || curHref === "about:blank") {
+          closeRoomPortal({ fromPopState: true });
+          return;
+        }
+      } catch {}
+      if (portalState.loaderTimer) { clearTimeout(portalState.loaderTimer); portalState.loaderTimer = 0; }
+      if (portalState.escapeTimer) { clearTimeout(portalState.escapeTimer); portalState.escapeTimer = 0; }
+      if (escBtn) escBtn.hidden = true;
+      portalEl.classList.add("is-loaded");
+    });
+    freshFrame.src = targetUrl;
+    stageEl.appendChild(freshFrame);
+
     portalState.loaderTimer = window.setTimeout(() => {
       portalEl.classList.add("is-loaded");
-    }, 850);
-    frameEl.src = targetUrl;
+    }, 1200);
+    portalState.escapeTimer = window.setTimeout(() => {
+      if (portalState.open && escBtn && !portalEl.classList.contains("is-loaded")) {
+        escBtn.hidden = false;
+      }
+    }, 2400);
   }
 
   function closeRoomPortal({ fromPopState = false } = {}) {
     if (!portalState.open) return;
     const portalEl = $("wn-room-portal");
-    const frameEl = $("wn-room-portal-frame");
+    const stageEl = $("wn-room-portal-stage");
+    const escBtn = $("wn-rp-escape-btn");
+    if (escBtn) escBtn.hidden = true;
 
     const closingRoom = portalState.room;
     portalState.open = false;
@@ -6611,6 +6659,7 @@
       renderGymDoorwayCard();
     }
     if (portalState.loaderTimer) { clearTimeout(portalState.loaderTimer); portalState.loaderTimer = 0; }
+    if (portalState.escapeTimer) { clearTimeout(portalState.escapeTimer); portalState.escapeTimer = 0; }
     if (portalState.unsub) { try { portalState.unsub(); } catch {} portalState.unsub = null; }
 
     document.documentElement.classList.remove("wn-portal-open");
@@ -6622,7 +6671,8 @@
         if (!portalState.open) {
           portalEl.hidden = true;
           portalEl.classList.remove("is-loaded");
-          if (frameEl) frameEl.src = "about:blank";
+          // Completely unmount iframe node instead of navigating to about:blank (zero history pollution!)
+          if (stageEl) stageEl.innerHTML = "";
         }
       }, 190);
     }
@@ -6634,8 +6684,15 @@
       refreshLivePulse(closingRoom === "gym").catch(() => {});
     }
 
-    if (!fromPopState && window.history.state?.wnPortal) {
+    if (!fromPopState && (window.history.state?.wnPortal || String(window.location.hash || "").startsWith("#portal-"))) {
       try { window.history.back(); } catch {}
+      window.setTimeout(() => {
+        if (!portalState.open && String(window.location.hash || "").startsWith("#portal-")) {
+          try { window.history.replaceState({}, "", window.location.pathname + window.location.search); } catch {}
+        }
+      }, 260);
+    } else if (fromPopState && String(window.location.hash || "").startsWith("#portal-")) {
+      try { window.history.replaceState({}, "", window.location.pathname + window.location.search); } catch {}
     }
   }
 

@@ -407,6 +407,36 @@
     window.location.href = href || "../withnana/";
   }
 
+  // Native-feeling iOS PWA left-edge right-swipe back to Cottage + bfcache recovery
+  (function initMobileEdgeSwipeBack() {
+    let swipe = null;
+    document.addEventListener("touchstart", (ev) => {
+      if (ev.touches.length !== 1) { swipe = null; return; }
+      const t = ev.touches[0];
+      if (t.clientX > 28) { swipe = null; return; }
+      // Don't hijack swipes while a modal or lightbox is open
+      if (document.querySelector(".kr-modal:not([hidden])")) { swipe = null; return; }
+      swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
+    }, { passive: true });
+    document.addEventListener("touchend", (ev) => {
+      if (!swipe || !ev.changedTouches.length) return;
+      const t = ev.changedTouches[0];
+      const dx = t.clientX - swipe.x;
+      const dy = Math.abs(t.clientY - swipe.y);
+      const dt = Date.now() - swipe.at;
+      swipe = null;
+      if (dt <= 650 && dx >= 68 && dy <= 48 && dx > dy * 1.75) {
+        navigateBackToCottage("../withnana/");
+      }
+    }, { passive: true });
+    window.addEventListener("pageshow", (ev) => {
+      const curtain = $("kr-door-curtain");
+      if (curtain) curtain.hidden = true;
+      const veil = $("kr-boot-veil");
+      if (ev.persisted && veil && state.authenticated) veil.hidden = true;
+    });
+  })();
+
   /* ==================== AUTH GATE (4-DIGIT KEYHOLE) ==================== */
   const pinState = { digits: "", busy: false, errorTimer: 0 };
 
@@ -2536,8 +2566,18 @@
       }
     });
 
-    $("kr-pd-del-btn")?.addEventListener("click", async () => {
-      if (!window.confirm("确定要永久删除这张体态照吗？")) return;
+    $("kr-pd-del-btn")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      if (btn.dataset.armed !== "1") {
+        btn.dataset.armed = "1";
+        btn.textContent = "再点确认删除";
+        window.setTimeout(() => {
+          if (btn.dataset.armed === "1") { btn.dataset.armed = ""; btn.textContent = "删除照片"; }
+        }, 3500);
+        return;
+      }
+      btn.dataset.armed = "";
+      btn.disabled = true;
       const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(p.id)}`, { method: "DELETE" });
       if (res.ok) {
         state.photos = state.photos.filter((x) => x.id !== p.id);
@@ -2545,6 +2585,9 @@
         closeModal("kr-photo-detail-modal");
         markTabsDirty("today", "transform");
         showToast("已删除体态照");
+      } else {
+        btn.disabled = false;
+        btn.textContent = "删除照片";
       }
     });
 
@@ -3225,9 +3268,13 @@
         btnEl.textContent = "删除中…";
       }
       try {
+        const deletedWk = state.workouts.find((w) => w.id === id) || null;
         const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(id)}`, { method: "DELETE" });
         if (res.ok) {
           state.workouts = state.workouts.filter((w) => w.id !== id);
+          if (deletedWk) {
+            try { window.KineticStrength?.removeLinkedSession?.(deletedWk); } catch {}
+          }
           recomputeClientSummary();
           saveKineticSwr({
             viewer: state.viewer,

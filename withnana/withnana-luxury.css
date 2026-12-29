@@ -1958,17 +1958,27 @@ body.is-candlelight .wn-wf-3,
   background: #7A6E60 !important;
   border-color: #2A1C12 !important;
 }
-/* Left-wall Visit Chronicle sits cleanly BELOW the woven tapestry (zero overlap with .wn-hs-tapestry; clean invisible wainscoting anchor until hover!) */
+/* Left-wall Visit Chronicle sits directly on the woven wall tapestry (records 振国 & 娜娜 visit times & timeline!) */
 .wn-wf-2 {
-  left: 17.75% !important;
-  top: 47.40% !important;
-  width: 7.75% !important;
-  height: 13.60% !important;
+  left: 17.40% !important;
+  top: 27.60% !important;
+  width: 8.20% !important;
+  height: 17.50% !important;
   padding: 0 !important;
   border: 0 !important;
-  border-radius: 2px !important;
+  border-radius: 3px !important;
   background: transparent !important;
   box-shadow: none !important;
+  cursor: pointer !important;
+}
+.wn-wf-2 .wn-hotspot-tip {
+  bottom: -24px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.wn-wf-2:hover .wn-hotspot-tip {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }
 .wn-wf-2.is-visitbook {
   background: transparent !important;
@@ -7231,7 +7241,8 @@ html.wn-portal-open #wn-toast {
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 html.is-candlelight .wn-room-portal,
-html.is-candlelight-init .wn-room-portal {
+html.is-candlelight-init .wn-room-portal,
+body.is-candlelight .wn-room-portal {
   background: #14110E;
 }
 .wn-room-portal.is-visible {
@@ -7280,6 +7291,90 @@ html.is-candlelight .wn-room-portal-loader {
   border: 2px solid rgba(196, 108, 86, 0.22);
   border-top-color: #C96D59;
   animation: wnPortalVinylSpin 0.85s linear infinite;
+}
+.wn-rp-escape-btn {
+  margin-top: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(180, 120, 90, 0.34);
+  background: rgba(255, 250, 242, 0.92);
+  color: #4A3224;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 6px 16px -8px rgba(45, 28, 16, 0.3);
+}
+body.is-candlelight .wn-rp-escape-btn {
+  background: rgba(42, 32, 24, 0.94);
+  color: #F6EAD8;
+  border-color: rgba(232, 188, 134, 0.34);
+}
+/* Pet Joyful Musical Bounce Animation (GPU-only transform, zero layout shift) */
+@keyframes wnPetMusicGroove {
+  0%, 100% { transform: translateY(0) rotate(0deg) scale(1); }
+  18% { transform: translateY(-5px) rotate(-4deg) scale(1.04); }
+  36% { transform: translateY(0) rotate(3.5deg) scale(0.99); }
+  54% { transform: translateY(-6px) rotate(4deg) scale(1.05); }
+  72% { transform: translateY(0) rotate(-3deg) scale(0.99); }
+  88% { transform: translateY(-3px) rotate(2deg) scale(1.02); }
+}
+.wn-pet-actor.is-music-groove .wn-pet-svg {
+  animation: wnPetMusicGroove 1.15s cubic-bezier(0.36, 0.07, 0.19, 0.97) 3;
+  transform-origin: center bottom;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wn-pet-actor.is-music-groove .wn-pet-svg { animation: none; }
+}
+/* Visit Chronicle bottom quick-links + Caught Confiscated Alert Card */
+.wn-vb-links {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.wn-caught-alert-modal {
+  display: grid;
+  gap: 12px;
+}
+.wn-caught-alert-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(198, 92, 72, 0.12), rgba(214, 152, 76, 0.10));
+  border: 1px solid rgba(198, 92, 72, 0.24);
+}
+.wn-caught-alert-ico {
+  font-size: 1.7rem;
+  line-height: 1.1;
+  flex-shrink: 0;
+}
+.wn-caught-alert-pill {
+  display: inline-flex;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #B45546;
+  margin-bottom: 4px;
+}
+body.is-candlelight .wn-caught-alert-pill {
+  color: #F0A689;
+}
+.wn-caught-alert-copy h4 {
+  margin: 0 0 4px;
+  font-size: 1.02rem;
+}
+.wn-caught-alert-copy p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  opacity: 0.88;
+}
+.wn-caught-alert-acts {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
 /* Floating Spinning Mini Vinyl Disc (Default Collapsed -> Tap to Expand, Draggable) */

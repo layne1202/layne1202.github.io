@@ -47,6 +47,7 @@
               .catch(function () {});
             navigator.serviceWorker.addEventListener("controllerchange", function () {
               if (hadSwCtrl && !window.__WN_SW_RELOADING) {
+                if (document.documentElement.classList.contains("wn-portal-open")) return;
                 window.__WN_SW_RELOADING = true;
                 location.reload();
               }
@@ -57,13 +58,13 @@
     </script>
     <link rel="stylesheet" href="withnana.css?v=20261214s">
     <link rel="stylesheet" href="withnana-cottage.css?v=20261209a">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20261228f">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20261229a">
     <link rel="stylesheet" href="../gym/gym-chat.css?v=20261207zp">
     <link rel="stylesheet" href="withnana-chat-theme.css?v=20261214i">
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
     <link rel="prefetch" href="../gym/gym.css?v=20261209d">
-    <link rel="prefetch" href="../gym/gym.js?v=20261214v">
+    <link rel="prefetch" href="../gym/gym.js?v=20261229a">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -1504,13 +1505,10 @@
       <div class="wn-room-portal-loader" id="wn-room-portal-loader" aria-hidden="true">
         <span class="wn-rp-spinner"></span>
         <span id="wn-rp-loader-txt">正在推门进入…</span>
+        <button type="button" id="wn-rp-escape-btn" class="wn-rp-escape-btn" hidden>← 返回千里暖居</button>
       </div>
-      <iframe
-        id="wn-room-portal-frame"
-        class="wn-room-portal-frame"
-        title="栖光空间"
-        allow="autoplay; fullscreen; geolocation; clipboard-write"
-      ></iframe>
+      <!-- Iframe is mounted freshly on open & removed cleanly on close so iOS PWA NEVER gets an about:blank history trap! -->
+      <div id="wn-room-portal-stage" class="wn-room-portal-frame"></div>
       <!-- Floating Mini Vinyl Disc (Default Collapsed -> Tap to Expand, Draggable Edge-Snap) -->
       <div id="wn-portal-vinyl" class="wn-portal-vinyl" data-side="right">
         <div id="wn-pv-card" class="wn-pv-card" role="region" aria-label="随身黑胶播控" hidden>
@@ -1703,11 +1701,11 @@
     <script src="../assets/withnana-security.js?v=20261214s" defer></script>
     <script src="withnana-data.js?v=20261207zu" defer></script>
     <script src="withnana-vista.js?v=20261209c" defer></script>
-    <script src="withnana-cottage-data.js?v=20261228g" defer></script>
-    <script src="withnana-cottage.js?v=20261228g" defer></script>
+    <script src="withnana-cottage-data.js?v=20261229a" defer></script>
+    <script src="withnana-cottage.js?v=20261229a" defer></script>
     <script src="withnana-delight.js?v=20261207y" defer></script>
     <script src="withnana-chat-bridge.js?v=20261214u" defer></script>
-    <script src="withnana.js?v=20261228c" defer></script>
+    <script src="withnana.js?v=20261229a" defer></script>
     <script src="../gym/gym-chat.js?v=20261214j" defer></script>
   </body>
 </html>
