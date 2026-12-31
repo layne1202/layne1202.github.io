@@ -5,7 +5,7 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20261231d";
+const SW_VERSION = "20261231e";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -17,7 +17,7 @@ const PRECACHE_URLS = [
   "/withnana/withnana-luxury.css?v=20261231a",
   "/withnana/2026/",
   "/withnana/2026/memory-2026.css?v=20261231d",
-  "/withnana/2026/memory-2026.js?v=20261231d",
+  "/withnana/2026/memory-2026.js?v=20261231e",
   "/withnana/2026/art/eve-bokeh-banner.webp?v=20261231d",
   "/withnana/2026/art/eve-candle-glow.webp?v=20261231d",
   "/withnana/withnana-data.js?v=20261207zu",

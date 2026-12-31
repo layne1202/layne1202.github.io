@@ -51,29 +51,29 @@
   const LETTER_KIND_LABELS = { open_when: "情绪锦囊", capsule: "时间胶囊", love_note: "私密情书" };
 
   const LOVE_WHISPERS = [
-    "山海虽隔千里，但新年第一束烟花与往后余生，我都想只与你共看。",
-    "谢谢你用一整年的温柔接住我的疲惫，让我无论走多远，心里都有归处。",
-    "以前总觉得一年很长，和你在一起后，才发现 365 天不过是一眨眼的偏爱。",
-    "不管高铁站台的风有多冷，只要一看到你朝我跑过来，那个冬天就立刻变暖了。",
-    "愿 2027 年的每一个清晨，我们都能比昨天更靠近同一屋檐下的普通日常。",
-    "你是我写不完的浪漫长信，也是我最想认真共度四季的唯一答案。",
-    "旧岁所有的遗憾都交给 2026 的晚风，新岁所有的欢喜，我只想第一个分享给你。",
-    "世界很大、人海很吵，可只要牵着你的手，连发呆都变得闪闪发光。",
-    "今晚零点钟声响起时，你在哪一座城市，我的心意与漫天烟火就落在哪一座城市。",
-    "往后还有无数个一年要一起走，2027 只是我们长长故事里，崭新而温柔的一页。"
+    "今晚零点的烟花，想和你一起看。",
+    "不管多累，跟你打个电话、说几句废话，心情很快就好了。",
+    "以前觉得一年挺长的，跟你在一起以后，感觉一眨眼就又过了一年。",
+    "高铁站台风再大，只要看见你在出口等我，就一点都不冷了。",
+    "2027 年希望我们能多见很多次面，最好早点不用再算下次什么时候见。",
+    "平时嘴笨，好多话当面不好意思说，但我是真的很喜欢你。",
+    "谢谢你这一年包容我的小脾气，明年我一定继续好好表现。",
+    "和你在一起的时候，哪怕什么都不干、就待在一起发呆，也很开心。",
+    "新的一年别太辛苦，照顾好自己，不开心了一定要第一时间告诉我。",
+    "2026 过得很快，好在一直有你。2027 我们继续慢慢走。"
   ];
 
   const COUNTDOWN_WHISPERS = {
-    10: "深吸一口气，把 2026 所有的温柔轻轻抱紧…",
-    9: "想一想这一年里，你笑得最灿烂的那一瞬间…",
-    8: "千里之外的晚风，此刻正替我奔向你…",
-    7: "谢谢你陪我走过四季与山海…",
-    6: "夜空已经准备好为你点亮第一簇焰火…",
-    5: "把眼睛交给星河，把手交给我…",
-    4: "四、三、二、一，马上就是崭新的一年…",
-    3: "心里默默念出我们 2027 的第一个愿望…",
-    2: "准备好了吗，我最爱的人…",
-    1: "你好，二零二七——我们一直在一起！"
+    10: "还有十秒就 2027 啦…",
+    9: "想一想今年最开心的一件事吧",
+    8: "上海和太原，此刻看着同一片夜空",
+    7: "谢谢你陪我走完 2026",
+    6: "准备好许个新年愿望",
+    5: "五秒啦，别眨眼",
+    4: "新的一年马上就来",
+    3: "三、二、一…",
+    2: "娜娜，准备好了吗",
+    1: "2027 来啦，新年快乐！"
   };
 
   const state = {
@@ -599,33 +599,33 @@
     if (routeEl) routeEl.textContent = `${himCity} ⇄ ${herCity} · ${Number(profile.distanceKm || 1089).toLocaleString()} KM`;
 
     const namesEl = $("m26-cover-names");
-    if (namesEl) namesEl.textContent = `致最爱的${herName} · ${himName} 与 ${herName} 的岁末情书`;
+    if (namesEl) namesEl.textContent = `给我的${herName} · 2026 回忆录`;
 
     // Hero Monumental Together-Days Plaque
     const days = state.daysTogether;
     animateCounter($("m26-days-num"), days);
     const prefixEl = $("m26-days-prefix");
-    if (prefixEl) prefixEl.textContent = `与${herName}相爱相伴的第`;
+    if (prefixEl) prefixEl.textContent = `和${herName}在一起的第`;
     const sinceEl = $("m26-days-since");
     if (sinceEl) {
       sinceEl.textContent = profile.startDate
-        ? `始于 ${formatArchivalDate(profile.startDate)} · 岁岁常安`
-        : "始于初次心动 · 岁岁常安";
+        ? `从 ${formatArchivalDate(profile.startDate)} 开始`
+        : "从在一起的那天开始";
     }
     const poeticEl = $("m26-days-poetic");
     if (poeticEl) {
       poeticEl.textContent = isPastMidnight
-        ? `2027 新岁已至，故事继续温柔展开`
-        : `今晚零点，将牵手步入相爱的第 ${(days + 1).toLocaleString()} 天`;
+        ? `2027 来啦，我们继续好好的`
+        : `过了今晚零点，就是第 ${(days + 1).toLocaleString()} 天啦`;
     }
 
     const leadEl = $("m26-cover-lead");
     if (leadEl) {
       const photoCount = state.photosScope.length;
       if (photoCount > 0) {
-        leadEl.textContent = `这一年跨越${himCity}与${herCity}，把 ${photoCount} 帧定格、一次次奔赴与无数晚安攒成微光；跨过今晚零点，我想把漫天烟火都点亮给你看。`;
+        leadEl.textContent = `这一年在${himCity}和${herCity}之间来来回回，小屋里存下了 ${photoCount} 张照片和好多小事。马上 2027 了，今晚零点一起看场烟花吧。`;
       } else {
-        leadEl.textContent = `这一年跨越${himCity}与${herCity}，每张车票、每句晚安与每盏暖灯都在证明我们从未走远；跨过今晚零点，我想把漫天烟火都点亮给你看。`;
+        leadEl.textContent = `这一年在${himCity}和${herCity}之间来来回回，小屋里记下了我们的好多小事。马上 2027 了，今晚零点一起看场烟花吧。`;
       }
     }
 
@@ -676,19 +676,19 @@
     const petNames = (boot.pets || []).map((p) => p.name).filter(Boolean).join("和") || "糯米和豆包";
 
     const titleEl = $("h-preface");
-    if (titleEl) titleEl.innerHTML = `致最爱的${esc(herName)}，<br>谢谢你照亮我的 2026`;
+    if (titleEl) titleEl.textContent = `写给我的${herName}`;
 
     const bodyEl = $("m26-preface-body");
     if (bodyEl) {
-      const p1 = `今天是 2026 年的最后一天，也是我们在一起的第 ${days.toLocaleString()} 天。这一年我们依然隔着${himCity}与${herCity}的山海，可每次回想起跨越千里去见你的那些日夜与一张张车票，记在心里的从来不是奔波的辛苦，而是出站口第一眼看见你时，整颗心瞬间落回实处的悸动。`;
-      const p2 = `谢谢你陪我把双城之间细碎的想念，温柔地过成了烟火气十足的小日子——影壁上定格的 ${state.photosScope.length} 帧光影、相纸背面悄悄写给彼此的手记、客厅壁炉边一直守着我们的${petNames}，还有那些隔着屏幕也能暖到心底的晚安与牵挂。`;
-      const p3 = `再过几个小时，2027 年的钟声就要敲响了。不管新的一年风雪还是晴空，我都想把满怀的偏爱、稳稳的陪伴和今晚零点最绚烂的烟花，全部只送给你一个人。亲爱的${herName}，新年快乐，往后余生请继续握紧我的手。`;
+      const p1 = `今天是 2026 年的最后一天，也是我们在一起的第 ${days.toLocaleString()} 天。这一年还是${himCity}和${herCity}两头跑，坐过不少次车，也攒了好多张票。其实路上累不累早就记不太清了，记得最清楚的，还是每次出站第一眼看见你的时候。`;
+      const p2 = `谢谢你一直陪着我。平时见不到面的时候，就靠着这个小屋凑在一起。翻翻影壁里存下的 ${state.photosScope.length} 张照片，看看相片背面写的小字，一起喂喂${petNames}，互相催着去运动，聊聊天说声晚安，异地的日子好像也没那么难熬了。`;
+      const p3 = `马上就要 2027 了。新的一年没什么太大的愿望，就希望你开开心心、平平安安，少生点气，也别太累着自己。我们还要一起去很多地方，拍很多照片。${herName}，新年快乐，2027 我们继续好好在一起。`;
 
       bodyEl.innerHTML = `
         <p>${esc(p1)}</p>
         <p>${esc(p2)}</p>
         <p>${esc(p3)}</p>
-        <p class="m26-preface-sign">—— 永远爱你的 ${esc(himName)} · 写于 2026 岁末</p>`;
+        <p class="m26-preface-sign">—— ${esc(himName)} · 2026 年最后一天</p>`;
     }
 
     const whisperText = $("m26-whisper-text");
@@ -3035,10 +3035,10 @@
       const isPast = Date.now() >= NEW_YEAR_2027_UTC_MS;
       const celebrateDay = isPast ? state.daysTogether : state.daysTogether + 1;
       if (daysPill) {
-        daysPill.innerHTML = `与${esc(herName)}相爱第 <strong>${esc(celebrateDay.toLocaleString())}</strong> 天 · 共赴新岁`;
+        daysPill.innerHTML = `和${esc(herName)}在一起的第 <strong>${esc(celebrateDay.toLocaleString())}</strong> 天`;
       }
       if (vowEl) {
-        vowEl.textContent = `亲爱的${herName}，旧岁千般皆温柔，新岁万事胜意。愿今晚漫天绚烂的烟火照亮你的眼眸，2027 的每一场春花秋月，我都想牵着你的手一起看。`;
+        vowEl.textContent = `${herName}，新年快乐！谢谢你陪我度过 2026，新的一年希望你天天开心、健健康康。2027 我们继续一起去想去的地方，一直好好的。`;
       }
     };
 
