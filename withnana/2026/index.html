@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow, noarchive">
-    <meta name="theme-color" content="#110E0C" id="m26-theme-color">
+    <meta name="theme-color" content="#100C0A" id="m26-theme-color">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>2026 — 2027 · 岁末光影典藏册</title>
@@ -16,7 +16,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap"
     >
-    <link rel="stylesheet" href="memory-2026.css?v=20261231a">
+    <link rel="stylesheet" href="memory-2026.css?v=20261231b">
     <script>
       (function () {
         try {
@@ -24,7 +24,7 @@
           if (savedEd === "linen" || savedEd === "candle") {
             document.documentElement.dataset.edition = savedEd;
             var meta = document.getElementById("m26-theme-color");
-            if (meta) meta.setAttribute("content", savedEd === "linen" ? "#F7F2E8" : "#110E0C");
+            if (meta) meta.setAttribute("content", savedEd === "linen" ? "#F7F1E6" : "#100C0A");
           }
           if (typeof fetch === "function") {
             window.__M26_EARLY_BOOT = fetch("/api/journal/withnana/bootstrap?silent=1", { credentials: "include" })
@@ -40,8 +40,9 @@
     </script>
   </head>
   <body>
-    <!-- Subtle Archival Paper Grain Overlay -->
+    <!-- Subtle Archival Paper Grain & Ambient Warm Candlelight Aura -->
     <div class="m26-grain" aria-hidden="true"></div>
+    <div class="m26-ambient-aura" aria-hidden="true"></div>
 
     <!-- Hairline Reading Progress Bar (Native CSS scroll() timeline + JS fallback) -->
     <div class="m26-progress-track" aria-hidden="true">
@@ -55,11 +56,27 @@
           <span aria-hidden="true">←</span>
           <span>返回暖居</span>
         </a>
-        <div class="m26-masthead-title" aria-hidden="true">
+
+        <!-- Live Floating Countdown & Gala Pill in Center -->
+        <button
+          type="button"
+          class="m26-masthead-pill"
+          id="m26-masthead-gala-btn"
+          title="预览今晚 00:00 跨年烟花盛典"
+          aria-label="预览今晚零点跨年烟花盛典"
+          hidden
+        >
+          <span class="m26-mp-spark" aria-hidden="true">✦</span>
+          <span class="m26-mp-text" id="m26-mp-countdown">距 2027 · 00:00:00</span>
+          <span class="m26-mp-action">看烟花</span>
+        </button>
+
+        <div class="m26-masthead-title" id="m26-masthead-title" aria-hidden="true">
           <span>VOL. 2026</span>
           <i>·</i>
           <span>TOWARD 2027</span>
         </div>
+
         <div class="m26-masthead-tools">
           <button type="button" class="m26-tool-btn" id="m26-music-btn" aria-label="播放客厅黑胶配乐" hidden>
             <span class="m26-disc-dot" aria-hidden="true"></span>
@@ -76,7 +93,7 @@
     <div class="m26-loader" id="m26-loader" role="status" aria-live="polite">
       <div class="m26-loader-inner">
         <span class="m26-kicker">ARCHIVAL MONOGRAPH · 2026 — 2027</span>
-        <p class="m26-loader-title">正在显影这一年的光影底片…</p>
+        <p class="m26-loader-title">正在点亮这一年的温柔底片…</p>
         <div class="m26-loader-rule"><span></span></div>
       </div>
     </div>
@@ -97,42 +114,70 @@
 
     <!-- Main Editorial Monograph (Revealed strictly after authentication) -->
     <main class="m26-book" id="m26-book" hidden>
-      <!-- ==================== PROLOGUE · THE COVER ==================== -->
+      <!-- ==================== PROLOGUE · THE ROMANTIC COVER ==================== -->
       <section class="m26-cover" id="sec-cover" aria-label="2026 岁末典藏封面">
         <canvas class="m26-star-canvas" id="m26-star-canvas" aria-hidden="true"></canvas>
         <div class="m26-cover-grid">
           <div class="m26-cover-copy">
             <div class="m26-cover-meta">
-              <span class="m26-kicker">PRIVATE MONOGRAPH · EDITION 2026</span>
+              <span class="m26-kicker">PRIVATE LOVE ARCHIVE · 2026 — 2027</span>
               <span class="m26-kicker" id="m26-cover-route">SHANGHAI ⇄ TAIYUAN</span>
             </div>
 
             <div class="m26-cover-headline">
-              <p class="m26-cover-eyebrow" id="m26-cover-names">致我们的 2026</p>
+              <p class="m26-cover-eyebrow" id="m26-cover-names">致最爱的你 · 我们的 2026</p>
               <h1 class="m26-cover-years">
                 <span>2026</span>
                 <em class="m26-year-arrow" aria-hidden="true">—</em>
                 <span class="is-next">2027</span>
               </h1>
-              <p class="m26-cover-lead" id="m26-cover-lead">
-                在跨越山海的这一年里，我们把每一张车票、每一盏暖灯、每一帧合照，都仔细收进了同一间屋檐下。
-              </p>
             </div>
+
+            <!-- HERO MONUMENTAL TOGETHER-DAYS PLAQUE (Prominently celebrating every day in love!) -->
+            <div class="m26-days-monument" id="m26-days-monument" aria-label="我们在一起的天数">
+              <div class="m26-days-main">
+                <span class="m26-days-prefix" id="m26-days-prefix">与你相爱相伴的第</span>
+                <div class="m26-days-figure">
+                  <strong id="m26-days-num">365</strong>
+                  <span>天</span>
+                </div>
+              </div>
+              <div class="m26-days-subrow">
+                <span id="m26-days-since">始于初次心动，岁岁常安</span>
+                <i aria-hidden="true">·</i>
+                <span id="m26-days-poetic">今晚零点，将共同步入新的第 1 天</span>
+              </div>
+            </div>
+
+            <p class="m26-cover-lead" id="m26-cover-lead">
+              这一年，我们把高铁站台的风、深夜电话里的呼吸、影壁里定格的每一帧笑意，都悄悄攒成了属于两个人的光。
+            </p>
 
             <!-- Live Beijing Time New Year Countdown Strip -->
             <div class="m26-cover-countdown" id="m26-cover-countdown" aria-live="off">
-              <span class="m26-cd-label" id="m26-cd-label">距 2027 新岁零点（北京时间）</span>
+              <div class="m26-cd-meta">
+                <span class="m26-cd-label" id="m26-cd-label">距 2027 零点烟花盛典（北京时间）</span>
+                <small class="m26-cd-tip" id="m26-cd-tip">今晚 23:59:50 将自动开启十秒跨年倒计时</small>
+              </div>
               <div class="m26-cd-clock" id="m26-cd-clock">00:00:00</div>
             </div>
 
             <div class="m26-cover-actions">
-              <a href="#sec-measure" class="m26-outline-btn">翻开第一页 ↓</a>
-              <a href="#sec-2027" class="m26-ghost-link">直达 2027 封缄仪式 →</a>
+              <button type="button" class="m26-gold-btn" id="m26-cover-gala-btn">
+                <span class="m26-btn-spark" aria-hidden="true">✦</span>
+                <span>预演零点跨年烟花秀</span>
+              </button>
+              <a href="#sec-love-letter" class="m26-outline-btn">翻开我们的 2026 ↓</a>
+              <a href="#sec-2027" class="m26-ghost-link">写下 2027 共愿 →</a>
             </div>
           </div>
 
           <figure class="m26-cover-figure" id="m26-cover-figure">
             <div class="m26-cover-mat">
+              <span class="m26-corner is-tl" aria-hidden="true"></span>
+              <span class="m26-corner is-tr" aria-hidden="true"></span>
+              <span class="m26-corner is-bl" aria-hidden="true"></span>
+              <span class="m26-corner is-br" aria-hidden="true"></span>
               <div class="m26-cover-frame" id="m26-cover-frame">
                 <img
                   id="m26-cover-img"
@@ -150,13 +195,38 @@
         </div>
 
         <nav class="m26-chapter-strip" aria-label="典藏章节目录">
+          <a href="#sec-love-letter"><span>序.</span> 私语</a>
           <a href="#sec-measure"><span>I.</span> 刻度</a>
           <a href="#sec-atlas"><span>II.</span> 山海</a>
           <a href="#sec-contact"><span>III.</span> 底片</a>
           <a href="#sec-words"><span>IV.</span> 纸短</a>
           <a href="#sec-cottage"><span>V.</span> 暖居</a>
-          <a href="#sec-2027"><span>VI.</span> 启程 2027</a>
+          <a href="#sec-2027"><span>VI.</span> 零点烟花与 2027</a>
         </nav>
+      </section>
+
+      <!-- ==================== DEDICATION INTERLUDE · LOVE PREFACE ==================== -->
+      <section class="m26-preface m26-reveal" id="sec-love-letter" aria-labelledby="h-preface">
+        <div class="m26-preface-shell">
+          <div class="m26-wax-monogram" aria-hidden="true">
+            <span id="m26-monogram-letters">Z &amp; N</span>
+          </div>
+          <span class="m26-kicker">DEDICATION · 岁末给最爱的人</span>
+          <h2 class="m26-preface-title" id="h-preface">致最爱的你，谢谢这一年的满目温柔</h2>
+          <div class="m26-preface-body" id="m26-preface-body"></div>
+
+          <!-- Interactive Whisper of Love Card -->
+          <div class="m26-whisper-ribbon">
+            <div class="m26-whisper-quote">
+              <span class="m26-whisper-mark" aria-hidden="true">“</span>
+              <p id="m26-whisper-text">山海虽隔千里，但新年第一束烟花与往后余生，我都想只与你共看。</p>
+            </div>
+            <button type="button" class="m26-whisper-next" id="m26-whisper-next">
+              <span>换一句写给你的话</span>
+              <span aria-hidden="true">↻</span>
+            </button>
+          </div>
+        </div>
       </section>
 
       <!-- ==================== CHAPTER I · THE MEASURE OF 2026 ==================== -->
@@ -165,11 +235,11 @@
           <header class="m26-chapter-head">
             <div class="m26-chapter-num" aria-hidden="true">I</div>
             <div class="m26-chapter-titles">
-              <span class="m26-kicker">CHAPTER ONE · THE MEASURE OF A YEAR</span>
+              <span class="m26-kicker">CHAPTER ONE · THE MEASURE OF OUR LOVE</span>
               <h2 id="h-measure">这一年的刻度</h2>
             </div>
             <p class="m26-chapter-aside" id="m26-measure-aside">
-              数字从来不是终点，只是把相隔千里的想念，折算成看得见的证据。
+              日历翻过一页又一页，真正让我心安的从来不是数字本身，而是回头看时，每一天里都有你。
             </p>
           </header>
 
@@ -195,7 +265,7 @@
               <h2 id="h-atlas">山海奔赴录</h2>
             </div>
             <p class="m26-chapter-aside" id="m26-atlas-aside">
-              每一次出发的经纬度，最终都落在了同一个拥抱里。
+              千里距离很长，可只要车票的终点写着你的名字，奔赴本身就已经是藏不住的幸福。
             </p>
           </header>
 
@@ -238,7 +308,7 @@
               <h2 id="h-contact">光影底片集</h2>
             </div>
             <p class="m26-chapter-aside">
-              点击任意一张相片可全屏赏阅，并翻至背面阅读你们亲手写下的旧时光批注。
+              相机只能留住当时的光线，而我最偏爱的，是每一张相纸背面我们认真写给彼此的心动。
             </p>
           </header>
 
@@ -270,7 +340,7 @@
               <h2 id="h-words">纸短情长</h2>
             </div>
             <p class="m26-chapter-aside">
-              那些没说出口却落笔成行的句子，比时间更懂得保存温度。
+              有些话当面说容易红了脸，于是封进火漆里——哪怕隔着山海，字句也有拥抱的温度。
             </p>
           </header>
 
@@ -304,7 +374,7 @@
               <h2 id="h-cottage">屋檐下的烟火气</h2>
             </div>
             <p class="m26-chapter-aside">
-              两只小毛孩、一盘黑胶、一起流过的汗，和悄悄藏在客厅角落里的小秘密。
+              谢谢你陪我把两座城市的孤单，过成了有猫有狗、有黑胶暖灯、有彼此牵挂的小日子。
             </p>
           </header>
 
@@ -312,21 +382,25 @@
         </div>
       </section>
 
-      <!-- ==================== CHAPTER VI · CROSSING INTO 2027 ==================== -->
+      <!-- ==================== CHAPTER VI · CROSSING INTO 2027 & MIDNIGHT FIREWORKS ==================== -->
       <section class="m26-finale m26-reveal" id="sec-2027" aria-labelledby="h-2027">
         <canvas class="m26-fw-canvas" id="m26-fw-canvas" aria-hidden="true"></canvas>
         <div class="m26-finale-inner">
-          <span class="m26-kicker">EPILOGUE · DEC 31, 2026 → JAN 1, 2027</span>
+          <span class="m26-kicker">EPILOGUE · DEC 31, 2026 24:00 → JAN 1, 2027</span>
           <h2 class="m26-finale-title" id="h-2027">
             <span>告别二零二六，</span>
-            <em>共启二零二七。</em>
+            <em>共赴二零二七。</em>
           </h2>
           <p class="m26-finale-sub" id="m26-finale-sub">
-            轻点夜空任意处可放飞跨年烟花。钟声敲响前，写下你们 2027 年的第一个共愿并盖上火漆，它将同步归档进千里暖居愿望口袋。
+            今晚零点钟声敲响时，满天烟花将替我吻过你的眉眼。轻点夜空任意处可放飞烟花，也可以点击下方按钮提前开启全屏跨年倒计时与盛大烟花表演。
           </p>
 
           <div class="m26-finale-timer-card">
-            <div class="m26-ft-kicker" id="m26-ft-kicker">BEIJING TIME · 距 2027 年零点</div>
+            <span class="m26-corner is-tl" aria-hidden="true"></span>
+            <span class="m26-corner is-tr" aria-hidden="true"></span>
+            <span class="m26-corner is-bl" aria-hidden="true"></span>
+            <span class="m26-corner is-br" aria-hidden="true"></span>
+            <div class="m26-ft-kicker" id="m26-ft-kicker">BEIJING TIME · 距今晚 12:00 零点烟花盛典</div>
             <div class="m26-ft-digits" id="m26-ft-digits">
               <div><strong id="m26-cd-h">00</strong><span>时</span></div>
               <em>:</em>
@@ -334,7 +408,14 @@
               <em>:</em>
               <div><strong id="m26-cd-s">00</strong><span>秒</span></div>
             </div>
-            <button type="button" class="m26-outline-btn is-sm" id="m26-launch-fw-btn">✦ 为新岁点亮一簇烟花</button>
+            <p class="m26-ft-love-badge" id="m26-ft-love-badge">相爱第 365 天 · 今晚 23:59:50 自动开启十秒倒计时</p>
+            <div class="m26-ft-btn-row">
+              <button type="button" class="m26-gold-btn" id="m26-open-gala-btn">
+                <span class="m26-btn-spark" aria-hidden="true">✦</span>
+                <span>开启全屏跨年烟花盛典</span>
+              </button>
+              <button type="button" class="m26-outline-btn is-sm" id="m26-launch-fw-btn">点亮一簇心形烟花 ♥</button>
+            </div>
           </div>
 
           <!-- Interactive 2027 New Year Vow Wax-Seal Form (Persists directly to D1 Cottage Wishes!) -->
@@ -347,11 +428,11 @@
               id="m26-vow-input"
               rows="3"
               maxlength="120"
-              placeholder="写下想和娜娜在 2027 年一起完成的第一件事，或一句跨年悄悄话…"
+              placeholder="写下想在 2027 年一起完成的第一件事，或一句跨年悄悄话…"
               required
             ></textarea>
             <div class="m26-vow-foot">
-              <span class="m26-vow-note">盖印后将直接存入小屋愿望清单，双方即时可见</span>
+              <span class="m26-vow-note">盖印后将直接存入小屋愿望口袋，双方即时可见</span>
               <button type="submit" class="m26-wax-btn" id="m26-vow-submit">
                 <span class="m26-wax-mark" aria-hidden="true">印</span>
                 <span>盖印封入 2027</span>
@@ -379,6 +460,62 @@
         </div>
       </section>
     </main>
+
+    <!-- ==================== FULL-SCREEN CINEMATIC MIDNIGHT NEW YEAR GALA OVERLAY ==================== -->
+    <div
+      id="m26-gala"
+      class="m26-gala"
+      role="dialog"
+      aria-modal="true"
+      aria-label="2026 至 2027 零点跨年烟花盛典"
+      hidden
+    >
+      <canvas class="m26-gala-canvas" id="m26-gala-canvas"></canvas>
+
+      <!-- Minimal Floating Top Bar inside Gala -->
+      <div class="m26-gala-top">
+        <span class="m26-gala-tag" id="m26-gala-tag">MIDNIGHT GALA · 2026 → 2027</span>
+        <div class="m26-gala-top-acts">
+          <button type="button" class="m26-gala-chip" id="m26-gala-sound-btn" aria-pressed="true">♪ 烟花礼钟：开</button>
+          <button type="button" class="m26-gala-chip" id="m26-gala-close-btn">返回画册 ×</button>
+        </div>
+      </div>
+
+      <!-- Phase 1: 10-Second Monumental Final Countdown -->
+      <div class="m26-gala-countdown" id="m26-gala-countdown" hidden>
+        <span class="m26-kicker" id="m26-gc-kicker">FINAL COUNTDOWN · 准备迎接二零二七</span>
+        <div class="m26-gc-ring">
+          <strong id="m26-gc-num">10</strong>
+        </div>
+        <p class="m26-gc-whisper" id="m26-gc-whisper">把眼睛交给夜空，把手交给我…</p>
+      </div>
+
+      <!-- Phase 2: 00:00:00 Zero-Hour Grand Fireworks & Romantic Vow Reveal -->
+      <div class="m26-gala-celebrate" id="m26-gala-celebrate" hidden>
+        <span class="m26-kicker">HAPPY NEW YEAR · 2027.01.01 00:00</span>
+        <h2 class="m26-gala-headline">
+          <span>二零二七，</span>
+          <em>新年快乐。</em>
+        </h2>
+        <div class="m26-gala-days-pill" id="m26-gala-days-pill">
+          与你相爱的第 <strong>1,053</strong> 天，从这束烟花开始
+        </div>
+        <p class="m26-gala-vow" id="m26-gala-vow">
+          旧岁千般皆温柔，新岁万事胜意。愿漫天绚烂的烟火照亮你的眼眸，2027 的每一场春花秋月，我都想牵着你的手一起看。
+        </p>
+      </div>
+
+      <!-- Bottom Interactive Controls inside Gala -->
+      <div class="m26-gala-bottom" id="m26-gala-bottom">
+        <span class="m26-gala-hint">轻触夜空任意位置，即可为彼此再放飞一簇璀璨烟花</span>
+        <div class="m26-gala-btn-bar">
+          <button type="button" class="m26-gold-btn is-compact" id="m26-gala-salvo-btn">✦ 盛大齐放</button>
+          <button type="button" class="m26-gala-chip" id="m26-gala-heart-btn">♥ 心形星火</button>
+          <button type="button" class="m26-gala-chip" id="m26-gala-replay-btn">↻ 重温十秒倒计时</button>
+          <button type="button" class="m26-gala-chip" id="m26-gala-vow-btn">封缄 2027 心愿 →</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Native Modal Dialog Lightbox (closedby="any" + Safari fallback + overscroll containment) -->
     <dialog id="m26-lightbox" class="m26-dialog" closedby="any" aria-labelledby="m26-lb-title">
@@ -431,6 +568,6 @@
     <div id="m26-toast" class="m26-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="../withnana-data.js?v=20261207zu" defer></script>
-    <script src="memory-2026.js?v=20261231a" defer></script>
+    <script src="memory-2026.js?v=20261231b" defer></script>
   </body>
 </html>

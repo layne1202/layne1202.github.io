@@ -1,7 +1,10 @@
 /**
- * 2026 — 2027 Archival Monograph (With Nana / 千里暖居 · 栖光)
- * Editorial scrollytelling engine hydrated dynamically from authenticated Cottage APIs.
- * Zero private data or PII is embedded in static source.
+ * 2026 — 2027 Archival Monograph & Cinematic Midnight Gala (With Nana / 千里暖居 · 栖光)
+ * - Hydrated dynamically from authenticated Cottage APIs (zero private data / PII in static source)
+ * - Prominent Together-Days Monument + Heartfelt Love Preface + Rotating Affectionate Whispers
+ * - Full-Screen Cinema Midnight Countdown (auto-triggers at 2026-12-31 23:59:50 UTC+8 + anytime preview)
+ * - Multi-Shell Hanabi Physics Fireworks (Golden Willow, Rose Peony, Saturn Ring, Heart Constellation, Crackle Brocade)
+ *   with floating warm Kongming sky-lanterns and gentle procedural bell/bloom Web Audio
  */
 (function () {
   "use strict";
@@ -30,14 +33,8 @@
     厦门: { name: "厦门", province: "福建省", lat: 24.4798, lon: 118.0894 }
   };
 
-  const MONTH_LABELS = [
-    "01", "02", "03", "04", "05", "06",
-    "07", "08", "09", "10", "11", "12"
-  ];
-  const MONTH_CN = [
-    "一月", "二月", "三月", "四月", "五月", "六月",
-    "七月", "八月", "九月", "十月", "十一月", "十二月"
-  ];
+  const MONTH_LABELS = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"];
+  const MONTH_CN = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"];
   const SEASONS = [
     { key: "spring", label: "春 · SPRING", months: [3, 4, 5] },
     { key: "summer", label: "夏 · SUMMER", months: [6, 7, 8] },
@@ -50,29 +47,47 @@
     shiba: "柴犬", corgi: "柯基", golden: "金毛", bichon: "比熊", border: "边牧"
   };
 
-  const TRANSPORT_LABELS = {
-    train: "高铁",
-    flight: "航班",
-    car: "自驾",
-    ship: "航船"
-  };
+  const TRANSPORT_LABELS = { train: "高铁", flight: "航班", car: "自驾", ship: "航船" };
+  const LETTER_KIND_LABELS = { open_when: "情绪锦囊", capsule: "时间胶囊", love_note: "私密情书" };
 
-  const LETTER_KIND_LABELS = {
-    open_when: "情绪锦囊",
-    capsule: "时间胶囊",
-    love_note: "私密情书"
+  const LOVE_WHISPERS = [
+    "山海虽隔千里，但新年第一束烟花与往后余生，我都想只与你共看。",
+    "谢谢你用一整年的温柔接住我的疲惫，让我无论走多远，心里都有归处。",
+    "以前总觉得一年很长，和你在一起后，才发现 365 天不过是一眨眼的偏爱。",
+    "不管高铁站台的风有多冷，只要一看到你朝我跑过来，那个冬天就立刻变暖了。",
+    "愿 2027 年的每一个清晨，我们都能比昨天更靠近同一屋檐下的普通日常。",
+    "你是我写不完的浪漫长信，也是我最想认真共度四季的唯一答案。",
+    "旧岁所有的遗憾都交给 2026 的晚风，新岁所有的欢喜，我只想第一个分享给你。",
+    "世界很大、人海很吵，可只要牵着你的手，连发呆都变得闪闪发光。",
+    "今晚零点钟声响起时，你在哪一座城市，我的心意与漫天烟火就落在哪一座城市。",
+    "往后还有无数个一年要一起走，2027 只是我们长长故事里，崭新而温柔的一页。"
+  ];
+
+  const COUNTDOWN_WHISPERS = {
+    10: "深吸一口气，把 2026 所有的温柔轻轻抱紧…",
+    9: "想一想这一年里，你笑得最灿烂的那一瞬间…",
+    8: "千里之外的晚风，此刻正替我奔向你…",
+    7: "谢谢你陪我走过四季与山海…",
+    6: "夜空已经准备好为你点亮第一簇焰火…",
+    5: "把眼睛交给星河，把手交给我…",
+    4: "四、三、二、一，马上就是崭新的一年…",
+    3: "心里默默念出我们 2027 的第一个愿望…",
+    2: "准备好了吗，我最爱的人…",
+    1: "你好，二零二七——我们一直在一起！"
   };
 
   const state = {
     boot: null,
     music: null,
     gym: null,
+    daysTogether: 365,
     photosScope: [],
     photosIsFallback: false,
     reunionsScope: [],
     reunionsIsFallback: false,
     lettersScope: [],
     promptsScope: [],
+    whisperIdx: 0,
     contactFilter: { type: "all", value: "all", label: "全部底片" },
     contactLimit: CONTACT_PAGE_SIZE,
     lightboxList: [],
@@ -84,9 +99,11 @@
     musicTrackIdx: 0,
     musicPlaying: false,
     countdownTimer: null,
+    liveGalaTriggered: false,
     midnightCelebrated: false,
     toastTimer: null,
-    fireworks: null,
+    finaleFireworks: null,
+    gala: null,
     starfield: null
   };
 
@@ -174,21 +191,21 @@
   function makeFallbackPrintDataUrl(cityLabel, dateLabel) {
     const safeCity = esc(cityLabel || "上海 ⇄ 太原");
     const safeDate = esc(dateLabel || "2026 — 2027");
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000">
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
       <defs>
         <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#211B17"/>
-          <stop offset="100%" stop-color="#130F0D"/>
+          <stop offset="0%" stop-color="#241C18"/>
+          <stop offset="100%" stop-color="#120D0B"/>
         </linearGradient>
       </defs>
       <rect width="800" height="1000" fill="url(#g)"/>
-      <rect x="44" y="44" width="712" height="912" fill="none" stroke="#CFA363" stroke-opacity="0.38" stroke-width="1.5"/>
-      <rect x="60" y="60" width="680" height="880" fill="none" stroke="#CFA363" stroke-opacity="0.18" stroke-width="1"/>
-      <circle cx="400" cy="430" r="140" fill="none" stroke="#CFA363" stroke-opacity="0.28" stroke-width="1"/>
-      <text x="400" y="416" text-anchor="middle" fill="#CFA363" font-family="Georgia,serif" font-size="24" letter-spacing="8">ARCHIVE</text>
-      <text x="400" y="470" text-anchor="middle" fill="#FAF4EA" font-family="Georgia,serif" font-size="68" font-style="italic">2026</text>
-      <text x="400" y="640" text-anchor="middle" fill="#EDE4D6" font-family="serif" font-size="26" letter-spacing="6">${safeCity}</text>
-      <text x="400" y="690" text-anchor="middle" fill="#A99B8A" font-family="monospace" font-size="18" letter-spacing="4">${safeDate}</text>
+      <rect x="44" y="44" width="712" height="912" fill="none" stroke="#D6A969" stroke-opacity="0.42" stroke-width="1.5"/>
+      <rect x="60" y="60" width="680" height="880" fill="none" stroke="#D6A969" stroke-opacity="0.18" stroke-width="1"/>
+      <circle cx="400" cy="430" r="144" fill="none" stroke="#D6A969" stroke-opacity="0.30" stroke-width="1"/>
+      <text x="400" y="416" text-anchor="middle" fill="#D6A969" font-family="Georgia,serif" font-size="24" letter-spacing="8">LOVE ARCHIVE</text>
+      <text x="400" y="472" text-anchor="middle" fill="#FCF6EC" font-family="Georgia,serif" font-size="68" font-style="italic">2026</text>
+      <text x="400" y="640" text-anchor="middle" fill="#EFE6D8" font-family="serif" font-size="26" letter-spacing="6">${safeCity}</text>
+      <text x="400" y="690" text-anchor="middle" fill="#B0A08E" font-family="monospace" font-size="18" letter-spacing="4">${safeDate}</text>
     </svg>`;
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
@@ -204,6 +221,26 @@
     }, 3400);
   }
 
+  function animateCounter(el, target) {
+    if (!el) return;
+    const end = Math.max(1, Math.round(Number(target) || 1));
+    if (REDUCED_MOTION || end <= 3) {
+      el.textContent = end.toLocaleString();
+      return;
+    }
+    const start = Math.max(1, Math.floor(end * 0.72));
+    const dur = 1150;
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const cur = Math.round(start + (end - start) * eased);
+      el.textContent = cur.toLocaleString();
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   /* ==================== EDITION TOGGLE & MODERN WEB GUIDANCE FALLBACKS ==================== */
   function applyEdition(ed) {
     const next = ed === "linen" ? "linen" : "candle";
@@ -212,7 +249,7 @@
       localStorage.setItem("m26-edition", next);
     } catch {}
     const meta = $("m26-theme-color");
-    if (meta) meta.setAttribute("content", next === "linen" ? "#F7F2E8" : "#110E0C");
+    if (meta) meta.setAttribute("content", next === "linen" ? "#F7F1E6" : "#100C0A");
     const lbl = $("m26-edition-label");
     if (lbl) lbl.textContent = next === "linen" ? "烛夜金箔" : "暖宣纸版";
   }
@@ -220,17 +257,16 @@
   function setupEditionAndChrome() {
     applyEdition(document.documentElement.dataset.edition || "candle");
 
-    const edBtn = $("m26-edition-btn");
-    if (edBtn) {
-      edBtn.addEventListener("click", () => {
-        const cur = document.documentElement.dataset.edition === "linen" ? "linen" : "candle";
-        const next = cur === "linen" ? "candle" : "linen";
-        applyEdition(next);
-        showToast(next === "linen" ? "已切换为暖宣纸印刷版" : "已切换为深夜烛光金箔版");
-      });
-    }
+    $("m26-edition-btn")?.addEventListener("click", () => {
+      const cur = document.documentElement.dataset.edition === "linen" ? "linen" : "candle";
+      const next = cur === "linen" ? "candle" : "linen";
+      applyEdition(next);
+      showToast(next === "linen" ? "已切换为暖宣纸印刷版" : "已切换为深夜烛光金箔版");
+    });
 
     const masthead = $("m26-masthead");
+    const mastTitle = $("m26-masthead-title");
+    const mastPill = $("m26-masthead-gala-btn");
     const progressFill = $("m26-progress-fill");
     const supportsScrollTimeline =
       !REDUCED_MOTION &&
@@ -243,6 +279,11 @@
       scrollRaf = 0;
       const y = window.scrollY || document.documentElement.scrollTop || 0;
       if (masthead) masthead.classList.toggle("is-scrolled", y > 28);
+      if (state.boot && mastPill && mastTitle) {
+        const showPill = y > 360;
+        mastPill.hidden = !showPill;
+        mastTitle.hidden = showPill;
+      }
       if (!supportsScrollTimeline && progressFill) {
         const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
         const pct = Math.max(0, Math.min(1, y / max));
@@ -331,7 +372,6 @@
 
     state.boot = bootRes.data;
 
-    // Fetch supplementary Cloud Vinyl playlist & Gym 2026 logs in parallel (non-blocking fault-tolerant)
     const [musicRes, gymRes] = await Promise.all([
       fetchJsonSafe(`${API_BASE}/music`),
       fetchJsonSafe(`${API_BASE}/gym/bootstrap`)
@@ -369,18 +409,34 @@
     if (book) book.hidden = false;
     hideLoader();
 
-    // Start subtle atmospheric canvases after paint
+    // Initialize Cinema Fireworks Engines (inline finale + full-screen midnight gala)
+    state.finaleFireworks = createHanabiStage($("m26-fw-canvas"), $("sec-2027"), {
+      inlineMode: true,
+      enableLanterns: false
+    });
+    state.gala = createMidnightGalaController();
+
     if (!REDUCED_MOTION) {
       state.starfield = createStarfield($("m26-star-canvas"));
-      state.fireworks = createFireworksController($("m26-fw-canvas"), $("sec-2027"));
     }
+
     startCountdowns();
+
+    // If opened right after midnight on New Year's Day (00:00 - 01:00 UTC+8), greet with midnight celebration!
+    const diffMs = NEW_YEAR_2027_UTC_MS - Date.now();
+    if (diffMs <= 0 && diffMs >= -3600 * 1000) {
+      setTimeout(() => {
+        state.gala?.openCelebrationDirect();
+      }, 900);
+    }
   }
 
   /* ==================== DATA SCOPING (2026 PRIMARY + GRACEFUL FALLBACK) ==================== */
   function deriveScopes() {
     const boot = state.boot || {};
     const viewerRole = boot.viewer?.role || "him";
+    const rawDays = calcDaysTogether(boot.profile?.startDate);
+    state.daysTogether = rawDays > 0 ? rawDays : 365;
 
     const visiblePhotos = (boot.photos || []).filter((p) => p && !p.isSealed);
     const photos2026 = visiblePhotos.filter((p) => getYear(p.takenDate || p.createdAt) === TARGET_YEAR);
@@ -402,14 +458,12 @@
       state.reunionsIsFallback = doneReunions.length > 0;
     }
 
-    // Strict spoiler safety: never leak locked future capsules or unopened letters written by partner
     const readableLetters = (boot.letters || []).filter(
       (l) => l && !l.isLocked && String(l.body || "").trim() && (l.isOpened || l.author === viewerRole)
     );
     const letters2026 = readableLetters.filter((l) => getYear(l.createdAt || l.openedAt) === TARGET_YEAR);
     state.lettersScope = letters2026.length > 0 ? letters2026 : readableLetters;
 
-    // Strict blind Q&A safety: only display prompts answered by BOTH partners
     const bothPrompts = (boot.prompts || []).filter((p) => p && p.bothAnswered && p.answerHim && p.answerHer);
     const prompts2026 = bothPrompts.filter((p) => getYear(p.updatedAt || p.createdAt) === TARGET_YEAR);
     state.promptsScope = prompts2026.length > 0 ? prompts2026 : bothPrompts;
@@ -442,19 +496,11 @@
       };
     }
 
-    // Fallback to compact gymSummary embedded in Cottage bootstrap
     const gs = state.boot?.gymSummary;
     const himW = Number(gs?.him?.weekSessions || gs?.him?.totalSessions || 0);
     const herW = Number(gs?.her?.weekSessions || gs?.her?.totalSessions || 0);
     const mins = Number(gs?.him?.weekMins || 0) + Number(gs?.her?.weekMins || 0);
-    return {
-      sessions: himW + herW,
-      totalMins: Math.round(mins),
-      totalKcal: 0,
-      himCount: himW,
-      herCount: herW,
-      isYearScoped: true
-    };
+    return { sessions: himW + herW, totalMins: Math.round(mins), totalKcal: 0, himCount: himW, herCount: herW, isYearScoped: true };
   }
 
   function collectVisitedCities() {
@@ -525,6 +571,7 @@
   /* ==================== RENDER ORCHESTRATOR ==================== */
   function renderMonograph() {
     renderCover();
+    renderLovePreface();
     renderChapterMeasure();
     renderChapterAtlas();
     renderChapterPhotos();
@@ -534,38 +581,52 @@
     bindDialogsAndForms();
   }
 
-  /* ==================== PROLOGUE · THE COVER ==================== */
+  /* ==================== PROLOGUE · ROMANTIC COVER & TOGETHER-DAYS MONUMENT ==================== */
   function renderCover() {
     const profile = state.boot?.profile || {};
     const himName = profile.him?.name || "振国";
     const herName = profile.her?.name || "娜娜";
     const himCity = normalizeCityName(profile.him?.city || "上海");
     const herCity = normalizeCityName(profile.her?.city || "太原");
+    const isPastMidnight = Date.now() >= NEW_YEAR_2027_UTC_MS;
 
     const routeEl = $("m26-cover-route");
     if (routeEl) routeEl.textContent = `${himCity} ⇄ ${herCity} · ${Number(profile.distanceKm || 1089).toLocaleString()} KM`;
 
     const namesEl = $("m26-cover-names");
-    if (namesEl) namesEl.textContent = `${himName} 与 ${herName} 的岁末典藏`;
+    if (namesEl) namesEl.textContent = `致最爱的${herName} · ${himName} 与 ${herName} 的岁末情书`;
 
-    const daysTogether = calcDaysTogether(profile.startDate);
+    // Hero Monumental Together-Days Plaque
+    const days = state.daysTogether;
+    animateCounter($("m26-days-num"), days);
+    const prefixEl = $("m26-days-prefix");
+    if (prefixEl) prefixEl.textContent = `与${herName}相爱相伴的第`;
+    const sinceEl = $("m26-days-since");
+    if (sinceEl) {
+      sinceEl.textContent = profile.startDate
+        ? `始于 ${formatArchivalDate(profile.startDate)} · 岁岁常安`
+        : "始于初次心动 · 岁岁常安";
+    }
+    const poeticEl = $("m26-days-poetic");
+    if (poeticEl) {
+      poeticEl.textContent = isPastMidnight
+        ? `2027 新岁已至，故事继续温柔展开`
+        : `今晚零点，将牵手步入相爱的第 ${(days + 1).toLocaleString()} 天`;
+    }
+
     const leadEl = $("m26-cover-lead");
     if (leadEl) {
       const photoCount = state.photosScope.length;
       const reuCount = state.reunionsScope.length;
-      if (daysTogether > 0 && photoCount > 0) {
-        leadEl.textContent = `相伴第 ${daysTogether.toLocaleString()} 天，跨越${himCity}与${herCity}，把 ${photoCount} 帧定格与 ${reuCount} 次山海相聚，悉数收进同一盏暖灯下。`;
+      if (photoCount > 0) {
+        leadEl.textContent = `这一年跨越${himCity}与${herCity}，把 ${photoCount} 帧定格、${reuCount} 次奔赴与无数晚安攒成微光；跨过今晚零点，我想把漫天烟火都点亮给你看。`;
       } else {
-        leadEl.textContent = `跨越${himCity}与${herCity}的这一年，每一张车票、每一帧底片与每一句晚安，都在替时间证明我们从未走远。`;
+        leadEl.textContent = `这一年跨越${himCity}与${herCity}，每张车票、每句晚安与每盏暖灯都在证明我们从未走远；跨过今晚零点，我想把漫天烟火都点亮给你看。`;
       }
     }
 
-    // Select hero cover print: starred 2026 photo first, else newest 2026 photo
-    const coverPhoto =
-      state.photosScope.find((p) => p.isStarred) ||
-      state.photosScope[0] ||
-      null;
-
+    // Select hero cover print
+    const coverPhoto = state.photosScope.find((p) => p.isStarred) || state.photosScope[0] || null;
     const imgEl = $("m26-cover-img");
     const capDate = $("m26-cover-cap-date");
     const capText = $("m26-cover-cap-text");
@@ -589,16 +650,56 @@
         frameEl.style.cursor = "pointer";
         frameEl.onclick = () => openPhotoLightbox([coverPhoto, ...state.photosScope.filter((x) => x.id !== coverPhoto.id)], 0);
       }
-      // Silently upgrade cover print to full resolution after first paint
       fetchFullPhoto(coverPhoto.id).then((full) => {
-        if (full?.imageData && imgEl.isConnected) {
-          imgEl.src = full.imageData;
-        }
+        if (full?.imageData && imgEl.isConnected) imgEl.src = full.imageData;
       });
     } else if (imgEl) {
       imgEl.src = makeFallbackPrintDataUrl(`${himCity} ⇄ ${herCity}`, "DEC 31, 2026");
       if (capDate) capDate.textContent = "DEC 31, 2026";
       if (capText) capText.textContent = "ARCHIVE PLATE · 2026 — 2027";
+    }
+  }
+
+  /* ==================== DEDICATION INTERLUDE · LOVE PREFACE ==================== */
+  function renderLovePreface() {
+    const boot = state.boot || {};
+    const profile = boot.profile || {};
+    const himName = profile.him?.name || "振国";
+    const herName = profile.her?.name || "娜娜";
+    const himCity = normalizeCityName(profile.him?.city || "上海");
+    const herCity = normalizeCityName(profile.her?.city || "太原");
+    const days = state.daysTogether;
+    const totalKm = state.reunionsScope.reduce((s, r) => s + (Number(r.distanceKm) || 0), 0);
+    const petNames = (boot.pets || []).map((p) => p.name).filter(Boolean).join("和") || "糯米和豆包";
+
+    const titleEl = $("h-preface");
+    if (titleEl) titleEl.innerHTML = `致最爱的${esc(herName)}，<br>谢谢你照亮我的 2026`;
+
+    const bodyEl = $("m26-preface-body");
+    if (bodyEl) {
+      const p1 = `今天是 2026 年的最后一天，也是我们在一起的第 ${days.toLocaleString()} 天。这一年我们依然隔着${himCity}与${herCity}的山海，可每次回头翻看这 ${state.reunionsScope.length || 1} 次相聚${totalKm > 0 ? `、累计 ${totalKm.toLocaleString()} 公里的车票` : ""}，记在心里的从来不是奔波的辛苦，而是出站口第一眼看见你时，整颗心瞬间落回实处的悸动。`;
+      const p2 = `谢谢你陪我把双城之间细碎的想念，温柔地过成了烟火气十足的小日子——影壁上定格的 ${state.photosScope.length} 帧光影、相纸背面悄悄写给彼此的手记、客厅壁炉边一直守着我们的${petNames}，还有那些隔着屏幕也能暖到心底的晚安与牵挂。`;
+      const p3 = `再过几个小时，2027 年的钟声就要敲响了。不管新的一年风雪还是晴空，我都想把满怀的偏爱、稳稳的陪伴和今晚零点最绚烂的烟花，全部只送给你一个人。亲爱的${herName}，新年快乐，往后余生请继续握紧我的手。`;
+
+      bodyEl.innerHTML = `
+        <p>${esc(p1)}</p>
+        <p>${esc(p2)}</p>
+        <p>${esc(p3)}</p>
+        <p class="m26-preface-sign">—— 永远爱你的 ${esc(himName)} · 写于 2026 岁末</p>`;
+    }
+
+    const whisperText = $("m26-whisper-text");
+    const nextBtn = $("m26-whisper-next");
+    if (whisperText && nextBtn) {
+      whisperText.textContent = LOVE_WHISPERS[0];
+      nextBtn.addEventListener("click", () => {
+        state.whisperIdx = (state.whisperIdx + 1) % LOVE_WHISPERS.length;
+        whisperText.style.opacity = "0";
+        setTimeout(() => {
+          whisperText.textContent = LOVE_WHISPERS[state.whisperIdx];
+          whisperText.style.opacity = "1";
+        }, 180);
+      });
     }
   }
 
@@ -609,7 +710,6 @@
     const himName = profile.him?.name || "振国";
     const herName = profile.her?.name || "娜娜";
 
-    const daysTogether = calcDaysTogether(profile.startDate);
     const totalKm = state.reunionsScope.reduce((sum, r) => sum + (Number(r.distanceKm) || 0), 0);
     const { cities } = collectVisitedCities();
     const backNoteCount = state.photosScope.filter((p) => (p.backNoteHim || "").trim() || (p.backNoteHer || "").trim()).length;
@@ -629,9 +729,9 @@
 
     const ledgerItems = [
       {
-        num: daysTogether > 0 ? daysTogether.toLocaleString() : "365",
+        num: state.daysTogether.toLocaleString(),
         unit: "天",
-        label: "并肩走过的日子",
+        label: "并肩相爱的日子",
         sub: profile.startDate ? `始于 ${formatArchivalDate(profile.startDate)}，岁岁常安` : "这一年的每个日夜，皆有回响"
       },
       {
@@ -694,7 +794,6 @@
         .join("");
     }
 
-    // 12-Month Rhythm Barcode (clickable to jump & filter contact sheet)
     const monthPhotos = Array(12).fill(0);
     const monthActivity = Array(12).fill(0);
     state.photosScope.forEach((p) => {
@@ -754,7 +853,6 @@
       kmEl.textContent = `${state.reunionsScope.length} JOURNEYS · ${totalKm.toLocaleString()} KM`;
     }
 
-    // City Index Pills (click to jump & filter contact sheet by city)
     const cityIndexEl = $("m26-city-index");
     if (cityIndexEl) {
       cityIndexEl.innerHTML = cities
@@ -770,7 +868,7 @@
           const cityName = btn.dataset.city;
           const hasPhotos = state.photosScope.some((p) => normalizeCityName(p.city) === cityName);
           if (!hasPhotos) {
-            showToast(`${cityName} 尚未上传 2026 底片，待下次补拍一帧`);
+            showToast(`${cityName} 尚未上传 2026 底片，待下次一起补拍一帧`);
             return;
           }
           applyContactFilter({ type: "city", value: cityName, label: `${cityName}底片` });
@@ -779,7 +877,6 @@
       });
     }
 
-    // Reunion Boarding-Pass List
     const reuListEl = $("m26-reunion-list");
     if (reuListEl) {
       if (state.reunionsScope.length === 0) {
@@ -815,7 +912,6 @@
       }
     }
 
-    // Render SVG China Cartography from ../vendor/china-provinces.json
     let geo = null;
     try {
       const res = await fetch("../vendor/china-provinces.json");
@@ -849,23 +945,14 @@
       offY + (latMax - lat) * scale
     ];
 
-    const litProvinces = new Set(
-      cities.map((c) => normalizeProvinceKey(c.province)).filter(Boolean)
-    );
-
+    const litProvinces = new Set(cities.map((c) => normalizeProvinceKey(c.province)).filter(Boolean));
     const parts = [];
 
-    // Subtle cartographic graticule
     parts.push('<g opacity="0.22" stroke="currentColor" stroke-width="0.5">');
-    for (let x = 80; x < W; x += 80) {
-      parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke-dasharray="2 6"/>`);
-    }
-    for (let y = 78; y < H; y += 78) {
-      parts.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke-dasharray="2 6"/>`);
-    }
+    for (let x = 80; x < W; x += 80) parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke-dasharray="2 6"/>`);
+    for (let y = 78; y < H; y += 78) parts.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke-dasharray="2 6"/>`);
     parts.push("</g>");
 
-    // China province polygons (base layer + softly tinted visited layer)
     if (geo && Array.isArray(geo.features)) {
       const ringToPath = (ring) => {
         if (!Array.isArray(ring) || ring.length < 2) return "";
@@ -883,23 +970,16 @@
         const g = feat?.geometry;
         if (!g) return;
         let d = "";
-        if (g.type === "Polygon") {
-          d = (g.coordinates || []).map(ringToPath).join("");
-        } else if (g.type === "MultiPolygon") {
-          d = (g.coordinates || []).map((poly) => (poly || []).map(ringToPath).join("")).join("");
-        }
+        if (g.type === "Polygon") d = (g.coordinates || []).map(ringToPath).join("");
+        else if (g.type === "MultiPolygon") d = (g.coordinates || []).map((poly) => (poly || []).map(ringToPath).join("")).join("");
         if (!d) return;
         const pk = normalizeProvinceKey(feat?.properties?.name || "");
-        if (pk && litProvinces.has(pk)) {
-          litPaths.push(`<path class="m26-map-prov is-lit" d="${d}"/>`);
-        } else {
-          basePaths.push(`<path class="m26-map-prov" d="${d}"/>`);
-        }
+        if (pk && litProvinces.has(pk)) litPaths.push(`<path class="m26-map-prov is-lit" d="${d}"/>`);
+        else basePaths.push(`<path class="m26-map-prov" d="${d}"/>`);
       });
       parts.push(`<g>${basePaths.join("")}${litPaths.join("")}</g>`);
     }
 
-    // Geodesic Bézier travel arcs (main twin-city arc + secondary city arcs)
     const cnCities = cities.filter(
       (c) => Number.isFinite(c.lat) && Number.isFinite(c.lon) && c.lon >= 72 && c.lon <= 137 && c.lat >= 16 && c.lat <= 55
     );
@@ -923,13 +1003,10 @@
     cnCities.forEach((c) => {
       if (c === homeA || c === homeB) return;
       const anchor = homeA || homeB;
-      if (anchor) {
-        arcSvg.push(`<path class="m26-map-arc" d="${arcPath(anchor, c, 0.18)}"/>`);
-      }
+      if (anchor) arcSvg.push(`<path class="m26-map-arc" d="${arcPath(anchor, c, 0.18)}"/>`);
     });
     parts.push(`<g>${arcSvg.join("")}</g>`);
 
-    // City beacons with simple collision-avoidance label nudging
     const placedLabels = [];
     const nodeSvg = [];
     cnCities.slice(0, 18).forEach((c) => {
@@ -939,14 +1016,7 @@
       nodeSvg.push(`<circle class="m26-map-dot-ring" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${ringR}"/>`);
       nodeSvg.push(`<circle class="m26-map-dot${c.isHome ? " is-home" : ""}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}"/>`);
 
-      // Check label placement around beacon
-      const offsets = [
-        [10, 4],
-        [-34, 4],
-        [8, -11],
-        [8, 16],
-        [-36, -11]
-      ];
+      const offsets = [[10, 4], [-34, 4], [8, -11], [8, 16], [-36, -11]];
       let chosen = offsets[0];
       for (const [dx, dy] of offsets) {
         const lx = x + dx;
@@ -970,7 +1040,6 @@
   /* ==================== CHAPTER III · EDITORIAL SPREADS & CONTACT SHEET ==================== */
   function pickCuratedSpreads(photos) {
     if (!photos.length) return [];
-    // Rank photos by emotional richness (starred + back notes + caption) while preserving chronological spread
     const scored = photos.map((p, idx) => {
       let score = 0;
       if (p.isStarred) score += 5;
@@ -989,11 +1058,8 @@
 
     const pairs = [];
     for (let i = 0; i < top.length; i += 2) {
-      if (top[i + 1]) {
-        pairs.push([top[i], top[i + 1]]);
-      } else if (pairs.length === 0) {
-        pairs.push([top[i], null]);
-      }
+      if (top[i + 1]) pairs.push([top[i], top[i + 1]]);
+      else if (pairs.length === 0) pairs.push([top[i], null]);
     }
     return pairs.slice(0, 3);
   }
@@ -1067,13 +1133,8 @@
     });
 
     const noteCount = state.photosScope.filter((p) => (p.backNoteHim || "").trim() || (p.backNoteHer || "").trim()).length;
-    if (noteCount > 0) {
-      buttons.push({ type: "noted", value: "noted", label: `背面有手记 (${noteCount})` });
-    }
-
-    if (state.contactFilter.type === "month" || state.contactFilter.type === "city") {
-      buttons.push({ ...state.contactFilter });
-    }
+    if (noteCount > 0) buttons.push({ type: "noted", value: "noted", label: `背面有手记 (${noteCount})` });
+    if (state.contactFilter.type === "month" || state.contactFilter.type === "city") buttons.push({ ...state.contactFilter });
 
     row.innerHTML = buttons
       .map((b) => {
@@ -1155,18 +1216,14 @@
       .join("");
 
     grid.querySelectorAll(".m26-frame-item").forEach((item) => {
-      item.addEventListener("click", () => {
-        openPhotoLightbox(filtered, Number(item.dataset.idx) || 0);
-      });
+      item.addEventListener("click", () => openPhotoLightbox(filtered, Number(item.dataset.idx) || 0));
     });
 
     if (moreWrap) {
       const remain = filtered.length - slice.length;
       moreWrap.hidden = remain <= 0;
       const moreBtn = $("m26-contact-more-btn");
-      if (moreBtn && remain > 0) {
-        moreBtn.textContent = `展开其余 ${remain} 张底片`;
-      }
+      if (moreBtn && remain > 0) moreBtn.textContent = `展开其余 ${remain} 张底片`;
     }
   }
 
@@ -1260,7 +1317,6 @@
     const v2Prefs = boot.cottageV2?.prefs || {};
     const gymStats = extractGym2026Stats();
 
-    // Panel 1: Nuomi & Doubao
     const petRows = pets.length
       ? pets
           .map((p) => {
@@ -1271,7 +1327,6 @@
       : `<li><span>糯米 & 豆包</span><em>正在暖灯下打盹</em></li>`;
     const recentLog = (boot.petLogs || [])[0]?.message || "两只小毛孩这一年一直守着客厅壁炉，等你们推门回家。";
 
-    // Panel 2: Cottage Rituals & Vinyl
     const vb = v2Prefs.visitBook || {};
     const himV = Number(vb.him?.count || 0);
     const herV = Number(vb.her?.count || 0);
@@ -1284,19 +1339,14 @@
       `<li><span>推门来访手札</span><em>${esc(himName)} ${himV} · ${esc(herName)} ${herV}</em></li>`,
       `<li><span>客厅黑胶常驻</span><em>${esc(trackCount > 0 ? `${trackCount} 首云曲库` : vinylLabel.slice(0, 14))}</em></li>`
     ];
-    if (rugFund > 0) {
-      ritualRows.push(`<li><span>地毯小金库归公</span><em>¥${rugFund.toFixed(0)}</em></li>`);
-    }
+    if (rugFund > 0) ritualRows.push(`<li><span>地毯小金库归公</span><em>¥${rugFund.toFixed(0)}</em></li>`);
 
-    // Panel 3: Kinetic Room 2026 Duo Workouts
     const gymRows = [
       `<li><span>${gymStats.isYearScoped ? "2026 累计训练" : "累计训练打卡"}</span><em>${gymStats.sessions} 次</em></li>`,
       `<li><span>总计挥汗时长</span><em>${gymStats.totalMins.toLocaleString()} min</em></li>`,
       `<li><span>${esc(himName)} / ${esc(herName)} 打卡</span><em>${gymStats.himCount} · ${gymStats.herCount}</em></li>`
     ];
-    if (gymStats.totalKcal > 0) {
-      gymRows.push(`<li><span>共同燃烧热量</span><em>${gymStats.totalKcal.toLocaleString()} kcal</em></li>`);
-    }
+    if (gymStats.totalKcal > 0) gymRows.push(`<li><span>共同燃烧热量</span><em>${gymStats.totalKcal.toLocaleString()} kcal</em></li>`);
 
     mount.innerHTML = `
       <article class="m26-warmth-panel">
@@ -1329,6 +1379,14 @@
     const myName = viewer.role === "her" ? herName : himName;
     const partnerName = viewer.role === "her" ? himName : herName;
 
+    const badgeEl = $("m26-ft-love-badge");
+    if (badgeEl) {
+      const isPast = Date.now() >= NEW_YEAR_2027_UTC_MS;
+      badgeEl.textContent = isPast
+        ? `与${herName}相爱第 ${state.daysTogether.toLocaleString()} 天 · 2027 岁岁长安`
+        : `与${herName}相爱第 ${state.daysTogether.toLocaleString()} 天 · 今晚 23:59:50 自动开启十秒倒计时`;
+    }
+
     const authorEl = $("m26-vow-author");
     if (authorEl) authorEl.textContent = `落款 · ${myName}`;
 
@@ -1339,7 +1397,7 @@
 
     const colMeta = $("m26-colophon-meta");
     if (colMeta) {
-      colMeta.textContent = `EDITION 2026 → 2027 · ${himName} & ${herName} · PRIVATE ARCHIVE`;
+      colMeta.textContent = `EDITION 2026 → 2027 · ${himName} & ${herName} · PRIVATE LOVE ARCHIVE`;
     }
 
     render2027Wishes();
@@ -1354,7 +1412,6 @@
     const herName = profile.her?.name || "娜娜";
 
     const wishes = (boot.wishes || []).slice();
-    // Prioritize 2027 vows & newest unfinished wishes
     wishes.sort((a, b) => {
       const aVow = String(a.note || "").includes("2027") || String(a.title || "").includes("2027") ? 1 : 0;
       const bVow = String(b.note || "").includes("2027") || String(b.title || "").includes("2027") ? 1 : 0;
@@ -1386,38 +1443,59 @@
       .join("");
   }
 
-  /* ==================== LIVE BEIJING-TIME COUNTDOWN TO 2027 ==================== */
+  /* ==================== LIVE BEIJING-TIME COUNTDOWN & AUTO 23:59:50 GALA TRIGGER ==================== */
   function startCountdowns() {
     const tick = () => {
-      const diffMs = NEW_YEAR_2027_UTC_MS - Date.now();
+      const now = Date.now();
+      const diffMs = NEW_YEAR_2027_UTC_MS - now;
       const coverLbl = $("m26-cd-label");
+      const coverTip = $("m26-cd-tip");
       const coverClk = $("m26-cd-clock");
+      const mpText = $("m26-mp-countdown");
       const finKicker = $("m26-ft-kicker");
       const hEl = $("m26-cd-h");
       const mEl = $("m26-cd-m");
       const sEl = $("m26-cd-s");
 
+      // Refresh daysTogether right across midnight Beijing Time!
+      const freshDays = calcDaysTogether(state.boot?.profile?.startDate);
+      if (freshDays > 0 && freshDays !== state.daysTogether) {
+        state.daysTogether = freshDays;
+        const daysEl = $("m26-days-num");
+        if (daysEl) daysEl.textContent = freshDays.toLocaleString();
+      }
+
+      // Automatic Live 10-Second Midnight Countdown Trigger (23:59:50 → 00:00:00 UTC+8)
+      if (diffMs > 0 && diffMs <= 10500 && !state.liveGalaTriggered) {
+        state.liveGalaTriggered = true;
+        state.gala?.openLiveCountdown();
+      }
+
       if (diffMs <= 0) {
         if (coverLbl) coverLbl.textContent = "2027 新岁已至 · HAPPY NEW YEAR";
+        if (coverTip) coverTip.textContent = "零点烟花为你而绽，点击下方随时重温盛典";
         if (coverClk) coverClk.textContent = "2027 · 01 · 01";
+        if (mpText) mpText.textContent = "2027 新年快乐";
         if (finKicker) finKicker.textContent = "HAPPY NEW YEAR 2027 · 新岁共启";
         if (hEl) hEl.textContent = "20";
         if (mEl) mEl.textContent = "27";
         if (sEl) sEl.textContent = "✦";
         if (!state.midnightCelebrated) {
           state.midnightCelebrated = true;
-          state.fireworks?.launchVolley(5);
+          state.finaleFireworks?.launchSymphony();
         }
         return;
       }
 
-      const totalSec = Math.floor(diffMs / 1000);
+      const totalSec = Math.ceil(diffMs / 1000);
       const hrs = Math.floor(totalSec / 3600);
       const mins = Math.floor((totalSec % 3600) / 60);
       const secs = totalSec % 60;
       const pad = (n) => String(n).padStart(2, "0");
+      const clockStr = `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
 
-      if (coverClk) coverClk.textContent = `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+      if (coverClk) coverClk.textContent = clockStr;
+      if (mpText) mpText.textContent = `距 2027 · ${clockStr}`;
       if (hEl) hEl.textContent = pad(hrs);
       if (mEl) mEl.textContent = pad(mins);
       if (sEl) sEl.textContent = pad(secs);
@@ -1425,10 +1503,10 @@
 
     tick();
     clearInterval(state.countdownTimer);
-    state.countdownTimer = setInterval(tick, 1000);
+    state.countdownTimer = setInterval(tick, 250);
   }
 
-  /* ==================== PHOTO LIGHTBOX & LETTER DIALOG ==================== */
+  /* ==================== PHOTO LIGHTBOX, LETTER DIALOG & GALA TRIGGERS ==================== */
   async function fetchFullPhoto(id) {
     if (!id) return null;
     if (state.fullImageCache.has(id)) return state.fullImageCache.get(id);
@@ -1487,12 +1565,8 @@
 
     if (backNotes && hasBack) {
       const blocks = [];
-      if (hasHim) {
-        blocks.push(`<div class="m26-back-note-entry"><strong>${esc(himName)}的手记</strong><p>${esc(photo.backNoteHim)}</p></div>`);
-      }
-      if (hasHer) {
-        blocks.push(`<div class="m26-back-note-entry"><strong>${esc(herName)}的手记</strong><p>${esc(photo.backNoteHer)}</p></div>`);
-      }
+      if (hasHim) blocks.push(`<div class="m26-back-note-entry"><strong>${esc(himName)}的手记</strong><p>${esc(photo.backNoteHim)}</p></div>`);
+      if (hasHer) blocks.push(`<div class="m26-back-note-entry"><strong>${esc(herName)}的手记</strong><p>${esc(photo.backNoteHer)}</p></div>`);
       backNotes.innerHTML = blocks.join("");
     }
 
@@ -1504,9 +1578,7 @@
       if (!cached) {
         fetchFullPhoto(currentId).then((full) => {
           const active = state.lightboxList[state.lightboxIdx];
-          if (full?.imageData && active && active.id === currentId) {
-            img.src = full.imageData;
-          }
+          if (full?.imageData && active && active.id === currentId) img.src = full.imageData;
         });
       }
     }
@@ -1524,9 +1596,7 @@
     const meta = $("m26-ld-meta");
     const title = $("m26-ld-title");
     const body = $("m26-ld-body");
-    if (meta) {
-      meta.textContent = `${LETTER_KIND_LABELS[letter.kind] || "火漆信笺"} · ${fromName} → ${toName} · ${formatArchivalDate(letter.createdAt)}`;
-    }
+    if (meta) meta.textContent = `${LETTER_KIND_LABELS[letter.kind] || "火漆信笺"} · ${fromName} → ${toName} · ${formatArchivalDate(letter.createdAt)}`;
     if (title) title.textContent = letter.title || "致最爱的人";
     if (body) body.textContent = letter.body || "";
     if (!dialog.open) dialog.showModal();
@@ -1553,16 +1623,25 @@
     });
 
     document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && state.gala?.isOpen()) {
+        state.gala.close();
+        return;
+      }
       if (!lb || !lb.open) return;
       if (e.key === "ArrowLeft") $("m26-lb-prev")?.click();
       else if (e.key === "ArrowRight") $("m26-lb-next")?.click();
     });
 
-    const ld = $("m26-letter-dialog");
-    $("m26-ld-close")?.addEventListener("click", () => ld?.close());
+    $("m26-ld-close")?.addEventListener("click", () => $("m26-letter-dialog")?.close());
 
+    // Open Full-Screen Midnight Fireworks Gala triggers
+    $("m26-cover-gala-btn")?.addEventListener("click", () => state.gala?.openPreview(5));
+    $("m26-masthead-gala-btn")?.addEventListener("click", () => state.gala?.openPreview(5));
+    $("m26-open-gala-btn")?.addEventListener("click", () => state.gala?.openPreview(5));
+
+    // Inline Heart Firework Burst in Chapter VI
     $("m26-launch-fw-btn")?.addEventListener("click", () => {
-      state.fireworks?.launchVolley(3);
+      state.finaleFireworks?.launchHeartAndWillow();
       if (REDUCED_MOTION) showToast("✦ 新岁将至，2027 岁岁长安");
     });
 
@@ -1600,7 +1679,7 @@
         state.boot.wishes.unshift(res.data.wish);
         if (input) input.value = "";
         render2027Wishes();
-        state.fireworks?.launchVolley(4);
+        state.finaleFireworks?.launchSymphony();
         showToast("✦ 已盖上火漆，封入 2027 并同步至小屋愿望口袋");
       });
     }
@@ -1616,9 +1695,7 @@
     const savedId = state.music?.prefs?.trackId || "";
     const favs = Array.isArray(state.music?.prefs?.favorites) ? state.music.prefs.favorites : [];
     let startIdx = tracks.findIndex((t) => t.id === savedId);
-    if (startIdx < 0 && favs.length) {
-      startIdx = tracks.findIndex((t) => favs.includes(t.id));
-    }
+    if (startIdx < 0 && favs.length) startIdx = tracks.findIndex((t) => favs.includes(t.id));
     state.musicTrackIdx = startIdx >= 0 ? startIdx : 0;
 
     btn.hidden = false;
@@ -1634,7 +1711,7 @@
     btn.addEventListener("click", async () => {
       if (!state.audio) {
         state.audio = new Audio();
-        state.audio.volume = 0.32;
+        state.audio.volume = 0.34;
         state.audio.addEventListener("ended", () => {
           state.musicTrackIdx = (state.musicTrackIdx + 1) % state.musicTracks.length;
           playCurrentTrack();
@@ -1653,9 +1730,7 @@
       const tr = state.musicTracks[state.musicTrackIdx];
       if (!tr || !state.audio) return;
       const url = `${API_BASE}/music/${encodeURIComponent(tr.id)}/stream`;
-      if (state.audio.src !== new URL(url, location.origin).href) {
-        state.audio.src = url;
-      }
+      if (state.audio.src !== new URL(url, location.origin).href) state.audio.src = url;
       try {
         await state.audio.play();
         state.musicPlaying = true;
@@ -1691,15 +1766,16 @@
       canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       stars.length = 0;
-      const count = Math.min(72, Math.max(28, Math.round((w * h) / 22000)));
+      const count = Math.min(84, Math.max(32, Math.round((w * h) / 18000)));
       for (let i = 0; i < count; i++) {
         stars.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          r: 0.6 + Math.random() * 1.35,
+          r: 0.65 + Math.random() * 1.55,
           phase: Math.random() * Math.PI * 2,
-          speed: 0.008 + Math.random() * 0.014,
-          warm: Math.random() > 0.35
+          speed: 0.009 + Math.random() * 0.015,
+          vy: -0.05 - Math.random() * 0.09,
+          tone: Math.random() > 0.72 ? "rose" : Math.random() > 0.32 ? "gold" : "ivory"
         });
       }
     };
@@ -1712,8 +1788,12 @@
       ctx.clearRect(0, 0, w, h);
       for (const s of stars) {
         s.phase += s.speed;
-        const alpha = 0.14 + (Math.sin(s.phase) + 1) * 0.24;
-        ctx.fillStyle = s.warm ? `rgba(218, 178, 114, ${alpha.toFixed(3)})` : `rgba(250, 240, 224, ${(alpha * 0.85).toFixed(3)})`;
+        s.y += s.vy;
+        if (s.y < -4) s.y = h + 4;
+        const alpha = 0.16 + (Math.sin(s.phase) + 1) * 0.28;
+        if (s.tone === "rose") ctx.fillStyle = `rgba(226, 146, 134, ${(alpha * 0.9).toFixed(3)})`;
+        else if (s.tone === "gold") ctx.fillStyle = `rgba(228, 186, 118, ${alpha.toFixed(3)})`;
+        else ctx.fillStyle = `rgba(252, 242, 226, ${(alpha * 0.85).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
         ctx.fill();
@@ -1731,127 +1811,830 @@
     return { stop: () => { active = false; cancelAnimationFrame(rafId); } };
   }
 
-  /* ==================== REFINED HANABI CHAMPAGNE FIREWORKS (FINALE) ==================== */
-  function createFireworksController(canvas, sectionEl) {
-    if (!canvas || !sectionEl) return null;
+  /* ==================== GENTLE PROCEDURAL HANABI & BELL WEB AUDIO ==================== */
+  function createHanabiAudio() {
+    let ctx = null;
+    let enabled = true;
+
+    const ensureCtx = () => {
+      if (!enabled) return null;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!ctx) {
+        try {
+          ctx = new AC();
+        } catch {
+          return null;
+        }
+      }
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      return ctx;
+    };
+
+    const playTick = (sec) => {
+      const c = ensureCtx();
+      if (!c) return;
+      const now = c.currentTime;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(sec <= 3 ? 659.25 : 523.25, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.065, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    };
+
+    const playMidnightChime = () => {
+      const c = ensureCtx();
+      if (!c) return;
+      // Warm romantic music-box major-9th arpeggio: C5, E5, G5, B5, D6, G6
+      const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
+      notes.forEach((freq, i) => {
+        const t = c.currentTime + i * 0.13;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.06, t + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(t);
+        osc.stop(t + 1.85);
+      });
+    };
+
+    const playBloom = (heavy = false) => {
+      const c = ensureCtx();
+      if (!c) return;
+      const now = c.currentTime;
+      // Soft distant muffled firework bloom (never harsh!)
+      const len = Math.floor(c.sampleRate * (heavy ? 0.55 : 0.35));
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * (heavy ? 0.16 : 0.09)));
+      }
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const filter = c.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(heavy ? 360 : 520, now);
+      filter.frequency.exponentialRampToValueAtTime(95, now + (heavy ? 0.48 : 0.3));
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(heavy ? 0.11 : 0.065, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + (heavy ? 0.52 : 0.34));
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(c.destination);
+      src.start(now);
+    };
+
+    return {
+      isEnabled: () => enabled,
+      setEnabled: (v) => { enabled = Boolean(v); },
+      playTick,
+      playMidnightChime,
+      playBloom
+    };
+  }
+
+  /* ==================== CINEMA-GRADE MULTI-SHELL HANABI FIREWORKS ENGINE ==================== */
+  function createHanabiStage(canvas, containerEl, opts = {}) {
+    if (!canvas || !containerEl) return null;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
 
-    const PALETTE = [
-      [226, 188, 122], // Champagne gold
-      [246, 224, 182], // Ivory spark
-      [204, 108, 86],  // Vermilion wax
-      [212, 166, 102]  // Warm brass
-    ];
+    const inlineMode = Boolean(opts.inlineMode);
+    const enableLanterns = Boolean(opts.enableLanterns);
+    const audio = opts.audio || null;
+    const MAX_PARTICLES = inlineMode ? 480 : 980;
 
-    let w = 0;
-    let h = 0;
+    // Refined romantic luxury Hanabi palettes (champagne, rose-blush, coral-gold, pearl, amber)
+    const PALETTES = {
+      champagne: [[248, 224, 174], [228, 184, 114], [255, 246, 226]],
+      rose: [[245, 166, 158], [236, 126, 118], [255, 226, 208]],
+      sunset: [[246, 182, 124], [232, 118, 98], [252, 232, 186]],
+      pearl: [[255, 248, 236], [236, 212, 172], [218, 198, 232]],
+      royal: [[246, 206, 128], [224, 158, 86], [255, 242, 210]]
+    };
+    const PALETTE_KEYS = Object.keys(PALETTES);
+
+    let w = 1;
+    let h = 1;
     let dpr = 1;
     let rafId = 0;
+    let running = false;
+    let tapCounter = 0;
+
+    const rockets = [];
     const particles = [];
+    const flashes = [];
+    const stars = [];
+    const lanterns = [];
+
+    const rand = (min, max) => min + Math.random() * (max - min);
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
     const resize = () => {
-      const rect = sectionEl.getBoundingClientRect();
-      w = Math.max(1, Math.round(rect.width));
-      h = Math.max(1, Math.round(rect.height));
+      const rect = containerEl.getBoundingClientRect();
+      w = Math.max(1, Math.round(rect.width || window.innerWidth));
+      h = Math.max(1, Math.round(rect.height || window.innerHeight));
       dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (!inlineMode) {
+        stars.length = 0;
+        const sc = Math.min(110, Math.max(48, Math.round((w * h) / 14000)));
+        for (let i = 0; i < sc; i++) {
+          stars.push({
+            x: Math.random() * w,
+            y: Math.random() * h * 0.78,
+            r: rand(0.5, 1.5),
+            phase: rand(0, Math.PI * 2),
+            speed: rand(0.01, 0.025)
+          });
+        }
+      }
+
+      if (enableLanterns && lanterns.length === 0) {
+        const lc = Math.min(16, Math.max(9, Math.round(w / 95)));
+        for (let i = 0; i < lc; i++) {
+          lanterns.push({
+            x: rand(w * 0.06, w * 0.94),
+            y: rand(h * 0.15, h * 1.05),
+            size: rand(7, 13),
+            vy: rand(0.18, 0.42),
+            swayPhase: rand(0, Math.PI * 2),
+            swaySpeed: rand(0.008, 0.018),
+            alpha: rand(0.45, 0.85)
+          });
+        }
+      }
     };
 
-    const spawnBurst = (x, y) => {
-      const color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
-      const count = 42;
-      for (let i = 0; i < count; i++) {
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.14;
-        const speed = 1.2 + Math.random() * 3.4;
-        particles.push({
-          x,
-          y,
-          px: x,
-          py: y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          alpha: 1,
-          decay: 0.011 + Math.random() * 0.01,
-          color
+    const ensureLoop = () => {
+      if (REDUCED_MOTION) return;
+      if (!running) {
+        running = true;
+        rafId = requestAnimationFrame(step);
+      }
+    };
+
+    const addSpark = (spark) => {
+      if (particles.length >= MAX_PARTICLES) particles.shift();
+      particles.push(spark);
+    };
+
+    const detonate = (x, y, shellType = "auto", paletteKey = "") => {
+      const type =
+        shellType === "auto"
+          ? pick(["willow", "peony", "brocade", "ring", "willow", "peony", "heart"])
+          : shellType;
+      const pal = PALETTES[paletteKey || (type === "heart" ? "rose" : type === "willow" ? "champagne" : pick(PALETTE_KEYS))];
+
+      flashes.push({ x, y, r: type === "brocade" ? 210 : 145, color: pal[0], alpha: type === "brocade" ? 0.24 : 0.16 });
+      audio?.playBloom(type === "brocade" || type === "heart");
+
+      if (type === "heart") {
+        // Parametric glowing Rose-Gold Heart Constellation!
+        const pts = 72;
+        const scale = Math.min(w, h) * (inlineMode ? 0.0072 : 0.0108);
+        for (let i = 0; i < pts; i++) {
+          const t = (Math.PI * 2 * i) / pts;
+          const hx = 16 * Math.pow(Math.sin(t), 3);
+          const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+          const c = i % 3 === 0 ? pal[2] : pal[0];
+          addSpark({
+            x,
+            y,
+            px: x,
+            py: y,
+            vx: (hx / 16) * scale * rand(0.95, 1.06),
+            vy: (hy / 16) * scale * rand(0.95, 1.06),
+            drag: 0.962,
+            gravity: 0.022,
+            alpha: 1,
+            decay: rand(0.0085, 0.013),
+            size: rand(1.7, 2.6),
+            color: c,
+            twinkle: true,
+            phase: rand(0, Math.PI * 2)
+          });
+        }
+        // Soft shimmering inner core dust
+        for (let i = 0; i < 24; i++) {
+          const a = rand(0, Math.PI * 2);
+          const sp = rand(0.4, 2.1);
+          addSpark({
+            x, y, px: x, py: y,
+            vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+            drag: 0.96, gravity: 0.02, alpha: 0.95, decay: rand(0.012, 0.02),
+            size: rand(1.2, 1.8), color: pal[2], twinkle: true, phase: rand(0, Math.PI * 2)
+          });
+        }
+        ensureLoop();
+        return;
+      }
+
+      if (type === "ring") {
+        // Double-Ring Saturn Halo
+        const tilt = rand(-0.45, 0.45);
+        const squash = rand(0.38, 0.62);
+        const ringCount = 56;
+        const ringSpeed = inlineMode ? rand(3.2, 4.4) : rand(4.6, 6.2);
+        for (let i = 0; i < ringCount; i++) {
+          const a = (Math.PI * 2 * i) / ringCount;
+          const rx = Math.cos(a) * ringSpeed;
+          const ry = Math.sin(a) * ringSpeed * squash;
+          const vx = rx * Math.cos(tilt) - ry * Math.sin(tilt);
+          const vy = rx * Math.sin(tilt) + ry * Math.cos(tilt);
+          addSpark({
+            x, y, px: x, py: y, vx, vy,
+            drag: 0.968, gravity: 0.03, alpha: 1, decay: rand(0.010, 0.015),
+            size: rand(1.5, 2.3), color: pal[i % 2], twinkle: i % 4 === 0, phase: rand(0, 6.28)
+          });
+        }
+        for (let i = 0; i < 32; i++) {
+          const a = (Math.PI * 2 * i) / 32;
+          const sp = rand(1.4, 2.6);
+          addSpark({
+            x, y, px: x, py: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+            drag: 0.96, gravity: 0.028, alpha: 1, decay: rand(0.014, 0.02),
+            size: 1.7, color: pal[2], twinkle: true, phase: rand(0, 6.28)
+          });
+        }
+        ensureLoop();
+        return;
+      }
+
+      if (type === "willow") {
+        // Golden Weeping Willow — long silky drooping champagne filaments
+        const count = inlineMode ? 54 : 78;
+        const maxSp = inlineMode ? 4.4 : 6.4;
+        for (let i = 0; i < count; i++) {
+          const a = (Math.PI * 2 * i) / count + rand(-0.08, 0.08);
+          const sp = rand(maxSp * 0.38, maxSp);
+          addSpark({
+            x, y, px: x, py: y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            drag: 0.964,
+            gravity: 0.056,
+            alpha: 1,
+            decay: rand(0.0068, 0.0105),
+            size: rand(1.5, 2.3),
+            color: i % 4 === 0 ? pal[2] : pal[0],
+            twinkle: true,
+            phase: rand(0, Math.PI * 2)
+          });
+        }
+        ensureLoop();
+        return;
+      }
+
+      if (type === "brocade") {
+        // Grand Brocade Crown with secondary shimmer crackles
+        const count = inlineMode ? 68 : 104;
+        const maxSp = inlineMode ? 4.8 : 7.2;
+        for (let i = 0; i < count; i++) {
+          const a = (Math.PI * 2 * i) / count + rand(-0.06, 0.06);
+          const sp = rand(maxSp * 0.28, maxSp);
+          addSpark({
+            x, y, px: x, py: y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            drag: 0.966,
+            gravity: 0.044,
+            alpha: 1,
+            decay: rand(0.0085, 0.013),
+            size: rand(1.7, 2.6),
+            color: pal[i % pal.length],
+            twinkle: true,
+            crackle: !inlineMode && i % 7 === 0,
+            phase: rand(0, Math.PI * 2)
+          });
+        }
+        ensureLoop();
+        return;
+      }
+
+      // Default: Concentric Rose-Champagne Peony
+      const outer = inlineMode ? 48 : 72;
+      const inner = inlineMode ? 24 : 36;
+      const outerSp = inlineMode ? 4.1 : 6.0;
+      for (let i = 0; i < outer; i++) {
+        const a = (Math.PI * 2 * i) / outer + rand(-0.05, 0.05);
+        const sp = rand(outerSp * 0.72, outerSp);
+        addSpark({
+          x, y, px: x, py: y,
+          vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+          drag: 0.964, gravity: 0.038, alpha: 1, decay: rand(0.010, 0.015),
+          size: rand(1.6, 2.4), color: pal[0], twinkle: i % 3 === 0, phase: rand(0, 6.28)
         });
       }
-      if (!rafId) rafId = requestAnimationFrame(step);
+      for (let i = 0; i < inner; i++) {
+        const a = (Math.PI * 2 * i) / inner + rand(-0.08, 0.08);
+        const sp = rand(outerSp * 0.28, outerSp * 0.56);
+        addSpark({
+          x, y, px: x, py: y,
+          vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+          drag: 0.96, gravity: 0.034, alpha: 1, decay: rand(0.012, 0.018),
+          size: rand(1.4, 2.0), color: pal[1], twinkle: true, phase: rand(0, 6.28)
+        });
+      }
+      ensureLoop();
+    };
+
+    const launchRocket = (targetX, targetY, shellType = "auto", paletteKey = "") => {
+      if (REDUCED_MOTION) return;
+      resize();
+      const tx = targetX ?? rand(w * 0.14, w * 0.86);
+      const ty = targetY ?? rand(h * 0.14, h * 0.44);
+      const sx = tx + rand(-w * 0.09, w * 0.09);
+      const sy = h + 8;
+      const frames = Math.round(rand(28, 42));
+      const pal = PALETTES[paletteKey || (shellType === "heart" ? "rose" : "champagne")];
+      rockets.push({
+        x: sx,
+        y: sy,
+        px: sx,
+        py: sy,
+        vx: (tx - sx) / frames,
+        vy: (ty - sy) / frames,
+        framesLeft: frames,
+        shellType,
+        paletteKey,
+        color: pal[0]
+      });
+      ensureLoop();
     };
 
     const step = () => {
-      ctx.clearRect(0, 0, w, h);
+      if (!running || document.hidden) {
+        running = false;
+        rafId = 0;
+        return;
+      }
+
+      if (inlineMode) {
+        ctx.clearRect(0, 0, w, h);
+      } else {
+        // Silky long-exposure night-sky trail decay!
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = "rgba(8, 6, 11, 0.20)";
+        ctx.fillRect(0, 0, w, h);
+
+        // Twinkling midnight starfield
+        for (const s of stars) {
+          s.phase += s.speed;
+          const a = 0.22 + (Math.sin(s.phase) + 1) * 0.3;
+          ctx.fillStyle = `rgba(248, 236, 214, ${a.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Floating warm glowing Kongming wish lanterns
+        if (enableLanterns) {
+          for (const l of lanterns) {
+            l.y -= l.vy;
+            l.swayPhase += l.swaySpeed;
+            l.x += Math.sin(l.swayPhase) * 0.22;
+            if (l.y < -30) {
+              l.y = h + rand(15, 60);
+              l.x = rand(w * 0.08, w * 0.92);
+            }
+            const glow = ctx.createRadialGradient(l.x, l.y, 1, l.x, l.y, l.size * 2.8);
+            glow.addColorStop(0, `rgba(255, 206, 134, ${(l.alpha * 0.52).toFixed(3)})`);
+            glow.addColorStop(0.5, `rgba(226, 132, 74, ${(l.alpha * 0.16).toFixed(3)})`);
+            glow.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(l.x, l.y, l.size * 2.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = `rgba(255, 222, 162, ${(l.alpha * 0.85).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.roundRect ? ctx.roundRect(l.x - l.size * 0.36, l.y - l.size * 0.5, l.size * 0.72, l.size * 0.92, 3) : ctx.rect(l.x - l.size * 0.36, l.y - l.size * 0.5, l.size * 0.72, l.size * 0.92);
+            ctx.fill();
+          }
+        }
+      }
+
+      ctx.globalCompositeOperation = "lighter";
+
+      // Soft sky flash blooms
+      for (let i = flashes.length - 1; i >= 0; i--) {
+        const f = flashes[i];
+        f.alpha *= 0.88;
+        if (f.alpha <= 0.008) {
+          flashes.splice(i, 1);
+          continue;
+        }
+        const [r, g, b] = f.color;
+        const grad = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, f.r);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${f.alpha.toFixed(3)})`);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Ascending launch comets
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const rk = rockets[i];
+        rk.px = rk.x;
+        rk.py = rk.y;
+        rk.x += rk.vx;
+        rk.y += rk.vy;
+        rk.framesLeft--;
+
+        const [r, g, b] = rk.color;
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.92)`;
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(rk.px, rk.py);
+        ctx.lineTo(rk.x, rk.y);
+        ctx.stroke();
+
+        // Trailing warm ember
+        if (Math.random() > 0.35) {
+          addSpark({
+            x: rk.x, y: rk.y, px: rk.x, py: rk.y,
+            vx: rand(-0.4, 0.4), vy: rand(0.2, 0.8),
+            drag: 0.92, gravity: 0.04, alpha: 0.72, decay: 0.045,
+            size: 1.2, color: [255, 224, 168], twinkle: false, phase: 0
+          });
+        }
+
+        if (rk.framesLeft <= 0) {
+          detonate(rk.x, rk.y, rk.shellType, rk.paletteKey);
+          rockets.splice(i, 1);
+        }
+      }
+
+      // Physics Hanabi Sparks
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.px = p.x;
         p.py = p.y;
         p.x += p.vx;
         p.y += p.vy;
-        p.vx *= 0.975;
-        p.vy = p.vy * 0.975 + 0.036;
+        p.vx *= p.drag;
+        p.vy = p.vy * p.drag + p.gravity;
         p.alpha -= p.decay;
-        if (p.alpha <= 0.02) {
+
+        if (p.alpha <= 0.025) {
+          // Secondary brocade tip micro-crackle
+          if (p.crackle) {
+            for (let k = 0; k < 4; k++) {
+              const ca = rand(0, Math.PI * 2);
+              const csp = rand(0.5, 1.5);
+              addSpark({
+                x: p.x, y: p.y, px: p.x, py: p.y,
+                vx: Math.cos(ca) * csp, vy: Math.sin(ca) * csp,
+                drag: 0.93, gravity: 0.03, alpha: 0.85, decay: 0.045,
+                size: 1.3, color: [255, 248, 228], twinkle: true, phase: 0
+              });
+            }
+          }
           particles.splice(i, 1);
           continue;
         }
+
+        let drawAlpha = p.alpha;
+        if (p.twinkle) {
+          p.phase += 0.36;
+          drawAlpha *= 0.62 + 0.38 * Math.sin(p.phase);
+        }
         const [r, g, b] = p.color;
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(p.alpha * 0.85).toFixed(3)})`;
-        ctx.lineWidth = 1.35;
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${Math.max(0, drawAlpha).toFixed(3)})`;
+        ctx.lineWidth = p.size;
+        ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(p.px, p.py);
         ctx.lineTo(p.x, p.y);
         ctx.stroke();
       }
-      if (particles.length > 0 && !document.hidden) {
+
+      ctx.globalCompositeOperation = "source-over";
+
+      const hasWork = rockets.length > 0 || particles.length > 0 || flashes.length > 0 || !inlineMode;
+      if (hasWork) {
         rafId = requestAnimationFrame(step);
       } else {
+        running = false;
         rafId = 0;
-        if (particles.length === 0) ctx.clearRect(0, 0, w, h);
+        ctx.clearRect(0, 0, w, h);
       }
     };
 
-    const launchVolley = (count = 3) => {
+    const launchHeartAndWillow = () => {
       resize();
-      for (let i = 0; i < count; i++) {
+      launchRocket(w * 0.5, h * 0.25, "heart", "rose");
+      setTimeout(() => launchRocket(w * 0.26, h * 0.28, "willow", "champagne"), 260);
+      setTimeout(() => launchRocket(w * 0.74, h * 0.26, "willow", "royal"), 480);
+    };
+
+    const launchSymphony = () => {
+      resize();
+      const cues = [
+        { t: 0, x: 0.5, y: 0.26, type: "brocade", pal: "champagne" },
+        { t: 220, x: 0.24, y: 0.30, type: "willow", pal: "royal" },
+        { t: 420, x: 0.76, y: 0.28, type: "willow", pal: "sunset" },
+        { t: 920, x: 0.5, y: 0.24, type: "heart", pal: "rose" },
+        { t: 1380, x: 0.32, y: 0.22, type: "peony", pal: "rose" },
+        { t: 1580, x: 0.68, y: 0.24, type: "ring", pal: "pearl" },
+        { t: 2250, x: 0.18, y: 0.32, type: "brocade", pal: "champagne" },
+        { t: 2450, x: 0.5, y: 0.20, type: "brocade", pal: "royal" },
+        { t: 2650, x: 0.82, y: 0.30, type: "brocade", pal: "sunset" }
+      ];
+      cues.forEach((c) => {
         setTimeout(() => {
-          const rx = w * (0.2 + Math.random() * 0.6);
-          const ry = h * (0.12 + Math.random() * 0.32);
-          spawnBurst(rx, ry);
-        }, i * 260);
-      }
+          if (inlineMode && document.hidden) return;
+          launchRocket(w * c.x, h * c.y, c.type, c.pal);
+        }, c.t);
+      });
+    };
+
+    const clearAndStop = () => {
+      running = false;
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+      rockets.length = 0;
+      particles.length = 0;
+      flashes.length = 0;
+      ctx.clearRect(0, 0, w, h);
     };
 
     resize();
     window.addEventListener("resize", resize, { passive: true });
 
-    // Click anywhere on finale backdrop to bloom hanabi sparks
-    sectionEl.addEventListener("click", (e) => {
-      if (e.target.closest("button, a, form, textarea, input")) return;
-      const rect = sectionEl.getBoundingClientRect();
-      spawnBurst(e.clientX - rect.left, e.clientY - rect.top);
+    // Interactive click/tap launches custom firework (every 3rd tap blooms a Heart Constellation!)
+    const clickTarget = inlineMode ? containerEl : canvas;
+    clickTarget.addEventListener("click", (e) => {
+      if (inlineMode && e.target.closest("button, a, form, textarea, input")) return;
+      const rect = clickTarget.getBoundingClientRect();
+      const tx = e.clientX - rect.left;
+      const ty = Math.min(rect.height * 0.68, Math.max(rect.height * 0.1, e.clientY - rect.top));
+      tapCounter++;
+      const shell = tapCounter % 3 === 0 ? "heart" : "auto";
+      launchRocket(tx, ty, shell);
     });
 
-    // Gentle celebratory welcome burst when user first scrolls into Chapter VI
-    if ("IntersectionObserver" in window) {
+    if (inlineMode && "IntersectionObserver" in window && !REDUCED_MOTION) {
       let greeted = false;
       const io = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => {
             if (entry.isIntersecting && !greeted) {
               greeted = true;
-              launchVolley(2);
+              launchHeartAndWillow();
               io.disconnect();
             }
           });
         },
-        { threshold: 0.25 }
+        { threshold: 0.28 }
       );
-      io.observe(sectionEl);
+      io.observe(containerEl);
     }
 
-    return { launchVolley, spawnBurst };
+    return {
+      startAmbient: () => {
+        resize();
+        ensureLoop();
+      },
+      stop: clearAndStop,
+      launchRocket,
+      detonate,
+      launchHeartAndWillow,
+      launchSymphony
+    };
+  }
+
+  /* ==================== FULL-SCREEN CINEMATIC MIDNIGHT NEW YEAR GALA CONTROLLER ==================== */
+  function createMidnightGalaController() {
+    const overlay = $("m26-gala");
+    const canvas = $("m26-gala-canvas");
+    const cdBox = $("m26-gala-countdown");
+    const cdRing = cdBox?.querySelector(".m26-gc-ring");
+    const cdNum = $("m26-gc-num");
+    const cdWhisper = $("m26-gc-whisper");
+    const celBox = $("m26-gala-celebrate");
+    const daysPill = $("m26-gala-days-pill");
+    const vowEl = $("m26-gala-vow");
+    const soundBtn = $("m26-gala-sound-btn");
+    const tagEl = $("m26-gala-tag");
+    if (!overlay || !canvas) return null;
+
+    const audio = createHanabiAudio();
+    const stage = createHanabiStage(canvas, overlay, {
+      inlineMode: false,
+      enableLanterns: true,
+      audio
+    });
+
+    let openState = false;
+    let cdInterval = null;
+    let showTimer = null;
+    let showWaveTimers = [];
+
+    const clearGalaTimers = () => {
+      clearInterval(cdInterval);
+      clearInterval(showTimer);
+      cdInterval = null;
+      showTimer = null;
+      showWaveTimers.forEach((t) => clearTimeout(t));
+      showWaveTimers = [];
+    };
+
+    const hydrateGalaCopy = () => {
+      const profile = state.boot?.profile || {};
+      const herName = profile.her?.name || "娜娜";
+      const isPast = Date.now() >= NEW_YEAR_2027_UTC_MS;
+      const celebrateDay = isPast ? state.daysTogether : state.daysTogether + 1;
+      if (daysPill) {
+        daysPill.innerHTML = `与${esc(herName)}相爱第 <strong>${esc(celebrateDay.toLocaleString())}</strong> 天 · 共赴新岁`;
+      }
+      if (vowEl) {
+        vowEl.textContent = `亲爱的${herName}，旧岁千般皆温柔，新岁万事胜意。愿今晚漫天绚烂的烟火照亮你的眼眸，2027 的每一场春花秋月，我都想牵着你的手一起看。`;
+      }
+    };
+
+    const enterStage = () => {
+      hydrateGalaCopy();
+      openState = true;
+      overlay.hidden = false;
+      document.body.classList.add("is-gala-open");
+      requestAnimationFrame(() => overlay.classList.add("is-visible"));
+      stage?.startAmbient();
+    };
+
+    const triggerZeroHourSymphony = () => {
+      clearGalaTimers();
+      if (cdBox) cdBox.hidden = true;
+      if (celBox) celBox.hidden = false;
+      if (tagEl) tagEl.textContent = "HAPPY NEW YEAR · 2027.01.01 00:00";
+
+      audio.playMidnightChime();
+
+      // 3-Act Choreographed Grand Midnight Fireworks Symphony (~16 seconds!)
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const choreography = [
+        // Act I: Twin-City Grand Opening Salvo
+        { t: 0, x: 0.5, y: 0.24, type: "brocade", pal: "champagne" },
+        { t: 180, x: 0.22, y: 0.28, type: "willow", pal: "royal" },
+        { t: 320, x: 0.78, y: 0.26, type: "willow", pal: "sunset" },
+        { t: 700, x: 0.38, y: 0.22, type: "peony", pal: "rose" },
+        { t: 880, x: 0.62, y: 0.22, type: "peony", pal: "champagne" },
+        // Act II: Twin Rose-Gold Heart Constellations & Saturn Rings
+        { t: 1650, x: 0.5, y: 0.26, type: "heart", pal: "rose" },
+        { t: 2250, x: 0.24, y: 0.32, type: "ring", pal: "pearl" },
+        { t: 2450, x: 0.76, y: 0.32, type: "ring", pal: "champagne" },
+        { t: 3150, x: 0.36, y: 0.25, type: "heart", pal: "rose" },
+        { t: 3450, x: 0.64, y: 0.25, type: "heart", pal: "sunset" },
+        // Act III: Grand Golden Willow & Brocade Sky Curtain Finale
+        { t: 4400, x: 0.16, y: 0.30, type: "willow", pal: "champagne" },
+        { t: 4650, x: 0.38, y: 0.22, type: "brocade", pal: "royal" },
+        { t: 4900, x: 0.62, y: 0.22, type: "brocade", pal: "rose" },
+        { t: 5150, x: 0.84, y: 0.30, type: "willow", pal: "champagne" },
+        { t: 5900, x: 0.5, y: 0.20, type: "brocade", pal: "champagne" },
+        { t: 6200, x: 0.30, y: 0.26, type: "brocade", pal: "sunset" },
+        { t: 6450, x: 0.70, y: 0.26, type: "brocade", pal: "pearl" }
+      ];
+
+      choreography.forEach((c) => {
+        const tid = setTimeout(() => {
+          if (!openState) return;
+          stage?.launchRocket(w * c.x, h * c.y, c.type, c.pal);
+        }, c.t);
+        showWaveTimers.push(tid);
+      });
+
+      // Gentle ongoing celebratory fireworks rhythm while viewing the night sky
+      showTimer = setInterval(() => {
+        if (!openState || document.hidden) return;
+        const rx = window.innerWidth * (0.14 + Math.random() * 0.72);
+        const ry = window.innerHeight * (0.14 + Math.random() * 0.34);
+        stage?.launchRocket(rx, ry, Math.random() > 0.78 ? "heart" : "auto");
+      }, 1750);
+    };
+
+    const paintCountdownBeat = (n) => {
+      if (cdNum) cdNum.textContent = String(n);
+      if (cdWhisper) cdWhisper.textContent = COUNTDOWN_WHISPERS[n] || "准备迎接崭新的 2027…";
+      if (cdRing) {
+        cdRing.classList.remove("is-tick");
+        void cdRing.offsetWidth;
+        cdRing.classList.add("is-tick");
+      }
+      audio.playTick(n);
+      // Launch a subtle anticipation spark on final 3 beats
+      if (n <= 3 && openState) {
+        const rx = window.innerWidth * (n === 3 ? 0.24 : n === 2 ? 0.76 : 0.5);
+        const ry = window.innerHeight * 0.32;
+        stage?.launchRocket(rx, ry, "willow", "champagne");
+      }
+    };
+
+    const openPreview = (seconds = 5) => {
+      clearGalaTimers();
+      enterStage();
+      if (tagEl) tagEl.textContent = "PREVIEW · 2026 → 2027 零点跨年盛典预演";
+      if (celBox) celBox.hidden = true;
+      if (cdBox) cdBox.hidden = false;
+
+      let rem = Math.max(1, Math.min(10, seconds));
+      paintCountdownBeat(rem);
+      cdInterval = setInterval(() => {
+        rem--;
+        if (rem <= 0) {
+          triggerZeroHourSymphony();
+        } else {
+          paintCountdownBeat(rem);
+        }
+      }, 1000);
+    };
+
+    const openLiveCountdown = () => {
+      clearGalaTimers();
+      enterStage();
+      if (tagEl) tagEl.textContent = "LIVE · BEIJING TIME 23:59 → 00:00";
+      if (celBox) celBox.hidden = true;
+      if (cdBox) cdBox.hidden = false;
+
+      let lastSec = -1;
+      const syncLive = () => {
+        const diff = NEW_YEAR_2027_UTC_MS - Date.now();
+        if (diff <= 0) {
+          triggerZeroHourSymphony();
+          return;
+        }
+        const sec = Math.max(1, Math.min(10, Math.ceil(diff / 1000)));
+        if (sec !== lastSec) {
+          lastSec = sec;
+          paintCountdownBeat(sec);
+        }
+      };
+      syncLive();
+      cdInterval = setInterval(syncLive, 120);
+    };
+
+    const openCelebrationDirect = () => {
+      clearGalaTimers();
+      enterStage();
+      triggerZeroHourSymphony();
+    };
+
+    const close = () => {
+      clearGalaTimers();
+      openState = false;
+      overlay.classList.remove("is-visible");
+      document.body.classList.remove("is-gala-open");
+      setTimeout(() => {
+        if (!openState) {
+          overlay.hidden = true;
+          stage?.stop();
+        }
+      }, 480);
+    };
+
+    // Wire Gala Controls
+    $("m26-gala-close-btn")?.addEventListener("click", close);
+    soundBtn?.addEventListener("click", () => {
+      const next = !audio.isEnabled();
+      audio.setEnabled(next);
+      soundBtn.setAttribute("aria-pressed", String(next));
+      soundBtn.textContent = next ? "♪ 烟花礼钟：开" : "♪ 烟花礼钟：静音";
+    });
+    $("m26-gala-salvo-btn")?.addEventListener("click", () => stage?.launchSymphony());
+    $("m26-gala-heart-btn")?.addEventListener("click", () => stage?.launchHeartAndWillow());
+    $("m26-gala-replay-btn")?.addEventListener("click", () => openPreview(10));
+    $("m26-gala-vow-btn")?.addEventListener("click", () => {
+      close();
+      setTimeout(() => {
+        $("m26-vow-form")?.scrollIntoView({ behavior: REDUCED_MOTION ? "auto" : "smooth", block: "center" });
+        $("m26-vow-input")?.focus();
+      }, 500);
+    });
+
+    return {
+      isOpen: () => openState,
+      openPreview,
+      openLiveCountdown,
+      openCelebrationDirect,
+      close
+    };
   }
 
   /* ==================== INIT ==================== */
