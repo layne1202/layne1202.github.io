@@ -1,13 +1,11 @@
 /* ============================================================================
-   SANCTUARY EXPRESSION ATELIER — 午后书房 · 独立一级「表达日课」交互引擎
-   - Top-level #view-expression mounted inside #expression-studio-root
-   - Tactile fill-in-the-blank slots + 4-lens detail highlights
-   - Frosted-glass article veil ("遮住原文")
-   - True native <details> disclosure for oral reference answers
-   - Quiet two-phase countdown timer (Think -> Speak) with soft WebAudio chime
+   SANCTUARY EXPRESSION ATELIER — 午后书房 · 独立一级「表达日课」交互引擎 (v2)
+   - Strict 1-to-1 Question -> Immediate Collapsible Answer pairing across ALL drills
+   - Per-subtask independent quiet countdown timers (no scrolling back to card header)
+   - Synced frosted-glass article veil ("遮住原文") accessible from both reading & 练01
+   - Tactile fill-in-the-blank slots + 2x read-aloud micro-counter
    - Local-only IndexedDB voice recorder + Day 1 baseline side-by-side player
-   - 1-click save to Knowledge & Principles Vault (insights)
-   - 1-click completion stamp -> auto-stamps "表达日课" habit & updates stats
+   - 1-click save to Knowledge & Principles Vault (insights) + habit stamp sync
    ============================================================================ */
 (function () {
   "use strict";
@@ -55,15 +53,14 @@
     const escaped = escapeHtml(raw || "");
     return escaped
       .replace(/\[___\]/g, '<span class="expr-blank" aria-label="填空">&nbsp;</span>')
-      .replace(/\[([^\]]{1,16})\]/g, '<span class="expr-blank">$1</span>')
+      .replace(/\[([^\]]{1,18})\]/g, '<span class="expr-blank">$1</span>')
       .replace(/_{3,}/g, '<span class="expr-blank" aria-label="填空">&nbsp;</span>');
   }
 
   function formatDetail4Text(raw) {
-    return escapeHtml(raw || "").replace(
-      /\[(场景|神态|神态\/动作|原话|内心)\]/g,
-      '<span class="expr-lens-chip">$1</span>'
-    );
+    return escapeHtml(raw || "")
+      .replace(/\[(场景|神态|神态\/动作|原话|内心)\]/g, '<span class="expr-lens-chip">$1</span>')
+      .replace(/“([^”]{2,40})”/g, '<span class="expr-quote-inline">“$1”</span>');
   }
 
   function safeUrl(raw) {
@@ -78,6 +75,18 @@
     const m = Math.floor(s / 60);
     const r = s % 60;
     return m > 0 ? `${m}:${String(r).padStart(2, "0")}` : `${r}s`;
+  }
+
+  function splitDualPrompt(promptText) {
+    const txt = String(promptText || "").trim();
+    if (!txt) return ["", ""];
+    const match = txt.match(/([\s\S]+?[。？?!！；;])\s*(再用[\s\S]+|再把[\s\S]+|再试着用[\s\S]+)/);
+    if (match) {
+      const first = match[1].trim().replace(/[；;]$/, "。");
+      const second = match[2].trim().replace(/^再/, "");
+      return [first, second];
+    }
+    return [txt, ""];
   }
 
   /* ======================== LOCAL INDEXEDDB AUDIO VAULT ======================== */
@@ -399,6 +408,103 @@
     b.showToast("已存入书架「个人知识与原则库」，可随时温故练习");
   }
 
+  /* ======================== NORMALIZE DRILLS INTO 1:1 QUESTION->ANSWER SUBTASKS ======================== */
+  function buildSubtasksForDrill(drill) {
+    // 1. Native structured subtasks (v3.1+ issues)
+    if (Array.isArray(drill.subtasks) && drill.subtasks.length) {
+      return drill.subtasks.map((st, idx) => ({
+        subKey: st.id || `${drill.id}_sub_${idx}`,
+        badge: st.badge || `小题 ${idx + 1}`,
+        question: st.question || "",
+        scaffoldLabel: st.scaffoldLabel || "",
+        scaffoldText: st.scaffoldText || "",
+        starter: st.starter || "",
+        timer: st.timer || { label: "5秒想+30秒答", thinkSec: 5, speakSec: 30 },
+        answerLabel: st.answerLabel || "揭晓本题口语示范（先开口再点）",
+        bad: st.bad || "",
+        good: st.good || st.answer || "",
+        subtext: st.subtext || "",
+        readAloudTip: st.readAloudTip || ""
+      }));
+    }
+
+    // 2. Quick-answer drill (练06): each item is already a paired subtask, now with its own timer!
+    if (Array.isArray(drill.items) && drill.items.length) {
+      const baseTimer = Array.isArray(drill.timerPresets) && drill.timerPresets[0]
+        ? drill.timerPresets[0]
+        : { label: "5秒想+30秒快答", thinkSec: 5, speakSec: 30 };
+      return drill.items.map((item, idx) => ({
+        subKey: `${drill.id}_q_${idx}`,
+        badge: item.badge || `快答 ${idx + 1}`,
+        question: `${idx + 1}. ${item.question || ""}`,
+        starter: item.starter || "",
+        timer: item.timer || baseTimer,
+        answerLabel: "揭晓本题 30 秒口语示范（先开口再点）",
+        subtext: item.subtext || "",
+        good: item.answer || "",
+        readAloudTip: "卡壳别停，先念顺救场首句，再大声把示范念 2 遍。"
+      }));
+    }
+
+    const scaffolds = Array.isArray(drill.scaffolds) ? drill.scaffolds : [];
+    const demo = drill.demo || {};
+    const blocks = Array.isArray(demo.blocks) ? demo.blocks : [];
+
+    // 3. Dual Retell drill (练01): pair each scaffold[i] directly with demo.blocks[i]
+    if (scaffolds.length >= 2 && blocks.length === scaffolds.length) {
+      return scaffolds.map((sc, idx) => {
+        const blk = blocks[idx];
+        const shortName = (sc.label || `篇目 ${idx === 0 ? "A" : "B"}`).replace(/填空$/, "").trim();
+        return {
+          subKey: `${drill.id}_pair_${idx}`,
+          badge: `${shortName} 复述`,
+          scaffoldLabel: sc.label || "",
+          scaffoldText: sc.text || "",
+          timer: { label: "5秒想+45秒复述", thinkSec: 5, speakSec: 45 },
+          answerLabel: `揭晓${shortName}口语示范（先开口再点）`,
+          good: blk.text || "",
+          goodPrefix: blk.label ? `${blk.label}：` : "",
+          readAloudTip: "合上原文试讲一遍；若卡壳，把这段示范大声念顺嘴 2 遍即达标。"
+        };
+      });
+    }
+
+    // 4. Dual Report + Metaphor drill (练03+05): split into Report subtask + Metaphor subtask!
+    if (scaffolds.length === 2 && (demo.good || demo.bad) && demo.extra) {
+      const [q1, q2] = splitDualPrompt(drill.prompt || "");
+      const reportTimer = Array.isArray(drill.timerPresets) && drill.timerPresets[0]
+        ? drill.timerPresets[0]
+        : { label: "5秒想+30秒汇报", thinkSec: 5, speakSec: 30 };
+      return [
+        {
+          subKey: `${drill.id}_report`,
+          badge: "练 03 · 30 秒结论先行",
+          question: q1,
+          scaffoldLabel: scaffolds[0].label || "30 秒汇报填空",
+          scaffoldText: scaffolds[0].text || "",
+          timer: reportTimer,
+          answerLabel: "揭晓 30 秒反面 vs 正面示范（先开口再点）",
+          bad: demo.bad || "",
+          good: demo.good || "",
+          readAloudTip: "先说结论再给原因和做法，照着正面版大声念 2 遍找节奏。"
+        },
+        {
+          subKey: `${drill.id}_metaphor`,
+          badge: "练 05 · 大白话比喻",
+          question: q2 || "试着用生活中的常见例子，把今天的核心概念讲给外行听：",
+          scaffoldLabel: scaffolds[1].label || "大白话比喻填空",
+          scaffoldText: scaffolds[1].text || "",
+          timer: { label: "5秒想+30秒比喻", thinkSec: 5, speakSec: 30 },
+          answerLabel: `揭晓${(demo.extra.label || "生活比喻").replace(/^💡\s*/, "")}示范（先开口再点）`,
+          good: demo.extra.text || "",
+          readAloudTip: "不堆术语，用菜市场或生活例子讲明白，顺口跟读 2 遍即可。"
+        }
+      ];
+    }
+
+    return null; // Single-question drill (e.g. 练02+04 impromptu with recorder) renders inline
+  }
+
   /* ======================== RENDER STUDIO ======================== */
   function getActiveIssue() {
     if (!issues.length) return null;
@@ -408,6 +514,13 @@
   function renderSaveButtonHtml(saveKey, savedKeys, label = "✦ 入原则库") {
     const isSaved = Array.isArray(savedKeys) && savedKeys.includes(saveKey);
     return `<button type="button" class="expr-save-btn${isSaved ? " is-saved" : ""}" data-expr-save-key="${escapeHtml(saveKey)}"${isSaved ? " disabled" : ""}>${isSaved ? "已入原则库 ✓" : escapeHtml(label)}</button>`;
+  }
+
+  function renderReadAloudCounterHtml(readKey, checklist) {
+    const count = Math.max(0, Math.min(2, Number(checklist?.[readKey] || 0)));
+    const done = count >= 2;
+    const text = done ? "✓ 已跟读 2 遍达标" : count === 1 ? "再出声跟读 1 遍（1/2）" : "出声跟读打卡（0/2）";
+    return `<button type="button" class="expr-read-btn${done ? " is-done" : ""}" data-read-key="${escapeHtml(readKey)}" data-read-count="${count}">${text}</button>`;
   }
 
   function syncStepMeter(issue) {
@@ -440,7 +553,7 @@
       panel.innerHTML = `
         <div class="expr-empty">
           <strong>表达日课书案暂空</strong>
-          <p>每天中午 12:00 自动化任务会自动推送新一期训练到这里，届时打开书房就能直接开口练习。</p>
+          <p>每个工作日（周一至周五）上午 9:00 自动化任务会推送新一期训练到这里，届时打开书房即可直接开口练习。</p>
         </div>
       `;
       return;
@@ -537,14 +650,14 @@
     const allVeiled = articles.length > 0 && articles.every((_, idx) => veiledArticles.has(`${issue.issueNum}_${idx}`));
     const articlesHtml = articles.length
       ? `
-        <section class="expr-card" aria-label="听感热身素材">
+        <section class="expr-card" aria-label="案头双篇素材">
           <div class="expr-card-head">
             <div>
               <span class="expr-card-kicker">① 案头双篇（2 分钟 · 顺着标签快读，别抠字眼）</span>
               <h3 class="expr-card-title">读完点右侧「遮住原文」，直接靠记忆开口复述</h3>
             </div>
-            <button type="button" class="btn-ghost-sm" id="expr-veil-all-btn">
-              ${allVeiled ? "👁 掀开全部原文" : "🙈 遮住原文 · 开始复述"}
+            <button type="button" class="btn-ghost-sm" data-veil-all-trigger>
+              ${allVeiled ? "掀开全部原文" : "遮住原文 · 开始复述"}
             </button>
           </div>
           <div class="expr-articles-grid">
@@ -631,8 +744,8 @@
                         <span class="expr-relay-label">4 镜头白描专练 · 删空洞形容词 → 补场景 / 神态 / 原话 / 内心</span>
                         ${renderSaveButtonHtml(uKey, savedKeys)}
                       </div>
-                      <div class="expr-upgrade-before">❌ 原话：${escapeHtml(u.before || "")}</div>
-                      <div class="expr-upgrade-after">✅ 白描：${formatDetail4Text(u.after || "")}</div>
+                      <div class="expr-upgrade-before">原话：${escapeHtml(u.before || "")}</div>
+                      <div class="expr-upgrade-after">白描：${formatDetail4Text(u.after || "")}</div>
                     </div>
                   `;
                 }
@@ -654,22 +767,105 @@
     const drillsHtml = drills
       .map((drill) => {
         const isDone = Boolean(checklist[drill.id]);
-        const presets = Array.isArray(drill.timerPresets) ? drill.timerPresets : [];
-        const timerBtns = presets
-          .map(
-            (pr, pIdx) => `
-              <button
-                type="button"
-                class="expr-timer-pill"
-                data-timer-key="${escapeHtml(`${drill.id}_${pIdx}`)}"
-                data-think-sec="${Number(pr.thinkSec || 0)}"
-                data-speak-sec="${Number(pr.speakSec || 30)}"
-                data-default-label="⏱ ${escapeHtml(pr.label || `${pr.speakSec || 30}秒`)}"
-              >⏱ ${escapeHtml(pr.label || `${pr.speakSec || 30}秒`)}</button>
-            `
-          )
-          .join("");
+        const subtasks = buildSubtasksForDrill(drill);
+        const isRetell = drill.id === "d_retell";
 
+        // Card-level header controls: for multi-subtask drills, timers live right on EACH subtask!
+        // For 练01, place a synced veil toggle button right on the header so users don't scroll back up!
+        let headerControlsHtml = "";
+        if (isRetell && articles.length) {
+          headerControlsHtml = `
+            <button type="button" class="btn-ghost-sm" data-veil-all-trigger>
+              ${allVeiled ? "掀开上方原文" : "一键遮住上方原文"}
+            </button>
+          `;
+        } else if (!subtasks) {
+          const presets = Array.isArray(drill.timerPresets) ? drill.timerPresets : [];
+          headerControlsHtml = presets
+            .map(
+              (pr, pIdx) => `
+                <button
+                  type="button"
+                  class="expr-timer-pill"
+                  data-timer-key="${escapeHtml(`${drill.id}_${pIdx}`)}"
+                  data-think-sec="${Number(pr.thinkSec || 0)}"
+                  data-speak-sec="${Number(pr.speakSec || 30)}"
+                  data-default-label="⏱ ${escapeHtml(pr.label || `${pr.speakSec || 30}秒`)}"
+                >⏱ ${escapeHtml(pr.label || `${pr.speakSec || 30}秒`)}</button>
+              `
+            )
+            .join("");
+        }
+
+        // Case A: Multi-subtask paired blocks (练01, 练03+05, 练06) — EACH question immediately followed by ITS OWN answer!
+        if (subtasks && subtasks.length) {
+          const showTopPrompt = isRetell && drill.prompt;
+          const subtasksHtml = subtasks
+            .map((st) => {
+              const timerHtml = st.timer
+                ? `
+                  <button
+                    type="button"
+                    class="expr-timer-pill expr-timer-sm"
+                    data-timer-key="${escapeHtml(st.subKey)}"
+                    data-think-sec="${Number(st.timer.thinkSec || 0)}"
+                    data-speak-sec="${Number(st.timer.speakSec || 30)}"
+                    data-default-label="⏱ ${escapeHtml(st.timer.label || `${st.timer.speakSec || 30}秒`)}"
+                  >⏱ ${escapeHtml(st.timer.label || `${st.timer.speakSec || 30}秒`)}</button>
+                `
+                : "";
+
+              const readKey = `read_${st.subKey}`;
+              return `
+                <div class="expr-subtask" data-subtask="${escapeHtml(st.subKey)}">
+                  <div class="expr-subtask-head">
+                    <span class="expr-subtask-badge">${escapeHtml(st.badge)}</span>
+                    ${timerHtml}
+                  </div>
+                  ${st.question ? `<p class="expr-subtask-q">${escapeHtml(st.question)}</p>` : ""}
+                  ${st.scaffoldText ? `
+                    <div class="expr-scaffold-box">
+                      ${st.scaffoldLabel ? `<span class="expr-scaffold-label">${escapeHtml(st.scaffoldLabel)}</span>` : ""}
+                      <div>${formatScaffoldText(st.scaffoldText)}</div>
+                    </div>
+                  ` : ""}
+                  ${st.starter ? `<div class="expr-qa-starter"><strong>救场首句：</strong>${formatScaffoldText(st.starter)}</div>` : ""}
+                  <details class="expr-disclosure">
+                    <summary>${escapeHtml(st.answerLabel || "揭晓本题口语示范（先开口再点）")}</summary>
+                    <div class="expr-disclosure-body">
+                      ${st.subtext ? `<div class="expr-demo-subtext"><strong>要点拆解：</strong>${escapeHtml(st.subtext)}</div>` : ""}
+                      ${st.bad ? `<div class="expr-demo-bad"><strong>反面拖沓版：</strong>${escapeHtml(st.bad)}</div>` : ""}
+                      ${st.good ? `<div class="expr-demo-good">${st.goodPrefix ? `<strong>${escapeHtml(st.goodPrefix)}</strong>` : ""}${escapeHtml(st.good)}</div>` : ""}
+                      <div class="expr-demo-foot">
+                        <span class="expr-read-tip">${escapeHtml(st.readAloudTip || "卡壳说不顺完全正常，把示范大声念顺嘴 2 遍即达标。")}</span>
+                        ${renderReadAloudCounterHtml(readKey, checklist)}
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              `;
+            })
+            .join("");
+
+          return `
+            <section class="expr-card expr-drill-card${isDone ? " is-done" : ""}" data-drill-card="${escapeHtml(drill.id)}">
+              <div class="expr-drill-head">
+                <label class="expr-drill-check-label">
+                  <input type="checkbox" data-drill-check="${escapeHtml(drill.id)}"${isDone ? " checked" : ""}>
+                  <div>
+                    <span class="expr-card-kicker">${escapeHtml(drill.step || "练习")}</span>
+                    <h4 class="expr-card-title">${escapeHtml(drill.title || "")}</h4>
+                  </div>
+                </label>
+                <div class="expr-drill-controls">${headerControlsHtml}</div>
+              </div>
+              ${showTopPrompt ? `<p class="expr-drill-prompt">${escapeHtml(drill.prompt)}</p>` : ""}
+              <div class="expr-subtasks-list">${subtasksHtml}</div>
+            </section>
+          `;
+        }
+
+        // Case B: Single-question drill (练02+04 impromptu + local voice recorder)
         const scaffoldsHtml = (Array.isArray(drill.scaffolds) ? drill.scaffolds : [])
           .map(
             (sc) => `
@@ -680,58 +876,6 @@
             `
           )
           .join("");
-
-        let qaHtml = "";
-        if (Array.isArray(drill.items) && drill.items.length) {
-          qaHtml = `
-            <div class="expr-qa-list">
-              ${drill.items
-                .map(
-                  (item, idx) => `
-                    <div class="expr-qa-item">
-                      ${item.badge ? `<span class="expr-qa-badge">${escapeHtml(item.badge)}</span>` : ""}
-                      <p class="expr-qa-q">${idx + 1}. ${escapeHtml(item.question || "")}</p>
-                      ${item.starter ? `<div class="expr-qa-starter"><strong>救场首句：</strong>${formatScaffoldText(item.starter)}</div>` : ""}
-                      <details class="expr-disclosure">
-                        <summary>揭晓 30 秒口语示范（先开口再点）</summary>
-                        <div class="expr-disclosure-body">
-                          ${item.subtext ? `<div class="expr-demo-subtext"><strong>对方真实潜台词：</strong>${escapeHtml(item.subtext)}</div>` : ""}
-                          <div class="expr-demo-good">${escapeHtml(item.answer || "")}</div>
-                        </div>
-                      </details>
-                    </div>
-                  `
-                )
-                .join("")}
-            </div>
-          `;
-        }
-
-        let demoHtml = "";
-        if (drill.demo) {
-          const d = drill.demo;
-          const blocks = Array.isArray(d.blocks) ? d.blocks : [];
-          demoHtml = `
-            <details class="expr-disclosure">
-              <summary>揭晓口语示范与跟读参考（先开口再点）</summary>
-              <div class="expr-disclosure-body">
-                ${blocks
-                  .map(
-                    (blk) => `
-                      <div class="expr-demo-good">
-                        ${blk.label ? `<strong>${escapeHtml(blk.label)}：</strong>` : ""}${escapeHtml(blk.text || "")}
-                      </div>
-                    `
-                  )
-                  .join("")}
-                ${d.bad ? `<div class="expr-demo-bad"><strong>❌ 反面拖沓版：</strong>${escapeHtml(d.bad)}</div>` : ""}
-                ${d.good ? `<div class="expr-demo-good"><strong>✅ 正面利落版：</strong>${escapeHtml(d.good)}</div>` : ""}
-                ${d.extra ? `<div class="expr-scaffold-box"><span class="expr-scaffold-label">${escapeHtml(d.extra.label || "补充示范")}</span><div>${escapeHtml(d.extra.text || "")}</div></div>` : ""}
-                ${d.readAloudTip ? `<div class="expr-read-tip">🎙 ${escapeHtml(d.readAloudTip)}</div>` : `<div class="expr-read-tip">🎙 卡壳说不顺完全正常，把上面示范大声念顺嘴 2 遍，今天就算达标！</div>`}
-              </div>
-            </details>
-          `;
-        }
 
         let recorderHtml = "";
         if (drill.hasRecorder) {
@@ -744,7 +888,7 @@
                   <span class="expr-rec-dot" aria-hidden="true"></span>
                   <span id="expr-rec-btn-label">开始原地录音</span>
                 </button>
-                <span class="expr-rec-privacy">🔒 音频仅存在本机浏览器，不上传云端</span>
+                <span class="expr-rec-privacy">音频仅存本机浏览器 · 不上传云端</span>
               </div>
               <div id="expr-rec-status" class="expr-rec-privacy" hidden></div>
               <div class="expr-audio-deck" id="expr-audio-deck"></div>
@@ -755,10 +899,29 @@
               <textarea
                 id="expr-reflection-note"
                 class="expr-note-input"
-                placeholder="可选：把手机语音转文字贴这里扫一眼断层，或随手记一句今天最顺口的表达……"
+                placeholder="可选：把手机语音转文字贴这里扫一眼逻辑断层，或随手记一句今天最顺口的表达……"
                 maxlength="1200"
               >${escapeHtml(noteVal)}</textarea>
             </div>
+          `;
+        }
+
+        let demoHtml = "";
+        if (drill.demo) {
+          const d = drill.demo;
+          const readKey = `read_${drill.id}`;
+          demoHtml = `
+            <details class="expr-disclosure">
+              <summary>揭晓 1 分钟口语示范与跟读参考（先录音再点）</summary>
+              <div class="expr-disclosure-body">
+                ${d.bad ? `<div class="expr-demo-bad"><strong>反面拖沓版：</strong>${escapeHtml(d.bad)}</div>` : ""}
+                ${d.good ? `<div class="expr-demo-good"><strong>正面利落版：</strong>${escapeHtml(d.good)}</div>` : ""}
+                <div class="expr-demo-foot">
+                  <span class="expr-read-tip">${escapeHtml(d.readAloudTip || "卡壳说不顺完全正常，把上面示范大声念顺嘴 2 遍即达标。")}</span>
+                  ${renderReadAloudCounterHtml(readKey, checklist)}
+                </div>
+              </div>
+            </details>
           `;
         }
 
@@ -772,11 +935,10 @@
                   <h4 class="expr-card-title">${escapeHtml(drill.title || "")}</h4>
                 </div>
               </label>
-              <div class="expr-drill-controls">${timerBtns}</div>
+              <div class="expr-drill-controls">${headerControlsHtml}</div>
             </div>
             ${drill.prompt ? `<p class="expr-drill-prompt">${escapeHtml(drill.prompt)}</p>` : ""}
             ${scaffoldsHtml}
-            ${qaHtml}
             ${recorderHtml}
             ${demoHtml}
           </section>
@@ -817,7 +979,7 @@
             <span>全程 12–15 分钟</span>
             ${issue.weeklyFocus ? `<span>${escapeHtml(issue.weeklyFocus)}</span>` : ""}
           </div>
-          ${p.minimalPlan ? `<div class="expr-minimal-strip"><strong>⏱ 5 分钟保底方案：</strong>${escapeHtml(p.minimalPlan)}</div>` : ""}
+          ${p.minimalPlan ? `<div class="expr-minimal-strip"><strong>5 分钟保底方案：</strong>${escapeHtml(p.minimalPlan)}</div>` : ""}
         </header>
 
         ${weeklySheetHtml}
@@ -849,15 +1011,18 @@
       });
     });
 
-    $("expr-veil-all-btn")?.addEventListener("click", () => {
-      const arts = Array.isArray(p.articles) ? p.articles : [];
-      const allVeiled = arts.every((_, idx) => veiledArticles.has(`${issue.issueNum}_${idx}`));
-      arts.forEach((_, idx) => {
-        const key = `${issue.issueNum}_${idx}`;
-        if (allVeiled) veiledArticles.delete(key);
-        else veiledArticles.add(key);
+    // Synced veil-all triggers (both in 案头双篇 header and 练01 header)
+    panel.querySelectorAll("[data-veil-all-trigger]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const arts = Array.isArray(p.articles) ? p.articles : [];
+        const allVeiled = arts.every((_, idx) => veiledArticles.has(`${issue.issueNum}_${idx}`));
+        arts.forEach((_, idx) => {
+          const key = `${issue.issueNum}_${idx}`;
+          if (allVeiled) veiledArticles.delete(key);
+          else veiledArticles.add(key);
+        });
+        syncVeilDom(issue);
       });
-      syncVeilDom(issue);
     });
 
     panel.querySelectorAll("[data-toggle-veil]").forEach((btn) => {
@@ -879,6 +1044,21 @@
 
     panel.querySelectorAll("[data-timer-key]").forEach((btn) => {
       btn.addEventListener("click", () => handleTimerToggle(btn));
+    });
+
+    // Read-aloud 2x counter pills
+    panel.querySelectorAll("[data-read-key]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const key = btn.dataset.readKey;
+        const prev = Number(btn.dataset.readCount || 0);
+        const next = prev >= 2 ? 0 : prev + 1;
+        btn.dataset.readCount = String(next);
+        btn.classList.toggle("is-done", next >= 2);
+        btn.textContent = next >= 2 ? "✓ 已跟读 2 遍达标" : next === 1 ? "再出声跟读 1 遍（1/2）" : "出声跟读打卡（0/2）";
+        if (next === 2) playSoftChime(659.25, 0.16);
+        issue.checklist = { ...(issue.checklist || {}), [key]: next };
+        await patchIssueProgress(issue.issueNum, { checklist: { [key]: next } });
+      });
     });
 
     panel.querySelectorAll("[data-drill-check]").forEach((cb) => {
@@ -935,8 +1115,11 @@
     if (!panel) return;
     const arts = Array.isArray(issue.payload?.articles) ? issue.payload.articles : [];
     const allVeiled = arts.length > 0 && arts.every((_, idx) => veiledArticles.has(`${issue.issueNum}_${idx}`));
-    const allBtn = $("expr-veil-all-btn");
-    if (allBtn) allBtn.textContent = allVeiled ? "👁 掀开全部原文" : "🙈 遮住原文 · 开始复述";
+
+    panel.querySelectorAll("[data-veil-all-trigger]").forEach((btn, idx) => {
+      if (idx === 0) btn.textContent = allVeiled ? "掀开全部原文" : "遮住原文 · 开始复述";
+      else btn.textContent = allVeiled ? "掀开上方原文" : "一键遮住上方原文";
+    });
 
     arts.forEach((_, idx) => {
       const key = `${issue.issueNum}_${idx}`;
@@ -1036,15 +1219,15 @@
       if (thinkLeft > 0) {
         btn.classList.add("is-thinking");
         btn.classList.remove("is-speaking", "is-finished");
-        btn.textContent = `💭 思考 ${thinkLeft}s（点此停）`;
+        btn.textContent = `思考 ${thinkLeft}s · 点此停`;
       } else if (speakLeft > 0) {
         btn.classList.remove("is-thinking", "is-finished");
         btn.classList.add("is-speaking");
-        btn.textContent = `🎙 开口 ${formatSec(speakLeft)}（点此停）`;
+        btn.textContent = `开口 ${formatSec(speakLeft)} · 点此停`;
       } else {
         btn.classList.remove("is-thinking", "is-speaking");
         btn.classList.add("is-finished");
-        btn.textContent = "✓ 时间到（点击重来）";
+        btn.textContent = "✓ 时间到 · 点此重来";
       }
     };
 
@@ -1195,7 +1378,7 @@
       parts.push(`
         <div class="expr-audio-slot">
           <div class="expr-audio-slot-head">
-            <span>🎙 本期录音（${formatSec(currentClip.durationSec)}）</span>
+            <span>本期录音（${formatSec(currentClip.durationSec)}）</span>
             <div style="display:flex;gap:0.4rem;">
               <button type="button" class="text-btn" id="expr-pin-day1-btn">设为 Day 1 对照</button>
               <button type="button" class="text-btn" id="expr-del-cur-audio-btn">删除</button>
@@ -1213,7 +1396,7 @@
       parts.push(`
         <div class="expr-audio-slot is-day1">
           <div class="expr-audio-slot-head">
-            <span>📌 Day 1 原始对照档（${escapeHtml(dayLabel)} · ${formatSec(day1Clip.durationSec)}）</span>
+            <span>Day 1 原始对照档（${escapeHtml(dayLabel)} · ${formatSec(day1Clip.durationSec)}）</span>
             <button type="button" class="text-btn" id="expr-del-day1-audio-btn">移除</button>
           </div>
           <audio controls preload="metadata" src="${url1}"></audio>
