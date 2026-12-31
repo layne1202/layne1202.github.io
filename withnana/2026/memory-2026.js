@@ -2139,6 +2139,17 @@
       return ctx;
     };
 
+    // Silently unlock audio on first user interaction so automatic 23:59:50 midnight show always has full sound on iOS Safari!
+    const onGestureUnlock = () => {
+      ensureCtx();
+      if (ctx && ctx.state === "running") {
+        window.removeEventListener("pointerdown", onGestureUnlock);
+        window.removeEventListener("touchstart", onGestureUnlock);
+      }
+    };
+    window.addEventListener("pointerdown", onGestureUnlock, { passive: true });
+    window.addEventListener("touchstart", onGestureUnlock, { passive: true });
+
     const playTick = (sec) => {
       const c = ensureCtx();
       if (!c) return;

@@ -10539,3 +10539,415 @@ body.is-candlelight .wn-vs-local-mute-btn.is-muted {
   border-color: rgba(238, 126, 104, 0.42);
   color: #F4A391;
 }
+
+/* ==================== COTTAGE NEW YEAR'S EVE 24:00 COUNTDOWN RIBBON & FIREWORKS GALA ==================== */
+html.wn-nye-open,
+html.wn-nye-open body {
+  overflow: hidden !important;
+}
+
+.wn-nye-ribbon {
+  grid-column: 1 / -1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.62rem;
+  padding: 0.78rem 0.92rem;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(186, 58, 46, 0.15) 0%, rgba(212, 154, 76, 0.17) 100%);
+  border: 1px solid rgba(196, 98, 62, 0.42);
+  box-shadow: 0 14px 32px -18px rgba(154, 46, 36, 0.34), inset 0 1px 0 rgba(255, 246, 232, 0.45);
+}
+
+body.is-candlelight .wn-nye-ribbon {
+  background: linear-gradient(135deg, rgba(186, 58, 46, 0.24) 0%, rgba(214, 158, 82, 0.20) 100%);
+  border-color: rgba(240, 194, 124, 0.42);
+  box-shadow: 0 16px 36px -16px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 236, 206, 0.12);
+}
+
+.wn-nyer-left {
+  display: flex;
+  align-items: center;
+  gap: 0.68rem;
+  min-width: 0;
+}
+
+.wn-nyer-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 1.12rem;
+  background: linear-gradient(135deg, #C84638, #D99B4E);
+  box-shadow: 0 8px 18px -8px rgba(186, 58, 46, 0.62);
+}
+
+.wn-nyer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wn-nyer-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.62rem;
+}
+
+.wn-nyer-title-row strong {
+  font-family: var(--font-serif);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.wn-nyer-clock {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.94rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #B4382C;
+}
+
+body.is-candlelight .wn-nyer-clock {
+  color: #F6CF8C;
+}
+
+.wn-nyer-copy small {
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.wn-nyer-acts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 0.48rem;
+  width: 100%;
+}
+
+.wn-nyer-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0.42rem 0.78rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 160ms ease, filter 160ms ease, border-color 160ms ease;
+}
+
+.wn-nyer-btn:active {
+  transform: scale(0.97);
+}
+
+.wn-nyer-btn.is-audio {
+  border: 1px solid rgba(186, 94, 58, 0.36);
+  background: rgba(255, 250, 242, 0.72);
+  color: #7D3B26;
+}
+
+body.is-candlelight .wn-nyer-btn.is-audio {
+  background: rgba(34, 24, 20, 0.72);
+  border-color: rgba(242, 200, 136, 0.34);
+  color: #F0CFA0;
+}
+
+.wn-nyer-btn.is-audio.is-ready {
+  border-color: rgba(46, 134, 108, 0.44);
+  color: #1F6A54;
+}
+
+body.is-candlelight .wn-nyer-btn.is-audio.is-ready {
+  border-color: rgba(112, 210, 178, 0.42);
+  color: #8BE0C4;
+}
+
+.wn-nyer-btn.is-play {
+  border: 1px solid rgba(255, 232, 198, 0.35);
+  background: linear-gradient(135deg, #C84638, #D28E44);
+  color: #FFFBF4;
+  box-shadow: 0 8px 18px -10px rgba(186, 58, 46, 0.72);
+}
+
+.wn-nyer-btn.is-play:hover {
+  filter: brightness(1.06);
+}
+
+/* Full-Screen Festive Midnight Fireworks Gala Stage */
+.wn-nye-gala {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: radial-gradient(ellipse 92% 64% at 50% 100%, #2B131C 0%, #140B14 45%, #060408 100%);
+  color: #FFF8EE;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wn-nye-gala[hidden] {
+  display: none !important;
+}
+
+.wn-nye-gala.is-visible {
+  opacity: 1;
+}
+
+.wn-nye-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.wn-nye-top,
+.wn-nye-bottom {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) clamp(14px, 4vw, 36px) 12px;
+  pointer-events: none;
+}
+
+.wn-nye-top > *,
+.wn-nye-bottom > * {
+  pointer-events: auto;
+}
+
+.wn-nye-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  color: rgba(246, 212, 158, 0.84);
+}
+
+.wn-nye-top-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wn-nye-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 14px;
+  border: 1px solid rgba(246, 212, 158, 0.36);
+  background: rgba(16, 10, 14, 0.58);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #FFF6E8;
+  font-size: 0.76rem;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wn-nye-chip:hover {
+  border-color: #F6CF8C;
+  background: rgba(214, 154, 82, 0.24);
+}
+
+.wn-nye-gold-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border: 1px solid rgba(255, 236, 206, 0.42);
+  background: linear-gradient(135deg, #D04B3B 0%, #D99B4E 100%);
+  color: #FFFBF4;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 12px 28px -10px rgba(216, 112, 68, 0.68);
+}
+
+.wn-nye-countdown,
+.wn-nye-celebrate {
+  position: relative;
+  z-index: 2;
+  margin: auto;
+  max-width: 720px;
+  padding: 24px clamp(18px, 4vw, 36px);
+  text-align: center;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.wn-nye-celebrate {
+  margin: auto auto clamp(10px, 4vh, 42px);
+  border-radius: 28px;
+  background: radial-gradient(ellipse 84% 78% at 50% 50%, rgba(10, 5, 10, 0.68) 0%, rgba(10, 5, 10, 0.36) 58%, rgba(10, 5, 10, 0) 100%);
+}
+
+.wn-nye-countdown[hidden],
+.wn-nye-celebrate[hidden] {
+  display: none !important;
+}
+
+.wn-nye-kicker {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: #FCE2B2;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.96), 0 0 22px rgba(0, 0, 0, 0.84);
+}
+
+.wn-nye-ring {
+  width: clamp(148px, 28vw, 208px);
+  height: clamp(148px, 28vw, 208px);
+  border-radius: 50%;
+  border: 1.5px solid rgba(246, 206, 138, 0.56);
+  background: radial-gradient(circle, rgba(212, 88, 66, 0.18), rgba(10, 6, 12, 0.46));
+  box-shadow: 0 0 64px -8px rgba(226, 146, 86, 0.52), inset 0 0 38px -10px rgba(224, 92, 76, 0.36);
+  display: grid;
+  place-items: center;
+}
+
+.wn-nye-ring strong {
+  font-family: "Cormorant Garamond", "Noto Serif SC", Georgia, serif;
+  font-size: clamp(4.2rem, 11vw, 7rem);
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #FFF7EA;
+  text-shadow: 0 0 34px rgba(246, 206, 138, 0.72);
+}
+
+.wn-nye-ring.is-beat strong {
+  animation: wnNyeBeat 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes wnNyeBeat {
+  0% { transform: scale(1.26); opacity: 0.38; }
+  45% { transform: scale(0.98); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.wn-nye-whisper {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(0.96rem, 2vw, 1.16rem);
+  letter-spacing: 0.08em;
+  color: rgba(252, 238, 218, 0.92);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.9);
+}
+
+.wn-nye-headline {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(2.1rem, 6vw, 4.1rem);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  color: #FFF9F0;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.96), 0 6px 38px rgba(0, 0, 0, 0.88), 0 0 36px rgba(246, 206, 138, 0.44);
+}
+
+.wn-nye-headline em {
+  font-style: italic;
+  color: #F6CF8C;
+}
+
+.wn-nye-days-pill {
+  padding: 8px 20px;
+  border: 1px solid rgba(246, 206, 138, 0.52);
+  background: rgba(18, 10, 14, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--font-serif);
+  font-size: clamp(0.88rem, 1.8vw, 1.02rem);
+  letter-spacing: 0.06em;
+  color: #FCF2E4;
+}
+
+.wn-nye-days-pill strong {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-style: italic;
+  font-size: 1.45em;
+  color: #F6CF8C;
+  margin: 0 4px;
+}
+
+.wn-nye-vow {
+  margin: 0;
+  max-width: 46ch;
+  font-family: var(--font-serif);
+  font-size: clamp(0.92rem, 1.6vw, 1.04rem);
+  line-height: 1.9;
+  color: rgba(255, 244, 230, 0.94);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.92);
+  text-wrap: balance;
+}
+
+.wn-nye-bottom {
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px clamp(12px, 4vw, 32px) calc(18px + env(safe-area-inset-bottom, 0px));
+  gap: 10px;
+}
+
+.wn-nye-hint {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: rgba(246, 224, 194, 0.7);
+  text-align: center;
+}
+
+.wn-nye-btn-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+@media (max-width: 680px) {
+  .wn-nye-ribbon {
+    padding: 0.68rem 0.78rem;
+    border-radius: 16px;
+  }
+  .wn-nyer-acts {
+    width: 100%;
+  }
+  .wn-nyer-btn {
+    flex: 1 1 0;
+    padding: 0.44rem 0.62rem;
+  }
+  .wn-nye-tag {
+    display: none;
+  }
+  .wn-nye-top {
+    justify-content: flex-end;
+  }
+  .wn-nye-chip {
+    padding: 6px 11px;
+    font-size: 0.72rem;
+  }
+}
