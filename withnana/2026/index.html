@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="zh-CN" data-edition="candle">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="theme-color" content="#110E0C" id="m26-theme-color">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>2026 — 2027 · 岁末光影典藏册</title>
+    <link rel="icon" type="image/png" sizes="64x64" href="../favicon-64.png?v=20261214s">
+    <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png?v=20261214s">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap"
+    >
+    <link rel="stylesheet" href="memory-2026.css?v=20261231a">
+    <script>
+      (function () {
+        try {
+          var savedEd = localStorage.getItem("m26-edition");
+          if (savedEd === "linen" || savedEd === "candle") {
+            document.documentElement.dataset.edition = savedEd;
+            var meta = document.getElementById("m26-theme-color");
+            if (meta) meta.setAttribute("content", savedEd === "linen" ? "#F7F2E8" : "#110E0C");
+          }
+          if (typeof fetch === "function") {
+            window.__M26_EARLY_BOOT = fetch("/api/journal/withnana/bootstrap?silent=1", { credentials: "include" })
+              .then(function (r) {
+                return r.json().catch(function () { return null; }).then(function (data) {
+                  return { ok: r.ok, status: r.status, data: data };
+                });
+              })
+              .catch(function () { return null; });
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <!-- Subtle Archival Paper Grain Overlay -->
+    <div class="m26-grain" aria-hidden="true"></div>
+
+    <!-- Hairline Reading Progress Bar (Native CSS scroll() timeline + JS fallback) -->
+    <div class="m26-progress-track" aria-hidden="true">
+      <div class="m26-progress-fill" id="m26-progress-fill"></div>
+    </div>
+
+    <!-- Minimal Floating Editorial Header -->
+    <header class="m26-masthead" id="m26-masthead">
+      <div class="m26-masthead-inner">
+        <a href="../" class="m26-back-link" id="m26-back-link">
+          <span aria-hidden="true">←</span>
+          <span>返回暖居</span>
+        </a>
+        <div class="m26-masthead-title" aria-hidden="true">
+          <span>VOL. 2026</span>
+          <i>·</i>
+          <span>TOWARD 2027</span>
+        </div>
+        <div class="m26-masthead-tools">
+          <button type="button" class="m26-tool-btn" id="m26-music-btn" aria-label="播放客厅黑胶配乐" hidden>
+            <span class="m26-disc-dot" aria-hidden="true"></span>
+            <span id="m26-music-label">黑胶配乐</span>
+          </button>
+          <button type="button" class="m26-tool-btn" id="m26-edition-btn" aria-label="切换画册纸张色调" title="切换烛夜金箔 / 暖宣纸版">
+            <span id="m26-edition-label">暖宣纸版</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Loading Curtain -->
+    <div class="m26-loader" id="m26-loader" role="status" aria-live="polite">
+      <div class="m26-loader-inner">
+        <span class="m26-kicker">ARCHIVAL MONOGRAPH · 2026 — 2027</span>
+        <p class="m26-loader-title">正在显影这一年的光影底片…</p>
+        <div class="m26-loader-rule"><span></span></div>
+      </div>
+    </div>
+
+    <!-- Understated Private Gate (Displayed ONLY when unauthenticated; zero private data exposed) -->
+    <main class="m26-gate" id="m26-gate" hidden>
+      <div class="m26-gate-card">
+        <span class="m26-kicker">PRIVATE ARCHIVAL EDITION · NO. 01</span>
+        <h1 class="m26-gate-year">2026 <em>→</em> 2027</h1>
+        <div class="m26-hairline-short" aria-hidden="true"></div>
+        <p class="m26-gate-copy">
+          这本跨年典藏册收录了双城小屋 2026 年的底片、足迹与信笺。<br>
+          请先完成千里暖居身份验证，再推门翻阅这一年的温柔留痕。
+        </p>
+        <a href="../" class="m26-wax-btn">推门验证身份 →</a>
+      </div>
+    </main>
+
+    <!-- Main Editorial Monograph (Revealed strictly after authentication) -->
+    <main class="m26-book" id="m26-book" hidden>
+      <!-- ==================== PROLOGUE · THE COVER ==================== -->
+      <section class="m26-cover" id="sec-cover" aria-label="2026 岁末典藏封面">
+        <canvas class="m26-star-canvas" id="m26-star-canvas" aria-hidden="true"></canvas>
+        <div class="m26-cover-grid">
+          <div class="m26-cover-copy">
+            <div class="m26-cover-meta">
+              <span class="m26-kicker">PRIVATE MONOGRAPH · EDITION 2026</span>
+              <span class="m26-kicker" id="m26-cover-route">SHANGHAI ⇄ TAIYUAN</span>
+            </div>
+
+            <div class="m26-cover-headline">
+              <p class="m26-cover-eyebrow" id="m26-cover-names">致我们的 2026</p>
+              <h1 class="m26-cover-years">
+                <span>2026</span>
+                <em class="m26-year-arrow" aria-hidden="true">—</em>
+                <span class="is-next">2027</span>
+              </h1>
+              <p class="m26-cover-lead" id="m26-cover-lead">
+                在跨越山海的这一年里，我们把每一张车票、每一盏暖灯、每一帧合照，都仔细收进了同一间屋檐下。
+              </p>
+            </div>
+
+            <!-- Live Beijing Time New Year Countdown Strip -->
+            <div class="m26-cover-countdown" id="m26-cover-countdown" aria-live="off">
+              <span class="m26-cd-label" id="m26-cd-label">距 2027 新岁零点（北京时间）</span>
+              <div class="m26-cd-clock" id="m26-cd-clock">00:00:00</div>
+            </div>
+
+            <div class="m26-cover-actions">
+              <a href="#sec-measure" class="m26-outline-btn">翻开第一页 ↓</a>
+              <a href="#sec-2027" class="m26-ghost-link">直达 2027 封缄仪式 →</a>
+            </div>
+          </div>
+
+          <figure class="m26-cover-figure" id="m26-cover-figure">
+            <div class="m26-cover-mat">
+              <div class="m26-cover-frame" id="m26-cover-frame">
+                <img
+                  id="m26-cover-img"
+                  alt="2026 封面定格"
+                  fetchpriority="high"
+                  decoding="async"
+                >
+              </div>
+              <figcaption class="m26-cover-caption">
+                <span id="m26-cover-cap-date">DEC 31, 2026</span>
+                <span id="m26-cover-cap-text">FRAME 00 · 年度封面底片</span>
+              </figcaption>
+            </div>
+          </figure>
+        </div>
+
+        <nav class="m26-chapter-strip" aria-label="典藏章节目录">
+          <a href="#sec-measure"><span>I.</span> 刻度</a>
+          <a href="#sec-atlas"><span>II.</span> 山海</a>
+          <a href="#sec-contact"><span>III.</span> 底片</a>
+          <a href="#sec-words"><span>IV.</span> 纸短</a>
+          <a href="#sec-cottage"><span>V.</span> 暖居</a>
+          <a href="#sec-2027"><span>VI.</span> 启程 2027</a>
+        </nav>
+      </section>
+
+      <!-- ==================== CHAPTER I · THE MEASURE OF 2026 ==================== -->
+      <section class="m26-section m26-reveal" id="sec-measure" aria-labelledby="h-measure">
+        <div class="m26-container">
+          <header class="m26-chapter-head">
+            <div class="m26-chapter-num" aria-hidden="true">I</div>
+            <div class="m26-chapter-titles">
+              <span class="m26-kicker">CHAPTER ONE · THE MEASURE OF A YEAR</span>
+              <h2 id="h-measure">这一年的刻度</h2>
+            </div>
+            <p class="m26-chapter-aside" id="m26-measure-aside">
+              数字从来不是终点，只是把相隔千里的想念，折算成看得见的证据。
+            </p>
+          </header>
+
+          <div class="m26-index-ledger" id="m26-index-ledger"></div>
+
+          <div class="m26-rhythm-block">
+            <div class="m26-rhythm-head">
+              <span class="m26-kicker">TWELVE-MONTH CADENCE · 2026 月度光影节律</span>
+              <span class="m26-rhythm-hint" id="m26-rhythm-hint">点击任意有记录的月份，直接跳转至当月底片</span>
+            </div>
+            <div class="m26-rhythm-bars" id="m26-rhythm-bars" role="list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER II · TWIN-CITY ATLAS & REUNIONS ==================== -->
+      <section class="m26-section m26-reveal" id="sec-atlas" aria-labelledby="h-atlas">
+        <div class="m26-container">
+          <header class="m26-chapter-head">
+            <div class="m26-chapter-num" aria-hidden="true">II</div>
+            <div class="m26-chapter-titles">
+              <span class="m26-kicker">CHAPTER TWO · GEOGRAPHY OF LONGING</span>
+              <h2 id="h-atlas">山海奔赴录</h2>
+            </div>
+            <p class="m26-chapter-aside" id="m26-atlas-aside">
+              每一次出发的经纬度，最终都落在了同一个拥抱里。
+            </p>
+          </header>
+
+          <div class="m26-atlas-layout">
+            <div class="m26-atlas-canvas-wrap">
+              <div class="m26-atlas-frame">
+                <svg
+                  id="m26-china-svg"
+                  class="m26-china-svg"
+                  viewBox="0 0 800 620"
+                  role="img"
+                  aria-label="2026 双城与旅途足迹地图"
+                ></svg>
+                <div class="m26-atlas-legend">
+                  <span><i class="is-home"></i>双城灯火</span>
+                  <span><i class="is-city"></i>2026 踏足城市</span>
+                </div>
+              </div>
+              <div class="m26-city-index" id="m26-city-index"></div>
+            </div>
+
+            <div class="m26-reunion-column">
+              <div class="m26-col-label">
+                <span class="m26-kicker">BOARDING PASS ARCHIVE · 相聚票根志</span>
+                <span id="m26-reunion-total-km" class="m26-mono-note"></span>
+              </div>
+              <div class="m26-reunion-list" id="m26-reunion-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER III · 2026 EDITORIAL PHOTO ESSAY & CONTACT SHEET ==================== -->
+      <section class="m26-section m26-reveal" id="sec-contact" aria-labelledby="h-contact">
+        <div class="m26-container">
+          <header class="m26-chapter-head">
+            <div class="m26-chapter-num" aria-hidden="true">III</div>
+            <div class="m26-chapter-titles">
+              <span class="m26-kicker">CHAPTER THREE · PORTRA FILM ARCHIVE</span>
+              <h2 id="h-contact">光影底片集</h2>
+            </div>
+            <p class="m26-chapter-aside">
+              点击任意一张相片可全屏赏阅，并翻至背面阅读你们亲手写下的旧时光批注。
+            </p>
+          </header>
+
+          <!-- Asymmetric Kinfolk Magazine Spreads (Top Curated 2026 Highlights) -->
+          <div class="m26-spreads" id="m26-spreads"></div>
+
+          <!-- Full Contact Sheet with Season / Month / City Filters -->
+          <div class="m26-contact-header">
+            <div class="m26-contact-title-row">
+              <span class="m26-kicker">CONTACT SHEET · 完整底片索引</span>
+              <span class="m26-mono-note" id="m26-contact-count">0 FRAMES</span>
+            </div>
+            <div class="m26-filter-row" id="m26-photo-filters" role="tablist" aria-label="按季节或城市筛选照片"></div>
+          </div>
+          <div class="m26-contact-grid" id="m26-contact-grid"></div>
+          <div class="m26-contact-more-wrap" id="m26-contact-more-wrap" hidden>
+            <button type="button" class="m26-outline-btn" id="m26-contact-more-btn">展开其余底片</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER IV · WORDS KEPT IN PAPER ==================== -->
+      <section class="m26-section m26-reveal" id="sec-words" aria-labelledby="h-words">
+        <div class="m26-container">
+          <header class="m26-chapter-head">
+            <div class="m26-chapter-num" aria-hidden="true">IV</div>
+            <div class="m26-chapter-titles">
+              <span class="m26-kicker">CHAPTER FOUR · LETTERS &amp; ECHOES</span>
+              <h2 id="h-words">纸短情长</h2>
+            </div>
+            <p class="m26-chapter-aside">
+              那些没说出口却落笔成行的句子，比时间更懂得保存温度。
+            </p>
+          </header>
+
+          <div class="m26-words-grid">
+            <div class="m26-letters-col">
+              <div class="m26-col-label">
+                <span class="m26-kicker">CORRESPONDENCE · 火漆信笺摘录</span>
+                <span class="m26-mono-note" id="m26-letters-count"></span>
+              </div>
+              <div class="m26-letter-stack" id="m26-letter-stack"></div>
+            </div>
+
+            <div class="m26-qa-col">
+              <div class="m26-col-label">
+                <span class="m26-kicker">DUAL ECHOES · 同题默契问答</span>
+                <span class="m26-mono-note" id="m26-qa-count"></span>
+              </div>
+              <div class="m26-qa-stack" id="m26-qa-stack"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER V · DOMESTIC WARMTH (COTTAGE & KINETIC ROOM) ==================== -->
+      <section class="m26-section m26-reveal" id="sec-cottage" aria-labelledby="h-cottage">
+        <div class="m26-container">
+          <header class="m26-chapter-head">
+            <div class="m26-chapter-num" aria-hidden="true">V</div>
+            <div class="m26-chapter-titles">
+              <span class="m26-kicker">CHAPTER FIVE · UNDER ONE WARM LAMP</span>
+              <h2 id="h-cottage">屋檐下的烟火气</h2>
+            </div>
+            <p class="m26-chapter-aside">
+              两只小毛孩、一盘黑胶、一起流过的汗，和悄悄藏在客厅角落里的小秘密。
+            </p>
+          </header>
+
+          <div class="m26-cottage-editorial" id="m26-cottage-editorial"></div>
+        </div>
+      </section>
+
+      <!-- ==================== CHAPTER VI · CROSSING INTO 2027 ==================== -->
+      <section class="m26-finale m26-reveal" id="sec-2027" aria-labelledby="h-2027">
+        <canvas class="m26-fw-canvas" id="m26-fw-canvas" aria-hidden="true"></canvas>
+        <div class="m26-finale-inner">
+          <span class="m26-kicker">EPILOGUE · DEC 31, 2026 → JAN 1, 2027</span>
+          <h2 class="m26-finale-title" id="h-2027">
+            <span>告别二零二六，</span>
+            <em>共启二零二七。</em>
+          </h2>
+          <p class="m26-finale-sub" id="m26-finale-sub">
+            轻点夜空任意处可放飞跨年烟花。钟声敲响前，写下你们 2027 年的第一个共愿并盖上火漆，它将同步归档进千里暖居愿望口袋。
+          </p>
+
+          <div class="m26-finale-timer-card">
+            <div class="m26-ft-kicker" id="m26-ft-kicker">BEIJING TIME · 距 2027 年零点</div>
+            <div class="m26-ft-digits" id="m26-ft-digits">
+              <div><strong id="m26-cd-h">00</strong><span>时</span></div>
+              <em>:</em>
+              <div><strong id="m26-cd-m">00</strong><span>分</span></div>
+              <em>:</em>
+              <div><strong id="m26-cd-s">00</strong><span>秒</span></div>
+            </div>
+            <button type="button" class="m26-outline-btn is-sm" id="m26-launch-fw-btn">✦ 为新岁点亮一簇烟花</button>
+          </div>
+
+          <!-- Interactive 2027 New Year Vow Wax-Seal Form (Persists directly to D1 Cottage Wishes!) -->
+          <form class="m26-vow-card" id="m26-vow-form" novalidate>
+            <div class="m26-vow-head">
+              <span class="m26-kicker">2027 VOW · 写给明年的共愿</span>
+              <span class="m26-vow-author" id="m26-vow-author">落款 · 振国</span>
+            </div>
+            <textarea
+              id="m26-vow-input"
+              rows="3"
+              maxlength="120"
+              placeholder="写下想和娜娜在 2027 年一起完成的第一件事，或一句跨年悄悄话…"
+              required
+            ></textarea>
+            <div class="m26-vow-foot">
+              <span class="m26-vow-note">盖印后将直接存入小屋愿望清单，双方即时可见</span>
+              <button type="submit" class="m26-wax-btn" id="m26-vow-submit">
+                <span class="m26-wax-mark" aria-hidden="true">印</span>
+                <span>盖印封入 2027</span>
+              </button>
+            </div>
+          </form>
+
+          <!-- Shared 2027 Wishes Gallery -->
+          <div class="m26-wishes-2027" id="m26-wishes-2027"></div>
+
+          <!-- Magazine Colophon -->
+          <footer class="m26-colophon">
+            <div class="m26-hairline-full" aria-hidden="true"></div>
+            <div class="m26-colophon-row">
+              <div>
+                <strong>千里暖居 · 栖光</strong>
+                <p id="m26-colophon-meta">EDITION 2026 → 2027 · PRIVATE COUPLE ARCHIVE</p>
+              </div>
+              <div class="m26-colophon-links">
+                <a href="../">← 回到温暖客厅</a>
+                <a href="#sec-cover">回到封面 ↑</a>
+              </div>
+            </div>
+          </footer>
+        </div>
+      </section>
+    </main>
+
+    <!-- Native Modal Dialog Lightbox (closedby="any" + Safari fallback + overscroll containment) -->
+    <dialog id="m26-lightbox" class="m26-dialog" closedby="any" aria-labelledby="m26-lb-title">
+      <div class="m26-lb-shell">
+        <header class="m26-lb-head">
+          <div class="m26-lb-meta">
+            <span class="m26-kicker" id="m26-lb-kicker">FRAME 01</span>
+            <h3 id="m26-lb-title">光影定格</h3>
+          </div>
+          <div class="m26-lb-controls">
+            <button type="button" class="m26-tool-btn" id="m26-lb-flip-btn" hidden>翻转看背面批注</button>
+            <button type="button" class="m26-lb-close" id="m26-lb-close" aria-label="关闭大图">×</button>
+          </div>
+        </header>
+        <div class="m26-lb-stage">
+          <button type="button" class="m26-lb-nav is-prev" id="m26-lb-prev" aria-label="上一张">‹</button>
+          <div class="m26-lb-card" id="m26-lb-card">
+            <div class="m26-lb-face is-front">
+              <img id="m26-lb-img" alt="高清回忆照片">
+            </div>
+            <div class="m26-lb-face is-back" id="m26-lb-back" hidden>
+              <span class="m26-kicker">HANDWRITTEN BACK NOTES · 相纸背面</span>
+              <div class="m26-lb-back-notes" id="m26-lb-back-notes"></div>
+            </div>
+          </div>
+          <button type="button" class="m26-lb-nav is-next" id="m26-lb-next" aria-label="下一张">›</button>
+        </div>
+        <footer class="m26-lb-foot">
+          <p id="m26-lb-caption"></p>
+          <span class="m26-mono-note" id="m26-lb-counter"></span>
+        </footer>
+      </div>
+    </dialog>
+
+    <!-- Native Modal Dialog for Full Letter Reading -->
+    <dialog id="m26-letter-dialog" class="m26-dialog m26-letter-dialog" closedby="any" aria-labelledby="m26-ld-title">
+      <article class="m26-ld-sheet">
+        <header class="m26-ld-head">
+          <div>
+            <span class="m26-kicker" id="m26-ld-meta">LETTER ARCHIVE</span>
+            <h3 id="m26-ld-title">致最爱的人</h3>
+          </div>
+          <button type="button" class="m26-lb-close" id="m26-ld-close" aria-label="关闭信笺">×</button>
+        </header>
+        <div class="m26-ld-body" id="m26-ld-body"></div>
+      </article>
+    </dialog>
+
+    <!-- Subtle Archival Toast -->
+    <div id="m26-toast" class="m26-toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="../withnana-data.js?v=20261207zu" defer></script>
+    <script src="memory-2026.js?v=20261231a" defer></script>
+  </body>
+</html>

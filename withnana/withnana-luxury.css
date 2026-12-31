@@ -4945,6 +4945,33 @@ body.is-candlelight .wn-study-top-btn {
 .wn-home-gym-bar[hidden] {
   display: none !important;
 }
+.wn-home-year-bar {
+  grid-column: 1 / -1;
+  background: linear-gradient(135deg, rgba(207, 163, 99, 0.16), rgba(184, 83, 65, 0.11));
+  border-color: rgba(186, 134, 68, 0.42);
+  box-shadow: 0 12px 28px -18px rgba(124, 66, 36, 0.30);
+}
+.wn-home-year-bar:hover {
+  border-color: rgba(186, 134, 68, 0.68);
+}
+body.is-candlelight .wn-home-year-bar {
+  background: linear-gradient(135deg, rgba(207, 163, 99, 0.22), rgba(184, 83, 65, 0.16));
+  border-color: rgba(232, 196, 138, 0.36);
+}
+.wn-hgb-icon.is-year {
+  background: linear-gradient(135deg, #CFA363, #B85341);
+  box-shadow: 0 6px 14px -6px rgba(184, 83, 65, 0.56);
+}
+.wn-hgb-cta.is-year {
+  color: #8B4631;
+  background: rgba(207, 163, 99, 0.18);
+  border-color: rgba(186, 134, 68, 0.38);
+}
+body.is-candlelight .wn-hgb-cta.is-year {
+  color: #F2D39E;
+  background: rgba(232, 196, 138, 0.16);
+  border-color: rgba(232, 196, 138, 0.36);
+}
 .wn-home-study-bar {
   background: linear-gradient(135deg, rgba(182, 130, 67, 0.12), rgba(166, 94, 72, 0.10));
   border-color: rgba(182, 130, 67, 0.34);
