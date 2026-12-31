@@ -5,7 +5,7 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20261231f";
+const SW_VERSION = "20261231g";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -13,8 +13,8 @@ const PRECACHE_URLS = [
   "/withnana/favicon-64.png?v=20261214s",
   "/withnana/icon-192.png?v=20261214s",
   "/withnana/withnana.css?v=20261214s",
-  "/withnana/withnana-cottage.css?v=20261209a",
-  "/withnana/withnana-luxury.css?v=20261231f",
+  "/withnana/withnana-cottage.css?v=20261231g",
+  "/withnana/withnana-luxury.css?v=20261231g",
   "/withnana/withnana-nye-gala.js?v=20261231f",
   "/withnana/2026/",
   "/withnana/2026/memory-2026.css?v=20261231d",
@@ -24,9 +24,9 @@ const PRECACHE_URLS = [
   "/withnana/withnana-data.js?v=20261207zu",
   "/withnana/withnana-vista.js?v=20261209c",
   "/withnana/withnana-cottage-data.js?v=20261229a",
-  "/withnana/withnana-cottage.js?v=20261229a",
+  "/withnana/withnana-cottage.js?v=20261231g",
   "/withnana/withnana-delight.js?v=20261207y",
-  "/withnana/withnana.js?v=20261229a",
+  "/withnana/withnana.js?v=20261231g",
   "/withnana/withnana-chat-bridge.js?v=20261214u",
   "/withnana/withnana-chat-theme.css?v=20261214i",
   "/withnana/withnana-map.js?v=20261214h",
@@ -35,16 +35,17 @@ const PRECACHE_URLS = [
   "/withnana/art/living-night.webp?v=20261228b",
   "/withnana/art/lamp-off-patch.webp?v=20261207zg",
   "/gym/",
-  "/gym/gym.css?v=20261209d",
+  "/gym/gym.css?v=20261231g",
   "/gym/gym-chat.css?v=20261207zp",
   "/gym/gym-guides.css?v=20261215a",
   "/gym/gym-strength.css?v=20261227c",
-  "/gym/gym.js?v=20261229a",
+  "/gym/gym.js?v=20261231g",
   "/gym/gym-chat.js?v=20261214j",
   "/gym/gym-guides.js?v=20261215a",
   "/gym/gym-strength.js?v=20261229a",
   "/assets/site-sso.js?v=20261207m",
-  "/assets/withnana-security.js?v=20261214s"
+  "/assets/withnana-security.js?v=20261214s",
+  "/assets/space-presence.js?v=20261231g"
 ];
 
 self.addEventListener("install", (event) => {

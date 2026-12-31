@@ -10951,3 +10951,91 @@ body.is-candlelight .wn-nyer-btn.is-audio.is-ready {
     font-size: 0.72rem;
   }
 }
+
+/* ==================== TRI-SPACE LIVE PARTNER ROOM BADGE (HORIZON CARD & GYM BAR) ==================== */
+.wn-room-live-row {
+  display: flex;
+  align-items: center;
+  margin-top: 3px;
+}
+.wn-room-live-row.is-her {
+  justify-content: flex-end;
+}
+.wn-room-live-row[hidden] {
+  display: none !important;
+}
+.wn-room-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 114, 92, 0.36);
+  background: linear-gradient(135deg, rgba(206, 116, 92, 0.13), rgba(216, 158, 86, 0.12));
+  color: #7D3B2B;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.45;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 140ms ease, border-color 180ms ease;
+}
+.wn-room-live-badge:active {
+  transform: scale(0.96);
+}
+.wn-room-live-badge[data-space="study"] {
+  border-color: rgba(188, 134, 66, 0.44);
+  background: linear-gradient(135deg, rgba(198, 142, 70, 0.16), rgba(168, 94, 72, 0.10));
+  color: #7A4B1E;
+}
+.wn-room-live-badge[data-space="gym"] {
+  border-color: rgba(46, 144, 112, 0.42);
+  background: linear-gradient(135deg, rgba(46, 144, 112, 0.15), rgba(196, 142, 72, 0.10));
+  color: #1F624D;
+}
+body.is-candlelight .wn-room-live-badge {
+  border-color: rgba(242, 168, 144, 0.40);
+  background: linear-gradient(135deg, rgba(212, 114, 92, 0.22), rgba(214, 156, 86, 0.16));
+  color: #FAD3C4;
+}
+body.is-candlelight .wn-room-live-badge[data-space="study"] {
+  border-color: rgba(242, 198, 134, 0.42);
+  background: linear-gradient(135deg, rgba(214, 156, 82, 0.24), rgba(168, 92, 70, 0.16));
+  color: #F6D8A8;
+}
+body.is-candlelight .wn-room-live-badge[data-space="gym"] {
+  border-color: rgba(110, 212, 178, 0.42);
+  background: linear-gradient(135deg, rgba(48, 158, 124, 0.24), rgba(214, 156, 82, 0.14));
+  color: #9EE5CE;
+}
+.wn-rlb-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #E07862;
+  box-shadow: 0 0 7px rgba(224, 120, 98, 0.85);
+  flex-shrink: 0;
+}
+.wn-room-live-badge[data-space="study"] .wn-rlb-dot {
+  background: #E2A24B;
+  box-shadow: 0 0 7px rgba(226, 162, 75, 0.88);
+}
+.wn-room-live-badge[data-space="gym"] .wn-rlb-dot {
+  background: #2EC27E;
+  box-shadow: 0 0 7px rgba(46, 194, 126, 0.88);
+}
+.wn-home-gym-bar.is-partner-live {
+  border-color: rgba(46, 162, 126, 0.62) !important;
+  box-shadow: 0 12px 28px -14px rgba(46, 144, 112, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+body.is-candlelight .wn-home-gym-bar.is-partner-live {
+  border-color: rgba(110, 214, 180, 0.54) !important;
+  box-shadow: 0 14px 30px -14px rgba(46, 164, 126, 0.36);
+}
+.wn-home-gym-bar.is-partner-live .wn-hgb-copy small {
+  color: #1F6E56;
+  font-weight: 600;
+}
+body.is-candlelight .wn-home-gym-bar.is-partner-live .wn-hgb-copy small {
+  color: #8FE5C8;
+}

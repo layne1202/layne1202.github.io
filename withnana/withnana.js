@@ -2527,6 +2527,78 @@
     }
   }
 
+  function syncPresenceRoomBadges(pres) {
+    const p = state.profile;
+    const myRole = state.viewer?.role || "him";
+    const partnerRole = myRole === "him" ? "her" : "him";
+    const himWrap = $("now-him-room-wrap");
+    const himBadge = $("now-him-room-badge");
+    const herWrap = $("now-her-room-wrap");
+    const herBadge = $("now-her-room-badge");
+
+    const applySide = (wrap, badge, role) => {
+      if (!wrap || !badge) return;
+      // Show live room indicator specifically for partner so the Horizon Card stays focused and clutter-free
+      const side = role === "him" ? pres?.him : pres?.her;
+      const show = Boolean(role === partnerRole && side?.online);
+      if (!show) {
+        wrap.hidden = true;
+        badge.dataset.space = "";
+        return;
+      }
+      const sp = side.space || "cottage";
+      const label =
+        sp === "study"
+          ? "此刻在书房"
+          : sp === "gym"
+            ? "此刻在运动间 →"
+            : "此刻在小屋";
+      const icon = sp === "study" ? "📖" : sp === "gym" ? "🏃" : "🏡";
+      wrap.hidden = false;
+      badge.dataset.space = sp;
+      badge.title =
+        sp === "gym"
+          ? "TA 正在运动间 · 点击一起去运动间"
+          : sp === "study"
+            ? "TA 正在书房里 · 点击悄悄打个招呼"
+            : "TA 此刻也在小屋里 · 点击打个招呼";
+      badge.innerHTML = `<span class="wn-rlb-dot" aria-hidden="true"></span><span>${icon} ${label}</span>`;
+      if (!badge.dataset.boundRoomClick) {
+        badge.dataset.boundRoomClick = "1";
+        badge.addEventListener("click", () => {
+          const curSp = badge.dataset.space;
+          if (curSp === "gym") {
+            const gymLink = $("wn-home-gym-bar");
+            if (gymLink) gymLink.click();
+            else window.location.href = "../gym/";
+          } else {
+            cottage?.sendPresenceWave?.();
+          }
+        });
+      }
+    };
+
+    applySide(himWrap, himBadge, "him");
+    applySide(herWrap, herBadge, "her");
+
+    // Live-highlight Gym doorway bar whenever partner is actively inside Kinetic Room
+    const gymBar = $("wn-home-gym-bar");
+    const gymSub = $("wn-home-gym-sub");
+    if (gymBar && gymSub) {
+      const partnerName = myRole === "him" ? (p?.her?.name || "娜娜") : (p?.him?.name || "振国");
+      const partnerInGym = Boolean(pres?.partnerOnline && pres?.partnerSpace === "gym");
+      gymBar.classList.toggle("is-partner-live", partnerInGym);
+      if (partnerInGym) {
+        if (!gymSub.dataset.baseText) gymSub.dataset.baseText = gymSub.textContent || "";
+        gymSub.textContent = `● ${partnerName}此刻正在运动间里 · 点此进去陪TA一起练`;
+      } else if (gymSub.dataset.baseText) {
+        gymSub.textContent = gymSub.dataset.baseText;
+        delete gymSub.dataset.baseText;
+      }
+    }
+  }
+  window.__WN_SYNC_ROOM_PRESENCE__ = syncPresenceRoomBadges;
+
   function renderNowView() {
     const p = state.profile;
     if (!p) return;
@@ -2714,6 +2786,9 @@
         if (studyCtaEl) studyCtaEl.textContent = "进入 →";
       }
     }
+
+    // Sync live partner room badges on Twin-City Horizon Card & Gym Doorway Bar
+    syncPresenceRoomBadges(state.presence || null);
 
     // 5. Top 3 Upcoming Important Dates & Contextual Ribbons
     const ribbons = [];
@@ -6681,6 +6756,7 @@
       try { cottage?.setActive?.(true); } catch {}
     }
     if (state.authenticated) {
+      try { cottage?.notifyPresenceEnter?.(); } catch {}
       refreshLivePulse(closingRoom === "gym").catch(() => {});
     }
 

@@ -581,10 +581,58 @@
     });
   }
 
+  function getPartnerName() {
+    return state.viewer?.role === "him" ? (state.names?.her || "娜娜") : (state.names?.him || "振国");
+  }
+
+  function renderGymPartnerPresence(pres) {
+    const pill = $("kr-partner-presence-pill");
+    if (!pill) return;
+    if (!pres || !pres.partnerOnline) {
+      pill.hidden = true;
+      pill.dataset.space = "";
+      return;
+    }
+    const sp = pres.partnerSpace || "cottage";
+    const partnerName = getPartnerName();
+    const meta = window.SpacePresence?.getMeta?.(sp) || { label: "小屋", icon: "🏡" };
+    const text = sp === "gym"
+      ? `${partnerName}也在运动间`
+      : sp === "study"
+        ? `${partnerName}此刻在书房`
+        : `${partnerName}此刻在小屋`;
+    pill.hidden = false;
+    pill.dataset.space = sp;
+    pill.title = `${text} · 点击隔空挥手打招呼`;
+    pill.innerHTML = `<span class="kr-pres-dot" aria-hidden="true"></span><span>${escapeHtml(meta.icon)} ${escapeHtml(text)}</span><span class="kr-pres-wave" aria-hidden="true">👋</span>`;
+  }
+
+  function startGymPresence() {
+    if (!window.SpacePresence) return;
+    const pill = $("kr-partner-presence-pill");
+    if (pill && !pill.dataset.boundWave) {
+      pill.dataset.boundWave = "1";
+      pill.addEventListener("click", async () => {
+        const sp = pill.dataset.space || "cottage";
+        const meta = window.SpacePresence.getMeta(sp);
+        await window.SpacePresence.wave();
+        showToast(`👋 已向${meta.label}里的${getPartnerName()}挥手加油啦 ♡`, 2500);
+      });
+    }
+    window.SpacePresence.start({
+      space: "gym",
+      onPresence: (pres) => renderGymPartnerPresence(pres),
+      onWave: (_pres, fromMeta) => {
+        showToast(`👋 ${getPartnerName()}${fromMeta.fromText}给你挥手加油啦 ♡`, 3200);
+      }
+    });
+  }
+
   function showAppShell() {
     $("kr-auth-gate").hidden = true;
     $("kr-app").hidden = false;
     dismissBootVeil();
+    startGymPresence();
   }
 
   function normalizeGoal(g, role, today) {
@@ -2943,6 +2991,8 @@
   }
 
   function performLocalLogoutCleanup() {
+    window.SpacePresence?.stop?.();
+    renderGymPartnerPresence(null);
     stopTimelapse();
     clearKineticSwr();
     fullPhotoCache.clear();

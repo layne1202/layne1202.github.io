@@ -457,6 +457,8 @@
       this.presenceSessionId = `cp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
       this.presenceBooted = false;
       this.partnerOnlineNow = false;
+      this.partnerOnlineNow = false;
+      this.partnerSpaceNow = "";
       this.partnerWasOnline = false;
       this.lastNotifiedPartnerKey = "";
       this.lastSeenPartnerWaveAtMs = 0;
@@ -475,14 +477,14 @@
           const awayMs = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
           this.hiddenAt = 0;
           if (this.isVisuallyRunning()) this.resumeVisualLoops();
-          if (this.tabActive) this.notifyPresenceEnter();
+          this.notifyPresenceEnter();
           // Returning from background after >=60 minutes counts as a fresh visit to the Cottage!
           this.runLivePulse(awayMs >= 60 * 60 * 1000);
         }
       });
       window.addEventListener("pageshow", (ev) => {
         if (ev.persisted && this.mounted) {
-          if (this.tabActive) this.notifyPresenceEnter();
+          this.notifyPresenceEnter();
           this.runLivePulse(true);
         }
       });
@@ -524,12 +526,10 @@
       this.tabActive = next;
       if (!next) {
         this.pauseVisualLoops();
-        if (this.mounted) this.notifyPresenceLeave();
       } else if (this.mounted) {
         this.cachedSceneRect = null;
         this.cachedSceneSize = null;
         this.applyPetTransforms(true);
-        if (this.presenceBooted) this.notifyPresenceEnter();
         requestAnimationFrame(() => {
           if (!this.mounted || !this.tabActive) return;
           this.resizeFxCanvas();
@@ -2299,6 +2299,11 @@
         const act = btn.dataset.presAct;
         if (act === "wave") {
           this.sendPresenceWave();
+        } else if (act === "goto-gym") {
+          this.dismissPresenceBanner();
+          const gymLink = document.getElementById("wn-home-gym-bar");
+          if (gymLink) gymLink.click();
+          else window.location.href = "../gym/";
         } else if (act === "dismiss") {
           this.dismissPresenceBanner();
         }
@@ -2685,7 +2690,9 @@
     startPulseLoop() {
       if (this.pulseTimer) clearInterval(this.pulseTimer);
       this.pulseTimer = window.setInterval(() => {
-        if (!document.hidden && this.mounted && this.tabActive) this.runLivePulse();
+        if (!document.hidden && this.mounted && !document.documentElement.classList.contains("wn-portal-open")) {
+          this.runLivePulse();
+        }
       }, 5000);
     }
 
@@ -2696,23 +2703,38 @@
       const myRole = st.viewer?.role || "him";
       const partnerName = myRole === "him" ? (st.profile?.her?.name || "娜娜") : (st.profile?.him?.name || "振国");
       const online = Boolean(this.partnerOnlineNow);
-      shell.classList.toggle("is-partner-here", online);
+      const space = online ? (this.partnerSpaceNow || "cottage") : "";
+      shell.classList.toggle("is-partner-here", online && space === "cottage");
+      shell.classList.toggle("is-partner-nearby", online && space !== "cottage");
       const hudRight = shell.querySelector("#wn-hud-right");
       if (!hudRight) return;
-      const sig = online ? `on:${partnerName}` : "off";
+      const sig = online ? `on:${space}:${partnerName}` : "off";
       if (hudRight.dataset.presSig === sig) return;
       hudRight.dataset.presSig = sig;
       if (online) {
+        const label =
+          space === "study"
+            ? `📖 ${partnerName}在书房`
+            : space === "gym"
+              ? `🏃 ${partnerName}在运动间`
+              : `${partnerName}在小屋`;
+        const title =
+          space === "study"
+            ? `${partnerName}此刻正在书房里 · 点击悄悄挥手打招呼`
+            : space === "gym"
+              ? `${partnerName}此刻正在运动间 · 点击挥手加油`
+              : `${partnerName}此刻也在小屋里 · 点击隔空挥手抱抱`;
         hudRight.innerHTML = `
-          <button type="button" class="wn-hud-pill wn-presence-pill" id="wn-presence-pill" data-hud-act="presence-wave" title="${esc(partnerName)}此刻也在小屋里 · 点击隔空挥手抱抱">
+          <button type="button" class="wn-hud-pill wn-presence-pill" id="wn-presence-pill" data-space="${esc(space)}" data-hud-act="presence-wave" title="${esc(title)}">
             <span class="wn-pres-dot" aria-hidden="true"></span>
-            <span class="wn-pres-label">${esc(partnerName)}在小屋</span>
+            <span class="wn-pres-label">${esc(label)}</span>
             <span class="wn-pres-wave-ico" aria-hidden="true">👋</span>
           </button>
         `;
       } else {
         hudRight.innerHTML = "";
       }
+      try { window.__WN_SYNC_ROOM_PRESENCE__?.(st.presence || null); } catch {}
     }
 
     dismissPresenceBanner() {
@@ -2731,12 +2753,13 @@
       }, 320);
     }
 
-    triggerPresenceCelebration(mode = "just_arrived") {
+    triggerPresenceCelebration(mode = "just_arrived", space = "cottage") {
       const shell = this.container?.querySelector("#wn-cottage-shell");
       const banner = shell?.querySelector("#wn-presence-banner");
       const st = this.host.getState?.() || {};
       const myRole = st.viewer?.role || "him";
       const partnerName = myRole === "him" ? (st.profile?.her?.name || "娜娜") : (st.profile?.him?.name || "振国");
+      const sp = space === "study" || space === "gym" ? space : "cottage";
 
       // 1. Soft crystalline audio + tactile haptic feedback
       try { CD.CottageAudio.playFoley(mode === "wave" ? "star" : "chime"); } catch {}
@@ -2755,7 +2778,16 @@
       }
 
       // 3. Romantic floating sparkles & hearts across the room
-      const fxSyms = mode === "wave" ? ["👋", "♡", "✨", "✦"] : mode === "just_arrived" ? ["🚪", "♡", "✦", "✨"] : ["🏡", "♡", "✦", "✨"];
+      const fxSyms =
+        mode === "wave"
+          ? ["👋", "♡", "✨", "✦"]
+          : sp === "study"
+            ? ["📖", "✦", "🕯️", "♡"]
+            : sp === "gym"
+              ? ["🏃", "💪", "✨", "♡"]
+              : mode === "just_arrived"
+                ? ["🚪", "♡", "✦", "✨"]
+                : ["🏡", "♡", "✦", "✨"];
       this.spawnSceneFloat(50, 48, fxSyms, 8);
       window.setTimeout(() => {
         if (this.mounted) this.spawnSceneFloat(34, 62, ["✦", "♡"], 3);
@@ -2766,7 +2798,24 @@
 
       // 4. Living pets cheerfully greet the couple!
       const now = Date.now();
-      if (mode === "just_arrived") {
+      if (mode === "wave") {
+        if (now >= (this.petBusyUntil.pet_dog || 0)) {
+          const fromTxt = sp === "study" ? "从书房发来的" : sp === "gym" ? "从运动间发来的" : "";
+          this.showPetBubble("pet_dog", `收到${partnerName}${fromTxt}问候啦 ♡`, 3600);
+        }
+      } else if (sp === "study") {
+        if (now >= (this.petBusyUntil.pet_cat || 0)) {
+          this.petPositions.pet_cat.pose = "purring";
+          this.syncState(false);
+          this.showPetBubble("pet_cat", `喵～${partnerName}正在隔壁书房亮着灯呢 📖`, 4200);
+        }
+      } else if (sp === "gym") {
+        if (now >= (this.petBusyUntil.pet_dog || 0)) {
+          this.petPositions.pet_dog.pose = "play_bow";
+          this.syncState(false);
+          this.showPetBubble("pet_dog", `汪！${partnerName}正在隔壁运动间锻炼呢 💪`, 4200);
+        }
+      } else if (mode === "just_arrived") {
         if (now >= (this.petBusyUntil.pet_dog || 0)) {
           this.petPositions.pet_dog.pose = "play_bow";
           this.syncState(false);
@@ -2783,41 +2832,63 @@
           this.syncState(false);
           this.showPetBubble("pet_cat", `喵！${partnerName}此刻也在屋里等你呢 ♡`, 4200);
         }
-      } else if (mode === "wave") {
-        if (now >= (this.petBusyUntil.pet_dog || 0)) {
-          this.showPetBubble("pet_dog", `收到${partnerName}的抱抱啦 ♡`, 3600);
-        }
       }
 
       // 5. Cinematic Frosted-Glass Arrival Ribbon Banner
       if (!banner) return;
-      const copy =
-        mode === "just_arrived"
-          ? {
-              icon: "🚪",
-              badge: "刚刚推门",
-              title: `${partnerName}刚刚来到小屋啦`,
-              sub: "屋里的灯光都跟着暖了起来 ♡",
-              cta: "👋 挥手抱抱",
-              cls: "is-arrived"
-            }
-          : mode === "already_here"
-            ? {
-                icon: "🏡",
-                badge: "同在小屋",
-                title: `${partnerName}此时也在小屋里`,
-                sub: "隔着千里，恰好同一刻回到家里 ♡",
-                cta: "👋 打个招呼",
-                cls: "is-here"
-              }
-            : {
-                icon: "✨",
-                badge: "隔空问候",
-                title: `${partnerName}向你挥手啦 ♡`,
-                sub: "隔着千里发来一个暖暖的抱抱",
-                cta: "♡ 回个抱抱",
-                cls: "is-wave"
-              };
+      let copy;
+      if (mode === "wave") {
+        const fromWhere = sp === "study" ? "从书房" : sp === "gym" ? "从运动间" : "";
+        copy = {
+          icon: "✨",
+          badge: "隔空问候",
+          title: `${partnerName}${fromWhere}向你挥手啦 ♡`,
+          sub: sp === "study" ? "书房里也没忘抬头想着你" : sp === "gym" ? "训练间隙给你发来一个抱抱" : "隔着千里发来一个暖暖的抱抱",
+          cta: "♡ 回个抱抱",
+          act: "wave",
+          cls: "is-wave"
+        };
+      } else if (sp === "study") {
+        copy = {
+          icon: "📖",
+          badge: "书房亮灯中",
+          title: `${partnerName}此刻正在书房`,
+          sub: "在书房看书写字，可悄悄敲门问候",
+          cta: "👋 敲门问候",
+          act: "wave",
+          cls: "is-study"
+        };
+      } else if (sp === "gym") {
+        copy = {
+          icon: "🏃",
+          badge: "运动间在线",
+          title: `${partnerName}此刻正在运动间`,
+          sub: "正在隔壁运动间锻炼，点右侧一起去练",
+          cta: "去运动间 →",
+          act: "goto-gym",
+          cls: "is-gym"
+        };
+      } else if (mode === "just_arrived") {
+        copy = {
+          icon: "🚪",
+          badge: "刚刚推门",
+          title: `${partnerName}刚刚来到小屋啦`,
+          sub: "屋里的灯光都跟着暖了起来 ♡",
+          cta: "👋 挥手抱抱",
+          act: "wave",
+          cls: "is-arrived"
+        };
+      } else {
+        copy = {
+          icon: "🏡",
+          badge: "同在小屋",
+          title: `${partnerName}此时也在小屋里`,
+          sub: "隔着千里，恰好同一刻回到家里 ♡",
+          cta: "👋 打个招呼",
+          act: "wave",
+          cls: "is-here"
+        };
+      }
 
       banner.className = `wn-presence-banner ${copy.cls}`;
       banner.hidden = false;
@@ -2830,7 +2901,7 @@
           </div>
           <p>${esc(copy.sub)}</p>
         </div>
-        <button type="button" class="wn-pb-wave-btn" data-pres-act="wave">${copy.cta}</button>
+        <button type="button" class="wn-pb-wave-btn" data-pres-act="${esc(copy.act)}">${copy.cta}</button>
         <button type="button" class="wn-pb-close" data-pres-act="dismiss" aria-label="收起提醒">×</button>
       `;
       requestAnimationFrame(() => banner.classList.add("is-show"));
@@ -2848,10 +2919,14 @@
         this.presenceSessionId = mySide.sessionId;
       }
       const partnerOnline = Boolean(pres.partnerOnline);
-      const partnerKey = `${pres.partnerSessionId || ""}:${Number(pres.partnerEnteredAtMs || 0)}`;
+      const partnerSpace = partnerOnline ? (pres.partnerSpace || "cottage") : "";
+      const partnerKey = `${pres.partnerSessionId || ""}:${partnerSpace}:${Number(pres.partnerSpaceSinceMs || pres.partnerEnteredAtMs || 0)}`;
       const partnerWaveAt = Number(pres.partnerWaveAtMs || 0);
+      const partnerWaveSpace = pres.partnerWaveFromSpace || partnerSpace || "cottage";
 
+      const prevSpace = this.partnerSpaceNow;
       this.partnerOnlineNow = partnerOnline;
+      this.partnerSpaceNow = partnerSpace;
       this.syncPresenceVisual();
 
       if (isBoot || !this.presenceBooted) {
@@ -2862,7 +2937,7 @@
           if (this.lastNotifiedPartnerKey !== partnerKey) {
             this.lastNotifiedPartnerKey = partnerKey;
             this.lastPresenceArrivalHandledAt = Date.now();
-            this.triggerPresenceCelebration("already_here");
+            this.triggerPresenceCelebration("already_here", partnerSpace);
           }
         } else {
           this.partnerWasOnline = false;
@@ -2871,15 +2946,15 @@
       }
 
       if (partnerOnline) {
-        const justEntered = !this.partnerWasOnline || (partnerKey && partnerKey !== this.lastNotifiedPartnerKey);
+        const justEntered = !this.partnerWasOnline || (partnerSpace && partnerSpace !== prevSpace) || (partnerKey && partnerKey !== this.lastNotifiedPartnerKey);
         this.partnerWasOnline = true;
         if (justEntered) {
           this.lastNotifiedPartnerKey = partnerKey;
           this.lastPresenceArrivalHandledAt = Date.now();
-          this.triggerPresenceCelebration(source === "enter" ? "already_here" : "just_arrived");
+          this.triggerPresenceCelebration(source === "enter" ? "already_here" : "just_arrived", partnerSpace);
         } else if (partnerWaveAt > this.lastSeenPartnerWaveAtMs) {
           this.lastSeenPartnerWaveAtMs = partnerWaveAt;
-          this.triggerPresenceCelebration("wave");
+          this.triggerPresenceCelebration("wave", partnerWaveSpace);
         }
       } else {
         this.partnerWasOnline = false;
@@ -2892,10 +2967,11 @@
     async notifyPresenceEnter() {
       const st = this.host.getState?.() || {};
       if (!st.authenticated || !this.mounted) return;
+      if (document.documentElement.classList.contains("wn-portal-open")) return;
       try {
         const res = await this.host.apiFetch("/presence", {
           method: "POST",
-          body: JSON.stringify({ state: "enter", sessionId: this.presenceSessionId })
+          body: JSON.stringify({ state: "enter", space: "cottage", sessionId: this.presenceSessionId })
         });
         if (res.ok && res.data?.presence) {
           this.applyPresenceSnapshot(res.data.presence, { isBoot: false, source: "enter" });
@@ -2906,7 +2982,7 @@
     notifyPresenceLeave() {
       const st = this.host.getState?.() || {};
       if (!st.authenticated) return;
-      const body = JSON.stringify({ state: "leave", sessionId: this.presenceSessionId });
+      const body = JSON.stringify({ state: "leave", space: "cottage", sessionId: this.presenceSessionId });
       const url = "/api/journal/withnana/presence";
       try {
         if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
@@ -2932,14 +3008,21 @@
       const st = this.host.getState?.() || {};
       const myRole = st.viewer?.role || "him";
       const partnerName = myRole === "him" ? (st.profile?.her?.name || "娜娜") : (st.profile?.him?.name || "振国");
+      const targetSp = this.partnerSpaceNow || "cottage";
       this.dismissPresenceBanner();
       try { CD.CottageAudio.playFoley("star"); } catch {}
       this.spawnSceneFloat(52, 54, ["👋", "♡", "✨", "✦"], 9);
-      this.host.showToast(`👋 已向屋里的${partnerName}挥手抱抱啦 ♡`, 2400);
+      const toastMsg =
+        targetSp === "study"
+          ? `👋 已悄悄向书房里的${partnerName}挥了挥手 ♡`
+          : targetSp === "gym"
+            ? `👋 已向运动间里的${partnerName}挥手加油啦 ♡`
+            : `👋 已向屋里的${partnerName}挥手抱抱啦 ♡`;
+      this.host.showToast(toastMsg, 2500);
       try {
         const res = await this.host.apiFetch("/presence", {
           method: "POST",
-          body: JSON.stringify({ state: "wave", sessionId: this.presenceSessionId })
+          body: JSON.stringify({ state: "wave", space: "cottage", sessionId: this.presenceSessionId })
         });
         if (res.ok && res.data?.presence) {
           this.applyPresenceSnapshot(res.data.presence, { isBoot: false, source: "pulse" });
@@ -2952,7 +3035,7 @@
       if (!st.authenticated) return;
       const qs = new URLSearchParams();
       if (recordVisit) qs.set("visit", "1");
-      if (this.mounted && this.tabActive && !document.hidden) {
+      if (this.mounted && !document.hidden && !document.documentElement.classList.contains("wn-portal-open")) {
         qs.set("inCottage", "1");
         qs.set("sid", this.presenceSessionId);
       }

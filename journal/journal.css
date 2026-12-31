@@ -7764,3 +7764,60 @@ button, a, input, select, textarea, label, summary, [role="button"] {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Quiet Floating Partner Presence Pill in Study (Hidden unless Nana is active in Cottage or Gym) */
+.study-partner-presence {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  z-index: 64;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(182, 130, 67, 0.36);
+  background: rgba(252, 248, 242, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #5C3A22;
+  font-size: 0.78rem;
+  font-weight: 600;
+  box-shadow: 0 10px 26px -14px rgba(84, 52, 26, 0.34);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 160ms ease, border-color 180ms ease;
+}
+.study-partner-presence[hidden] {
+  display: none !important;
+}
+.study-partner-presence:hover {
+  transform: translateY(-1px);
+  border-color: rgba(182, 130, 67, 0.62);
+}
+.study-partner-presence .spp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #36C174;
+  box-shadow: 0 0 8px rgba(54, 193, 116, 0.8);
+}
+.study-partner-presence[data-space="cottage"] .spp-dot {
+  background: #D9765E;
+  box-shadow: 0 0 8px rgba(217, 118, 94, 0.85);
+}
+html[data-time-phase="night"] .study-partner-presence,
+body.dark-mode .study-partner-presence {
+  background: rgba(34, 26, 20, 0.86);
+  border-color: rgba(236, 190, 128, 0.38);
+  color: #F5DEC0;
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.62);
+}
+@media (max-width: 900px) {
+  .study-partner-presence {
+    top: calc(env(safe-area-inset-top, 0px) + 58px);
+    right: 12px;
+    padding: 5px 11px;
+    font-size: 0.74rem;
+  }
+}

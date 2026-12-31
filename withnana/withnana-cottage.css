@@ -1171,6 +1171,32 @@ body.is-candlelight .wn-presence-pill {
 .wn-cottage-shell.is-partner-here .wn-presence-aura {
   opacity: 1;
 }
+.wn-cottage-shell.is-partner-nearby .wn-presence-aura {
+  opacity: 0.62;
+}
+.wn-presence-pill[data-space="study"] {
+  border-color: rgba(196, 138, 66, 0.58);
+}
+.wn-presence-pill[data-space="study"] .wn-pres-dot {
+  background: #E2A24B;
+  box-shadow: 0 0 8px rgba(226, 162, 75, 0.88);
+}
+.wn-presence-pill[data-space="study"] .wn-pres-dot::after {
+  border-color: rgba(226, 162, 75, 0.68);
+}
+.wn-presence-pill[data-space="gym"] {
+  border-color: rgba(46, 152, 118, 0.56);
+}
+.wn-presence-pill[data-space="gym"] .wn-pres-dot {
+  background: #2EC27E;
+  box-shadow: 0 0 8px rgba(46, 194, 126, 0.88);
+}
+.wn-presence-banner.is-study {
+  border-color: rgba(214, 156, 82, 0.56);
+}
+.wn-presence-banner.is-gym {
+  border-color: rgba(52, 168, 130, 0.54);
+}
 
 /* Champagne-Gold Doorway Light Sweep on Arrival */
 .wn-presence-sweep {

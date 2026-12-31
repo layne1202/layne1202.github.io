@@ -870,17 +870,41 @@ async function recordCottageVisit(db, v2Row, viewerRole, city = "") {
   }
 }
 
-const COTTAGE_PRESENCE_TTL_MS = 22 * 1000;
+const COTTAGE_PRESENCE_TTL_MS = 35 * 1000;
+const VALID_PRESENCE_SPACES = new Set(["cottage", "gym", "study"]);
+
+function normalizePresenceSpace(raw, isOwner = true) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (!VALID_PRESENCE_SPACES.has(s)) return "cottage";
+  if (s === "study" && !isOwner) return "cottage";
+  return s;
+}
 
 function normalizePresenceSide(raw, nowMs = Date.now()) {
   const src = raw && typeof raw === "object" ? raw : {};
   const activeAtMs = Math.max(0, Math.floor(Number(src.activeAtMs) || 0));
   const enteredAtMs = Math.max(0, Math.floor(Number(src.enteredAtMs) || 0));
+  const spaceSinceMs = Math.max(0, Math.floor(Number(src.spaceSinceMs) || enteredAtMs || 0));
   const waveAtMs = Math.max(0, Math.floor(Number(src.waveAtMs) || 0));
   const waveCount = Math.max(0, Math.floor(Number(src.waveCount) || 0));
   const sessionId = cleanStr(src.sessionId || "", 48);
+  const rawSpace = String(src.space || "").trim().toLowerCase();
+  const lastSpace = VALID_PRESENCE_SPACES.has(rawSpace) ? rawSpace : "cottage";
+  const rawWaveSpace = String(src.waveFromSpace || "").trim().toLowerCase();
+  const waveFromSpace = VALID_PRESENCE_SPACES.has(rawWaveSpace) ? rawWaveSpace : "";
   const online = activeAtMs > 0 && nowMs - activeAtMs <= COTTAGE_PRESENCE_TTL_MS;
-  return { activeAtMs, enteredAtMs, sessionId, waveAtMs, waveCount, online };
+  return {
+    activeAtMs,
+    enteredAtMs,
+    spaceSinceMs,
+    sessionId,
+    space: online ? lastSpace : "",
+    lastSpace,
+    waveAtMs,
+    waveCount,
+    waveFromSpace,
+    online
+  };
 }
 
 function deriveCottagePresence(prefsRaw, viewerRole = "", nowMs = Date.now()) {
@@ -895,60 +919,98 @@ function deriveCottagePresence(prefsRaw, viewerRole = "", nowMs = Date.now()) {
     him,
     her,
     bothOnline: Boolean(him.online && her.online),
+    bothInSameSpace: Boolean(him.online && her.online && him.space && him.space === her.space),
     partnerRole,
     partnerOnline: Boolean(partnerSide?.online),
+    partnerSpace: partnerSide?.online ? partnerSide.space : "",
+    partnerSpaceSinceMs: partnerSide?.online ? (partnerSide.spaceSinceMs || partnerSide.enteredAtMs || 0) : 0,
     partnerEnteredAtMs: partnerSide?.enteredAtMs || 0,
     partnerSessionId: partnerSide?.sessionId || "",
     partnerWaveAtMs: partnerSide?.waveAtMs || 0,
     partnerWaveCount: partnerSide?.waveCount || 0,
+    partnerWaveFromSpace: partnerSide?.waveFromSpace || "",
     myOnline: Boolean(mySide?.online),
+    mySpace: mySide?.online ? mySide.space : "",
     serverNowMs: nowMs
   };
 }
 
-async function touchCottagePresence(db, v2Row, viewerRole, { state = "heartbeat", sessionId = "" } = {}) {
+async function touchCottagePresence(
+  db,
+  v2Row,
+  viewerRole,
+  { state = "heartbeat", sessionId = "", space = "cottage", isOwner = true } = {}
+) {
   const nowMs = Date.now();
   const role = viewerRole === "her" ? "her" : "him";
   const key = role === "her" ? "presenceHer" : "presenceHim";
   const jsonPath = role === "her" ? "$.presenceHer" : "$.presenceHim";
+  const rawSpace = String(space || "").trim().toLowerCase();
+  const hasExplicitSpace = VALID_PRESENCE_SPACES.has(rawSpace);
+  const safeSpace = normalizePresenceSpace(rawSpace || "cottage", isOwner && role === "him");
   try {
     const existingRaw = parseJsonSafe(v2Row?.prefs_json, {});
     const cur = normalizePresenceSide(existingRaw?.[key], nowMs);
     const cleanSid = cleanStr(sessionId || "", 48) || cur.sessionId || genId("cp");
     let nextSide;
     if (state === "leave") {
+      // Guard against stale pagehide/sendBeacon leave arriving AFTER user navigated to another space!
+      const sidMismatch = Boolean(sessionId && cur.sessionId && cleanSid !== cur.sessionId);
+      const spaceMismatch = Boolean(hasExplicitSpace && cur.online && cur.lastSpace && cur.lastSpace !== safeSpace);
+      if (sidMismatch || spaceMismatch) {
+        return {
+          v2Row,
+          presence: deriveCottagePresence(existingRaw, role, nowMs)
+        };
+      }
       nextSide = {
         activeAtMs: 0,
         enteredAtMs: cur.enteredAtMs,
+        spaceSinceMs: cur.spaceSinceMs,
         sessionId: cur.sessionId,
+        space: cur.lastSpace || safeSpace,
         waveAtMs: cur.waveAtMs,
-        waveCount: cur.waveCount
+        waveCount: cur.waveCount,
+        waveFromSpace: cur.waveFromSpace
       };
     } else if (state === "wave") {
+      const effectiveSpace = hasExplicitSpace ? safeSpace : (cur.lastSpace || "cottage");
+      const spaceChanged = cur.online && cur.lastSpace !== effectiveSpace;
       nextSide = {
         activeAtMs: nowMs,
         enteredAtMs: cur.online && cur.enteredAtMs ? cur.enteredAtMs : nowMs,
+        spaceSinceMs: !cur.online || spaceChanged ? nowMs : (cur.spaceSinceMs || cur.enteredAtMs || nowMs),
         sessionId: cleanSid,
+        space: effectiveSpace,
         waveAtMs: nowMs,
-        waveCount: cur.waveCount + 1
+        waveCount: cur.waveCount + 1,
+        waveFromSpace: effectiveSpace
       };
     } else if (state === "enter") {
-      const isFreshSession = !cur.online || (sessionId && cleanSid !== cur.sessionId);
+      const spaceChanged = cur.online && cur.lastSpace !== safeSpace;
+      const isFreshSession = !cur.online || spaceChanged || (sessionId && cleanSid !== cur.sessionId);
       nextSide = {
         activeAtMs: nowMs,
         enteredAtMs: isFreshSession ? nowMs : (cur.enteredAtMs || nowMs),
+        spaceSinceMs: !cur.online || spaceChanged ? nowMs : (cur.spaceSinceMs || cur.enteredAtMs || nowMs),
         sessionId: cleanSid,
+        space: safeSpace,
         waveAtMs: cur.waveAtMs,
-        waveCount: cur.waveCount
+        waveCount: cur.waveCount,
+        waveFromSpace: cur.waveFromSpace
       };
     } else {
-      // heartbeat: preserve active sessionId & enteredAtMs while continuously online so partner never gets duplicate arrival alerts
+      // heartbeat: preserve sessionId & enteredAtMs while in same space; refresh spaceSinceMs on room transitions
+      const spaceChanged = cur.online && cur.lastSpace !== safeSpace;
       nextSide = {
         activeAtMs: nowMs,
-        enteredAtMs: cur.online && cur.enteredAtMs ? cur.enteredAtMs : nowMs,
-        sessionId: cur.online && cur.sessionId ? cur.sessionId : cleanSid,
+        enteredAtMs: cur.online && !spaceChanged && cur.enteredAtMs ? cur.enteredAtMs : nowMs,
+        spaceSinceMs: cur.online && !spaceChanged && cur.spaceSinceMs ? cur.spaceSinceMs : nowMs,
+        sessionId: cur.online && !spaceChanged && cur.sessionId ? cur.sessionId : cleanSid,
+        space: safeSpace,
         waveAtMs: cur.waveAtMs,
-        waveCount: cur.waveCount
+        waveCount: cur.waveCount,
+        waveFromSpace: cur.waveFromSpace
       };
     }
     // Atomic per-role JSON field update so concurrent him/her heartbeats NEVER clobber each other or periodCare/rugSecret!
@@ -3275,7 +3337,12 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       if (visitRes.recorded) {
         scheduleBg(mirrorWithNanaRecordsToDrive(env, "cottage"));
       }
-      const presRes = await touchCottagePresence(env.DB, effectiveV2Row, viewerRole, { state: "enter", sessionId: bootSid });
+      const presRes = await touchCottagePresence(env.DB, effectiveV2Row, viewerRole, {
+        state: "enter",
+        sessionId: bootSid,
+        space: "cottage",
+        isOwner
+      });
       effectiveV2Row = presRes.v2Row;
       bootPresence = presRes.presence;
     } else {
@@ -3380,7 +3447,12 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     let pulsePresence = null;
     if (pulseUrl.searchParams.get("inCottage") === "1") {
       const pSid = cleanStr(pulseUrl.searchParams.get("sid") || "", 48);
-      const presRes = await touchCottagePresence(env.DB, effectiveV2Row, viewerRole, { state: "heartbeat", sessionId: pSid });
+      const presRes = await touchCottagePresence(env.DB, effectiveV2Row, viewerRole, {
+        state: "heartbeat",
+        sessionId: pSid,
+        space: "cottage",
+        isOwner
+      });
       effectiveV2Row = presRes.v2Row;
       pulsePresence = presRes.presence;
     } else {
@@ -3425,7 +3497,16 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     });
   }
 
-  /* ==================== 3.6. REAL-TIME COTTAGE PRESENCE (ENTER / LEAVE / WAVE) ==================== */
+  /* ==================== 3.6. REAL-TIME TRI-SPACE PRESENCE (COTTAGE / GYM / STUDY) ==================== */
+  if (subPath === "/presence" && method === "GET") {
+    const v2Row = await loadCottageV2Raw(env.DB);
+    return jsonResponse({
+      ok: true,
+      presence: deriveCottagePresence(parseJsonSafe(v2Row?.prefs_json, {}), viewerRole, Date.now()),
+      serverNowMs: Date.now()
+    });
+  }
+
   if (subPath === "/presence" && method === "POST") {
     let payload = {};
     try {
@@ -3436,8 +3517,23 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     }
     const state = ["enter", "heartbeat", "leave", "wave"].includes(payload?.state) ? payload.state : "heartbeat";
     const sessionId = cleanStr(payload?.sessionId || "", 48);
+    const rawSpace = String(payload?.space || "").trim().toLowerCase();
     const v2Row = await loadCottageV2Raw(env.DB);
-    const presRes = await touchCottagePresence(env.DB, v2Row, viewerRole, { state, sessionId });
+    // Strict owner-only study space guard: non-owner cookies can never report or clobber "study" presence
+    if (rawSpace === "study" && !isOwner) {
+      return jsonResponse({
+        ok: true,
+        ignored: true,
+        presence: deriveCottagePresence(parseJsonSafe(v2Row?.prefs_json, {}), viewerRole, Date.now()),
+        serverNowMs: Date.now()
+      });
+    }
+    const presRes = await touchCottagePresence(env.DB, v2Row, viewerRole, {
+      state,
+      sessionId,
+      space: rawSpace || "cottage",
+      isOwner
+    });
     return jsonResponse({
       ok: true,
       presence: presRes.presence,

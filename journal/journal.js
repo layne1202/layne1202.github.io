@@ -1046,6 +1046,44 @@
     }
   }
 
+  function renderStudyPartnerPresence(pres) {
+    const chip = $("study-partner-presence");
+    if (!chip) return;
+    if (!pres || !pres.partnerOnline) {
+      chip.hidden = true;
+      chip.dataset.space = "";
+      return;
+    }
+    const sp = pres.partnerSpace || "cottage";
+    const meta = window.SpacePresence?.getMeta?.(sp) || { label: "小屋", icon: "🏡" };
+    const text = sp === "gym" ? "娜娜此刻在运动间" : "娜娜此刻在小屋";
+    chip.hidden = false;
+    chip.dataset.space = sp;
+    chip.title = `${text} · 点击从书房向她挥挥手`;
+    chip.innerHTML = `<span class="spp-dot" aria-hidden="true"></span><span>${meta.icon} ${text}</span><span class="spp-wave" aria-hidden="true">👋</span>`;
+  }
+
+  function startStudyPresence() {
+    if (!window.SpacePresence) return;
+    const chip = $("study-partner-presence");
+    if (chip && !chip.dataset.boundWave) {
+      chip.dataset.boundWave = "1";
+      chip.addEventListener("click", async () => {
+        const sp = chip.dataset.space || "cottage";
+        const meta = window.SpacePresence.getMeta(sp);
+        await window.SpacePresence.wave();
+        showToast(`👋 已从书房向${meta.label}里的娜娜挥了挥手 ♡`, 2600);
+      });
+    }
+    window.SpacePresence.start({
+      space: "study",
+      onPresence: (pres) => renderStudyPartnerPresence(pres),
+      onWave: (_pres, fromMeta) => {
+        showToast(`👋 娜娜${fromMeta.fromText}向书房里的你挥了挥手 ♡`, 3600);
+      }
+    });
+  }
+
   function showAppShell() {
     document.body.classList.remove("is-auth-visible");
     $("auth-gate").hidden = true;
@@ -1054,12 +1092,15 @@
     if (state.user) {
       $("sidebar-username").textContent = `@${state.user.username} · 午后书房`;
     }
+    startStudyPresence();
     if (window.StudyAtelier && typeof window.StudyAtelier.updateAdaptiveLayout === "function") {
       window.requestAnimationFrame(() => window.StudyAtelier.updateAdaptiveLayout());
     }
   }
 
   function clearSessionState({ clearLocalDrafts = true } = {}) {
+    window.SpacePresence?.stop?.();
+    renderStudyPartnerPresence(null);
     if (state.autoSaveTimer) {
       window.clearTimeout(state.autoSaveTimer);
       state.autoSaveTimer = null;

@@ -874,3 +874,114 @@ test("owner tri-space SSO issues journal_session & studySummary strictly for own
   assert.equal(delNoteRes.status, 200);
   assert.equal((await delNoteRes.json()).songNotes.length, 0);
 });
+
+test("tri-space real-time presence tracks cottage, gym & study safely without leaking owner study data", async (t) => {
+  const ctx = await startLocalServer({
+    port: 0,
+    dbPath: ":memory:",
+    username: "layne",
+    password: "SuperSecureTestPassword#2026"
+  });
+  t.after(async () => {
+    await ctx.close();
+  });
+  const api = (pathname, opts = {}) => fetch(`${ctx.baseUrl}${pathname}`, opts);
+
+  const loginRes = await api("/api/journal/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "layne", password: "SuperSecureTestPassword#2026", remember: true })
+  });
+  const ownerCookie = extractCookie(loginRes.headers.get("set-cookie"));
+
+  const setPwRes = await api("/api/journal/withnana/security/partner-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ action: "set-partner", password: "NanaPresence2026!" })
+  });
+  assert.equal(setPwRes.status, 200);
+  const nanaLogin = await api("/api/journal/withnana/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "nana", password: "NanaPresence2026!" })
+  });
+  assert.equal(nanaLogin.status, 200);
+  const nanaCookie = extractCookie(nanaLogin.headers.get("set-cookie"));
+
+  // 1. Owner enters Study (/journal/) using journal SSO cookie -> Nana enters Cottage & immediately sees him in "study"
+  const himStudyRes = await api("/api/journal/withnana/presence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ state: "enter", space: "study", sessionId: "st_sess_1" })
+  });
+  assert.equal(himStudyRes.status, 200);
+  const himStudyJson = await himStudyRes.json();
+  assert.equal(himStudyJson.presence.mySpace, "study");
+  assert.equal(himStudyJson.presence.him.space, "study");
+
+  const nanaBoot = await (await api("/api/journal/withnana/bootstrap?sid=cp_nana_1", {
+    headers: { Cookie: nanaCookie }
+  })).json();
+  assert.equal(nanaBoot.presence.partnerOnline, true);
+  assert.equal(nanaBoot.presence.partnerSpace, "study");
+  assert.equal(nanaBoot.presence.mySpace, "cottage");
+  assert.equal(nanaBoot.presence.bothOnline, true);
+  assert.equal(nanaBoot.presence.bothInSameSpace, false);
+  assert.equal(nanaBoot.studySummary, null);
+
+  // 2. Owner moves to Gym (/gym/), then a delayed stale leave beacon from Study arrives -> MUST NOT clear Gym presence!
+  const himGymRes = await (await api("/api/journal/withnana/presence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ state: "enter", space: "gym", sessionId: "gy_sess_2" })
+  })).json();
+  assert.equal(himGymRes.presence.mySpace, "gym");
+  assert.equal(himGymRes.presence.partnerSpace, "cottage");
+
+  const staleLeaveRes = await (await api("/api/journal/withnana/presence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ state: "leave", space: "study", sessionId: "st_sess_1" })
+  })).json();
+  assert.equal(staleLeaveRes.presence.him.online, true);
+  assert.equal(staleLeaveRes.presence.him.space, "gym");
+
+  // 3. Nana pulses Cottage -> sees him in "gym"; Nana waves from Cottage -> Owner sees waveFromSpace="cottage"
+  const nanaPulse = await (await api("/api/journal/withnana/pulse?inCottage=1&sid=cp_nana_1", {
+    headers: { Cookie: nanaCookie }
+  })).json();
+  assert.equal(nanaPulse.presence.partnerOnline, true);
+  assert.equal(nanaPulse.presence.partnerSpace, "gym");
+
+  const nanaWave = await (await api("/api/journal/withnana/presence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ state: "wave", space: "cottage", sessionId: "cp_nana_1" })
+  })).json();
+  assert.equal(nanaWave.presence.her.waveFromSpace, "cottage");
+
+  const himGet = await (await api("/api/journal/withnana/presence", {
+    headers: { Cookie: ownerCookie }
+  })).json();
+  assert.equal(himGet.presence.partnerSpace, "cottage");
+  assert.equal(himGet.presence.partnerWaveFromSpace, "cottage");
+  assert.ok(himGet.presence.partnerWaveAtMs > 0);
+
+  // 4. Partner CANNOT spoof "study" space
+  const spoofRes = await (await api("/api/journal/withnana/presence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: nanaCookie },
+    body: JSON.stringify({ state: "enter", space: "study", sessionId: "spoof_1" })
+  })).json();
+  assert.equal(spoofRes.ignored, true);
+  assert.equal(spoofRes.presence.her.space, "cottage");
+
+  // 5. Matching leave cleanly marks Owner offline
+  const realLeave = await (await api("/api/journal/withnana/presence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+    body: JSON.stringify({ state: "leave", space: "gym", sessionId: "gy_sess_2" })
+  })).json();
+  assert.equal(realLeave.presence.him.online, false);
+  assert.equal(realLeave.presence.him.space, "");
+});
