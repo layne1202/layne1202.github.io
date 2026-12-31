@@ -43,7 +43,7 @@
 
   function resolveNewYearTarget(nowMs = Date.now()) {
     const p = getBeijingDateParts(nowMs);
-    // Active on Dec 31 (countdown to year+1) and Jan 1 (just crossed into year!)
+    // Active on Dec 31, Jan 1, and Jan 2 only; archived cleanly off the home page from Jan 3 00:00 (UTC+8)!
     if (p.month === 12 && p.day === 31) {
       const nextYear = p.year + 1;
       return {
@@ -51,19 +51,21 @@
         isNewYearDay: false,
         prevYear: p.year,
         nextYear,
-        targetUtcMs: Date.parse(`${nextYear}-01-01T00:00:00+08:00`)
+        targetUtcMs: Date.parse(`${nextYear}-01-01T00:00:00+08:00`),
+        archiveUtcMs: Date.parse(`${nextYear}-01-03T00:00:00+08:00`)
       };
     }
-    if (p.month === 1 && p.day === 1) {
+    if (p.month === 1 && (p.day === 1 || p.day === 2)) {
       return {
         active: true,
         isNewYearDay: true,
         prevYear: p.year - 1,
         nextYear: p.year,
-        targetUtcMs: Date.parse(`${p.year}-01-01T00:00:00+08:00`)
+        targetUtcMs: Date.parse(`${p.year}-01-01T00:00:00+08:00`),
+        archiveUtcMs: Date.parse(`${p.year}-01-03T00:00:00+08:00`)
       };
     }
-    return { active: false, isNewYearDay: false, prevYear: p.year, nextYear: p.year + 1, targetUtcMs: 0 };
+    return { active: false, isNewYearDay: false, prevYear: p.year, nextYear: p.year + 1, targetUtcMs: 0, archiveUtcMs: 0 };
   }
 
   function esc(str) {
@@ -1132,10 +1134,14 @@
       syncRibbonAudioUi();
       mountedRibbon = true;
 
-      // If user enters the Cottage during the first hour of Jan 1 (00:00-01:00 UTC+8), greet with midnight fireworks!
+      // If user enters the Cottage for the first time during 00:00-01:00 on Jan 1, greet once with midnight fireworks!
       const diff = target.targetUtcMs - Date.now();
-      if (diff <= 0 && diff >= -3600 * 1000 && !newYearGreeted) {
+      const greetKey = `wn-nye-greeted-${target.nextYear}`;
+      let alreadyGreeted = false;
+      try { alreadyGreeted = localStorage.getItem(greetKey) === "1"; } catch {}
+      if (diff <= 0 && diff >= -3600 * 1000 && !newYearGreeted && !alreadyGreeted) {
         newYearGreeted = true;
+        try { localStorage.setItem(greetKey, "1"); } catch {}
         setTimeout(() => {
           openOverlay();
           triggerMidnightShow();
@@ -1144,12 +1150,21 @@
       return true;
     };
 
-    // 3. Real-time Beijing Clock Watchdog (ticks every 250ms, auto-launches Gala at 23:59:50!)
+    // 3. Real-time Beijing Clock Watchdog (ticks every 250ms, auto-launches Gala at 23:59:50 & archives cleanly on Jan 3 00:00!)
+    let clockTimer = 0;
     const tickClock = () => {
+      const nowMs = Date.now();
+      if (target.archiveUtcMs && nowMs >= target.archiveUtcMs) {
+        if (clockTimer) { clearInterval(clockTimer); clockTimer = 0; }
+        if (ribbonEl && ribbonEl.parentNode) ribbonEl.remove();
+        if (galaOpen) closeOverlay();
+        return;
+      }
+
       const appReady = mountRibbonIfReady();
       if (!appReady) return;
 
-      const diff = target.targetUtcMs - Date.now();
+      const diff = target.targetUtcMs - nowMs;
 
       // AUTO-TRIGGER FULL-SCREEN 10-SECOND COUNTDOWN & FIREWORKS AT EXACT 23:59:50 BEIJING TIME!
       if (diff > 0 && diff <= 10500 && !liveAutoTriggered) {
@@ -1159,7 +1174,7 @@
 
       if (diff <= 0) {
         if (ribClock) ribClock.textContent = `${target.nextYear} 新年快乐`;
-        if (ribSub) ribSub.textContent = "新年快乐！随时点击右侧再放一场零点烟花";
+        if (ribSub) ribSub.textContent = "新年快乐！1月3日将自动封存，随时可点右侧重看烟花";
         if (!liveAutoTriggered && diff >= -5000) {
           liveAutoTriggered = true;
           openOverlay();
@@ -1181,7 +1196,7 @@
       }
     };
 
-    setInterval(tickClock, 250);
+    clockTimer = setInterval(tickClock, 250);
     tickClock();
 
     // Expose controller for QA / direct invocation

@@ -2787,6 +2787,13 @@
       }
     }
 
+    // Auto-archive 2026->2027 New Year Monograph card off the home page from 2027-01-03 (UTC+8) onward
+    // (Preserved permanently inside Settings / Mobile "更多功能" -> 2026 岁末典藏 and /withnana/2026/)
+    const yearBarEl = $("wn-home-year-bar");
+    if (yearBarEl) {
+      yearBarEl.hidden = today >= "2027-01-03";
+    }
+
     // Sync live partner room badges on Twin-City Horizon Card & Gym Doorway Bar
     syncPresenceRoomBadges(state.presence || null);
 
