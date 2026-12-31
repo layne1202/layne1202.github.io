@@ -617,9 +617,8 @@
     const leadEl = $("m26-cover-lead");
     if (leadEl) {
       const photoCount = state.photosScope.length;
-      const reuCount = state.reunionsScope.length;
       if (photoCount > 0) {
-        leadEl.textContent = `这一年跨越${himCity}与${herCity}，把 ${photoCount} 帧定格、${reuCount} 次奔赴与无数晚安攒成微光；跨过今晚零点，我想把漫天烟火都点亮给你看。`;
+        leadEl.textContent = `这一年跨越${himCity}与${herCity}，把 ${photoCount} 帧定格、一次次奔赴与无数晚安攒成微光；跨过今晚零点，我想把漫天烟火都点亮给你看。`;
       } else {
         leadEl.textContent = `这一年跨越${himCity}与${herCity}，每张车票、每句晚安与每盏暖灯都在证明我们从未走远；跨过今晚零点，我想把漫天烟火都点亮给你看。`;
       }
@@ -669,7 +668,6 @@
     const himCity = normalizeCityName(profile.him?.city || "上海");
     const herCity = normalizeCityName(profile.her?.city || "太原");
     const days = state.daysTogether;
-    const totalKm = state.reunionsScope.reduce((s, r) => s + (Number(r.distanceKm) || 0), 0);
     const petNames = (boot.pets || []).map((p) => p.name).filter(Boolean).join("和") || "糯米和豆包";
 
     const titleEl = $("h-preface");
@@ -677,7 +675,7 @@
 
     const bodyEl = $("m26-preface-body");
     if (bodyEl) {
-      const p1 = `今天是 2026 年的最后一天，也是我们在一起的第 ${days.toLocaleString()} 天。这一年我们依然隔着${himCity}与${herCity}的山海，可每次回头翻看这 ${state.reunionsScope.length || 1} 次相聚${totalKm > 0 ? `、累计 ${totalKm.toLocaleString()} 公里的车票` : ""}，记在心里的从来不是奔波的辛苦，而是出站口第一眼看见你时，整颗心瞬间落回实处的悸动。`;
+      const p1 = `今天是 2026 年的最后一天，也是我们在一起的第 ${days.toLocaleString()} 天。这一年我们依然隔着${himCity}与${herCity}的山海，可每次回想起跨越千里去见你的那些日夜与一张张车票，记在心里的从来不是奔波的辛苦，而是出站口第一眼看见你时，整颗心瞬间落回实处的悸动。`;
       const p2 = `谢谢你陪我把双城之间细碎的想念，温柔地过成了烟火气十足的小日子——影壁上定格的 ${state.photosScope.length} 帧光影、相纸背面悄悄写给彼此的手记、客厅壁炉边一直守着我们的${petNames}，还有那些隔着屏幕也能暖到心底的晚安与牵挂。`;
       const p3 = `再过几个小时，2027 年的钟声就要敲响了。不管新的一年风雪还是晴空，我都想把满怀的偏爱、稳稳的陪伴和今晚零点最绚烂的烟花，全部只送给你一个人。亲爱的${herName}，新年快乐，往后余生请继续握紧我的手。`;
 
@@ -710,8 +708,9 @@
     const himName = profile.him?.name || "振国";
     const herName = profile.her?.name || "娜娜";
 
-    const totalKm = state.reunionsScope.reduce((sum, r) => sum + (Number(r.distanceKm) || 0), 0);
     const { cities } = collectVisitedCities();
+    const himCity = normalizeCityName(profile.him?.city || "上海");
+    const herCity = normalizeCityName(profile.her?.city || "太原");
     const backNoteCount = state.photosScope.filter((p) => (p.backNoteHim || "").trim() || (p.backNoteHer || "").trim()).length;
 
     const vb = boot.cottageV2?.prefs?.visitBook || {};
@@ -741,10 +740,10 @@
         sub: backNoteCount > 0 ? `其中 ${backNoteCount} 张背面留有双人手记` : "把日常光线都仔细妥帖保存"
       },
       {
-        num: totalKm > 0 ? totalKm.toLocaleString() : Number(profile.distanceKm || 1089).toLocaleString(),
-        unit: "km",
-        label: state.reunionsIsFallback ? "累计奔赴里程" : "2026 奔赴里程",
-        sub: `${state.reunionsScope.length} 次山海相聚 · ${cities.length} 座点亮城市`
+        num: cities.length.toLocaleString(),
+        unit: "座",
+        label: "点亮的城市足迹",
+        sub: `跨越${himCity}与${herCity} ${Number(profile.distanceKm || 1089).toLocaleString()} km 的山海灯火`
       },
       {
         num: totalVisits > 0 ? totalVisits.toLocaleString() : String(boot.home?.warmth || 120),
@@ -847,10 +846,9 @@
   async function renderChapterAtlas() {
     const { himCity, herCity, cities } = collectVisitedCities();
 
-    const totalKm = state.reunionsScope.reduce((sum, r) => sum + (Number(r.distanceKm) || 0), 0);
     const kmEl = $("m26-reunion-total-km");
     if (kmEl) {
-      kmEl.textContent = `${state.reunionsScope.length} JOURNEYS · ${totalKm.toLocaleString()} KM`;
+      kmEl.textContent = state.reunionsScope.length > 0 ? `已收录 ${state.reunionsScope.length} 张票根` : "ARCHIVED TICKETS";
     }
 
     const cityIndexEl = $("m26-city-index");
