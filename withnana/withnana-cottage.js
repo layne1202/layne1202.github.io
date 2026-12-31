@@ -2304,6 +2304,14 @@
           const gymLink = document.getElementById("wn-home-gym-bar");
           if (gymLink) gymLink.click();
           else window.location.href = "../gym/";
+        } else if (act === "period-embrace") {
+          this.dismissPresenceBanner();
+          try { CD.CottageAudio.playFoley("chime"); } catch {}
+          this.spawnSceneFloat(50, 56, ["🫖", "🧡", "♡", "✨"], 9);
+          const careCard = document.getElementById("wn-period-care-card");
+          if (careCard && !careCard.hidden) {
+            try { careCard.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
+          }
         } else if (act === "dismiss") {
           this.dismissPresenceBanner();
         }
@@ -2689,10 +2697,13 @@
 
     startPulseLoop() {
       if (this.pulseTimer) clearInterval(this.pulseTimer);
+      this.pulseTickCount = 0;
       this.pulseTimer = window.setInterval(() => {
-        if (!document.hidden && this.mounted && !document.documentElement.classList.contains("wn-portal-open")) {
-          this.runLivePulse();
-        }
+        if (document.hidden || !this.mounted || document.documentElement.classList.contains("wn-portal-open")) return;
+        this.pulseTickCount = (this.pulseTickCount || 0) + 1;
+        // Adaptive cadence: 5s on active living room tab, 15s on secondary tabs (cuts mobile cellular & battery drain!)
+        if (!this.tabActive && this.pulseTickCount % 3 !== 0) return;
+        this.runLivePulse();
       }, 5000);
     }
 
@@ -2751,6 +2762,58 @@
           banner.innerHTML = "";
         }
       }, 320);
+    }
+
+    showPeriodDay1Embrace() {
+      const shell = this.container?.querySelector("#wn-cottage-shell");
+      const banner = shell?.querySelector("#wn-presence-banner");
+      const st = this.host.getState?.() || {};
+      const herName = st.profile?.her?.name || "娜娜";
+      const himName = st.profile?.him?.name || "振国";
+
+      try { CD.CottageAudio.playFoley("chime"); } catch {}
+      const sweep = shell?.querySelector("#wn-presence-sweep");
+      if (sweep) {
+        sweep.classList.remove("is-active");
+        void sweep.offsetWidth;
+        sweep.classList.add("is-active");
+        if (this.presenceSweepTimer) clearTimeout(this.presenceSweepTimer);
+        this.presenceSweepTimer = window.setTimeout(() => sweep.classList.remove("is-active"), 1850);
+      }
+      this.spawnSceneFloat(50, 52, ["🫖", "🧡", "♡", "✨"], 8);
+
+      const now = Date.now();
+      if (now >= (this.petBusyUntil.pet_cat || 0)) {
+        this.petPositions.pet_cat.pose = "purring";
+        this.syncState(false);
+        this.showPetBubble("pet_cat", `喵～${herName}今天辛苦啦，乖乖盖好小毯子，我陪你暖肚子 🧡`, 4800);
+      }
+      if (now >= (this.petBusyUntil.pet_dog || 0)) {
+        window.setTimeout(() => {
+          if (this.mounted) {
+            this.showPetBubble("pet_dog", `汪～今天啥都不用忙，多喝热乎乎的水，${himName}一直在想你呢 🫖`, 4600);
+          }
+        }, 900);
+      }
+
+      if (!banner) return;
+      banner.className = "wn-presence-banner is-period-day1";
+      banner.hidden = false;
+      banner.innerHTML = `
+        <span class="wn-pb-ico" aria-hidden="true">🫖</span>
+        <div class="wn-pb-copy">
+          <div class="wn-pb-top">
+            <strong>${esc(herName)}，今天辛苦啦</strong>
+            <span class="wn-pb-tag">姨妈第 1 天</span>
+          </div>
+          <p>先喝口热水捂好暖宝宝，不舒服随时叫${esc(himName)}陪你</p>
+        </div>
+        <button type="button" class="wn-pb-wave-btn" data-pres-act="period-embrace">🧡 收下暖意</button>
+        <button type="button" class="wn-pb-close" data-pres-act="dismiss" aria-label="收起提醒">×</button>
+      `;
+      requestAnimationFrame(() => banner.classList.add("is-show"));
+      if (this.presenceBannerTimer) clearTimeout(this.presenceBannerTimer);
+      this.presenceBannerTimer = window.setTimeout(() => this.dismissPresenceBanner(), 8200);
     }
 
     triggerPresenceCelebration(mode = "just_arrived", space = "cottage") {
@@ -3031,6 +3094,19 @@
     }
 
     async runLivePulse(recordVisit = false) {
+      const st = this.host.getState();
+      if (!st.authenticated) return;
+      // Zero-overlap in-flight guard so slow mobile 4G networks never pile up redundant /pulse requests
+      if (this.pulseInFlight && !recordVisit) return;
+      this.pulseInFlight = true;
+      try {
+        await this._execLivePulse(recordVisit);
+      } finally {
+        this.pulseInFlight = false;
+      }
+    }
+
+    async _execLivePulse(recordVisit = false) {
       const st = this.host.getState();
       if (!st.authenticated) return;
       const qs = new URLSearchParams();
@@ -3941,9 +4017,9 @@
       const glowEl = shell.querySelector("#wn-cups-glow");
       const tipEl = shell.querySelector("#wn-tip-cups");
 
-      const showSosCrimson = myRole === "him" && pcState.sosActive;
-      const showPreWarn = myRole === "him" && !pcState.sosActive && pcState.prePeriodAlert;
-      const showHerWarmTea = myRole === "her" && pcState.sosRespondedFresh;
+      const showSosCrimson = myRole === "him" && (pcState.sosActive || (pcState.isOnPeriod && pcState.periodDay === 1));
+      const showPreWarn = myRole === "him" && !showSosCrimson && (pcState.prePeriodAlert || pcState.isOnPeriod);
+      const showHerWarmTea = myRole === "her" && (pcState.sosRespondedFresh || pcState.isOnPeriod);
       const showHerSos = myRole === "her" && (pcState.sosActive || pcState.monthlyCrampAsk);
 
       if (cupsBtn) {
@@ -3955,13 +4031,21 @@
         glowEl.hidden = !(showSosCrimson || showPreWarn || showHerWarmTea || showHerSos);
       }
       if (tipEl) {
-        if (showSosCrimson) {
+        if (myRole === "him" && pcState.sosActive) {
           tipEl.textContent = `❤️‍🩹 ${herName}说肚子不舒服 · 点茶杯查看并安抚她`;
+        } else if (myRole === "him" && pcState.isOnPeriod) {
+          tipEl.textContent = pcState.periodDay === 1
+            ? `❤️‍🩹 ${herName}今天姨妈第 1 天 · 点茶杯递热茶哄哄她`
+            : `🫖 ${herName}经期第 ${pcState.periodDay} 天 · 点茶杯多关心她`;
         } else if (showPreWarn) {
           const dLbl = pcState.daysUntilNext > 0 ? `还有 ${pcState.daysUntilNext} 天` : "就在这两天";
           tipEl.textContent = `🤫 静默提醒 · 距第 9 天${dLbl} · 点茶杯查看`;
-        } else if (showHerWarmTea) {
+        } else if (myRole === "her" && pcState.sosRespondedFresh) {
           tipEl.textContent = `💌 ${himName}给你留了贴心回应 · 点茶杯看看`;
+        } else if (myRole === "her" && pcState.isOnPeriod) {
+          tipEl.textContent = pcState.periodDay === 1
+            ? `🫖 姨妈第 1 天 · 暖暖的红糖姜茶已为你温好`
+            : `🫖 经期第 ${pcState.periodDay} 天 · 记得保暖多喝热水`;
         } else if (showHerSos) {
           tipEl.textContent = pcState.sosActive
             ? `❤️‍🩹 已亮起${himName}的暖红茶杯 · 点茶杯查看`
@@ -7427,7 +7511,8 @@
                        ${
                          pcState.isOnPeriod
                            ? `<button type="button" class="wn-btn-primary wn-btn-sm wn-pc-main-btn" id="wn-pc-end-today">✨ 今天结束了</button>`
-                           : `<button type="button" class="wn-btn-primary wn-btn-sm wn-pc-main-btn" id="wn-pc-mark-cramp-today">🌷 今天肚子疼（标第9天）</button>`
+                           : `<button type="button" class="wn-btn-primary wn-btn-sm wn-pc-main-btn" id="wn-pc-start-today">🌸 今天姨妈来了</button>
+                              <button type="button" class="wn-pc-mini-btn wn-pc-cramp-btn" id="wn-pc-mark-cramp-today">🌷 标今天肚子疼</button>`
                        }
                        ${
                          pcState.sosActive
@@ -7738,6 +7823,20 @@
         });
 
         // Her actions
+        body.querySelector("#wn-pc-start-today")?.addEventListener("click", async (ev) => {
+          const ok = await sendPeriodAction({ action: "start_period", startDate: pcState.today }, ev.currentTarget, "暖窝开启中…");
+          if (ok) {
+            CD.CottageAudio.playFoley("chime");
+            this.host.showToast("🫖 已为你开启姨妈第 1 天暖窝模式，乖乖保暖喝热水 ♡", 3400);
+            // Gently notify Zhenguo right away so he can send extra care on Day 1!
+            this.host.apiFetch("/signals", {
+              method: "POST",
+              body: JSON.stringify({ kind: "note", emoji: "🫖", text: `${herName}今天姨妈来了（第 1 天），记得多陪陪她、备好暖意 ♡` })
+            }).catch(() => {});
+            renderBody();
+            window.setTimeout(() => this.showPeriodDay1Embrace(), 360);
+          }
+        });
         body.querySelector("#wn-pc-mark-cramp-today")?.addEventListener("click", async (ev) => {
           const ok = await sendPeriodAction({ action: "mark_cramp", date: pcState.today }, ev.currentTarget, "记录中…");
           if (ok) {

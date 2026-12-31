@@ -5,7 +5,7 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20270101a";
+const SW_VERSION = "20270101b";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -13,8 +13,9 @@ const PRECACHE_URLS = [
   "/withnana/favicon-64.png?v=20261214s",
   "/withnana/icon-192.png?v=20261214s",
   "/withnana/withnana.css?v=20261214s",
-  "/withnana/withnana-cottage.css?v=20261231g",
-  "/withnana/withnana-luxury.css?v=20261231g",
+  "/withnana/withnana-cottage.css?v=20270101b",
+  "/withnana/withnana-luxury.css?v=20270101b",
+  "/withnana/withnana-period-sanctuary.js?v=20270101b",
   "/withnana/withnana-nye-gala.js?v=20270101a",
   "/withnana/2026/",
   "/withnana/2026/memory-2026.css?v=20261231d",
@@ -24,9 +25,9 @@ const PRECACHE_URLS = [
   "/withnana/withnana-data.js?v=20261207zu",
   "/withnana/withnana-vista.js?v=20261209c",
   "/withnana/withnana-cottage-data.js?v=20261229a",
-  "/withnana/withnana-cottage.js?v=20261231g",
+  "/withnana/withnana-cottage.js?v=20270101b",
   "/withnana/withnana-delight.js?v=20261207y",
-  "/withnana/withnana.js?v=20270101a",
+  "/withnana/withnana.js?v=20270101b",
   "/withnana/withnana-chat-bridge.js?v=20261214u",
   "/withnana/withnana-chat-theme.css?v=20261214i",
   "/withnana/withnana-map.js?v=20261214h",
@@ -125,10 +126,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Versioned static assets (?v=... CSS/JS/WebP): Cache-First (~1ms) with network fallback + cache write
+  // Versioned static assets & WebP art plates (?v=... CSS/JS/WebP): Cache-First (~1ms) with persistent art cache
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(req);
+      const cached = await cache.match(req, { ignoreSearch: url.pathname.startsWith("/withnana/art/") });
       if (cached) return cached;
       const res = await fetch(req);
       if (res && res.ok && res.status === 200) {

@@ -1197,6 +1197,23 @@ body.is-candlelight .wn-presence-pill {
 .wn-presence-banner.is-gym {
   border-color: rgba(52, 168, 130, 0.54);
 }
+.wn-presence-banner.is-period-day1 {
+  border-color: rgba(226, 132, 108, 0.62);
+  background: linear-gradient(135deg, rgba(255, 248, 242, 0.96), rgba(254, 232, 220, 0.94));
+}
+body.is-candlelight .wn-presence-banner.is-period-day1 {
+  border-color: rgba(244, 172, 132, 0.56);
+  background: linear-gradient(135deg, rgba(52, 30, 26, 0.95), rgba(74, 38, 30, 0.93));
+}
+/* Warm Honey-Amber Living Room Sanctuary Embrace on Nana's Period Days (especially Day 1) */
+.wn-cottage-shell.is-period-warm .wn-room-plate {
+  filter: saturate(1.05) sepia(0.06) brightness(1.01);
+  transition: filter 700ms ease;
+}
+.wn-cottage-shell.is-period-day1 .wn-presence-aura {
+  opacity: 0.92;
+  background: radial-gradient(ellipse 90% 76% at 50% 52%, transparent 50%, rgba(255, 192, 132, 0.20) 86%, rgba(236, 128, 106, 0.26) 100%);
+}
 
 /* Champagne-Gold Doorway Light Sweep on Arrival */
 .wn-presence-sweep {

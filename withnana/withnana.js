@@ -1009,17 +1009,19 @@
   }
 
   function scheduleIdleMapPrefetch() {
+    // Intent-driven zero-waste prefetch: ONLY pre-load Leaflet + 178KB China GeoJSON when user hovers/presses the Footprints tab!
     if (mapEngineLoadPromise || realMap) return;
-    const run = () => {
-      if (state.authenticated && !mapEngineLoadPromise && !realMap) {
-        ensureMapEngineLoaded().catch(() => {});
-      }
-    };
-    if (typeof window.requestIdleCallback === "function") {
-      window.setTimeout(() => window.requestIdleCallback(run, { timeout: 4000 }), 2800);
-    } else {
-      window.setTimeout(run, 4200);
-    }
+    document.querySelectorAll('[data-wn-tab="footprints"]').forEach((btn) => {
+      if (btn.dataset.mapPrefetchBound) return;
+      btn.dataset.mapPrefetchBound = "1";
+      const warm = () => {
+        if (state.authenticated && !mapEngineLoadPromise && !realMap) {
+          ensureMapEngineLoaded().catch(() => {});
+        }
+      };
+      btn.addEventListener("pointerenter", warm, { passive: true, once: true });
+      btn.addEventListener("pointerdown", warm, { passive: true, once: true });
+    });
   }
 
   function saveSwrBootSnapshot(data) {
@@ -1094,18 +1096,21 @@
       };
       const serialized = JSON.stringify(snap);
       if (serialized.length <= (CONSTRAINTS.SWR_MAX_BYTES || 520_000)) {
-        sessionStorage.setItem(SWR_CACHE_KEY, serialized);
+        // Persist in localStorage so iPhone PWA cold launches paint the warm Cottage in <50ms (0 loading wait!)
+        try { localStorage.setItem(SWR_CACHE_KEY, serialized); } catch {}
+        try { sessionStorage.setItem(SWR_CACHE_KEY, serialized); } catch {}
       }
     } catch {}
   }
 
   function loadSwrBootSnapshot() {
     try {
-      const raw = sessionStorage.getItem(SWR_CACHE_KEY);
+      const raw = localStorage.getItem(SWR_CACHE_KEY) || sessionStorage.getItem(SWR_CACHE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed?.savedAt || !parsed?.data?.ok) return null;
-      if (Date.now() - parsed.savedAt > (CONSTRAINTS.SWR_CACHE_TTL_MS || 300_000)) return null;
+      // 24h persistent cold-start TTL (always silently revalidated in background by /bootstrap)
+      if (Date.now() - parsed.savedAt > 24 * 3600 * 1000) return null;
       return parsed.data;
     } catch {
       return null;
@@ -1113,6 +1118,7 @@
   }
 
   function clearSwrBootSnapshot() {
+    try { localStorage.removeItem(SWR_CACHE_KEY); } catch {}
     try { sessionStorage.removeItem(SWR_CACHE_KEY); } catch {}
   }
 
@@ -1196,16 +1202,27 @@
     fetchTwinCityWeather(false);
     maybeAutoSyncGeolocation(!silentAuthGate);
     scheduleIdleMapPrefetch();
-    // 100x Gallery Pre-Warm: immediately hydrate IndexedDB + 1-RTT batch-fetch (48/req) any uncached thumbnails!
+    // Prioritize Living Room WebP + wall frames + care sanctuary first; warm photo vault & Gym quietly on idle!
     if (thumbIdleWarmTimer) {
       window.clearTimeout(thumbIdleWarmTimer);
       thumbIdleWarmTimer = 0;
     }
-    warmPhotoThumbnails(null, true).catch(() => {});
-    // Proactively pre-warm Gym SWR snapshot on idle (1.2s) so tapping "运动间" opens in <30ms!
-    window.setTimeout(() => {
-      if (state.authenticated && !document.hidden) warmGymSwrCache();
-    }, 1200);
+    const saveData = Boolean(navigator.connection?.saveData);
+    thumbIdleWarmTimer = window.setTimeout(() => {
+      if (!state.authenticated || document.hidden) return;
+      const runThumbWarm = () => warmPhotoThumbnails(null, true).catch(() => {});
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(runThumbWarm, { timeout: 3000 });
+      } else {
+        runThumbWarm();
+      }
+    }, saveData ? 3200 : 1400);
+    // Proactively pre-warm Gym SWR snapshot on idle (3.2s, skipped on Save-Data) so tapping "运动间" opens fast!
+    if (!saveData) {
+      window.setTimeout(() => {
+        if (state.authenticated && !document.hidden) warmGymSwrCache();
+      }, 3200);
+    }
     return true;
   }
 
@@ -1214,7 +1231,11 @@
     const sec = window.WithNanaSecurity;
     if (!el || !sec) return;
     const dismissed = (() => {
-      try { return sessionStorage.getItem("wn-pk-nudge-dismissed") === "1"; } catch { return false; }
+      try {
+        const until = Number(localStorage.getItem("wn-pk-nudge-dismissed-until") || 0);
+        if (until > Date.now()) return true;
+        return sessionStorage.getItem("wn-pk-nudge-dismissed") === "1";
+      } catch { return false; }
     })();
     const myCount = Number(state.viewer?.myPasskeyCount || 0);
     const canBind = sec.isPasskeySupported() && !sec.isWeChatBrowser();
@@ -1312,6 +1333,7 @@
     ALL_TABS.forEach((t) => dirtyTabs.add(t));
     setFmnDirty(false);
     clearSwrBootSnapshot();
+    try { localStorage.removeItem(WEATHER_CACHE_KEY); } catch {}
     try { sessionStorage.removeItem(WEATHER_CACHE_KEY); } catch {}
 
     if (typeof closeRoomPortal === "function") closeRoomPortal({ fromPopState: true });
@@ -1515,8 +1537,8 @@
     const cityKey = p ? `${p.him.city}|${p.her.city}` : "";
     if (!force && cityKey) {
       try {
-        const cached = JSON.parse(sessionStorage.getItem(WEATHER_CACHE_KEY) || "null");
-        if (cached && cached.cityKey === cityKey && Date.now() - cached.savedAt < CONSTRAINTS.WEATHER_CACHE_TTL_MS && cached.data?.ok) {
+        const cached = JSON.parse(localStorage.getItem(WEATHER_CACHE_KEY) || sessionStorage.getItem(WEATHER_CACHE_KEY) || "null");
+        if (cached && cached.cityKey === cityKey && Date.now() - cached.savedAt < Math.max(CONSTRAINTS.WEATHER_CACHE_TTL_MS || 0, 30 * 60 * 1000) && cached.data?.ok) {
           state.twinWeather = cached.data;
           if (state.activeTab === "now") {
             renderNowView();
@@ -1532,7 +1554,9 @@
     if (res.ok && res.data?.ok) {
       state.twinWeather = res.data;
       try {
-        sessionStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ cityKey, savedAt: Date.now(), data: res.data }));
+        const payload = JSON.stringify({ cityKey, savedAt: Date.now(), data: res.data });
+        localStorage.setItem(WEATHER_CACHE_KEY, payload);
+        sessionStorage.setItem(WEATHER_CACHE_KEY, payload);
       } catch {}
       if (state.activeTab === "now") {
         renderNowView();
@@ -2488,11 +2512,37 @@
     careEl.classList.remove("is-period-sos", "is-period-warn", "is-period-tea");
     careEl.dataset.careAct = "";
 
+    const syncSanctuary = () => {
+      try {
+        window.WithNanaPeriodSanctuary?.sync?.(state, {
+          apiFetch,
+          showToast,
+          switchTab,
+          getState: () => state,
+          onUpdated: () => {
+            cottage?.syncCupsVisual?.();
+            refreshNowCareTip();
+          }
+        });
+      } catch {}
+    };
+
     if (pcState && myRole === "him" && pcState.sosActive) {
       careEl.textContent = `❤️‍🩹 ${herName}说肚子不舒服 · 点这里看看并安抚她`;
       careEl.classList.add("is-period-sos");
       careEl.dataset.careAct = "period";
       careEl.hidden = false;
+      syncSanctuary();
+      return;
+    }
+    if (pcState && myRole === "him" && pcState.isOnPeriod) {
+      careEl.textContent = pcState.periodDay === 1
+        ? `❤️‍🩹 ${herName}姨妈第 1 天 · 多哄哄她`
+        : `🫖 ${herName}经期第 ${pcState.periodDay} 天 · 多陪陪她`;
+      careEl.classList.add(pcState.periodDay === 1 ? "is-period-sos" : "is-period-warn");
+      careEl.dataset.careAct = "period";
+      careEl.hidden = false;
+      syncSanctuary();
       return;
     }
     if (pcState && myRole === "him" && pcState.prePeriodAlert) {
@@ -2501,6 +2551,25 @@
       careEl.classList.add("is-period-warn");
       careEl.dataset.careAct = "period";
       careEl.hidden = false;
+      syncSanctuary();
+      return;
+    }
+    if (pcState && myRole === "her" && pcState.sosRespondedFresh && pcState.sos?.responseText) {
+      careEl.textContent = `💌 ${himName}给你留了贴心回应 · 点开看看 ♡`;
+      careEl.classList.add("is-period-tea");
+      careEl.dataset.careAct = "period";
+      careEl.hidden = false;
+      syncSanctuary();
+      return;
+    }
+    if (pcState && myRole === "her" && pcState.isOnPeriod) {
+      careEl.textContent = pcState.periodDay === 1
+        ? "🫖 姨妈第 1 天 · 乖乖保暖 ♡"
+        : `🫖 经期第 ${pcState.periodDay} 天 · 记得保暖 ♡`;
+      careEl.classList.add("is-period-tea");
+      careEl.dataset.careAct = "period";
+      careEl.hidden = false;
+      syncSanctuary();
       return;
     }
     if (pcState && myRole === "her" && pcState.monthlyCrampAsk) {
@@ -2508,13 +2577,7 @@
       careEl.classList.add("is-period-warn");
       careEl.dataset.careAct = "period";
       careEl.hidden = false;
-      return;
-    }
-    if (pcState && myRole === "her" && pcState.sosRespondedFresh && pcState.sos?.responseText) {
-      careEl.textContent = `💌 ${himName}回应了你的不舒服提醒 · 点开看看 ♡`;
-      careEl.classList.add("is-period-tea");
-      careEl.dataset.careAct = "period";
-      careEl.hidden = false;
+      syncSanctuary();
       return;
     }
     if (state.twinWeather?.him && state.twinWeather?.her) {
@@ -2525,6 +2588,7 @@
       careEl.textContent = "";
       careEl.hidden = true;
     }
+    syncSanctuary();
   }
 
   function syncPresenceRoomBadges(pres) {
@@ -4908,7 +4972,10 @@
     });
 
     $("wn-nudge-dismiss-btn")?.addEventListener("click", () => {
-      try { sessionStorage.setItem("wn-pk-nudge-dismissed", "1"); } catch {}
+      try {
+        sessionStorage.setItem("wn-pk-nudge-dismissed", "1");
+        localStorage.setItem("wn-pk-nudge-dismissed-until", String(Date.now() + 14 * 86400 * 1000));
+      } catch {}
       const el = $("wn-passkey-nudge");
       if (el) el.hidden = true;
     });
