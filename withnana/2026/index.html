@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-edition="candle">
+<html lang="zh-CN" data-edition="candle" data-ambience="festive">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,7 +16,8 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap"
     >
-    <link rel="stylesheet" href="memory-2026.css?v=20261231b">
+    <link rel="stylesheet" href="memory-2026.css?v=20261231d">
+    <link rel="preload" as="image" href="art/eve-bokeh-banner.webp?v=20261231d" fetchpriority="high">
     <script>
       (function () {
         try {
@@ -25,6 +26,10 @@
             document.documentElement.dataset.edition = savedEd;
             var meta = document.getElementById("m26-theme-color");
             if (meta) meta.setAttribute("content", savedEd === "linen" ? "#F7F1E6" : "#100C0A");
+          }
+          var savedAmb = localStorage.getItem("m26-ambience");
+          if (savedAmb === "festive" || savedAmb === "candle" || savedAmb === "quiet") {
+            document.documentElement.dataset.ambience = savedAmb;
           }
           if (typeof fetch === "function") {
             window.__M26_EARLY_BOOT = fetch("/api/journal/withnana/bootstrap?silent=1", { credentials: "include" })
@@ -78,9 +83,13 @@
         </div>
 
         <div class="m26-masthead-tools">
-          <button type="button" class="m26-tool-btn" id="m26-music-btn" aria-label="播放客厅黑胶配乐" hidden>
+          <button type="button" class="m26-tool-btn" id="m26-music-btn" aria-label="播放跨年浪漫配乐">
             <span class="m26-disc-dot" aria-hidden="true"></span>
-            <span id="m26-music-label">黑胶配乐</span>
+            <span id="m26-music-label">浪漫配乐</span>
+          </button>
+          <button type="button" class="m26-tool-btn m26-lamp-top-btn" id="m26-lamp-btn" aria-label="切换氛围灯光">
+            <span class="m26-lamp-dot" aria-hidden="true"></span>
+            <span id="m26-lamp-label">璀璨暖灯</span>
           </button>
           <button type="button" class="m26-tool-btn" id="m26-edition-btn" aria-label="切换画册纸张色调" title="切换烛夜金箔 / 暖宣纸版">
             <span id="m26-edition-label">暖宣纸版</span>
@@ -116,6 +125,13 @@
     <main class="m26-book" id="m26-book" hidden>
       <!-- ==================== PROLOGUE · THE ROMANTIC COVER ==================== -->
       <section class="m26-cover" id="sec-cover" aria-label="2026 岁末典藏封面">
+        <!-- Real 50mm Leica Fairy-Light Bokeh & Champagne Photographic Layer -->
+        <div class="m26-cover-photo-bg" aria-hidden="true">
+          <img src="art/eve-bokeh-banner.webp?v=20261231d" alt="" decoding="async" fetchpriority="high">
+        </div>
+        <!-- Delicate Living Tungsten Fairy-Light Catenary Strand -->
+        <div class="m26-fairy-garland" aria-hidden="true" id="m26-fairy-garland"></div>
+        <!-- Real Optical Lens Bokeh Depth Canvas -->
         <canvas class="m26-star-canvas" id="m26-star-canvas" aria-hidden="true"></canvas>
         <div class="m26-cover-grid">
           <div class="m26-cover-copy">
@@ -207,6 +223,10 @@
 
       <!-- ==================== DEDICATION INTERLUDE · LOVE PREFACE ==================== -->
       <section class="m26-preface m26-reveal" id="sec-love-letter" aria-labelledby="h-preface">
+        <!-- Real Brass Beeswax Candlelight Photographic Flanking Layer -->
+        <div class="m26-preface-photo-bg" aria-hidden="true">
+          <img src="art/eve-candle-glow.webp?v=20261231d" alt="" loading="lazy" decoding="async">
+        </div>
         <div class="m26-preface-shell">
           <div class="m26-wax-monogram" aria-hidden="true">
             <span id="m26-monogram-letters">Z &amp; N</span>
@@ -384,6 +404,9 @@
 
       <!-- ==================== CHAPTER VI · CROSSING INTO 2027 & MIDNIGHT FIREWORKS ==================== -->
       <section class="m26-finale m26-reveal" id="sec-2027" aria-labelledby="h-2027">
+        <div class="m26-finale-photo-bg" aria-hidden="true">
+          <img src="art/eve-bokeh-banner.webp?v=20261231d" alt="" loading="lazy" decoding="async">
+        </div>
         <canvas class="m26-fw-canvas" id="m26-fw-canvas" aria-hidden="true"></canvas>
         <div class="m26-finale-inner">
           <span class="m26-kicker">EPILOGUE · DEC 31, 2026 24:00 → JAN 1, 2027</span>
@@ -476,7 +499,7 @@
       <div class="m26-gala-top">
         <span class="m26-gala-tag" id="m26-gala-tag">MIDNIGHT GALA · 2026 → 2027</span>
         <div class="m26-gala-top-acts">
-          <button type="button" class="m26-gala-chip" id="m26-gala-sound-btn" aria-pressed="true">♪ 烟花礼钟：开</button>
+          <button type="button" class="m26-gala-chip" id="m26-gala-sound-btn" aria-pressed="true">♪ 烟花配乐：开</button>
           <button type="button" class="m26-gala-chip" id="m26-gala-close-btn">返回画册 ×</button>
         </div>
       </div>
@@ -564,10 +587,24 @@
       </article>
     </dialog>
 
+    <!-- Floating Romantic Music & Ambience Light Dock -->
+    <aside class="m26-atmos-dock" id="m26-atmos-dock" aria-label="浪漫配乐与氛围灯控制" hidden>
+      <button type="button" class="m26-dock-play" id="m26-dock-music-btn" aria-label="播放或暂停浪漫音乐">
+        <span class="m26-eq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="m26-dock-song" id="m26-dock-song">暖冬钢琴 · 致娜娜</span>
+      </button>
+      <button type="button" class="m26-dock-icon-btn" id="m26-dock-next-btn" title="切换配乐（暖冬钢琴 / 客厅黑胶）" aria-label="切换下一首配乐">⏭</button>
+      <span class="m26-dock-sep" aria-hidden="true"></span>
+      <button type="button" class="m26-dock-lamp" id="m26-dock-lamp-btn" title="切换氛围灯光" aria-label="切换氛围灯光">
+        <span class="m26-lamp-dot" aria-hidden="true"></span>
+        <span id="m26-dock-lamp-label">璀璨暖灯</span>
+      </button>
+    </aside>
+
     <!-- Subtle Archival Toast -->
     <div id="m26-toast" class="m26-toast" role="status" aria-live="polite" hidden></div>
 
     <script src="../withnana-data.js?v=20261207zu" defer></script>
-    <script src="memory-2026.js?v=20261231c" defer></script>
+    <script src="memory-2026.js?v=20261231d" defer></script>
   </body>
 </html>

@@ -612,7 +612,7 @@ html[data-edition="linen"] .m26-mp-action {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: calc(74px + env(safe-area-inset-top, 0px)) clamp(18px, 4vw, 48px) 22px;
+  padding: calc(74px + env(safe-area-inset-top, 0px)) clamp(18px, 4vw, 48px) 72px;
   border-bottom: 1px solid var(--line);
   overflow: hidden;
 }
@@ -908,19 +908,24 @@ html[data-edition="linen"] .m26-cd-clock {
 
 /* ==================== DEDICATION INTERLUDE · LOVE PREFACE ==================== */
 .m26-preface {
-  padding: clamp(72px, 9vw, 128px) clamp(18px, 4vw, 48px);
+  position: relative;
+  overflow: hidden;
+  padding: clamp(78px, 9.5vw, 136px) clamp(18px, 4vw, 48px);
   border-bottom: 1px solid var(--line);
   background: radial-gradient(ellipse 68% 60% at 50% 50%, color-mix(in srgb, var(--rose) 8%, transparent), transparent 72%);
 }
 
 .m26-preface-shell {
-  max-width: 740px;
+  max-width: 720px;
   margin: 0 auto;
   padding: clamp(32px, 5vw, 56px) clamp(24px, 5vw, 56px);
   border: 1px solid var(--line-strong);
-  background: var(--bg-card);
+  background: color-mix(in srgb, var(--bg-elev) 78%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   text-align: center;
   position: relative;
+  z-index: 2;
 }
 
 .m26-preface-shell::before {
@@ -1806,7 +1811,7 @@ html[data-edition="linen"] .m26-whisper-quote p {
 /* ==================== CHAPTER VI · CROSSING INTO 2027 FINALE ==================== */
 .m26-finale {
   position: relative;
-  padding: clamp(84px, 11vw, 148px) clamp(18px, 4vw, 48px) calc(48px + env(safe-area-inset-bottom, 0px));
+  padding: clamp(84px, 11vw, 148px) clamp(18px, 4vw, 48px) calc(92px + env(safe-area-inset-bottom, 0px));
   background:
     radial-gradient(ellipse 76% 52% at 50% 16%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 72%),
     radial-gradient(ellipse 58% 42% at 50% 38%, color-mix(in srgb, var(--rose) 10%, transparent), transparent 74%),
@@ -2472,11 +2477,288 @@ dialog.m26-letter-dialog {
   overflow: auto;
 }
 
+/* ==================== REAL PHOTOGRAPHIC AMBIENCE, FAIRY LIGHTS & ROMANCE DOCK ==================== */
+.m26-cover-photo-bg,
+.m26-preface-photo-bg,
+.m26-finale-photo-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  transition: opacity 650ms var(--ease-editorial), filter 650ms ease;
+}
+
+.m26-cover-photo-bg img,
+.m26-preface-photo-bg img,
+.m26-finale-photo-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Cover: Leica 50mm fairy lights across top + champagne flutes softly glowing at lower right */
+.m26-cover-photo-bg {
+  opacity: 0.72;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.85) 68%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.85) 68%, transparent 100%);
+  animation: m26CandleBreathe 7.5s ease-in-out infinite;
+}
+
+.m26-cover-photo-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 68% 72% at 28% 54%, rgba(16, 12, 10, 0.74) 0%, rgba(16, 12, 10, 0.28) 68%, transparent 100%),
+    linear-gradient(to top, var(--bg) 0%, transparent 24%);
+}
+
+/* Preface: Antique brass beeswax taper candles glowing softly on left & right flanks */
+.m26-preface-photo-bg {
+  opacity: 0.88;
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.95) 16%, rgba(0, 0, 0, 0.95) 84%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.95) 16%, rgba(0, 0, 0, 0.95) 84%, transparent 100%);
+  animation: m26FlameFlicker 5.8s ease-in-out infinite;
+}
+
+.m26-preface-photo-bg img {
+  object-position: center center;
+}
+
+/* Finale: Subtle upper fairy-light bokeh canopy floating above the 2027 countdown */
+.m26-finale-photo-bg {
+  opacity: 0.42;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.22) 48%, transparent 78%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.22) 48%, transparent 78%);
+}
+
+.m26-finale-photo-bg img {
+  object-position: center top;
+}
+
+@keyframes m26CandleBreathe {
+  0%, 100% { filter: brightness(0.98) saturate(1.04); }
+  50% { filter: brightness(1.09) saturate(1.1); }
+}
+
+@keyframes m26FlameFlicker {
+  0%, 100% { filter: brightness(0.96); }
+  28% { filter: brightness(1.05); }
+  54% { filter: brightness(0.99); }
+  79% { filter: brightness(1.07); }
+}
+
+/* Living Tungsten Fairy-Light Catenary Garland */
+.m26-fairy-garland {
+  position: absolute;
+  top: calc(52px + env(safe-area-inset-top, 0px));
+  left: 0;
+  right: 0;
+  height: 120px;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 550ms ease;
+}
+
+.m26-fairy-wire {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.m26-fairy-wire path {
+  fill: none;
+  stroke: rgba(214, 169, 105, 0.16);
+  stroke-width: 0.8;
+}
+
+.m26-bulb {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #FFFDF5 0%, #FFE09E 45%, rgba(236, 174, 92, 0.2) 100%);
+  box-shadow:
+    0 0 8px 2px rgba(255, 222, 152, 0.72),
+    0 0 24px 8px rgba(226, 158, 76, 0.36),
+    0 0 46px 14px rgba(214, 132, 82, 0.16);
+  animation: m26BulbGlow var(--b-dur, 4.6s) ease-in-out var(--b-del, 0s) infinite;
+}
+
+@keyframes m26BulbGlow {
+  0%, 100% { opacity: 0.62; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.16); }
+}
+
+/* Ambience Modes: Festive (Default) / Candlelight / Quiet */
+html[data-ambience="candle"] .m26-fairy-garland {
+  opacity: 0.22;
+}
+html[data-ambience="candle"] .m26-cover-photo-bg {
+  opacity: 0.45;
+  filter: saturate(1.12) contrast(1.06);
+}
+html[data-ambience="candle"] .m26-preface-photo-bg {
+  opacity: 0.96;
+}
+html[data-ambience="candle"] .m26-ambient-aura {
+  background:
+    radial-gradient(ellipse 72% 52% at 15% 18%, rgba(232, 158, 86, 0.15), transparent 68%),
+    radial-gradient(ellipse 64% 48% at 85% 32%, rgba(208, 108, 84, 0.12), transparent 70%),
+    radial-gradient(ellipse 68% 48% at 50% 90%, rgba(232, 158, 86, 0.11), transparent 72%);
+}
+
+html[data-ambience="quiet"] .m26-cover-photo-bg,
+html[data-ambience="quiet"] .m26-preface-photo-bg,
+html[data-ambience="quiet"] .m26-finale-photo-bg,
+html[data-ambience="quiet"] .m26-fairy-garland {
+  opacity: 0 !important;
+}
+
+/* Linen Print Edition gently softens dark photographic plates into warm paper glow */
+html[data-edition="linen"] .m26-cover-photo-bg,
+html[data-edition="linen"] .m26-preface-photo-bg,
+html[data-edition="linen"] .m26-finale-photo-bg {
+  opacity: 0.08;
+  mix-blend-mode: multiply;
+}
+html[data-edition="linen"] .m26-cover-photo-bg::after {
+  display: none;
+}
+html[data-edition="linen"] .m26-bulb {
+  box-shadow: 0 0 8px 2px rgba(214, 158, 76, 0.42), 0 0 18px 6px rgba(214, 158, 76, 0.18);
+}
+
+/* Lamp Indicator Dot */
+.m26-lamp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #FFDA92;
+  box-shadow: 0 0 8px 2px rgba(255, 206, 118, 0.72);
+  flex-shrink: 0;
+}
+html[data-ambience="candle"] .m26-lamp-dot {
+  background: #F09C68;
+  box-shadow: 0 0 8px 2px rgba(240, 140, 88, 0.72);
+}
+html[data-ambience="quiet"] .m26-lamp-dot {
+  background: var(--muted);
+  box-shadow: none;
+}
+
+/* Floating Romantic Music & Ambience Light Dock */
+.m26-atmos-dock {
+  position: fixed;
+  right: clamp(14px, 2.5vw, 28px);
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 65;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 38%, transparent);
+  background: color-mix(in srgb, var(--bg-elev) 88%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 18px 42px -14px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 236, 206, 0.1);
+  transition: opacity 320ms ease, transform 320ms var(--ease-editorial), border-color 220ms ease;
+}
+
+body.is-gala-open .m26-atmos-dock {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(12px);
+}
+
+.m26-dock-play,
+.m26-dock-lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-strong);
+  white-space: nowrap;
+}
+
+.m26-dock-song {
+  max-width: 124px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m26-dock-icon-btn {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  color: var(--muted);
+  border: 1px solid transparent;
+  transition: color 180ms ease, border-color 180ms ease;
+}
+
+.m26-dock-icon-btn:hover {
+  color: var(--gold-bright);
+  border-color: var(--line-strong);
+}
+
+.m26-dock-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line-strong);
+  margin: 0 2px;
+}
+
+.m26-eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  width: 14px;
+  flex-shrink: 0;
+}
+
+.m26-eq-bars i {
+  display: block;
+  width: 2px;
+  height: 4px;
+  background: var(--gold);
+  border-radius: 1px;
+  transition: height 200ms ease;
+}
+
+.m26-eq-bars i:nth-child(2) { height: 7px; }
+.m26-eq-bars i:nth-child(3) { height: 5px; }
+.m26-eq-bars i:nth-child(4) { height: 3px; }
+
+.m26-atmos-dock.is-playing .m26-eq-bars i {
+  animation: m26EqDance 920ms ease-in-out infinite alternate;
+}
+.m26-atmos-dock.is-playing .m26-eq-bars i:nth-child(2) { animation-delay: 180ms; animation-duration: 740ms; }
+.m26-atmos-dock.is-playing .m26-eq-bars i:nth-child(3) { animation-delay: 340ms; animation-duration: 860ms; }
+.m26-atmos-dock.is-playing .m26-eq-bars i:nth-child(4) { animation-delay: 110ms; animation-duration: 680ms; }
+
+@keyframes m26EqDance {
+  0% { height: 3px; }
+  100% { height: 12px; }
+}
+
 /* Toast */
 .m26-toast {
   position: fixed;
   left: 50%;
-  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 120;
   padding: 11px 20px;
@@ -2531,8 +2813,23 @@ dialog.m26-letter-dialog {
 
 @media (max-width: 680px) {
   .m26-masthead-title,
-  .m26-masthead-pill {
+  .m26-masthead-pill,
+  .m26-lamp-top-btn {
     display: none !important;
+  }
+  .m26-fairy-garland {
+    top: calc(46px + env(safe-area-inset-top, 0px));
+    height: 82px;
+  }
+  .m26-atmos-dock {
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    justify-content: space-between;
+    padding: 7px 12px;
+  }
+  .m26-dock-song {
+    max-width: 128px;
   }
   .m26-cover {
     padding-top: calc(68px + env(safe-area-inset-top, 0px));

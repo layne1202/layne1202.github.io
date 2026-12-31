@@ -405,11 +405,16 @@
   function revealBook() {
     const gate = $("m26-gate");
     const book = $("m26-book");
+    const dock = $("m26-atmos-dock");
     if (gate) gate.hidden = true;
     if (book) book.hidden = false;
+    if (dock) dock.hidden = false;
     hideLoader();
 
-    // Initialize Cinema Fireworks Engines (inline finale + full-screen midnight gala)
+    setupAmbienceControls();
+    mountFairyGarland();
+
+    // Initialize Real-Physics 3D Hanabi Fireworks Engines (inline finale + full-screen midnight gala)
     state.finaleFireworks = createHanabiStage($("m26-fw-canvas"), $("sec-2027"), {
       inlineMode: true,
       enableLanterns: false
@@ -417,7 +422,7 @@
     state.gala = createMidnightGalaController();
 
     if (!REDUCED_MOTION) {
-      state.starfield = createStarfield($("m26-star-canvas"));
+      state.starfield = createOpticalBokehCanvas($("m26-star-canvas"));
     }
 
     startCountdowns();
@@ -1683,67 +1688,342 @@
     }
   }
 
-  /* ==================== COTTAGE CLOUD VINYL SOUNDTRACK ==================== */
-  function initSoundtrack() {
-    const tracks = Array.isArray(state.music?.tracks) ? state.music.tracks : [];
-    const btn = $("m26-music-btn");
-    if (!btn || !tracks.length) return;
+  /* ==================== AMBIENCE LIGHTING & LIVING FAIRY-LIGHT GARLAND ==================== */
+  const AMBIENCE_META = {
+    festive: { label: "璀璨暖灯", toast: "🕯️ 已点亮璀璨暖灯与实景串灯" },
+    candle: { label: "微醺烛光", toast: "🕯️ 已切换微醺烛光氛围" },
+    quiet: { label: "静夜星河", toast: "✦ 已切换极简静夜星河" }
+  };
+  const AMBIENCE_ORDER = ["festive", "candle", "quiet"];
 
-    state.musicTracks = tracks;
-    const savedId = state.music?.prefs?.trackId || "";
-    const favs = Array.isArray(state.music?.prefs?.favorites) ? state.music.prefs.favorites : [];
-    let startIdx = tracks.findIndex((t) => t.id === savedId);
-    if (startIdx < 0 && favs.length) startIdx = tracks.findIndex((t) => favs.includes(t.id));
-    state.musicTrackIdx = startIdx >= 0 ? startIdx : 0;
+  function applyAmbience(mode) {
+    const next = AMBIENCE_META[mode] ? mode : "festive";
+    document.documentElement.dataset.ambience = next;
+    try {
+      localStorage.setItem("m26-ambience", next);
+    } catch {}
+    const lbl = AMBIENCE_META[next].label;
+    if ($("m26-lamp-label")) $("m26-lamp-label").textContent = lbl;
+    if ($("m26-dock-lamp-label")) $("m26-dock-lamp-label").textContent = lbl;
+  }
 
-    btn.hidden = false;
-    const labelEl = $("m26-music-label");
-    const updateLabel = () => {
-      const tr = state.musicTracks[state.musicTrackIdx];
-      const shortName = String(tr?.title || "黑胶配乐").replace(/\.(mp3|m4a|flac|wav)$/i, "").slice(0, 12);
-      if (labelEl) labelEl.textContent = state.musicPlaying ? shortName : "黑胶配乐";
-      btn.classList.toggle("is-playing", state.musicPlaying);
+  function setupAmbienceControls() {
+    applyAmbience(document.documentElement.dataset.ambience || "festive");
+    const cycle = () => {
+      const cur = document.documentElement.dataset.ambience || "festive";
+      const idx = (AMBIENCE_ORDER.indexOf(cur) + 1) % AMBIENCE_ORDER.length;
+      const next = AMBIENCE_ORDER[idx];
+      applyAmbience(next);
+      showToast(AMBIENCE_META[next].toast);
     };
-    updateLabel();
+    $("m26-lamp-btn")?.addEventListener("click", cycle);
+    $("m26-dock-lamp-btn")?.addEventListener("click", cycle);
+  }
 
-    btn.addEventListener("click", async () => {
+  function mountFairyGarland() {
+    const host = $("m26-fairy-garland");
+    if (!host) return;
+    // Two intersecting catenary warm-tungsten wire arcs with 15 asynchronously breathing bulbs
+    const bulbs = [
+      { x: 4, y: 16 }, { x: 11, y: 38 }, { x: 19, y: 54 }, { x: 27, y: 61 },
+      { x: 35, y: 55 }, { x: 43, y: 40 }, { x: 50, y: 24 }, { x: 57, y: 42 },
+      { x: 65, y: 58 }, { x: 73, y: 63 }, { x: 81, y: 55 }, { x: 89, y: 39 },
+      { x: 96, y: 16 }, { x: 31, y: 28 }, { x: 69, y: 28 }
+    ];
+    const bulbHtml = bulbs
+      .map((b, i) => {
+        const dur = (3.6 + ((i * 1.17) % 2.8)).toFixed(2);
+        const del = (-((i * 0.83) % 4.2)).toFixed(2);
+        return `<span class="m26-bulb" style="left:${b.x}%;top:${b.y}%;--b-dur:${dur}s;--b-del:${del}s"></span>`;
+      })
+      .join("");
+    host.innerHTML = `
+      <svg class="m26-fairy-wire" viewBox="0 0 1000 120" preserveAspectRatio="none">
+        <path d="M 0,4 Q 250,118 500,26 Q 750,118 1000,4"/>
+        <path d="M 140,0 Q 500,72 860,0" opacity="0.55"/>
+      </svg>${bulbHtml}`;
+  }
+
+  /* ==================== DUAL-ENGINE ROMANTIC SOUNDTRACK (FELT PIANO + CLOUD VINYL) ==================== */
+  function createFeltPianoComposer() {
+    let ctx = null;
+    let masterGain = null;
+    let convolver = null;
+    let timer = null;
+    let playing = false;
+    let stepIdx = 0;
+
+    // Warm Concert-Hall Stereo Impulse Response (2.6s silky decay)
+    const buildHallImpulse = (ac) => {
+      const len = Math.floor(ac.sampleRate * 2.5);
+      const buf = ac.createBuffer(2, len, ac.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buf.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          const env = Math.pow(1 - i / len, 2.7);
+          data[i] = (Math.random() * 2 - 1) * env * 0.36;
+        }
+      }
+      return buf;
+    };
+
+    const ensureGraph = () => {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!ctx) {
+        try {
+          ctx = new AC();
+          masterGain = ctx.createGain();
+          masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+          convolver = ctx.createConvolver();
+          convolver.buffer = buildHallImpulse(ctx);
+
+          const wetGain = ctx.createGain();
+          wetGain.gain.value = 0.48;
+          const dryGain = ctx.createGain();
+          dryGain.gain.value = 0.62;
+
+          masterGain.connect(dryGain);
+          masterGain.connect(convolver);
+          convolver.connect(wetGain);
+          dryGain.connect(ctx.destination);
+          wetGain.connect(ctx.destination);
+        } catch {
+          return null;
+        }
+      }
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      return ctx;
+    };
+
+    const midiToHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+    const strikeFeltNote = (midi, delaySec, durSec, vel = 0.14) => {
+      if (!ctx || !masterGain || !midi) return;
+      const t = ctx.currentTime + delaySec;
+      const freq = midiToHz(midi);
+
+      // Soft warm felt-piano harmonic voice (fundamental + tender 2nd harmonic)
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      osc1.type = "triangle";
+      osc2.type = "sine";
+      osc1.frequency.setValueAtTime(freq, t);
+      osc2.frequency.setValueAtTime(freq * 2, t);
+
+      const g2 = ctx.createGain();
+      g2.gain.value = 0.18;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(Math.min(2200, freq * 3.8), t);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(260, freq * 1.15), t + durSec);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.exponentialRampToValueAtTime(vel, t + 0.032);
+      env.gain.exponentialRampToValueAtTime(vel * 0.42, t + durSec * 0.45);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + durSec);
+
+      osc1.connect(filter);
+      osc2.connect(g2);
+      g2.connect(filter);
+      filter.connect(env);
+      env.connect(masterGain);
+
+      osc1.start(t);
+      osc2.start(t);
+      osc1.stop(t + durSec + 0.05);
+      osc2.stop(t + durSec + 0.05);
+    };
+
+    const swellStringPad = (midis, durSec, vel = 0.032) => {
+      if (!ctx || !masterGain) return;
+      const t = ctx.currentTime;
+      midis.forEach((m) => {
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(midiToHz(m), t);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(vel, t + durSec * 0.35);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + durSec + 0.6);
+        osc.connect(env);
+        env.connect(masterGain);
+        osc.start(t);
+        osc.stop(t + durSec + 0.65);
+      });
+    };
+
+    // Tender 8-Bar Romantic Nocturne in D Major (inspired by Sakamoto & warm winter cinema)
+    // Dmaj9 -> Bm9 -> Gmaj9 -> A13sus4 -> F#m7 -> Bm9 -> Em9 -> A9sus4
+    const SCORE = [
+      { pad: [50, 57, 66], arp: [50, 57, 61, 64, 66, 61], mel: [[0.2, 78, 2.2], [1.9, 76, 1.4], [2.9, 74, 1.6]] },
+      { pad: [47, 54, 62], arp: [47, 54, 57, 61, 62, 57], mel: [[0.15, 74, 2.0], [1.8, 73, 1.5], [2.85, 71, 1.8]] },
+      { pad: [43, 50, 59], arp: [43, 50, 54, 57, 59, 54], mel: [[0.2, 71, 1.9], [1.6, 69, 1.5], [2.7, 66, 1.2], [3.3, 69, 1.4]] },
+      { pad: [45, 52, 61], arp: [45, 52, 55, 59, 61, 55], mel: [[0.18, 73, 2.4], [2.2, 71, 1.4], [3.0, 69, 1.6]] },
+      { pad: [42, 49, 57], arp: [42, 49, 54, 57, 61, 57], mel: [[0.2, 81, 2.2], [1.9, 78, 1.4], [2.9, 76, 1.6]] },
+      { pad: [47, 54, 62], arp: [47, 54, 59, 62, 66, 62], mel: [[0.15, 74, 2.1], [1.85, 76, 1.4], [2.85, 78, 1.8]] },
+      { pad: [40, 47, 55], arp: [40, 47, 52, 55, 59, 55], mel: [[0.2, 76, 2.2], [2.0, 74, 1.5], [3.0, 71, 1.6]] },
+      { pad: [45, 52, 61], arp: [45, 52, 57, 61, 64, 57], mel: [[0.15, 73, 2.6], [2.4, 74, 2.0]] }
+    ];
+
+    const BAR_MS = 4000;
+
+    const scheduleBar = () => {
+      if (!playing || !ctx) return;
+      const bar = SCORE[stepIdx % SCORE.length];
+      stepIdx++;
+      swellStringPad(bar.pad, 4.1, 0.026);
+      bar.arp.forEach((n, i) => {
+        const rubato = (Math.random() - 0.5) * 0.03;
+        strikeFeltNote(n, i * 0.62 + Math.max(0, rubato), 2.5, i === 0 ? 0.11 : 0.072);
+      });
+      bar.mel.forEach(([offset, note, dur]) => {
+        strikeFeltNote(note, offset, dur + 0.7, 0.115);
+      });
+    };
+
+    return {
+      start: () => {
+        const c = ensureGraph();
+        if (!c || playing) return Boolean(c);
+        playing = true;
+        masterGain.gain.cancelScheduledValues(c.currentTime);
+        masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), c.currentTime);
+        masterGain.gain.linearRampToValueAtTime(0.85, c.currentTime + 1.1);
+        scheduleBar();
+        timer = setInterval(scheduleBar, BAR_MS);
+        return true;
+      },
+      stop: () => {
+        playing = false;
+        clearInterval(timer);
+        timer = null;
+        if (ctx && masterGain) {
+          masterGain.gain.cancelScheduledValues(ctx.currentTime);
+          masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), ctx.currentTime);
+          masterGain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.45);
+        }
+      },
+      isPlaying: () => playing
+    };
+  }
+
+  function initSoundtrack() {
+    const cloudTracks = Array.isArray(state.music?.tracks) ? state.music.tracks : [];
+    const herName = state.boot?.profile?.her?.name || "娜娜";
+    const builtInTrack = { id: "__felt_piano__", kind: "piano", title: `暖冬钢琴 · 致${herName}` };
+
+    // Playlist combines instant studio Felt Piano + all real Cottage Cloud Vinyl tracks!
+    const playlist = [
+      builtInTrack,
+      ...cloudTracks.map((t) => ({
+        id: t.id,
+        kind: "cloud",
+        title: String(t.title || "客厅黑胶").replace(/\.(mp3|m4a|flac|wav)$/i, "")
+      }))
+    ];
+
+    state.musicTracks = playlist;
+    state.musicTrackIdx = 0;
+
+    const piano = createFeltPianoComposer();
+    const topBtn = $("m26-music-btn");
+    const topLbl = $("m26-music-label");
+    const dock = $("m26-atmos-dock");
+    const dockPlayBtn = $("m26-dock-music-btn");
+    const dockNextBtn = $("m26-dock-next-btn");
+    const dockSong = $("m26-dock-song");
+
+    if (dockNextBtn) dockNextBtn.hidden = playlist.length <= 1;
+
+    const syncUi = () => {
+      const tr = state.musicTracks[state.musicTrackIdx] || builtInTrack;
+      const shortName = tr.title.slice(0, 14);
+      if (topBtn) {
+        topBtn.hidden = false;
+        topBtn.classList.toggle("is-playing", state.musicPlaying);
+      }
+      if (topLbl) topLbl.textContent = state.musicPlaying ? shortName.slice(0, 10) : "浪漫配乐";
+      if (dock) dock.classList.toggle("is-playing", state.musicPlaying);
+      if (dockSong) dockSong.textContent = state.musicPlaying ? shortName : `${shortName}`;
+    };
+    syncUi();
+
+    const stopAll = () => {
+      piano.stop();
+      if (state.audio) state.audio.pause();
+      state.musicPlaying = false;
+      syncUi();
+    };
+
+    const playCurrent = async (silentToast = false) => {
+      const tr = state.musicTracks[state.musicTrackIdx] || builtInTrack;
+      if (tr.kind === "piano") {
+        if (state.audio) state.audio.pause();
+        const ok = piano.start();
+        state.musicPlaying = ok;
+        syncUi();
+        if (ok && !silentToast) showToast(`♪ 正在演奏 · ${tr.title}`);
+        return ok;
+      }
+
+      piano.stop();
       if (!state.audio) {
         state.audio = new Audio();
         state.audio.volume = 0.34;
         state.audio.addEventListener("ended", () => {
           state.musicTrackIdx = (state.musicTrackIdx + 1) % state.musicTracks.length;
-          playCurrentTrack();
+          playCurrent(true);
         });
       }
-      if (state.musicPlaying) {
-        state.audio.pause();
-        state.musicPlaying = false;
-        updateLabel();
-        return;
-      }
-      await playCurrentTrack();
-    });
-
-    async function playCurrentTrack() {
-      const tr = state.musicTracks[state.musicTrackIdx];
-      if (!tr || !state.audio) return;
       const url = `${API_BASE}/music/${encodeURIComponent(tr.id)}/stream`;
       if (state.audio.src !== new URL(url, location.origin).href) state.audio.src = url;
       try {
         await state.audio.play();
         state.musicPlaying = true;
-        updateLabel();
-        showToast(`♪ 正在播放客厅黑胶 · ${tr.title || "配乐"}`);
+        syncUi();
+        if (!silentToast) showToast(`♪ 客厅黑胶 · ${tr.title}`);
+        return true;
       } catch {
-        state.musicPlaying = false;
-        updateLabel();
-        showToast("音频加载受限，请轻触重试");
+        // Seamless fallback to instant warm Felt Piano if streaming fails
+        state.musicTrackIdx = 0;
+        const ok = piano.start();
+        state.musicPlaying = ok;
+        syncUi();
+        return ok;
       }
-    }
+    };
+
+    const toggle = async () => {
+      if (state.musicPlaying) stopAll();
+      else await playCurrent(false);
+    };
+
+    const nextTrack = async () => {
+      if (state.musicTracks.length <= 1) return;
+      state.musicTrackIdx = (state.musicTrackIdx + 1) % state.musicTracks.length;
+      await playCurrent(false);
+    };
+
+    topBtn?.addEventListener("click", toggle);
+    dockPlayBtn?.addEventListener("click", toggle);
+    dockNextBtn?.addEventListener("click", nextTrack);
+
+    state.soundtrack = {
+      isPlaying: () => state.musicPlaying,
+      ensurePlayingForGala: () => {
+        if (!state.musicPlaying) return playCurrent(true);
+        return Promise.resolve(true);
+      },
+      stop: stopAll
+    };
   }
 
-  /* ==================== SUBTLE CHAMPAGNE STARFIELD (COVER) ==================== */
-  function createStarfield(canvas) {
+  /* ==================== REAL 50MM OPTICAL LENS BOKEH & CANDLELIGHT DUST CANVAS ==================== */
+  function createOpticalBokehCanvas(canvas) {
     if (!canvas) return null;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
@@ -1753,7 +2033,7 @@
     let dpr = 1;
     let rafId = 0;
     let active = true;
-    const stars = [];
+    const orbs = [];
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -1763,17 +2043,24 @@
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      stars.length = 0;
-      const count = Math.min(84, Math.max(32, Math.round((w * h) / 18000)));
-      for (let i = 0; i < count; i++) {
-        stars.push({
+      orbs.length = 0;
+
+      // 3 optical depth planes: large creamy background bokeh, midground warm orbs, foreground fine motes
+      const total = Math.min(54, Math.max(24, Math.round((w * h) / 28000)));
+      for (let i = 0; i < total; i++) {
+        const layer = i < total * 0.24 ? "far" : i < total * 0.62 ? "mid" : "near";
+        const r = layer === "far" ? 13 + Math.random() * 22 : layer === "mid" ? 4.5 + Math.random() * 7.5 : 1 + Math.random() * 2;
+        const tone = Math.random() > 0.72 ? [232, 152, 134] : Math.random() > 0.35 ? [246, 198, 122] : [255, 236, 202];
+        orbs.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          r: 0.65 + Math.random() * 1.55,
+          r,
+          layer,
+          tone,
           phase: Math.random() * Math.PI * 2,
-          speed: 0.009 + Math.random() * 0.015,
-          vy: -0.05 - Math.random() * 0.09,
-          tone: Math.random() > 0.72 ? "rose" : Math.random() > 0.32 ? "gold" : "ivory"
+          speed: 0.007 + Math.random() * 0.013,
+          vy: layer === "far" ? -0.06 - Math.random() * 0.08 : -0.10 - Math.random() * 0.14,
+          sway: Math.random() * Math.PI * 2
         });
       }
     };
@@ -1784,17 +2071,40 @@
         return;
       }
       ctx.clearRect(0, 0, w, h);
-      for (const s of stars) {
-        s.phase += s.speed;
-        s.y += s.vy;
-        if (s.y < -4) s.y = h + 4;
-        const alpha = 0.16 + (Math.sin(s.phase) + 1) * 0.28;
-        if (s.tone === "rose") ctx.fillStyle = `rgba(226, 146, 134, ${(alpha * 0.9).toFixed(3)})`;
-        else if (s.tone === "gold") ctx.fillStyle = `rgba(228, 186, 118, ${alpha.toFixed(3)})`;
-        else ctx.fillStyle = `rgba(252, 242, 226, ${(alpha * 0.85).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fill();
+      const amb = document.documentElement.dataset.ambience || "festive";
+      const mult = amb === "quiet" ? 0.2 : amb === "candle" ? 0.78 : 1.0;
+
+      for (const o of orbs) {
+        o.phase += o.speed;
+        o.sway += 0.006;
+        o.y += o.vy;
+        o.x += Math.sin(o.sway) * 0.08;
+        if (o.y < -o.r * 2) {
+          o.y = h + o.r * 2;
+          o.x = Math.random() * w;
+        }
+        const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(o.phase));
+        const [r, g, b] = o.tone;
+
+        if (o.layer === "far" || o.layer === "mid") {
+          // Real 50mm spherical lens bokeh: soft luminous fill + delicate bright optical rim ring
+          const baseAlpha = (o.layer === "far" ? 0.095 : 0.16) * pulse * mult;
+          const grad = ctx.createRadialGradient(o.x, o.y, o.r * 0.15, o.x, o.y, o.r);
+          grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(baseAlpha * 0.65).toFixed(3)})`);
+          grad.addColorStop(0.76, `rgba(${r}, ${g}, ${b}, ${(baseAlpha * 0.95).toFixed(3)})`);
+          grad.addColorStop(0.92, `rgba(255, 242, 218, ${(baseAlpha * 1.25).toFixed(3)})`);
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const alpha = 0.48 * pulse * mult;
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       rafId = requestAnimationFrame(draw);
     };
@@ -1809,7 +2119,7 @@
     return { stop: () => { active = false; cancelAnimationFrame(rafId); } };
   }
 
-  /* ==================== GENTLE PROCEDURAL HANABI & BELL WEB AUDIO ==================== */
+  /* ==================== REALISTIC PYROTECHNIC & BELL WEB AUDIO (SPEED-OF-SOUND DELAY) ==================== */
   function createHanabiAudio() {
     let ctx = null;
     let enabled = true;
@@ -1838,59 +2148,125 @@
       osc.type = "sine";
       osc.frequency.setValueAtTime(sec <= 3 ? 659.25 : 523.25, now);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.065, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+      gain.gain.exponentialRampToValueAtTime(0.06, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
       osc.connect(gain);
       gain.connect(c.destination);
       osc.start(now);
-      osc.stop(now + 0.38);
+      osc.stop(now + 0.45);
     };
 
     const playMidnightChime = () => {
       const c = ensureCtx();
       if (!c) return;
-      // Warm romantic music-box major-9th arpeggio: C5, E5, G5, B5, D6, G6
-      const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
+      const notes = [587.33, 739.99, 880.0, 1108.73, 1318.51, 1760.0]; // Dmaj9 chime!
       notes.forEach((freq, i) => {
-        const t = c.currentTime + i * 0.13;
+        const t = c.currentTime + i * 0.14;
         const osc = c.createOscillator();
         const gain = c.createGain();
         osc.type = "triangle";
         osc.frequency.setValueAtTime(freq, t);
         gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.exponentialRampToValueAtTime(0.06, t + 0.025);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+        gain.gain.exponentialRampToValueAtTime(0.055, t + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.1);
         osc.connect(gain);
         gain.connect(c.destination);
         osc.start(t);
-        osc.stop(t + 1.85);
+        osc.stop(t + 2.15);
       });
     };
 
-    const playBloom = (heavy = false) => {
+    const playLaunchWhoosh = () => {
       const c = ensureCtx();
       if (!c) return;
       const now = c.currentTime;
-      // Soft distant muffled firework bloom (never harsh!)
-      const len = Math.floor(c.sampleRate * (heavy ? 0.55 : 0.35));
+      const len = Math.floor(c.sampleRate * 0.32);
       const buf = c.createBuffer(1, len, c.sampleRate);
       const data = buf.getChannelData(0);
       for (let i = 0; i < len; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * (heavy ? 0.16 : 0.09)));
+        const p = i / len;
+        data[i] = (Math.random() * 2 - 1) * Math.sin(p * Math.PI) * 0.35;
       }
       const src = c.createBufferSource();
       src.buffer = buf;
-      const filter = c.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(heavy ? 360 : 520, now);
-      filter.frequency.exponentialRampToValueAtTime(95, now + (heavy ? 0.48 : 0.3));
-      const gain = c.createGain();
-      gain.gain.setValueAtTime(heavy ? 0.11 : 0.065, now);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + (heavy ? 0.52 : 0.34));
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(c.destination);
+      const bp = c.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(620, now);
+      bp.frequency.exponentialRampToValueAtTime(1650, now + 0.3);
+      bp.Q.value = 2.6;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.024, now);
+      g.gain.exponentialRampToValueAtTime(0.0006, now + 0.32);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(c.destination);
       src.start(now);
+    };
+
+    const playBloom = (heavy = false, crackle = false) => {
+      const c = ensureCtx();
+      if (!c) return;
+      // Authentic ~100ms speed-of-sound acoustic delay after visual flash
+      const t = c.currentTime + 0.095;
+
+      // 1. Resonant warm sub-bass chest thump (82Hz -> 34Hz)
+      const sub = c.createOscillator();
+      const subG = c.createGain();
+      sub.type = "sine";
+      sub.frequency.setValueAtTime(heavy ? 88 : 74, t);
+      sub.frequency.exponentialRampToValueAtTime(32, t + (heavy ? 0.34 : 0.22));
+      subG.gain.setValueAtTime(0.0001, t);
+      subG.gain.exponentialRampToValueAtTime(heavy ? 0.14 : 0.075, t + 0.018);
+      subG.gain.exponentialRampToValueAtTime(0.0008, t + (heavy ? 0.38 : 0.24));
+      sub.connect(subG);
+      subG.connect(c.destination);
+      sub.start(t);
+      sub.stop(t + 0.42);
+
+      // 2. Distant rolling air-concussion bloom noise
+      const dur = heavy ? 0.85 : 0.52;
+      const len = Math.floor(c.sampleRate * dur);
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * (heavy ? 0.24 : 0.13)));
+      }
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const lp = c.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(heavy ? 480 : 560, t);
+      lp.frequency.exponentialRampToValueAtTime(85, t + dur);
+      const ng = c.createGain();
+      ng.gain.setValueAtTime(heavy ? 0.11 : 0.065, t);
+      ng.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+      src.connect(lp);
+      lp.connect(ng);
+      ng.connect(c.destination);
+      src.start(t);
+
+      // 3. Delicate high-frequency titanium crackle shimmer tail
+      if (crackle) {
+        const ct = t + 0.42;
+        const clen = Math.floor(c.sampleRate * 0.55);
+        const cbuf = c.createBuffer(1, clen, c.sampleRate);
+        const cdata = cbuf.getChannelData(0);
+        for (let i = 0; i < clen; i++) {
+          const spike = Math.random() > 0.986 ? (Math.random() * 2 - 1) : 0;
+          cdata[i] = spike * Math.exp(-i / (c.sampleRate * 0.22));
+        }
+        const csrc = c.createBufferSource();
+        csrc.buffer = cbuf;
+        const hp = c.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 2600;
+        const cg = c.createGain();
+        cg.gain.value = 0.055;
+        csrc.connect(hp);
+        hp.connect(cg);
+        cg.connect(c.destination);
+        csrc.start(ct);
+      }
     };
 
     return {
@@ -1898,11 +2274,12 @@
       setEnabled: (v) => { enabled = Boolean(v); },
       playTick,
       playMidnightChime,
+      playLaunchWhoosh,
       playBloom
     };
   }
 
-  /* ==================== CINEMA-GRADE MULTI-SHELL HANABI FIREWORKS ENGINE ==================== */
+  /* ==================== PHOTOREALISTIC 3D REAL-PHYSICS HANABI PYROTECHNICS ENGINE ==================== */
   function createHanabiStage(canvas, containerEl, opts = {}) {
     if (!canvas || !containerEl) return null;
     const ctx = canvas.getContext("2d");
@@ -1911,17 +2288,18 @@
     const inlineMode = Boolean(opts.inlineMode);
     const enableLanterns = Boolean(opts.enableLanterns);
     const audio = opts.audio || null;
-    const MAX_PARTICLES = inlineMode ? 480 : 980;
+    const MAX_PARTICLES = inlineMode ? 520 : 1250;
 
-    // Refined romantic luxury Hanabi palettes (champagne, rose-blush, coral-gold, pearl, amber)
-    const PALETTES = {
-      champagne: [[248, 224, 174], [228, 184, 114], [255, 246, 226]],
-      rose: [[245, 166, 158], [236, 126, 118], [255, 226, 208]],
-      sunset: [[246, 182, 124], [232, 118, 98], [252, 232, 186]],
-      pearl: [[255, 248, 236], [236, 212, 172], [218, 198, 232]],
-      royal: [[246, 206, 128], [224, 158, 86], [255, 242, 210]]
+    // Authentic Pyrotechnic Metallic Color Chemistry (Strontium, Gold-Charcoal, Titanium, Champagne, Pearl)
+    const CHEM = {
+      kamuro:    { core: [255, 250, 232], mid: [248, 198, 108], tail: [204, 102, 42] },
+      champagne: { core: [255, 253, 244], mid: [245, 218, 162], tail: [198, 128, 64] },
+      rose:      { core: [255, 246, 244], mid: [246, 138, 132], tail: [192, 68, 72]  },
+      coral:     { core: [255, 248, 236], mid: [248, 164, 106], tail: [204, 82, 54]  },
+      pearl:     { core: [255, 255, 255], mid: [224, 232, 252], tail: [164, 174, 212] },
+      ruby:      { core: [255, 244, 238], mid: [242, 104, 88],  tail: [176, 48, 44]  }
     };
-    const PALETTE_KEYS = Object.keys(PALETTES);
+    const CHEM_KEYS = Object.keys(CHEM);
 
     let w = 1;
     let h = 1;
@@ -1929,15 +2307,31 @@
     let rafId = 0;
     let running = false;
     let tapCounter = 0;
+    let windX = 0.012;
 
     const rockets = [];
     const particles = [];
+    const smokeClouds = [];
     const flashes = [];
     const stars = [];
     const lanterns = [];
 
     const rand = (min, max) => min + Math.random() * (max - min);
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const lerpColor = (c1, c2, t) => [
+      Math.round(lerp(c1[0], c2[0], t)),
+      Math.round(lerp(c1[1], c2[1], t)),
+      Math.round(lerp(c1[2], c2[2], t))
+    ];
+
+    // Blackbody thermal cooling color curve (white-hot -> vivid metal -> charcoal ember)
+    const sampleThermalColor = (chem, lifeRatio) => {
+      const age = 1 - lifeRatio; // 0 = fresh explosion, 1 = dying ember
+      if (age < 0.16) return lerpColor([255, 254, 248], chem.core, age / 0.16);
+      if (age < 0.68) return lerpColor(chem.core, chem.mid, (age - 0.16) / 0.52);
+      return lerpColor(chem.mid, chem.tail, (age - 0.68) / 0.32);
+    };
 
     const resize = () => {
       const rect = containerEl.getBoundingClientRect();
@@ -1950,29 +2344,29 @@
 
       if (!inlineMode) {
         stars.length = 0;
-        const sc = Math.min(110, Math.max(48, Math.round((w * h) / 14000)));
+        const sc = Math.min(130, Math.max(54, Math.round((w * h) / 12000)));
         for (let i = 0; i < sc; i++) {
           stars.push({
             x: Math.random() * w,
-            y: Math.random() * h * 0.78,
-            r: rand(0.5, 1.5),
+            y: Math.random() * h * 0.76,
+            r: rand(0.45, 1.4),
             phase: rand(0, Math.PI * 2),
-            speed: rand(0.01, 0.025)
+            speed: rand(0.008, 0.024)
           });
         }
       }
 
       if (enableLanterns && lanterns.length === 0) {
-        const lc = Math.min(16, Math.max(9, Math.round(w / 95)));
+        const lc = Math.min(14, Math.max(8, Math.round(w / 110)));
         for (let i = 0; i < lc; i++) {
           lanterns.push({
             x: rand(w * 0.06, w * 0.94),
-            y: rand(h * 0.15, h * 1.05),
+            y: rand(h * 0.16, h * 0.86),
             size: rand(7, 13),
-            vy: rand(0.18, 0.42),
+            vy: rand(0.14, 0.34),
             swayPhase: rand(0, Math.PI * 2),
-            swaySpeed: rand(0.008, 0.018),
-            alpha: rand(0.45, 0.85)
+            swaySpeed: rand(0.007, 0.015),
+            alpha: rand(0.48, 0.86)
           });
         }
       }
@@ -1991,188 +2385,307 @@
       particles.push(spark);
     };
 
-    const detonate = (x, y, shellType = "auto", paletteKey = "") => {
+    const spawnSmokePuffs = (x, y, chem, scale = 1) => {
+      if (inlineMode) return;
+      const count = 6;
+      for (let i = 0; i < count; i++) {
+        if (smokeClouds.length > 48) smokeClouds.shift();
+        smokeClouds.push({
+          x: x + rand(-24, 24) * scale,
+          y: y + rand(-20, 20) * scale,
+          vx: windX * rand(4, 10) + rand(-0.18, 0.18),
+          vy: rand(-0.14, 0.06),
+          r: rand(26, 52) * scale,
+          grow: rand(0.28, 0.55),
+          alpha: rand(0.075, 0.13),
+          decay: rand(0.0008, 0.0014),
+          color: chem.mid
+        });
+      }
+    };
+
+    const makeSparkObj = (x, y, vx, vy, chem, optsS = {}) => ({
+      x,
+      y,
+      trail: [[x, y]],
+      maxTrail: optsS.maxTrail || 6,
+      vx,
+      vy,
+      drag: optsS.drag || 0.962,
+      gravity: optsS.gravity || 0.042,
+      life: 1,
+      decay: optsS.decay || rand(0.0085, 0.0135),
+      size: optsS.size || rand(1.4, 2.3),
+      depth: optsS.depth || 1,
+      chem,
+      strobe: Boolean(optsS.strobe),
+      crackle: Boolean(optsS.crackle),
+      split: Boolean(optsS.split),
+      phase: rand(0, Math.PI * 2)
+    });
+
+    // Uniform 3D sphere direction helper (gives true 3D spherical pyrotechnic volume!)
+    const random3DSphereDir = (i, total) => {
+      const phi = Math.acos(1 - (2 * (i + 0.5)) / total) + rand(-0.08, 0.08);
+      const theta = Math.PI * (1 + Math.sqrt(5)) * i + rand(-0.12, 0.12);
+      const sx = Math.sin(phi) * Math.cos(theta);
+      const sy = Math.cos(phi);
+      const sz = Math.sin(phi) * Math.sin(theta);
+      return { sx, sy, sz };
+    };
+
+    const detonate = (x, y, shellType = "auto", chemKey = "") => {
       const type =
         shellType === "auto"
-          ? pick(["willow", "peony", "brocade", "ring", "willow", "peony", "heart"])
+          ? pick(["kamuro", "double_peony", "willow", "palm", "saturn", "kamuro", "heart"])
           : shellType;
-      const pal = PALETTES[paletteKey || (type === "heart" ? "rose" : type === "willow" ? "champagne" : pick(PALETTE_KEYS))];
 
-      flashes.push({ x, y, r: type === "brocade" ? 210 : 145, color: pal[0], alpha: type === "brocade" ? 0.24 : 0.16 });
-      audio?.playBloom(type === "brocade" || type === "heart");
+      const resolvedKey =
+        chemKey ||
+        (type === "heart" ? "rose" : type === "kamuro" || type === "palm" ? "kamuro" : type === "willow" ? "champagne" : pick(CHEM_KEYS));
+      const chem = CHEM[resolvedKey] || CHEM.champagne;
+
+      const heavy = type === "kamuro" || type === "double_peony" || type === "heart" || type === "palm";
+      flashes.push({ x, y, r: heavy ? 260 : 180, color: chem.core, midColor: chem.mid, alpha: heavy ? 0.34 : 0.22 });
+      spawnSmokePuffs(x, y, chem, heavy ? 1.15 : 0.85);
+      audio?.playBloom(heavy, type === "kamuro" || type === "palm");
 
       if (type === "heart") {
-        // Parametric glowing Rose-Gold Heart Constellation!
-        const pts = 72;
-        const scale = Math.min(w, h) * (inlineMode ? 0.0072 : 0.0108);
+        // Real 3D-tilted Rose-Gold Pyrotechnic Heart Shell with fiery incandescent flare
+        const pts = inlineMode ? 64 : 92;
+        const scale = Math.min(w, h) * (inlineMode ? 0.008 : 0.0118);
+        const yaw = rand(-0.22, 0.22);
         for (let i = 0; i < pts; i++) {
           const t = (Math.PI * 2 * i) / pts;
           const hx = 16 * Math.pow(Math.sin(t), 3);
           const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
-          const c = i % 3 === 0 ? pal[2] : pal[0];
-          addSpark({
-            x,
-            y,
-            px: x,
-            py: y,
-            vx: (hx / 16) * scale * rand(0.95, 1.06),
-            vy: (hy / 16) * scale * rand(0.95, 1.06),
-            drag: 0.962,
-            gravity: 0.022,
-            alpha: 1,
-            decay: rand(0.0085, 0.013),
-            size: rand(1.7, 2.6),
-            color: c,
-            twinkle: true,
-            phase: rand(0, Math.PI * 2)
-          });
+          const vx = ((hx / 16) * Math.cos(yaw)) * scale * rand(0.94, 1.07);
+          const vy = (hy / 16) * scale * rand(0.94, 1.07);
+          const depth = 0.85 + Math.abs(Math.cos(t)) * 0.25;
+          addSpark(makeSparkObj(x, y, vx, vy, i % 4 === 0 ? CHEM.champagne : chem, {
+            drag: 0.960,
+            gravity: 0.025,
+            decay: rand(0.0072, 0.0108),
+            size: rand(1.7, 2.5),
+            depth,
+            maxTrail: 7,
+            strobe: i % 3 === 0
+          }));
         }
-        // Soft shimmering inner core dust
-        for (let i = 0; i < 24; i++) {
-          const a = rand(0, Math.PI * 2);
-          const sp = rand(0.4, 2.1);
-          addSpark({
-            x, y, px: x, py: y,
-            vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-            drag: 0.96, gravity: 0.02, alpha: 0.95, decay: rand(0.012, 0.02),
-            size: rand(1.2, 1.8), color: pal[2], twinkle: true, phase: rand(0, Math.PI * 2)
-          });
+        // Sparkling inner champagne gold core dust
+        for (let i = 0; i < 34; i++) {
+          const { sx, sy, sz } = random3DSphereDir(i, 34);
+          const sp = rand(1.0, 2.8);
+          addSpark(makeSparkObj(x, y, sx * sp, sy * sp, CHEM.champagne, {
+            drag: 0.955,
+            gravity: 0.022,
+            decay: rand(0.010, 0.016),
+            size: rand(1.2, 1.8),
+            depth: 0.72 + (sz + 1) * 0.24,
+            maxTrail: 4,
+            strobe: true
+          }));
         }
         ensureLoop();
         return;
       }
 
-      if (type === "ring") {
-        // Double-Ring Saturn Halo
-        const tilt = rand(-0.45, 0.45);
-        const squash = rand(0.38, 0.62);
-        const ringCount = 56;
-        const ringSpeed = inlineMode ? rand(3.2, 4.4) : rand(4.6, 6.2);
-        for (let i = 0; i < ringCount; i++) {
-          const a = (Math.PI * 2 * i) / ringCount;
-          const rx = Math.cos(a) * ringSpeed;
-          const ry = Math.sin(a) * ringSpeed * squash;
+      if (type === "palm") {
+        // Real Coconut Palm / Crossette Shell: 9 thick fiery golden fronds splitting into secondary crackle clusters!
+        const fronds = 9;
+        const spBase = inlineMode ? 5.2 : 7.2;
+        for (let i = 0; i < fronds; i++) {
+          const a = (Math.PI * 2 * i) / fronds + rand(-0.18, 0.18);
+          const sp = spBase * rand(0.84, 1.12);
+          addSpark(makeSparkObj(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 0.6, CHEM.kamuro, {
+            drag: 0.968,
+            gravity: 0.064,
+            decay: rand(0.014, 0.018),
+            size: 3.1,
+            depth: 1.15,
+            maxTrail: 9,
+            split: true
+          }));
+        }
+        // Bright pearl center pistil
+        for (let i = 0; i < 30; i++) {
+          const { sx, sy, sz } = random3DSphereDir(i, 30);
+          const sp = rand(1.6, 3.2);
+          addSpark(makeSparkObj(x, y, sx * sp, sy * sp, CHEM.pearl, {
+            drag: 0.958, gravity: 0.032, decay: rand(0.011, 0.017), size: 1.6, depth: 0.75 + (sz + 1) * 0.25, maxTrail: 5
+          }));
+        }
+        ensureLoop();
+        return;
+      }
+
+      if (type === "saturn") {
+        // True 3D Tilted Saturn Ring + Core Pistil
+        const tilt = rand(-0.42, 0.42);
+        const squash = rand(0.32, 0.52);
+        const ringN = inlineMode ? 54 : 78;
+        const ringSp = inlineMode ? rand(3.6, 4.8) : rand(5.2, 6.8);
+        for (let i = 0; i < ringN; i++) {
+          const a = (Math.PI * 2 * i) / ringN;
+          const rx = Math.cos(a) * ringSp;
+          const ry = Math.sin(a) * ringSp * squash;
           const vx = rx * Math.cos(tilt) - ry * Math.sin(tilt);
           const vy = rx * Math.sin(tilt) + ry * Math.cos(tilt);
-          addSpark({
-            x, y, px: x, py: y, vx, vy,
-            drag: 0.968, gravity: 0.03, alpha: 1, decay: rand(0.010, 0.015),
-            size: rand(1.5, 2.3), color: pal[i % 2], twinkle: i % 4 === 0, phase: rand(0, 6.28)
-          });
+          const depth = 0.72 + (Math.sin(a) + 1) * 0.28;
+          addSpark(makeSparkObj(x, y, vx, vy, chem, {
+            drag: 0.966, gravity: 0.032, decay: rand(0.0088, 0.013), size: rand(1.5, 2.2), depth, maxTrail: 6, strobe: i % 4 === 0
+          }));
         }
-        for (let i = 0; i < 32; i++) {
-          const a = (Math.PI * 2 * i) / 32;
-          const sp = rand(1.4, 2.6);
-          addSpark({
-            x, y, px: x, py: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-            drag: 0.96, gravity: 0.028, alpha: 1, decay: rand(0.014, 0.02),
-            size: 1.7, color: pal[2], twinkle: true, phase: rand(0, 6.28)
-          });
+        const coreChem = resolvedKey === "rose" ? CHEM.champagne : CHEM.rose;
+        for (let i = 0; i < 42; i++) {
+          const { sx, sy, sz } = random3DSphereDir(i, 42);
+          const sp = rand(1.8, 3.3);
+          addSpark(makeSparkObj(x, y, sx * sp, sy * sp, coreChem, {
+            drag: 0.96, gravity: 0.03, decay: rand(0.010, 0.015), size: 1.7, depth: 0.7 + (sz + 1) * 0.28, maxTrail: 5
+          }));
+        }
+        ensureLoop();
+        return;
+      }
+
+      if (type === "double_peony") {
+        // Real 3D Double-Pistil Chrysanthemum Peony (inner golden core + outer rose/coral sphere)
+        const outerN = inlineMode ? 68 : 112;
+        const innerN = inlineMode ? 32 : 52;
+        const maxSp = inlineMode ? 4.8 : 7.0;
+        const innerChem = resolvedKey === "rose" ? CHEM.champagne : CHEM.rose;
+        for (let i = 0; i < outerN; i++) {
+          const { sx, sy, sz } = random3DSphereDir(i, outerN);
+          const sp = maxSp * rand(0.88, 1.06);
+          addSpark(makeSparkObj(x, y, sx * sp, sy * sp, chem, {
+            drag: 0.962, gravity: 0.038, decay: rand(0.0085, 0.013), size: rand(1.6, 2.3),
+            depth: 0.68 + (sz + 1) * 0.30, maxTrail: 6, strobe: i % 5 === 0
+          }));
+        }
+        for (let i = 0; i < innerN; i++) {
+          const { sx, sy, sz } = random3DSphereDir(i, innerN);
+          const sp = maxSp * rand(0.42, 0.56);
+          addSpark(makeSparkObj(x, y, sx * sp, sy * sp, innerChem, {
+            drag: 0.958, gravity: 0.034, decay: rand(0.010, 0.015), size: rand(1.4, 2.0),
+            depth: 0.72 + (sz + 1) * 0.26, maxTrail: 5, strobe: true
+          }));
         }
         ensureLoop();
         return;
       }
 
       if (type === "willow") {
-        // Golden Weeping Willow — long silky drooping champagne filaments
-        const count = inlineMode ? 54 : 78;
-        const maxSp = inlineMode ? 4.4 : 6.4;
+        // Real Gossamer Champagne Willow (delicate cascading filaments)
+        const count = inlineMode ? 60 : 96;
+        const maxSp = inlineMode ? 4.6 : 6.8;
         for (let i = 0; i < count; i++) {
-          const a = (Math.PI * 2 * i) / count + rand(-0.08, 0.08);
-          const sp = rand(maxSp * 0.38, maxSp);
-          addSpark({
-            x, y, px: x, py: y,
-            vx: Math.cos(a) * sp,
-            vy: Math.sin(a) * sp,
-            drag: 0.964,
-            gravity: 0.056,
-            alpha: 1,
-            decay: rand(0.0068, 0.0105),
-            size: rand(1.5, 2.3),
-            color: i % 4 === 0 ? pal[2] : pal[0],
-            twinkle: true,
-            phase: rand(0, Math.PI * 2)
-          });
+          const { sx, sy, sz } = random3DSphereDir(i, count);
+          const sp = maxSp * rand(0.62, 1.05);
+          addSpark(makeSparkObj(x, y, sx * sp, sy * sp, CHEM.champagne, {
+            drag: 0.962, gravity: 0.062, decay: rand(0.0056, 0.0088), size: rand(1.4, 2.1),
+            depth: 0.68 + (sz + 1) * 0.30, maxTrail: 9, strobe: i % 4 === 0
+          }));
         }
         ensureLoop();
         return;
       }
 
-      if (type === "brocade") {
-        // Grand Brocade Crown with secondary shimmer crackles
-        const count = inlineMode ? 68 : 104;
-        const maxSp = inlineMode ? 4.8 : 7.2;
-        for (let i = 0; i < count; i++) {
-          const a = (Math.PI * 2 * i) / count + rand(-0.06, 0.06);
-          const sp = rand(maxSp * 0.28, maxSp);
-          addSpark({
-            x, y, px: x, py: y,
-            vx: Math.cos(a) * sp,
-            vy: Math.sin(a) * sp,
-            drag: 0.966,
-            gravity: 0.044,
-            alpha: 1,
-            decay: rand(0.0085, 0.013),
-            size: rand(1.7, 2.6),
-            color: pal[i % pal.length],
-            twinkle: true,
-            crackle: !inlineMode && i % 7 === 0,
-            phase: rand(0, Math.PI * 2)
-          });
-        }
-        ensureLoop();
-        return;
-      }
-
-      // Default: Concentric Rose-Champagne Peony
-      const outer = inlineMode ? 48 : 72;
-      const inner = inlineMode ? 24 : 36;
-      const outerSp = inlineMode ? 4.1 : 6.0;
-      for (let i = 0; i < outer; i++) {
-        const a = (Math.PI * 2 * i) / outer + rand(-0.05, 0.05);
-        const sp = rand(outerSp * 0.72, outerSp);
-        addSpark({
-          x, y, px: x, py: y,
-          vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-          drag: 0.964, gravity: 0.038, alpha: 1, decay: rand(0.010, 0.015),
-          size: rand(1.6, 2.4), color: pal[0], twinkle: i % 3 === 0, phase: rand(0, 6.28)
-        });
-      }
-      for (let i = 0; i < inner; i++) {
-        const a = (Math.PI * 2 * i) / inner + rand(-0.08, 0.08);
-        const sp = rand(outerSp * 0.28, outerSp * 0.56);
-        addSpark({
-          x, y, px: x, py: y,
-          vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-          drag: 0.96, gravity: 0.034, alpha: 1, decay: rand(0.012, 0.018),
-          size: rand(1.4, 2.0), color: pal[1], twinkle: true, phase: rand(0, 6.28)
-        });
+      // Default: Real Japanese Kamuro Golden Brocade Crown (massive 3D drooping gold rain + micro-crackle tips!)
+      const count = inlineMode ? 76 : 132;
+      const maxSp = inlineMode ? 5.2 : 7.8;
+      for (let i = 0; i < count; i++) {
+        const { sx, sy, sz } = random3DSphereDir(i, count);
+        const sp = maxSp * rand(0.70, 1.08);
+        addSpark(makeSparkObj(x, y, sx * sp, sy * sp, chem, {
+          drag: 0.964,
+          gravity: 0.056,
+          decay: rand(0.0062, 0.0098),
+          size: rand(1.6, 2.4),
+          depth: 0.68 + (sz + 1) * 0.32,
+          maxTrail: 9,
+          strobe: true,
+          crackle: !inlineMode && i % 6 === 0
+        }));
       }
       ensureLoop();
     };
 
-    const launchRocket = (targetX, targetY, shellType = "auto", paletteKey = "") => {
+    const launchRocket = (targetX, targetY, shellType = "auto", chemKey = "") => {
       if (REDUCED_MOTION) return;
       resize();
       const tx = targetX ?? rand(w * 0.14, w * 0.86);
-      const ty = targetY ?? rand(h * 0.14, h * 0.44);
-      const sx = tx + rand(-w * 0.09, w * 0.09);
-      const sy = h + 8;
-      const frames = Math.round(rand(28, 42));
-      const pal = PALETTES[paletteKey || (shellType === "heart" ? "rose" : "champagne")];
+      const ty = targetY ?? rand(h * 0.14, h * 0.42);
+      const sx = tx + rand(-w * 0.08, w * 0.08);
+      const sy = inlineMode ? h + 8 : h * 0.89;
+      const frames = Math.round(rand(26, 38));
+      audio?.playLaunchWhoosh();
       rockets.push({
         x: sx,
         y: sy,
-        px: sx,
-        py: sy,
+        trail: [[sx, sy]],
         vx: (tx - sx) / frames,
         vy: (ty - sy) / frames,
         framesLeft: frames,
         shellType,
-        paletteKey,
-        color: pal[0]
+        chemKey
       });
       ensureLoop();
+    };
+
+    const drawNightHorizonAndWater = (waterY) => {
+      // Subtle atmospheric night-sky horizon haze (distant river city glow)
+      const horizGrad = ctx.createLinearGradient(0, waterY - 68, 0, h);
+      horizGrad.addColorStop(0, "rgba(26, 18, 22, 0)");
+      horizGrad.addColorStop(0.58, "rgba(28, 20, 24, 0.55)");
+      horizGrad.addColorStop(0.60, "rgba(10, 8, 12, 0.92)");
+      horizGrad.addColorStop(1, "rgba(6, 5, 9, 0.98)");
+      ctx.fillStyle = horizGrad;
+      ctx.fillRect(0, waterY - 68, w, h - (waterY - 68));
+
+      // Whisper-subtle distant horizon shoreline
+      ctx.strokeStyle = "rgba(232, 198, 146, 0.12)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, waterY);
+      ctx.lineTo(w, waterY);
+      ctx.stroke();
+
+      // Mirror-rippled reflections of bursting flashes & lanterns on midnight water!
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, waterY, w, h - waterY);
+      ctx.clip();
+      ctx.globalCompositeOperation = "lighter";
+
+      for (const f of flashes) {
+        const reflY = waterY + (waterY - f.y) * 0.18;
+        const [r, g, b] = f.midColor || f.color;
+        for (let row = 0; row < 5; row++) {
+          const ry = reflY + row * 7;
+          const rw = f.r * (0.55 + row * 0.16);
+          const ra = f.alpha * (0.38 - row * 0.06);
+          if (ra <= 0.005) continue;
+          const rg = ctx.createRadialGradient(f.x, ry, 2, f.x, ry, rw);
+          rg.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${ra.toFixed(3)})`);
+          rg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = rg;
+          ctx.fillRect(f.x - rw, ry - 3, rw * 2, 6);
+        }
+      }
+
+      // Shimmering reflected sparks in the river
+      const stepStride = Math.max(1, Math.floor(particles.length / 80));
+      for (let i = 0; i < particles.length; i += stepStride) {
+        const p = particles[i];
+        if (p.y >= waterY || p.life < 0.25) continue;
+        const ry = waterY + (waterY - p.y) * 0.17 + Math.sin(p.x * 0.09 + p.phase) * 2.5;
+        if (ry > h) continue;
+        const col = sampleThermalColor(p.chem, p.life);
+        ctx.fillStyle = `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${(p.life * 0.22).toFixed(3)})`;
+        ctx.fillRect(p.x - 5, ry, 10, 1.6);
+      }
+
+      ctx.restore();
     };
 
     const step = () => {
@@ -2182,46 +2695,76 @@
         return;
       }
 
+      const waterY = h * 0.87;
+      // Gentle shifting high-altitude night breeze
+      windX = Math.sin(performance.now() * 0.00035) * 0.018;
+
       if (inlineMode) {
         ctx.clearRect(0, 0, w, h);
       } else {
-        // Silky long-exposure night-sky trail decay!
         ctx.globalCompositeOperation = "source-over";
-        ctx.fillStyle = "rgba(8, 6, 11, 0.20)";
+        ctx.fillStyle = "rgba(7, 5, 10, 0.24)";
         ctx.fillRect(0, 0, w, h);
 
-        // Twinkling midnight starfield
+        // Starlight
         for (const s of stars) {
           s.phase += s.speed;
-          const a = 0.22 + (Math.sin(s.phase) + 1) * 0.3;
-          ctx.fillStyle = `rgba(248, 236, 214, ${a.toFixed(3)})`;
+          const a = 0.18 + (Math.sin(s.phase) + 1) * 0.28;
+          ctx.fillStyle = `rgba(248, 238, 218, ${a.toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // Floating warm glowing Kongming wish lanterns
+        // Real Illuminated Pyrotechnic Smoke Clouds drifting in night breeze
+        for (let i = smokeClouds.length - 1; i >= 0; i--) {
+          const sm = smokeClouds[i];
+          sm.x += sm.vx;
+          sm.y += sm.vy;
+          sm.r += sm.grow;
+          sm.alpha -= sm.decay;
+          if (sm.alpha <= 0.003) {
+            smokeClouds.splice(i, 1);
+            continue;
+          }
+          const [r, g, b] = sm.color;
+          const sg = ctx.createRadialGradient(sm.x, sm.y, 2, sm.x, sm.y, sm.r);
+          sg.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${sm.alpha.toFixed(3)})`);
+          sg.addColorStop(0.55, `rgba(${Math.round(r * 0.55)}, ${Math.round(g * 0.5)}, ${Math.round(b * 0.5)}, ${(sm.alpha * 0.45).toFixed(3)})`);
+          sg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Floating warm glowing Kongming Wish Lanterns
         if (enableLanterns) {
           for (const l of lanterns) {
             l.y -= l.vy;
             l.swayPhase += l.swaySpeed;
             l.x += Math.sin(l.swayPhase) * 0.22;
             if (l.y < -30) {
-              l.y = h + rand(15, 60);
+              l.y = waterY - 8;
               l.x = rand(w * 0.08, w * 0.92);
             }
-            const glow = ctx.createRadialGradient(l.x, l.y, 1, l.x, l.y, l.size * 2.8);
-            glow.addColorStop(0, `rgba(255, 206, 134, ${(l.alpha * 0.52).toFixed(3)})`);
-            glow.addColorStop(0.5, `rgba(226, 132, 74, ${(l.alpha * 0.16).toFixed(3)})`);
+            const glow = ctx.createRadialGradient(l.x, l.y, 1, l.x, l.y, l.size * 3.1);
+            glow.addColorStop(0, `rgba(255, 212, 142, ${(l.alpha * 0.52).toFixed(3)})`);
+            glow.addColorStop(0.48, `rgba(224, 128, 68, ${(l.alpha * 0.16).toFixed(3)})`);
             glow.addColorStop(1, "rgba(0,0,0,0)");
             ctx.fillStyle = glow;
             ctx.beginPath();
-            ctx.arc(l.x, l.y, l.size * 2.8, 0, Math.PI * 2);
+            ctx.arc(l.x, l.y, l.size * 3.1, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.fillStyle = `rgba(255, 222, 162, ${(l.alpha * 0.85).toFixed(3)})`;
+            // Subtle realistic paper lantern trapezoid glow
+            ctx.fillStyle = `rgba(255, 224, 166, ${(l.alpha * 0.88).toFixed(3)})`;
             ctx.beginPath();
-            ctx.roundRect ? ctx.roundRect(l.x - l.size * 0.36, l.y - l.size * 0.5, l.size * 0.72, l.size * 0.92, 3) : ctx.rect(l.x - l.size * 0.36, l.y - l.size * 0.5, l.size * 0.72, l.size * 0.92);
+            ctx.moveTo(l.x - l.size * 0.38, l.y - l.size * 0.48);
+            ctx.lineTo(l.x + l.size * 0.38, l.y - l.size * 0.48);
+            ctx.lineTo(l.x + l.size * 0.26, l.y + l.size * 0.44);
+            ctx.lineTo(l.x - l.size * 0.26, l.y + l.size * 0.44);
+            ctx.closePath();
             ctx.fill();
           }
         }
@@ -2229,17 +2772,19 @@
 
       ctx.globalCompositeOperation = "lighter";
 
-      // Soft sky flash blooms
+      // Atmospheric Detonation Sky Flashes
       for (let i = flashes.length - 1; i >= 0; i--) {
         const f = flashes[i];
-        f.alpha *= 0.88;
+        f.alpha *= 0.86;
         if (f.alpha <= 0.008) {
           flashes.splice(i, 1);
           continue;
         }
         const [r, g, b] = f.color;
+        const [mr, mg, mb] = f.midColor || f.color;
         const grad = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, f.r);
         grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${f.alpha.toFixed(3)})`);
+        grad.addColorStop(0.38, `rgba(${mr}, ${mg}, ${mb}, ${(f.alpha * 0.48).toFixed(3)})`);
         grad.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -2247,86 +2792,115 @@
         ctx.fill();
       }
 
-      // Ascending launch comets
+      // Ascending Golden Launch Comets with tapered spark trails
       for (let i = rockets.length - 1; i >= 0; i--) {
         const rk = rockets[i];
-        rk.px = rk.x;
-        rk.py = rk.y;
-        rk.x += rk.vx;
+        rk.x += rk.vx + windX * 4;
         rk.y += rk.vy;
+        rk.vy *= 0.992;
         rk.framesLeft--;
+        rk.trail.push([rk.x, rk.y]);
+        if (rk.trail.length > 7) rk.trail.shift();
 
-        const [r, g, b] = rk.color;
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.92)`;
-        ctx.lineWidth = 2.1;
-        ctx.beginPath();
-        ctx.moveTo(rk.px, rk.py);
-        ctx.lineTo(rk.x, rk.y);
-        ctx.stroke();
+        for (let k = 1; k < rk.trail.length; k++) {
+          const frac = k / rk.trail.length;
+          ctx.strokeStyle = `rgba(255, 224, 166, ${(frac * 0.85).toFixed(3)})`;
+          ctx.lineWidth = frac * 2.4;
+          ctx.beginPath();
+          ctx.moveTo(rk.trail[k - 1][0], rk.trail[k - 1][1]);
+          ctx.lineTo(rk.trail[k][0], rk.trail[k][1]);
+          ctx.stroke();
+        }
 
-        // Trailing warm ember
+        // Trailing ember flakes shed from ascending shell fuse
         if (Math.random() > 0.35) {
-          addSpark({
-            x: rk.x, y: rk.y, px: rk.x, py: rk.y,
-            vx: rand(-0.4, 0.4), vy: rand(0.2, 0.8),
-            drag: 0.92, gravity: 0.04, alpha: 0.72, decay: 0.045,
-            size: 1.2, color: [255, 224, 168], twinkle: false, phase: 0
-          });
+          addSpark(makeSparkObj(rk.x, rk.y, rand(-0.45, 0.45), rand(0.3, 1.1), CHEM.kamuro, {
+            drag: 0.92, gravity: 0.045, decay: 0.055, size: 1.1, maxTrail: 3
+          }));
         }
 
         if (rk.framesLeft <= 0) {
-          detonate(rk.x, rk.y, rk.shellType, rk.paletteKey);
+          detonate(rk.x, rk.y, rk.shellType, rk.chemKey);
           rockets.splice(i, 1);
         }
       }
 
-      // Physics Hanabi Sparks
+      // Photorealistic 3D Tapered Sparks with Thermal Cooling + Starburst Specular Head!
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.px = p.x;
-        p.py = p.y;
         p.x += p.vx;
         p.y += p.vy;
-        p.vx *= p.drag;
+        p.vx = p.vx * p.drag + windX;
         p.vy = p.vy * p.drag + p.gravity;
-        p.alpha -= p.decay;
+        p.life -= p.decay;
 
-        if (p.alpha <= 0.025) {
-          // Secondary brocade tip micro-crackle
-          if (p.crackle) {
+        p.trail.push([p.x, p.y]);
+        if (p.trail.length > p.maxTrail) p.trail.shift();
+
+        if (p.life <= 0.025) {
+          if (p.split) {
+            // Palm frond tip crossette mini-burst!
+            for (let k = 0; k < 10; k++) {
+              const ca = (Math.PI * 2 * k) / 10 + rand(-0.2, 0.2);
+              const csp = rand(1.1, 2.5);
+              addSpark(makeSparkObj(p.x, p.y, Math.cos(ca) * csp, Math.sin(ca) * csp, CHEM.champagne, {
+                drag: 0.945, gravity: 0.036, decay: rand(0.022, 0.034), size: 1.4, maxTrail: 5, strobe: true
+              }));
+            }
+          } else if (p.crackle) {
             for (let k = 0; k < 4; k++) {
               const ca = rand(0, Math.PI * 2);
-              const csp = rand(0.5, 1.5);
-              addSpark({
-                x: p.x, y: p.y, px: p.x, py: p.y,
-                vx: Math.cos(ca) * csp, vy: Math.sin(ca) * csp,
-                drag: 0.93, gravity: 0.03, alpha: 0.85, decay: 0.045,
-                size: 1.3, color: [255, 248, 228], twinkle: true, phase: 0
-              });
+              const csp = rand(0.5, 1.4);
+              addSpark(makeSparkObj(p.x, p.y, Math.cos(ca) * csp, Math.sin(ca) * csp, CHEM.pearl, {
+                drag: 0.93, gravity: 0.028, decay: 0.048, size: 1.2, maxTrail: 3, strobe: true
+              }));
             }
           }
           particles.splice(i, 1);
           continue;
         }
 
-        let drawAlpha = p.alpha;
-        if (p.twinkle) {
-          p.phase += 0.36;
-          drawAlpha *= 0.62 + 0.38 * Math.sin(p.phase);
+        let drawAlpha = Math.min(1, p.life * 1.15) * p.depth;
+        if (p.strobe) {
+          p.phase += 0.44;
+          drawAlpha *= 0.56 + 0.44 * Math.sin(p.phase);
         }
-        const [r, g, b] = p.color;
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${Math.max(0, drawAlpha).toFixed(3)})`;
-        ctx.lineWidth = p.size;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(p.px, p.py);
-        ctx.lineTo(p.x, p.y);
-        ctx.stroke();
+        const [r, g, b] = sampleThermalColor(p.chem, p.life);
+        const tLen = p.trail.length;
+
+        // 1. Multi-segment tapered incandescent filament trail
+        if (tLen >= 2) {
+          for (let k = 1; k < tLen; k++) {
+            const frac = k / (tLen - 1);
+            const segAlpha = drawAlpha * frac * 0.85;
+            ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${Math.max(0, segAlpha).toFixed(3)})`;
+            ctx.lineWidth = Math.max(0.45, p.size * p.depth * frac);
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(p.trail[k - 1][0], p.trail[k - 1][1]);
+            ctx.lineTo(p.trail[k][0], p.trail[k][1]);
+            ctx.stroke();
+          }
+        }
+
+        // 2. White-hot optical head glow on bright foreground stars
+        if (p.life > 0.28 && p.depth > 0.82) {
+          const headR = p.size * 2.1;
+          ctx.fillStyle = `rgba(255, 252, 240, ${(drawAlpha * 0.58).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, headR * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       ctx.globalCompositeOperation = "source-over";
 
-      const hasWork = rockets.length > 0 || particles.length > 0 || flashes.length > 0 || !inlineMode;
+      // Draw shimmering midnight river horizon & live reflections at bottom of full-screen Gala!
+      if (!inlineMode) {
+        drawNightHorizonAndWater(waterY);
+      }
+
+      const hasWork = rockets.length > 0 || particles.length > 0 || flashes.length > 0 || smokeClouds.length > 0 || !inlineMode;
       if (hasWork) {
         rafId = requestAnimationFrame(step);
       } else {
@@ -2339,22 +2913,22 @@
     const launchHeartAndWillow = () => {
       resize();
       launchRocket(w * 0.5, h * 0.25, "heart", "rose");
-      setTimeout(() => launchRocket(w * 0.26, h * 0.28, "willow", "champagne"), 260);
-      setTimeout(() => launchRocket(w * 0.74, h * 0.26, "willow", "royal"), 480);
+      setTimeout(() => launchRocket(w * 0.24, h * 0.28, "kamuro", "kamuro"), 280);
+      setTimeout(() => launchRocket(w * 0.76, h * 0.26, "willow", "champagne"), 500);
     };
 
     const launchSymphony = () => {
       resize();
       const cues = [
-        { t: 0, x: 0.5, y: 0.26, type: "brocade", pal: "champagne" },
-        { t: 220, x: 0.24, y: 0.30, type: "willow", pal: "royal" },
-        { t: 420, x: 0.76, y: 0.28, type: "willow", pal: "sunset" },
-        { t: 920, x: 0.5, y: 0.24, type: "heart", pal: "rose" },
-        { t: 1380, x: 0.32, y: 0.22, type: "peony", pal: "rose" },
-        { t: 1580, x: 0.68, y: 0.24, type: "ring", pal: "pearl" },
-        { t: 2250, x: 0.18, y: 0.32, type: "brocade", pal: "champagne" },
-        { t: 2450, x: 0.5, y: 0.20, type: "brocade", pal: "royal" },
-        { t: 2650, x: 0.82, y: 0.30, type: "brocade", pal: "sunset" }
+        { t: 0, x: 0.5, y: 0.25, type: "kamuro", pal: "kamuro" },
+        { t: 240, x: 0.24, y: 0.29, type: "palm", pal: "kamuro" },
+        { t: 440, x: 0.76, y: 0.27, type: "double_peony", pal: "rose" },
+        { t: 980, x: 0.5, y: 0.24, type: "heart", pal: "rose" },
+        { t: 1450, x: 0.30, y: 0.23, type: "willow", pal: "champagne" },
+        { t: 1680, x: 0.70, y: 0.23, type: "saturn", pal: "pearl" },
+        { t: 2350, x: 0.18, y: 0.30, type: "kamuro", pal: "kamuro" },
+        { t: 2550, x: 0.50, y: 0.20, type: "kamuro", pal: "coral" },
+        { t: 2750, x: 0.82, y: 0.29, type: "kamuro", pal: "champagne" }
       ];
       cues.forEach((c) => {
         setTimeout(() => {
@@ -2370,6 +2944,7 @@
       rafId = 0;
       rockets.length = 0;
       particles.length = 0;
+      smokeClouds.length = 0;
       flashes.length = 0;
       ctx.clearRect(0, 0, w, h);
     };
@@ -2377,13 +2952,12 @@
     resize();
     window.addEventListener("resize", resize, { passive: true });
 
-    // Interactive click/tap launches custom firework (every 3rd tap blooms a Heart Constellation!)
     const clickTarget = inlineMode ? containerEl : canvas;
     clickTarget.addEventListener("click", (e) => {
       if (inlineMode && e.target.closest("button, a, form, textarea, input")) return;
       const rect = clickTarget.getBoundingClientRect();
       const tx = e.clientX - rect.left;
-      const ty = Math.min(rect.height * 0.68, Math.max(rect.height * 0.1, e.clientY - rect.top));
+      const ty = Math.min(rect.height * 0.64, Math.max(rect.height * 0.1, e.clientY - rect.top));
       tapCounter++;
       const shell = tapCounter % 3 === 0 ? "heart" : "auto";
       launchRocket(tx, ty, shell);
@@ -2475,6 +3049,9 @@
       document.body.classList.add("is-gala-open");
       requestAnimationFrame(() => overlay.classList.add("is-visible"));
       stage?.startAmbient();
+      if (audio.isEnabled()) {
+        state.soundtrack?.ensurePlayingForGala();
+      }
     };
 
     const triggerZeroHourSymphony = () => {
@@ -2485,30 +3062,30 @@
 
       audio.playMidnightChime();
 
-      // 3-Act Choreographed Grand Midnight Fireworks Symphony (~16 seconds!)
+      // 3-Act Choreographed Realistic 3D Midnight Hanabi Symphony!
       const w = window.innerWidth;
       const h = window.innerHeight;
       const choreography = [
-        // Act I: Twin-City Grand Opening Salvo
-        { t: 0, x: 0.5, y: 0.24, type: "brocade", pal: "champagne" },
-        { t: 180, x: 0.22, y: 0.28, type: "willow", pal: "royal" },
-        { t: 320, x: 0.78, y: 0.26, type: "willow", pal: "sunset" },
-        { t: 700, x: 0.38, y: 0.22, type: "peony", pal: "rose" },
-        { t: 880, x: 0.62, y: 0.22, type: "peony", pal: "champagne" },
-        // Act II: Twin Rose-Gold Heart Constellations & Saturn Rings
-        { t: 1650, x: 0.5, y: 0.26, type: "heart", pal: "rose" },
-        { t: 2250, x: 0.24, y: 0.32, type: "ring", pal: "pearl" },
-        { t: 2450, x: 0.76, y: 0.32, type: "ring", pal: "champagne" },
-        { t: 3150, x: 0.36, y: 0.25, type: "heart", pal: "rose" },
-        { t: 3450, x: 0.64, y: 0.25, type: "heart", pal: "sunset" },
-        // Act III: Grand Golden Willow & Brocade Sky Curtain Finale
-        { t: 4400, x: 0.16, y: 0.30, type: "willow", pal: "champagne" },
-        { t: 4650, x: 0.38, y: 0.22, type: "brocade", pal: "royal" },
-        { t: 4900, x: 0.62, y: 0.22, type: "brocade", pal: "rose" },
-        { t: 5150, x: 0.84, y: 0.30, type: "willow", pal: "champagne" },
-        { t: 5900, x: 0.5, y: 0.20, type: "brocade", pal: "champagne" },
-        { t: 6200, x: 0.30, y: 0.26, type: "brocade", pal: "sunset" },
-        { t: 6450, x: 0.70, y: 0.26, type: "brocade", pal: "pearl" }
+        // Act I: Grand Kamuro & Golden Palm Opening Salvo
+        { t: 0,    x: 0.50, y: 0.23, type: "kamuro",       pal: "kamuro" },
+        { t: 220,  x: 0.22, y: 0.28, type: "palm",         pal: "kamuro" },
+        { t: 380,  x: 0.78, y: 0.26, type: "palm",         pal: "kamuro" },
+        { t: 780,  x: 0.36, y: 0.21, type: "double_peony", pal: "rose" },
+        { t: 960,  x: 0.64, y: 0.21, type: "double_peony", pal: "champagne" },
+        // Act II: Romantic Rose-Gold Heart Constellations & 3D Saturn Rings
+        { t: 1750, x: 0.50, y: 0.25, type: "heart",        pal: "rose" },
+        { t: 2400, x: 0.24, y: 0.30, type: "saturn",       pal: "pearl" },
+        { t: 2620, x: 0.76, y: 0.30, type: "saturn",       pal: "champagne" },
+        { t: 3350, x: 0.35, y: 0.24, type: "heart",        pal: "rose" },
+        { t: 3650, x: 0.65, y: 0.24, type: "heart",        pal: "coral" },
+        // Act III: Cascading Golden Willow & Grand Brocade Sky Curtain Finale
+        { t: 4650, x: 0.16, y: 0.28, type: "willow",       pal: "champagne" },
+        { t: 4920, x: 0.38, y: 0.21, type: "kamuro",       pal: "kamuro" },
+        { t: 5180, x: 0.62, y: 0.21, type: "double_peony", pal: "ruby" },
+        { t: 5440, x: 0.84, y: 0.28, type: "willow",       pal: "champagne" },
+        { t: 6250, x: 0.50, y: 0.19, type: "kamuro",       pal: "kamuro" },
+        { t: 6550, x: 0.28, y: 0.25, type: "kamuro",       pal: "coral" },
+        { t: 6800, x: 0.72, y: 0.25, type: "kamuro",       pal: "pearl" }
       ];
 
       choreography.forEach((c) => {
@@ -2519,13 +3096,12 @@
         showWaveTimers.push(tid);
       });
 
-      // Gentle ongoing celebratory fireworks rhythm while viewing the night sky
       showTimer = setInterval(() => {
         if (!openState || document.hidden) return;
         const rx = window.innerWidth * (0.14 + Math.random() * 0.72);
-        const ry = window.innerHeight * (0.14 + Math.random() * 0.34);
+        const ry = window.innerHeight * (0.14 + Math.random() * 0.32);
         stage?.launchRocket(rx, ry, Math.random() > 0.78 ? "heart" : "auto");
-      }, 1750);
+      }, 1900);
     };
 
     const paintCountdownBeat = (n) => {
@@ -2537,10 +3113,9 @@
         cdRing.classList.add("is-tick");
       }
       audio.playTick(n);
-      // Launch a subtle anticipation spark on final 3 beats
       if (n <= 3 && openState) {
         const rx = window.innerWidth * (n === 3 ? 0.24 : n === 2 ? 0.76 : 0.5);
-        const ry = window.innerHeight * 0.32;
+        const ry = window.innerHeight * 0.30;
         stage?.launchRocket(rx, ry, "willow", "champagne");
       }
     };
@@ -2556,11 +3131,8 @@
       paintCountdownBeat(rem);
       cdInterval = setInterval(() => {
         rem--;
-        if (rem <= 0) {
-          triggerZeroHourSymphony();
-        } else {
-          paintCountdownBeat(rem);
-        }
+        if (rem <= 0) triggerZeroHourSymphony();
+        else paintCountdownBeat(rem);
       }, 1000);
     };
 
@@ -2607,13 +3179,14 @@
       }, 480);
     };
 
-    // Wire Gala Controls
     $("m26-gala-close-btn")?.addEventListener("click", close);
     soundBtn?.addEventListener("click", () => {
       const next = !audio.isEnabled();
       audio.setEnabled(next);
+      if (!next) state.soundtrack?.stop();
+      else state.soundtrack?.ensurePlayingForGala();
       soundBtn.setAttribute("aria-pressed", String(next));
-      soundBtn.textContent = next ? "♪ 烟花礼钟：开" : "♪ 烟花礼钟：静音";
+      soundBtn.textContent = next ? "♪ 烟花配乐：开" : "♪ 烟花配乐：静音";
     });
     $("m26-gala-salvo-btn")?.addEventListener("click", () => stage?.launchSymphony());
     $("m26-gala-heart-btn")?.addEventListener("click", () => stage?.launchHeartAndWillow());
