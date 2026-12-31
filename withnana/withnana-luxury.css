@@ -4748,9 +4748,18 @@ body.is-candlelight .wn-pet-svg,
     font-size: 1.04rem !important;
   }
   .wn-modal-close {
-    width: 36px !important;
-    height: 36px !important;
+    position: relative;
+    width: 40px !important;
+    height: 40px !important;
     font-size: 1.25rem !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .wn-modal-close::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
   }
   .wn-modal-body {
     padding: 0.72rem 1rem 0.85rem !important;
@@ -8591,9 +8600,18 @@ body.is-candlelight .wn-ca-cover-banner {
   white-space: nowrap;
 }
 .wn-lb-head-row .wn-modal-close {
+  position: relative;
   flex-shrink: 0;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.wn-lb-head-row .wn-modal-close::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 .wn-lb-actions {
   display: flex;
@@ -11201,13 +11219,21 @@ body.is-candlelight .wn-ps-heat-meta strong {
   color: var(--muted);
 }
 .wn-ps-heat-stop {
-  padding: 4px 10px;
+  position: relative;
+  min-height: 36px;
+  padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid rgba(186, 108, 84, 0.38);
   background: transparent;
   color: var(--text);
-  font-size: 0.72rem;
+  font-size: 0.76rem;
+  font-weight: 600;
   cursor: pointer;
+}
+.wn-ps-heat-stop::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 .wn-ps-acts {
   display: grid;
@@ -11280,4 +11306,11 @@ body.is-candlelight .wn-ps-btn.is-sos {
 .wn-hms-card {
   content-visibility: auto;
   contain-intrinsic-size: auto 180px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wn-ps-heat-orb,
+  .wn-nye-ring.is-beat strong {
+    animation: none !important;
+  }
 }

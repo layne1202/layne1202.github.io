@@ -679,8 +679,8 @@
               : `✦ ${p.adminName || p.cityName} · 已点亮`;
             layer.bindTooltip(label, { sticky: true, className: "wn-leaflet-tip" });
             layer.on("click", () => {
-              if (p.cityKey && typeof this.openCityDossier === "function") {
-                this.openCityDossier(p.cityKey);
+              if (p.cityKey && typeof this.selectCity === "function") {
+                this.selectCity(p.cityKey, true, true);
               }
             });
           }

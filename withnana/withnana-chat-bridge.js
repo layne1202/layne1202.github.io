@@ -7,16 +7,27 @@
   "use strict";
 
   const GYM_BASE = "/api/journal/withnana/gym";
+  const LAMP_STORAGE_KEY = "withnana-lamp-state-v2";
+
+  function getBeijingToday() {
+    return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+
+  function getLampCycleKey() {
+    // Shift Beijing time (UTC+8) back 6h (UTC+2) so hours 00:00..05:59 belong to yesterday's lamp cycle
+    const d = new Date(Date.now() + 2 * 3600 * 1000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  }
 
   const SPORTS = [
-    { id: "badminton", label: "羽毛球", icon: "🏸", hasDist: false },
-    { id: "incline", label: "爬坡走", icon: "⛰️", hasDist: true },
-    { id: "posture", label: "体态改善", icon: "🧘‍♀️", hasDist: false },
-    { id: "run", label: "跑步", icon: "🏃", hasDist: true },
-    { id: "swim", label: "游泳", icon: "🏊", hasDist: true },
-    { id: "strength", label: "力量训练", icon: "🏋️", hasDist: false },
-    { id: "cycling", label: "骑行", icon: "🚴", hasDist: true },
-    { id: "stretch", label: "拉伸放松", icon: "✨", hasDist: false }
+    { id: "badminton", name: "羽毛球", label: "羽毛球", icon: "🏸", hasDist: false },
+    { id: "incline", name: "爬坡走", label: "爬坡走", icon: "⛰️", hasDist: true },
+    { id: "posture", name: "体态改善", label: "体态改善", icon: "🧘‍♀️", hasDist: false },
+    { id: "run", name: "跑步", label: "跑步", icon: "🏃", hasDist: true },
+    { id: "swim", name: "游泳", label: "游泳", icon: "🏊", hasDist: true },
+    { id: "strength", name: "力量训练", label: "力量训练", icon: "🏋️", hasDist: false },
+    { id: "cycling", name: "骑行", label: "骑行", icon: "🚴", hasDist: true },
+    { id: "stretch", name: "拉伸放松", label: "拉伸放松", icon: "✨", hasDist: false }
   ];
   const SPORT_MAP = Object.fromEntries(SPORTS.map((s) => [s.id, s]));
 
@@ -32,7 +43,7 @@
     activeTab: "now",
     viewer: { role: "him", isOwner: false },
     profile: { him: { name: "振国" }, her: { name: "娜娜" } },
-    today: new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10),
+    today: getBeijingToday(),
     messages: [],
     unreadChatCount: 0,
     lastChatSyncAt: "",
@@ -114,9 +125,12 @@
     return SPORT_MAP[k] ? k : "posture";
   }
 
-  function formatDistDisplay(km) {
-    const n = Number(km);
+  function formatDistDisplay(typeOrKm, maybeKm) {
+    const hasType = maybeKm !== undefined;
+    const type = hasType ? String(typeOrKm || "").trim().toLowerCase() : "";
+    const n = Number(hasType ? maybeKm : typeOrKm);
     if (!Number.isFinite(n) || n <= 0) return "";
+    if (type === "swim") return `${Math.round(n * 1000)} m`;
     return n >= 10 ? `${n.toFixed(1)} km` : `${n.toFixed(2)} km`;
   }
 
@@ -160,9 +174,13 @@
     });
   }
 
-  function openModal(id) {
+  function openModal(id, customTitle) {
     const el = document.getElementById(id);
     if (!el) return;
+    if (id === "kr-chat-workout-modal") {
+      const titleEl = el.querySelector(".kr-modal-head h3");
+      if (titleEl) titleEl.textContent = customTitle || "分享运动战绩";
+    }
     el.hidden = false;
     document.body.classList.add("wn-modal-open");
   }
@@ -171,6 +189,10 @@
     const el = document.getElementById(id);
     if (!el) return;
     el.hidden = true;
+    if (id === "kr-chat-workout-modal") {
+      const titleEl = el.querySelector(".kr-modal-head h3");
+      if (titleEl) titleEl.textContent = "分享运动战绩";
+    }
     const anyOpen = document.querySelector(".wn-modal:not([hidden]), .kr-modal:not([hidden])");
     if (!anyOpen) document.body.classList.remove("wn-modal-open");
   }
@@ -310,6 +332,8 @@
   }
 
   async function ensureWorkoutsLoaded() {
+    const titleEl = document.querySelector("#kr-chat-workout-modal .kr-modal-head h3");
+    if (titleEl) titleEl.textContent = "分享运动战绩";
     if (workoutsLoaded || !chatState.authenticated) return;
     workoutsLoaded = true;
     const res = await apiFetch(`${GYM_BASE}/bootstrap`);
@@ -362,9 +386,13 @@
     // Gentle Cottage Period Care linkage (soft, non-intrusive hint for him when Nana is on period/cramp day)
     if (myRole() === "him") {
       const pc = wnStateRef?.cottageV2?.prefs?.periodCare;
-      const today = chatState.today;
-      const activeCycle = (pc?.cycles || []).find((c) => c?.start && today >= c.start && (!c.end || today <= c.end));
-      const todayCramp = (pc?.crampLogs || []).includes(today);
+      const today = chatState.today || getBeijingToday();
+      const activeCycle = (pc?.cycles || []).find((c) => {
+        const start = c?.startDate || c?.start;
+        const end = c?.endDate || c?.end;
+        return Boolean(start && today >= start && (!end || today <= end));
+      });
+      const todayCramp = (pc?.crampLogs || []).some((x) => (typeof x === "string" ? x : x?.date) === today);
       if (activeCycle || todayCramp) {
         parts.push("🫖 暖茶关怀期");
       }
@@ -375,12 +403,11 @@
   function openGallerySharePicker(onPick) {
     const photos = (wnStateRef?.photos || []).filter((ph) => ph && !ph.isSealed && ph.thumbData).slice(0, 24);
     const listEl = document.getElementById("kr-chat-wk-pick-list");
-    const titleEl = document.querySelector("#kr-chat-workout-modal .kr-modal-head h3");
     if (!listEl) return;
-    if (titleEl) titleEl.textContent = "🖼️ 从影壁挑选合照发进聊天";
+    const modalTitle = "🖼️ 从影壁挑选合照发进聊天";
     if (!photos.length) {
       listEl.innerHTML = `<div style="padding:24px;text-align:center;color:var(--kr-muted);font-size:0.84rem;">影壁还没有照片，先去影壁上传合影吧 ✦</div>`;
-      openModal("kr-chat-workout-modal");
+      openModal("kr-chat-workout-modal", modalTitle);
       return;
     }
     listEl.innerHTML = `
@@ -409,7 +436,7 @@
         });
       });
     });
-    openModal("kr-chat-workout-modal");
+    openModal("kr-chat-workout-modal", modalTitle);
   }
 
   function renderSilentCareStrip() {
@@ -419,7 +446,7 @@
       strip.hidden = true;
       return;
     }
-    const today = chatState.today;
+    const today = chatState.today || getBeijingToday();
     try {
       if (localStorage.getItem("wn-care-strip-dismissed") === today) {
         strip.hidden = true;
@@ -427,6 +454,16 @@
       }
     } catch {}
     const pc = wnStateRef?.cottageV2?.prefs?.periodCare;
+    const cycles = Array.isArray(pc?.cycles) ? pc.cycles : [];
+    const isOnPeriod = cycles.some((c) => {
+      const start = c?.startDate || c?.start;
+      const end = c?.endDate || c?.end;
+      return Boolean(start && today >= start && (!end || today <= end));
+    });
+    if (isOnPeriod) {
+      strip.hidden = true;
+      return;
+    }
     const cramps = Array.isArray(pc?.crampLogs) ? pc.crampLogs : [];
     const latestCramp = cramps
       .map((c) => (typeof c === "string" ? c : c?.date))
@@ -437,9 +474,17 @@
       strip.hidden = true;
       return;
     }
+    const cycleStartedAfterCramp = cycles.some((c) => {
+      const start = c?.startDate || c?.start;
+      return Boolean(start && start >= latestCramp);
+    });
+    if (cycleStartedAfterCramp) {
+      strip.hidden = true;
+      return;
+    }
     const diffDays = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${latestCramp}T00:00:00Z`)) / 86400000);
     if (diffDays >= 6 && diffDays <= 10) {
-      const left = Math.max(0, 9 - diffDays);
+      const left = Math.max(0, 8 - diffDays);
       const msg = left === 0
         ? "🫖 贴心提示：今天大约是娜娜预计经期日，记得多哄哄她、备好暖意～"
         : `🫖 贴心提示：距娜娜预计经期还有约 ${left} 天，这几天记得多顺着她、别惹生气～`;
@@ -489,9 +534,7 @@
 
   function openMusicSharePicker(onPick) {
     const listEl = document.getElementById("kr-chat-wk-pick-list");
-    const titleEl = document.querySelector("#kr-chat-workout-modal .kr-modal-head h3");
     if (!listEl) return;
-    if (titleEl) titleEl.textContent = "🎵 递给 TA 一首小屋黑胶";
     const builtIn = window.WithNanaCottageData?.VINYL_TRACKS || [
       { id: "vinyl_rain", title: "雨夜黑胶 · 暖灯慢摇", artist: "千里暖居精选" },
       { id: "vinyl_dawn", title: "清晨咖啡 · 轻爵士", artist: "千里暖居精选" },
@@ -522,14 +565,12 @@
         if (t) await onPick(t);
       });
     });
-    openModal("kr-chat-workout-modal");
+    openModal("kr-chat-workout-modal", "🎵 递给 TA 一首小屋黑胶");
   }
 
   function openSyncTogetherPicker(onPick) {
     const listEl = document.getElementById("kr-chat-wk-pick-list");
-    const titleEl = document.querySelector("#kr-chat-workout-modal .kr-modal-head h3");
     if (!listEl) return;
-    if (titleEl) titleEl.textContent = "⏱️ 邀 TA 异地同步做一件事";
     const presets = [
       { kind: "movie", emoji: "🎬", title: "3-2-1 一起点开同一部电影", durationMin: 90 },
       { kind: "pelvis", emoji: "🧘‍♀️", title: "一起做 8 分钟骨盆回正", durationMin: 8 },
@@ -555,7 +596,7 @@
         if (it) await onPick(it);
       });
     });
-    openModal("kr-chat-workout-modal");
+    openModal("kr-chat-workout-modal", "⏱️ 邀 TA 异地同步做一件事");
   }
 
   function handleCottageEventJump(eventKind, targetId) {
@@ -588,11 +629,29 @@
   }
 
   async function turnOffCottageLamp() {
+    const cycle = getLampCycleKey();
     const res = await apiFetch("/api/journal/withnana/home/prefs", {
       method: "PUT",
-      body: JSON.stringify({ lampState: { isOn: false, mode: "off" } })
+      body: JSON.stringify({ lampState: { cycle, level: 0 } })
     });
     if (res.ok) {
+      const savedLamp = res.data?.cottageV2?.prefs?.lampState || {
+        cycle,
+        level: 0,
+        by: myRole(),
+        updatedAt: new Date().toISOString()
+      };
+      if (wnStateRef) {
+        if (res.data?.cottageV2) {
+          wnStateRef.cottageV2 = res.data.cottageV2;
+        } else {
+          wnStateRef.cottageV2 = wnStateRef.cottageV2 || {};
+          wnStateRef.cottageV2.prefs = wnStateRef.cottageV2.prefs || {};
+          wnStateRef.cottageV2.prefs.lampState = savedLamp;
+        }
+      }
+      try { localStorage.setItem(LAMP_STORAGE_KEY, JSON.stringify(savedLamp)); } catch {}
+      window.__wnCottageCtrl?.syncState?.(false);
       hostRef?.showToast?.("🌙 已顺手熄灭小屋台灯，晚安好梦 ✦", 2400);
       spawnEmojiBomb("🌙", 10);
     } else {
@@ -665,6 +724,7 @@
     onCottageBoot(wnState, hostHelpers) {
       wnStateRef = wnState || wnStateRef;
       hostRef = hostHelpers || hostRef;
+      chatState.today = getBeijingToday();
       chatState.authenticated = Boolean(wnState?.authenticated);
       if (wnState?.viewer) chatState.viewer = { ...wnState.viewer };
       if (wnState?.profile) chatState.profile = wnState.profile;
@@ -689,6 +749,7 @@
       chatState.activeTab = tab;
       document.body.classList.toggle("is-wn-chat-tab", tab === "chat");
       if (tab === "chat") {
+        chatState.today = getBeijingToday();
         bindModalCloseHandlers();
         renderSilentCareStrip();
         syncMobileChatViewport();
@@ -706,9 +767,19 @@
     onLogout() {
       chatState.authenticated = false;
       chatState.messages = [];
+      chatState.coupons = [];
+      chatState.activeInvites = [];
+      chatState.workouts = [];
+      chatState.partnerStatuses = { him: null, her: null };
       chatState.unreadChatCount = 0;
+      chatState.lastChatSyncAt = "";
       hydrated = false;
+      hydrating = false;
       booted = false;
+      workoutsLoaded = false;
+      wnStateRef = null;
+      try { localStorage.removeItem(CHAT_SWR_KEY); } catch {}
+      document.body.classList.remove("is-wn-chat-tab", "is-wn-kb-open");
       renderNavBadges();
       window.KineticChat?.onLogout?.();
     }

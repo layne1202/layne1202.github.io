@@ -29,6 +29,9 @@
 
   const SET_CYCLE = ["N", "W", "D", "F"];
   const SET_LABEL = { N: "", W: "W", D: "D", F: "F" };
+  function normalizeSetType(raw) {
+    return SET_CYCLE.includes(raw) ? raw : "N";
+  }
 
   // Built-in bilingual exercise catalog tailored for both gym strength & posture/home sculpting
   const BUILTIN_EXERCISES = [
@@ -81,6 +84,7 @@
   let pickerMuscle = "all";
   let modalsMounted = false;
   let loadedForRole = "";
+  let activeHistoryCache = null;
 
   function kr() {
     return window.KineticRoom;
@@ -315,33 +319,6 @@
         </div>
       </div>
 
-      <!-- Exercise Picker Modal -->
-      <div id="kr-og-picker-modal" class="kr-modal" hidden>
-        <div class="kr-modal-backdrop" data-og-close="kr-og-picker-modal"></div>
-        <div class="kr-modal-sheet" role="dialog" aria-modal="true" aria-label="动作库选择">
-          <div class="kr-modal-head">
-            <h3>动作库（支持自定义）</h3>
-            <button type="button" class="kr-modal-close" data-og-close="kr-og-picker-modal">×</button>
-          </div>
-          <div class="kr-modal-body">
-            <input id="kr-og-picker-q" type="search" class="kr-input" placeholder="搜索中文或英文动作名（如 深蹲 / 骨盆 / Bench）…">
-            <div id="kr-og-picker-chips" class="kr-og-picker-chips"></div>
-            <div id="kr-og-picker-list" class="kr-og-picker-list"></div>
-            <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--kr-border);display:flex;gap:6px;flex-wrap:wrap;">
-              <input id="kr-og-custom-name" type="text" class="kr-input" style="flex:1;min-width:140px;" placeholder="自定义动作名…">
-              <select id="kr-og-custom-muscle" class="kr-input" style="width:94px;">
-                <option value="chest">胸肌</option><option value="back">背部</option><option value="legs">臀腿</option>
-                <option value="shoulders">肩部</option><option value="arms">手臂</option><option value="core">核心</option><option value="posture">体态</option>
-              </select>
-              <select id="kr-og-custom-mode" class="kr-input" style="width:96px;">
-                <option value="weight">负重</option><option value="reps">自重</option><option value="timed">计时</option>
-              </select>
-              <button type="button" id="kr-og-custom-add-btn" class="kr-btn-primary">添加</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- Routine Editor Modal -->
       <div id="kr-og-routine-modal" class="kr-modal" hidden>
         <div class="kr-modal-backdrop" data-og-close="kr-og-routine-modal"></div>
@@ -381,6 +358,33 @@
                   <span>📥 导入 OpenGym JSON</span>
                 </label>
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Exercise Picker Modal (Mounted LAST so it always stacks above Routine Editor & Active Workout) -->
+      <div id="kr-og-picker-modal" class="kr-modal" hidden>
+        <div class="kr-modal-backdrop" data-og-close="kr-og-picker-modal"></div>
+        <div class="kr-modal-sheet" role="dialog" aria-modal="true" aria-label="动作库选择">
+          <div class="kr-modal-head">
+            <h3>动作库（支持自定义）</h3>
+            <button type="button" class="kr-modal-close" data-og-close="kr-og-picker-modal">×</button>
+          </div>
+          <div class="kr-modal-body">
+            <input id="kr-og-picker-q" type="search" class="kr-input" placeholder="搜索中文或英文动作名（如 深蹲 / 骨盆 / Bench）…">
+            <div id="kr-og-picker-chips" class="kr-og-picker-chips"></div>
+            <div id="kr-og-picker-list" class="kr-og-picker-list"></div>
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--kr-border);display:flex;gap:6px;flex-wrap:wrap;">
+              <input id="kr-og-custom-name" type="text" class="kr-input" style="flex:1;min-width:140px;" placeholder="自定义动作名…">
+              <select id="kr-og-custom-muscle" class="kr-input" style="width:94px;">
+                <option value="chest">胸肌</option><option value="back">背部</option><option value="legs">臀腿</option>
+                <option value="shoulders">肩部</option><option value="arms">手臂</option><option value="core">核心</option><option value="posture">体态</option>
+              </select>
+              <select id="kr-og-custom-mode" class="kr-input" style="width:96px;">
+                <option value="weight">负重</option><option value="reps">自重</option><option value="timed">计时</option>
+              </select>
+              <button type="button" id="kr-og-custom-add-btn" class="kr-btn-primary">添加</button>
             </div>
           </div>
         </div>
@@ -472,7 +476,7 @@
   /* ==================== RENDER LOGS MUSCLE HEATMAP & PR BOARD ==================== */
   function compute7DayMuscles() {
     const counts = { chest: 0, back: 0, legs: 0, shoulders: 0, arms: 0, core: 0, posture: 0 };
-    const cutoff = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    const cutoff = new Date(Date.now() + 8 * 3600 * 1000 - 7 * 86400000).toISOString().slice(0, 10);
     for (const s of myState?.sessions || []) {
       if ((s.date || "") < cutoff) continue;
       for (const ex of s.exercises || []) {
@@ -620,7 +624,8 @@
         return;
       }
     }
-    const { prevByEx } = buildHistoryIndex();
+    activeHistoryCache = buildHistoryIndex();
+    const { prevByEx } = activeHistoryCache;
     const exercises = (rt?.exercises || []).map((ex) => {
       const prevSets = prevByEx[ex.exerciseId || ex.name] || [];
       const count = Math.max(1, Number(ex.defaultSets) || prevSets.length || 3);
@@ -670,7 +675,9 @@
   function openActiveModal() {
     mountModalsOnce();
     if (!activeWorkout) return;
-    $("kr-og-active-modal").hidden = false;
+    activeHistoryCache = buildHistoryIndex();
+    if (kr()?.openModal) kr().openModal("kr-og-active-modal");
+    else $("kr-og-active-modal").hidden = false;
     $("kr-og-act-title").value = activeWorkout.title || "力量训练";
     $("kr-og-wake-btn").classList.toggle("is-on", wakeLockWanted);
     syncWakeLock(wakeLockWanted);
@@ -683,17 +690,24 @@
     }, 1000);
   }
 
-  function closeActiveModal(keepDraft = true) {
-    const m = $("kr-og-active-modal");
-    if (m) m.hidden = true;
+  function cleanupActiveModal(keepDraft = true) {
     clearInterval(elapsedTimer);
+    elapsedTimer = null;
     syncWakeLock(false);
     if (!keepDraft) {
       activeWorkout = null;
+      activeHistoryCache = null;
       stopRestTimer();
     }
     saveLocalDraft();
     renderTodayCard();
+  }
+
+  function closeActiveModal(keepDraft = true) {
+    const m = $("kr-og-active-modal");
+    if (m) m.hidden = true;
+    cleanupActiveModal(keepDraft);
+    kr()?.closeModal?.("kr-og-active-modal");
   }
 
   function computeActiveSummary() {
@@ -717,7 +731,7 @@
   }
 
   function checkSetPr(ex, st) {
-    const { prByEx } = buildHistoryIndex();
+    const { prByEx } = activeHistoryCache || (activeHistoryCache = buildHistoryIndex());
     const hist = prByEx[ex.exerciseId || ex.name];
     if (!hist) return false; // First time doing exercise sets baseline rather than noisy PR
     if (ex.mode === "timed") return (Number(st.sec) || 0) > (hist.bestSec || 0);
@@ -728,6 +742,7 @@
   function renderActiveExercises() {
     const body = $("kr-og-active-body");
     if (!body || !activeWorkout) return;
+    const prevScrollTop = body.scrollTop;
     const sum = computeActiveSummary();
     $("kr-og-live-vol").textContent = `${sum.totalSets} 组${sum.totalVolumeKg ? ` · ${sum.totalVolumeKg.toLocaleString("zh-CN")} kg` : ""}${sum.prCount ? ` · 🏆${sum.prCount}` : ""}`;
     $("kr-og-elapsed").textContent = formatElapsed(activeWorkout.startedAt);
@@ -756,10 +771,11 @@
               <span>组</span><span>上次</span>${isWeight ? `<span>kg</span><span>次</span>` : `<span>${isTimed ? "秒" : "次"}</span>`}<span>✓</span>
             </div>
             ${ex.sets
-              .map(
-                (st, idx) => `
+              .map((st, idx) => {
+                const safeType = normalizeSetType(st.type);
+                return `
               <div class="kr-og-set-row ${singleCls} ${st.done ? "is-done" : ""}" data-st-id="${esc(st.id)}">
-                <button type="button" class="kr-og-set-badge is-${st.type}" data-st-cycle="${esc(ex.uid)}:${esc(st.id)}" title="切换普通/热身/递减/力竭">${SET_LABEL[st.type] || idx + 1}</button>
+                <button type="button" class="kr-og-set-badge is-${safeType}" data-st-cycle="${esc(ex.uid)}:${esc(st.id)}" title="切换普通/热身/递减/力竭">${SET_LABEL[safeType] || idx + 1}</button>
                 <span class="kr-og-prev">${esc(st.prevText || "—")}${st.isPr ? `<span class="kr-og-pr-tag">PR</span>` : ""}</span>
                 ${
                   isWeight
@@ -768,8 +784,8 @@
                     : `<input class="kr-og-num-inp" type="number" inputmode="numeric" min="0" data-st-field="${isTimed ? "sec" : "reps"}" data-ex="${esc(ex.uid)}" data-st="${esc(st.id)}" value="${esc(isTimed ? st.sec : st.reps)}" placeholder="0">`
                 }
                 <button type="button" class="kr-og-check-btn ${st.done ? "is-checked" : ""}" data-st-done="${esc(ex.uid)}:${esc(st.id)}" aria-label="完成本组">✓</button>
-              </div>`
-              )
+              </div>`;
+              })
               .join("")}
           </div>
           <div class="kr-og-ex-foot">
@@ -779,16 +795,18 @@
         </div>`;
       })
       .join("");
+    body.scrollTop = prevScrollTop;
   }
 
   async function finishActiveWorkout() {
     if (!activeWorkout) return;
+    const btn = $("kr-og-finish-btn");
+    if (btn?.disabled) return;
     const sum = computeActiveSummary();
     if (sum.totalSets === 0) {
       kr()?.showToast?.("请至少勾选 1 组已完成的动作再保存～");
       return;
     }
-    const btn = $("kr-og-finish-btn");
     btn.disabled = true;
     btn.textContent = "同步中…";
     const durationMin = Math.max(1, Math.round((Date.now() - activeWorkout.startedAt) / 60000));
@@ -824,13 +842,18 @@
         savedSess.linkedWorkoutId = res.data.workout.id;
       }
       myState.sessions = [savedSess, ...(myState.sessions || [])];
-      if (res.data.workout && kr()?.getState) {
-        const st = kr().getState();
-        st.workouts = [res.data.workout, ...(st.workouts || [])];
-        kr().recomputeClientSummary?.();
-        kr().markTabsDirty?.(["today", "logs"]);
-        kr().renderNavBadges?.();
-        kr().renderActiveTab?.();
+      activeHistoryCache = null;
+      if (res.data.workout) {
+        if (kr()?.upsertWorkoutLocal) {
+          kr().upsertWorkoutLocal(res.data.workout);
+        } else if (kr()?.getState) {
+          const st = kr().getState();
+          st.workouts = [res.data.workout, ...(st.workouts || [])];
+          kr().recomputeClientSummary?.();
+          kr().markTabsDirty?.("today", "logs");
+          kr().renderNavBadges?.();
+          kr().renderActiveTab?.();
+        }
       }
       closeActiveModal(false);
       renderAll();
@@ -851,7 +874,8 @@
     pickerMuscle = "all";
     $("kr-og-picker-q").value = "";
     renderPicker();
-    $("kr-og-picker-modal").hidden = false;
+    if (kr()?.openModal) kr().openModal("kr-og-picker-modal");
+    else $("kr-og-picker-modal").hidden = false;
   }
 
   function renderPicker() {
@@ -887,7 +911,8 @@
       : { id: uid("rt"), name: "", category: kr()?.myRole?.() === "her" ? "posture" : "fitness", accent: "amber", exercises: [] };
     $("kr-og-rt-modal-title").textContent = existing ? "编辑训练计划" : "新建训练计划";
     renderRoutineEditorBody();
-    $("kr-og-routine-modal").hidden = false;
+    if (kr()?.openModal) kr().openModal("kr-og-routine-modal");
+    else $("kr-og-routine-modal").hidden = false;
   }
 
   function renderRoutineEditorBody() {
@@ -932,9 +957,20 @@
       }
       const existS = new Set((myState.sessions || []).map((s) => s.id));
       for (const s of profile.sessions || []) {
-        if (!existS.has(s.id)) { myState.sessions.push(s); addedS++; }
+        if (!existS.has(s.id)) {
+          const cleanSess = {
+            ...s,
+            exercises: (s.exercises || []).map((ex) => ({
+              ...ex,
+              sets: (ex.sets || []).map((st) => ({ ...st, type: normalizeSetType(st?.type) }))
+            }))
+          };
+          myState.sessions.push(cleanSess);
+          addedS++;
+        }
       }
       myState.sessions.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      activeHistoryCache = null;
       return { addedR, addedS };
     }
     // Case 2: Generic OpenGym / Strong / Hevy workouts array
@@ -948,7 +984,7 @@
         muscle: ex.muscle || "core",
         mode: ex.mode || "weight",
         sets: (ex.sets || []).map((st) => ({
-          type: st.type || "N",
+          type: normalizeSetType(st?.type),
           weight: Number(st.weight ?? st.weightKg ?? 0),
           reps: Number(st.reps ?? 0),
           sec: Number(st.duration ?? st.sec ?? 0),
@@ -998,7 +1034,7 @@
     $("kr-og-add-ex-btn").addEventListener("click", () => {
       openExercisePicker((ex) => {
         if (!activeWorkout) return;
-        const { prevByEx } = buildHistoryIndex();
+        const { prevByEx } = activeHistoryCache || (activeHistoryCache = buildHistoryIndex());
         const prev = prevByEx[ex.id] || [];
         activeWorkout.exercises.push({
           uid: uid("ax"),
@@ -1042,7 +1078,8 @@
       $("kr-og-custom-name").value = "";
       syncStateToServer();
       if (pickerCallback) {
-        $("kr-og-picker-modal").hidden = true;
+        if (kr()?.closeModal) kr().closeModal("kr-og-picker-modal");
+        else $("kr-og-picker-modal").hidden = true;
         pickerCallback(ex);
       } else renderPicker();
     });
@@ -1084,10 +1121,12 @@
 
     $("kr-og-json-export-btn").addEventListener("click", () => {
       const blob = new Blob([JSON.stringify({ format: "opengym-kinetic-v1", exportedAt: new Date().toISOString(), ...myState }, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = `opengym-${kr()?.myRole?.() || "me"}-${todayStr()}.json`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
     $("kr-og-json-import-inp").addEventListener("change", async (e) => {
@@ -1107,7 +1146,11 @@
 
   document.addEventListener("click", (e) => {
     const closeId = e.target.closest("[data-og-close]")?.dataset?.ogClose;
-    if (closeId) { $(closeId).hidden = true; return; }
+    if (closeId) {
+      if (kr()?.closeModal) kr().closeModal(closeId);
+      else if ($(closeId)) $(closeId).hidden = true;
+      return;
+    }
 
     const resumeDiscardBtn = e.target.closest("#kr-og-resume-discard-btn");
     if (resumeDiscardBtn) {
@@ -1124,7 +1167,8 @@
     if (e.target.closest("#kr-og-new-rt-btn")) { openRoutineEditor(null); return; }
     if (e.target.closest("#kr-og-open-drive-btn") || e.target.closest("[data-og-open-drive]")) {
       mountModalsOnce();
-      $("kr-og-drive-modal").hidden = false;
+      if (kr()?.openModal) kr().openModal("kr-og-drive-modal");
+      else $("kr-og-drive-modal").hidden = false;
       return;
     }
     if (e.target.closest("#kr-og-jump-pr-btn")) { kr()?.switchTab?.("logs"); return; }
@@ -1161,6 +1205,7 @@
       if (!armTwoTapConfirm(delSessBtn, "确认删？", "删除")) return;
       const targetSess = (myState.sessions || []).find((x) => x.id === delSessId) || null;
       myState.sessions = (myState.sessions || []).filter((x) => x.id !== delSessId);
+      activeHistoryCache = null;
       renderLogsStatsCard();
       syncStateToServer();
       // Also delete the linked gym_workouts check-in so Today feed, Weekly Rings & Heatmap stay 100% synced!
@@ -1178,7 +1223,8 @@
               if (r?.ok) {
                 st.workouts = (st.workouts || []).filter((w) => w.id !== linkedWk.id);
                 kr().recomputeClientSummary?.();
-                kr().markTabsDirty?.(["today", "logs"]);
+                kr().saveCurrentSwrSnapshot?.();
+                kr().markTabsDirty?.("today", "logs");
                 kr().renderNavBadges?.();
                 kr().renderActiveTab?.();
               }
@@ -1257,7 +1303,8 @@
     if (pkId) {
       const ex = allExercises().find((x) => x.id === pkId);
       if (ex && pickerCallback) {
-        $("kr-og-picker-modal").hidden = true;
+        if (kr()?.closeModal) kr().closeModal("kr-og-picker-modal");
+        else $("kr-og-picker-modal").hidden = true;
         pickerCallback(ex);
       }
       return;
@@ -1299,7 +1346,8 @@
       const idx = (myState.routines || []).findIndex((r) => r.id === editingRoutine.id);
       if (idx >= 0) myState.routines[idx] = editingRoutine;
       else myState.routines.push(editingRoutine);
-      $("kr-og-routine-modal").hidden = true;
+      if (kr()?.closeModal) kr().closeModal("kr-og-routine-modal");
+      else $("kr-og-routine-modal").hidden = true;
       editingRoutine = null;
       renderTodayCard();
       syncStateToServer();
@@ -1329,9 +1377,36 @@
       if (loadedForRole !== role) {
         myState = null;
         activeWorkout = null;
+        activeHistoryCache = null;
       }
       fetchStrengthData();
     },
+    onLogout() {
+      clearInterval(elapsedTimer);
+      elapsedTimer = null;
+      stopRestTimer();
+      if (wakeLock) {
+        wakeLock.release().catch(() => {});
+        wakeLock = null;
+      }
+      ["kr-og-active-modal", "kr-og-picker-modal", "kr-og-routine-modal", "kr-og-drive-modal"].forEach((id) => {
+        const el = $(id);
+        if (el) el.hidden = true;
+      });
+      myState = null;
+      partnerSummary = null;
+      driveConnected = false;
+      activeWorkout = null;
+      editingRoutine = null;
+      pickerCallback = null;
+      loadedForRole = "";
+      activeHistoryCache = null;
+      const card = $("kr-og-card");
+      if (card) { card.innerHTML = ""; card.hidden = true; }
+      const stats = $("kr-og-stats-card");
+      if (stats) { stats.innerHTML = ""; stats.hidden = true; }
+    },
+    cleanupActiveModal,
     onTabChange(tab) {
       if (tab === "today") renderTodayCard();
       else if (tab === "logs") renderLogsStatsCard();
@@ -1345,6 +1420,7 @@
         return true;
       });
       if (myState.sessions.length !== before) {
+        activeHistoryCache = null;
         renderLogsStatsCard();
         syncStateToServer();
       }

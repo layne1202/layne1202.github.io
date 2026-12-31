@@ -410,12 +410,24 @@
   // Native-feeling iOS PWA left-edge right-swipe back to Cottage + bfcache recovery
   (function initMobileEdgeSwipeBack() {
     let swipe = null;
+    function isInsideScrolledHorizontalStrip(target) {
+      let el = target && target.nodeType === 1 ? target : target?.parentElement;
+      while (el && el !== document.body && el !== document.documentElement) {
+        if (el.scrollWidth > el.clientWidth + 2 && el.scrollLeft > 0) return true;
+        el = el.parentElement;
+      }
+      return false;
+    }
     document.addEventListener("touchstart", (ev) => {
       if (ev.touches.length !== 1) { swipe = null; return; }
       const t = ev.touches[0];
       if (t.clientX > 28) { swipe = null; return; }
-      // Don't hijack swipes while a modal or lightbox is open
-      if (document.querySelector(".kr-modal:not([hidden])")) { swipe = null; return; }
+      // Don't hijack swipes while a modal, lightbox, or scrolled horizontal strip is active
+      const lb = $("kr-xhs-lightbox");
+      if ((lb && !lb.hidden) || document.querySelector(".kr-modal:not([hidden])") || isInsideScrolledHorizontalStrip(ev.target)) {
+        swipe = null;
+        return;
+      }
       swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
     }, { passive: true });
     document.addEventListener("touchend", (ev) => {
@@ -553,6 +565,10 @@
 
   function clearAllPeekingPhotos() {
     document.querySelectorAll(".kr-physique-photo.is-peeking").forEach((img) => {
+      if (img._peekTimer) {
+        clearTimeout(img._peekTimer);
+        img._peekTimer = 0;
+      }
       img.classList.remove("is-peeking");
     });
   }
@@ -769,46 +785,119 @@
   }
 
   /* ==================== 1-RTT BOOTSTRAP ==================== */
-  const KR_SWR_KEY = "kinetic-swr-v1";
+  const KR_SWR_KEY = "kinetic-swr-v2";
+  const KR_SWR_LEGACY_KEY = "kinetic-swr-v1";
+  const KR_SWR_TTL_MS = 24 * 60 * 60 * 1000;
+
+  function stripMessageMediaForSwr(m) {
+    if (!m || typeof m !== "object") return m;
+    if (!m.payload || typeof m.payload !== "object") return m;
+    const { imageData: _img, audioData: _aud, ...restPayload } = m.payload;
+    return { ...m, payload: restPayload };
+  }
+
+  function stripStatusesMediaForSwr(statuses) {
+    if (!statuses || typeof statuses !== "object") return { him: null, her: null };
+    const out = {};
+    for (const [role, st] of Object.entries(statuses)) {
+      if (st && typeof st === "object") {
+        const { avatarData: _av, ...rest } = st;
+        out[role] = rest;
+      } else {
+        out[role] = st;
+      }
+    }
+    return out;
+  }
+
+  function buildSwrPayload(d, includeThumbs = true) {
+    return {
+      savedAt: Date.now(),
+      data: {
+        viewer: d.viewer,
+        names: d.names,
+        today: d.today,
+        weekStart: d.weekStart,
+        workouts: (d.workouts || []).slice(0, 40),
+        photos: (d.photos || []).slice(0, 8).map((p) => {
+          if (!p || typeof p !== "object") return p;
+          const { imageData: _img, thumbData, ...rest } = p;
+          return {
+            ...rest,
+            thumbData: includeThumbs && typeof thumbData === "string" && thumbData.length <= 24000 ? thumbData : ""
+          };
+        }),
+        metrics: (d.metrics || []).slice(0, 30),
+        goals: d.goals,
+        cheers: (d.cheers || []).slice(0, 20),
+        messages: (d.messages || []).slice(-20).map(stripMessageMediaForSwr),
+        coupons: (d.coupons || []).slice(0, 20).map(stripMessageMediaForSwr),
+        activeInvites: (d.activeInvites || []).slice(0, 8).map(stripMessageMediaForSwr),
+        restDays: d.restDays,
+        partnerStatuses: stripStatusesMediaForSwr(d.partnerStatuses),
+        unreadChatCount: d.unreadChatCount || 0,
+        serverTime: d.serverTime
+      }
+    };
+  }
+
   function saveKineticSwr(d) {
     try {
       if (!d || !d.viewer) return;
-      const snap = {
-        savedAt: Date.now(),
-        data: {
-          viewer: d.viewer,
-          names: d.names,
-          today: d.today,
-          weekStart: d.weekStart,
-          workouts: (d.workouts || []).slice(0, 40),
-          photos: (d.photos || []).slice(0, 8),
-          metrics: (d.metrics || []).slice(0, 30),
-          goals: d.goals,
-          cheers: (d.cheers || []).slice(0, 20),
-          messages: (d.messages || []).slice(0, 20),
-          coupons: d.coupons || [],
-          activeInvites: d.activeInvites || [],
-          restDays: d.restDays,
-          partnerStatuses: d.partnerStatuses,
-          unreadChatCount: d.unreadChatCount || 0,
-          serverTime: d.serverTime
-        }
-      };
-      const raw = JSON.stringify(snap);
-      if (raw.length <= 150000) sessionStorage.setItem(KR_SWR_KEY, raw);
+      let raw = JSON.stringify(buildSwrPayload(d, true));
+      if (raw.length > 150000) {
+        raw = JSON.stringify(buildSwrPayload(d, false));
+      }
+      if (raw.length > 180000) return;
+      try {
+        localStorage.setItem(KR_SWR_KEY, raw);
+      } catch {
+        try { sessionStorage.setItem(KR_SWR_KEY, raw); } catch {}
+      }
     } catch {}
   }
+
+  function saveCurrentSwrSnapshot() {
+    if (!state.authenticated || !state.viewer) return;
+    saveKineticSwr({
+      viewer: state.viewer,
+      names: state.names,
+      today: state.today,
+      weekStart: state.weekStart,
+      workouts: state.workouts,
+      photos: state.photos,
+      metrics: state.metrics,
+      goals: state.goals,
+      cheers: state.cheers,
+      messages: state.messages,
+      coupons: state.coupons,
+      activeInvites: state.activeInvites,
+      restDays: state.restDays,
+      partnerStatuses: state.partnerStatuses,
+      unreadChatCount: state.unreadChatCount,
+      serverTime: state.lastChatSyncAt || new Date().toISOString()
+    });
+  }
+
   function loadKineticSwr() {
     try {
-      const raw = sessionStorage.getItem(KR_SWR_KEY);
+      let raw = null;
+      try { raw = localStorage.getItem(KR_SWR_KEY); } catch {}
+      if (!raw) {
+        try { raw = sessionStorage.getItem(KR_SWR_KEY); } catch {}
+      }
       if (!raw) return null;
       const p = JSON.parse(raw);
-      if (!p?.savedAt || !p?.data?.viewer || Date.now() - p.savedAt > 5 * 60 * 1000) return null;
+      if (!p?.savedAt || !p?.data?.viewer || Date.now() - p.savedAt > KR_SWR_TTL_MS) return null;
       return p.data;
     } catch { return null; }
   }
+
   function clearKineticSwr() {
+    try { localStorage.removeItem(KR_SWR_KEY); } catch {}
+    try { localStorage.removeItem(KR_SWR_LEGACY_KEY); } catch {}
     try { sessionStorage.removeItem(KR_SWR_KEY); } catch {}
+    try { sessionStorage.removeItem(KR_SWR_LEGACY_KEY); } catch {}
   }
 
   function applyKineticBootPayload(d, isFinal = true) {
@@ -887,7 +976,7 @@
         await new Promise((r) => setTimeout(r, 550));
         res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/bootstrap`);
       }
-      if (res.status === 401) {
+      if (res.status === 401 || res.status === 403) {
         clearKineticSwr();
         showAuthGate({
           passkeyEnabled: Boolean(res.data?.passkeyEnabled),
@@ -899,6 +988,8 @@
         if (!swrShown) {
           showAuthGate({ phoneAuthEnabled: true });
           showAuthBanner(res.data?.error || "暂时无法连接到运动间服务，请稍后重试");
+        } else {
+          showToast("当前网络开小差，已先展示本地缓存 · 恢复后自动同步", 2800);
         }
         return;
       }
@@ -912,17 +1003,40 @@
       if (!swrShown) {
         showAuthGate({ phoneAuthEnabled: true });
         showAuthBanner("网络连接异常，请检查网络后重试");
+      } else {
+        showToast("当前离线模式，已先展示本地缓存", 2800);
       }
     }
   }
 
   /* ==================== DIRTY-TAB SCHEDULER ==================== */
   function markTabsDirty(...tabs) {
-    for (const t of tabs) state.dirtyTabs.add(t);
+    for (const t of tabs.flat()) {
+      if (typeof t === "string" && t) state.dirtyTabs.add(t);
+    }
     renderNavBadges();
     if (state.dirtyTabs.has(state.activeTab)) {
       renderActiveTab();
     }
+  }
+
+  function upsertWorkoutLocal(workout) {
+    if (!workout || !workout.id) return null;
+    const saved = { ...workout, type: normalizeSportType(workout.type) };
+    const idx = state.workouts.findIndex((x) => x.id === saved.id);
+    if (idx >= 0) state.workouts[idx] = saved;
+    else state.workouts.unshift(saved);
+    state.workouts.sort(
+      (a, b) =>
+        String(b.workoutDate || "").localeCompare(String(a.workoutDate || "")) ||
+        String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+    );
+    recomputeClientSummary();
+    saveCurrentSwrSnapshot();
+    markTabsDirty("today", "logs");
+    renderNavBadges();
+    renderActiveTab();
+    return saved;
   }
 
   function markAllTabsDirty() {
@@ -953,7 +1067,7 @@
 
   function switchTab(tab) {
     if (tab === "chat") {
-      window.location.href = "../withnana/#chat";
+      navigateBackToCottage("../withnana/#chat");
       return;
     }
     if (!["today", "transform", "logs", "guides"].includes(tab)) return;
@@ -971,6 +1085,8 @@
     window.KineticGuides?.onTabChange?.(tab);
     window.KineticStrength?.onTabChange?.(tab);
     window.scrollTo({ top: 0, behavior: "instant" });
+    if (document.body) document.body.scrollTop = 0;
+    if (document.documentElement) document.documentElement.scrollTop = 0;
   }
 
   function renderActiveTab() {
@@ -1742,12 +1858,14 @@
     const el = $(id);
     if (!el) return;
     el.hidden = false;
+    document.body.classList.add("is-modal-open");
     document.body.style.overflow = "hidden";
   }
 
   function closeModal(id) {
     const el = $(id);
     if (!el) return;
+    const wasOpen = !el.hidden;
     el.hidden = true;
     if (id === "kr-timelapse-modal") stopTimelapse();
     if (id === "kr-photo-detail-modal") {
@@ -1760,8 +1878,20 @@
         if (img) img.removeAttribute("src");
       });
     }
+    if (wasOpen && id === "kr-guide-player-modal") {
+      window.KineticGuides?.cleanupGuidePlayer?.();
+    }
+    if (wasOpen && id === "kr-guide-create-modal") {
+      window.KineticGuides?.cleanupPublisher?.();
+    }
+    if (wasOpen && id === "kr-og-active-modal") {
+      window.KineticStrength?.cleanupActiveModal?.(true);
+    }
     const anyOpen = [...document.querySelectorAll(".kr-modal")].some((m) => !m.hidden);
-    if (!anyOpen) document.body.style.overflow = "";
+    if (!anyOpen) {
+      document.body.classList.remove("is-modal-open");
+      document.body.style.overflow = "";
+    }
   }
 
   async function fetchFullPhotoData(photoId) {
@@ -2004,6 +2134,7 @@
     };
 
     const btn = $("kr-wk-submit-btn");
+    if (btn.disabled) return;
     btn.disabled = true;
     try {
       const url = editId
@@ -2014,20 +2145,13 @@
         showToast(res.data?.error || "保存失败，请重试");
         return;
       }
-      const saved = { ...res.data.workout, type: normalizeSportType(res.data.workout.type) };
-      const idx = state.workouts.findIndex((x) => x.id === saved.id);
-      if (idx >= 0) state.workouts[idx] = saved;
-      else state.workouts.unshift(saved);
-      state.workouts.sort((a, b) => b.workoutDate.localeCompare(a.workoutDate) || b.createdAt.localeCompare(a.createdAt));
-
       if (res.data.completedInvite) {
         const ci = res.data.completedInvite;
         const mIdx = state.messages.findIndex((m) => m.id === ci.id);
         if (mIdx >= 0) state.messages[mIdx] = ci;
         state.activeInvites = (state.activeInvites || []).filter((m) => m.id !== ci.id);
       }
-
-      recomputeClientSummary();
+      const saved = upsertWorkoutLocal(res.data.workout);
       const shouldShareToChat = !editId && Boolean($("kr-wk-share-chat")?.checked);
       closeModal("kr-workout-modal");
       markAllTabsDirty();
@@ -2210,6 +2334,7 @@
       return;
     }
     const btn = $("kr-ph-submit-btn");
+    if (btn.disabled) return;
     btn.disabled = true;
     btn.textContent = "正在加密压缩入库…";
     try {
@@ -2243,6 +2368,7 @@
         state.metrics.sort((a, b) => b.logDate.localeCompare(a.logDate));
       }
       state.pendingPhoto = null;
+      saveCurrentSwrSnapshot();
       closeModal("kr-photo-modal");
       markAllTabsDirty();
       renderNavBadges();
@@ -2593,29 +2719,38 @@
 
     $("kr-pd-edit-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(p.id)}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          takenDate: $("kr-pd-date").value,
-          visibility: $("kr-pd-vis").value,
-          weightKg: $("kr-pd-weight").value !== "" ? Number($("kr-pd-weight").value) : null,
-          bodyFatPct: $("kr-pd-fat").value !== "" ? Number($("kr-pd-fat").value) : null,
-          waistCm: $("kr-pd-waist").value !== "" ? Number($("kr-pd-waist").value) : null,
-          note: $("kr-pd-note").value.trim()
-        })
-      });
-      if (res.ok && res.data?.photo) {
-        const idx = state.photos.findIndex((x) => x.id === p.id);
-        if (idx >= 0) state.photos[idx] = res.data.photo;
-        state.photos.sort((a, b) => b.takenDate.localeCompare(a.takenDate) || b.createdAt.localeCompare(a.createdAt));
-        closeModal("kr-photo-detail-modal");
-        markTabsDirty("today", "transform");
-        showToast("体态照片信息已更新 ✓");
+      const subBtn = ev.currentTarget.querySelector('button[type="submit"]');
+      if (subBtn?.disabled) return;
+      if (subBtn) subBtn.disabled = true;
+      try {
+        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(p.id)}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            takenDate: $("kr-pd-date").value,
+            visibility: $("kr-pd-vis").value,
+            weightKg: $("kr-pd-weight").value !== "" ? Number($("kr-pd-weight").value) : null,
+            bodyFatPct: $("kr-pd-fat").value !== "" ? Number($("kr-pd-fat").value) : null,
+            waistCm: $("kr-pd-waist").value !== "" ? Number($("kr-pd-waist").value) : null,
+            note: $("kr-pd-note").value.trim()
+          })
+        });
+        if (res.ok && res.data?.photo) {
+          const idx = state.photos.findIndex((x) => x.id === p.id);
+          if (idx >= 0) state.photos[idx] = res.data.photo;
+          state.photos.sort((a, b) => b.takenDate.localeCompare(a.takenDate) || b.createdAt.localeCompare(a.createdAt));
+          saveCurrentSwrSnapshot();
+          closeModal("kr-photo-detail-modal");
+          markTabsDirty("today", "transform");
+          showToast("体态照片信息已更新 ✓");
+        }
+      } finally {
+        if (subBtn) subBtn.disabled = false;
       }
     });
 
     $("kr-pd-del-btn")?.addEventListener("click", async (ev) => {
       const btn = ev.currentTarget;
+      if (btn.disabled) return;
       if (btn.dataset.armed !== "1") {
         btn.dataset.armed = "1";
         btn.textContent = "再点确认删除";
@@ -2630,6 +2765,7 @@
       if (res.ok) {
         state.photos = state.photos.filter((x) => x.id !== p.id);
         fullPhotoCache.delete(p.id);
+        saveCurrentSwrSnapshot();
         closeModal("kr-photo-detail-modal");
         markTabsDirty("today", "transform");
         showToast("已删除体态照");
@@ -2639,90 +2775,125 @@
       }
     });
 
-    $("kr-pd-cheer-btn")?.addEventListener("click", async () => {
-      await togglePhotoCheer(p.id);
-      closeModal("kr-photo-detail-modal");
+    $("kr-pd-cheer-btn")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        await togglePhotoCheer(p.id);
+        closeModal("kr-photo-detail-modal");
+      } finally {
+        btn.disabled = false;
+      }
     });
   }
 
   /* ==================== INTERACTIVE ACTIONS (CHEERS / GOALS / LOGOUT) ==================== */
+  const actionInFlight = new Set();
+
   async function sendQuickCheer(kind, customMsg = "") {
-    const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/cheers`, {
-      method: "POST",
-      body: JSON.stringify({
-        kind,
-        emoji: kind === "nudge" ? "⚡" : kind === "praise" ? "👏" : "🔥",
-        message: customMsg
-      })
-    });
-    if (res.ok && res.data?.cheer) {
-      state.cheers.unshift(res.data.cheer);
-      if (res.data.message) {
-        state.messages.push(res.data.message);
-        window.KineticChat?.onExternalMessage?.(res.data.message);
+    const lockKey = `cheer:${kind}`;
+    if (actionInFlight.has(lockKey)) return;
+    actionInFlight.add(lockKey);
+    try {
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/cheers`, {
+        method: "POST",
+        body: JSON.stringify({
+          kind,
+          emoji: kind === "nudge" ? "⚡" : kind === "praise" ? "👏" : "🔥",
+          message: customMsg
+        })
+      });
+      if (res.ok && res.data?.cheer) {
+        state.cheers.unshift(res.data.cheer);
+        if (res.data.message) {
+          state.messages.push(res.data.message);
+          window.KineticChat?.onExternalMessage?.(res.data.message);
+        }
+        saveCurrentSwrSnapshot();
+        markTabsDirty("today", "chat");
+        showToast(`已送达给 ${roleName(partnerRole())} ✦`, 1900);
       }
-      markTabsDirty("today", "chat");
-      showToast(`已送达给 ${roleName(partnerRole())} ✦`, 1900);
+    } finally {
+      actionInFlight.delete(lockKey);
     }
   }
 
   async function toggleWorkoutCheer(wkId) {
-    const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(wkId)}/cheer`, {
-      method: "POST",
-      body: JSON.stringify({})
-    });
-    if (res.ok && res.data?.workout) {
-      const idx = state.workouts.findIndex((x) => x.id === wkId);
-      if (idx >= 0) state.workouts[idx] = res.data.workout;
-      markTabsDirty("today", "logs");
-      showToast(res.data.workout.cheeredByPartner ? `已为 ${roleName(partnerRole())} 鼓掌加油 👏` : "已取消点赞", 1600);
+    const lockKey = `wk-cheer:${wkId}`;
+    if (actionInFlight.has(lockKey)) return;
+    actionInFlight.add(lockKey);
+    try {
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(wkId)}/cheer`, {
+        method: "POST",
+        body: JSON.stringify({})
+      });
+      if (res.ok && res.data?.workout) {
+        const idx = state.workouts.findIndex((x) => x.id === wkId);
+        if (idx >= 0) state.workouts[idx] = res.data.workout;
+        saveCurrentSwrSnapshot();
+        markTabsDirty("today", "logs");
+        showToast(res.data.workout.cheeredByPartner ? `已为 ${roleName(partnerRole())} 鼓掌加油 👏` : "已取消点赞", 1600);
+      }
+    } finally {
+      actionInFlight.delete(lockKey);
     }
   }
 
   async function togglePhotoCheer(photoId) {
-    const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(photoId)}/cheer`, {
-      method: "POST",
-      body: JSON.stringify({})
-    });
-    if (res.ok && res.data?.photo) {
-      const idx = state.photos.findIndex((x) => x.id === photoId);
-      if (idx >= 0) state.photos[idx] = res.data.photo;
-      markTabsDirty("transform");
-      showToast(res.data.photo.cheeredByPartner ? "已夸赞 TA 的体态变化 👏" : "已取消夸赞", 1600);
+    const lockKey = `ph-cheer:${photoId}`;
+    if (actionInFlight.has(lockKey)) return;
+    actionInFlight.add(lockKey);
+    try {
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(photoId)}/cheer`, {
+        method: "POST",
+        body: JSON.stringify({})
+      });
+      if (res.ok && res.data?.photo) {
+        const idx = state.photos.findIndex((x) => x.id === photoId);
+        if (idx >= 0) state.photos[idx] = res.data.photo;
+        saveCurrentSwrSnapshot();
+        markTabsDirty("transform");
+        showToast(res.data.photo.cheeredByPartner ? "已夸赞 TA 的体态变化 👏" : "已取消夸赞", 1600);
+      }
+    } finally {
+      actionInFlight.delete(lockKey);
     }
   }
 
   async function joinPartnerWorkout(workoutId) {
     if (!workoutId) return null;
-    const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(workoutId)}/join`, {
-      method: "POST",
-      body: JSON.stringify({})
-    });
-    if (!res.ok || !res.data?.workout) {
-      showToast(res.data?.error || "合练打卡失败，请重试");
-      return null;
+    const lockKey = `join-wk:${workoutId}`;
+    if (actionInFlight.has(lockKey)) return null;
+    actionInFlight.add(lockKey);
+    try {
+      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/workouts/${encodeURIComponent(workoutId)}/join`, {
+        method: "POST",
+        body: JSON.stringify({})
+      });
+      if (!res.ok || !res.data?.workout) {
+        showToast(res.data?.error || "合练打卡失败，请重试");
+        return null;
+      }
+      if (res.data.message && !state.messages.some((m) => m.id === res.data.message.id)) {
+        state.messages.push(res.data.message);
+        window.KineticChat?.onExternalMessage?.(res.data.message);
+      }
+      const saved = upsertWorkoutLocal(res.data.workout);
+      markAllTabsDirty();
+      renderNavBadges();
+      renderActiveTab();
+      if (!res.data.alreadyJoined) {
+        window._spawnKineticConfetti?.();
+        const habitTag = res.data.studyHabitSynced ? " · 书房习惯已勾选" : "";
+        showToast(`🤝 双人合练达成！暖居双倍暖意 +25${habitTag} ✦`, 2600);
+      } else {
+        showToast("你已经合练打卡过这条啦 ✓", 1600);
+      }
+      return saved;
+    } finally {
+      actionInFlight.delete(lockKey);
     }
-    const saved = { ...res.data.workout, type: normalizeSportType(res.data.workout.type) };
-    if (!state.workouts.some((x) => x.id === saved.id)) {
-      state.workouts.unshift(saved);
-      state.workouts.sort((a, b) => b.workoutDate.localeCompare(a.workoutDate) || b.createdAt.localeCompare(a.createdAt));
-    }
-    if (res.data.message && !state.messages.some((m) => m.id === res.data.message.id)) {
-      state.messages.push(res.data.message);
-      window.KineticChat?.onExternalMessage?.(res.data.message);
-    }
-    recomputeClientSummary();
-    markAllTabsDirty();
-    renderNavBadges();
-    renderActiveTab();
-    if (!res.data.alreadyJoined) {
-      window._spawnKineticConfetti?.();
-      const habitTag = res.data.studyHabitSynced ? " · 书房习惯已勾选" : "";
-      showToast(`🤝 双人合练达成！暖居双倍暖意 +25${habitTag} ✦`, 2600);
-    } else {
-      showToast("你已经合练打卡过这条啦 ✓", 1600);
-    }
-    return saved;
   }
 
   function downloadInviteIcs(inviteMsg) {
@@ -2807,7 +2978,12 @@
     const totalMin = himSum.weekMinutes + herSum.weekMinutes;
     const totalKcal = himSum.weekCalories + herSum.weekCalories;
     const coDays = Number(state.summary.coWorkoutDaysWeek || 0);
-    const weekMsgs = (state.messages || []).filter((m) => !m.recalled && m.createdAt >= `${state.weekStart}T00:00:00`);
+    const weekStartMs = Date.parse(`${state.weekStart}T00:00:00+08:00`);
+    const weekMsgs = (state.messages || []).filter((m) => {
+      if (m.recalled || !m.createdAt) return false;
+      const ms = Date.parse(m.createdAt);
+      return Number.isFinite(ms) && Number.isFinite(weekStartMs) && ms >= weekStartMs;
+    });
     const redeemedCnt = (state.coupons || []).filter((m) => m.payload?.status === "redeemed").length;
 
     // Warm obsidian-gold editorial backdrop
@@ -2994,6 +3170,16 @@
     window.SpacePresence?.stop?.();
     renderGymPartnerPresence(null);
     stopTimelapse();
+    clearAllPeekingPhotos();
+    document.querySelectorAll(".kr-modal").forEach((m) => { m.hidden = true; });
+    const xhsLb = $("kr-xhs-lightbox");
+    if (xhsLb) xhsLb.hidden = true;
+    document.body.classList.remove("is-modal-open");
+    document.body.style.overflow = "";
+    ["kr-challenge-hero", "kr-body-gap-card", "kr-partner-goals-card", "kr-pd-body"].forEach((id) => {
+      const el = $(id);
+      if (el) el.innerHTML = "";
+    });
     clearKineticSwr();
     fullPhotoCache.clear();
     fullPhotoInFlight.clear();
@@ -3005,6 +3191,8 @@
     state.coupons = [];
     state.activeInvites = [];
     state.unreadChatCount = 0;
+    window.KineticGuides?.onLogout?.();
+    window.KineticStrength?.onLogout?.();
     window.KineticChat?.onLogout?.();
     const c = $("kr-poster-canvas");
     if (c) { c.width = 0; c.height = 0; }
@@ -3090,6 +3278,7 @@
         state.photos.forEach((p) => {
           if (p.ownerRole === myRole()) p.visibility = "private";
         });
+        saveCurrentSwrSnapshot();
         markAllTabsDirty();
         renderActiveTab();
         showToast(`已将你的 ${res.data?.updatedCount || myShared.length} 张体态照全部设为仅自己可见 🔒`, 2400);
@@ -3113,19 +3302,63 @@
       }
     });
 
-    // Keyboard PIN entry + Escape modal close
+    // Keyboard PIN entry (guarded strictly for legacy PIN DOM) + Layered Escape / Lightbox keys
     document.addEventListener("keydown", (ev) => {
-      if (!$("kr-auth-gate").hidden) {
-        if (/^[0-9]$/.test(ev.key)) handlePinDigit(ev.key);
-        else if (ev.key === "Backspace") {
-          pinState.digits = pinState.digits.slice(0, -1);
-          renderPinSlots("idle");
+      if (!$("kr-auth-gate")?.hidden) {
+        if ($("kr-pin-slots") && !ev.target?.closest?.("input, textarea, select, [contenteditable]")) {
+          if (/^[0-9]$/.test(ev.key)) handlePinDigit(ev.key);
+          else if (ev.key === "Backspace") {
+            pinState.digits = pinState.digits.slice(0, -1);
+            renderPinSlots("idle");
+          }
         }
         return;
       }
+
+      const lb = $("kr-xhs-lightbox");
+      if (lb && !lb.hidden) {
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          if (window.KineticGuides?.closeImageLightbox) window.KineticGuides.closeImageLightbox();
+          else lb.hidden = true;
+          return;
+        }
+        if (ev.key === "ArrowLeft") {
+          ev.preventDefault();
+          window.KineticGuides?.navigateLightbox?.(-1);
+          return;
+        }
+        if (ev.key === "ArrowRight") {
+          ev.preventDefault();
+          window.KineticGuides?.navigateLightbox?.(1);
+          return;
+        }
+      }
+
       if (ev.key === "Escape") {
+        const exitSheet = $("kr-xhs-exit-sheet");
+        if (exitSheet && !exitSheet.hidden) {
+          if (window.KineticGuides?.closeExitSheet) window.KineticGuides.closeExitSheet();
+          else exitSheet.hidden = true;
+          return;
+        }
+        const previewOv = $("kr-xhs-preview-overlay");
+        if (previewOv && !previewOv.hidden) {
+          if (window.KineticGuides?.closePreviewOverlay) window.KineticGuides.closePreviewOverlay();
+          else previewOv.hidden = true;
+          return;
+        }
+        const drawer = $("kr-xhs-drawer");
+        if (drawer && !drawer.hidden) {
+          if (window.KineticGuides?.closeDrawer) window.KineticGuides.closeDrawer();
+          else drawer.hidden = true;
+          return;
+        }
         const open = [...document.querySelectorAll(".kr-modal")].filter((m) => !m.hidden);
-        if (open.length) closeModal(open[open.length - 1].id);
+        if (open.length) {
+          open.sort((a, b) => (parseInt(getComputedStyle(a).zIndex, 10) || 0) - (parseInt(getComputedStyle(b).zIndex, 10) || 0));
+          closeModal(open[open.length - 1].id);
+        }
       }
     });
 
@@ -3210,21 +3443,28 @@
       }
       const accBtn = ev.target.closest("[data-strip-accept]");
       if (accBtn) {
-        const id = accBtn.dataset.stripAccept;
-        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages/${encodeURIComponent(id)}/interact`, {
-          method: "POST",
-          body: JSON.stringify({ action: "invite_respond", decision: "accepted", note: "一言为定，准时赴约！" })
-        });
-        if (res.ok && res.data?.message) {
-          const m = res.data.message;
-          const mIdx = state.messages.findIndex((x) => x.id === m.id);
-          if (mIdx >= 0) state.messages[mIdx] = m;
-          const aIdx = state.activeInvites.findIndex((x) => x.id === m.id);
-          if (aIdx >= 0) state.activeInvites[aIdx] = m;
-          renderActiveInviteStrip();
-          markTabsDirty("chat");
-          window._spawnKineticConfetti?.();
-          showToast("已应战赴约！期待一起流汗 ✦", 2000);
+        if (accBtn.disabled) return;
+        accBtn.disabled = true;
+        try {
+          const id = accBtn.dataset.stripAccept;
+          const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages/${encodeURIComponent(id)}/interact`, {
+            method: "POST",
+            body: JSON.stringify({ action: "invite_respond", decision: "accepted", note: "一言为定，准时赴约！" })
+          });
+          if (res.ok && res.data?.message) {
+            const m = res.data.message;
+            const mIdx = state.messages.findIndex((x) => x.id === m.id);
+            if (mIdx >= 0) state.messages[mIdx] = m;
+            const aIdx = state.activeInvites.findIndex((x) => x.id === m.id);
+            if (aIdx >= 0) state.activeInvites[aIdx] = m;
+            saveCurrentSwrSnapshot();
+            renderActiveInviteStrip();
+            markTabsDirty("chat");
+            window._spawnKineticConfetti?.();
+            showToast("已应战赴约！期待一起流汗 ✦", 2000);
+          }
+        } finally {
+          accBtn.disabled = false;
         }
         return;
       }
@@ -3261,15 +3501,8 @@
       renderTransformView();
     });
 
-    // Delegated Timeline Actions + Tap-to-Peek under Privacy Blur
+    // Delegated Timeline Actions (Privacy-blur tap-to-peek handled by unified capture listener below)
     $("kr-photo-timeline")?.addEventListener("click", async (ev) => {
-      const img = ev.target.closest(".kr-physique-photo");
-      if (state.privacyBlur && img && !img.classList.contains("is-peeking")) {
-        ev.stopPropagation();
-        img.classList.add("is-peeking");
-        setTimeout(() => img.classList.remove("is-peeking"), 3800);
-        return;
-      }
       const openBtn = ev.target.closest("[data-open-photo]");
       if (openBtn) {
         openPhotoDetailModal(openBtn.dataset.openPhoto);
@@ -3285,18 +3518,25 @@
       }
       const visBtn = ev.target.closest("[data-toggle-vis]");
       if (visBtn) {
+        if (visBtn.disabled) return;
         const p = state.photos.find((x) => x.id === visBtn.dataset.toggleVis);
         if (!p) return;
-        const nextVis = p.visibility === "private" ? "shared" : "private";
-        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(p.id)}`, {
-          method: "PUT",
-          body: JSON.stringify({ visibility: nextVis })
-        });
-        if (res.ok && res.data?.photo) {
-          const idx = state.photos.findIndex((x) => x.id === p.id);
-          if (idx >= 0) state.photos[idx] = res.data.photo;
-          renderTransformView();
-          showToast(nextVis === "private" ? "已设为 🔒 仅自己可见" : "已设为 ✦ 对 TA 开放展示", 1700);
+        visBtn.disabled = true;
+        try {
+          const nextVis = p.visibility === "private" ? "shared" : "private";
+          const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/photos/${encodeURIComponent(p.id)}`, {
+            method: "PUT",
+            body: JSON.stringify({ visibility: nextVis })
+          });
+          if (res.ok && res.data?.photo) {
+            const idx = state.photos.findIndex((x) => x.id === p.id);
+            if (idx >= 0) state.photos[idx] = res.data.photo;
+            saveCurrentSwrSnapshot();
+            renderTransformView();
+            showToast(nextVis === "private" ? "已设为 🔒 仅自己可见" : "已设为 ✦ 对 TA 开放展示", 1700);
+          }
+        } finally {
+          visBtn.disabled = false;
         }
         return;
       }
@@ -3326,24 +3566,7 @@
             try { window.KineticStrength?.removeLinkedSession?.(deletedWk); } catch {}
           }
           recomputeClientSummary();
-          saveKineticSwr({
-            viewer: state.viewer,
-            names: state.names,
-            today: state.today,
-            weekStart: state.weekStart,
-            workouts: state.workouts,
-            photos: state.photos,
-            metrics: state.metrics,
-            goals: state.goals,
-            cheers: state.cheers,
-            messages: state.messages,
-            coupons: state.coupons,
-            activeInvites: state.activeInvites,
-            restDays: state.restDays,
-            partnerStatuses: state.partnerStatuses,
-            unreadChatCount: state.unreadChatCount,
-            serverTime: new Date().toISOString()
-          });
+          saveCurrentSwrSnapshot();
           if (closeEditSheet) closeModal("kr-workout-modal");
           markAllTabsDirty();
           renderNavBadges();
@@ -3447,13 +3670,19 @@
     });
     $("kr-metric-recent-list")?.addEventListener("click", async (ev) => {
       const b = ev.target.closest("[data-del-metric]");
-      if (!b) return;
-      const id = b.dataset.delMetric;
-      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/metrics/${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (res.ok) {
-        state.metrics = state.metrics.filter((m) => m.id !== id);
-        markTabsDirty("logs");
-        showToast("已删除该条指标记录");
+      if (!b || b.disabled) return;
+      b.disabled = true;
+      try {
+        const id = b.dataset.delMetric;
+        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/metrics/${encodeURIComponent(id)}`, { method: "DELETE" });
+        if (res.ok) {
+          state.metrics = state.metrics.filter((m) => m.id !== id);
+          saveCurrentSwrSnapshot();
+          markTabsDirty("logs");
+          showToast("已删除该条指标记录");
+        }
+      } finally {
+        b.disabled = false;
       }
     });
     $("kr-logs-owner-seg")?.addEventListener("click", (ev) => {
@@ -3474,6 +3703,7 @@
     $("kr-goals-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const btn = $("kr-goals-save-btn");
+      if (btn.disabled) return;
       btn.disabled = true;
       try {
         const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/goals`, {
@@ -3494,6 +3724,7 @@
         if (res.ok && res.data?.goal) {
           state.goals[myRole()] = res.data.goal;
           recomputeClientSummary();
+          saveCurrentSwrSnapshot();
           renderGoalsView();
           markAllTabsDirty();
           renderActiveTab();
@@ -3668,6 +3899,8 @@
     if (sliderStage) {
       let dragging = false;
       let cachedRect = null;
+      let sliderRafId = 0;
+      let pendingClientX = 0;
       const updateFromClientX = (clientX) => {
         const r = cachedRect || (cachedRect = sliderStage.getBoundingClientRect());
         if (!r.width) return;
@@ -3682,11 +3915,21 @@
       });
       sliderStage.addEventListener("pointermove", (ev) => {
         if (!dragging) return;
-        updateFromClientX(ev.clientX);
+        pendingClientX = ev.clientX;
+        if (!sliderRafId) {
+          sliderRafId = requestAnimationFrame(() => {
+            sliderRafId = 0;
+            if (dragging) updateFromClientX(pendingClientX);
+          });
+        }
       });
       const stopDrag = () => {
         dragging = false;
         cachedRect = null;
+        if (sliderRafId) {
+          cancelAnimationFrame(sliderRafId);
+          sliderRafId = 0;
+        }
       };
       sliderStage.addEventListener("pointerup", stopDrag);
       sliderStage.addEventListener("pointercancel", stopDrag);
@@ -3716,28 +3959,36 @@
     // Modal 5: Body Metric Form
     $("kr-metric-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/metrics`, {
-        method: "POST",
-        body: JSON.stringify({
-          logDate: $("kr-mt-date").value || state.today,
-          weightKg: $("kr-mt-weight").value !== "" ? Number($("kr-mt-weight").value) : null,
-          bodyFatPct: $("kr-mt-fat").value !== "" ? Number($("kr-mt-fat").value) : null,
-          waistCm: $("kr-mt-waist").value !== "" ? Number($("kr-mt-waist").value) : null,
-          note: $("kr-mt-note").value.trim()
-        })
-      });
-      if (!res.ok || !res.data?.metric) {
-        showToast(res.data?.error || "保存失败");
-        return;
+      const subBtn = ev.currentTarget.querySelector('button[type="submit"]');
+      if (subBtn?.disabled) return;
+      if (subBtn) subBtn.disabled = true;
+      try {
+        const res = await apiFetch(`${GYM_CLIENT_CONSTRAINTS.GYM_BASE}/metrics`, {
+          method: "POST",
+          body: JSON.stringify({
+            logDate: $("kr-mt-date").value || state.today,
+            weightKg: $("kr-mt-weight").value !== "" ? Number($("kr-mt-weight").value) : null,
+            bodyFatPct: $("kr-mt-fat").value !== "" ? Number($("kr-mt-fat").value) : null,
+            waistCm: $("kr-mt-waist").value !== "" ? Number($("kr-mt-waist").value) : null,
+            note: $("kr-mt-note").value.trim()
+          })
+        });
+        if (!res.ok || !res.data?.metric) {
+          showToast(res.data?.error || "保存失败");
+          return;
+        }
+        const m = res.data.metric;
+        const idx = state.metrics.findIndex((x) => x.id === m.id);
+        if (idx >= 0) state.metrics[idx] = m;
+        else state.metrics.unshift(m);
+        state.metrics.sort((a, b) => b.logDate.localeCompare(a.logDate));
+        saveCurrentSwrSnapshot();
+        closeModal("kr-metric-modal");
+        markTabsDirty("logs");
+        showToast("身体指标已记录 ✓", 1800);
+      } finally {
+        if (subBtn) subBtn.disabled = false;
       }
-      const m = res.data.metric;
-      const idx = state.metrics.findIndex((x) => x.id === m.id);
-      if (idx >= 0) state.metrics[idx] = m;
-      else state.metrics.unshift(m);
-      state.metrics.sort((a, b) => b.logDate.localeCompare(a.logDate));
-      closeModal("kr-metric-modal");
-      markTabsDirty("logs");
-      showToast("身体指标已记录 ✓", 1800);
     });
 
     // Modal 6 / 7: Security Center (inside Settings Hub), Face ID Login & Tap-to-Peek Physique Blur
@@ -3845,7 +4096,7 @@
       if (el) el.hidden = true;
     });
 
-    // When Privacy Blur is ON, tapping a blurred physique photo lets you peek cleanly in-place!
+    // Unified Privacy-Blur Capture Listener: tap once to peek clearly for 3.8s, tap again to open details
     document.addEventListener(
       "click",
       (ev) => {
@@ -3856,7 +4107,12 @@
           ev.preventDefault();
           ev.stopPropagation();
           img.classList.add("is-peeking");
-          showToast("已临时清晰预览 · 切页面或切后台自动恢复柔焦", 1700);
+          if (img._peekTimer) clearTimeout(img._peekTimer);
+          img._peekTimer = window.setTimeout(() => {
+            img.classList.remove("is-peeking");
+            img._peekTimer = 0;
+          }, 3800);
+          showToast("已临时清晰预览 3.8 秒 · 再次点按查看详情", 1700);
         }
       },
       true
@@ -3925,6 +4181,8 @@
     hasJoinedPartnerWorkout,
     syncInviteToCalendar,
     recomputeClientSummary,
+    upsertWorkoutLocal,
+    saveCurrentSwrSnapshot,
     switchTab,
     markTabsDirty,
     renderActiveTab,

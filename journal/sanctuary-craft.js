@@ -10,6 +10,26 @@
   const diaryApi = () => window.StudyDiary;
   const atelier = () => window.StudyAtelier;
 
+  function getBeijingTodayStr() {
+    return bridge()?.getTodayStr?.() || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+
+  function isActiveDiaryEncrypted() {
+    const api = diaryApi();
+    const dState = api?.dState;
+    if (!dState) return false;
+    if (dState.isLocked) return true;
+    if (dState.activeDiaryId && typeof api.getDiaries === "function") {
+      const hit = api.getDiaries().find((d) => d.id === dState.activeDiaryId);
+      if (hit?.isLocked) return true;
+    }
+    return false;
+  }
+
+  const lockedBookmarksMem = new Map();
+  const lockedMarginNotesMem = new Map();
+  let stopDiaryVoiceFn = null;
+
   function escapeHtml(s) {
     return String(s ?? "")
       .replace(/&/g, "&amp;")
@@ -71,8 +91,9 @@
     bridge()?.studySoundscape?.playSoftChime?.();
 
     const st = bridge()?.state || {};
-    const todayStr = bridge()?.getTodayStr?.() || new Date().toISOString().slice(0, 10);
+    const todayStr = getBeijingTodayStr();
     const lunarInfo = diaryApi()?.getLunarAndSolar?.(todayStr);
+    const lunarLabel = typeof lunarInfo === "string" ? lunarInfo : lunarInfo?.lunar || "";
     const lunarPhase = atelier()?.computeLunarPhase?.(new Date());
 
     const todayEntry = (st.entries || []).find((e) => e.entryDate === todayStr);
@@ -88,7 +109,7 @@
 
     const dateLine = $("goodnight-date-line");
     if (dateLine) {
-      dateLine.textContent = `${todayStr}${lunarInfo?.lunar ? ` · ${lunarInfo.lunar}` : ""} · 深夜休馆封卷`;
+      dateLine.textContent = `${todayStr}${lunarLabel ? ` · ${lunarLabel}` : ""} · 深夜休馆封卷`;
     }
     const lunarLine = $("goodnight-lunar-line");
     if (lunarLine && lunarPhase) {
@@ -171,8 +192,10 @@
     const ribbon = $("diary-silk-ribbon");
     const tip = $("diary-silk-ribbon-tip");
     if (!ribbon) return;
-    const map = loadJson(BOOKMARKS_KEY, {});
-    const bm = map[getActiveDiaryKey()];
+    const key = getActiveDiaryKey();
+    const bm = isActiveDiaryEncrypted()
+      ? lockedBookmarksMem.get(key)
+      : loadJson(BOOKMARKS_KEY, {})[key];
     const pinned = Boolean(bm && typeof bm.offset === "number");
     ribbon.classList.toggle("is-pinned", pinned);
     ribbon.setAttribute("aria-pressed", String(pinned));
@@ -193,29 +216,43 @@
       const pos = ta ? (ta.selectionStart ?? val.length) : 0;
       const start = Math.max(0, pos - 6);
       const rawSnippet = val.slice(start, start + 20).replace(/\s+/g, " ").trim() || "正文起笔处";
-      const map = loadJson(BOOKMARKS_KEY, {});
-      map[getActiveDiaryKey()] = {
+      const key = getActiveDiaryKey();
+      const entry = {
         offset: pos,
         snippet: rawSnippet.length > 14 ? `${rawSnippet.slice(0, 14)}…` : rawSnippet,
         pinnedAt: Date.now()
       };
-      saveJson(BOOKMARKS_KEY, map);
+      if (isActiveDiaryEncrypted()) {
+        // Zero-knowledge invariant: NEVER write unlocked E2EE diary snippets to plaintext localStorage!
+        lockedBookmarksMem.set(key, entry);
+      } else {
+        const map = loadJson(BOOKMARKS_KEY, {});
+        map[key] = entry;
+        saveJson(BOOKMARKS_KEY, map);
+      }
       syncSilkRibbonUi();
-      bridge()?.showToast?.(`已夹入丝绸书签「${map[getActiveDiaryKey()].snippet}」✦`, 1700);
+      bridge()?.showToast?.(`已夹入丝绸书签「${entry.snippet}」✦`, 1700);
     };
 
     const unpinBookmark = () => {
-      const map = loadJson(BOOKMARKS_KEY, {});
-      delete map[getActiveDiaryKey()];
-      saveJson(BOOKMARKS_KEY, map);
+      const key = getActiveDiaryKey();
+      if (isActiveDiaryEncrypted()) {
+        lockedBookmarksMem.delete(key);
+      } else {
+        const map = loadJson(BOOKMARKS_KEY, {});
+        delete map[key];
+        saveJson(BOOKMARKS_KEY, map);
+      }
       syncSilkRibbonUi();
       bridge()?.showToast?.("已摘下丝绸书签", 1300);
     };
 
     ribbon.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      const map = loadJson(BOOKMARKS_KEY, {});
-      const bm = map[getActiveDiaryKey()];
+      const key = getActiveDiaryKey();
+      const bm = isActiveDiaryEncrypted()
+        ? lockedBookmarksMem.get(key)
+        : loadJson(BOOKMARKS_KEY, {})[key];
       if (!bm || ev.shiftKey) {
         pinCurrentPosition();
         return;
@@ -258,9 +295,14 @@
       btn.setAttribute("aria-pressed", "false");
       if (label) label.textContent = "语音落墨";
       if (recognition) {
-        try { recognition.stop(); } catch {}
+        try {
+          recognition.abort?.();
+          recognition.stop?.();
+        } catch {}
+        recognition = null;
       }
     };
+    stopDiaryVoiceFn = stopListening;
 
     btn.addEventListener("click", () => {
       if (!SpeechRec) {
@@ -340,8 +382,10 @@
     if (!listEl) return;
 
     const key = getActiveDiaryKey();
-    const map = loadJson(MARGIN_NOTES_KEY, {});
-    const notes = Array.isArray(map[key]) ? map[key] : [];
+    const encrypted = isActiveDiaryEncrypted();
+    const notes = encrypted
+      ? (lockedMarginNotesMem.get(key) || [])
+      : (Array.isArray(loadJson(MARGIN_NOTES_KEY, {})[key]) ? loadJson(MARGIN_NOTES_KEY, {})[key] : []);
 
     if (countEl) {
       countEl.textContent = notes.length
@@ -380,10 +424,16 @@
 
     listEl.querySelectorAll("[data-del-margin]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const curMap = loadJson(MARGIN_NOTES_KEY, {});
-        curMap[key] = (curMap[key] || []).filter((x) => x.id !== btn.dataset.delMargin);
-        if (!curMap[key].length) delete curMap[key];
-        saveJson(MARGIN_NOTES_KEY, curMap);
+        if (encrypted) {
+          const next = (lockedMarginNotesMem.get(key) || []).filter((x) => x.id !== btn.dataset.delMargin);
+          if (next.length) lockedMarginNotesMem.set(key, next);
+          else lockedMarginNotesMem.delete(key);
+        } else {
+          const curMap = loadJson(MARGIN_NOTES_KEY, {});
+          curMap[key] = (curMap[key] || []).filter((x) => x.id !== btn.dataset.delMargin);
+          if (!curMap[key].length) delete curMap[key];
+          saveJson(MARGIN_NOTES_KEY, curMap);
+        }
         renderDiaryMarginNotes();
         bridge()?.showToast?.("已撤去该条眉批", 1300);
       });
@@ -425,18 +475,27 @@
       const text = input.value.trim();
       if (!text) return;
       const key = getActiveDiaryKey();
-      const map = loadJson(MARGIN_NOTES_KEY, {});
-      if (!Array.isArray(map[key])) map[key] = [];
-      const today = bridge()?.getTodayStr?.() || new Date().toISOString().slice(0, 10);
+      const encrypted = isActiveDiaryEncrypted();
+      const today = getBeijingTodayStr();
       const wantSeal = $("diary-margin-seal-check") ? Boolean($("diary-margin-seal-check").checked) : true;
       const newId = `mn_${Date.now().toString(36)}`;
-      map[key].push({
+      const noteObj = {
         id: newId,
         date: today,
         text: text.slice(0, 240),
         sealed: wantSeal
-      });
-      saveJson(MARGIN_NOTES_KEY, map);
+      };
+      if (encrypted) {
+        // Zero-knowledge invariant: keep E2EE diary margin notes in session memory only, never plaintext localStorage!
+        const arr = lockedMarginNotesMem.get(key) || [];
+        arr.push(noteObj);
+        lockedMarginNotesMem.set(key, arr);
+      } else {
+        const map = loadJson(MARGIN_NOTES_KEY, {});
+        if (!Array.isArray(map[key])) map[key] = [];
+        map[key].push(noteObj);
+        saveJson(MARGIN_NOTES_KEY, map);
+      }
       input.value = "";
       form.hidden = true;
       toggleBtn.setAttribute("aria-expanded", "false");
@@ -444,7 +503,14 @@
       renderDiaryMarginNotes(newId);
       const sealLabel = window.StudySeal?.getSealDisplayLabel?.() || "王振国印";
       const sealActive = wantSeal && window.StudySeal?.getSeal?.().enabled !== false;
-      bridge()?.showToast?.(sealActive ? `朱砂眉批已落印「${sealLabel}」✦` : "朱砂眉批已落定 ✦", 1800);
+      bridge()?.showToast?.(
+        encrypted
+          ? "已落朱砂眉批（火漆日记眉批仅暂存本次会话内存，不写入本地明文）✦"
+          : sealActive
+            ? `朱砂眉批已落印「${sealLabel}」✦`
+            : "朱砂眉批已落定 ✦",
+        encrypted ? 2600 : 1800
+      );
     });
 
     window.addEventListener("study:diary-loaded", () => renderDiaryMarginNotes());
@@ -728,7 +794,7 @@
       if (!Array.isArray(cur[cap.id])) cur[cap.id] = [];
       cur[cap.id].push({
         id: `cr_${Date.now().toString(36)}`,
-        date: bridge()?.getTodayStr?.() || new Date().toISOString().slice(0, 10),
+        date: getBeijingTodayStr(),
         text
       });
       saveJson(CAPSULE_REPLIES_KEY, cur);
@@ -748,7 +814,7 @@
   const COVER_COLOR_CACHE_KEY = "study-cover-dominant-colors-v1";
 
   let shelfViewMode = loadJson(SHELF_VIEW_KEY, "spines") === "cards" ? "cards" : "spines";
-  let autoCoverSpineEnabled = true;
+  let autoCoverSpineEnabled = loadJson(AUTO_COVER_SPINE_KEY, true) !== false;
 
   const SPINE_PRESETS = [
     { name: "松烟青", hex: "#2B4742" },
@@ -1179,26 +1245,43 @@
 
     pop.querySelector("#spine-pop-close-btn")?.addEventListener("click", closeSpineColorPopover);
 
+    let spineStyleSaving = false;
     pop.querySelectorAll("[data-pop-mode]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        const mode = btn.dataset.popMode;
-        if (mode === "auto" && !autoCoverSpineEnabled) {
-          autoCoverSpineEnabled = true;
-          saveJson(AUTO_COVER_SPINE_KEY, true);
-          syncAutoCoverToggleUi();
+        if (spineStyleSaving) return;
+        spineStyleSaving = true;
+        btn.disabled = true;
+        try {
+          const mode = btn.dataset.popMode;
+          if (mode === "auto" && !autoCoverSpineEnabled) {
+            autoCoverSpineEnabled = true;
+            saveJson(AUTO_COVER_SPINE_KEY, true);
+            syncAutoCoverToggleUi();
+          }
+          await saveBookSpineStyle(bookKey, mode, "");
+          closeSpineColorPopover();
+          br.showToast?.(mode === "auto" ? "已切换为随封面自适应书脊色 ✦" : "已恢复为书架分类默认宋锦色", 1600);
+        } finally {
+          spineStyleSaving = false;
+          btn.disabled = false;
         }
-        await saveBookSpineStyle(bookKey, mode, "");
-        closeSpineColorPopover();
-        br.showToast?.(mode === "auto" ? "已切换为随封面自适应书脊色 ✦" : "已恢复为书架分类默认宋锦色", 1600);
       });
     });
 
     pop.querySelectorAll("[data-pop-hex]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        const hex = btn.dataset.popHex;
-        await saveBookSpineStyle(bookKey, "custom", hex);
-        closeSpineColorPopover();
-        br.showToast?.(`《${book.bookTitle}》书脊已换装「${btn.getAttribute("aria-label") || hex}」✦`, 1700);
+        if (spineStyleSaving) return;
+        spineStyleSaving = true;
+        btn.disabled = true;
+        try {
+          const hex = btn.dataset.popHex;
+          await saveBookSpineStyle(bookKey, "custom", hex);
+          closeSpineColorPopover();
+          br.showToast?.(`《${book.bookTitle}》书脊已换装「${btn.getAttribute("aria-label") || hex}」✦`, 1700);
+        } finally {
+          spineStyleSaving = false;
+          btn.disabled = false;
+        }
       });
     });
 
@@ -1213,12 +1296,20 @@
       applyThemeToSpineEl(spineEl, buildSpineTheme(hex, false));
     });
 
-    pop.querySelector("#spine-pop-apply-custom")?.addEventListener("click", async () => {
+    pop.querySelector("#spine-pop-apply-custom")?.addEventListener("click", async (ev) => {
+      const applyBtn = ev.currentTarget;
       const hex = normalizeHexColor(picker?.value);
-      if (!hex) return;
-      await saveBookSpineStyle(bookKey, "custom", hex);
-      closeSpineColorPopover();
-      br.showToast?.(`《${book.bookTitle}》已应用自选书脊色 ${hex} ✦`, 1700);
+      if (!hex || spineStyleSaving || applyBtn?.disabled) return;
+      spineStyleSaving = true;
+      if (applyBtn) applyBtn.disabled = true;
+      try {
+        await saveBookSpineStyle(bookKey, "custom", hex);
+        closeSpineColorPopover();
+        br.showToast?.(`《${book.bookTitle}》已应用自选书脊色 ${hex} ✦`, 1700);
+      } finally {
+        spineStyleSaving = false;
+        if (applyBtn) applyBtn.disabled = false;
+      }
     });
 
     pop.querySelector("#spine-pop-open-dossier")?.addEventListener("click", () => {
@@ -2094,8 +2185,40 @@
     initWikiLinkHoverPreview();
   }
 
+  function resetSession() {
+    stopDiaryVoiceFn?.();
+    lockedBookmarksMem.clear();
+    lockedMarginNotesMem.clear();
+    closeSpineColorPopover(true);
+    const goodnightVeil = $("goodnight-ritual-veil");
+    if (goodnightVeil) {
+      goodnightVeil.classList.remove("is-open");
+      goodnightVeil.hidden = true;
+    }
+    const hoverCard = $("wikilink-hover-card");
+    if (hoverCard) {
+      hoverCard.classList.remove("is-visible");
+      hoverCard.hidden = true;
+    }
+    activeThreadQuery = "";
+    currentThreadItems = [];
+    const marginList = $("diary-margin-list");
+    if (marginList) marginList.innerHTML = "";
+    const threadList = $("review-thread-list");
+    if (threadList) threadList.innerHTML = "";
+    const islandsList = $("constellation-islands-list");
+    if (islandsList) islandsList.innerHTML = "";
+    try {
+      localStorage.removeItem(BOOKMARKS_KEY);
+      localStorage.removeItem(MARGIN_NOTES_KEY);
+      localStorage.removeItem(CAPSULE_REPLIES_KEY);
+    } catch {}
+  }
+
   window.StudyCraft = {
     openGoodnightRitual,
+    closeGoodnightRitual,
+    resetSession,
     renderReviewThread,
     enhanceCapsuleReader,
     renderBookshelfSpines,
@@ -2108,18 +2231,35 @@
     openSpineColorPopover,
     closeSpineColorPopover,
     onBootstrap() {
-      syncSilkRibbonUi();
-      renderDiaryMarginNotes();
-      renderBookshelfSpines();
-      renderConstellationIslands();
-      renderCraftStats();
+      const activeView = bridge()?.state?.activeView || "today";
+      if (activeView === "diary") {
+        syncSilkRibbonUi();
+        renderDiaryMarginNotes();
+      } else if (activeView === "vault") {
+        renderBookshelfSpines();
+        renderConstellationIslands();
+      } else if (activeView === "stats") {
+        renderCraftStats();
+      } else {
+        // Defer non-visible view prep to browser idle time so Today boot stays instant
+        const scheduleIdle = window.requestIdleCallback || ((fn) => window.setTimeout(fn, 600));
+        scheduleIdle(() => {
+          if (!bridge()?.state?.authenticated) return;
+          syncSilkRibbonUi();
+          renderDiaryMarginNotes();
+        });
+      }
     },
     onViewChange(viewName) {
+      if (viewName !== "diary") {
+        stopDiaryVoiceFn?.();
+      }
       if (viewName === "diary") {
         syncSilkRibbonUi();
         renderDiaryMarginNotes();
       } else if (viewName === "vault") {
         applyBookshelfViewMode(true);
+        renderBookshelfSpines();
         renderConstellationIslands();
       } else if (viewName === "stats") {
         if (bridge()?.state?.statsTab === "review" && bridge()?.state?.reviewMode === "thread") {

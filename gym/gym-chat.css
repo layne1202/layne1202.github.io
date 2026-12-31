@@ -325,6 +325,8 @@ body.is-chat-tab .kr-main {
   align-items: flex-start;
   gap: 9px;
   max-width: 100%;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
   animation: krMsgIn 200ms var(--kr-ease);
 }
 

@@ -159,8 +159,12 @@
     };
   }
 
-  async function sendQuickSignal(emoji, text, okToast) {
-    if (!hostRef?.apiFetch) return;
+  let quickSignalInFlight = false;
+
+  async function sendQuickSignal(emoji, text, okToast, btn = null) {
+    if (!hostRef?.apiFetch || quickSignalInFlight) return;
+    quickSignalInFlight = true;
+    if (btn) btn.disabled = true;
     try {
       const res = await hostRef.apiFetch("/signals", {
         method: "POST",
@@ -174,6 +178,9 @@
       }
     } catch {
       hostRef.showToast?.("网络有点慢，请稍后再试", 2200);
+    } finally {
+      quickSignalInFlight = false;
+      if (btn && btn.isConnected) btn.disabled = false;
     }
   }
 
@@ -345,11 +352,11 @@
         card.querySelector("#wn-ps-btn-sos")?.addEventListener("click", () => {
           window.__wnCottageCtrl?.openCupsModal?.();
         });
-        card.querySelector("#wn-ps-btn-tea")?.addEventListener("click", () => {
-          sendQuickSignal("🍵", "姨妈来了想喝杯热乎乎的红糖姜茶或热饮啦～", `🍵 已经悄悄告诉${himName}你想喝热饮啦 ♡`);
+        card.querySelector("#wn-ps-btn-tea")?.addEventListener("click", (ev) => {
+          sendQuickSignal("🍵", "姨妈来了想喝杯热乎乎的红糖姜茶或热饮啦～", `🍵 已经悄悄告诉${himName}你想喝热饮啦 ♡`, ev.currentTarget);
         });
-        card.querySelector("#wn-ps-btn-rest")?.addEventListener("click", () => {
-          sendQuickSignal("🛌", `姨妈第 ${pcState.periodDay} 天今天想乖乖躺平休息，晚上抱抱我～`, `🛌 已开启今日躺平模式并告诉${himName}啦，安心歇着 ♡`);
+        card.querySelector("#wn-ps-btn-rest")?.addEventListener("click", (ev) => {
+          sendQuickSignal("🛌", `姨妈第 ${pcState.periodDay} 天今天想乖乖躺平休息，晚上抱抱我～`, `🛌 已开启今日躺平模式并告诉${himName}啦，安心歇着 ♡`, ev.currentTarget);
         });
       } else {
         card.querySelector("#wn-ps-btn-send-tea")?.addEventListener("click", (ev) => sendWarmTeaToHer(ev.currentTarget));

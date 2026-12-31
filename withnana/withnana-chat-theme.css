@@ -270,14 +270,23 @@ html.is-candlelight-init body .kr-chat-pill-btn {
   color: var(--kr-text);
 }
 .kr-modal-close {
-  width: 32px;
-  height: 32px;
+  position: relative;
+  width: 38px;
+  height: 38px;
   border-radius: 999px;
   border: 1px solid var(--kr-border);
   background: var(--kr-surface-2);
   color: var(--kr-text);
-  font-size: 1.1rem;
+  font-size: 1.15rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+}
+.kr-modal-close::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 .kr-form {
   display: flex;
@@ -590,4 +599,12 @@ html.is-candlelight-init body .kr-chat-pill-btn {
   12% { opacity: 1; }
   85% { opacity: 1; }
   100% { transform: translateY(105vh) rotate(24deg); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kr-hb-ico,
+  .wn-heartbeat-glow,
+  .wn-chat-rain-drop {
+    animation: none !important;
+  }
 }

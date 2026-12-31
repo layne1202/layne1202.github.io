@@ -1206,7 +1206,7 @@ body.is-candlelight .wn-presence-banner.is-period-day1 {
   background: linear-gradient(135deg, rgba(52, 30, 26, 0.95), rgba(74, 38, 30, 0.93));
 }
 /* Warm Honey-Amber Living Room Sanctuary Embrace on Nana's Period Days (especially Day 1) */
-.wn-cottage-shell.is-period-warm .wn-room-plate {
+.wn-cottage-shell.is-period-warm .wn-room-photo {
   filter: saturate(1.05) sepia(0.06) brightness(1.01);
   transition: filter 700ms ease;
 }
@@ -1374,20 +1374,26 @@ body.is-candlelight .wn-pb-tag {
   transform: scale(0.94);
 }
 .wn-pb-close {
+  position: relative;
   flex-shrink: 0;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border: 0;
   border-radius: 999px;
   background: rgba(120, 88, 66, 0.12);
   color: inherit;
   opacity: 0.72;
-  font-size: 0.92rem;
+  font-size: 0.96rem;
   line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+.wn-pb-close::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
 }
 .wn-pb-close:hover {
   opacity: 1;

@@ -373,9 +373,30 @@
 }
 
 /* ==================== FULLSCREEN ACTIVE WORKOUT SHEET ==================== */
+.kr-input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--kr-border-strong);
+  background: var(--kr-surface-solid);
+  color: var(--kr-ink);
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+
+.kr-input:focus {
+  border-color: var(--kr-amber);
+}
+
+#kr-og-picker-modal {
+  z-index: 220;
+}
+
 .kr-og-active-sheet {
   width: min(740px, 100%) !important;
   max-height: 92vh !important;
+  max-height: 92dvh !important;
   display: flex;
   flex-direction: column;
 }
@@ -692,16 +713,25 @@
     grid-template-columns: 1fr;
   }
 
+  .kr-input {
+    font-size: 16px;
+  }
+
   .kr-og-set-row {
-    grid-template-columns: 34px minmax(52px, 1fr) 62px 62px 36px;
-    gap: 5px;
+    grid-template-columns: 32px minmax(46px, 1fr) 68px 68px 34px;
+    gap: 4px;
+  }
+
+  .kr-og-num-inp {
+    padding: 0 3px;
   }
 
   .kr-og-set-row.is-single {
-    grid-template-columns: 34px minmax(60px, 1fr) 92px 36px;
+    grid-template-columns: 32px minmax(56px, 1fr) 96px 34px;
   }
 
   .kr-og-active-sheet {
     max-height: 95vh !important;
+    max-height: 95dvh !important;
   }
 }

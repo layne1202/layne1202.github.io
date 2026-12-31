@@ -62,9 +62,13 @@
   let lightboxIndex = 0;
   let deleteConfirmId = "";
   let activeDrawer = ""; // "" | "settings" | "danmaku"
+  let gridDirty = false;
+  let idleFetchHandle = 0;
+  let idleFetchIsRic = false;
+  const likeInFlight = new Set();
   const MAX_ARTICLE_IMAGES = 12;
-  const GUIDES_SWR_KEY = "kr-guides-swr-v2";
-  const XHS_DRAFT_KEY = "kr-xhs-guide-draft-v1";
+  const GUIDES_SWR_PREFIX = "kr-guides-swr-v2:";
+  const XHS_DRAFT_PREFIX = "kr-xhs-guide-draft-v1:";
   const HOT_TOPICS = ["日常碎片", "今日打卡", "美食种草", "想和你一起", "骨盆回正", "睡前拉伸", "经期呵护", "体态蜕变", "好物分享"];
   const FILTER_CSS = {
     none: "none",
@@ -90,8 +94,34 @@
     return window.KineticRoom;
   }
 
+  function guidesSwrKey() {
+    return `${GUIDES_SWR_PREFIX}${KR()?.myRole?.() || "him"}`;
+  }
+
+  function xhsDraftKey() {
+    return `${XHS_DRAFT_PREFIX}${KR()?.myRole?.() || "him"}`;
+  }
+
   function esc(s) {
     return KR()?.escapeHtml ? KR().escapeHtml(s) : String(s ?? "");
+  }
+
+  function safeImgSrc(raw) {
+    if (typeof raw !== "string") return "";
+    const s = raw.trim();
+    if (!s) return "";
+    if (/^data:image\/(webp|jpeg|jpg|png|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return esc(s);
+    if (/^\/api\/journal\/withnana\/gym\/guides\/media\/[A-Za-z0-9_-]+(?:\?[A-Za-z0-9_=&.-]*)?$/.test(s)) return esc(s);
+    if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return esc(s);
+    return "";
+  }
+
+  function safeHrefUrl(raw) {
+    if (typeof raw !== "string") return "";
+    const s = raw.trim();
+    if (!s) return "";
+    if (/^(?:https?:\/\/|\/)[^\s"'<>]+$/i.test(s)) return esc(s);
+    return "";
   }
 
   function formatXhsBodyHtml(raw) {
@@ -111,7 +141,7 @@
     if (sec < 3600) return `${Math.floor(sec / 60)}分钟前`;
     if (sec < 86400) return `${Math.floor(sec / 3600)}小时前`;
     if (sec < 86400 * 7) return `${Math.floor(sec / 86400)}天前`;
-    return String(iso).slice(5, 10);
+    return new Date(ms + 8 * 3600 * 1000).toISOString().slice(5, 10);
   }
 
   function isFollowAlongNote(g) {
@@ -159,15 +189,16 @@
     return { isHer, name, initial };
   }
 
-  function loadGuidesSwr() {
+  function loadGuidesSwr(shouldRender = true) {
     try {
-      const raw = localStorage.getItem(GUIDES_SWR_KEY);
+      const raw = localStorage.getItem(guidesSwrKey());
       if (!raw) return false;
       const arr = JSON.parse(raw);
       if (Array.isArray(arr) && arr.length) {
         guides = arr;
         updateGuideNavCount();
-        renderGuidesGrid();
+        if (shouldRender) renderGuidesGrid();
+        else gridDirty = true;
         renderTodayNotesRail();
         return true;
       }
@@ -182,8 +213,19 @@
         coverData: typeof g.coverData === "string" && g.coverData.length <= 55000 ? g.coverData : "",
         steps: Array.isArray(g.steps) ? g.steps.map((s) => ({ ...s, imageData: "" })) : []
       }));
-      localStorage.setItem(GUIDES_SWR_KEY, JSON.stringify(compact));
+      localStorage.setItem(guidesSwrKey(), JSON.stringify(compact));
     } catch {}
+  }
+
+  function clearIdleGuideFetch() {
+    if (!idleFetchHandle) return;
+    if (idleFetchIsRic && typeof cancelIdleCallback === "function") {
+      try { cancelIdleCallback(idleFetchHandle); } catch {}
+    } else {
+      clearTimeout(idleFetchHandle);
+    }
+    idleFetchHandle = 0;
+    idleFetchIsRic = false;
   }
 
   function prewarmVideoEdge(g) {
@@ -239,9 +281,26 @@
     // Homepage ("此刻") stays pure workout rhythm & check-in stream — notes live strictly in the "笔记" tab.
   }
 
+  function patchCardLikeUi(guideId, liked, likeCount) {
+    const grid = $("kr-guides-grid");
+    if (!grid) return;
+    const btn = grid.querySelector(`[data-card-like="${CSS.escape(guideId)}"]`);
+    if (!btn) {
+      gridDirty = true;
+      return;
+    }
+    btn.classList.toggle("is-liked", Boolean(liked));
+    btn.innerHTML = `${heartSvg(Boolean(liked), 13)}<span>${likeCount || "赞"}</span>`;
+    if (liked) {
+      btn.classList.remove("is-popping");
+      void btn.offsetWidth;
+      btn.classList.add("is-popping");
+    }
+  }
+
   async function toggleGuideLike(guideId, forceLike = null, btnEl = null) {
     const g = guides.find((x) => x.id === guideId) || (currentGuide?.id === guideId ? currentGuide : null);
-    if (!g) return;
+    if (!g || likeInFlight.has(guideId)) return;
     const myRole = KR()?.myRole?.() || "him";
     const wasLiked = Boolean(g.likedByMe);
     const nextLiked = typeof forceLike === "boolean" ? forceLike : !wasLiked;
@@ -254,7 +313,8 @@
       return;
     }
 
-    // Optimistic UI update (<5ms instant feedback!)
+    // Optimistic UI update (<5ms instant feedback, patching button in place without rebuilding the waterfall!)
+    likeInFlight.add(guideId);
     const roles = new Set(Array.isArray(g.likedRoles) ? g.likedRoles : []);
     if (nextLiked) roles.add(myRole);
     else roles.delete(myRole);
@@ -270,29 +330,33 @@
       if (mutEl) mutEl.hidden = g.likeCount < 2;
     }
     saveGuidesSwr();
-    renderGuidesGrid();
+    patchCardLikeUi(guideId, g.likedByMe, g.likeCount);
     renderTodayNotesRail();
 
-    const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-    const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(guideId)}/like`, {
-      method: "POST",
-      body: JSON.stringify({ liked: nextLiked })
-    });
-    if (res.ok && typeof res.data?.likeCount === "number") {
-      g.likedByMe = Boolean(res.data.liked);
-      g.likeCount = res.data.likeCount;
-      g.likedRoles = Array.isArray(res.data.likedRoles) ? res.data.likedRoles : g.likedRoles;
-      if (currentGuide?.id === guideId) {
-        currentGuide.likedByMe = g.likedByMe;
-        currentGuide.likeCount = g.likeCount;
-        currentGuide.likedRoles = g.likedRoles;
-        renderBottomBar();
-        const mutEl = $("kr-xhs-detail-mutual");
-        if (mutEl) mutEl.hidden = g.likeCount < 2;
+    try {
+      const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+      const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(guideId)}/like`, {
+        method: "POST",
+        body: JSON.stringify({ liked: nextLiked })
+      });
+      if (res.ok && typeof res.data?.likeCount === "number") {
+        g.likedByMe = Boolean(res.data.liked);
+        g.likeCount = res.data.likeCount;
+        g.likedRoles = Array.isArray(res.data.likedRoles) ? res.data.likedRoles : g.likedRoles;
+        if (currentGuide?.id === guideId) {
+          currentGuide.likedByMe = g.likedByMe;
+          currentGuide.likeCount = g.likeCount;
+          currentGuide.likedRoles = g.likedRoles;
+          renderBottomBar();
+          const mutEl = $("kr-xhs-detail-mutual");
+          if (mutEl) mutEl.hidden = g.likeCount < 2;
+        }
+        saveGuidesSwr();
+        patchCardLikeUi(guideId, g.likedByMe, g.likeCount);
+        renderTodayNotesRail();
       }
-      saveGuidesSwr();
-      renderGuidesGrid();
-      renderTodayNotesRail();
+    } finally {
+      likeInFlight.delete(guideId);
     }
   }
 
@@ -333,23 +397,25 @@
           : g.category === "core" || g.category === "workout"
             ? "is-core"
             : "";
+    const safeCover = safeImgSrc(coverImg);
     const catShort = CAT_LABELS[g.category] || (isVid ? "视频" : "笔记");
+    const fallbackKicker = `${catShort} · ${isVid ? "VIDEO" : "NOTE"}`;
 
     return `
       <article class="kr-xhs-card" data-guide-open="${esc(g.id)}">
         <div class="kr-xhs-cover ${ratioClass}">
           ${
-            coverImg
-              ? `<img src="${coverImg}" alt="${esc(g.title)}" loading="lazy">`
+            safeCover
+              ? `<img src="${safeCover}" alt="${esc(g.title)}" loading="lazy" decoding="async" data-fb-theme="${fallbackTheme}${g.isPinned ? " has-pin" : ""}" data-fb-kicker="${esc(fallbackKicker)}">`
               : `<div class="kr-xhs-poster-fallback ${fallbackTheme}${g.isPinned ? " has-pin" : ""}">
-                   <span class="kr-xhs-poster-kicker">${esc(catShort)} · ${isVid ? "VIDEO" : "NOTE"}</span>
+                   <span class="kr-xhs-poster-kicker">${esc(fallbackKicker)}</span>
                    <div class="kr-xhs-poster-title">${esc(g.title)}</div>
                    <span class="kr-xhs-poster-foot">${wkRef?.title ? `${esc(wkRef.icon || "⚡")} ${wkRef.durationMin ? `${wkRef.durationMin}m · ` : ""}${esc(wkRef.title)}` : (g.isPeriodFriendly ? "经期友好" : "双人笔记")}</span>
                  </div>`
           }
           ${g.isPinned ? `<span class="kr-xhs-pin-dot">置顶</span>` : ""}
           ${isVid ? `<span class="kr-xhs-play-dot" aria-hidden="true">▶</span>` : (multiCount > 1 ? `<span class="kr-xhs-multi-dot" aria-hidden="true">🖼 ${multiCount}</span>` : "")}
-          ${coverImg && wkRef?.title ? `<span class="kr-xhs-wk-pill">${esc(wkRef.icon || "⚡")} ${wkRef.durationMin ? `${wkRef.durationMin}m ` : ""}${esc(wkRef.title)}</span>` : ""}
+          ${safeCover && wkRef?.title ? `<span class="kr-xhs-wk-pill">${esc(wkRef.icon || "⚡")} ${wkRef.durationMin ? `${wkRef.durationMin}m ` : ""}${esc(wkRef.title)}</span>` : ""}
           ${isVid && g.durationSec > 0 ? `<span class="kr-xhs-dur">${fmtSec(g.durationSec)}</span>` : ""}
         </div>
         <div class="kr-xhs-card-body">
@@ -374,8 +440,14 @@
   }
 
   function renderGuidesGrid() {
+    const viewEl = $("kr-view-guides");
     const grid = $("kr-guides-grid");
     if (!grid) return;
+    if (viewEl && viewEl.hidden) {
+      gridDirty = true;
+      return;
+    }
+    gridDirty = false;
 
     const filtered = guides
       .filter((g) => {
@@ -386,7 +458,7 @@
         if (activeCat === "article") return g.kind === "article" || g.category === "article";
         return g.category === activeCat;
       })
-      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      .sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
 
     if (!filtered.length) {
       grid.innerHTML = `
@@ -399,7 +471,7 @@
       return;
     }
 
-    // Strict newest-to-oldest, left-to-right distribution across columns (idx 0->col0, 1->col1, ...)
+    // Strict pinned-first then newest-to-oldest, left-to-right distribution across columns (idx 0->col0, 1->col1, ...)
     const colCount = getMasonryColCount();
     lastRenderedColCount = colCount;
     const cols = Array.from({ length: colCount }, () => []);
@@ -410,6 +482,17 @@
     grid.innerHTML = cols
       .map((cards) => `<div class="kr-guides-col">${cards.join("")}</div>`)
       .join("");
+
+    grid.querySelectorAll(".kr-xhs-cover img").forEach((img) => {
+      img.onerror = () => {
+        if (img.dataset.fallbackDone) return;
+        img.dataset.fallbackDone = "1";
+        const fb = document.createElement("div");
+        fb.className = `kr-xhs-poster-fallback ${img.dataset.fbTheme || ""}`;
+        fb.innerHTML = `<span class="kr-xhs-poster-kicker">${esc(img.dataset.fbKicker || "NOTE")}</span><div class="kr-xhs-poster-title">${esc(img.alt || "")}</div><span class="kr-xhs-poster-foot">双人笔记</span>`;
+        img.replaceWith(fb);
+      };
+    });
 
     grid.querySelectorAll("[data-card-like]").forEach((btn) => {
       btn.addEventListener("click", (ev) => {
@@ -672,21 +755,27 @@
       });
       dr.querySelector("#kr-guide-del-btn")?.addEventListener("click", async (ev) => {
         const btn = ev.currentTarget;
+        if (btn.disabled) return;
         if (deleteConfirmId !== currentGuide.id) {
           deleteConfirmId = currentGuide.id;
           btn.textContent = "再点一次确认删除";
           return;
         }
-        const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, { method: "DELETE" });
-        if (res.ok) {
-          guides = guides.filter((x) => x.id !== currentGuide.id);
-          saveGuidesSwr();
-          updateGuideNavCount();
-          renderGuidesGrid();
-          renderTodayNotesRail();
-          closeGuidePlayer();
-          KR()?.showToast?.("已删除这篇笔记", 2000);
+        btn.disabled = true;
+        try {
+          const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+          const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, { method: "DELETE" });
+          if (res.ok) {
+            guides = guides.filter((x) => x.id !== currentGuide.id);
+            saveGuidesSwr();
+            updateGuideNavCount();
+            renderGuidesGrid();
+            renderTodayNotesRail();
+            closeGuidePlayer();
+            KR()?.showToast?.("已删除这篇笔记", 2000);
+          }
+        } finally {
+          btn.disabled = false;
         }
       });
       return;
@@ -732,24 +821,31 @@
 
       dr.querySelector("#kr-guide-note-form")?.addEventListener("submit", async (ev) => {
         ev.preventDefault();
+        const subBtn = ev.currentTarget.querySelector('button[type="submit"]');
+        if (subBtn?.disabled) return;
         const txtEl = dr.querySelector("#kr-guide-note-text");
         const timeEl = dr.querySelector("#kr-guide-note-time");
         const text = (txtEl?.value || "").trim();
         if (!text || !currentGuide) return;
         const timeSec = isVid ? parseMmSs(timeEl?.value || "0") : 0;
-        const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/notes`, {
-          method: "POST",
-          body: JSON.stringify({ timeSec, emoji: KR()?.myRole?.() === "her" ? "🌸" : "💛", text })
-        });
-        if (res.ok && Array.isArray(res.data?.notes)) {
-          currentGuide.notes = res.data.notes;
-          saveGuidesSwr();
-          renderBottomBar();
-          renderDrawer();
-          KR()?.showToast?.(isVid ? `💌 弹幕已定格在 ${fmtSec(timeSec)}` : "💌 批注已保存", 2000);
-        } else {
-          KR()?.showToast?.(res?.data?.error || "发送失败", 2200);
+        if (subBtn) subBtn.disabled = true;
+        try {
+          const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+          const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/notes`, {
+            method: "POST",
+            body: JSON.stringify({ timeSec, emoji: KR()?.myRole?.() === "her" ? "🌸" : "💛", text })
+          });
+          if (res.ok && Array.isArray(res.data?.notes)) {
+            currentGuide.notes = res.data.notes;
+            saveGuidesSwr();
+            renderBottomBar();
+            renderDrawer();
+            KR()?.showToast?.(isVid ? `💌 弹幕已定格在 ${fmtSec(timeSec)}` : "💌 批注已保存", 2000);
+          } else {
+            KR()?.showToast?.(res?.data?.error || "发送失败", 2200);
+          }
+        } finally {
+          if (subBtn) subBtn.disabled = false;
         }
       });
 
@@ -768,15 +864,20 @@
       dr.querySelectorAll("[data-del-note]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const nid = btn.dataset.delNote;
-          if (!nid || !currentGuide) return;
-          const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-          const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/notes/${encodeURIComponent(nid)}`, { method: "DELETE" });
-          if (res.ok && Array.isArray(res.data?.notes)) {
-            currentGuide.notes = res.data.notes;
-            saveGuidesSwr();
-            renderBottomBar();
-            renderDrawer();
-            KR()?.showToast?.("已删除", 1400);
+          if (!nid || !currentGuide || btn.disabled) return;
+          btn.disabled = true;
+          try {
+            const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+            const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/notes/${encodeURIComponent(nid)}`, { method: "DELETE" });
+            if (res.ok && Array.isArray(res.data?.notes)) {
+              currentGuide.notes = res.data.notes;
+              saveGuidesSwr();
+              renderBottomBar();
+              renderDrawer();
+              KR()?.showToast?.("已删除", 1400);
+            }
+          } finally {
+            btn.disabled = false;
           }
         });
       });
@@ -831,11 +932,15 @@
           if (idx !== -1) guides[idx] = res.data.guide;
           currentGuide = res.data.guide;
         }
-        if (res.data?.workout && KR()?.getState) {
-          const st = KR().getState();
-          if (Array.isArray(st.workouts)) st.workouts.unshift(res.data.workout);
-          KR()?.recomputeClientSummary?.();
-          KR()?.markTabsDirty?.("today", "logs");
+        if (res.data?.workout) {
+          if (KR()?.upsertWorkoutLocal) {
+            KR().upsertWorkoutLocal(res.data.workout);
+          } else if (KR()?.getState) {
+            const st = KR().getState();
+            if (Array.isArray(st.workouts)) st.workouts.unshift(res.data.workout);
+            KR()?.recomputeClientSummary?.();
+            KR()?.markTabsDirty?.("today", "logs");
+          }
         }
         saveGuidesSwr();
         renderGuidesGrid();
@@ -873,17 +978,23 @@
                 ? `<span class="kr-xhs-reply-chip">回复 ${esc(replyTarget.name)}<button type="button" id="kr-xhs-clear-reply" aria-label="取消回复">×</button></span>`
                 : ""
             }
-            <input id="kr-xhs-cmt-input" type="text" maxlength="500" placeholder="${replyTarget ? `回复 ${replyTarget.name}…` : "说点什么，给 TA 点情绪价值…"}" autocomplete="off">
+            <input id="kr-xhs-cmt-input" type="text" maxlength="500" placeholder="${replyTarget ? `回复 ${esc(replyTarget.name)}…` : "说点什么，给 TA 点情绪价值…"}" autocomplete="off">
           </div>
           <button type="submit" class="kr-xhs-send-pill" id="kr-xhs-cmt-send">发送</button>
         </form>
       `;
-      bar.querySelector("#kr-xhs-clear-reply")?.addEventListener("click", () => {
-        replyTarget = null;
-        renderBottomBar();
-        $("kr-xhs-cmt-input")?.focus();
-      });
-      bar.querySelector("#kr-xhs-cmt-input")?.addEventListener("blur", (ev) => {
+      const clrReplyBtn = bar.querySelector("#kr-xhs-clear-reply");
+      if (clrReplyBtn) {
+        const keepFocus = (ev) => ev.preventDefault();
+        clrReplyBtn.addEventListener("pointerdown", keepFocus);
+        clrReplyBtn.addEventListener("mousedown", keepFocus);
+        clrReplyBtn.addEventListener("click", () => {
+          replyTarget = null;
+          renderBottomBar();
+          $("kr-xhs-cmt-input")?.focus();
+        });
+      }
+      bar.querySelector("#kr-xhs-cmt-input")?.addEventListener("blur", () => {
         setTimeout(() => {
           const inp = $("kr-xhs-cmt-input");
           if (inp && !inp.value.trim() && document.activeElement !== $("kr-xhs-cmt-send")) {
@@ -897,10 +1008,13 @@
         ev.preventDefault();
         const inp = $("kr-xhs-cmt-input");
         const btn = $("kr-xhs-cmt-send");
-        if (!inp || !inp.value.trim()) return;
+        if (!inp || !inp.value.trim() || btn?.disabled) return;
         if (btn) btn.disabled = true;
-        await submitGuideComment(inp.value);
-        if (btn) btn.disabled = false;
+        try {
+          await submitGuideComment(inp.value);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
       });
       return;
     }
@@ -942,26 +1056,32 @@
       openCommentComposer(null);
     });
     bar.querySelector("#kr-guide-complete-btn")?.addEventListener("click", (ev) => triggerFollowComplete(ev.currentTarget));
-    bar.querySelector("#kr-xhs-pin-btn")?.addEventListener("click", async () => {
-      if (!currentGuide) return;
+    bar.querySelector("#kr-xhs-pin-btn")?.addEventListener("click", async (ev) => {
+      const pinBtn = ev.currentTarget;
+      if (!currentGuide || pinBtn.disabled) return;
+      pinBtn.disabled = true;
       const nextPin = !currentGuide.isPinned;
       currentGuide.isPinned = nextPin;
       renderBottomBar();
-      const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-      const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, {
-        method: "PUT",
-        body: JSON.stringify({ isPinned: nextPin })
-      });
-      if (res.ok && res.data?.guide) {
-        const idx = guides.findIndex((x) => x.id === currentGuide.id);
-        if (idx !== -1) guides[idx] = res.data.guide;
-        currentGuide = res.data.guide;
-        guides.sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)) || String(b.createdAt).localeCompare(String(a.createdAt)));
-        saveGuidesSwr();
-        renderGuidesGrid();
-        renderTodayNotesRail();
-        renderBottomBar();
-        KR()?.showToast?.(nextPin ? "📌 已置顶到笔记最前" : "已取消置顶", 1600);
+      try {
+        const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, {
+          method: "PUT",
+          body: JSON.stringify({ isPinned: nextPin })
+        });
+        if (res.ok && res.data?.guide) {
+          const idx = guides.findIndex((x) => x.id === currentGuide.id);
+          if (idx !== -1) guides[idx] = res.data.guide;
+          currentGuide = res.data.guide;
+          guides.sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)) || String(b.createdAt).localeCompare(String(a.createdAt)));
+          saveGuidesSwr();
+          renderGuidesGrid();
+          renderTodayNotesRail();
+          renderBottomBar();
+          KR()?.showToast?.(nextPin ? "📌 已置顶到笔记最前" : "已取消置顶", 1600);
+        }
+      } finally {
+        pinBtn.disabled = false;
       }
     });
   }
@@ -1018,7 +1138,15 @@
     `;
 
     sec.querySelectorAll("[data-quick-cmt]").forEach((btn) => {
-      btn.addEventListener("click", () => submitGuideComment(btn.dataset.quickCmt));
+      btn.addEventListener("click", async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        try {
+          await submitGuideComment(btn.dataset.quickCmt);
+        } finally {
+          btn.disabled = false;
+        }
+      });
     });
     sec.querySelectorAll("[data-reply-cmt]").forEach((el) => {
       el.addEventListener("click", () => {
@@ -1032,25 +1160,30 @@
     sec.querySelectorAll("[data-del-cmt]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const cid = btn.dataset.delCmt;
-        if (!cid || !currentGuide) return;
-        const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/comments/${encodeURIComponent(cid)}`, {
-          method: "DELETE"
-        });
-        if (res.ok && Array.isArray(res.data?.comments)) {
-          currentGuide.comments = res.data.comments;
-          currentGuide.commentCount = res.data.commentCount ?? res.data.comments.length;
-          const idx = guides.findIndex((x) => x.id === currentGuide.id);
-          if (idx !== -1) {
-            guides[idx].comments = currentGuide.comments;
-            guides[idx].commentCount = currentGuide.commentCount;
+        if (!cid || !currentGuide || btn.disabled) return;
+        btn.disabled = true;
+        try {
+          const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
+          const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}/comments/${encodeURIComponent(cid)}`, {
+            method: "DELETE"
+          });
+          if (res.ok && Array.isArray(res.data?.comments)) {
+            currentGuide.comments = res.data.comments;
+            currentGuide.commentCount = res.data.commentCount ?? res.data.comments.length;
+            const idx = guides.findIndex((x) => x.id === currentGuide.id);
+            if (idx !== -1) {
+              guides[idx].comments = currentGuide.comments;
+              guides[idx].commentCount = currentGuide.commentCount;
+            }
+            saveGuidesSwr();
+            renderGuidesGrid();
+            renderTodayNotesRail();
+            renderCommentsSection();
+            renderBottomBar();
+            KR()?.showToast?.("已删除评论", 1400);
           }
-          saveGuidesSwr();
-          renderGuidesGrid();
-          renderTodayNotesRail();
-          renderCommentsSection();
-          renderBottomBar();
-          KR()?.showToast?.("已删除评论", 1400);
+        } finally {
+          btn.disabled = false;
         }
       });
     });
@@ -1090,17 +1223,19 @@
     const slideImgs = [];
     if (!isVid) {
       steps.forEach((st) => {
-        if (st?.imageData && !slideImgs.includes(st.imageData)) slideImgs.push(st.imageData);
+        if (st?.imageData && safeImgSrc(st.imageData) && !slideImgs.includes(st.imageData)) slideImgs.push(st.imageData);
       });
-      if (!slideImgs.length && guide.coverData) {
+      if (!slideImgs.length && guide.coverData && safeImgSrc(guide.coverData)) {
         slideImgs.push(guide.coverData);
       }
     }
 
+    const safeStream = safeHrefUrl(guide.streamUrl);
+    const safePoster = safeImgSrc(guide.coverData);
     const mediaHtml = isVid
-      ? (guide.streamUrl
+      ? (safeStream
           ? `<div class="kr-guide-video-stage">
-               <video id="kr-guide-video-el" src="${esc(guide.streamUrl)}" playsinline webkit-playsinline x-webkit-airplay="allow" controls preload="metadata" ${guide.coverData ? `poster="${guide.coverData}"` : ""}></video>
+               <video id="kr-guide-video-el" src="${safeStream}" playsinline webkit-playsinline x-webkit-airplay="allow" controls preload="metadata" ${safePoster ? `poster="${safePoster}"` : ""}></video>
                <div class="kr-danmaku-layer" id="kr-danmaku-layer"></div>
              </div>`
           : `<div class="kr-guide-empty" style="margin:14px;padding:28px 16px;">
@@ -1119,7 +1254,7 @@
                    .map(
                      (src, i) => `
                    <div class="kr-xhs-slide" data-lb-idx="${i}">
-                     <img src="${src}" alt="${esc(guide.title)} 图 ${i + 1}">
+                     <img src="${safeImgSrc(src)}" alt="${esc(guide.title)} 图 ${i + 1}" decoding="async">
                      <span class="kr-xhs-slide-hint">点图全屏放大</span>
                    </div>`
                    )
@@ -1203,7 +1338,8 @@
       : "";
 
     const srcRef = guide.sourceRef;
-    const sourceStripHtml = srcRef && srcRef.url
+    const safeSourceUrl = srcRef && srcRef.url ? safeHrefUrl(srcRef.url) : "";
+    const sourceStripHtml = safeSourceUrl
       ? `<div class="kr-xhs-source-strip">
            <span class="kr-xhs-source-left">
              <span>${srcRef.platform === "xhs" ? "📕 来源 · 小红书" : "𝕏 来源 · X"}</span>
@@ -1211,7 +1347,7 @@
            </span>
            <span class="kr-xhs-source-acts">
              <button type="button" class="kr-xhs-copy-clean-btn" id="kr-xhs-copy-clean-btn">复制文案</button>
-             <a class="kr-xhs-source-link" href="${esc(srcRef.url)}" target="_blank" rel="noopener noreferrer">原帖 ↗</a>
+             <a class="kr-xhs-source-link" href="${safeSourceUrl}" target="_blank" rel="noopener noreferrer">原帖 ↗</a>
            </span>
          </div>`
       : "";
@@ -1295,14 +1431,19 @@
       if (f) handleBindOrReplaceVideo(f);
     });
 
-    // Swipe carousel indicator sync
+    // Swipe carousel indicator sync (throttled via requestAnimationFrame)
     const car = bodyEl.querySelector("#kr-xhs-carousel");
     if (car && slideImgs.length > 1) {
+      let carRaf = 0;
       car.addEventListener("scroll", () => {
-        const idx = Math.round(car.scrollLeft / Math.max(1, car.clientWidth));
-        const cnt = bodyEl.querySelector("#kr-xhs-slide-count");
-        if (cnt) cnt.textContent = `${Math.min(slideImgs.length, idx + 1)}/${slideImgs.length}`;
-        bodyEl.querySelectorAll("#kr-xhs-dots .kr-xhs-dot").forEach((d, i) => d.classList.toggle("is-active", i === idx));
+        if (carRaf) return;
+        carRaf = requestAnimationFrame(() => {
+          carRaf = 0;
+          const idx = Math.round(car.scrollLeft / Math.max(1, car.clientWidth));
+          const cnt = bodyEl.querySelector("#kr-xhs-slide-count");
+          if (cnt) cnt.textContent = `${Math.min(slideImgs.length, idx + 1)}/${slideImgs.length}`;
+          bodyEl.querySelectorAll("#kr-xhs-dots .kr-xhs-dot").forEach((d, i) => d.classList.toggle("is-active", i === idx));
+        });
       }, { passive: true });
     }
 
@@ -1350,13 +1491,30 @@
     KR()?.openModal?.("kr-guide-player-modal");
   }
 
-  function closeGuidePlayer() {
+  function cleanupGuidePlayer() {
     closeDrawer();
     const v = $("kr-guide-video-el");
     if (v) {
-      try { v.pause(); } catch {}
+      try {
+        v.pause();
+        v.removeAttribute("src");
+        v.load();
+      } catch {}
     }
+    const bodyEl = $("kr-gp-body");
+    if (bodyEl) bodyEl.innerHTML = "";
+    const barEl = $("kr-gp-bottom-bar");
+    if (barEl) barEl.innerHTML = "";
     releaseWakeLock();
+    currentGuide = null;
+    composerOpen = false;
+    replyTarget = null;
+  }
+
+  function closeGuidePlayer() {
+    const m = $("kr-guide-player-modal");
+    if (m) m.hidden = true;
+    cleanupGuidePlayer();
     KR()?.closeModal?.("kr-guide-player-modal");
   }
 
@@ -1373,6 +1531,14 @@
   function closeImageLightbox() {
     const lb = $("kr-xhs-lightbox");
     if (lb) lb.hidden = true;
+    const img = $("kr-xhs-lb-img");
+    if (img) img.removeAttribute("src");
+  }
+
+  function navigateLightbox(delta) {
+    if (lightboxImages.length <= 1) return;
+    lightboxIndex = (lightboxIndex + delta + lightboxImages.length) % lightboxImages.length;
+    syncImageLightbox();
   }
 
   function syncImageLightbox() {
@@ -1393,9 +1559,29 @@
       v.muted = true;
       v.playsInline = true;
       v.preload = "metadata";
+      let settled = false;
+      const done = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutId);
+        try {
+          v.pause();
+          v.removeAttribute("src");
+          v.load();
+        } catch {}
+        try { URL.revokeObjectURL(url); } catch {}
+        resolve(result);
+      };
+      const timeoutId = setTimeout(() => {
+        done({ durationSec: Math.round(v.duration || 0), coverData: "" });
+      }, 4000);
       v.onloadeddata = () => {
         const dur = Math.round(v.duration || 0);
-        v.currentTime = Math.min(2, Math.max(0.2, dur * 0.08));
+        try {
+          v.currentTime = Math.min(2, Math.max(0.2, dur * 0.08));
+        } catch {
+          done({ durationSec: dur, coverData: "" });
+        }
       };
       v.onseeked = () => {
         let cover = "";
@@ -1407,14 +1593,12 @@
           c.height = h;
           c.getContext("2d").drawImage(v, 0, 0, w, h);
           cover = c.toDataURL("image/jpeg", 0.72);
+          c.width = 0;
+          c.height = 0;
         } catch {}
-        URL.revokeObjectURL(url);
-        resolve({ durationSec: Math.round(v.duration || 0), coverData: cover });
+        done({ durationSec: Math.round(v.duration || 0), coverData: cover });
       };
-      v.onerror = () => {
-        URL.revokeObjectURL(url);
-        resolve({ durationSec: 0, coverData: "" });
-      };
+      v.onerror = () => done({ durationSec: 0, coverData: "" });
       v.src = url;
     });
   }
@@ -1436,6 +1620,8 @@
           tc.height = Math.max(120, Math.round(nh * tScale));
           tc.getContext("2d").drawImage(img, 0, 0, tc.width, tc.height);
           thumbUrl = tc.toDataURL("image/jpeg", 0.72);
+          tc.width = 0;
+          tc.height = 0;
 
           // Adaptive HD compression keeping text infographics crisp while staying under Worker budget
           const c = document.createElement("canvas");
@@ -1454,6 +1640,8 @@
             dataUrl = cand;
             if (cand.length <= maxChars) break;
           }
+          c.width = 0;
+          c.height = 0;
         } catch {}
         URL.revokeObjectURL(url);
         resolve({ dataUrl, thumbUrl });
@@ -1469,7 +1657,7 @@
   /* ==================== 8. AUTHENTIC XIAOHONGSHU 3-STAGE PUBLISHER ==================== */
   function readSavedDraft() {
     try {
-      const raw = localStorage.getItem(XHS_DRAFT_KEY);
+      const raw = localStorage.getItem(xhsDraftKey());
       if (!raw) return null;
       const d = JSON.parse(raw);
       return d && typeof d === "object" ? d : null;
@@ -1517,7 +1705,7 @@
           filter: it.filter || "none"
         }))
       };
-      localStorage.setItem(XHS_DRAFT_KEY, JSON.stringify(draft));
+      localStorage.setItem(xhsDraftKey(), JSON.stringify(draft));
       syncDraftIndicator();
       if (!silent) {
         KR()?.showToast?.("📥 已存入草稿箱，下次点击「发布」可继续编辑", 2600);
@@ -1527,7 +1715,7 @@
       if (!silent) KR()?.showToast?.("草稿图片较大，已仅保留文字与设置草稿", 2600);
       try {
         localStorage.setItem(
-          XHS_DRAFT_KEY,
+          xhsDraftKey(),
           JSON.stringify({
             savedAt: Date.now(),
             kind: createKind,
@@ -1551,7 +1739,7 @@
   }
 
   function clearSavedDraft() {
-    try { localStorage.removeItem(XHS_DRAFT_KEY); } catch {}
+    try { localStorage.removeItem(xhsDraftKey()); } catch {}
     syncDraftIndicator();
   }
 
@@ -1772,7 +1960,7 @@
       .map(
         (it, idx) => `
           <div class="kr-xhs-film-item${idx === studioIdx ? " is-selected" : ""}" data-film-idx="${idx}">
-            <img src="${it.thumbUrl || it.dataUrl}" alt="图 ${idx + 1}" style="filter:${FILTER_CSS[it.filter || "none"] || "none"}">
+            <img src="${safeImgSrc(it.thumbUrl || it.dataUrl)}" alt="图 ${idx + 1}" style="filter:${FILTER_CSS[it.filter || "none"] || "none"}">
             ${idx === 0 ? `<span class="kr-xhs-film-badge">封面</span>` : `<button type="button" class="kr-xhs-film-promote" data-film-cover="${idx}">设封面</button>`}
             <button type="button" class="kr-xhs-film-del" data-film-del="${idx}" aria-label="删除">×</button>
           </div>`
@@ -1828,6 +2016,17 @@
       v.playsInline = true;
       v.preload = "auto";
       scrubVideoEl = v;
+      let initSettled = false;
+      const resolveInit = (val) => {
+        if (initSettled) return;
+        initSettled = true;
+        clearTimeout(timeoutId);
+        resolve(val);
+      };
+      const timeoutId = setTimeout(() => {
+        scrubBusy = false;
+        resolveInit({ durationSec: pendingVideoDur || Math.round(v.duration || 0), coverData: rawVideoFrameCover || "" });
+      }, 4000);
 
       const grabFrame = () => {
         let cover = "";
@@ -1839,6 +2038,8 @@
           c.height = h;
           c.getContext("2d").drawImage(v, 0, 0, w, h);
           cover = c.toDataURL("image/jpeg", 0.78);
+          c.width = 0;
+          c.height = 0;
         } catch {}
         return cover;
       };
@@ -1850,18 +2051,22 @@
           $("kr-gc-dur-min").value = String(Math.max(1, Math.round(pendingVideoDur / 60)));
           syncDurationUI();
         }
-        v.currentTime = scrubTimeSec;
+        try {
+          v.currentTime = scrubTimeSec;
+        } catch {
+          resolveInit({ durationSec: pendingVideoDur, coverData: "" });
+        }
       };
       v.onseeked = () => {
         rawVideoFrameCover = grabFrame();
         if (!customCoverRaw) pendingCoverData = rawVideoFrameCover;
         scrubBusy = false;
         if (!$("kr-xhs-step-studio")?.hidden) renderStudioView();
-        resolve({ durationSec: pendingVideoDur, coverData: rawVideoFrameCover });
+        resolveInit({ durationSec: pendingVideoDur, coverData: rawVideoFrameCover });
       };
       v.onerror = () => {
         scrubBusy = false;
-        resolve({ durationSec: 0, coverData: "" });
+        resolveInit({ durationSec: 0, coverData: "" });
       };
       v.src = videoObjUrl;
     });
@@ -1964,7 +2169,10 @@
             ctx.fillText(txt, w / 2, boxY + boxH / 2 + 1, boxW - 22);
           }
 
-          resolve(c.toDataURL("image/jpeg", quality));
+          const outUrl = c.toDataURL("image/jpeg", quality);
+          c.width = 0;
+          c.height = 0;
+          resolve(outUrl);
         } catch {
           resolve(srcUrl);
         }
@@ -1993,7 +2201,7 @@
     if (!strip) return;
 
     if (createKind === "video") {
-      const coverSrc = pendingCoverData || customCoverRaw || rawVideoFrameCover || "";
+      const coverSrc = safeImgSrc(pendingCoverData || customCoverRaw || rawVideoFrameCover || "");
       const thumbHtml = coverSrc
         ? `<div class="kr-xhs-pub-thumb is-video-cover" id="kr-xhs-pub-edit-cover" title="点击重新截取或美化封面">
              <img src="${coverSrc}" alt="视频封面">
@@ -2058,7 +2266,7 @@
       if (extBox) extBox.hidden = true;
       const tiles = pendingArticleImages
         .map((it, idx) => {
-          const src = idx === 0 && pendingCoverData ? pendingCoverData : (it.thumbUrl || it.dataUrl);
+          const src = safeImgSrc(idx === 0 && pendingCoverData ? pendingCoverData : (it.thumbUrl || it.dataUrl));
           return `
             <div class="kr-xhs-pub-thumb" data-pub-img="${idx}" title="点击编辑滤镜、顺序与封面字">
               <img src="${src}" alt="配图 ${idx + 1}" style="${idx === 0 && pendingCoverData ? "" : `filter:${FILTER_CSS[it.filter || "none"] || "none"}`}">
@@ -2319,9 +2527,9 @@
     const body = ($("kr-gc-article-body")?.value || "").trim();
     const cat = $("kr-gc-category")?.value || "posture";
     const mins = Math.max(1, Number($("kr-gc-dur-min")?.value) || 8);
-    const viewerRole = KR()?.state?.viewer?.role || "him";
+    const viewerRole = KR()?.myRole?.() || "him";
     const au = authorInfo(viewerRole);
-    const cover = pendingCoverData || pendingArticleImages[0]?.thumbUrl || pendingArticleImages[0]?.dataUrl || customCoverRaw || rawVideoFrameCover || "";
+    const cover = safeImgSrc(pendingCoverData || pendingArticleImages[0]?.thumbUrl || pendingArticleImages[0]?.dataUrl || customCoverRaw || rawVideoFrameCover || "");
     const allTags = extractMergedTags(body);
 
     box.innerHTML = `
@@ -2758,10 +2966,12 @@
 
     const thumbs = $("kr-si-thumbs");
     if (thumbs) {
-      const urls = imgCount ? draft.imageUrls : (draft.coverData ? [draft.coverData] : []);
+      const urls = (imgCount ? draft.imageUrls : (draft.coverData ? [draft.coverData] : []))
+        .map((u) => safeImgSrc(u))
+        .filter(Boolean);
       thumbs.hidden = !urls.length;
       thumbs.innerHTML = urls
-        .map((u, i) => `<img src="${esc(u)}" alt="提取配图 ${i + 1}">`)
+        .map((u, i) => `<img src="${u}" alt="提取配图 ${i + 1}" decoding="async">`)
         .join("");
     }
 
@@ -3030,9 +3240,6 @@
     $("kr-today-new-note-btn")?.addEventListener("click", openCreateGuideModal);
     $("kr-guides-import-btn")?.addEventListener("click", () => openSocialImportModal());
     $("kr-xhs-import-social-btn")?.addEventListener("click", () => openSocialImportModal());
-    document.querySelectorAll("[data-close-modal='kr-social-import-modal']").forEach((el) => {
-      el.addEventListener("click", () => KR()?.closeModal?.("kr-social-import-modal"));
-    });
     $("kr-si-input")?.addEventListener("input", () => syncSocialInputStatus(false));
     $("kr-si-input")?.addEventListener("paste", (ev) => {
       const pasted = ev.clipboardData?.getData("text") || "";
@@ -3323,7 +3530,7 @@
       }
     });
     $("kr-gc-at-btn")?.addEventListener("click", () => {
-      const myRole = KR()?.state?.viewer?.role || "him";
+      const myRole = KR()?.myRole?.() || "him";
       const partnerName = myRole === "her"
         ? (KR()?.roleName ? KR().roleName("him") : "振国")
         : (KR()?.roleName ? KR().roleName("her") : "娜娜");
@@ -3392,24 +3599,18 @@
     });
     $("kr-xhs-lb-prev")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      if (lightboxImages.length <= 1) return;
-      lightboxIndex = (lightboxIndex - 1 + lightboxImages.length) % lightboxImages.length;
-      syncImageLightbox();
+      navigateLightbox(-1);
     });
     $("kr-xhs-lb-next")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      if (lightboxImages.length <= 1) return;
-      lightboxIndex = (lightboxIndex + 1) % lightboxImages.length;
-      syncImageLightbox();
-    });
-
-    document.querySelectorAll("[data-close-modal='kr-guide-player-modal']").forEach((el) => {
-      el.addEventListener("click", closeGuidePlayer);
+      navigateLightbox(1);
     });
 
     // ---- Final Xiaohongshu Publish Submit ----
     $("kr-guide-create-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
+      const submitBtn = $("kr-gc-submit-btn");
+      if (submitBtn?.disabled) return;
       const title = ($("kr-gc-title")?.value || "").trim();
       const bodyRaw = ($("kr-gc-article-body")?.value || "").trim();
       const extUrl = ($("kr-gc-video-url")?.value || "").trim();
@@ -3424,7 +3625,6 @@
         return;
       }
 
-      const submitBtn = $("kr-gc-submit-btn");
       const progWrap = $("kr-gc-progress-wrap");
       const progFill = $("kr-gc-progress-fill");
       const prog = $("kr-gc-progress");
@@ -3531,13 +3731,78 @@
     });
   }
 
+  function scheduleDeferredGuidesFetch() {
+    clearIdleGuideFetch();
+    const hasDeepLink = (() => {
+      try { return Boolean(new URLSearchParams(window.location.search).get("note")); } catch { return false; }
+    })();
+    const tabVisible = $("kr-view-guides") && !$("kr-view-guides").hidden;
+    if (tabVisible || hasDeepLink) {
+      fetchGuides(false);
+      return;
+    }
+    const run = () => {
+      idleFetchHandle = 0;
+      idleFetchIsRic = false;
+      if (KR()?.getState?.()?.authenticated && !loaded && !loading) {
+        fetchGuides(false);
+      }
+    };
+    if (typeof requestIdleCallback === "function") {
+      idleFetchIsRic = true;
+      idleFetchHandle = requestIdleCallback(run, { timeout: 3000 });
+    } else {
+      idleFetchIsRic = false;
+      idleFetchHandle = setTimeout(run, 2200);
+    }
+  }
+
   window.KineticGuides = {
     onBoot() {
       bindGuideEvents();
-      fetchGuides(false);
+      syncDraftIndicator();
+      loadGuidesSwr(false);
+      scheduleDeferredGuidesFetch();
+    },
+    onLogout() {
+      clearIdleGuideFetch();
+      try { localStorage.removeItem(guidesSwrKey()); } catch {}
+      try { localStorage.removeItem("kr-guides-swr-v2"); } catch {}
+      cleanupGuidePlayer();
+      closeImageLightbox();
+      releaseScrubVideo();
+      loaded = false;
+      loading = false;
+      guides = [];
+      currentGuide = null;
+      replyTarget = null;
+      composerOpen = false;
+      deepLinkHandled = false;
+      importedDraft = null;
+      importBusy = false;
+      gridDirty = false;
+      shownNoteIds.clear();
+      warmedVideoIds.clear();
+      likeInFlight.clear();
+      const grid = $("kr-guides-grid");
+      if (grid) grid.innerHTML = "";
+      updateGuideNavCount();
+    },
+    cleanupGuidePlayer,
+    cleanupPublisher: releaseScrubVideo,
+    closeDrawer,
+    closeImageLightbox,
+    navigateLightbox,
+    closePreviewOverlay() {
+      if ($("kr-xhs-preview-overlay")) $("kr-xhs-preview-overlay").hidden = true;
+    },
+    closeExitSheet() {
+      if ($("kr-xhs-exit-sheet")) $("kr-xhs-exit-sheet").hidden = true;
     },
     render() {
       bindGuideEvents();
+      clearIdleGuideFetch();
+      if (gridDirty) renderGuidesGrid();
       fetchGuides(false);
     },
     renderTodayShowcase() {
@@ -3548,6 +3813,8 @@
     onTabChange(tab) {
       if (tab === "guides") {
         bindGuideEvents();
+        clearIdleGuideFetch();
+        if (gridDirty) renderGuidesGrid();
         fetchGuides(false);
       } else {
         if (tab === "today") renderTodayNotesRail();
@@ -3556,7 +3823,6 @@
     }
   };
   if (KR()?.getState?.()?.authenticated) {
-    bindGuideEvents();
-    fetchGuides(false);
+    window.KineticGuides.onBoot();
   }
 })();

@@ -6,9 +6,11 @@
   const DARK_STORAGE_KEY = "homepage-dark-mode";
   const LIGHT_OVERRIDE_KEY = "study-light-override";
   const DRAFT_PREFIX = "journal-draft-v1:";
+  const STUDY_SWR_KEY = "study-bootstrap-swr-v1";
+  const STUDY_SWR_MAX_AGE_MS = 30 * 60 * 1000;
 
   const STUDY_CONSTRAINTS = Object.freeze({
-    ASSET_VER: "20261206p",
+    ASSET_VER: "20270101c",
     API_TIMEOUT_MS: 15000,
     BOOT_SAFETY_TIMEOUT_MS: 12000,
     DRAFT_DEBOUNCE_MS: 400,
@@ -20,6 +22,8 @@
   const dirtyViews = new Set(["review", "vault", "stats"]);
   let dataCacheVersion = 0;
   let draftSaveTimer = null;
+  let editorDirtySeq = 0;
+  const modalLastFocusMap = new Map();
   let readerLoadPromise = null;
   let readerCssLoaded = false;
 
@@ -378,6 +382,74 @@
   function parseDateStr(str) {
     const [y, m, d] = str.split("-").map(Number);
     return new Date(y, (m || 1) - 1, d || 1);
+  }
+
+  function utcDayStamp(dateStr) {
+    const [y, m, d] = String(dateStr || "").split("-").map(Number);
+    return Date.UTC(y || 1970, (m || 1) - 1, d || 1);
+  }
+
+  function isTypingTarget(target) {
+    if (!target || !(target instanceof Element)) return false;
+    if (target.isContentEditable) return true;
+    const tag = target.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+  }
+
+  function syncAmbientDockPopoverClass() {
+    const dock = $("ambient-light-dock");
+    if (!dock) return;
+    const isOpen = (id) => {
+      const el = $(id);
+      return window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(el) : Boolean(el && !el.hidden);
+    };
+    dock.classList.toggle("is-popover-open", isOpen("ambient-light-popover") || isOpen("study-desk-popover"));
+  }
+
+  function saveBootstrapSwrCache(data) {
+    if (!data || typeof data !== "object") return;
+    try {
+      // Strictly non-E2EE shell snapshot only (never cache decrypted E2EE diary plaintext or cipher blobs)
+      const snapshot = {
+        ts: Date.now(),
+        user: data.user || null,
+        entries: Array.isArray(data.entries) ? data.entries : [],
+        habits: Array.isArray(data.habits) ? data.habits : [],
+        habitLogs: Array.isArray(data.habitLogs) ? data.habitLogs : [],
+        insights: Array.isArray(data.insights) ? data.insights : [],
+        annotations: Array.isArray(data.annotations) ? data.annotations : [],
+        capsules: Array.isArray(data.capsules)
+          ? data.capsules.map((c) => (c?.isLocked ? { ...c, body: "" } : c))
+          : [],
+        preferences: data.preferences || {},
+        expressionSummary: data.expressionSummary || null
+      };
+      sessionStorage.setItem(STUDY_SWR_KEY, JSON.stringify(snapshot));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  function loadBootstrapSwrCache() {
+    try {
+      const raw = sessionStorage.getItem(STUDY_SWR_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || !parsed.ts) return null;
+      if (Date.now() - Number(parsed.ts) > STUDY_SWR_MAX_AGE_MS) {
+        sessionStorage.removeItem(STUDY_SWR_KEY);
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearBootstrapSwrCache() {
+    try {
+      sessionStorage.removeItem(STUDY_SWR_KEY);
+    } catch {}
   }
 
   function addDays(dateStr, delta) {
@@ -915,8 +987,39 @@
       }, 1000);
     };
 
+    let lastKnownTodayStr = getTodayStr();
     const syncClockAndAutoPhase = () => {
+      if (document.hidden) return;
       updateAmbientClockReadout();
+      const curToday = getTodayStr();
+      if (curToday !== lastKnownTodayStr) {
+        const prevToday = lastKnownTodayStr;
+        lastKnownTodayStr = curToday;
+        if (state.lightMode !== "auto") {
+          try {
+            const raw = localStorage.getItem(LIGHT_OVERRIDE_KEY);
+            const parsed = raw ? JSON.parse(raw) : null;
+            if (!parsed || parsed.date !== curToday) {
+              localStorage.removeItem(LIGHT_OVERRIDE_KEY);
+              applyAmbientLight("auto", { persist: false, silent: true });
+            }
+          } catch {
+            applyAmbientLight("auto", { persist: false, silent: true });
+          }
+        }
+        if (state.authenticated) {
+          updateCompanionHeader();
+          if (state.selectedDate === prevToday && !state.isDirty && countWords(state.editor) === 0 && !state.editor.id) {
+            loadDateIntoEditor(curToday);
+          } else {
+            const dd = $("date-display-text");
+            if (dd) dd.textContent = formatFriendlyDate(state.selectedDate);
+            const dtBtn = $("date-today-btn");
+            if (dtBtn) dtBtn.hidden = state.selectedDate === curToday;
+          }
+          checkGentleCallouts();
+        }
+      }
       if (state.lightMode === "auto") {
         const autoPhase = getAutoTimePhase();
         if (autoPhase !== state.lightPhase) {
@@ -960,6 +1063,7 @@
       } else {
         stopLiveClock();
       }
+      syncAmbientDockPopoverClass();
     };
 
     const lampBtn = $("ambient-lamp-btn");
@@ -978,6 +1082,7 @@
         }
         stopLiveClock();
         if (lampBtn) lampBtn.setAttribute("aria-expanded", "false");
+        syncAmbientDockPopoverClass();
       });
     });
 
@@ -1099,6 +1204,7 @@
   }
 
   function clearSessionState({ clearLocalDrafts = true } = {}) {
+    clearBootstrapSwrCache();
     window.SpacePresence?.stop?.();
     renderStudyPartnerPresence(null);
     if (state.autoSaveTimer) {
@@ -1113,6 +1219,38 @@
       window.clearInterval(state.incenseTimer);
       state.incenseTimer = null;
     }
+    if (zenTimerInterval) {
+      window.clearInterval(zenTimerInterval);
+      zenTimerInterval = null;
+      zenTimerRemaining = 0;
+      $("zen-timer-btn")?.classList.remove("is-active");
+      const zLbl = $("zen-timer-label");
+      if (zLbl) zLbl.textContent = "3 分钟静思";
+    }
+    if (oceanAudio.playing) {
+      oceanAudio.stop();
+    } else if (oceanAudio.ctx && oceanAudio.ctx.state === "running") {
+      oceanAudio.ctx.suspend().catch(() => {});
+    }
+    if (speechRec) {
+      try {
+        speechRec.abort?.();
+        speechRec.stop?.();
+      } catch {}
+      speechRec = null;
+      $("voice-capture-btn")?.classList.remove("is-listening");
+      const vLbl = $("voice-capture-label");
+      if (vLbl) vLbl.textContent = "语音低语";
+    }
+    if (state.zenMode) {
+      exitZenMode();
+    }
+    togglePrivacyVeil(false);
+    const veilEl = $("privacy-veil");
+    if (veilEl) {
+      veilEl.classList.remove("is-open", "is-closing");
+      veilEl.hidden = true;
+    }
     if (typeof startGentleReminderLoop === "function" && startGentleReminderLoop._timer) {
       window.clearInterval(startGentleReminderLoop._timer);
       startGentleReminderLoop._timer = null;
@@ -1126,6 +1264,9 @@
       privacyClockTimer = null;
     }
     studySoundscape?.muteAll?.();
+    document.body.style.overflow = "";
+    document.body.style.paddingRight = "";
+    editorDirtySeq += 1;
     state.authenticated = false;
     state.user = null;
     state.isDirty = false;
@@ -1159,18 +1300,33 @@
           if (k && k.startsWith(DRAFT_PREFIX)) toRemove.push(k);
         }
         toRemove.forEach((k) => localStorage.removeItem(k));
+        [
+          "study-silk-bookmarks-v1",
+          "study-diary-margin-notes-v1",
+          "study-capsule-replies-v1",
+          "study-brass-inbox-v1",
+          "study-polaroid-backnotes-v1"
+        ].forEach((k) => localStorage.removeItem(k));
       } catch {}
     }
 
     window.StudyDiary?.wipeSessionSecrets?.({ clearDrafts: clearLocalDrafts, reason: "logout" });
+    window.StudyCraft?.resetSession?.();
+    window.StudyAtelier?.resetSession?.();
     window.StudyReader?.resetSession?.();
     window.StudyGoogle?.resetSession?.();
     window.StudyExpression?.resetSession?.();
-    window.StudyAtelier?.pauseForLogout?.();
   }
 
   async function checkSessionOnBoot() {
     const hadHint = hasSessionHint();
+    const swr = hadHint ? loadBootstrapSwrCache() : null;
+    if (swr) {
+      state.authenticated = true;
+      state.user = swr.user || { username: "admin" };
+      applyBootstrapPayload(swr, { fromSwr: true });
+    }
+
     const safetyTimer = window.setTimeout(() => {
       if (!state.authenticated && $("study-boot-veil") && !$("study-boot-veil").hidden) {
         showAuthGate();
@@ -1187,12 +1343,15 @@
         state.authenticated = true;
         state.user = boot.data.user || { username: "admin" };
         setSessionHint(true);
-        applyBootstrapPayload(boot.data);
+        saveBootstrapSwrCache(boot.data);
+        applyBootstrapPayload(boot.data, { fromSwr: false, hadSwr: Boolean(swr) });
         return;
       }
 
       if (boot.status === 404) {
+        clearBootstrapSwrCache();
         setSessionHint(false);
+        if (swr) clearSessionState({ clearLocalDrafts: false });
         showAuthGate();
         showAuthBanner(
           "私人反思空间服务端尚未连接，请稍后重试或完成私有后端绑定后登录。",
@@ -1202,7 +1361,9 @@
       }
 
       if (boot.status === 401) {
+        clearBootstrapSwrCache();
         setSessionHint(false);
+        if (swr) clearSessionState({ clearLocalDrafts: false });
         if (boot.data) applyGoogleQuickLoginUi(boot.data);
         showAuthGate();
         if (boot.data && boot.data.configured === false) {
@@ -1213,11 +1374,19 @@
         return;
       }
 
+      if (swr) {
+        showToast("云端连接波动，当前展示本地缓存视图", 2400);
+        return;
+      }
       setSessionHint(false);
       showAuthGate();
       showAuthBanner(boot.data?.error || "服务端暂时不可用，请稍后重试。", true);
     } catch {
       window.clearTimeout(safetyTimer);
+      if (swr) {
+        showToast("网络暂时不可用，当前展示本地缓存视图", 2400);
+        return;
+      }
       showAuthGate();
       showAuthBanner("无法连接到反思后端服务，请检查网络或 Cloudflare Worker 路由配置。", true);
     }
@@ -1243,22 +1412,25 @@
           const orig = pkBtn.innerHTML;
           pkBtn.disabled = true;
           pkBtn.textContent = "等待面容 ID / 通行密钥验证…";
-          const r = await sec.loginWithPasskey();
-          if (r.ok && r.data?.ok) {
-            if (!r.data.isOwner) {
-              pkBtn.disabled = false;
-              pkBtn.innerHTML = orig;
-              showAuthBanner("该通行密钥为伴侣权限，仅限千里暖居与运动间使用。", true);
+          try {
+            const r = await sec.loginWithPasskey();
+            if (r?.ok && r.data?.ok) {
+              if (!r.data.isOwner) {
+                showAuthBanner("该通行密钥为伴侣权限，仅限千里暖居与运动间使用。", true);
+                return;
+              }
+              setSessionHint(true);
+              SSO?.broadcastLogin?.();
+              await checkSessionOnBoot();
               return;
             }
-            setSessionHint(true);
-            SSO?.broadcastLogin?.();
-            await bootApp();
-            return;
+            showAuthBanner(r?.error || "通行密钥验证未完成，请重试或使用账号密码登录。");
+          } catch {
+            showAuthBanner("通行密钥验证异常，请重试或使用账号密码登录。");
+          } finally {
+            pkBtn.disabled = false;
+            pkBtn.innerHTML = orig;
           }
-          pkBtn.disabled = false;
-          pkBtn.innerHTML = orig;
-          showAuthBanner(r.error || "通行密钥验证未完成，请重试或使用账号密码登录。");
         });
       }
     }
@@ -1346,14 +1518,16 @@
   }
 
   /* ======================== BOOTSTRAP & SYNC ======================== */
-  function applyBootstrapPayload(data) {
+  function applyBootstrapPayload(data, { fromSwr = false, hadSwr = false } = {}) {
     state.entries = data.entries || [];
     state.habits = data.habits || [];
     state.habitLogs = data.habitLogs || [];
     state.insights = data.insights || [];
     state.annotations = data.annotations || [];
     state.capsules = data.capsules || [];
-    state.diaries = data.diaries || [];
+    if (!fromSwr) {
+      state.diaries = data.diaries || [];
+    }
     state.expressionSummary = data.expressionSummary || null;
     state.preferences = { ...state.preferences, ...(data.preferences || {}) };
     bumpDataCaches();
@@ -1361,15 +1535,22 @@
 
     showAppShell();
     updateCompanionHeader();
-    renderDailyWisdom();
+    if (!hadSwr || fromSwr) renderDailyWisdom();
     pickMemoryEcho();
-    loadDateIntoEditor(state.selectedDate);
+    if (!hadSwr || !state.isDirty) {
+      loadDateIntoEditor(state.selectedDate);
+    } else {
+      renderHabitStrip();
+      renderDayEntriesStrip();
+    }
     // Mark auxiliary views dirty & update lightweight nav badges; only active view renders now!
     renderAllAuxiliaryViews();
     checkGentleCallouts();
-    syncWeatherFromPreferences();
-    if (window.StudyDiary && typeof window.StudyDiary.onBootstrap === "function") {
-      window.StudyDiary.onBootstrap();
+    if (!fromSwr) {
+      syncWeatherFromPreferences();
+      if (window.StudyDiary && typeof window.StudyDiary.onBootstrap === "function") {
+        window.StudyDiary.onBootstrap();
+      }
     }
     if (window.StudyAtelier && typeof window.StudyAtelier.onBootstrap === "function") {
       window.StudyAtelier.onBootstrap();
@@ -1377,25 +1558,27 @@
     if (window.StudyCraft && typeof window.StudyCraft.onBootstrap === "function") {
       window.StudyCraft.onBootstrap();
     }
-    if (window.StudyReader && typeof window.StudyReader.onBootstrap === "function") {
-      window.StudyReader.onBootstrap();
-    } else if (state.activeView === "vault") {
-      ensureStudyReaderLoaded();
-    } else {
-      // Gentle post-boot idle prefetch so opening Bookshelf later feels instantaneous
-      window.setTimeout(() => {
-        if (state.authenticated && !window.StudyReader) {
-          ensureStudyReaderLoaded();
-        }
-      }, STUDY_CONSTRAINTS.READER_PREFETCH_DELAY_MS);
-    }
-    if (window.StudyGoogle && typeof window.StudyGoogle.onBootstrap === "function") {
-      window.StudyGoogle.onBootstrap();
+    if (!fromSwr) {
+      if (window.StudyReader && typeof window.StudyReader.onBootstrap === "function") {
+        window.StudyReader.onBootstrap();
+      } else if (state.activeView === "vault") {
+        ensureStudyReaderLoaded();
+      } else {
+        // Gentle post-boot idle prefetch so opening Bookshelf later feels instantaneous
+        window.setTimeout(() => {
+          if (state.authenticated && !window.StudyReader) {
+            ensureStudyReaderLoaded();
+          }
+        }, STUDY_CONSTRAINTS.READER_PREFETCH_DELAY_MS);
+      }
+      if (window.StudyGoogle && typeof window.StudyGoogle.onBootstrap === "function") {
+        window.StudyGoogle.onBootstrap();
+      }
+      startGentleReminderLoop();
     }
     if (window.StudyExpression && typeof window.StudyExpression.onBootstrap === "function") {
       window.StudyExpression.onBootstrap(state.expressionSummary);
     }
-    startGentleReminderLoop();
     window.requestAnimationFrame(syncAllSliders);
   }
 
@@ -1403,6 +1586,7 @@
     const res = await apiFetch("/bootstrap");
     if (!res.ok) {
       if (res.status === 401) {
+        clearBootstrapSwrCache();
         setSessionHint(false);
         showAuthGate();
         showAuthBanner("上次登录凭证已过期，请重新验证身份进入书房。", true);
@@ -1411,11 +1595,13 @@
       showToast(res.data?.error || "加载数据失败");
       return;
     }
+    saveBootstrapSwrCache(res.data || {});
     applyBootstrapPayload(res.data || {});
   }
 
   function setDirtyState(dirty, scheduleSync = true) {
     state.isDirty = dirty;
+    if (dirty) editorDirtySeq += 1;
     const pill = $("sync-status-pill");
     const mobileDot = $("mobile-sync-dot");
     if (pill) {
@@ -1477,17 +1663,21 @@
       draftSaveTimer = null;
     }
     saveLocalDraft();
+    const flushSeq = editorDirtySeq;
+    const targetDate = state.editor.entryDate;
+    const targetTemplate = state.editor.templateType;
+    const targetOriginalId = state.editor.id || null;
     const snap = {
-      id: state.editor.id || undefined,
-      entryDate: state.editor.entryDate,
-      templateType: state.editor.templateType,
+      id: targetOriginalId || undefined,
+      entryDate: targetDate,
+      templateType: targetTemplate,
       title: state.editor.title,
       mood: state.editor.mood,
       energy: state.editor.energy,
       tags: [...(state.editor.tags || [])],
       isStarred: Boolean(state.editor.isStarred),
       grids: (state.editor.grids || []).map(({ id, prompt, content }) => ({ id, prompt, content })),
-      bookMeta: state.editor.templateType === "reading" && state.editor.bookMeta ? { ...state.editor.bookMeta } : null
+      bookMeta: targetTemplate === "reading" && state.editor.bookMeta ? { ...state.editor.bookMeta } : null
     };
     const endpoint = snap.id ? `/entries/${encodeURIComponent(snap.id)}` : "/entries";
     const method = snap.id ? "PUT" : "POST";
@@ -1496,9 +1686,18 @@
         if (res.ok && res.data?.entry) {
           const saved = res.data.entry;
           upsertLocalEntry(saved);
-          clearLocalDraft(saved.entryDate, saved.templateType);
-          if (state.editor && state.editor.entryDate === saved.entryDate && state.editor.templateType === saved.templateType && !state.isDirty) {
+          const sameTarget = Boolean(
+            state.editor &&
+            state.editor.entryDate === targetDate &&
+            state.editor.templateType === targetTemplate &&
+            (!targetOriginalId || state.editor.id === targetOriginalId || !state.editor.id)
+          );
+          if (sameTarget) {
             state.editor.id = saved.id;
+          }
+          if (!sameTarget || editorDirtySeq === flushSeq) {
+            clearLocalDraft(saved.entryDate, saved.templateType);
+            if (sameTarget) setDirtyState(false, false);
           }
           renderAllAuxiliaryViews();
         }
@@ -1723,6 +1922,7 @@
     ) {
       flushDirtyEditorInBackground();
     }
+    editorDirtySeq += 1;
     state.selectedDate = dateStr;
     const dayEntries = state.entries.filter((e) => e.entryDate === dateStr);
 
@@ -2209,9 +2409,11 @@
 
     const hasContent = countWords(state.editor) > 0;
     if (!state.editor.id && !hasContent) {
+      editorDirtySeq += 1;
       state.editor = createEmptyEditor(state.selectedDate, nextType);
     } else if (state.editor.id) {
       // Starting a new entry of another template on the same date (e.g., adding a Reading Note)
+      editorDirtySeq += 1;
       state.editor = createEmptyEditor(state.selectedDate, nextType);
       setDirtyState(false);
     } else {
@@ -2280,12 +2482,21 @@
       window.clearTimeout(state.autoSaveTimer);
       state.autoSaveTimer = null;
     }
+    if (draftSaveTimer) {
+      window.clearTimeout(draftSaveTimer);
+      draftSaveTimer = null;
+    }
     const wc = countWords(state.editor);
     const hasBook = state.editor.bookMeta && state.editor.bookMeta.bookTitle;
     if (wc === 0 && !hasBook) {
       if (!silent) showToast("先在任意一个格子里写下一句话再保存吧");
       return;
     }
+
+    const saveSeq = editorDirtySeq;
+    const targetDate = state.editor.entryDate;
+    const targetTemplate = state.editor.templateType;
+    const targetOriginalId = state.editor.id || null;
 
     state.isSaving = true;
     const saveBtn = $("save-entry-btn");
@@ -2301,26 +2512,28 @@
       }
     }
 
+    let shouldRescheduleConcurrent = false;
     try {
       const payload = {
-        id: state.editor.id || undefined,
-        entryDate: state.editor.entryDate,
-        templateType: state.editor.templateType,
+        id: targetOriginalId || undefined,
+        entryDate: targetDate,
+        templateType: targetTemplate,
         title: state.editor.title,
         mood: state.editor.mood,
         energy: state.editor.energy,
-        tags: state.editor.tags,
-        isStarred: state.editor.isStarred,
+        tags: [...(state.editor.tags || [])],
+        isStarred: Boolean(state.editor.isStarred),
         grids: state.editor.grids.map(({ id, prompt, content }) => ({ id, prompt, content })),
-        bookMeta: state.editor.templateType === "reading" ? state.editor.bookMeta : null
+        bookMeta: targetTemplate === "reading" && state.editor.bookMeta ? { ...state.editor.bookMeta } : null
       };
 
-      const endpoint = state.editor.id ? `/entries/${encodeURIComponent(state.editor.id)}` : "/entries";
-      const method = state.editor.id ? "PUT" : "POST";
+      const endpoint = targetOriginalId ? `/entries/${encodeURIComponent(targetOriginalId)}` : "/entries";
+      const method = targetOriginalId ? "PUT" : "POST";
       const res = await apiFetch(endpoint, { method, body: JSON.stringify(payload) });
 
       if (!res.ok) {
         if (res.status === 401) {
+          clearBootstrapSwrCache();
           setSessionHint(false);
           showAuthGate();
           showAuthBanner("会话已过期，请重新登录。");
@@ -2332,12 +2545,28 @@
 
       const saved = res.data.entry;
       upsertLocalEntry(saved);
-      state.editor.id = saved.id;
-      clearLocalDraft(saved.entryDate, saved.templateType);
-      setDirtyState(false, false);
 
-      const hm = getStudyClockNow().hhmm;
-      if (syncPill) syncPill.textContent = `已同步 · ${hm}`;
+      const sameEditorTarget = Boolean(
+        state.editor &&
+        state.editor.entryDate === targetDate &&
+        state.editor.templateType === targetTemplate &&
+        (!targetOriginalId || state.editor.id === targetOriginalId || !state.editor.id)
+      );
+      if (sameEditorTarget) {
+        state.editor.id = saved.id;
+      }
+
+      if (editorDirtySeq === saveSeq && sameEditorTarget) {
+        clearLocalDraft(saved.entryDate, saved.templateType);
+        setDirtyState(false, false);
+        const hm = getStudyClockNow().hhmm;
+        if (syncPill) syncPill.textContent = `已同步 · ${hm}`;
+      } else if (!sameEditorTarget) {
+        clearLocalDraft(saved.entryDate, saved.templateType);
+      } else {
+        // Concurrent keystrokes occurred during in-flight save; preserve dirty state and reschedule!
+        shouldRescheduleConcurrent = true;
+      }
 
       // Reflect auto-checked habit locally too
       if (saved.wordCount > 0 && state.habits.some((h) => h.id === "habit_reflect" && !h.archived)) {
@@ -2348,6 +2577,7 @@
             completed: true,
             note: "auto"
           });
+          bumpDataCaches();
         }
       }
 
@@ -2357,10 +2587,14 @@
       renderDayEntriesStrip();
       if (!silent) {
         renderAllAuxiliaryViews();
+      } else {
+        updateNavBadgesOnly();
       }
       hideGentleCallout();
       if (!silent) {
-        renderTodayWorkspace();
+        if (sameEditorTarget && editorDirtySeq === saveSeq) {
+          renderTodayWorkspace();
+        }
         showToast("已温柔落锚并同步云端 ✓");
       }
     } catch {
@@ -2373,6 +2607,10 @@
         saveTopBtn.disabled = false;
         saveTopBtn.textContent = "保存";
       }
+      if (shouldRescheduleConcurrent && state.isDirty) {
+        scheduleSaveLocalDraft();
+        scheduleAutoSave();
+      }
     }
   }
 
@@ -2381,6 +2619,10 @@
     if (idx >= 0) state.entries[idx] = entry;
     else state.entries.unshift(entry);
     state.entries.sort((a, b) => (b.entryDate + b.updatedAt).localeCompare(a.entryDate + a.updatedAt));
+    bumpDataCaches();
+    dirtyViews.add("review");
+    dirtyViews.add("vault");
+    dirtyViews.add("stats");
   }
 
   /* ======================== HABITS ======================== */
@@ -2818,24 +3060,30 @@
       annForm.addEventListener("submit", async (ev) => {
         ev.preventDefault();
         const input = $("modal-margin-note-input");
+        const submitBtn = annForm.querySelector('button[type="submit"]');
         const content = (input?.value || "").trim();
-        if (!content) return;
+        if (!content || submitBtn?.disabled) return;
         const wantSeal = $("modal-margin-seal-check") ? Boolean($("modal-margin-seal-check").checked) : true;
-        const res = await apiFetch("/annotations", {
-          method: "POST",
-          body: JSON.stringify({ entryId: entry.id, content })
-        });
-        if (res.ok && res.data?.annotation) {
-          const ann = res.data.annotation;
-          markUnsealedAnn(ann.id, !wantSeal);
-          state._freshAnnotationId = wantSeal ? ann.id : null;
-          state.annotations.push(ann);
-          renderEntryModalContent();
-          const sealLabel = window.StudySeal?.getSealDisplayLabel?.() || "王振国印";
-          const sealActive = wantSeal && window.StudySeal?.getSeal?.().enabled !== false;
-          showToast(sealActive ? `朱砂眉批已落印「${sealLabel}」✦` : "已落朱砂眉批 ✦", 1600);
-        } else {
-          showToast(res.data?.error || "眉批保存失败");
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const res = await apiFetch("/annotations", {
+            method: "POST",
+            body: JSON.stringify({ entryId: entry.id, content })
+          });
+          if (res.ok && res.data?.annotation) {
+            const ann = res.data.annotation;
+            markUnsealedAnn(ann.id, !wantSeal);
+            state._freshAnnotationId = wantSeal ? ann.id : null;
+            state.annotations.push(ann);
+            renderEntryModalContent();
+            const sealLabel = window.StudySeal?.getSealDisplayLabel?.() || "王振国印";
+            const sealActive = wantSeal && window.StudySeal?.getSeal?.().enabled !== false;
+            showToast(sealActive ? `朱砂眉批已落印「${sealLabel}」✦` : "已落朱砂眉批 ✦", 1600);
+          } else {
+            showToast(res.data?.error || "眉批保存失败");
+          }
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
         }
       });
     }
@@ -3732,23 +3980,30 @@
       return;
     }
 
-    const res = await apiFetch(id ? `/insights/${encodeURIComponent(id)}` : "/insights", {
-      method: id ? "PUT" : "POST",
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) {
-      showToast(res.data?.error || "保存知识卡失败");
-      return;
-    }
-    const saved = res.data.insight;
-    const idx = state.insights.findIndex((x) => x.id === saved.id);
-    if (idx >= 0) state.insights[idx] = saved;
-    else state.insights.unshift(saved);
+    const submitBtn = event.submitter || $("insight-form")?.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const res = await apiFetch(id ? `/insights/${encodeURIComponent(id)}` : "/insights", {
+        method: id ? "PUT" : "POST",
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        showToast(res.data?.error || "保存知识卡失败");
+        return;
+      }
+      const saved = res.data.insight;
+      const idx = state.insights.findIndex((x) => x.id === saved.id);
+      if (idx >= 0) state.insights[idx] = saved;
+      else state.insights.unshift(saved);
 
-    closeModal("insight-modal");
-    renderAllAuxiliaryViews();
-    pickMemoryEcho();
-    showToast(id ? "知识卡片已更新 ✓" : "已成功提炼沉淀到个人知识库 ✦");
+      closeModal("insight-modal");
+      renderAllAuxiliaryViews();
+      pickMemoryEcho();
+      showToast(id ? "知识卡片已更新 ✓" : "已成功提炼沉淀到个人知识库 ✦");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
   }
 
   /* ======================== VIEW 4: STATISTICS & VISUALIZATION ======================== */
@@ -4324,6 +4579,8 @@
         window.StudyExpression.onViewChange(viewName);
       }
       window.scrollTo({ top: 0, behavior: "instant" });
+      if (document.body) document.body.scrollTop = 0;
+      if (document.documentElement) document.documentElement.scrollTop = 0;
       window.requestAnimationFrame(syncAllSliders);
     };
     if (window.StudyAtelier && typeof window.StudyAtelier.withViewTransition === "function") {
@@ -4336,10 +4593,18 @@
   function openModal(id) {
     const el = $(id);
     if (!el) return;
+    if (document.activeElement instanceof HTMLElement && !el.contains(document.activeElement)) {
+      modalLastFocusMap.set(id, document.activeElement);
+    }
     if (id === "quick-modal") syncQuickCapturePromptOptions();
     if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(el);
     else el.hidden = false;
     document.body.classList.add("is-modal-open");
+    const dialog = el.querySelector(".modal-dialog");
+    if (dialog) {
+      if (!dialog.hasAttribute("tabindex")) dialog.tabIndex = -1;
+      dialog.focus({ preventScroll: true });
+    }
   }
 
   function closeModal(id) {
@@ -4350,6 +4615,15 @@
       const pc = $("poster-canvas");
       if (pc) { pc.width = 0; pc.height = 0; }
     }
+    const lastFocusedEl = modalLastFocusMap.get(id) || null;
+    modalLastFocusMap.delete(id);
+    const restoreFocus = () => {
+      if (lastFocusedEl && lastFocusedEl.isConnected && !lastFocusedEl.disabled) {
+        try {
+          lastFocusedEl.focus({ preventScroll: true });
+        } catch {}
+      }
+    };
     const syncBodyModalState = () => {
       const anyOpen = Array.from(document.querySelectorAll(".modal-overlay")).some((m) =>
         window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(m) : !m.hidden
@@ -4357,11 +4631,15 @@
       if (!anyOpen) document.body.classList.remove("is-modal-open");
     };
     if (window.StudyMotion?.hideWithExit) {
-      window.StudyMotion.hideWithExit(el, syncBodyModalState);
+      window.StudyMotion.hideWithExit(el, () => {
+        syncBodyModalState();
+        restoreFocus();
+      });
       syncBodyModalState();
     } else {
       el.hidden = true;
       syncBodyModalState();
+      restoreFocus();
     }
     window.dispatchEvent(new CustomEvent("study:modal-closed", { detail: { id } }));
   }
@@ -4434,8 +4712,13 @@
     source: null,
     lfo: null,
     playing: false,
+    _suspendTimer: null,
     start() {
       if (this.playing) return;
+      if (this._suspendTimer) {
+        window.clearTimeout(this._suspendTimer);
+        this._suspendTimer = null;
+      }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) {
         showToast("当前浏览器不支持音频合成");
@@ -4443,7 +4726,7 @@
       }
       const ctx = this.ctx || new AudioCtx();
       this.ctx = ctx;
-      if (ctx.state === "suspended") ctx.resume();
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
 
       const length = ctx.sampleRate * 4;
       const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
@@ -4505,8 +4788,14 @@
         this.gain.gain.linearRampToValueAtTime(0.0001, now + 0.5);
         const src = this.source;
         const lfo = this.lfo;
-        window.setTimeout(() => {
+        const ctxRef = this.ctx;
+        if (this._suspendTimer) window.clearTimeout(this._suspendTimer);
+        this._suspendTimer = window.setTimeout(() => {
+          this._suspendTimer = null;
           try { src?.stop(); lfo?.stop(); } catch {}
+          if (!this.playing && ctxRef && ctxRef.state === "running") {
+            ctxRef.suspend().catch(() => {});
+          }
         }, 550);
       } catch {}
       this.playing = false;
@@ -5311,6 +5600,8 @@
   /* 3. 3-Track Pure Web Audio Study Soundscape Mixer (窗外细雨 / 暖炉柴火 / 深夜微风 + 心流自适应滤波) */
   const studySoundscape = {
     ctx: null,
+    _initialized: false,
+    _idleSuspendTimer: null,
     masterFilter: null,
     tracks: {},
     penSoundEnabled: false,
@@ -5330,11 +5621,30 @@
       rainBedFilter: null,
       ambientTimer: null
     },
+    cancelIdleSuspend() {
+      if (this._idleSuspendTimer) {
+        window.clearTimeout(this._idleSuspendTimer);
+        this._idleSuspendTimer = null;
+      }
+    },
+    scheduleIdleSuspend(delayMs = 1800) {
+      this.cancelIdleSuspend();
+      if (!this.ctx) return;
+      this._idleSuspendTimer = window.setTimeout(() => {
+        this._idleSuspendTimer = null;
+        if (this.ctx && this.ctx.state === "running" && !this.isActive()) {
+          this.ctx.suspend().catch(() => {});
+        }
+      }, delayMs);
+    },
     ensureCtx() {
-      if (this.ctx) return this.ctx;
+      if (this.ctx && this._initialized) {
+        if (!this.isActive()) this.scheduleIdleSuspend(4500);
+        return this.ctx;
+      }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
-      const ctx = new AudioCtx();
+      const ctx = this.ctx || new AudioCtx();
       this.ctx = ctx;
 
       const masterFilter = ctx.createBiquadFilter();
@@ -5430,6 +5740,8 @@
       this.windowAudio.rainBedGain = wRainGain;
       this.windowAudio.bedFilter = wAirFilter;
       this.windowAudio.bedGain = wAirGain;
+      this._initialized = true;
+      if (!this.isActive()) this.scheduleIdleSuspend(4500);
       return ctx;
     },
     setFlowCutoff(freqHz) {
@@ -6158,11 +6470,13 @@
           wa.bedGain.gain.setTargetAtTime(0, t, 0.35);
         }
         this.updateIndicator();
+        if (!this.isActive()) this.scheduleIdleSuspend(1600);
         return;
       }
 
       const ctx = this.ensureCtx();
       if (!ctx || !wa.rainBedGain || !wa.bedGain) return;
+      this.cancelIdleSuspend();
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
 
       const t = ctx.currentTime;
@@ -6217,11 +6531,8 @@
     },
     playDoorSoftSound() {
       try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        if (!this.ctx) this.ctx = new AudioCtx();
-        const ctx = this.ctx;
-        if (ctx.state === "suspended") return;
+        const ctx = this.ensureCtx();
+        if (!ctx || ctx.state === "suspended") return;
         const now = ctx.currentTime;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -6235,6 +6546,7 @@
         gain.connect(ctx.destination);
         osc.start(now);
         osc.stop(now + 0.5);
+        if (!this.isActive()) this.scheduleIdleSuspend(900);
       } catch {}
     },
     setVolume(trackKey, pct) {
@@ -6253,9 +6565,11 @@
             this.clockAudio.timer = null;
           }
           this.updateIndicator();
+          if (!this.isActive()) this.scheduleIdleSuspend(1200);
           return;
         }
         const ctx = this.ensureCtx();
+        this.cancelIdleSuspend();
         if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
         if (!this.clockAudio.timer) {
           this.playClockTick();
@@ -6271,10 +6585,16 @@
       }
       const ctx = this.ensureCtx();
       if (!ctx || !this.tracks[trackKey]) return;
-      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      if (vol > 0) {
+        this.cancelIdleSuspend();
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      }
       const scale = trackKey === "rain" ? 0.16 : trackKey === "hearth" ? 0.22 : 0.19;
       this.tracks[trackKey].gain.gain.setTargetAtTime(vol * scale, ctx.currentTime, 0.14);
       this.updateIndicator();
+      if (vol === 0 && !this.isActive()) {
+        this.scheduleIdleSuspend(1200);
+      }
     },
     muteAll() {
       document.querySelectorAll("[data-sound-track]").forEach((slider) => {
@@ -6291,6 +6611,7 @@
         window.StudyAtelier.syncVinylMixerUi();
       }
       this.updateIndicator();
+      this.scheduleIdleSuspend(900);
     },
     updateIndicator() {
       const active = this.isActive();
@@ -7205,7 +7526,7 @@
 
       const daysLeft = Math.max(
         0,
-        Math.ceil((parseDateStr(cap.unlockDate) - parseDateStr(today)) / (1000 * 60 * 60 * 24))
+        Math.round((utcDayStamp(cap.unlockDate) - utcDayStamp(today)) / 86400000)
       );
       const sealChar = cap.isLocked ? "封" : cap.openedAt ? "阅" : "启";
       const previewText = cap.isLocked
@@ -7593,25 +7914,32 @@
     const timeLabel = getStudyClockNow().hhmm;
     const today = getTodayStr();
 
-    const res = await apiFetch("/entries/quick", {
-      method: "POST",
-      body: JSON.stringify({ entryDate: today, prompt, timeLabel, text, tag })
-    });
-    if (!res.ok) {
-      showToast(res.data?.error || "速记保存失败");
-      return;
-    }
+    const submitBtn = event.submitter || $("quick-capture-form")?.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const res = await apiFetch("/entries/quick", {
+        method: "POST",
+        body: JSON.stringify({ entryDate: today, prompt, timeLabel, text, tag })
+      });
+      if (!res.ok) {
+        showToast(res.data?.error || "速记保存失败");
+        return;
+      }
 
-    upsertLocalEntry(res.data.entry);
-    $("quick-text-input").value = "";
-    $("quick-tag-input").value = "";
-    closeModal("quick-modal");
+      upsertLocalEntry(res.data.entry);
+      $("quick-text-input").value = "";
+      $("quick-tag-input").value = "";
+      closeModal("quick-modal");
 
-    if (state.selectedDate === today) {
-      loadDateIntoEditor(today, res.data.entry.id);
+      if (state.selectedDate === today) {
+        loadDateIntoEditor(today, res.data.entry.id);
+      }
+      renderAllAuxiliaryViews();
+      showToast("⚡ 已写入今日格志 ✓");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
-    renderAllAuxiliaryViews();
-    showToast("⚡ 已写入今日格志 ✓");
   }
 
   function downloadDailyIcsReminder() {
@@ -7980,15 +8308,22 @@
     });
     $("modal-delete-entry").addEventListener("click", async () => {
       const entry = state.modalEntryList[state.modalEntryIndex];
-      if (!entry || !entry.id) return;
+      const delBtn = $("modal-delete-entry");
+      if (!entry || !entry.id || delBtn?.disabled) return;
       if (!window.confirm(`确定永久删除 ${entry.entryDate} 的这篇记录吗？`)) return;
-      const res = await apiFetch(`/entries/${encodeURIComponent(entry.id)}`, { method: "DELETE" });
-      if (res.ok) {
-        state.entries = state.entries.filter((e) => e.id !== entry.id);
-        closeModal("entry-modal");
-        if (state.editor.id === entry.id) loadDateIntoEditor(state.selectedDate);
-        renderAllAuxiliaryViews();
-        showToast("记录已删除");
+      if (delBtn) delBtn.disabled = true;
+      try {
+        const res = await apiFetch(`/entries/${encodeURIComponent(entry.id)}`, { method: "DELETE" });
+        if (res.ok) {
+          state.entries = state.entries.filter((e) => e.id !== entry.id);
+          bumpDataCaches();
+          closeModal("entry-modal");
+          if (state.editor.id === entry.id) loadDateIntoEditor(state.selectedDate);
+          renderAllAuxiliaryViews();
+          showToast("记录已删除");
+        }
+      } finally {
+        if (delBtn) delBtn.disabled = false;
       }
     });
 
@@ -8011,14 +8346,20 @@
     });
     $("insight-delete-btn").addEventListener("click", async () => {
       const id = $("insight-id-input").value;
-      if (!id || !window.confirm("确定删除这张知识原则卡片吗？")) return;
-      const res = await apiFetch(`/insights/${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (res.ok) {
-        state.insights = state.insights.filter((x) => x.id !== id);
-        closeModal("insight-modal");
-        renderAllAuxiliaryViews();
-        pickMemoryEcho();
-        showToast("知识卡片已删除");
+      const delBtn = $("insight-delete-btn");
+      if (!id || delBtn?.disabled || !window.confirm("确定删除这张知识原则卡片吗？")) return;
+      if (delBtn) delBtn.disabled = true;
+      try {
+        const res = await apiFetch(`/insights/${encodeURIComponent(id)}`, { method: "DELETE" });
+        if (res.ok) {
+          state.insights = state.insights.filter((x) => x.id !== id);
+          closeModal("insight-modal");
+          renderAllAuxiliaryViews();
+          pickMemoryEcho();
+          showToast("知识卡片已删除");
+        }
+      } finally {
+        if (delBtn) delBtn.disabled = false;
       }
     });
 
@@ -8040,18 +8381,24 @@
       ev.preventDefault();
       const icon = $("habit-new-icon").value.trim() || "✦";
       const name = $("habit-new-name").value.trim();
-      if (!name) return;
-      const res = await apiFetch("/habits", {
-        method: "POST",
-        body: JSON.stringify({ name, icon })
-      });
-      if (res.ok) {
-        state.habits.push(res.data.habit);
-        $("habit-new-name").value = "";
-        renderHabitManager();
-        renderHabitStrip();
-        renderStatsView();
-        showToast(`已添加新习惯「${name}」`);
+      const submitBtn = ev.submitter || $("habit-add-form")?.querySelector('button[type="submit"]');
+      if (!name || submitBtn?.disabled) return;
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await apiFetch("/habits", {
+          method: "POST",
+          body: JSON.stringify({ name, icon })
+        });
+        if (res.ok) {
+          state.habits.push(res.data.habit);
+          $("habit-new-name").value = "";
+          renderHabitManager();
+          renderHabitStrip();
+          renderStatsView();
+          showToast(`已添加新习惯「${name}」`);
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 
@@ -8133,17 +8480,24 @@
       ev.preventDefault();
       const inp = $("sec-new-homekey");
       const key = (inp?.value || "").trim();
+      const submitBtn = ev.submitter || $("sec-homekey-form")?.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
       if (key.length < 8) {
         showToast("新口令长度至少需要 8 位");
         return;
       }
-      const res = await apiFetch("/security/homepage-key", { method: "POST", body: JSON.stringify({ key, revokeAll: true }) });
-      if (res.ok) {
-        inp.value = "";
-        showToast("主页口令已更新，所有旧访客需重新验证 ✓");
-        refreshSiteBlacklistUi();
-      } else {
-        showToast(res.data?.error || "更新口令失败");
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await apiFetch("/security/homepage-key", { method: "POST", body: JSON.stringify({ key, revokeAll: true }) });
+        if (res.ok) {
+          inp.value = "";
+          showToast("主页口令已更新，所有旧访客需重新验证 ✓");
+          refreshSiteBlacklistUi();
+        } else {
+          showToast(res.data?.error || "更新口令失败");
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 
@@ -8161,17 +8515,24 @@
 
     $("reminder-settings-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
+      const submitBtn = ev.submitter || $("reminder-settings-form")?.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
       const payload = {
         reminderTime: $("pref-reminder-time").value || "22:00",
         reminderEnabled: $("pref-reminder-enabled").checked,
         reminderMessage: $("pref-reminder-message").value.trim()
       };
-      const res = await apiFetch("/preferences", { method: "PUT", body: JSON.stringify(payload) });
-      if (res.ok) {
-        state.preferences = res.data.preferences;
-        state.reminderShownDate = null;
-        startGentleReminderLoop();
-        showToast("温柔提醒设置已保存 ✓");
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await apiFetch("/preferences", { method: "PUT", body: JSON.stringify(payload) });
+        if (res.ok) {
+          state.preferences = res.data.preferences;
+          state.reminderShownDate = null;
+          startGentleReminderLoop();
+          showToast("温柔提醒设置已保存 ✓");
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 
@@ -8481,6 +8842,7 @@
         closeAllPopovers("study-desk-popover");
         window.requestAnimationFrame(renderIncenseUi);
       }
+      syncAmbientDockPopoverClass();
     };
     if (deskBtn) deskBtn.addEventListener("click", toggleDeskPopover);
     document.querySelectorAll("[data-desk-popover-trigger]").forEach((el) => el.addEventListener("click", toggleDeskPopover));
@@ -8678,23 +9040,30 @@
     if ($("capsule-form")) {
       $("capsule-form").addEventListener("submit", async (ev) => {
         ev.preventDefault();
+        const submitBtn = ev.submitter || $("capsule-form")?.querySelector('button[type="submit"]');
+        if (submitBtn?.disabled) return;
         const title = $("capsule-title-input").value.trim();
         const body = $("capsule-body-input").value.trim();
         const unlockDate = $("capsule-date-input").value;
-        const res = await apiFetch("/capsules", {
-          method: "POST",
-          body: JSON.stringify({ title, body, unlockDate })
-        });
-        if (!res.ok || !res.data?.capsule) {
-          showToast(res.data?.error || "封缄失败");
-          return;
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const res = await apiFetch("/capsules", {
+            method: "POST",
+            body: JSON.stringify({ title, body, unlockDate })
+          });
+          if (!res.ok || !res.data?.capsule) {
+            showToast(res.data?.error || "封缄失败");
+            return;
+          }
+          state.capsules.unshift(res.data.capsule);
+          closeModal("capsule-modal");
+          renderCapsulesPanel();
+          checkGentleCallouts();
+          showToast(`已以朱砂火漆封缄，约定于 ${unlockDate} 启封 ✦`, 2200);
+          window.StudyGoogle?.onCapsuleCreated?.(res.data.capsule);
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
         }
-        state.capsules.unshift(res.data.capsule);
-        closeModal("capsule-modal");
-        renderCapsulesPanel();
-        checkGentleCallouts();
-        showToast(`已以朱砂火漆封缄，约定于 ${unlockDate} 启封 ✦`, 2200);
-        window.StudyGoogle?.onCapsuleCreated?.(res.data.capsule);
       });
     }
 
@@ -8758,8 +9127,9 @@
     if ($("shelf-add-book-form")) {
       $("shelf-add-book-form").addEventListener("submit", async (ev) => {
         ev.preventDefault();
+        const submitBtn = ev.submitter || $("shelf-add-book-form")?.querySelector('button[type="submit"]');
         const bookTitle = ($("shelf-book-title").value || "").trim();
-        if (!bookTitle) return;
+        if (!bookTitle || submitBtn?.disabled) return;
         const meta = {
           bookTitle,
           author: ($("shelf-book-author").value || "").trim(),
@@ -8769,11 +9139,16 @@
           rating: 0,
           quote: ""
         };
-        await upsertBookCatalogEntry(meta);
-        $("shelf-add-book-form").reset();
-        $("shelf-add-book-form").hidden = true;
-        renderVaultView();
-        showToast(`《${bookTitle}》已归入「${BOOK_CATEGORY_LABELS[meta.category]}」书架 ✦`, 1800);
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          await upsertBookCatalogEntry(meta);
+          $("shelf-add-book-form").reset();
+          $("shelf-add-book-form").hidden = true;
+          renderVaultView();
+          showToast(`《${bookTitle}》已归入「${BOOK_CATEGORY_LABELS[meta.category]}」书架 ✦`, 1800);
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
       });
     }
     if ($("dossier-note-form")) {
@@ -8810,7 +9185,13 @@
       $("chronicle-period-select").addEventListener("change", (ev) => renderChronicleSheet(ev.target.value));
     }
     if ($("chronicle-print-btn")) {
-      $("chronicle-print-btn").addEventListener("click", () => window.print());
+      $("chronicle-print-btn").addEventListener("click", () => {
+        document.body.classList.add("is-printing-chronicle");
+        const cleanupPrint = () => document.body.classList.remove("is-printing-chronicle");
+        window.addEventListener("afterprint", cleanupPrint, { once: true });
+        window.print();
+        window.setTimeout(cleanupPrint, 800);
+      });
     }
     if ($("generate-scholar-letter-btn")) {
       $("generate-scholar-letter-btn").addEventListener("click", generateScholarLetter);
@@ -8839,7 +9220,14 @@
     document.querySelectorAll(".template-tabs button, .vault-subtabs button, .stats-subtabs button, .range-switch button").forEach((btn) => {
       btn.addEventListener("click", () => window.requestAnimationFrame(syncAllSliders));
     });
-    window.addEventListener("resize", () => window.requestAnimationFrame(syncAllSliders));
+    let resizeSlidersRaf = 0;
+    window.addEventListener("resize", () => {
+      if (resizeSlidersRaf) return;
+      resizeSlidersRaf = window.requestAnimationFrame(() => {
+        resizeSlidersRaf = 0;
+        syncAllSliders();
+      });
+    }, { passive: true });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && state.authenticated) {
         if (state.isDirty) flushDirtyEditorInBackground({ keepalive: true });
@@ -8874,15 +9262,17 @@
       const lightBtn = $("ambient-lamp-btn");
       const lightOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(lightPop) : Boolean(lightPop && !lightPop.hidden);
       if (lightOpen && !ev.target.closest?.("#ambient-light-dock") && !ev.target.closest?.("[data-light-popover-trigger]")) {
-        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(lightPop);
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(lightPop, syncAmbientDockPopoverClass);
         else lightPop.hidden = true;
         if (lightBtn) lightBtn.setAttribute("aria-expanded", "false");
+        syncAmbientDockPopoverClass();
       }
       const deskOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(deskPop) : Boolean(deskPop && !deskPop.hidden);
       if (deskOpen && !ev.target.closest?.("#ambient-light-dock") && !ev.target.closest?.("[data-desk-popover-trigger]")) {
-        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(deskPop);
+        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(deskPop, syncAmbientDockPopoverClass);
         else deskPop.hidden = true;
         if (deskBtn) deskBtn.setAttribute("aria-expanded", "false");
+        syncAmbientDockPopoverClass();
       }
       const dockMoreOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(dockMoreMenu) : Boolean(dockMoreMenu && !dockMoreMenu.hidden);
       if (dockMoreOpen && !ev.target.closest?.(".dock-footer")) {
@@ -8913,7 +9303,12 @@
         }
       }
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
-        if (state.authenticated && state.activeView === "today" && $("entry-modal").hidden && $("insight-modal").hidden) {
+        const anyModalOpen =
+          document.body.classList.contains("is-modal-open") ||
+          Array.from(document.querySelectorAll(".modal-overlay")).some((m) =>
+            window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(m) : !m.hidden
+          );
+        if (state.authenticated && state.activeView === "today" && !anyModalOpen) {
           ev.preventDefault();
           saveCurrentEntry();
         }
@@ -8943,7 +9338,12 @@
         }
         const goodnightVeil = $("goodnight-ritual-veil");
         if (goodnightVeil && !goodnightVeil.hidden) {
-          goodnightVeil.hidden = true;
+          if (window.StudyCraft?.closeGoodnightRitual) {
+            window.StudyCraft.closeGoodnightRitual(false);
+          } else {
+            goodnightVeil.classList.remove("is-open");
+            goodnightVeil.hidden = true;
+          }
           document.body.classList.remove("is-modal-open");
           return;
         }
@@ -9024,7 +9424,7 @@
           }
         }
       }
-      if (!$("entry-modal").hidden && $("insight-modal").hidden && $("poster-modal").hidden && $("cmd-modal").hidden) {
+      if (!$("entry-modal").hidden && $("insight-modal").hidden && $("poster-modal").hidden && $("cmd-modal").hidden && !isTypingTarget(ev.target)) {
         if (ev.key === "ArrowLeft" && state.modalEntryIndex > 0) {
           state.modalEntryIndex--;
           renderEntryModalContent();
@@ -9076,6 +9476,7 @@
     hidePair("study-space-menu", ["study-space-btn", "mobile-space-btn"]);
     hidePair("ambient-light-popover", ["ambient-lamp-btn"]);
     hidePair("study-desk-popover", ["study-desk-btn"]);
+    syncAmbientDockPopoverClass();
     hidePair("dock-more-menu", ["dock-more-btn"], "is-dock-menu-open");
     hidePair("vinyl-mixer-popover", ["vinyl-mixer-btn"]);
     hidePair("brass-clip-popover");

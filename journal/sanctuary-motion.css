@@ -74,8 +74,8 @@ body[data-time-phase="night"] {
 .capsule-card,
 .diary-archive-card,
 .bird-guide-card,
-.thread-item,
-.margin-note-card,
+.thread-node,
+.margin-note-item,
 .reader-hl-card {
   contain: content;
   content-visibility: auto;
@@ -86,7 +86,7 @@ body[data-time-phase="night"] {
   contain-intrinsic-size: auto 136px;
 }
 
-.margin-note-card,
+.margin-note-item,
 .reader-hl-card {
   contain-intrinsic-size: auto 112px;
 }

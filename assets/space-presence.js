@@ -80,15 +80,18 @@
 
   async function sendState(state) {
     if (!active && state !== "leave") return null;
+    const reqSessionId = sessionId;
+    const reqSpace = currentSpace;
     try {
       const res = await fetch(PRESENCE_URL, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ state, space: currentSpace, sessionId })
+        body: JSON.stringify({ state, space: reqSpace, sessionId: reqSessionId })
       });
       if (!res.ok) return null;
       const data = await res.json().catch(() => null);
+      if (state !== "leave" && (!active || sessionId !== reqSessionId)) return null;
       if (data?.ok && data.presence) {
         handlePresenceResponse(data.presence);
         return data.presence;
@@ -175,6 +178,11 @@
         try { callbacks.onPresence(lastPresence); } catch {}
       }
       return;
+    }
+
+    if (active && currentSpace !== nextSpace && sessionId) {
+      stopTimer();
+      sendLeaveBeacon();
     }
 
     currentSpace = nextSpace;

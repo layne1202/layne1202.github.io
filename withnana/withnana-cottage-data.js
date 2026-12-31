@@ -2195,6 +2195,18 @@
     musicEndedHandler: null,
     musicNavHandler: null,
     lastPosSyncAt: 0,
+    pendingSeekAudio: null,
+    pendingSeekHandler: null,
+
+    clearPendingSeek() {
+      if (this.pendingSeekAudio && this.pendingSeekHandler) {
+        try {
+          this.pendingSeekAudio.removeEventListener("loadedmetadata", this.pendingSeekHandler);
+        } catch {}
+      }
+      this.pendingSeekAudio = null;
+      this.pendingSeekHandler = null;
+    },
 
     isIOSDevice() {
       return IS_IOS_AUDIO;
@@ -2608,6 +2620,7 @@
 
     async playCloudTrack(track, opts = {}) {
       if (!track || !track.streamUrl) return false;
+      this.clearPendingSeek();
       this.ensurePlaybackAudioSession();
       const a = this.ensureMusicEl();
       const useNative = this.usesNativeBackgroundEngine();
@@ -2627,6 +2640,7 @@
       const desiredStart = Number.isFinite(opts.startTime) && opts.startTime > 0 ? opts.startTime : 0;
       if (desiredStart > 0) {
         const applyStartSeek = () => {
+          this.clearPendingSeek();
           try {
             const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : 0;
             const targetSec = dur > 0 ? (desiredStart % dur) : desiredStart;
@@ -2639,6 +2653,8 @@
           applyStartSeek();
         } else {
           try { a.currentTime = desiredStart; } catch {}
+          this.pendingSeekAudio = a;
+          this.pendingSeekHandler = applyStartSeek;
           a.addEventListener("loadedmetadata", applyStartSeek, { once: true });
         }
       }
@@ -2676,6 +2692,7 @@
     },
 
     stopCloudTrack() {
+      this.clearPendingSeek();
       if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
       [this.nativeMusicEl, this.gainMusicEl].forEach((el) => {
         if (!el) return;
@@ -3111,6 +3128,37 @@
     }
     ctx.clip();
 
+    const shellEl = sceneEl?.closest(".wn-cottage-shell") || null;
+    const isNightish = Boolean(
+      shellEl?.classList.contains("is-night-glow") ||
+      shellEl?.classList.contains("is-goodnight") ||
+      document.body.classList.contains("is-candlelight")
+    );
+    ctx.fillStyle = isNightish ? "#201712" : "#EAE0D0";
+    ctx.fillRect(frameX, frameY, frameW, frameH);
+
+    const sceneRect = sceneEl?.getBoundingClientRect?.() || null;
+    const hasSceneRect = Boolean(sceneRect && sceneRect.width > 10 && sceneRect.height > 10);
+    const mapBox = (el, fb) => {
+      if (el && hasSceneRect) {
+        const r = el.getBoundingClientRect();
+        if (r && r.width > 2 && r.height > 2) {
+          return {
+            x: frameX + ((r.left - sceneRect.left) / sceneRect.width) * frameW,
+            y: frameY + ((r.top - sceneRect.top) / sceneRect.height) * frameH,
+            w: (r.width / sceneRect.width) * frameW,
+            h: (r.height / sceneRect.height) * frameH
+          };
+        }
+      }
+      return {
+        x: frameX + fb.rx * frameW,
+        y: frameY + fb.ry * frameH,
+        w: fb.rw * frameW,
+        h: fb.rh * frameH
+      };
+    };
+
     const loadSvgImg = (svgEl) =>
       new Promise((resolve) => {
         if (!svgEl) return resolve(null);
@@ -3134,40 +3182,147 @@
         img.src = src;
       });
 
-    const roomImg = await loadSvgImg(sceneEl?.querySelector(".wn-room-svg"));
-    if (roomImg) ctx.drawImage(roomImg, frameX, frameY, frameW, frameH);
+    const drawCoverImage = (img, dx, dy, dw, dh, objPos = "50% 50%") => {
+      const iw = img.naturalWidth || img.width || 1;
+      const ih = img.naturalHeight || img.height || 1;
+      const scale = Math.max(dw / iw, dh / ih);
+      const sw = dw / scale;
+      const sh = dh / scale;
+      const parts = String(objPos || "50% 50%").trim().split(/\s+/);
+      const parsePct = (tok, def) => {
+        if (!tok) return def;
+        if (tok === "left" || tok === "top") return 0;
+        if (tok === "right" || tok === "bottom") return 1;
+        if (tok === "center") return 0.5;
+        const n = parseFloat(tok);
+        return Number.isFinite(n) ? Math.max(0, Math.min(1, n / 100)) : def;
+      };
+      const px = parsePct(parts[0], 0.5);
+      const py = parsePct(parts[1] || parts[0], 0.5);
+      const sx = Math.max(0, Math.min(iw - sw, (iw - sw) * px));
+      const sy = Math.max(0, Math.min(ih - sh, (ih - sh) * py));
+      ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    };
 
-    // Draw mounted wall photo frames if present
+    // Layer 0: Painted Twin-City Window Vista Canvas
+    const vistaCv = sceneEl?.querySelector("#wn-window-vista-canvas");
+    if (vistaCv && vistaCv.width > 0 && vistaCv.height > 0) {
+      const vb = mapBox(vistaCv, { rx: 0.352, ry: 0.122, rw: 0.302, rh: 0.502 });
+      try { ctx.drawImage(vistaCv, vb.x, vb.y, vb.w, vb.h); } catch {}
+    }
+
+    // Layer 1: Active visible photorealistic WebP room plates (day, night, lamp-off patch, festival)
+    const svgLayer = sceneEl?.querySelector(".wn-room-svg-layer");
+    const layerFilter = svgLayer && typeof getComputedStyle === "function" ? getComputedStyle(svgLayer).filter : "none";
+    const photoEls = [...(sceneEl?.querySelectorAll(".wn-room-photo") || [])];
+    const rankPhoto = (el) => {
+      if (el.classList.contains("is-festival")) return 3;
+      if (el.classList.contains("is-lamp-off-patch")) return 2;
+      if (el.classList.contains("is-night")) return 1;
+      return 0;
+    };
+    photoEls.sort((a, b) => rankPhoto(a) - rankPhoto(b));
+
+    let drewRoomPhoto = false;
+    for (const imgEl of photoEls) {
+      if (!imgEl || imgEl.hidden) continue;
+      const src = imgEl.currentSrc || imgEl.getAttribute("src") || "";
+      if (!src) continue;
+      let opacity = 1;
+      if (typeof getComputedStyle === "function") {
+        const cs = getComputedStyle(imgEl);
+        if (cs.display === "none" || cs.visibility === "hidden") continue;
+        const parsedOp = parseFloat(cs.opacity);
+        if (Number.isFinite(parsedOp)) opacity = parsedOp;
+      }
+      if (opacity <= 0.01) continue;
+      const drawable = imgEl.complete && imgEl.naturalWidth > 0 ? imgEl : await loadImgUrl(src);
+      if (!drawable) continue;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
+      if (layerFilter && layerFilter !== "none") {
+        try { ctx.filter = layerFilter; } catch {}
+      }
+      try {
+        ctx.drawImage(drawable, frameX, frameY, frameW, frameH);
+        drewRoomPhoto = true;
+      } catch {}
+      ctx.restore();
+    }
+
+    if (!drewRoomPhoto) {
+      const roomImg = await loadSvgImg(sceneEl?.querySelector(".wn-room-svg"));
+      if (roomImg) ctx.drawImage(roomImg, frameX, frameY, frameW, frameH);
+    }
+
+    // Layer 2: Mounted wall photo frames (respecting live CSS placement & object-position)
     const wfSpecs = [
-      { sel: ".wn-wf-1 img", rx: 0.095, ry: 0.185, rw: 0.105, rh: 0.175 },
-      { sel: ".wn-wf-2 img", rx: 0.688, ry: 0.174, rw: 0.090, rh: 0.156 },
-      { sel: ".wn-wf-3 img", rx: 0.798, ry: 0.210, rw: 0.082, rh: 0.142 }
+      { frameSel: ".wn-wf-1", rx: 0.741, ry: 0.312, rw: 0.067, rh: 0.090 },
+      { frameSel: ".wn-wf-3", rx: 0.819, ry: 0.312, rw: 0.067, rh: 0.090 },
+      { frameSel: ".wn-wf-2", rx: 0.174, ry: 0.276, rw: 0.082, rh: 0.175 }
     ];
     for (const sp of wfSpecs) {
-      const imgEl = sceneEl?.querySelector(sp.sel);
-      if (imgEl?.src) {
-        const loaded = await loadImgUrl(imgEl.src);
+      const frameEl = sceneEl?.querySelector(sp.frameSel);
+      const imgEl = frameEl?.querySelector("img");
+      const src = imgEl?.currentSrc || imgEl?.getAttribute("src") || "";
+      if (frameEl && imgEl && src) {
+        const loaded = imgEl.complete && imgEl.naturalWidth > 0 ? imgEl : await loadImgUrl(src);
         if (loaded) {
-          ctx.fillStyle = "#C6A276";
-          ctx.fillRect(frameX + sp.rx * frameW - 4, frameY + sp.ry * frameH - 4, sp.rw * frameW + 8, sp.rh * frameH + 8);
-          ctx.drawImage(loaded, frameX + sp.rx * frameW, frameY + sp.ry * frameH, sp.rw * frameW, sp.rh * frameH);
+          const b = mapBox(frameEl, sp);
+          ctx.save();
+          ctx.fillStyle = "#4A3321";
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.fillStyle = "#EFE7DA";
+          ctx.fillRect(b.x + 2, b.y + 2, Math.max(2, b.w - 4), Math.max(2, b.h - 4));
+          const pad = 4;
+          const iw = Math.max(2, b.w - pad * 2);
+          const ih = Math.max(2, b.h - pad * 2);
+          const objPos = imgEl.style?.objectPosition || (typeof getComputedStyle === "function" ? getComputedStyle(imgEl).objectPosition : "50% 50%");
+          drawCoverImage(loaded, b.x + pad, b.y + pad, iw, ih, objPos);
+          ctx.restore();
         }
       }
     }
 
-    // Draw Plant + Cat + Dog SVGs cleanly into the Polaroid
-    const plantImg = await loadSvgImg(sceneEl?.querySelector(".wn-hs-plant svg"));
-    if (plantImg) ctx.drawImage(plantImg, frameX + 0.662 * frameW, frameY + 0.455 * frameH, 0.064 * frameW, 0.19 * frameH);
-    const catImg = await loadSvgImg(sceneEl?.querySelector("#wn-pet-actor-cat svg"));
-    if (catImg) ctx.drawImage(catImg, frameX + 0.41 * frameW, frameY + 0.68 * frameH, 0.105 * frameW, 0.175 * frameH);
-    const dogImg = await loadSvgImg(sceneEl?.querySelector("#wn-pet-actor-dog svg"));
-    if (dogImg) ctx.drawImage(dogImg, frameX + 0.495 * frameW, frameY + 0.68 * frameH, 0.105 * frameW, 0.175 * frameH);
+    // Layer 4: Atmospheric FX Canvas (hearth firelight, dust, rain, snow, fireworks)
+    const fxCv = sceneEl?.querySelector("#wn-cottage-fx");
+    if (fxCv && fxCv.width > 0 && fxCv.height > 0) {
+      try { ctx.drawImage(fxCv, frameX, frameY, frameW, frameH); } catch {}
+    }
 
-    // Warm golden glow overlay if night/goodnight
-    if (sceneEl?.closest(".wn-cottage-shell")?.classList.contains("is-goodnight") || document.body.classList.contains("is-candlelight")) {
+    // Layer 5: Optional Plant + Live Cat & Dog SVGs at their actual scene positions & facing direction
+    const plantEl = sceneEl?.querySelector(".wn-hs-plant svg");
+    const plantImg = await loadSvgImg(plantEl);
+    if (plantImg) {
+      const pb = mapBox(plantEl, { rx: 0.662, ry: 0.455, rw: 0.064, rh: 0.19 });
+      ctx.drawImage(plantImg, pb.x, pb.y, pb.w, pb.h);
+    }
+
+    const drawPetActor = async (actorSel, fb) => {
+      const actorEl = sceneEl?.querySelector(actorSel);
+      const svgEl = actorEl?.querySelector("svg");
+      const petImg = await loadSvgImg(svgEl);
+      if (!petImg) return;
+      const b = mapBox(svgEl || actorEl, fb);
+      const flip = Boolean(actorEl?.classList.contains("is-facing-left"));
+      ctx.save();
+      if (flip) {
+        ctx.translate(b.x + b.w / 2, b.y);
+        ctx.scale(-1, 1);
+        ctx.drawImage(petImg, -b.w / 2, 0, b.w, b.h);
+      } else {
+        ctx.drawImage(petImg, b.x, b.y, b.w, b.h);
+      }
+      ctx.restore();
+    };
+    await drawPetActor("#wn-pet-actor-cat", { rx: 0.52, ry: 0.59, rw: 0.095, rh: 0.155 });
+    await drawPetActor("#wn-pet-actor-dog", { rx: 0.12, ry: 0.77, rw: 0.11, rh: 0.17 });
+
+    // Subtle warm golden glow overlay if night/goodnight
+    if (shellEl?.classList.contains("is-goodnight") || document.body.classList.contains("is-candlelight")) {
       const g = ctx.createRadialGradient(frameX + frameW * 0.76, frameY + frameH * 0.64, 10, frameX + frameW * 0.5, frameY + frameH * 0.5, frameW * 0.72);
-      g.addColorStop(0, "rgba(255, 206, 128, 0.14)");
-      g.addColorStop(1, "rgba(18, 12, 8, 0.42)");
+      g.addColorStop(0, "rgba(255, 206, 128, 0.10)");
+      g.addColorStop(1, "rgba(18, 12, 8, 0.24)");
       ctx.fillStyle = g;
       ctx.fillRect(frameX, frameY, frameW, frameH);
     }

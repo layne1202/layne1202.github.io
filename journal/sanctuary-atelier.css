@@ -7567,6 +7567,11 @@ body.dark-mode .study-portal-ico.is-gym,
   [data-time-phase="night"] .mobile-header {
     background: #1B1510 !important;
   }
+  .ambient-light-dock.is-popover-open,
+  .ambient-light-dock:has(.ambient-light-popover:not([hidden])),
+  .ambient-light-dock:has(.study-desk-popover:not([hidden])) {
+    z-index: 95 !important;
+  }
   .mobile-bottom-nav {
     padding-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) - 20px)) !important;
   }

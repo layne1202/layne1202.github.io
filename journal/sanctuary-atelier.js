@@ -906,6 +906,7 @@
 
   let windowCasementOpen = false;
   let windowCasementSettleTimer = null;
+  let casementAnimUntil = 0;
   let windowAutoSoundTrack = null;
   let studyBirdsCtrl = null;
 
@@ -947,6 +948,7 @@
     const open = Boolean(nextOpen);
     if (open === windowCasementOpen && !options.force) return windowCasementOpen;
     windowCasementOpen = open;
+    casementAnimUntil = performance.now() + 1450;
 
     const winEl = document.querySelector(".study-arch-window");
     const soundscape = bridge()?.studySoundscape;
@@ -2011,8 +2013,14 @@
           scheduleNextBokehFrame();
           return;
         }
-        const needHighFps = weather === "rain" || weather === "snow" || now < transitionBoostUntil || windowCasementOpen;
-        const minIntervalMs = needHighFps ? 16 : 42; // 60fps when raining/snowing/transitioning, 24fps on calm vistas
+        const isWindy = Number(liveWeatherMeta.windKmh || 0) >= 18;
+        const needHighFps =
+          weather === "rain" ||
+          weather === "snow" ||
+          now < transitionBoostUntil ||
+          now < casementAnimUntil ||
+          (windowCasementOpen && isWindy);
+        const minIntervalMs = needHighFps ? 16 : 42; // 60fps only during active precipitation/wind/transitions; 24fps on calm vistas
         if (now - lastPaintAt < minIntervalMs) {
           scheduleNextBokehFrame();
           return;
@@ -3363,31 +3371,6 @@
         }
       });
     });
-
-    // Enable simple `/` slash shortcuts inside Freeform Diary textarea too
-    const diaryTa = $("diary-content-input");
-    diaryTa?.addEventListener("keydown", (ev) => {
-      if ((ev.key === " " || ev.key === "Enter") && diaryTa.selectionStart === diaryTa.selectionEnd) {
-        const before = diaryTa.value.slice(0, diaryTa.selectionStart);
-        const replacements = [
-          { re: /(^|\s)\/quote$/i, text: "\n> 「」" },
-          { re: /(^|\s)\/todo$/i, text: "\n- [ ] " },
-          { re: /(^|\s)\/hr$/i, text: "\n\n---\n\n" }
-        ];
-        for (const r of replacements) {
-          if (r.re.test(before)) {
-            ev.preventDefault();
-            const cleanBefore = before.replace(r.re, "$1");
-            const after = diaryTa.value.slice(diaryTa.selectionEnd);
-            diaryTa.value = `${cleanBefore}${r.text}${after}`;
-            const caret = cleanBefore.length + r.text.length;
-            diaryTa.setSelectionRange(caret, caret);
-            diaryTa.dispatchEvent(new Event("input", { bubbles: true }));
-            break;
-          }
-        }
-      }
-    });
   }
 
   /* Brass Inbox Clip (待归档黄铜夹 — aggregates Quick Captures & Mobile Snippets) */
@@ -3785,7 +3768,7 @@
       incenseState.mouseX = pt.x;
       incenseState.mouseY = pt.y;
       incenseState.hoverActive = true;
-    });
+    }, { passive: true });
 
     stage.addEventListener("mouseleave", () => {
       incenseState.hoverActive = false;
@@ -5083,6 +5066,32 @@
       window.addEventListener("resize", scheduleConstResize, { passive: true });
     }
 
+    const resumeConstellationIfVisible = () => {
+      const panel = $("vault-panel-constellation");
+      const bCls = document.body.classList;
+      if (
+        !panel ||
+        panel.hidden ||
+        document.hidden ||
+        bCls.contains("is-reader-open") ||
+        bCls.contains("is-book-launching") ||
+        bCls.contains("is-privacy-veil-open")
+      ) {
+        return;
+      }
+      if (!w || !h || canvas.width === 0) resize();
+      if (!constellationRaf && w && h) {
+        constellationRaf = requestAnimationFrame(draw);
+      }
+    };
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) resumeConstellationIfVisible();
+    });
+    if (typeof MutationObserver === "function") {
+      const bodyObs = new MutationObserver(resumeConstellationIfVisible);
+      bodyObs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    }
+
     return {
       refresh() {
         resize();
@@ -5091,6 +5100,21 @@
       },
       setCategoryFilter(cat) {
         activeConstCat = cat || "all";
+      },
+      clear() {
+        if (constellationRaf) {
+          cancelAnimationFrame(constellationRaf);
+          constellationRaf = 0;
+        }
+        nodes = [];
+        edges = [];
+        hoverNode = null;
+        lastTipNode = null;
+        if (tip) tip.hidden = true;
+        canvas.width = 0;
+        canvas.height = 0;
+        w = 0;
+        h = 0;
       }
     };
   }
@@ -5120,7 +5144,15 @@
 
     const api = diaryApi();
     if (!api) return;
-    const items = (api.getDiaries?.() || []).map(api.resolveDiaryForDisplay).filter((d) => !d.isLocked || d.isTemporarilyUnlocked);
+    const period = $("diary-book-period")?.value || "all";
+    const items = (api.getDiaries?.() || [])
+      .filter((d) => {
+        if (period.startsWith("y:")) return (d.diaryDate || "").startsWith(period.slice(2));
+        if (period.startsWith("m:")) return (d.diaryDate || "").startsWith(period.slice(2));
+        return true;
+      })
+      .map(api.resolveDiaryForDisplay)
+      .filter((d) => !d.isLocked || d.isTemporarilyUnlocked);
     if (!items.length) return;
 
     const ribbon = document.createElement("div");
@@ -5162,7 +5194,7 @@
   /* 4.6 Sanitized Public Essay Exporter (脱敏推入公开随笔) */
   function buildSanitizedFrontmatter({ title, date, category, tags, summary, body }) {
     const cleanTitle = String(title || "案头随笔").replace(/"/g, "'");
-    const cleanDate = date || bridge()?.getTodayStr?.() || new Date().toISOString().slice(0, 10);
+    const cleanDate = date || bridge()?.getTodayStr?.() || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
     const cleanSummary = String(summary || body || "").replace(/[#>*`\n]+/g, " ").trim().slice(0, 110);
     const cleanTags = (tags || []).filter((t) => !/私密|情绪|熬夜|焦虑/.test(t));
     return [
@@ -6226,6 +6258,31 @@
     dustSyncFn?.();
   }
 
+  function resetSession() {
+    pauseForLogout();
+    document.body.classList.remove("is-zen-typing");
+    $("desk-lamp-fixture-dock")?.classList.remove("is-hud-open");
+    $("desk-tea-dock")?.classList.remove("is-hud-open");
+    const clipPop = $("brass-clip-popover");
+    if (clipPop) clipPop.hidden = true;
+    const clipBtn = $("brass-clip-btn");
+    if (clipBtn) clipBtn.setAttribute("aria-expanded", "false");
+    const clipList = $("brass-clip-list");
+    if (clipList) clipList.innerHTML = "";
+    const clipCount = $("brass-clip-count");
+    if (clipCount) clipCount.textContent = "0";
+    const vinylPop = $("vinyl-mixer-popover");
+    if (vinylPop) vinylPop.hidden = true;
+    const vinylBtn = $("vinyl-mixer-btn");
+    if (vinylBtn) vinylBtn.setAttribute("aria-expanded", "false");
+    const preview = $("diary-book-preview");
+    if (preview) preview.innerHTML = "";
+    constellationCtrl?.clear?.();
+    try {
+      localStorage.removeItem(BRASS_INBOX_KEY);
+    } catch {}
+  }
+
   window.StudyAtelier = {
     playDoorTransition,
     withViewTransition,
@@ -6244,6 +6301,7 @@
     ensureWindowGalleryLoaded,
     ensureStudyBirdsLoaded,
     pauseForLogout,
+    resetSession,
     spawnStudyBird: (mode, species, perch) => {
       if (studyBirdsCtrl) return studyBirdsCtrl.spawn?.(mode || null, species || null, perch || null) || null;
       return ensureStudyBirdsLoaded().then((c) => c?.spawn?.(mode || null, species || null, perch || null) || null);

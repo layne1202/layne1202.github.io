@@ -620,6 +620,9 @@
         if (this.petJumpRafs[pid]) { cancelAnimationFrame(this.petJumpRafs[pid]); this.petJumpRafs[pid] = 0; }
       });
       this.cachedSceneRect = null;
+      this.domShell = null;
+      this.domFxCanvas = null;
+      this.domVistaCanvas = null;
       if (this.petMusicTimer) { clearTimeout(this.petMusicTimer); this.petMusicTimer = 0; }
       if (this.confiscatedAlertTimer) { clearTimeout(this.confiscatedAlertTimer); this.confiscatedAlertTimer = 0; }
       Object.keys(this.petGrooveResetTimers || {}).forEach((pid) => {
@@ -1352,6 +1355,9 @@
         </div>
       `;
 
+      this.domShell = this.container.querySelector("#wn-cottage-shell");
+      this.domFxCanvas = this.container.querySelector("#wn-cottage-fx");
+      this.domVistaCanvas = this.container.querySelector("#wn-window-vista-canvas");
       this.bindPersistentEvents();
       this.resizeFxCanvas();
       this.centerMobileViewport(true);
@@ -1476,344 +1482,6 @@
           ${sky.isCloudy ? `<ellipse cx="${cxCloud2}" cy="142" rx="42" ry="12"/><ellipse cx="${cxCloud2 - 14}" cy="136" rx="24" ry="10"/>` : `<ellipse cx="${cxCloud2}" cy="134" rx="26" ry="8" opacity="0.72"/>`}
         </g>`;
       return `${sunArt}${cloudLayers}`;
-    }
-
-    buildRoomSvg({ home, v2, profile, weather, souvenirs, festival, leftPhase, rightPhase, fireOn, lampOn }) {
-      const wp = CD.getWallpaper(home?.decor?.wallpaper);
-      const himW = weather?.him || { label: "晴朗", tempC: 18, fx: "clear", isDay: 1 };
-      const herW = weather?.her || { label: "晴朗", tempC: 12, fx: "clear", isDay: 1 };
-      const windowMode = v2?.prefs?.windowMode || "split";
-      const curtainsOpen = v2?.prefs?.curtainsOpen !== false;
-
-      const leftW = windowMode === "her" ? herW : himW;
-      const rightW = windowMode === "him" ? himW : herW;
-      const lPhase = windowMode === "her" ? rightPhase : leftPhase;
-      const rPhase = windowMode === "him" ? leftPhase : rightPhase;
-      const leftNight = lPhase === "night";
-      const rightNight = rPhase === "night";
-      const leftSky = this.getSkyPalette(lPhase, leftW);
-      const rightSky = this.getSkyPalette(rPhase, rightW);
-      const sunAlpha = curtainsOpen ? Math.max(leftSky.sunBeam, rightSky.sunBeam) : 0.05;
-      // Strictly snow-covered hills ONLY when it is actually snowing (never fake snow on clear cold days!)
-      const herSnow = rightSky.isSnow;
-      const himSnow = leftSky.isSnow;
-
-      // Garland
-      const garlandId = home?.decor?.garland || "fairy_lights";
-      let garlandSvg = "";
-      if (garlandId === "fairy_lights") {
-        const bulbs = [140, 210, 285, 360, 445, 530, 615, 700, 785, 870, 955, 1045].map((bx, i) => {
-          const by = 22 + Math.sin((i / 11) * Math.PI) * 24 + (i % 2 === 0 ? 4 : -2);
-          return `<g class="wn-fairy-bulb"><circle cx="${bx}" cy="${by}" r="8" fill="rgba(255, 218, 134, 0.34)"/><circle cx="${bx}" cy="${by}" r="3.2" fill="#FFEAB0"/></g>`;
-        });
-        garlandSvg = `<path d="M 90 12 Q 360 64 600 22 Q 840 64 1110 12" fill="none" stroke="rgba(130, 96, 62, 0.4)" stroke-width="1.3"/>${bulbs.join("")}`;
-      } else if (garlandId === "ivy_vine") {
-        const leaves = [150, 220, 300, 380, 470, 560, 650, 740, 830, 920, 1020].map((lx, i) => {
-          const ly = 24 + Math.sin((i / 10) * Math.PI) * 20;
-          return `<ellipse cx="${lx}" cy="${ly + 5}" rx="7" ry="4" transform="rotate(${i % 2 ? 25 : -25} ${lx} ${ly + 5})" fill="${i % 3 === 0 ? "#7EA07F" : "#5B8162"}"/>`;
-        });
-        garlandSvg = `<path d="M 90 12 Q 360 58 600 20 Q 840 58 1110 12" fill="none" stroke="#5D7D5C" stroke-width="2"/>${leaves.join("")}`;
-      } else if (garlandId === "bunting_linen") {
-        const flags = [160, 240, 320, 400, 790, 870, 950, 1030].map((fx, i) => {
-          const fy = 22 + (i % 2) * 8;
-          const fill = i % 2 === 0 ? "#D88E7B" : "#F3E4CE";
-          return `<polygon points="${fx - 14},${fy} ${fx + 14},${fy} ${fx},${fy + 22}" fill="${fill}" stroke="rgba(120,76,46,0.28)" stroke-width="1"/>`;
-        });
-        garlandSvg = `<path d="M 110 14 Q 350 42 440 20 M 760 20 Q 880 42 1080 14" fill="none" stroke="rgba(130,96,62,0.5)" stroke-width="1.3"/>${flags.join("")}`;
-      }
-
-      // Seasonal / Milestone Micro-Festive Overlay
-      let festivalSvg = "";
-      if (festival?.id === "winter_holiday") {
-        festivalSvg = `<g opacity="0.92"><path d="M 412 104 C 460 52 740 52 788 104" fill="none" stroke="#4D7455" stroke-width="8" stroke-linecap="round" stroke-dasharray="14 6"/><circle cx="470" cy="68" r="4.5" fill="#D4574A"/><circle cx="600" cy="52" r="5" fill="#E8BE62"/><circle cx="730" cy="68" r="4.5" fill="#D4574A"/></g>`;
-      } else if (festival?.id === "spring_festival") {
-        festivalSvg = `<g><ellipse cx="442" cy="86" rx="10" ry="13" fill="#C94238"/><line x1="442" y1="99" x2="442" y2="108" stroke="#E8B95E" stroke-width="2"/><ellipse cx="758" cy="86" rx="10" ry="13" fill="#C94238"/><line x1="758" y1="99" x2="758" y2="108" stroke="#E8B95E" stroke-width="2"/></g>`;
-      } else if (festival?.id === "anniversary" || festival?.id === "reunion_day") {
-        festivalSvg = `<g fill="#EBC26A" opacity="0.88"><circle cx="450" cy="82" r="3"/><circle cx="520" cy="62" r="2.5"/><circle cx="680" cy="64" r="3"/><circle cx="750" cy="84" r="2.5"/></g>`;
-      }
-
-      // Fireplace with Soft Contact Shadow & Layered Flames
-      const fpStyle = home?.decor?.fireplace || "hearth_warm";
-      const flames = fireOn
-        ? `<g>
-             <ellipse cx="182" cy="436" rx="48" ry="24" fill="rgba(255, 166, 70, 0.3)"/>
-             <path class="wn-fire-flame" d="M 162 448 C 156 422 174 406 182 392 C 194 410 208 424 200 448 Z" fill="#E67332"/>
-             <path class="wn-fire-flame is-inner" d="M 171 448 C 168 430 178 419 182 409 C 189 421 195 433 192 448 Z" fill="#FFD980"/>
-           </g>`
-        : `<path d="M 164 445 L 198 439 M 166 439 L 200 446" stroke="#5A3C28" stroke-width="5.5" stroke-linecap="round"/>`;
-
-      const fireplaceSvg =
-        fpStyle === "cast_iron"
-          ? `<g>
-               <ellipse cx="182" cy="462" rx="76" ry="11" fill="rgba(38, 22, 10, 0.22)"/>
-               <rect x="171" y="210" width="22" height="110" fill="#3B3735"/>
-               <rect x="122" y="316" width="120" height="142" rx="16" fill="url(#wnIronGrad)" stroke="#221F1E" stroke-width="1.8"/>
-               <rect x="140" y="350" width="84" height="86" rx="10" fill="#1C1613" stroke="#6E5A49" stroke-width="2"/>
-               ${flames}
-               <rect x="112" y="308" width="140" height="14" rx="5" fill="#524842"/>
-             </g>`
-          : `<g>
-               <ellipse cx="182" cy="462" rx="108" ry="12" fill="rgba(42, 24, 10, 0.18)"/>
-               <rect x="88" y="294" width="188" height="164" rx="8" fill="url(#wnMantelGrad)" stroke="#C8B194" stroke-width="1.8"/>
-               <rect x="76" y="280" width="212" height="20" rx="6" fill="#E6D4BC" stroke="#BEA484" stroke-width="1.6"/>
-               <line x1="82" y1="286" x2="282" y2="286" stroke="rgba(255,250,240,0.65)" stroke-width="1.4"/>
-               <rect x="108" y="314" width="148" height="144" rx="4" fill="#E3D1BA"/>
-               <path d="M 136 458 L 136 376 C 136 344 228 344 228 376 L 228 458 Z" fill="#271E18" stroke="#B69978" stroke-width="2.4"/>
-               ${flames}
-               <path d="M 154 449 L 208 445 M 158 443 L 204 451" stroke="#4D3322" stroke-width="5" stroke-linecap="round"/>
-             </g>`;
-
-      const souvenirArt = (souvenirs || []).slice(0, 5).map((s, i) => CD.buildSouvenirSvg(s, i)).join("");
-
-      // Lamp
-      const lampId = home?.decor?.lamp || "pleated_warm";
-      const lampArt =
-        lampId === "paper_lantern"
-          ? `<rect x="896" y="402" width="12" height="8" rx="2" fill="#8C6742"/><ellipse cx="902" cy="378" rx="22" ry="26" fill="${lampOn ? "#FFF7DC" : "#F3EBDC"}" stroke="#D4BF9E" stroke-width="1.3"/><path d="M 882 370 Q 902 375 922 370 M 881 384 Q 902 389 923 384" fill="none" stroke="#DEC9AA" stroke-width="1"/>`
-          : lampId === "wax_warmer"
-            ? `<rect x="886" y="403" width="32" height="7" rx="3" fill="#B58546"/><path d="M 912 403 L 912 356 Q 912 346 900 348 L 898 356" fill="none" stroke="#B58546" stroke-width="3"/><path d="M 888 356 L 908 356 L 904 368 L 892 368 Z" fill="#D5A664"/><rect x="891" y="384" width="14" height="19" rx="3" fill="#F8ECE0" stroke="#D9C3AE" stroke-width="1"/>`
-            : lampId === "star_globe"
-              ? `<rect x="890" y="401" width="24" height="9" rx="3" fill="#8F6540"/><circle cx="902" cy="380" r="21" fill="${lampOn ? "#F8D89E" : "#E6D2B8"}" stroke="#C5985A" stroke-width="1.3"/><circle cx="896" cy="374" r="1.8" fill="#FFFDF4"/><circle cx="909" cy="384" r="1.5" fill="#FFFDF4"/><circle cx="904" cy="370" r="1.4" fill="#FFFDF4"/>`
-              : `<rect x="892" y="403" width="20" height="7" rx="3" fill="#B68447"/><line x1="902" y1="382" x2="902" y2="403" stroke="#B68447" stroke-width="3.2"/><path d="M 880 384 L 924 384 L 914 352 L 890 352 Z" fill="${lampOn ? "#FFF2CB" : "#F3E4CB"}" stroke="#C8A675" stroke-width="1.4"/><line x1="893" y1="353" x2="889" y2="384" stroke="#D8BA8E" stroke-width="1"/><line x1="902" y1="352" x2="902" y2="384" stroke="#D8BA8E" stroke-width="1"/><line x1="911" y1="353" x2="915" y2="384" stroke="#D8BA8E" stroke-width="1"/>`;
-
-      // Two Ceramic Mugs on Coffee Table (Cloud Clink Cups!)
-      const cups = v2?.cups || { him: {}, her: {} };
-      const himSteaming = Boolean(cups.him?.steaming);
-      const herSteaming = Boolean(cups.her?.steaming);
-      const mugsSvg = `
-        <g transform="translate(948, 386)">
-          <!-- His Ceramic Mug (Slate Blue Glaze) -->
-          <rect x="4" y="8" width="16" height="15" rx="4" fill="#6E8EA0" stroke="#4D6A7B" stroke-width="1.1"/>
-          <path d="M 20 11 C 25 11 25 19 20 19" fill="none" stroke="#4D6A7B" stroke-width="1.5"/>
-          ${himSteaming ? `<path class="wn-steam-wisp" d="M 10 5 Q 8 0 12 -5" fill="none" stroke="rgba(255,250,242,0.78)" stroke-width="1.4" stroke-linecap="round"/><path class="wn-steam-wisp is-delay" d="M 15 4 Q 17 -1 14 -6" fill="none" stroke="rgba(255,250,242,0.68)" stroke-width="1.2" stroke-linecap="round"/>` : ""}
-          <!-- Her Ceramic Mug (Warm Rose Clay Glaze) -->
-          <rect x="30" y="9" width="16" height="14" rx="4" fill="#D58678" stroke="#A65E52" stroke-width="1.1"/>
-          <path d="M 46 12 C 51 12 51 19 46 19" fill="none" stroke="#A65E52" stroke-width="1.5"/>
-          ${herSteaming ? `<path class="wn-steam-wisp" d="M 36 6 Q 34 1 38 -4" fill="none" stroke="rgba(255,250,242,0.78)" stroke-width="1.4" stroke-linecap="round"/><path class="wn-steam-wisp is-delay" d="M 41 5 Q 43 0 40 -5" fill="none" stroke="rgba(255,250,242,0.68)" stroke-width="1.2" stroke-linecap="round"/>` : ""}
-          ${cups.bothSteaming ? `<text x="25" y="-4" text-anchor="middle" font-size="11" fill="#F0C066">✦</text>` : ""}
-        </g>`;
-
-      // Per-Pane Sky Details (Real Astronomical Daylight/Night & Volumetric Clouds)
-      const leftSkyDetails = this.buildPaneSkyDetails(lPhase, leftSky, true);
-      const rightSkyDetails = this.buildPaneSkyDetails(rPhase, rightSky, false);
-
-      const leftCityName = windowMode === "her" ? profile?.her?.city || "太原" : profile?.him?.city || "上海";
-      const rightCityName = windowMode === "him" ? profile?.him?.city || "上海" : profile?.her?.city || "太原";
-
-      // Draped Sheer Linen Curtains (Open vs Closed!)
-      const curtainsSvg = curtainsOpen
-        ? `<g class="wn-curtain-sway" opacity="0.88">
-             <path d="M 412 52 L 468 52 C 454 148 446 218 456 286 L 412 286 Z" fill="${wp.curtainFill}" stroke="${wp.curtainShade}" stroke-width="1.2"/>
-             <path d="M 426 54 C 424 146 420 218 424 285 M 444 54 C 438 148 434 218 440 285" fill="none" stroke="${wp.curtainShade}" stroke-width="1.2" opacity="0.65"/>
-             <path d="M 788 52 L 732 52 C 746 148 754 218 744 286 L 788 286 Z" fill="${wp.curtainFill}" stroke="${wp.curtainShade}" stroke-width="1.2"/>
-             <path d="M 774 54 C 776 146 780 218 776 285 M 756 54 C 762 148 766 218 760 285" fill="none" stroke="${wp.curtainShade}" stroke-width="1.2" opacity="0.65"/>
-           </g>`
-        : `<g opacity="0.93">
-             <path d="M 412 52 L 598 52 L 596 286 L 412 286 Z" fill="${wp.curtainFill}" stroke="${wp.curtainShade}" stroke-width="1.2"/>
-             <path d="M 602 52 L 788 52 L 788 286 L 604 286 Z" fill="${wp.curtainFill}" stroke="${wp.curtainShade}" stroke-width="1.2"/>
-             <path d="M 455 54 L 452 285 M 505 54 L 502 285 M 555 54 L 552 285 M 648 54 L 650 285 M 698 54 L 700 285 M 748 54 L 750 285" stroke="${wp.curtainShade}" stroke-width="1.3" opacity="0.65"/>
-           </g>`;
-
-      return `
-        <svg class="wn-room-svg" viewBox="0 0 1200 610" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-          <defs>
-            <linearGradient id="wnWallGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="${wp.wallTop}"/>
-              <stop offset="55%" stop-color="${wp.wallMid}"/>
-              <stop offset="100%" stop-color="${wp.wallBot}"/>
-            </linearGradient>
-            <linearGradient id="wnFloorGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="${wp.floorTop}"/>
-              <stop offset="48%" stop-color="${wp.floorMid}"/>
-              <stop offset="100%" stop-color="${wp.floorBot}"/>
-            </linearGradient>
-            <linearGradient id="wnMantelGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#F5ECE0"/>
-              <stop offset="100%" stop-color="#E4D3BC"/>
-            </linearGradient>
-            <linearGradient id="wnIronGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#484340"/>
-              <stop offset="100%" stop-color="#272422"/>
-            </linearGradient>
-            <linearGradient id="wnTrunkGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#A66B48"/>
-              <stop offset="100%" stop-color="#76452B"/>
-            </linearGradient>
-            <linearGradient id="wnCloudNestGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#F8F0E3"/>
-              <stop offset="100%" stop-color="#E5D5BE"/>
-            </linearGradient>
-            <linearGradient id="wnOakTable" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#C89867"/>
-              <stop offset="100%" stop-color="#9A6B40"/>
-            </linearGradient>
-            <linearGradient id="wnSkyLeft" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="${leftSky.top}"/>
-              <stop offset="56%" stop-color="${leftSky.mid}"/>
-              <stop offset="100%" stop-color="${leftSky.bot}"/>
-            </linearGradient>
-            <linearGradient id="wnSkyRight" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="${rightSky.top}"/>
-              <stop offset="56%" stop-color="${rightSky.mid}"/>
-              <stop offset="100%" stop-color="${rightSky.bot}"/>
-            </linearGradient>
-            <linearGradient id="wnSunShaft" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="rgba(255, 241, 198, 0.48)"/>
-              <stop offset="100%" stop-color="rgba(255, 241, 198, 0)"/>
-            </linearGradient>
-            <clipPath id="wnWinClipL"><path d="M 426 278 L 426 112 C 426 70 596 58 596 58 L 596 278 Z"/></clipPath>
-            <clipPath id="wnWinClipR"><path d="M 604 278 L 604 58 C 604 58 774 70 774 112 L 774 278 Z"/></clipPath>
-            <mask id="wnArchCutoutMask">
-              <rect x="0" y="0" width="1200" height="610" fill="#FFFFFF"/>
-              <path d="M 426 278 L 426 112 C 426 70 596 58 600 58 C 604 58 774 70 774 112 L 774 278 Z" fill="#000000"/>
-            </mask>
-          </defs>
-
-          <!-- Architectural Wall, French Wainscoting & Soft Top Molding (Punched Transparent Arch for Real Vista!) -->
-          <g mask="url(#wnArchCutoutMask)">
-            <rect x="0" y="0" width="1200" height="424" fill="url(#wnWallGrad)"/>
-            <rect x="0" y="298" width="1200" height="126" fill="${wp.wainscot}"/>
-          </g>
-          <line x1="0" y1="298" x2="1200" y2="298" stroke="${wp.trim}" stroke-width="3"/>
-          <line x1="0" y1="301" x2="1200" y2="301" stroke="${wp.wainscotHi}" stroke-width="1.2" opacity="0.6"/>
-          <g stroke="${wp.trim}" stroke-width="1.2" opacity="0.52" fill="none">
-            <rect x="24" y="314" width="120" height="90" rx="3"/>
-            <rect x="330" y="314" width="140" height="90" rx="3"/>
-            <rect x="500" y="314" width="200" height="90" rx="3"/>
-            <rect x="730" y="314" width="140" height="90" rx="3"/>
-            <rect x="1030" y="314" width="140" height="90" rx="3"/>
-          </g>
-          <rect x="0" y="416" width="1200" height="12" fill="${wp.trim}"/>
-
-          <!-- Warm Oak Floorboards with Contact Shading -->
-          <rect x="0" y="428" width="1200" height="182" fill="url(#wnFloorGrad)"/>
-          <rect x="0" y="428" width="1200" height="14" fill="rgba(48, 28, 12, 0.1)"/>
-          <g stroke="${wp.floorLine}" stroke-width="1.2">
-            <line x1="0" y1="454" x2="1200" y2="454"/><line x1="0" y1="486" x2="1200" y2="486"/>
-            <line x1="0" y1="524" x2="1200" y2="524"/><line x1="0" y1="566" x2="1200" y2="566"/>
-            <line x1="180" y1="428" x2="90" y2="610"/><line x1="420" y1="428" x2="360" y2="610"/>
-            <line x1="600" y1="428" x2="600" y2="610"/><line x1="780" y1="428" x2="840" y2="610"/>
-            <line x1="1020" y1="428" x2="1110" y2="610"/>
-          </g>
-
-          <!-- Deep-Recessed Arched Twin-City Panoramic Window (Transparent Glass Over Real Painted Ghibli Vista!) -->
-          <g class="wn-window-group">
-            <g mask="url(#wnArchCutoutMask)">
-              <path d="M 408 290 L 408 109 C 408 44 600 36 600 36 C 600 36 792 44 792 109 L 792 290 Z" fill="#E6D5BE" stroke="#C2A786" stroke-width="3"/>
-              <path d="M 418 282 L 418 111 C 418 54 600 47 600 47 C 600 47 782 54 782 111 L 782 282 Z" fill="#C9B294"/>
-            </g>
-            <!-- Subtle Inner Wood Arch Shadow Rim -->
-            <path d="M 426 278 L 426 112 C 426 70 596 58 600 58 C 604 58 774 70 774 112 L 774 278" fill="none" stroke="rgba(72, 48, 28, 0.28)" stroke-width="3"/>
-            <!-- Subtle Glass Diagonal Reflection -->
-            <path d="M 442 104 L 478 70 L 494 70 L 442 122 Z" fill="rgba(255,255,255,0.09)"/>
-            <path d="M 628 112 L 664 76 L 678 76 L 628 128 Z" fill="rgba(255,255,255,0.09)"/>
-            <!-- Mullion Crossbars, Curtains & Sill -->
-            <line x1="600" y1="54" x2="600" y2="282" stroke="#DEC9AC" stroke-width="6"/>
-            <line x1="424" y1="184" x2="776" y2="184" stroke="#DEC9AC" stroke-width="3.5" opacity="0.88"/>
-            ${curtainsSvg}
-            <rect x="394" y="278" width="412" height="16" rx="6" fill="#E4CFB4" stroke="#BA9A74" stroke-width="1.6"/>
-            <line x1="402" y1="282" x2="798" y2="282" stroke="rgba(255,250,242,0.55)" stroke-width="1.2"/>
-            <!-- Subtle City Temperature Glass Pills -->
-            <rect x="440" y="250" width="104" height="20" rx="10" fill="rgba(20, 14, 10, 0.52)"/>
-            <text x="492" y="264" text-anchor="middle" font-size="10.5" fill="#FFF8EE" font-family="'Noto Serif SC', serif">${esc(leftCityName)} · ${typeof leftW.tempC === "number" ? `${leftW.tempC}°C` : esc(leftW.label)}</text>
-            <rect x="656" y="250" width="104" height="20" rx="10" fill="rgba(20, 14, 10, 0.52)"/>
-            <text x="708" y="264" text-anchor="middle" font-size="10.5" fill="#FFF8EE" font-family="'Noto Serif SC', serif">${esc(rightCityName)} · ${typeof rightW.tempC === "number" ? `${rightW.tempC}°C` : esc(rightW.label)}</text>
-          </g>
-
-          ${sunAlpha > 0.05 ? `<polygon points="434,278 766,278 886,580 314,580" fill="url(#wnSunShaft)" opacity="${sunAlpha}"/>` : ""}
-          ${garlandSvg}
-          ${festivalSvg}
-
-          <!-- Left Wing: Fireplace + Souvenirs -->
-          ${fireplaceSvg}
-          <g transform="translate(86, 250)">${souvenirArt}</g>
-
-          <!-- Left-Mid: Vintage Vinyl Turntable Stand with Spinning LP Platter -->
-          <g>
-            <ellipse cx="344" cy="476" rx="54" ry="8.5" fill="rgba(42, 24, 10, 0.2)"/>
-            <rect x="296" y="388" width="96" height="68" rx="7" fill="url(#wnOakTable)" stroke="#7A502E" stroke-width="1.6"/>
-            <line x1="302" y1="422" x2="386" y2="422" stroke="rgba(96,58,28,0.34)" stroke-width="1.2"/>
-            <circle cx="344" cy="405" r="2.2" fill="#E6C38A"/><circle cx="344" cy="439" r="2.2" fill="#E6C38A"/>
-            <line x1="308" y1="456" x2="304" y2="474" stroke="#7A502E" stroke-width="4" stroke-linecap="round"/>
-            <line x1="380" y1="456" x2="384" y2="474" stroke="#7A502E" stroke-width="4" stroke-linecap="round"/>
-            <rect x="304" y="362" width="80" height="26" rx="5" fill="#D5AB7D" stroke="#8C6038" stroke-width="1.4"/>
-            <g class="wn-vinyl-platter" style="transform-origin: 338px 364px;">
-              <ellipse cx="338" cy="364" rx="22" ry="7.4" fill="#1F1B18"/>
-              <ellipse cx="338" cy="364" rx="15" ry="5" fill="none" stroke="rgba(255,235,205,0.24)" stroke-width="0.9"/>
-              <path d="M 322 364 A 16 5.2 0 0 1 338 359" fill="none" stroke="rgba(255,245,220,0.38)" stroke-width="1.2" stroke-linecap="round"/>
-              <ellipse cx="338" cy="364" rx="7.5" ry="2.7" fill="#C96D59"/>
-              <circle cx="338" cy="364" r="1.4" fill="#F8E7CE"/>
-            </g>
-            <path d="M 372 362 L 351 366" stroke="#E8D4B7" stroke-width="2" stroke-linecap="round"/>
-            <text class="wn-vinyl-note" x="348" y="346" font-size="15" fill="#E8AE60" font-family="Georgia, serif">♪</text>
-          </g>
-
-          <!-- Mid-Right: Slender Mid-Century Oak Plant Stand -->
-          <g>
-            <ellipse cx="832" cy="456" rx="34" ry="7" fill="rgba(42, 24, 10, 0.16)"/>
-            <line x1="812" y1="396" x2="804" y2="454" stroke="#8C6038" stroke-width="4" stroke-linecap="round"/>
-            <line x1="852" y1="396" x2="860" y2="454" stroke="#8C6038" stroke-width="4" stroke-linecap="round"/>
-            <line x1="808" y1="430" x2="856" y2="430" stroke="#A6764A" stroke-width="2.6" stroke-linecap="round"/>
-            <rect x="794" y="388" width="76" height="10" rx="4" fill="#C59667" stroke="#855B36" stroke-width="1.4"/>
-          </g>
-
-          <!-- Centerpiece: Woven Circular Rug + Twin-Pet Warm Nest + Ceramic Bowls -->
-          <g>
-            <ellipse cx="600" cy="530" rx="246" ry="60" fill="rgba(42, 24, 10, 0.12)"/>
-            <ellipse cx="600" cy="526" rx="242" ry="58" fill="${wp.rugOuter}" stroke="${wp.rugAccent}" stroke-width="3"/>
-            <ellipse cx="600" cy="526" rx="206" ry="47" fill="${wp.rugInner}" stroke="${wp.rugAccent}" stroke-width="1.6" stroke-dasharray="8 6"/>
-            ${CD.buildNestSvg(home?.decor?.nest)}
-            <g transform="translate(414, 524)">
-              <ellipse cx="18" cy="14" rx="18" ry="6.5" fill="#E8D5BF" stroke="#B69777" stroke-width="1.3"/>
-              <ellipse cx="18" cy="12" rx="12" ry="4" fill="#A66D42"/>
-              <ellipse cx="52" cy="18" rx="15" ry="5.5" fill="#E8D5BF" stroke="#B69777" stroke-width="1.3"/>
-              <ellipse cx="52" cy="16" rx="10" ry="3.4" fill="#9BC3D6"/>
-            </g>
-          </g>
-
-          <!-- Right Wing: Oak Coffee Table (Night Lamp + Two Ceramic Clink Mugs + Fortune Canister) -->
-          <g>
-            <ellipse cx="964" cy="505" rx="102" ry="11" fill="rgba(42, 24, 10, 0.2)"/>
-            <rect x="858" y="408" width="212" height="16" rx="6" fill="url(#wnOakTable)" stroke="#825732" stroke-width="1.6"/>
-            <line x1="866" y1="412" x2="1062" y2="412" stroke="rgba(255,244,224,0.35)" stroke-width="1.2"/>
-            <rect x="874" y="424" width="180" height="58" rx="4" fill="#A27146" stroke="#7A5230" stroke-width="1.4"/>
-            <line x1="882" y1="482" x2="878" y2="504" stroke="#7A5230" stroke-width="4.5" stroke-linecap="round"/>
-            <line x1="1046" y1="482" x2="1050" y2="504" stroke="#7A5230" stroke-width="4.5" stroke-linecap="round"/>
-            ${lampArt}
-            ${mugsSvg}
-            <!-- Brass Fortune Slip Canister -->
-            <g transform="translate(1030, 368)">
-              <line x1="11" y1="6" x2="14" y2="20" stroke="#DFC092" stroke-width="2.4" stroke-linecap="round"/>
-              <line x1="18" y1="3" x2="18" y2="20" stroke="#E8C99A" stroke-width="2.4" stroke-linecap="round"/>
-              <line x1="25" y1="7" x2="22" y2="20" stroke="#C45D4E" stroke-width="2.4" stroke-linecap="round"/>
-              <rect x="7" y="16" width="22" height="26" rx="5" fill="#B68243" stroke="#855A28" stroke-width="1.4"/>
-              <text x="18" y="33" text-anchor="middle" font-size="9.5" fill="#FFF7E6" font-family="'Noto Serif SC', serif">签</text>
-            </g>
-          </g>
-
-          <!-- Right Entry: Linen Corkboard (Above) + Vintage Walnut & Brass Wall Letter Rack (Below) -->
-          <g transform="translate(1088, 144)">
-            <rect x="0" y="0" width="96" height="122" rx="8" fill="#D9BE99" stroke="#9C754B" stroke-width="4"/>
-            <rect x="6" y="6" width="84" height="110" rx="4" fill="#E6D2B5"/>
-          </g>
-          <g transform="translate(1092, 300)">
-            <rect x="6" y="10" width="60" height="62" rx="8" fill="#7D5435" stroke="#53341E" stroke-width="1.5"/>
-            <rect x="11" y="15" width="50" height="52" rx="5" fill="#936542" stroke="#B68B5A" stroke-width="0.9"/>
-            <g transform="translate(14, 18) rotate(-5)">
-              <rect x="0" y="0" width="38" height="24" rx="2.5" fill="#FAF2E1" stroke="#C5A67C" stroke-width="1"/>
-              <path d="M 1 2 L 19 14 L 37 2" fill="none" stroke="#C5A67C" stroke-width="1"/>
-              <circle cx="19" cy="13" r="3.2" fill="#C25243"/>
-            </g>
-            <g transform="translate(20, 26) rotate(4)">
-              <rect x="0" y="0" width="36" height="22" rx="2.5" fill="#FFFBF2" stroke="#C5A67C" stroke-width="1"/>
-              <path d="M 1 2 L 18 13 L 35 2" fill="none" stroke="#C5A67C" stroke-width="1"/>
-              <circle cx="18" cy="12" r="2.8" fill="#CFA15A"/>
-            </g>
-            <path d="M 10 42 L 62 42 L 58 60 L 14 60 Z" fill="rgba(182, 134, 68, 0.88)" stroke="#6B4523" stroke-width="1.2"/>
-            <line x1="16" y1="50" x2="56" y2="50" stroke="#F4DBA6" stroke-width="1.3" opacity="0.72"/>
-            <circle cx="22" cy="67" r="2.2" fill="#E6C282"/><circle cx="36" cy="67" r="2.2" fill="#E6C282"/><circle cx="50" cy="67" r="2.2" fill="#E6C282"/>
-          </g>
-        </svg>`;
     }
 
     /* ==================== 3. SURGICAL ZERO-FLICKER STATE PATCHING ==================== */
@@ -2234,6 +1902,7 @@
     applyPetTransforms(instant = false) {
       const scene = this.container?.querySelector("#wn-cottage-scene");
       if (!scene) return;
+      const instantEls = [];
       ["pet_cat", "pet_dog"].forEach((pid) => {
         if (this.petJumpRafs[pid]) return; // Active curved walk or jump arc RAF drives left/top/transform directly
         const el = scene.querySelector(pid === "pet_cat" ? "#wn-pet-actor-cat" : "#wn-pet-actor-dog");
@@ -2247,6 +1916,7 @@
         // Pure CSS percentage positioning: immune to display:none tab switches, resizes & mobile rotation!
         if (instant) {
           el.style.transition = "none";
+          instantEls.push(el);
         } else {
           el.style.transition = `left ${moveMs}ms cubic-bezier(0.36, 0.08, 0.24, 1), top ${moveMs}ms cubic-bezier(0.36, 0.08, 0.24, 1), transform ${moveMs}ms cubic-bezier(0.36, 0.08, 0.24, 1)`;
         }
@@ -2255,13 +1925,14 @@
         el.style.top = `${clampedY.toFixed(2)}%`;
         el.style.transformOrigin = "50% 100%";
         el.style.transform = `translate3d(-50%, -100%, 0) scale(${scale.toFixed(3)})`;
-        if (instant) {
-          void el.offsetWidth;
-          el.style.transition = "";
-        }
         el.classList.toggle("is-facing-left", Boolean(pos.facingLeft));
         el.classList.toggle("is-on-sofa", isSofa);
       });
+      if (instant && instantEls.length) {
+        // Single batched reflow after all style writes instead of per-pet layout thrashing
+        void scene.offsetWidth;
+        instantEls.forEach((el) => { el.style.transition = ""; });
+      }
     }
 
     /* ==================== 4. PERSISTENT EVENTS, DRAG-TO-PET & 2.5D PARALLAX ==================== */
@@ -3717,7 +3388,7 @@
           st.cottageV2 = res.data.cottageV2;
           // Keep SWR cache synchronized immediately so reload displays the newly chosen wall frame at 0ms
           try {
-            const raw = sessionStorage.getItem("withnana-swr-v1");
+            const raw = localStorage.getItem("withnana-swr-v1") || sessionStorage.getItem("withnana-swr-v1");
             if (raw) {
               const snap = JSON.parse(raw);
               if (snap?.data) {
@@ -3742,7 +3413,9 @@
                   snap.data.photos = arr;
                 }
                 const nextRaw = JSON.stringify(snap);
-                if (nextRaw.length <= 520000) sessionStorage.setItem("withnana-swr-v1", nextRaw);
+                if (nextRaw.length <= 520000) {
+                  localStorage.setItem("withnana-swr-v1", nextRaw);
+                }
               }
             }
           } catch {}
@@ -5440,7 +5113,7 @@
               y: safePt.y,
               zone: nextZone,
               facingLeft: Boolean(s.facingLeft),
-              pose: String(s.pose || defaultPose),
+              pose: String(s.pose || (pid === "pet_cat" ? catDefaultPose : dogDefaultPose)),
               holdUntil: Number(s.holdUntil)
             };
             restoredAny = true;
@@ -6758,7 +6431,7 @@
       let lastVistaSig = "";
       const tick = (ts) => {
         if (!this.isVisuallyRunning()) { this.fxRaf = 0; return; }
-        const cv = this.container?.querySelector("#wn-cottage-fx");
+        const cv = this.domFxCanvas;
         const st = this.host.getState();
         const v2 = st.cottageV2 || { prefs: { curtainsOpen: true, windowMode: "split" } };
         const togetherActive = Boolean(st.togetherMode?.active);
@@ -6778,7 +6451,7 @@
         const nowWall = Date.now();
         const breezeActive = nowWall < (this.breezeBoostUntil || 0);
         const fireBoosting = nowWall < (this.fireBoostUntil || 0);
-        const shellEl = this.container?.querySelector("#wn-cottage-shell");
+        const shellEl = this.domShell;
         const activeFestId = shellEl?.dataset?.festival || "none";
         const isNewYearFest = activeFestId === "newyear";
         const isSpringFest = activeFestId === "spring";
@@ -6816,7 +6489,7 @@
 
         if (cv && cv.width > 0) {
           // Dirty-checked 2x HiDPI Window Vista Painter (avoids redundant 60fps full-canvas bitmap blits!)
-          const vcv = this.container?.querySelector("#wn-window-vista-canvas");
+          const vcv = this.domVistaCanvas;
           if (vcv && vcv.width > 0 && this.vistaPainter) {
             const lp = this.resolveCitySkyPhase(leftW);
             const rp = this.resolveCitySkyPhase(rightW);
@@ -8236,6 +7909,139 @@
         renderStudio();
       };
 
+      const buildTrackListHtml = (msNow) => {
+        const q = searchQuery.trim().toLowerCase();
+        const baseTracks = favFilterOnly
+          ? this.cloudTracks.filter((tr) => CD.CottageAudio.isFavoriteTrack?.(tr.id))
+          : this.cloudTracks;
+        const filteredTracks = q
+          ? baseTracks.filter(
+              (tr) =>
+                String(tr.title || "").toLowerCase().includes(q) ||
+                String(tr.artist || "").toLowerCase().includes(q) ||
+                String(tr.fileName || "").toLowerCase().includes(q)
+            )
+          : baseTracks;
+        if (loadingCloud) {
+          return `<div class="wn-vs-empty">正在读取 Google 云盘唱片架…</div>`;
+        }
+        if (filteredTracks.length) {
+          return `<div class="wn-vs-track-list">
+            ${filteredTracks
+              .map((tr, idx) => {
+                const isCur = msNow.track?.id === tr.id;
+                const isEq = isCur && msNow.playing;
+                const isFav = Boolean(CD.CottageAudio.isFavoriteTrack?.(tr.id));
+                return `
+                  <div class="wn-vs-track${isCur ? " is-active" : ""}">
+                    <button type="button" class="wn-vs-track-main" data-play-track="${esc(tr.id)}">
+                      <span class="wn-vs-track-idx">
+                        ${isEq ? `<i class="wn-vs-eq"><b></b><b></b><b></b></i>` : isCur ? `<span class="wn-vs-svg">${VS_ICO.play}</span>` : String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <span class="wn-vs-track-meta">
+                        <strong>${esc(tr.title)}</strong>
+                        <small>${esc(tr.artist || "未知歌手")}</small>
+                      </span>
+                    </button>
+                    <button type="button" class="wn-vs-track-fav${isFav ? " is-liked" : ""}" data-fav-track="${esc(tr.id)}" aria-label="${isFav ? "取消喜欢" : "加入喜欢"}" title="${isFav ? "取消喜欢" : "加入喜欢"}">
+                      <span class="wn-vs-svg">${isFav ? VS_ICO.heartFilled : VS_ICO.heart}</span>
+                    </button>
+                    <button type="button" class="wn-vs-track-del" data-del-track="${esc(tr.id)}" aria-label="删除唱片" title="从云盘移除">
+                      <span class="wn-vs-svg">${VS_ICO.close}</span>
+                    </button>
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>`;
+        }
+        if (favFilterOnly && !searchQuery) {
+          return `<div class="wn-vs-empty">喜欢列表还是空的，点曲目右侧 ♡ 即可收藏你们的专属歌单</div>`;
+        }
+        if (searchQuery) {
+          return `<div class="wn-vs-empty">没有搜到「${esc(searchQuery)}」，切到「点歌纸条」记下来吧</div>`;
+        }
+        return `<div class="wn-vs-empty">云盘唱片架已就绪，点上方上传图标导入 MP3 文件夹即可</div>`;
+      };
+
+      const bindTrackListHandlers = (containerEl) => {
+        if (!containerEl) return;
+        containerEl.querySelectorAll("[data-play-track]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const tr = this.cloudTracks.find((x) => x.id === btn.dataset.playTrack);
+            if (!tr) return;
+            const curMs = CD.CottageAudio.getMusicState();
+            if (curMs.track?.id === tr.id && curMs.playing) {
+              if (this.coListeningWith) {
+                CD.CottageAudio.setLocalMute(true);
+                CD.CottageAudio.pauseCloudTrack();
+                this.host.showToast(`🔇 已仅本机静音暂停，不打扰${this.coListeningWith}继续听歌`, 2400);
+              } else {
+                CD.CottageAudio.pauseCloudTrack();
+                this.broadcastLiveSync({ playing: false, track: tr, positionSec: curMs.currentTime });
+              }
+            } else {
+              if (CD.CottageAudio.localMuted) CD.CottageAudio.setLocalMute(false);
+              this.coListeningWith = "";
+              this.remoteLiveSync = null;
+              const ok = await CD.CottageAudio.playCloudTrack(tr, { fadeIn: false });
+              if (ok) this.broadcastLiveSync({ playing: true, track: tr, positionSec: 0 });
+            }
+            this.syncState(false);
+            this.syncTurntableVisual();
+            renderStudio();
+          });
+        });
+
+        containerEl.querySelectorAll("[data-fav-track]").forEach((btn) => {
+          btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const tid = btn.dataset.favTrack;
+            if (!tid) return;
+            this.toggleTrackFavorite(tid);
+            renderStudio();
+          });
+        });
+
+        containerEl.querySelectorAll("[data-del-track]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const tid = btn.dataset.delTrack;
+            if (!tid) return;
+            if (btn.dataset.armed !== "1") {
+              btn.dataset.armed = "1";
+              const origHtml = btn.innerHTML;
+              btn.textContent = "确认？";
+              window.setTimeout(() => {
+                if (btn.dataset.armed === "1") {
+                  btn.dataset.armed = "";
+                  btn.innerHTML = origHtml;
+                }
+              }, 3200);
+              return;
+            }
+            btn.dataset.armed = "";
+            btn.disabled = true;
+            const res = await this.host.apiFetch(`/music/${encodeURIComponent(tid)}`, { method: "DELETE" });
+            if (res.ok) {
+              if (CD.CottageAudio.musicTrack?.id === tid) CD.CottageAudio.stopCloudTrack();
+              this.cloudTracks = this.cloudTracks.filter((x) => x.id !== tid);
+              this.host.showToast("已从云盘唱片架移除", 1800);
+              this.syncTurntableVisual();
+              renderStudio();
+            } else {
+              btn.disabled = false;
+            }
+          });
+        });
+      };
+
+      const renderTrackListOnly = () => {
+        const wrap = body.querySelector("#wn-vs-track-list-wrap");
+        if (!wrap) return;
+        wrap.innerHTML = buildTrackListHtml(CD.CottageAudio.getMusicState());
+        bindTrackListHandlers(wrap);
+      };
+
       const renderStudio = () => {
         const ms = CD.CottageAudio.getMusicState();
         const activeTrack = ms.track || this.cloudTracks.find((t) => t.id === savedMusic.trackId) || this.cloudTracks[0] || null;
@@ -8253,18 +8059,6 @@
         const activeIsFav = Boolean(activeTrack?.id && CD.CottageAudio.isFavoriteTrack?.(activeTrack.id));
         lastRenderedTrackId = activeTrack?.id || "";
 
-        const q = searchQuery.trim().toLowerCase();
-        const baseTracks = favFilterOnly
-          ? this.cloudTracks.filter((tr) => CD.CottageAudio.isFavoriteTrack?.(tr.id))
-          : this.cloudTracks;
-        const filteredTracks = q
-          ? baseTracks.filter(
-              (tr) =>
-                String(tr.title || "").toLowerCase().includes(q) ||
-                String(tr.artist || "").toLowerCase().includes(q) ||
-                String(tr.fileName || "").toLowerCase().includes(q)
-            )
-          : baseTracks;
         const wishNotesCount = this.songNotes.filter((n) => n.status !== "played").length;
         const sortedNotes = [...this.songNotes].sort((a, b) => {
           if ((a.status === "played") !== (b.status === "played")) return a.status === "played" ? 1 : -1;
@@ -8458,44 +8252,7 @@
                            </div>`
                         : ""
                     }
-                    ${
-                      loadingCloud
-                        ? `<div class="wn-vs-empty">正在读取 Google 云盘唱片架…</div>`
-                        : filteredTracks.length
-                          ? `<div class="wn-vs-track-list">
-                              ${filteredTracks
-                                .map((tr, idx) => {
-                                  const isCur = ms.track?.id === tr.id;
-                                  const isEq = isCur && ms.playing;
-                                  const isFav = Boolean(CD.CottageAudio.isFavoriteTrack?.(tr.id));
-                                  return `
-                                    <div class="wn-vs-track${isCur ? " is-active" : ""}">
-                                      <button type="button" class="wn-vs-track-main" data-play-track="${esc(tr.id)}">
-                                        <span class="wn-vs-track-idx">
-                                          ${isEq ? `<i class="wn-vs-eq"><b></b><b></b><b></b></i>` : isCur ? `<span class="wn-vs-svg">${VS_ICO.play}</span>` : String(idx + 1).padStart(2, "0")}
-                                        </span>
-                                        <span class="wn-vs-track-meta">
-                                          <strong>${esc(tr.title)}</strong>
-                                          <small>${esc(tr.artist || "未知歌手")}</small>
-                                        </span>
-                                      </button>
-                                      <button type="button" class="wn-vs-track-fav${isFav ? " is-liked" : ""}" data-fav-track="${esc(tr.id)}" aria-label="${isFav ? "取消喜欢" : "加入喜欢"}" title="${isFav ? "取消喜欢" : "加入喜欢"}">
-                                        <span class="wn-vs-svg">${isFav ? VS_ICO.heartFilled : VS_ICO.heart}</span>
-                                      </button>
-                                      <button type="button" class="wn-vs-track-del" data-del-track="${esc(tr.id)}" aria-label="删除唱片" title="从云盘移除">
-                                        <span class="wn-vs-svg">${VS_ICO.close}</span>
-                                      </button>
-                                    </div>
-                                  `;
-                                })
-                                .join("")}
-                            </div>`
-                          : favFilterOnly && !searchQuery
-                            ? `<div class="wn-vs-empty">喜欢列表还是空的，点曲目右侧 ♡ 即可收藏你们的专属歌单</div>`
-                            : searchQuery
-                              ? `<div class="wn-vs-empty">没有搜到「${esc(searchQuery)}」，切到「点歌纸条」记下来吧</div>`
-                              : `<div class="wn-vs-empty">云盘唱片架已就绪，点上方上传图标导入 MP3 文件夹即可</div>`
-                    }
+                    <div id="wn-vs-track-list-wrap">${buildTrackListHtml(ms)}</div>
                   </div>`
                 : `<div class="wn-vs-notes-panel">
                     <form id="wn-vs-note-form" class="wn-vs-note-form">
@@ -8740,18 +8497,19 @@
           });
         });
 
-        // Search box (preserves cursor focus seamlessly without losing typing!)
+        // Search box (partial track-list re-render preserves input focus, Chinese IME composition & vinyl disc spin!)
         const searchInp = body.querySelector("#wn-vs-search");
         if (searchInp) {
+          let imeComposing = false;
+          searchInp.addEventListener("compositionstart", () => { imeComposing = true; });
+          searchInp.addEventListener("compositionend", (ev) => {
+            imeComposing = false;
+            searchQuery = ev.target.value;
+            renderTrackListOnly();
+          });
           searchInp.addEventListener("input", (ev) => {
             searchQuery = ev.target.value;
-            const pos = ev.target.selectionStart || searchQuery.length;
-            renderStudio();
-            const nextInp = body.querySelector("#wn-vs-search");
-            if (nextInp) {
-              nextInp.focus();
-              try { nextInp.setSelectionRange(pos, pos); } catch {}
-            }
+            if (!imeComposing) renderTrackListOnly();
           });
         }
 
@@ -8765,72 +8523,7 @@
           ev.target.value = "";
         });
 
-        body.querySelectorAll("[data-play-track]").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const tr = this.cloudTracks.find((x) => x.id === btn.dataset.playTrack);
-            if (!tr) return;
-            if (ms.track?.id === tr.id && ms.playing) {
-              if (this.coListeningWith) {
-                CD.CottageAudio.setLocalMute(true);
-                CD.CottageAudio.pauseCloudTrack();
-                this.host.showToast(`🔇 已仅本机静音暂停，不打扰${this.coListeningWith}继续听歌`, 2400);
-              } else {
-                CD.CottageAudio.pauseCloudTrack();
-                this.broadcastLiveSync({ playing: false, track: tr, positionSec: ms.currentTime });
-              }
-            } else {
-              if (CD.CottageAudio.localMuted) CD.CottageAudio.setLocalMute(false);
-              this.coListeningWith = "";
-              this.remoteLiveSync = null;
-              const ok = await CD.CottageAudio.playCloudTrack(tr, { fadeIn: false });
-              if (ok) this.broadcastLiveSync({ playing: true, track: tr, positionSec: 0 });
-            }
-            this.syncState(false);
-            this.syncTurntableVisual();
-            renderStudio();
-          });
-        });
-
-        body.querySelectorAll("[data-fav-track]").forEach((btn) => {
-          btn.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            const tid = btn.dataset.favTrack;
-            if (!tid) return;
-            this.toggleTrackFavorite(tid);
-            renderStudio();
-          });
-        });
-
-        body.querySelectorAll("[data-del-track]").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const tid = btn.dataset.delTrack;
-            if (!tid) return;
-            if (btn.dataset.armed !== "1") {
-              btn.dataset.armed = "1";
-              const orig = btn.textContent;
-              btn.textContent = "确认？";
-              window.setTimeout(() => {
-                if (btn.dataset.armed === "1") {
-                  btn.dataset.armed = "";
-                  btn.textContent = orig;
-                }
-              }, 3200);
-              return;
-            }
-            btn.dataset.armed = "";
-            btn.disabled = true;
-            const res = await this.host.apiFetch(`/music/${encodeURIComponent(tid)}`, { method: "DELETE" });
-            if (res.ok) {
-              if (CD.CottageAudio.musicTrack?.id === tid) CD.CottageAudio.stopCloudTrack();
-              this.cloudTracks = this.cloudTracks.filter((x) => x.id !== tid);
-              this.host.showToast("已从云盘唱片架移除", 1800);
-              this.syncTurntableVisual();
-              renderStudio();
-            } else {
-              btn.disabled = false;
-            }
-          });
-        });
+        bindTrackListHandlers(body.querySelector("#wn-vs-track-list-wrap"));
 
         // Song Request Little Notes Form & Actions
         body.querySelector("#wn-vs-note-form")?.addEventListener("submit", async (ev) => {
@@ -9050,8 +8743,19 @@
           })
         });
         if (res.ok) {
+          if (res.data?.home) st.home = res.data.home;
+          if (res.data?.photo) {
+            if (typeof this.host.onPhotoCreated === "function") {
+              this.host.onPhotoCreated(res.data.photo, snap.thumbData);
+            } else {
+              const created = window.WithNanaData?.stripHeavyPhoto ? window.WithNanaData.stripHeavyPhoto(res.data.photo) : res.data.photo;
+              if (snap.thumbData && !created.thumbData) created.thumbData = snap.thumbData;
+              st.photos = [created, ...(st.photos || []).filter((x) => x && x.id !== created.id)];
+              this.host.invalidateTabs?.("now", "reunions", "gallery", "footprints");
+              this.syncState(false);
+            }
+          }
           this.host.closeModal("wn-simple-modal");
-          await this.host.refreshAll();
           this.host.showToast("✦ 这帧小屋拍立得已永久收入「影壁」！暖意 +25", 2800);
         } else {
           btn.disabled = false;

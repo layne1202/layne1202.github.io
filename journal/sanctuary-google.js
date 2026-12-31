@@ -32,7 +32,8 @@
     monthDensityCache: new Map(), // "YYYY-MM" -> { countsByDate, totalEvents, busyDays }
     quickAddKind: "custom",
     countdownTimer: null,
-    isCollapsed: false
+    isCollapsed: false,
+    agendaSeq: 0
   };
 
   function escapeHtml(s) {
@@ -333,22 +334,36 @@
 
   async function handleDisconnect() {
     const br = bridge();
-    if (!br?.apiFetch) return;
+    const btn = $("gsync-disconnect-btn");
+    if (!br?.apiFetch || btn?.disabled) return;
     const ok = window.confirm("确定解除当前 Google 账号绑定吗？（你在 Google 云盘和日历里已生成的文件不会被删除）");
     if (!ok) return;
-    const res = await br.apiFetch("/google/disconnect", { method: "POST" });
-    if (res.ok) {
-      gState.connected = false;
-      gState.account = null;
-      gState.dayEvents = [];
-      gState.monthDensityCache.clear();
-      renderSettingsPanel();
-      syncConnectedUiVisibility();
-      const strip = $("gcal-agenda-strip");
-      if (strip) strip.hidden = true;
-      br.showToast?.("已解除 Google 账号绑定并撤销令牌", 2200);
-    } else {
-      br.showToast?.(res.data?.error || "解绑失败，请稍后重试", 2200);
+    const orig = btn ? btn.textContent : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "正在解绑…";
+    }
+    try {
+      const res = await br.apiFetch("/google/disconnect", { method: "POST" });
+      if (res.ok) {
+        gState.agendaSeq += 1;
+        gState.connected = false;
+        gState.account = null;
+        gState.dayEvents = [];
+        gState.monthDensityCache.clear();
+        renderSettingsPanel();
+        syncConnectedUiVisibility();
+        const strip = $("gcal-agenda-strip");
+        if (strip) strip.hidden = true;
+        br.showToast?.("已解除 Google 账号绑定并撤销令牌", 2200);
+      } else {
+        br.showToast?.(res.data?.error || "解绑失败，请稍后重试", 2200);
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
     }
   }
 
@@ -361,20 +376,25 @@
       if (strip) strip.hidden = true;
       return;
     }
-    gState.currentDate = dateStr || getTodayStr();
+    const targetDate = dateStr || getTodayStr();
+    gState.currentDate = targetDate;
+    const reqSeq = ++gState.agendaSeq;
     strip.hidden = false;
     strip.classList.toggle("is-collapsed", gState.isCollapsed);
     updateCollapseButtonLabel();
 
     const kicker = $("gcal-agenda-kicker");
     if (kicker) {
-      const isToday = gState.currentDate === getTodayStr();
-      kicker.textContent = isToday ? "今日日程 · GOOGLE CALENDAR" : `${gState.currentDate} 日程 · GOOGLE CALENDAR`;
+      const isToday = targetDate === getTodayStr();
+      kicker.textContent = isToday ? "今日日程 · GOOGLE CALENDAR" : `${targetDate} 日程 · GOOGLE CALENDAR`;
     }
 
     const res = await bridge()?.apiFetch?.(
-      `/google/calendar/events?date=${encodeURIComponent(gState.currentDate)}${forceRefresh ? "&refresh=1" : ""}`
+      `/google/calendar/events?date=${encodeURIComponent(targetDate)}${forceRefresh ? "&refresh=1" : ""}`
     );
+    if (reqSeq !== gState.agendaSeq || gState.currentDate !== targetDate || !gState.connected) {
+      return;
+    }
     if (!res?.ok || !res.data) {
       if (res?.data?.needsReauth) {
         const list = $("gcal-agenda-list");
@@ -862,6 +882,7 @@
   }
 
   function resetSession() {
+    gState.agendaSeq += 1;
     if (gState.countdownTimer) {
       window.clearInterval(gState.countdownTimer);
       gState.countdownTimer = null;

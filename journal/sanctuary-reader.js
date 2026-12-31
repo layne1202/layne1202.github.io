@@ -46,6 +46,7 @@ const BookFileStore = {
     if (this._dbPromise) return this._dbPromise;
     this._dbPromise = new Promise((resolve, reject) => {
       if (typeof indexedDB === "undefined") {
+        this._dbPromise = null;
         reject(new Error("当前浏览器不支持 IndexedDB 本地藏书库"));
         return;
       }
@@ -57,7 +58,14 @@ const BookFileStore = {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error || new Error("打开本地电子书仓库失败"));
+      req.onerror = () => {
+        this._dbPromise = null;
+        reject(req.error || new Error("打开本地电子书仓库失败"));
+      };
+      req.onblocked = () => {
+        this._dbPromise = null;
+        reject(new Error("本地电子书仓库被其他标签页占用，请关闭多余标签后重试"));
+      };
     });
     return this._dbPromise;
   },
@@ -522,7 +530,10 @@ const readerState = {
   readingTimerInterval: null,
   incenseMirrorInterval: null,
   sessionReadingSeconds: 0,
-  habitStampedToday: false,
+  habitStampedDate: "",
+  openSeq: 0,
+  searchSeq: 0,
+  highlightBusy: false,
   relinkTargetBookKey: null,
   pdfPageDocs: new Map(), // LRU-capped (<= 4 pages) pageIndex -> doc
   sectionObservers: new Set(), // Tracked MutationObservers disconnected on close
@@ -530,6 +541,18 @@ const readerState = {
   wheelLockUntil: 0,
   isInitialized: false
 };
+
+function getBeijingTodayStr() {
+  return bridge()?.getTodayStr?.() || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function isHigherModalOpen() {
+  return Array.from(document.querySelectorAll(".modal-overlay")).some((m) => {
+    if (m.hidden || m.classList.contains("is-exiting")) return false;
+    const z = parseInt(window.getComputedStyle(m).zIndex, 10) || 0;
+    return z >= 120;
+  });
+}
 
 function savePrefs() {
   try {
@@ -752,17 +775,17 @@ async function flushActiveBookProgress() {
 
 async function maybeStampReadingHabit(reasonLabel) {
   const br = bridge();
-  if (!br?.state || readerState.habitStampedToday) return;
-  const today = br.getTodayStr?.() || new Date().toISOString().slice(0, 10);
+  const today = getBeijingTodayStr();
+  if (!br?.state || readerState.habitStampedDate === today) return;
   const readingHabit =
     (br.state.habits || []).find((h) => h.id === "habit_reading" && !h.archived) ||
     (br.state.habits || []).find((h) => /阅读|读书/.test(h.name) && !h.archived);
   if (!readingHabit) return;
   if (br.isHabitDoneOn?.(readingHabit.id, today)) {
-    readerState.habitStampedToday = true;
+    readerState.habitStampedDate = today;
     return;
   }
-  readerState.habitStampedToday = true;
+  readerState.habitStampedDate = today;
   await br.toggleHabit?.(readingHabit.id, today, true);
   br.showToast?.(`${reasonLabel} · 已自动钤印今日「${readingHabit.name}」印章 ✦`, 2600);
 }
@@ -1435,6 +1458,7 @@ async function toggleCurrentBookmark() {
 }
 
 async function runFullTextSearch(query) {
+  const mySeq = ++readerState.searchSeq;
   const q = String(query || "").trim();
   const statusEl = $("reader-search-status");
   const resultsEl = $("reader-search-results");
@@ -1462,6 +1486,7 @@ async function runFullTextSearch(query) {
         });
       }
     }
+    if (mySeq !== readerState.searchSeq) return;
     statusEl.textContent = hits.length ? `已找到 ${hits.length} 处匹配` : "当前已翻阅页中暂未匹配到该词";
     resultsEl.innerHTML = hits
       .map(
@@ -1486,12 +1511,16 @@ async function runFullTextSearch(query) {
   try {
     const seenSnippets = new Set();
     for await (const res of view.search({ query: q, matchCase: false })) {
+      if (mySeq !== readerState.searchSeq || readerState.activeView !== view || $("sanctuary-reader-overlay")?.hidden) {
+        return;
+      }
       if (res === "done") break;
       if (res.progress !== undefined) {
         statusEl.textContent = `检索中 ${Math.round(res.progress * 100)}%（已发现 ${count} 处）`;
       }
       if (Array.isArray(res.subitems)) {
         for (const sub of res.subitems) {
+          if (mySeq !== readerState.searchSeq) return;
           const preText = String(sub.excerpt?.pre || "");
           const matchText = String(sub.excerpt?.match || q);
           const postText = String(sub.excerpt?.post || "");
@@ -1518,8 +1547,10 @@ async function runFullTextSearch(query) {
       }
       if (count >= 120) break;
     }
+    if (mySeq !== readerState.searchSeq) return;
     statusEl.textContent = count ? `全书共找到 ${count} 处匹配` : "全书未检索到相关内容";
   } catch (err) {
+    if (mySeq !== readerState.searchSeq) return;
     console.warn("[runFullTextSearch]", err);
     statusEl.textContent = "检索时出现波动，请重试";
   }
@@ -1589,11 +1620,12 @@ function renderHighlightsWorkbench() {
   });
 
   listEl.querySelectorAll("[data-hl-edit-note]").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       const hl = allHls.find((x) => x.id === btn.dataset.hlEditNote);
-      if (!hl) return;
+      if (!hl || btn.disabled) return;
       const nextNote = window.prompt("编辑这条划线的想法 / 批注：", hl.note || "");
       if (nextNote === null) return;
+      btn.disabled = true;
       readerState.pendingSelection = {
         existingId: hl.id,
         locator: hl.locator,
@@ -1603,7 +1635,12 @@ function renderHighlightsWorkbench() {
         note: nextNote.trim(),
         index: hl.locator.startsWith("pdf:page:") ? Number(hl.locator.split(":")[2]) || 0 : 0
       };
-      saveHighlightFromPending({ note: nextNote.trim() });
+      try {
+        await saveHighlightFromPending({ note: nextNote.trim() });
+      } finally {
+        readerState.pendingSelection = null;
+        btn.disabled = false;
+      }
     });
   });
 
@@ -1622,7 +1659,15 @@ function renderHighlightsWorkbench() {
   });
 
   listEl.querySelectorAll("[data-hl-del]").forEach((btn) => {
-    btn.addEventListener("click", () => deleteHighlightById(btn.dataset.hlDel));
+    btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        await deleteHighlightById(btn.dataset.hlDel);
+      } finally {
+        btn.disabled = false;
+      }
+    });
   });
 }
 
@@ -1636,7 +1681,7 @@ function promoteHighlightToPrinciple(hl) {
     title: (hl.note || hl.quote).slice(0, 38),
     content,
     category: "reading",
-    sourceDate: bridge()?.getTodayStr?.() || new Date().toISOString().slice(0, 10),
+    sourceDate: getBeijingTodayStr(),
     sourceLabel: `《${bookTitle}》${hl.chapter ? ` · ${hl.chapter}` : ""}`,
     tags: ["读书洞见", bookTitle.slice(0, 14)]
   });
@@ -1734,6 +1779,7 @@ function bindSectionIframeEvents(doc, index) {
 
   // Keyboard shortcuts mirrored inside iframe
   doc.addEventListener("keydown", (ev) => {
+    if (isHigherModalOpen()) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
       handleEscape();
@@ -2712,6 +2758,8 @@ async function openBook(bookKey, options = {}) {
   if (!overlay) return;
   if (activeBookLaunch || isClosingReader) return;
 
+  const myOpenSeq = ++readerState.openSeq;
+
   // Ensure study modal behind reader is closed cleanly
   bridge()?.closeModal?.("book-dossier-modal");
 
@@ -2746,7 +2794,10 @@ async function openBook(bookKey, options = {}) {
     launchCtrl = startBookPullAndOpenAnimation(sourceSpineEl, syncedBook);
     if (launchCtrl) {
       await launchCtrl.finishedPromise;
-      if (readerState.activeBookKey !== bookKey) return;
+      if (myOpenSeq !== readerState.openSeq || readerState.activeBookKey !== bookKey) {
+        launchCtrl.revealAndDismiss?.();
+        return;
+      }
     }
   } else {
     cleanupActiveBookLaunch();
@@ -2784,6 +2835,10 @@ async function openBook(bookKey, options = {}) {
   startReadingSessionTimers();
 
   let fileRecord = await BookFileStore.get(bookKey);
+  if (myOpenSeq !== readerState.openSeq || readerState.activeBookKey !== bookKey) {
+    launchCtrl?.revealAndDismiss?.();
+    return;
+  }
   readerState.activeFileRecord = fileRecord;
   const relinkCard = $("reader-relink-card");
   const loadingVeil = $("reader-loading-veil");
@@ -2797,6 +2852,7 @@ async function openBook(bookKey, options = {}) {
     launchCtrl?.revealAndDismiss?.();
     try {
       const dl = await window.StudyGoogle.downloadBookFromDrive(bookKey);
+      if (myOpenSeq !== readerState.openSeq || readerState.activeBookKey !== bookKey) return;
       if (dl?.ok && dl.blob) {
         const pulledExt = getFileExt(dl.fileName) || syncedBook.format || "epub";
         await BookFileStore.put(bookKey, dl.blob, {
@@ -2807,6 +2863,7 @@ async function openBook(bookKey, options = {}) {
         const syncedEntry = readerState.syncedBooks.get(bookKey);
         if (syncedEntry) syncedEntry.hasLocalFile = true;
         fileRecord = await BookFileStore.get(bookKey);
+        if (myOpenSeq !== readerState.openSeq || readerState.activeBookKey !== bookKey) return;
         readerState.activeFileRecord = fileRecord;
         bridge()?.renderVaultView?.();
         bridge()?.showToast?.(`已从 Google 云盘拉取《${syncedBook.bookTitle || bookKey}》并缓存至本机 ☁`, 2400);
@@ -2814,10 +2871,13 @@ async function openBook(bookKey, options = {}) {
         bridge()?.showToast?.(dl?.error || "从 Google 云盘拉取原书失败，可手动从本机重新关联", 3200);
       }
     } catch (err) {
+      if (myOpenSeq !== readerState.openSeq) return;
       console.warn("[openBook Drive pull]", err);
       bridge()?.showToast?.("从 Google 云盘拉取电子书遇到网络异常，可手动关联本机文件", 3200);
     }
   }
+
+  if (myOpenSeq !== readerState.openSeq || readerState.activeBookKey !== bookKey) return;
 
   if (!fileRecord?.blob) {
     // Graceful Cross-Device Re-Link Screen (Shows synced progress + highlights immediately!)
@@ -2855,6 +2915,11 @@ async function openBook(bookKey, options = {}) {
           });
 
     const bookObj = await openAnyBookObject(file, fileRecord.format || syncedBook.format);
+    if (myOpenSeq !== readerState.openSeq || readerState.activeBookKey !== bookKey) {
+      bookObj?.destroy?.();
+      launchCtrl?.revealAndDismiss?.();
+      return;
+    }
     if (bookObj.rendition?.layout === "pre-paginated") {
       bookObj.rendition.spread = readerState.prefs.pdfSpread ? "auto" : "none";
     }
@@ -2963,6 +3028,10 @@ async function openBook(bookKey, options = {}) {
     });
 
     await view.open(bookObj);
+    if (myOpenSeq !== readerState.openSeq || readerState.activeView !== view) {
+      launchCtrl?.revealAndDismiss?.();
+      return;
+    }
     applyReaderPreferencesToDOM();
     renderTOCTree();
 
@@ -2978,14 +3047,26 @@ async function openBook(bookKey, options = {}) {
     }
 
     await view.init({ lastLocation: initialTarget, showTextStart: !initialTarget });
+    if (myOpenSeq !== readerState.openSeq || readerState.activeView !== view) {
+      launchCtrl?.revealAndDismiss?.();
+      return;
+    }
     applyReaderPreferencesToDOM();
     await applyAllAnnotationsToView();
+    if (myOpenSeq !== readerState.openSeq) {
+      launchCtrl?.revealAndDismiss?.();
+      return;
+    }
     loadingVeil.hidden = true;
     if (launchCtrl) {
       await waitForReaderPaintReady(view);
       launchCtrl.revealAndDismiss?.();
     }
   } catch (err) {
+    if (myOpenSeq !== readerState.openSeq) {
+      launchCtrl?.revealAndDismiss?.();
+      return;
+    }
     console.error("[StudyReader.openBook]", err);
     loadingVeil.hidden = true;
     launchCtrl?.revealAndDismiss?.();
@@ -2996,6 +3077,14 @@ async function openBook(bookKey, options = {}) {
 async function closeReader(options = {}) {
   const skipAnimation = Boolean(options && typeof options === "object" && options.skipAnimation);
   if (isClosingReader) return;
+
+  // Cancel any scheduled debounced progress sync, in-flight openBook, or active search immediately
+  readerState.openSeq += 1;
+  readerState.searchSeq += 1;
+  if (readerState.saveProgressTimer) {
+    clearTimeout(readerState.saveProgressTimer);
+    readerState.saveProgressTimer = null;
+  }
 
   const overlay = $("sanctuary-reader-overlay");
   const isOverlayOpen = Boolean(overlay && !overlay.hidden);
@@ -3483,12 +3572,17 @@ function bindUIEvents() {
   // 4-Color Selection Popover Interactions
   document.querySelectorAll("#reader-selection-pop [data-sel-color]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      if (!readerState.pendingSelection) return;
+      if (!readerState.pendingSelection || readerState.highlightBusy) return;
       const color = btn.dataset.selColor;
       readerState.pendingSelection.color = color;
       if ($("reader-idea-box").hidden) {
-        await saveHighlightFromPending({ color });
-        hideSelectionPopover();
+        readerState.highlightBusy = true;
+        try {
+          await saveHighlightFromPending({ color });
+          hideSelectionPopover();
+        } finally {
+          readerState.highlightBusy = false;
+        }
       } else {
         document.querySelectorAll("#reader-selection-pop [data-sel-color]").forEach((b) =>
           b.classList.toggle("is-selected", b.dataset.selColor === color)
@@ -3521,9 +3615,18 @@ function bindUIEvents() {
   });
 
   $("reader-idea-save")?.addEventListener("click", async () => {
-    const note = ($("reader-idea-input")?.value || "").trim();
-    await saveHighlightFromPending({ note });
-    hideSelectionPopover();
+    const saveBtn = $("reader-idea-save");
+    if (readerState.highlightBusy || saveBtn?.disabled) return;
+    readerState.highlightBusy = true;
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      const note = ($("reader-idea-input")?.value || "").trim();
+      await saveHighlightFromPending({ note });
+      hideSelectionPopover();
+    } finally {
+      readerState.highlightBusy = false;
+      if (saveBtn) saveBtn.disabled = false;
+    }
   });
 
   $("reader-sel-principle-btn")?.addEventListener("click", async () => {
@@ -3561,9 +3664,18 @@ function bindUIEvents() {
   });
 
   $("reader-sel-delete-btn")?.addEventListener("click", async () => {
+    const delBtn = $("reader-sel-delete-btn");
     const id = readerState.pendingSelection?.existingId;
-    if (id) await deleteHighlightById(id);
-    hideSelectionPopover();
+    if (!id || readerState.highlightBusy || delBtn?.disabled) return;
+    readerState.highlightBusy = true;
+    if (delBtn) delBtn.disabled = true;
+    try {
+      await deleteHighlightById(id);
+      hideSelectionPopover();
+    } finally {
+      readerState.highlightBusy = false;
+      if (delBtn) delBtn.disabled = false;
+    }
   });
 
   // Right Readest Workbench Filters, Export & Inline Dossier Composer
@@ -3695,6 +3807,7 @@ function bindUIEvents() {
   document.addEventListener("keydown", (ev) => {
     const overlay = $("sanctuary-reader-overlay");
     if (!overlay || overlay.hidden) return;
+    if (isHigherModalOpen()) return;
     if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
     if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "f") {
       ev.preventDefault();
@@ -3745,13 +3858,19 @@ function bindUIEvents() {
    14. PUBLIC API & BOOTSTRAP
    ============================================================================ */
 function resetSession() {
+  readerState.openSeq += 1;
+  readerState.searchSeq += 1;
   if (readerState.saveProgressTimer) {
     clearTimeout(readerState.saveProgressTimer);
     readerState.saveProgressTimer = null;
   }
+  cleanupActiveBookLaunch();
   stopReadingSessionTimers();
   destroyActiveView();
   readerState.activeBookKey = null;
+  readerState.pendingSelection = null;
+  readerState.habitStampedDate = "";
+  readerState.highlightBusy = false;
   readerState.syncedBooks.clear();
   readerState.highlights = [];
   readerState.localKeys.clear();
@@ -3762,6 +3881,8 @@ function resetSession() {
     overlay.classList.remove("is-direct-fade-open");
   }
   document.body.classList.remove("is-reader-open");
+  document.body.style.overflow = "";
+  document.body.style.paddingRight = "";
 }
 
 window.StudyReader = {

@@ -130,6 +130,8 @@
   overflow: hidden;
   cursor: pointer;
   box-shadow: 0 2px 10px rgba(20, 16, 12, 0.04);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
 }
 @media (min-width: 720px) {
@@ -2982,6 +2984,11 @@ html.is-kinetic-dark .kr-si-ext-clean-btn {
   color: #d63346;
   font-size: 0.8rem;
   line-height: 1.48;
+}
+html.is-kinetic-dark .kr-si-error-box {
+  background: rgba(241, 109, 88, 0.16);
+  border-color: rgba(241, 109, 88, 0.38);
+  color: #FF9A8B;
 }
 .kr-si-error-box[hidden] { display: none !important; }
 

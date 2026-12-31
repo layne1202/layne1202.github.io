@@ -539,6 +539,7 @@
     titleEl.textContent = "双城纪念日历 · 重要日子";
     let activeFilter = "all";
     let currentProfile = profile;
+    let savingMilestone = false;
 
     const render = () => {
       const all = buildAllMilestones(currentProfile, today);
@@ -688,48 +689,65 @@
 
       bodyEl.querySelectorAll("[data-ms-del]").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          const delId = btn.dataset.msDel;
-          const nextList = (currentProfile.milestones || []).filter((x) => x.id !== delId);
-          const updated = await onSaveMilestones?.(nextList);
-          if (updated) {
-            currentProfile = updated;
-            showToast?.("已移出纪念日历");
-            render();
+          if (savingMilestone) return;
+          savingMilestone = true;
+          btn.disabled = true;
+          try {
+            const delId = btn.dataset.msDel;
+            const nextList = (currentProfile.milestones || []).filter((x) => x.id !== delId);
+            const updated = await onSaveMilestones?.(nextList);
+            if (updated) {
+              currentProfile = updated;
+              showToast?.("已移出纪念日历");
+              render();
+            }
+          } finally {
+            savingMilestone = false;
+            if (btn.isConnected) btn.disabled = false;
           }
         });
       });
 
       bodyEl.querySelector("#wn-ms-add-form")?.addEventListener("submit", async (ev) => {
         ev.preventDefault();
+        if (savingMilestone) return;
         const title = bodyEl.querySelector("#wn-ms-title").value.trim();
         if (!title) return;
-        const calendar = bodyEl.querySelector("#wn-ms-cal").value === "lunar" ? "lunar" : "solar";
-        const icon = bodyEl.querySelector("#wn-ms-icon").value || "✦";
-        const repeatYearly = Boolean(bodyEl.querySelector("#wn-ms-repeat").checked);
-        const byearRaw = parseInt(bodyEl.querySelector("#wn-ms-byear").value, 10);
-        const birthYear = byearRaw >= 1900 && byearRaw <= 2100 ? byearRaw : undefined;
-        const isBday = icon === "🎂" || /生|诞/.test(title);
-        const entry = {
-          id: `ms_${Date.now().toString(36)}`,
-          title,
-          calendar,
-          icon,
-          category: isBday ? "birthday" : "custom",
-          repeatYearly
-        };
-        if (calendar === "lunar") {
-          entry.lunarMonth = Number(bodyEl.querySelector("#wn-ms-lmonth").value) || 1;
-          entry.lunarDay = Number(bodyEl.querySelector("#wn-ms-lday").value) || 1;
-        } else {
-          entry.date = bodyEl.querySelector("#wn-ms-date").value || today;
-        }
-        if (birthYear) entry.birthYear = birthYear;
-        const nextList = [...(currentProfile.milestones || []), entry];
-        const updated = await onSaveMilestones?.(nextList);
-        if (updated) {
-          currentProfile = updated;
-          showToast?.(`✦ 已将「${title}」写入双城纪念日历`);
-          render();
+        const submitBtn = ev.currentTarget.querySelector('button[type="submit"]');
+        savingMilestone = true;
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const calendar = bodyEl.querySelector("#wn-ms-cal").value === "lunar" ? "lunar" : "solar";
+          const icon = bodyEl.querySelector("#wn-ms-icon").value || "✦";
+          const repeatYearly = Boolean(bodyEl.querySelector("#wn-ms-repeat").checked);
+          const byearRaw = parseInt(bodyEl.querySelector("#wn-ms-byear").value, 10);
+          const birthYear = byearRaw >= 1900 && byearRaw <= 2100 ? byearRaw : undefined;
+          const isBday = icon === "🎂" || /生|诞/.test(title);
+          const entry = {
+            id: `ms_${Date.now().toString(36)}`,
+            title,
+            calendar,
+            icon,
+            category: isBday ? "birthday" : "custom",
+            repeatYearly
+          };
+          if (calendar === "lunar") {
+            entry.lunarMonth = Number(bodyEl.querySelector("#wn-ms-lmonth").value) || 1;
+            entry.lunarDay = Number(bodyEl.querySelector("#wn-ms-lday").value) || 1;
+          } else {
+            entry.date = bodyEl.querySelector("#wn-ms-date").value || today;
+          }
+          if (birthYear) entry.birthYear = birthYear;
+          const nextList = [...(currentProfile.milestones || []), entry];
+          const updated = await onSaveMilestones?.(nextList);
+          if (updated) {
+            currentProfile = updated;
+            showToast?.(`✦ 已将「${title}」写入双城纪念日历`);
+            render();
+          }
+        } finally {
+          savingMilestone = false;
+          if (submitBtn && submitBtn.isConnected) submitBtn.disabled = false;
         }
       });
     };

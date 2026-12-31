@@ -16,7 +16,7 @@
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const COUNTDOWN_LINES = {
-    10: "还有十秒就 2027 啦…",
+    10: "还有十秒就 {year} 啦…",
     9: "想一想今年最开心的一件事吧",
     8: "上海和太原，此刻看着同一片夜空",
     7: "谢谢你陪我走完这一年",
@@ -25,7 +25,7 @@
     4: "新的一年马上就来",
     3: "三、二、一…",
     2: "娜娜，准备好了吗",
-    1: "新年快乐！2027 来啦！"
+    1: "新年快乐！{year} 来啦！"
   };
 
   function getBeijingDateParts(nowMs = Date.now()) {
@@ -100,14 +100,14 @@
         if (Number.isFinite(startMs)) {
           const exactDays = Math.round((target.targetUtcMs - startMs) / 86400000) + 1;
           if (exactDays > 0) {
-            daysText = `和${herName}在一起的第 <strong>${exactDays.toLocaleString()}</strong> 天`;
+            daysText = `和${esc(herName)}在一起的第 <strong>${exactDays.toLocaleString()}</strong> 天`;
           }
         }
       }
       if (!daysText && m) {
         const curDays = Number(m[1]);
         const showDays = target.isNewYearDay ? curDays : curDays + 1;
-        daysText = `和${herName}在一起的第 <strong>${showDays.toLocaleString()}</strong> 天`;
+        daysText = `和${esc(herName)}在一起的第 <strong>${showDays.toLocaleString()}</strong> 天`;
       }
     } catch {}
     return { herName, himName, daysText };
@@ -163,7 +163,7 @@
     const ensureCtx = () => {
       if (!enabled) return null;
       unlock();
-      return ctx && ctx.state === "running" ? ctx : ctx;
+      return ctx && ctx.state === "running" ? ctx : null;
     };
 
     const playUnlockPing = () => {
@@ -371,6 +371,16 @@
     const flashes = [];
     const stars = [];
     const lanterns = [];
+    const cueTimers = new Set();
+
+    const scheduleCue = (fn, delay) => {
+      const id = window.setTimeout(() => {
+        cueTimers.delete(id);
+        if (!running) return;
+        fn();
+      }, delay);
+      cueTimers.add(id);
+    };
 
     const rand = (a, b) => a + Math.random() * (b - a);
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -794,6 +804,8 @@
       running = false;
       cancelAnimationFrame(rafId);
       rafId = 0;
+      cueTimers.forEach((id) => clearTimeout(id));
+      cueTimers.clear();
       rockets.length = 0;
       particles.length = 0;
       smoke.length = 0;
@@ -826,8 +838,7 @@
         { t: 6820, x: 0.72, y: 0.24, type: "kamuro",       chem: "coral"      }
       ];
       cues.forEach((c) => {
-        setTimeout(() => {
-          if (!running) return;
+        scheduleCue(() => {
           launchRocket(w * c.x, h * c.y, c.type, c.chem);
         }, c.t);
       });
@@ -836,8 +847,8 @@
     const launchHeartTrio = () => {
       resize();
       launchRocket(w * 0.5, h * 0.24, "heart", "rose");
-      setTimeout(() => { if (running) launchRocket(w * 0.24, h * 0.28, "kamuro", "imperial"); }, 260);
-      setTimeout(() => { if (running) launchRocket(w * 0.76, h * 0.26, "double_peony", "festiveRed"); }, 480);
+      scheduleCue(() => { launchRocket(w * 0.24, h * 0.28, "kamuro", "imperial"); }, 260);
+      scheduleCue(() => { launchRocket(w * 0.76, h * 0.26, "double_peony", "festiveRed"); }, 480);
     };
 
     canvas.addEventListener("click", (e) => {
@@ -980,7 +991,9 @@
 
     const tickBeat = (n) => {
       if (cdNum) cdNum.textContent = String(n);
-      if (cdWhisper) cdWhisper.textContent = COUNTDOWN_LINES[n] || `准备迎接 ${target.nextYear}…`;
+      if (cdWhisper) {
+        cdWhisper.textContent = (COUNTDOWN_LINES[n] || `准备迎接 ${target.nextYear}…`).replace(/\{year\}/g, String(target.nextYear));
+      }
       if (cdRing) {
         cdRing.classList.remove("is-beat");
         void cdRing.offsetWidth;
@@ -1047,12 +1060,20 @@
       }, 450);
     };
 
+    const syncOverlaySoundUi = () => {
+      if (!soundBtn) return;
+      const on = sound.isEnabled();
+      soundBtn.setAttribute("aria-pressed", String(on));
+      soundBtn.textContent = on ? "🔊 烟花音效：开" : "🔇 烟花音效：静音";
+    };
+    sound.onChange(syncOverlaySoundUi);
+    syncOverlaySoundUi();
+
     overlay.querySelector("#wn-nye-close-btn")?.addEventListener("click", closeOverlay);
     soundBtn?.addEventListener("click", () => {
       const next = !sound.isEnabled();
       sound.setEnabled(next);
-      soundBtn.setAttribute("aria-pressed", String(next));
-      soundBtn.textContent = next ? "🔊 烟花音效：开" : "🔇 烟花音效：静音";
+      syncOverlaySoundUi();
     });
     overlay.querySelector("#wn-nye-salvo-btn")?.addEventListener("click", () => {
       sound.unlock();
@@ -1065,6 +1086,12 @@
     overlay.querySelector("#wn-nye-replay-btn")?.addEventListener("click", () => startPreview(10));
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && galaOpen) closeOverlay();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        if (galaOpen) fw.start();
+        tickClock();
+      }
     });
 
     // 2. Mount Festive Live Countdown Ribbon inside Cottage Home (#wn-home-spaces-grid parent) once logged in
@@ -1152,7 +1179,10 @@
 
     // 3. Real-time Beijing Clock Watchdog (ticks every 250ms, auto-launches Gala at 23:59:50 & archives cleanly on Jan 3 00:00!)
     let clockTimer = 0;
+    let lastClockText = "";
+    let lastSubText = "";
     const tickClock = () => {
+      if (document.hidden) return;
       const nowMs = Date.now();
       if (target.archiveUtcMs && nowMs >= target.archiveUtcMs) {
         if (clockTimer) { clearInterval(clockTimer); clockTimer = 0; }
@@ -1173,8 +1203,16 @@
       }
 
       if (diff <= 0) {
-        if (ribClock) ribClock.textContent = `${target.nextYear} 新年快乐`;
-        if (ribSub) ribSub.textContent = "新年快乐！1月3日将自动封存，随时可点右侧重看烟花";
+        const nextClock = `${target.nextYear} 新年快乐`;
+        const nextSub = "新年快乐！1月3日将自动封存，随时可点右侧重看烟花";
+        if (ribClock && nextClock !== lastClockText) {
+          lastClockText = nextClock;
+          ribClock.textContent = nextClock;
+        }
+        if (ribSub && nextSub !== lastSubText) {
+          lastSubText = nextSub;
+          ribSub.textContent = nextSub;
+        }
         if (!liveAutoTriggered && diff >= -5000) {
           liveAutoTriggered = true;
           openOverlay();
@@ -1188,11 +1226,17 @@
       const mins = Math.floor((totalSec % 3600) / 60);
       const secs = totalSec % 60;
       const pad = (n) => String(n).padStart(2, "0");
-      if (ribClock) ribClock.textContent = `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
-      if (ribSub) {
-        ribSub.textContent = totalSec <= 60
-          ? `马上跨年啦！剩余 ${totalSec} 秒，23:59:50 自动开启盛典`
-          : "今晚 23:59:50 自动倒计时并放烟花（带声音）";
+      const nextClock = `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+      const nextSub = totalSec <= 60
+        ? `马上跨年啦！剩余 ${totalSec} 秒，23:59:50 自动开启盛典`
+        : "今晚 23:59:50 自动倒计时并放烟花（带声音）";
+      if (ribClock && nextClock !== lastClockText) {
+        lastClockText = nextClock;
+        ribClock.textContent = nextClock;
+      }
+      if (ribSub && nextSub !== lastSubText) {
+        lastSubText = nextSub;
+        ribSub.textContent = nextSub;
       }
     };
 

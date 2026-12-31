@@ -85,6 +85,7 @@
     lockTargetId: null,
     isDirty: false,
     isSaving: false,
+    inFlightSavePromise: null,
     autoSaveTimer: null,
     draftSaveTimer: null,
     e2eeRelockTimer: null,
@@ -106,8 +107,19 @@
       .replace(/"/g, "&quot;");
   }
 
+  function sanitizeImageDataUrl(url) {
+    const raw = String(url || "").trim();
+    if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(raw)) return "";
+    return raw;
+  }
+
+  function isCurrentDiaryEncrypted() {
+    const current = dState.activeDiaryId ? getDiaries().find((d) => d.id === dState.activeDiaryId) : null;
+    return Boolean(dState.isLocked || current?.isLocked);
+  }
+
   function getTodayStr() {
-    return bridge()?.getStudyClockNow?.().dateStr || new Date().toISOString().slice(0, 10);
+    return bridge()?.getStudyClockNow?.().dateStr || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   }
 
   function shiftDate(dateStr, deltaDays) {
@@ -125,6 +137,7 @@
   const CHINESE_LUNAR_FMT = (() => {
     try {
       return new Intl.DateTimeFormat("zh-CN-u-ca-chinese", {
+        timeZone: "Asia/Shanghai",
         year: "numeric",
         month: "long",
         day: "numeric"
@@ -141,7 +154,8 @@
     try {
       if (!CHINESE_LUNAR_FMT) return "";
       const [y, m, d] = key.split("-").map(Number);
-      const dt = new Date(y, m - 1, d, 12, 0, 0);
+      // 04:00 UTC === 12:00 Asia/Shanghai noon, immune to local browser timezone/DST shifts
+      const dt = new Date(Date.UTC(y, m - 1, d, 4, 0, 0));
       const raw = CHINESE_LUNAR_FMT.format(dt);
       // Format like "2026丙午年十月23" or "2026丙午年闰六月4"
       const match = raw.match(/([甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]年)(闰?[^0-9]+)(\d+)/);
@@ -150,12 +164,12 @@
         const dayNum = Number(match[3]);
         lunar = `${match[1]}${match[2]}${LUNAR_DAYS[dayNum] || match[3]}`;
       }
-      // Find nearest solar term
+      // Find nearest solar term using UTC midnight day-of-year (zero DST drift)
       let termText = "";
-      const jan1 = new Date(y, 0, 1).getTime();
-      const dayOfYear = Math.floor((dt.getTime() - jan1) / 86400000);
+      const jan1 = Date.UTC(y, 0, 1);
+      const dayOfYear = Math.floor((Date.UTC(y, m - 1, d) - jan1) / 86400000);
       for (const [tm, td, tname] of SOLAR_TERMS) {
-        const termDoy = Math.floor((new Date(y, tm - 1, td).getTime() - jan1) / 86400000);
+        const termDoy = Math.floor((Date.UTC(y, tm - 1, td) - jan1) / 86400000);
         const diff = dayOfYear - termDoy;
         if (diff === 0) {
           termText = `今日${tname}`;
@@ -421,10 +435,23 @@
     return map[getPhotoBackKey(p)] || "";
   }
 
-  function savePhotoBackNote(p, text) {
+  function savePhotoBackNote(p, text, isEncrypted = false) {
     if (!p) return;
     const clean = String(text || "").slice(0, DIARY_CONSTRAINTS.MAX_BACKNOTE_CHARS);
     p.backNote = clean;
+    if (isEncrypted) {
+      // Zero-knowledge invariant: NEVER persist E2EE-locked polaroid backnotes into plaintext localStorage!
+      try {
+        const map = loadBackNotesMap();
+        const key = getPhotoBackKey(p);
+        if (key in map) {
+          delete map[key];
+          localStorage.setItem(POLAROID_BACKNOTES_KEY, JSON.stringify(map));
+        }
+      } catch {}
+      markDirty();
+      return;
+    }
     try {
       const map = loadBackNotesMap();
       const key = getPhotoBackKey(p);
@@ -458,7 +485,7 @@
             <div class="polaroid-face polaroid-face-front">
               <button type="button" class="polaroid-remove" data-remove-photo="${idx}" title="移除这张照片" aria-label="移除照片">×</button>
               <button type="button" class="polaroid-img-btn" data-zoom-photo="${idx}" title="点击查看大图">
-                <img src="${p.dataUrl}" alt="${escapeHtml(p.caption || "日记照片")}" decoding="async">
+                <img src="${escapeHtml(sanitizeImageDataUrl(p.dataUrl))}" alt="${escapeHtml(p.caption || "日记照片")}" decoding="async">
                 <span class="polaroid-dev-sheen" aria-hidden="true"></span>
               </button>
               <div class="polaroid-caption-row">
@@ -516,7 +543,7 @@
         if (prev) window.clearTimeout(prev);
         backNoteSaveTimers.set(idx, window.setTimeout(() => {
           backNoteSaveTimers.delete(idx);
-          savePhotoBackNote(photoRef, val);
+          savePhotoBackNote(photoRef, val, isCurrentDiaryEncrypted());
         }, DIARY_CONSTRAINTS.BACKNOTE_DEBOUNCE_MS));
       });
     });
@@ -569,7 +596,11 @@
   function openPhotoLightbox(src, caption) {
     const img = $("diary-photo-img");
     const cap = $("diary-photo-caption");
-    if (img) img.src = src;
+    const safeSrc = sanitizeImageDataUrl(src);
+    if (img) {
+      if (safeSrc) img.src = safeSrc;
+      else img.removeAttribute("src");
+    }
     if (cap) cap.textContent = caption || "";
     bridge()?.openModal("diary-photo-modal");
   }
@@ -744,7 +775,8 @@
   }
 
   function flushDirtyDiary() {
-    if (!dState.isDirty || dState.isSaving) return;
+    if (!dState.isDirty) return null;
+    if (dState.isSaving) return dState.inFlightSavePromise;
     if (dState.autoSaveTimer) {
       window.clearTimeout(dState.autoSaveTimer);
       dState.autoSaveTimer = null;
@@ -753,14 +785,14 @@
       window.clearTimeout(dState.draftSaveTimer);
       dState.draftSaveTimer = null;
     }
-    if (!canAutoSyncCurrentDiary()) return;
+    if (!canAutoSyncCurrentDiary()) return null;
     const current = dState.activeDiaryId ? getDiaries().find((d) => d.id === dState.activeDiaryId) : null;
     const plain = collectCurrentPlainPayload();
     const targetId = dState.activeDiaryId;
     const targetDate = dState.selectedDate || getTodayStr();
     const isEncryptedUpdate = Boolean(current?.isLocked);
     const pin = isEncryptedUpdate ? dState.unlockedPins.get(current.id) : null;
-    if (isEncryptedUpdate && !pin) return;
+    if (isEncryptedUpdate && !pin) return null;
 
     const baseBody = {
       diaryDate: targetDate,
@@ -775,54 +807,80 @@
     const endpoint = isUpdate ? `/diaries/${encodeURIComponent(targetId)}` : "/diaries";
     const flushSeq = dState.dirtySeq;
 
+    dState.isSaving = true;
     const sendPayload = async () => {
-      let reqBody;
-      if (isEncryptedUpdate) {
-        const wordCount = `${plain.title} ${plain.content}`.replace(/\s+/g, "").length;
-        const encryptedBlob = await encryptDiaryPayload(pin, plain);
-        reqBody = { ...baseBody, encryptedBlob, wordCount };
-      } else {
-        reqBody = { ...baseBody, ...plain, isLocked: false };
-      }
-      const res = await bridge()?.apiFetch?.(endpoint, {
-        method: isUpdate ? "PUT" : "POST",
-        body: JSON.stringify(reqBody)
-      });
-      if (!res?.ok || !res.data?.diary) {
+      let shouldReschedule = false;
+      try {
+        let reqBody;
+        if (isEncryptedUpdate) {
+          const wordCount = `${plain.title} ${plain.content}`.replace(/\s+/g, "").length;
+          const encryptedBlob = await encryptDiaryPayload(pin, plain);
+          reqBody = { ...baseBody, encryptedBlob, wordCount };
+        } else {
+          reqBody = { ...baseBody, ...plain, isLocked: false };
+        }
+        const res = await bridge()?.apiFetch?.(endpoint, {
+          method: isUpdate ? "PUT" : "POST",
+          body: JSON.stringify(reqBody)
+        });
+        if (!res?.ok || !res.data?.diary) {
+          if (dState.activeDiaryId === targetId && dState.selectedDate === targetDate) {
+            dState.isDirty = true;
+            const st = $("diary-draft-status");
+            if (st) st.textContent = isEncryptedUpdate ? "加密同步失败，请点击保存" : "同步失败，草稿已留存";
+          }
+          bridge()?.showToast?.(res?.data?.error || "后台保存日记失败，请检查网络后重试", 2200);
+          return false;
+        }
+        const saved = res.data.diary;
+        const list = bridge().state.diaries;
+        const idx = list.findIndex((x) => x.id === saved.id);
+        if (idx >= 0) list[idx] = saved;
+        else list.unshift(saved);
+        list.sort((a, b) => b.diaryDate.localeCompare(a.diaryDate) || (b.createdAt || "").localeCompare(a.createdAt || ""));
+        if (isEncryptedUpdate && dState.unlockedPins.has(saved.id)) {
+          dState.unlockedCache.set(saved.id, plain);
+        }
+        // Attach newly assigned server ID even if user kept typing on the same brand-new page (prevents duplicate POSTs!)
+        const onSameUnsavedPage = dState.activeDiaryId === null && dState.selectedDate === saved.diaryDate;
+        const onSamePage = onSameUnsavedPage || (dState.activeDiaryId === targetId && dState.selectedDate === targetDate);
+        if (onSameUnsavedPage) {
+          dState.activeDiaryId = saved.id;
+          const delBtn = $("diary-delete-btn");
+          if (delBtn) delBtn.hidden = false;
+        }
+        if (dState.dirtySeq === flushSeq && onSamePage) {
+          dState.isDirty = false;
+          clearDraft(targetId || targetDate);
+          const st = $("diary-draft-status");
+          if (st) st.textContent = saved.isLocked ? "已加密同步" : "已同步";
+        } else if (!onSamePage) {
+          clearDraft(targetId || targetDate);
+        } else {
+          shouldReschedule = true;
+        }
+        updateDockDiaryBadge();
+        if (dState.selectedDate === saved.diaryDate) renderDayEntriesStrip();
+        return true;
+      } catch {
         if (dState.activeDiaryId === targetId && dState.selectedDate === targetDate) {
           dState.isDirty = true;
           const st = $("diary-draft-status");
-          if (st) st.textContent = isEncryptedUpdate ? "加密同步失败，请点击保存" : "同步失败，草稿已留存";
+          if (st) st.textContent = "网络波动，待重试保存";
         }
-        bridge()?.showToast?.(res?.data?.error || "后台保存日记失败，请检查网络后重试", 2200);
-        return;
+        return false;
+      } finally {
+        dState.isSaving = false;
+        dState.inFlightSavePromise = null;
+        if (shouldReschedule && dState.isDirty) {
+          scheduleDiaryAutoSave();
+        }
       }
-      const saved = res.data.diary;
-      const list = bridge().state.diaries;
-      const idx = list.findIndex((x) => x.id === saved.id);
-      if (idx >= 0) list[idx] = saved;
-      else list.unshift(saved);
-      list.sort((a, b) => b.diaryDate.localeCompare(a.diaryDate) || (b.createdAt || "").localeCompare(a.createdAt || ""));
-      if (isEncryptedUpdate && dState.unlockedPins.has(saved.id)) {
-        dState.unlockedCache.set(saved.id, plain);
-      }
-      if (dState.dirtySeq === flushSeq && dState.activeDiaryId === targetId && dState.selectedDate === targetDate) {
-        dState.isDirty = false;
-        const st = $("diary-draft-status");
-        if (st) st.textContent = saved.isLocked ? "已加密同步" : "已同步";
-      }
-      clearDraft(targetId || targetDate);
-      updateDockDiaryBadge();
-      if (dState.selectedDate === saved.diaryDate) renderDayEntriesStrip();
     };
 
-    sendPayload().catch(() => {
-      if (dState.activeDiaryId === targetId && dState.selectedDate === targetDate) {
-        dState.isDirty = true;
-        const st = $("diary-draft-status");
-        if (st) st.textContent = "网络波动，待重试保存";
-      }
-    });
+    const p = sendPayload();
+    dState.inFlightSavePromise = p;
+    return p;
   }
 
   function markDirty() {
@@ -920,7 +978,9 @@
           if (k && k.startsWith(DRAFT_KEY_PREFIX)) toDelete.push(k);
         }
         toDelete.forEach((k) => localStorage.removeItem(k));
+        localStorage.removeItem(POLAROID_BACKNOTES_KEY);
       } catch {}
+      dState.dirtySeq += 1;
       return;
     }
 
@@ -940,6 +1000,7 @@
 
   function loadBlankDiaryForDate(dateStr) {
     if (dState.isDirty) flushDirtyDiary();
+    dState.dirtySeq += 1;
     dState.selectedDate = dateStr || getTodayStr();
     dState.activeDiaryId = null;
     dState.paperStyle = "xuan";
@@ -1012,6 +1073,7 @@
   function loadDiaryIntoEditor(diary) {
     if (!diary) return;
     if (dState.isDirty && diary.id !== dState.activeDiaryId) flushDirtyDiary();
+    dState.dirtySeq += 1;
     dState.selectedDate = diary.diaryDate;
     dState.activeDiaryId = diary.id;
     dState.paperStyle = diary.paperStyle || "xuan";
@@ -1092,132 +1154,200 @@
 
   async function saveCurrentDiary(options = {}) {
     const silent = Boolean(options && options.silent);
-    if (dState.isSaving) return;
+    const forceLock = options && options.forceLock !== undefined;
+    if (dState.isSaving) {
+      if (forceLock || !silent) {
+        try {
+          await dState.inFlightSavePromise;
+        } catch {}
+      } else {
+        return dState.inFlightSavePromise;
+      }
+    }
     if (dState.autoSaveTimer) {
       window.clearTimeout(dState.autoSaveTimer);
       dState.autoSaveTimer = null;
     }
+    if (dState.draftSaveTimer) {
+      window.clearTimeout(dState.draftSaveTimer);
+      dState.draftSaveTimer = null;
+    }
     const current = dState.activeDiaryId ? getDiaries().find((d) => d.id === dState.activeDiaryId) : null;
     if (current?.isLocked && !dState.unlockedCache.has(current.id) && !options.pinForLock) {
       if (!silent) openLockModal("unlock", current.id);
-      return;
+      return false;
     }
 
     const plain = collectCurrentPlainPayload();
     if (!plain.title && !plain.content.trim() && !plain.photos.length) {
       if (!silent) bridge().showToast("请先写下几行文字或贴上一张拍立得照片", 1800);
-      return;
+      return false;
     }
 
-    const shouldLock = options.forceLock !== undefined
+    const shouldLock = forceLock
       ? Boolean(options.forceLock)
       : Boolean(current?.isLocked && dState.unlockedPins.has(current.id));
     const pin = options.pinForLock || (current ? dState.unlockedPins.get(current.id) : null);
 
-    let reqBody = {
-      diaryDate: dState.selectedDate || getTodayStr(),
-      paperStyle: dState.paperStyle,
-      moodColor: dState.moodColor,
-      moodLabel: dState.moodLabel,
-      isThreeLine: dState.isThreeLine,
-      isStarred: dState.isStarred,
-      isLocked: shouldLock
-    };
-
-    const wordCount = `${plain.title} ${plain.content}`.replace(/\s+/g, "").length;
-    if (shouldLock && pin) {
-      const encBlob = await encryptDiaryPayload(pin, plain);
-      reqBody.encryptedBlob = encBlob;
-      reqBody.wordCount = wordCount;
-    } else {
-      reqBody = { ...reqBody, ...plain, isLocked: false };
-    }
+    const saveSeq = dState.dirtySeq;
+    const targetDate = dState.selectedDate || getTodayStr();
+    const targetIdAtStart = dState.activeDiaryId;
 
     dState.isSaving = true;
-    const btn = $("diary-save-btn");
-    const draftStatus = $("diary-draft-status");
-    if (draftStatus) draftStatus.textContent = "同步中…";
-    if (btn && !silent) {
-      btn.disabled = true;
-      btn.textContent = shouldLock ? "火漆封缄中…" : "落墨保存中…";
-    }
-    try {
-      const isUpdate = Boolean(dState.activeDiaryId);
-      const endpoint = isUpdate ? `/diaries/${encodeURIComponent(dState.activeDiaryId)}` : "/diaries";
-      const res = await bridge().apiFetch(endpoint, {
-        method: isUpdate ? "PUT" : "POST",
-        body: JSON.stringify(reqBody)
-      });
-      if (!res.ok || !res.data?.diary) {
-        if (draftStatus) draftStatus.textContent = "草稿已暂存本地";
-        if (!silent) bridge().showToast(res.data?.error || "保存失败，请重试", 2200);
-        return;
+    const runSave = async () => {
+      const btn = $("diary-save-btn");
+      const draftStatus = $("diary-draft-status");
+      if (draftStatus) draftStatus.textContent = "同步中…";
+      if (btn && !silent) {
+        btn.disabled = true;
+        btn.textContent = shouldLock ? "火漆封缄中…" : "落墨保存中…";
       }
+      let shouldReschedule = false;
+      try {
+        let reqBody = {
+          diaryDate: targetDate,
+          paperStyle: dState.paperStyle,
+          moodColor: dState.moodColor,
+          moodLabel: dState.moodLabel,
+          isThreeLine: dState.isThreeLine,
+          isStarred: dState.isStarred,
+          isLocked: shouldLock
+        };
 
-      const saved = res.data.diary;
-      const list = bridge().state.diaries;
-      const idx = list.findIndex((x) => x.id === saved.id);
-      if (idx >= 0) list[idx] = saved;
-      else list.unshift(saved);
-      list.sort((a, b) => (b.diaryDate.localeCompare(a.diaryDate)) || (b.createdAt || "").localeCompare(a.createdAt || ""));
-
-      clearDraft(dState.activeDiaryId || dState.selectedDate);
-      dState.activeDiaryId = saved.id;
-      dState.isDirty = false;
-      dState.isLocked = Boolean(saved.isLocked);
-
-      const hm = bridge()?.getStudyClockNow?.().hhmm || "";
-      if (saved.isLocked && options.sealImmediately) {
-        dState.unlockedCache.delete(saved.id);
-        dState.unlockedPins.delete(saved.id);
-        loadDiaryIntoEditor(saved);
-        bridge().showToast("已采用 AES-256-GCM 端到端火漆封缄", 2200);
-      } else {
-        if (saved.isLocked && pin) {
-          dState.unlockedCache.set(saved.id, plain);
-          dState.unlockedPins.set(saved.id, pin);
+        const wordCount = `${plain.title} ${plain.content}`.replace(/\s+/g, "").length;
+        if (shouldLock && pin) {
+          const encBlob = await encryptDiaryPayload(pin, plain);
+          reqBody.encryptedBlob = encBlob;
+          reqBody.wordCount = wordCount;
+          // Ensure any plaintext draft & polaroid backnotes for this diary are purged before locking
+          clearDraft(targetIdAtStart || targetDate);
+          try {
+            const bm = loadBackNotesMap();
+            let touched = false;
+            for (const ph of plain.photos || []) {
+              const pk = getPhotoBackKey(ph);
+              if (pk in bm) {
+                delete bm[pk];
+                touched = true;
+              }
+            }
+            if (touched) localStorage.setItem(POLAROID_BACKNOTES_KEY, JSON.stringify(bm));
+          } catch {}
         } else {
+          reqBody = { ...reqBody, ...plain, isLocked: false };
+        }
+
+        const isUpdate = Boolean(targetIdAtStart);
+        const endpoint = isUpdate ? `/diaries/${encodeURIComponent(targetIdAtStart)}` : "/diaries";
+        const res = await bridge().apiFetch(endpoint, {
+          method: isUpdate ? "PUT" : "POST",
+          body: JSON.stringify(reqBody)
+        });
+        if (!res.ok || !res.data?.diary) {
+          if (draftStatus) draftStatus.textContent = "草稿已暂存本地";
+          if (!silent) bridge().showToast(res.data?.error || "保存失败，请重试", 2200);
+          return false;
+        }
+
+        const saved = res.data.diary;
+        const list = bridge().state.diaries;
+        const idx = list.findIndex((x) => x.id === saved.id);
+        if (idx >= 0) list[idx] = saved;
+        else list.unshift(saved);
+        list.sort((a, b) => (b.diaryDate.localeCompare(a.diaryDate)) || (b.createdAt || "").localeCompare(a.createdAt || ""));
+
+        const stillSamePage =
+          dState.selectedDate === saved.diaryDate &&
+          (dState.activeDiaryId === targetIdAtStart || dState.activeDiaryId === saved.id);
+        if (stillSamePage) {
+          dState.activeDiaryId = saved.id;
+          dState.isLocked = Boolean(saved.isLocked);
+        }
+
+        const unchangedDuringSave = dState.dirtySeq === saveSeq && stillSamePage;
+        if (unchangedDuringSave || options.sealImmediately) {
+          clearDraft(targetIdAtStart || targetDate);
+          clearDraft(saved.id);
+          if (stillSamePage) dState.isDirty = false;
+        } else if (!stillSamePage) {
+          clearDraft(targetIdAtStart || targetDate);
+        } else {
+          shouldReschedule = true;
+        }
+
+        const hm = bridge()?.getStudyClockNow?.().hhmm || "";
+        if (saved.isLocked && options.sealImmediately) {
           dState.unlockedCache.delete(saved.id);
           dState.unlockedPins.delete(saved.id);
+          if (stillSamePage) loadDiaryIntoEditor(saved);
+          bridge().showToast("已采用 AES-256-GCM 端到端火漆封缄", 2200);
+        } else {
+          if (saved.isLocked && pin) {
+            dState.unlockedCache.set(saved.id, plain);
+            dState.unlockedPins.set(saved.id, pin);
+          } else {
+            dState.unlockedCache.delete(saved.id);
+            dState.unlockedPins.delete(saved.id);
+          }
+          if (stillSamePage) {
+            $("diary-delete-btn").hidden = false;
+            if (draftStatus && unchangedDuringSave) {
+              draftStatus.textContent = saved.isLocked
+                ? `已加密同步${hm ? ` · ${hm}` : ""}`
+                : `已同步${hm ? ` · ${hm}` : ""}`;
+            }
+            renderDayEntriesStrip();
+            renderOnThisDayPostcard();
+            applySheetAppearance();
+          }
+          if (!silent) {
+            bridge().showToast(saved.isLocked ? "加密日记已同步更新" : "日记已妥帖归档", 1600);
+          }
         }
-        $("diary-delete-btn").hidden = false;
-        if (draftStatus) {
-          draftStatus.textContent = saved.isLocked
-            ? `已加密同步${hm ? ` · ${hm}` : ""}`
-            : `已同步${hm ? ` · ${hm}` : ""}`;
+        updateDockDiaryBadge();
+        return true;
+      } catch {
+        if (!silent) bridge().showToast("网络波动，未能完成保存，请重试", 2200);
+        return false;
+      } finally {
+        dState.isSaving = false;
+        dState.inFlightSavePromise = null;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "落墨封存";
         }
-        renderDayEntriesStrip();
-        renderOnThisDayPostcard();
-        applySheetAppearance();
-        if (!silent) {
-          bridge().showToast(saved.isLocked ? "加密日记已同步更新" : "日记已妥帖归档", 1600);
+        if (shouldReschedule && dState.isDirty) {
+          scheduleDiaryAutoSave();
         }
       }
-      updateDockDiaryBadge();
-    } finally {
-      dState.isSaving = false;
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = "落墨封存";
-      }
-    }
+    };
+
+    const p = runSave();
+    dState.inFlightSavePromise = p;
+    return p;
   }
 
   async function deleteCurrentDiary() {
-    if (!dState.activeDiaryId) return;
+    const delBtn = $("diary-delete-btn");
+    if (!dState.activeDiaryId || delBtn?.disabled) return;
     if (!window.confirm("确定要永久删除这篇日记吗？删除后无法恢复。")) return;
     const id = dState.activeDiaryId;
-    const res = await bridge().apiFetch(`/diaries/${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (!res.ok) {
-      bridge().showToast(res.data?.error || "删除失败", 1800);
-      return;
+    if (delBtn) delBtn.disabled = true;
+    try {
+      const res = await bridge().apiFetch(`/diaries/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res.ok) {
+        bridge().showToast(res.data?.error || "删除失败", 1800);
+        return;
+      }
+      bridge().state.diaries = bridge().state.diaries.filter((d) => d.id !== id);
+      dState.unlockedCache.delete(id);
+      dState.unlockedPins.delete(id);
+      updateDockDiaryBadge();
+      bridge().showToast("已移除该篇日记", 1400);
+      loadDateForWriting(dState.selectedDate);
+    } finally {
+      if (delBtn) delBtn.disabled = false;
     }
-    bridge().state.diaries = bridge().state.diaries.filter((d) => d.id !== id);
-    dState.unlockedCache.delete(id);
-    dState.unlockedPins.delete(id);
-    updateDockDiaryBadge();
-    bridge().showToast("已移除该篇日记", 1400);
-    loadDateForWriting(dState.selectedDate);
   }
 
   /* ======================== LOCK MODAL (E2EE) ======================== */
@@ -1250,6 +1380,8 @@
 
   async function handleLockFormSubmit(ev) {
     ev.preventDefault();
+    const submitBtn = $("diary-lock-submit");
+    if (submitBtn?.disabled) return;
     const pin = ($("diary-pin-input")?.value || "").trim();
     const confirmPin = ($("diary-pin-confirm")?.value || "").trim();
     const errEl = $("diary-lock-error");
@@ -1261,41 +1393,58 @@
       return;
     }
 
-    if (dState.lockModalMode === "lock") {
-      if (pin !== confirmPin) {
-        errEl.textContent = "两次输入的口令不一致，请核对后再封缄。";
+    const origText = submitBtn ? submitBtn.textContent : "";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = dState.lockModalMode === "lock" ? "正在加密封缄…" : "正在解密启封…";
+    }
+    try {
+      if (dState.lockModalMode === "lock") {
+        if (pin !== confirmPin) {
+          errEl.textContent = "两次输入的口令不一致，请核对后再封缄。";
+          errEl.hidden = false;
+          return;
+        }
+        const savedOk = await saveCurrentDiary({ forceLock: true, pinForLock: pin, sealImmediately: true });
+        if (!savedOk) {
+          errEl.textContent = "加密封缄未能同步至云端，请检查内容或网络后重试。";
+          errEl.hidden = false;
+          return;
+        }
+        bridge().closeModal("diary-lock-modal");
+        if (window.StudyAtelier && typeof window.StudyAtelier.playWaxSealAnimation === "function") {
+          window.StudyAtelier.playWaxSealAnimation("seal");
+        }
+        return;
+      }
+
+      // Unlock mode
+      const target = getDiaries().find((d) => d.id === dState.lockTargetId);
+      if (!target || !target.encryptedBlob) {
+        errEl.textContent = "未找到对应的密文记录。";
         errEl.hidden = false;
         return;
       }
-      bridge().closeModal("diary-lock-modal");
-      if (window.StudyAtelier && typeof window.StudyAtelier.playWaxSealAnimation === "function") {
-        window.StudyAtelier.playWaxSealAnimation("seal");
+      try {
+        const plain = await decryptDiaryPayload(pin, target.encryptedBlob);
+        dState.unlockedCache.set(target.id, plain);
+        dState.unlockedPins.set(target.id, pin);
+        scheduleE2eeAutoRelock();
+        bridge().closeModal("diary-lock-modal");
+        if (window.StudyAtelier && typeof window.StudyAtelier.playWaxSealAnimation === "function") {
+          window.StudyAtelier.playWaxSealAnimation("unseal");
+        }
+        loadDiaryIntoEditor(target);
+        bridge().showToast("火漆已启封（仅在当前会话内存中明文展示）", 2000);
+      } catch {
+        errEl.textContent = "口令不正确，解密校验未通过。";
+        errEl.hidden = false;
       }
-      await saveCurrentDiary({ forceLock: true, pinForLock: pin, sealImmediately: true });
-      return;
-    }
-
-    // Unlock mode
-    const target = getDiaries().find((d) => d.id === dState.lockTargetId);
-    if (!target || !target.encryptedBlob) {
-      errEl.textContent = "未找到对应的密文记录。";
-      errEl.hidden = false;
-      return;
-    }
-    try {
-      const plain = await decryptDiaryPayload(pin, target.encryptedBlob);
-      dState.unlockedCache.set(target.id, plain);
-      dState.unlockedPins.set(target.id, pin);
-      scheduleE2eeAutoRelock();
-      bridge().closeModal("diary-lock-modal");
-      if (window.StudyAtelier && typeof window.StudyAtelier.playWaxSealAnimation === "function") {
-        window.StudyAtelier.playWaxSealAnimation("unseal");
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origText;
       }
-      loadDiaryIntoEditor(target);
-      bridge().showToast("火漆已启封（仅在当前会话内存中明文展示）", 2000);
-    } catch {
-      errEl.textContent = "口令不正确，解密校验未通过。";
-      errEl.hidden = false;
     }
   }
 
@@ -1497,8 +1646,9 @@
         }
 
         const snippet = (r.content || "").replace(/\s+/g, " ").trim().slice(0, 130);
-        const thumb = r.photos && r.photos.length
-          ? `<div class="dac-thumb"><img src="${r.photos[0].dataUrl}" alt="日记照片缩略图" loading="lazy" decoding="async">${r.photos.length > 1 ? `<span>+${r.photos.length - 1}</span>` : ""}</div>`
+        const safeThumb = r.photos && r.photos.length ? sanitizeImageDataUrl(r.photos[0].dataUrl) : "";
+        const thumb = safeThumb
+          ? `<div class="dac-thumb"><img src="${escapeHtml(safeThumb)}" alt="日记照片缩略图" loading="lazy" decoding="async">${r.photos.length > 1 ? `<span>+${r.photos.length - 1}</span>` : ""}</div>`
           : "";
         const sensory = [r.weather, r.location, r.bgm ? `♪ ${r.bgm}` : ""].filter(Boolean).join(" · ");
 
@@ -1561,7 +1711,7 @@
           <span class="polaroid-tape" aria-hidden="true"></span>
           <div class="polaroid-3d-inner">
             <div class="polaroid-face polaroid-face-front">
-              <img src="${it.photo.dataUrl}" alt="${escapeHtml(it.photo.caption || it.diary.diaryDate)}" data-wall-zoom="${idx}" loading="lazy" decoding="async">
+              <img src="${escapeHtml(sanitizeImageDataUrl(it.photo.dataUrl))}" alt="${escapeHtml(it.photo.caption || it.diary.diaryDate)}" data-wall-zoom="${idx}" loading="lazy" decoding="async">
               <figcaption>
                 <div>
                   <strong>${escapeHtml(it.photo.caption || it.diary.title || "日常切片")}</strong>
@@ -1613,7 +1763,7 @@
         if (prev) window.clearTimeout(prev);
         wallBackNoteTimers.set(idx, window.setTimeout(() => {
           wallBackNoteTimers.delete(idx);
-          savePhotoBackNote(it.photo, val);
+          savePhotoBackNote(it.photo, val, Boolean(it.diary?.isLocked));
         }, DIARY_CONSTRAINTS.BACKNOTE_DEBOUNCE_MS));
       });
     });
@@ -1773,7 +1923,12 @@
         const photosHtml = (d.photos || []).length
           ? `<div class="book-photos">${d.photos
               .map(
-                (p) => `<figure class="book-photo"><img src="${p.dataUrl}" alt="${escapeHtml(p.caption || "")}" loading="lazy" decoding="async">${p.caption ? `<figcaption>${escapeHtml(p.caption)}</figcaption>` : ""}</figure>`
+                (p) => {
+                  const safeUrl = sanitizeImageDataUrl(p.dataUrl);
+                  return safeUrl
+                    ? `<figure class="book-photo"><img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(p.caption || "")}" loading="lazy" decoding="async">${p.caption ? `<figcaption>${escapeHtml(p.caption)}</figcaption>` : ""}</figure>`
+                    : "";
+                }
               )
               .join("")}</div>`
           : "";
@@ -2069,7 +2224,12 @@
     // Ctrl+S / Cmd+S shortcut while inside Diary view
     document.addEventListener("keydown", (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
-        if (bridge()?.state?.activeView === "diary" && dState.subTab === "write") {
+        const anyModalOpen =
+          document.body.classList.contains("is-modal-open") ||
+          Array.from(document.querySelectorAll(".modal-overlay")).some((m) =>
+            window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(m) : !m.hidden
+          );
+        if (bridge()?.state?.activeView === "diary" && dState.subTab === "write" && !anyModalOpen) {
           ev.preventDefault();
           saveCurrentDiary();
         }

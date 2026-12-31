@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-time-phase="afternoon">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
     <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
     <meta name="theme-color" content="#F6F1EA">
@@ -84,15 +84,25 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="journal.css?v=20261231g">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20261214p">
+    <link rel="stylesheet" href="journal.css?v=20270101c">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20270101c">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20261206p">
-    <link rel="stylesheet" href="sanctuary-motion.css?v=20261206p">
-    <link rel="stylesheet" href="sanctuary-expression.css?v=20261231a">
+    <link rel="stylesheet" href="sanctuary-motion.css?v=20270101c">
+    <link rel="stylesheet" href="sanctuary-expression.css?v=20270101c" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="sanctuary-expression.css?v=20270101c"></noscript>
     <link rel="stylesheet" href="sanctuary-google.css?v=20261206p" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="sanctuary-google.css?v=20261206p"></noscript>
   </head>
-  <body data-time-phase="afternoon">
+  <body>
+    <script>
+      (function () {
+        var p = document.documentElement.getAttribute("data-time-phase");
+        if (p) {
+          document.body.setAttribute("data-time-phase", p);
+          if (p === "night") document.body.classList.add("dark-mode");
+        }
+      })();
+    </script>
     <!-- Hidden SVG Filter Library: Xuan-Paper Fiber Noise & Dry-Brush Cinnabar Seal -->
     <svg class="svg-filter-defs" width="0" height="0" aria-hidden="true" focusable="false">
       <defs>
@@ -4004,17 +4014,17 @@
     <!-- Core Study scripts (all deferred for non-blocking HTML parse; Reader/Birds/WindowGallery ~646 KB lazy-loaded on demand!) -->
     <script src="../assets/site-sso.js?v=20261206a" defer></script>
     <script src="../assets/withnana-security.js?v=20261214m" defer></script>
-    <script src="../assets/space-presence.js?v=20261231g" defer></script>
+    <script src="../assets/space-presence.js?v=20270101c" defer></script>
     <script src="sanctuary-astronomy.js?v=20261206p" defer></script>
     <script src="wisdom-bank.js?v=20261206p" defer></script>
     <script src="sanctuary-seal.js?v=20261206p" defer></script>
     <script src="sanctuary-motion.js?v=20261206p" defer></script>
-    <script src="journal.js?v=20261231g" defer></script>
-    <script src="diary.js?v=20261206p" defer></script>
-    <script src="sanctuary-window-scenes.js?v=20261206p" defer></script>
-    <script src="sanctuary-atelier.js?v=20261206p" defer></script>
-    <script src="sanctuary-craft.js?v=20261227b" defer></script>
-    <script src="sanctuary-google.js?v=20261206p" defer></script>
-    <script src="sanctuary-expression.js?v=20261231a" defer></script>
+    <script src="journal.js?v=20270101c" defer></script>
+    <script src="diary.js?v=20270101c" defer></script>
+    <script src="sanctuary-window-scenes.js?v=20270101c" defer></script>
+    <script src="sanctuary-atelier.js?v=20270101c" defer></script>
+    <script src="sanctuary-craft.js?v=20270101c" defer></script>
+    <script src="sanctuary-google.js?v=20270101c" defer></script>
+    <script src="sanctuary-expression.js?v=20270101c" defer></script>
   </body>
 </html>

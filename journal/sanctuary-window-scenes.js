@@ -683,7 +683,7 @@
       sceneAtmosphereAnim.nightWash = targetNightWash;
       sceneAtmosphereAnim.lastPhase = phase;
     } else {
-      const safeDt = Math.max(0.008, Math.min(0.08, Number(dt) || 0.016));
+      const safeDt = Math.max(0.008, Math.min(0.2, Number(dt) || 0.016));
       sceneAtmosphereAnim.nightWash +=
         (targetNightWash - sceneAtmosphereAnim.nightWash) * (1 - Math.exp(-safeDt * 1.45));
       sceneAtmosphereAnim.lastPhase = phase;

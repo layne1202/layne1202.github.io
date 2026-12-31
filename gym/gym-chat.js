@@ -134,6 +134,7 @@
 
     // Voice recorder state
     recording: false,
+    recPending: false,
     recorder: null,
     recStream: null,
     recChunks: [],
@@ -1334,9 +1335,19 @@
   }
 
   function cleanupRecorder() {
+    chat.recCancel = true;
+    chat.recPending = false;
     if (chat.recTimer) {
       clearInterval(chat.recTimer);
       chat.recTimer = 0;
+    }
+    if (chat.recorder) {
+      try {
+        chat.recorder.onstop = null;
+        chat.recorder.ondataavailable = null;
+        if (chat.recorder.state !== "inactive") chat.recorder.stop();
+      } catch {}
+      chat.recorder = null;
     }
     if (chat.recStream) {
       chat.recStream.getTracks().forEach((t) => {
@@ -1364,14 +1375,23 @@
   }
 
   async function startVoiceRecording(clientY = 0) {
-    if (chat.recording) return;
+    if (chat.recording || chat.recPending) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       KR().showToast("当前浏览器不支持录音，请使用新版 Safari / Chrome（HTTPS）", 2600);
       return;
     }
+    chat.recPending = true;
+    chat.recCancel = false;
     stopAudioPlayback();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!chat.recPending || chat.recCancel || document.hidden) {
+        stream.getTracks().forEach((t) => {
+          try { t.stop(); } catch {}
+        });
+        cleanupRecorder();
+        return;
+      }
       const mimeCandidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
       const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream);
@@ -1383,6 +1403,7 @@
       chat.recCancel = false;
       chat.recStartY = clientY;
       chat.recStartMs = Date.now();
+      chat.recPending = false;
       chat.recording = true;
 
       try {
@@ -1459,6 +1480,12 @@
   }
 
   function finishVoiceRecording(cancel = false) {
+    if (chat.recPending && !chat.recording) {
+      chat.recCancel = true;
+      chat.recPending = false;
+      cleanupRecorder();
+      return;
+    }
     if (!chat.recording || !chat.recorder) return;
     chat.recCancel = cancel;
     try {
@@ -1609,11 +1636,25 @@
     return [];
   }
 
+  function renderRecentEmojiGrid() {
+    const recentWrap = $("kr-emoji-recent-wrap");
+    const recentGrid = $("kr-emoji-recent-grid");
+    if (!recentWrap || !recentGrid) return;
+    const showRecent = (chat.emojiTab || "wechat") === "wechat" && chat.recentEmojis.length > 0;
+    recentWrap.hidden = !showRecent;
+    if (showRecent) {
+      recentGrid.innerHTML = chat.recentEmojis
+        .slice(0, 8)
+        .map((e) => `<button type="button" class="kr-emoji-btn" data-insert-emoji="${escapeHtml(e)}" aria-label="${escapeHtml(e)}">${e}</button>`)
+        .join("");
+    }
+  }
+
   function recordRecentEmoji(emoji) {
     if (!emoji) return;
     chat.recentEmojis = [emoji, ...chat.recentEmojis.filter((e) => e !== emoji)].slice(0, 16);
     try { localStorage.setItem(RECENT_EMOJI_KEY, JSON.stringify(chat.recentEmojis)); } catch {}
-    if (chat.emojiTab === "wechat") renderEmojiPanel();
+    if (chat.emojiTab === "wechat") renderRecentEmojiGrid();
   }
 
   function insertEmojiAtCursor(emoji) {
@@ -1682,16 +1723,7 @@
 
     stGrid.hidden = true;
     mainGrid.hidden = false;
-    if (recentWrap && recentGrid) {
-      const showRecent = tab === "wechat" && chat.recentEmojis.length > 0;
-      recentWrap.hidden = !showRecent;
-      if (showRecent) {
-        recentGrid.innerHTML = chat.recentEmojis
-          .slice(0, 8)
-          .map((e) => `<button type="button" class="kr-emoji-btn" data-insert-emoji="${escapeHtml(e)}" aria-label="${escapeHtml(e)}">${e}</button>`)
-          .join("");
-      }
-    }
+    renderRecentEmojiGrid();
     const list = EMOJI_SETS[tab] || EMOJI_SETS.wechat;
     mainGrid.innerHTML = list
       .map((e) => `<button type="button" class="kr-emoji-btn" data-insert-emoji="${escapeHtml(e)}" aria-label="${escapeHtml(e)}">${e}</button>`)
@@ -1777,13 +1809,18 @@
     });
     $("kr-wallet-list")?.addEventListener("click", async (ev) => {
       const cpnBtn = ev.target.closest("[data-coupon-redeem]");
-      if (!cpnBtn) return;
-      const msg = await interactMessage(cpnBtn.dataset.couponRedeem, { action: "coupon_redeem" });
-      if (msg) {
-        renderHeader();
-        renderWalletModal();
-        KR().spawnKineticConfetti?.();
-        KR().showToast("奖励券核销成功！截图去找 TA 兑现吧 🎟️", 2400);
+      if (!cpnBtn || cpnBtn.disabled) return;
+      cpnBtn.disabled = true;
+      try {
+        const msg = await interactMessage(cpnBtn.dataset.couponRedeem, { action: "coupon_redeem" });
+        if (msg) {
+          renderHeader();
+          renderWalletModal();
+          KR().spawnKineticConfetti?.();
+          KR().showToast("奖励券核销成功！截图去找 TA 兑现吧 🎟️", 2400);
+        }
+      } finally {
+        cpnBtn.disabled = false;
       }
     });
 
@@ -1817,7 +1854,7 @@
         return;
       }
 
-      // Partner avatar double-tap inside timeline
+      // Avatar tap inside timeline: partner double-tap pokes; own avatar opens Avatar & Status modal
       const avBtn = ev.target.closest("[data-msg-avatar]");
       if (avBtn) {
         if (avBtn.dataset.msgAvatar === KR().partnerRole()) {
@@ -1828,6 +1865,9 @@
           } else {
             chat.lastAvatarTapMs = now;
           }
+        } else if (avBtn.dataset.msgAvatar === KR().myRole()) {
+          ev.stopPropagation();
+          openStatusModal();
         }
         return;
       }
@@ -1844,17 +1884,23 @@
       const invAct = ev.target.closest("[data-inv-act]");
       if (invAct) {
         ev.stopPropagation();
-        const dec = invAct.dataset.invDec;
-        const msg = await interactMessage(invAct.dataset.invAct, {
-          action: "invite_respond",
-          decision: dec,
-          note: dec === "accepted" ? "一言为定，准时赴约！" : "今天有点累，咱们改天补上好不好～"
-        });
-        if (msg && dec === "accepted") {
-          KR().spawnKineticConfetti?.();
-          KR().showToast("已应战赴约！期待一起流汗 ✦", 2000);
-        } else if (msg) {
-          KR().showToast("已向 TA 撒娇申请改期 🥺", 1800);
+        if (invAct.disabled) return;
+        invAct.disabled = true;
+        try {
+          const dec = invAct.dataset.invDec;
+          const msg = await interactMessage(invAct.dataset.invAct, {
+            action: "invite_respond",
+            decision: dec,
+            note: dec === "accepted" ? "一言为定，准时赴约！" : "今天有点累，咱们改天补上好不好～"
+          });
+          if (msg && dec === "accepted") {
+            KR().spawnKineticConfetti?.();
+            KR().showToast("已应战赴约！期待一起流汗 ✦", 2000);
+          } else if (msg) {
+            KR().showToast("已向 TA 撒娇申请改期 🥺", 1800);
+          }
+        } finally {
+          invAct.disabled = false;
         }
         return;
       }
@@ -1985,13 +2031,19 @@
       const syncReadyBtn = ev.target.closest("[data-sync-ready]");
       if (syncReadyBtn) {
         ev.stopPropagation();
-        const updated = await interactMessage(syncReadyBtn.dataset.syncReady, { action: "sync_ready" });
-        if (updated) {
-          KR().showToast("✦ 已标记就位！", 1600);
-          const rr = updated.payload?.readyRoles || [];
-          if (rr.includes("him") && rr.includes("her")) {
-            KR().launchSyncCountdown?.(updated.payload?.title || "一起开始啦");
+        if (syncReadyBtn.disabled) return;
+        syncReadyBtn.disabled = true;
+        try {
+          const updated = await interactMessage(syncReadyBtn.dataset.syncReady, { action: "sync_ready" });
+          if (updated) {
+            KR().showToast("✦ 已标记就位！", 1600);
+            const rr = updated.payload?.readyRoles || [];
+            if (rr.includes("him") && rr.includes("her")) {
+              KR().launchSyncCountdown?.(updated.payload?.title || "一起开始啦");
+            }
           }
+        } finally {
+          syncReadyBtn.disabled = false;
         }
         return;
       }
@@ -2010,23 +2062,21 @@
         return;
       }
 
-      // Click own avatar in timeline -> open Avatar & Status modal
-      const avTap = ev.target.closest("[data-msg-avatar]");
-      if (avTap && avTap.dataset.msgAvatar === KR().myRole()) {
-        ev.stopPropagation();
-        openStatusModal();
-        return;
-      }
-
       // Coupon Redeem
       const cpnBtn = ev.target.closest("[data-coupon-redeem]");
       if (cpnBtn) {
         ev.stopPropagation();
-        const msg = await interactMessage(cpnBtn.dataset.couponRedeem, { action: "coupon_redeem" });
-        if (msg) {
-          renderHeader();
-          KR().spawnKineticConfetti?.();
-          KR().showToast("奖励券核销成功！截图去找 TA 兑现吧 🎟️", 2400);
+        if (cpnBtn.disabled) return;
+        cpnBtn.disabled = true;
+        try {
+          const msg = await interactMessage(cpnBtn.dataset.couponRedeem, { action: "coupon_redeem" });
+          if (msg) {
+            renderHeader();
+            KR().spawnKineticConfetti?.();
+            KR().showToast("奖励券核销成功！截图去找 TA 兑现吧 🎟️", 2400);
+          }
+        } finally {
+          cpnBtn.disabled = false;
         }
         return;
       }
@@ -2149,6 +2199,10 @@
         }
       });
       holdBtn.addEventListener("pointerup", () => {
+        if (chat.recPending && !chat.recording) {
+          finishVoiceRecording(true);
+          return;
+        }
         if (!chat.recording) return;
         const heldMs = Date.now() - chat.recPointerDownMs;
         // Quick tap (< 260ms) enters hands-free tap-to-stop mode for desktop & accessibility!
@@ -2162,7 +2216,7 @@
         finishVoiceRecording(chat.recCancel);
       });
       holdBtn.addEventListener("pointercancel", () => {
-        if (chat.recording && !chat.tapToggleMode) finishVoiceRecording(true);
+        if (chat.recPending || (chat.recording && !chat.tapToggleMode)) finishVoiceRecording(true);
       });
     }
 
@@ -2258,42 +2312,56 @@
     });
     $("kr-chat-invite-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const msg = await postMessage(
-        {
-          msgType: "invite",
-          payload: {
-            sport: chat.inviteSport,
-            scheduledTime: $("kr-inv-time").value.trim() || "今晚 20:00",
-            location: $("kr-inv-loc").value.trim(),
-            note: $("kr-inv-note").value.trim()
-          }
-        },
-        { rainEmoji: "🤝" }
-      );
-      if (msg) {
-        KR().closeModal("kr-chat-invite-modal");
-        KR().showToast("约练邀请函已发出 ✦", 1800);
+      const subBtn = ev.currentTarget.querySelector('button[type="submit"]');
+      if (subBtn?.disabled) return;
+      if (subBtn) subBtn.disabled = true;
+      try {
+        const msg = await postMessage(
+          {
+            msgType: "invite",
+            payload: {
+              sport: chat.inviteSport,
+              scheduledTime: $("kr-inv-time").value.trim() || "今晚 20:00",
+              location: $("kr-inv-loc").value.trim(),
+              note: $("kr-inv-note").value.trim()
+            }
+          },
+          { rainEmoji: "🤝" }
+        );
+        if (msg) {
+          KR().closeModal("kr-chat-invite-modal");
+          KR().showToast("约练邀请函已发出 ✦", 1800);
+        }
+      } finally {
+        if (subBtn) subBtn.disabled = false;
       }
     });
 
     // Coupon Modal Form
     $("kr-chat-coupon-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const msg = await postMessage(
-        {
-          msgType: "coupon",
-          payload: {
-            emoji: $("kr-cpn-emoji").value.trim() || "🎟️",
-            title: $("kr-cpn-title").value.trim(),
-            desc: $("kr-cpn-desc").value.trim(),
-            conditionWorkouts: Number($("kr-cpn-cond").value) || 0
-          }
-        },
-        { confetti: true }
-      );
-      if (msg) {
-        KR().closeModal("kr-chat-coupon-modal");
-        KR().showToast("奖励券已送达给 TA 🎟️", 1900);
+      const subBtn = ev.currentTarget.querySelector('button[type="submit"]');
+      if (subBtn?.disabled) return;
+      if (subBtn) subBtn.disabled = true;
+      try {
+        const msg = await postMessage(
+          {
+            msgType: "coupon",
+            payload: {
+              emoji: $("kr-cpn-emoji").value.trim() || "🎟️",
+              title: $("kr-cpn-title").value.trim(),
+              desc: $("kr-cpn-desc").value.trim(),
+              conditionWorkouts: Number($("kr-cpn-cond").value) || 0
+            }
+          },
+          { confetti: true }
+        );
+        if (msg) {
+          KR().closeModal("kr-chat-coupon-modal");
+          KR().showToast("奖励券已送达给 TA 🎟️", 1900);
+        }
+      } finally {
+        if (subBtn) subBtn.disabled = false;
       }
     });
 
@@ -2328,17 +2396,24 @@
         KR().showToast(err?.message || "头像处理失败", 2400);
       }
     });
-    $("kr-status-av-reset")?.addEventListener("click", async () => {
-      const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/status`, {
-        method: "PUT",
-        body: JSON.stringify({ avatarData: "" })
-      });
-      if (res.ok && res.data?.partnerStatuses) {
-        getState().partnerStatuses = res.data.partnerStatuses;
-        renderStatusAvatarPreview();
-        renderHeader();
-        renderTimeline({ forceFull: true });
-        KR().showToast("已恢复默认文字头像", 1800);
+    $("kr-status-av-reset")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/status`, {
+          method: "PUT",
+          body: JSON.stringify({ avatarData: "" })
+        });
+        if (res.ok && res.data?.partnerStatuses) {
+          getState().partnerStatuses = res.data.partnerStatuses;
+          renderStatusAvatarPreview();
+          renderHeader();
+          renderTimeline({ forceFull: true });
+          KR().showToast("已恢复默认文字头像", 1800);
+        }
+      } finally {
+        btn.disabled = false;
       }
     });
 
@@ -2353,45 +2428,59 @@
       };
       $("kr-status-presets").querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
     });
-    $("kr-status-clear-btn")?.addEventListener("click", async () => {
-      const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/status`, {
-        method: "PUT",
-        body: JSON.stringify({ clearStatus: true, restDay: false })
-      });
-      if (res.ok && res.data?.partnerStatuses) {
-        const st = getState();
-        st.partnerStatuses = res.data.partnerStatuses;
-        if (res.data.restDays) st.restDays = res.data.restDays;
-        KR().recomputeClientSummary?.();
-        KR().markTabsDirty("today", "logs");
-        renderHeader();
-        KR().closeModal("kr-chat-status-modal");
-        KR().showToast("已清除当前状态");
+    $("kr-status-clear-btn")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/status`, {
+          method: "PUT",
+          body: JSON.stringify({ clearStatus: true, restDay: false })
+        });
+        if (res.ok && res.data?.partnerStatuses) {
+          const st = getState();
+          st.partnerStatuses = res.data.partnerStatuses;
+          if (res.data.restDays) st.restDays = res.data.restDays;
+          KR().recomputeClientSummary?.();
+          KR().markTabsDirty("today", "logs");
+          renderHeader();
+          KR().closeModal("kr-chat-status-modal");
+          KR().showToast("已清除当前状态");
+        }
+      } finally {
+        btn.disabled = false;
       }
     });
     $("kr-chat-status-form")?.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const body = {
-        pokeSuffix: $("kr-status-poke-suffix").value.trim(),
-        restDay: Boolean(chat.selectedStatus.restDay)
-      };
-      if (chat.selectedStatus.text) {
-        body.statusEmoji = chat.selectedStatus.emoji;
-        body.statusText = chat.selectedStatus.text;
-      }
-      const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/status`, {
-        method: "PUT",
-        body: JSON.stringify(body)
-      });
-      if (res.ok && res.data?.partnerStatuses) {
-        const st = getState();
-        st.partnerStatuses = res.data.partnerStatuses;
-        if (res.data.restDays) st.restDays = res.data.restDays;
-        KR().recomputeClientSummary?.();
-        KR().markTabsDirty("today", "logs");
-        renderHeader();
-        KR().closeModal("kr-chat-status-modal");
-        KR().showToast(body.restDay ? "已开启温柔休整日 · 连胜保护盾生效 🫖🛡️" : "状态与拍一拍已更新 ✦", 2200);
+      const subBtn = ev.currentTarget.querySelector('button[type="submit"]');
+      if (subBtn?.disabled) return;
+      if (subBtn) subBtn.disabled = true;
+      try {
+        const body = {
+          pokeSuffix: $("kr-status-poke-suffix").value.trim(),
+          restDay: Boolean(chat.selectedStatus.restDay)
+        };
+        if (chat.selectedStatus.text) {
+          body.statusEmoji = chat.selectedStatus.emoji;
+          body.statusText = chat.selectedStatus.text;
+        }
+        const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/status`, {
+          method: "PUT",
+          body: JSON.stringify(body)
+        });
+        if (res.ok && res.data?.partnerStatuses) {
+          const st = getState();
+          st.partnerStatuses = res.data.partnerStatuses;
+          if (res.data.restDays) st.restDays = res.data.restDays;
+          KR().recomputeClientSummary?.();
+          KR().markTabsDirty("today", "logs");
+          renderHeader();
+          KR().closeModal("kr-chat-status-modal");
+          KR().showToast(body.restDay ? "已开启温柔休整日 · 连胜保护盾生效 🫖🛡️" : "状态与拍一拍已更新 ✦", 2200);
+        }
+      } finally {
+        if (subBtn) subBtn.disabled = false;
       }
     });
 
@@ -2400,6 +2489,7 @@
       if (document.hidden) {
         stopPolling();
         stopAudioPlayback();
+        if (chat.recording || chat.recPending) finishVoiceRecording(true);
       } else if (getState()?.authenticated) {
         markChatActiveNow();
         runIncrementalPoll();
@@ -2460,6 +2550,9 @@
       clearReplyQuote();
       setDrawer("");
       resetTimelineCache();
+      chat.sendQueue.length = 0;
+      chat.sendingQueue = false;
+      chat.pendingNewFromPartner = 0;
       chat.failedDrafts.clear();
     },
     shareWorkoutCard

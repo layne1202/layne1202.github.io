@@ -3891,7 +3891,8 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const coverData = d.coverData ? sanitizeImageRef(d.coverData, 260_000) : "";
     const videoSource = d.videoSource === "url" ? "url" : "gdrive";
     const videoDriveId = cleanStr(d.videoDriveId || "", 120);
-    const videoUrl = cleanStr(d.videoUrl || "", 400);
+    const rawVideoUrl = cleanStr(d.videoUrl || "", 400);
+    const videoUrl = !rawVideoUrl || /^(?:https?:\/\/|\/)/i.test(rawVideoUrl) ? rawVideoUrl : "";
     const articleBody = cleanMultiline(d.articleBody || "", 4000);
     const steps = (Array.isArray(d.steps) ? d.steps : []).slice(0, 16).map((st) => ({
       title: cleanStr(st?.title || "", 60),
@@ -4586,6 +4587,35 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
       const d = parsed.data || {};
       const now = new Date().toISOString();
+      const allowedCats = ["daily", "workout", "life", "posture", "stretch", "period", "core", "cardio", "article"];
+      const nextCategory = d.category !== undefined
+        ? (allowedCats.includes(d.category) ? d.category : existing.category)
+        : existing.category;
+      const nextStepsJson = Array.isArray(d.steps)
+        ? JSON.stringify(
+            d.steps.slice(0, 16).map((st) => ({
+              title: cleanStr(st?.title || "", 60),
+              desc: cleanMultiline(st?.desc || "", 500),
+              tip: cleanStr(st?.tip || "", 140),
+              imageData: st?.imageData ? sanitizeImageRef(st.imageData, 280_000) : ""
+            })).filter((st) => st.title || st.desc || st.imageData)
+          )
+        : existing.steps_json;
+      const nextChaptersJson = Array.isArray(d.chapters)
+        ? JSON.stringify(
+            d.chapters.slice(0, 20).map((ch) => ({
+              timeSec: Math.max(0, Math.min(7200, Math.round(Number(ch?.timeSec) || 0))),
+              label: cleanStr(ch?.label || "", 40)
+            })).filter((ch) => ch.label)
+          )
+        : existing.chapters_json;
+      const nextTagsJson = Array.isArray(d.tags)
+        ? JSON.stringify(d.tags.slice(0, 8).map((t) => cleanStr(t, 24)).filter(Boolean))
+        : existing.tags_json;
+      const cleanVideoUrl = (v) => {
+        const s = cleanStr(v || "", 400);
+        return !s || /^(?:https?:\/\/|\/)/i.test(s) ? s : "";
+      };
       await env.DB
         .prepare(
           `UPDATE gym_guides
@@ -4597,14 +4627,14 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         .bind(
           d.title !== undefined ? cleanStr(d.title, 80) || existing.title : existing.title,
           d.subtitle !== undefined ? cleanStr(d.subtitle, 140) : existing.subtitle,
-          d.category !== undefined ? cleanStr(d.category, 24) : existing.category,
+          nextCategory,
           d.durationSec !== undefined ? Math.max(0, Math.min(7200, Math.round(Number(d.durationSec) || 0))) : existing.duration_sec,
           d.coverData !== undefined ? (d.coverData ? sanitizeImageRef(d.coverData, 260_000) : "") : existing.cover_data,
-          d.videoUrl !== undefined ? cleanStr(d.videoUrl, 400) : existing.video_url,
+          d.videoUrl !== undefined ? cleanVideoUrl(d.videoUrl) : existing.video_url,
           d.articleBody !== undefined ? cleanMultiline(d.articleBody, 4000) : existing.article_body,
-          Array.isArray(d.steps) ? JSON.stringify(d.steps.slice(0, 16)) : existing.steps_json,
-          Array.isArray(d.chapters) ? JSON.stringify(d.chapters.slice(0, 20)) : existing.chapters_json,
-          Array.isArray(d.tags) ? JSON.stringify(d.tags.slice(0, 8)) : existing.tags_json,
+          nextStepsJson,
+          nextChaptersJson,
+          nextTagsJson,
           d.isPeriodFriendly !== undefined ? (d.isPeriodFriendly ? 1 : 0) : existing.is_period_friendly,
           d.isPinned !== undefined ? (d.isPinned ? 1 : 0) : existing.is_pinned,
           now,

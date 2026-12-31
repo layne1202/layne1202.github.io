@@ -5,18 +5,18 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20270101b";
+const SW_VERSION = "20270101c";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [
   "/withnana/",
   "/withnana/favicon-64.png?v=20261214s",
   "/withnana/icon-192.png?v=20261214s",
-  "/withnana/withnana.css?v=20261214s",
-  "/withnana/withnana-cottage.css?v=20270101b",
-  "/withnana/withnana-luxury.css?v=20270101b",
-  "/withnana/withnana-period-sanctuary.js?v=20270101b",
-  "/withnana/withnana-nye-gala.js?v=20270101a",
+  "/withnana/withnana.css?v=20270101c",
+  "/withnana/withnana-cottage.css?v=20270101c",
+  "/withnana/withnana-luxury.css?v=20270101c",
+  "/withnana/withnana-period-sanctuary.js?v=20270101c",
+  "/withnana/withnana-nye-gala.js?v=20270101c",
   "/withnana/2026/",
   "/withnana/2026/memory-2026.css?v=20261231d",
   "/withnana/2026/memory-2026.js?v=20261231f",
@@ -24,29 +24,29 @@ const PRECACHE_URLS = [
   "/withnana/2026/art/eve-candle-glow.webp?v=20261231d",
   "/withnana/withnana-data.js?v=20261207zu",
   "/withnana/withnana-vista.js?v=20261209c",
-  "/withnana/withnana-cottage-data.js?v=20261229a",
-  "/withnana/withnana-cottage.js?v=20270101b",
-  "/withnana/withnana-delight.js?v=20261207y",
-  "/withnana/withnana.js?v=20270101b",
-  "/withnana/withnana-chat-bridge.js?v=20261214u",
-  "/withnana/withnana-chat-theme.css?v=20261214i",
-  "/withnana/withnana-map.js?v=20261214h",
+  "/withnana/withnana-cottage-data.js?v=20270101c",
+  "/withnana/withnana-cottage.js?v=20270101c",
+  "/withnana/withnana-delight.js?v=20270101c",
+  "/withnana/withnana.js?v=20270101c",
+  "/withnana/withnana-chat-bridge.js?v=20270101c",
+  "/withnana/withnana-chat-theme.css?v=20270101c",
+  "/withnana/withnana-map.js?v=20270101c",
   "/withnana/withnana-report.js?v=20261208i",
   "/withnana/art/living-day.webp?v=20261228b",
   "/withnana/art/living-night.webp?v=20261228b",
   "/withnana/art/lamp-off-patch.webp?v=20261207zg",
   "/gym/",
-  "/gym/gym.css?v=20261231g",
-  "/gym/gym-chat.css?v=20261207zp",
-  "/gym/gym-guides.css?v=20261215a",
-  "/gym/gym-strength.css?v=20261227c",
-  "/gym/gym.js?v=20261231g",
-  "/gym/gym-chat.js?v=20261214j",
-  "/gym/gym-guides.js?v=20261215a",
-  "/gym/gym-strength.js?v=20261229a",
+  "/gym/gym.css?v=20270101c",
+  "/gym/gym-chat.css?v=20270101c",
+  "/gym/gym-guides.css?v=20270101c",
+  "/gym/gym-strength.css?v=20270101c",
+  "/gym/gym.js?v=20270101c",
+  "/gym/gym-chat.js?v=20270101c",
+  "/gym/gym-guides.js?v=20270101c",
+  "/gym/gym-strength.js?v=20270101c",
   "/assets/site-sso.js?v=20261207m",
   "/assets/withnana-security.js?v=20261214s",
-  "/assets/space-presence.js?v=20261231g"
+  "/assets/space-presence.js?v=20270101c"
 ];
 
 self.addEventListener("install", (event) => {
@@ -120,16 +120,16 @@ self.addEventListener("fetch", (event) => {
           event.waitUntil(netPromise);
           return cached;
         }
-        return (await netPromise) || fetch(req);
+        return (await netPromise) || new Response("Offline", { status: 503, statusText: "Offline" });
       })
     );
     return;
   }
 
-  // Versioned static assets & WebP art plates (?v=... CSS/JS/WebP): Cache-First (~1ms) with persistent art cache
+  // Versioned static assets & WebP art plates (?v=... CSS/JS/WebP): Cache-First (~1ms) respecting ?v= versioning
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(req, { ignoreSearch: url.pathname.startsWith("/withnana/art/") });
+      const cached = await cache.match(req);
       if (cached) return cached;
       const res = await fetch(req);
       if (res && res.ok && res.status === 200) {

@@ -31,6 +31,35 @@
   let recSeconds = 0;
   let activeObjectUrls = [];
   let noteSaveTimer = null;
+  let pendingNoteIssueNum = null;
+  let pendingNoteVal = null;
+  let isStartingRecorder = false;
+  let audioDeckSeq = 0;
+  let isOpeningStudio = false;
+  const issuePatchQueues = new Map();
+
+  function flushPendingNote() {
+    if (noteSaveTimer) {
+      window.clearTimeout(noteSaveTimer);
+      noteSaveTimer = null;
+    }
+    if (pendingNoteIssueNum !== null && pendingNoteVal !== null) {
+      const targetNum = pendingNoteIssueNum;
+      const targetVal = pendingNoteVal;
+      pendingNoteIssueNum = null;
+      pendingNoteVal = null;
+      patchIssueProgress(targetNum, { checklist: { reflection_note: targetVal } });
+    }
+  }
+
+  function clearPendingNote() {
+    if (noteSaveTimer) {
+      window.clearTimeout(noteSaveTimer);
+      noteSaveTimer = null;
+    }
+    pendingNoteIssueNum = null;
+    pendingNoteVal = null;
+  }
 
   function bridge() {
     return window.StudyDiaryBridge || null;
@@ -325,43 +354,56 @@
   }
 
   async function patchIssueProgress(issueNum, patch) {
-    const b = bridge();
-    if (!b) return null;
-    const res = await b.apiFetch(`/expression/issues/${encodeURIComponent(issueNum)}/progress`, {
-      method: "PATCH",
-      body: JSON.stringify(patch)
+    const key = Number(issueNum);
+    const prev = issuePatchQueues.get(key) || Promise.resolve();
+    const run = async () => {
+      const b = bridge();
+      if (!b || !b.state?.authenticated) return null;
+      const res = await b.apiFetch(`/expression/issues/${encodeURIComponent(issueNum)}/progress`, {
+        method: "PATCH",
+        body: JSON.stringify(patch)
+      });
+      if (!res.ok) {
+        b.showToast(res.data?.error || "保存练习进度失败");
+        return null;
+      }
+      const updated = res.data?.issue;
+      if (updated) {
+        const idx = issues.findIndex((x) => x.issueNum === updated.issueNum);
+        if (idx !== -1) issues[idx] = updated;
+      }
+      if (res.data?.summary) {
+        summary = res.data.summary;
+      }
+
+      if (res.data?.habit) {
+        const h = res.data.habit;
+        const hIdx = b.state.habits.findIndex((x) => x.id === h.id);
+        if (hIdx === -1) b.state.habits.push(h);
+        else b.state.habits[hIdx] = h;
+      }
+      if (res.data?.habitLog) {
+        const log = res.data.habitLog;
+        const lIdx = b.state.habitLogs.findIndex((x) => x.habitId === log.habitId && x.logDate === log.logDate);
+        if (lIdx === -1) b.state.habitLogs.push(log);
+        else b.state.habitLogs[lIdx] = log;
+        b.renderHabitStrip?.();
+        b.renderStatsView?.();
+      }
+
+      updateBadges();
+      renderTodayBanner();
+      return res.data;
+    };
+
+    const next = prev.catch(() => null).then(run);
+    issuePatchQueues.set(key, next);
+    next.finally(() => {
+      if (issuePatchQueues.get(key) === next) {
+        issuePatchQueues.delete(key);
+      }
     });
-    if (!res.ok) {
-      b.showToast(res.data?.error || "保存练习进度失败");
-      return null;
-    }
-    const updated = res.data?.issue;
-    if (updated) {
-      const idx = issues.findIndex((x) => x.issueNum === updated.issueNum);
-      if (idx !== -1) issues[idx] = updated;
-    }
-    if (res.data?.summary) {
-      summary = res.data.summary;
-    }
-
-    if (res.data?.habit) {
-      const h = res.data.habit;
-      const hIdx = b.state.habits.findIndex((x) => x.id === h.id);
-      if (hIdx === -1) b.state.habits.push(h);
-      else b.state.habits[hIdx] = h;
-    }
-    if (res.data?.habitLog) {
-      const log = res.data.habitLog;
-      const lIdx = b.state.habitLogs.findIndex((x) => x.habitId === log.habitId && x.logDate === log.logDate);
-      if (lIdx === -1) b.state.habitLogs.push(log);
-      else b.state.habitLogs[lIdx] = log;
-      b.renderHabitStrip?.();
-      b.renderStatsView?.();
-    }
-
-    updateBadges();
-    renderTodayBanner();
-    return res.data;
+    return next;
   }
 
   async function saveItemToInsights({ saveKey, title, content, category, tags, issue, btnEl }) {
@@ -1005,6 +1047,7 @@
       btn.addEventListener("click", () => {
         const num = Number(btn.dataset.selectIssue);
         if (num && num !== activeIssueNum) {
+          flushPendingNote();
           activeIssueNum = num;
           renderStudio();
         }
@@ -1079,8 +1122,16 @@
 
     $("expr-reflection-note")?.addEventListener("input", (ev) => {
       const val = ev.target.value;
+      pendingNoteIssueNum = issue.issueNum;
+      pendingNoteVal = val;
+      issue.checklist = { ...(issue.checklist || {}), reflection_note: val };
       if (noteSaveTimer) window.clearTimeout(noteSaveTimer);
       noteSaveTimer = window.setTimeout(() => {
+        noteSaveTimer = null;
+        if (pendingNoteIssueNum === issue.issueNum) {
+          pendingNoteIssueNum = null;
+          pendingNoteVal = null;
+        }
         patchIssueProgress(issue.issueNum, { checklist: { reflection_note: val } });
       }, 900);
     });
@@ -1280,6 +1331,8 @@
       return;
     }
 
+    if (isStartingRecorder) return;
+
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof window.MediaRecorder !== "function") {
       if (status) {
         status.hidden = false;
@@ -1288,8 +1341,16 @@
       return;
     }
 
+    isStartingRecorder = true;
+    btn.disabled = true;
     try {
-      activeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Abort cleanly if user left Expression view or logged out while permission prompt was open
+      if (!bridge()?.state?.authenticated || bridge()?.state?.activeView !== "expression") {
+        stream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+        return;
+      }
+      activeStream = stream;
       const mimeType = pickSupportedMimeType();
       mediaRecorder = mimeType ? new MediaRecorder(activeStream, { mimeType }) : new MediaRecorder(activeStream);
       recordedChunks = [];
@@ -1353,18 +1414,23 @@
         status.hidden = false;
         status.textContent = "未能获取麦克风权限（请在浏览器地址栏允许麦克风，或先用手机系统录音机练习）。";
       }
+    } finally {
+      isStartingRecorder = false;
+      btn.disabled = false;
     }
   }
 
   async function hydrateLocalAudioDeck(issue) {
     const deck = $("expr-audio-deck");
     if (!deck) return;
+    const mySeq = ++audioDeckSeq;
     revokeAudioUrls();
 
     const [currentClip, day1Clip] = await Promise.all([
       getAudioClip(`issue_${issue.issueNum}`),
       getAudioClip("day1_baseline")
     ]);
+    if (mySeq !== audioDeckSeq || activeIssueNum !== issue.issueNum) return;
 
     if (!currentClip && !day1Clip) {
       deck.innerHTML = "";
@@ -1432,16 +1498,24 @@
   async function openExpressionStudio(targetIssueNum = null) {
     const b = bridge();
     if (!b) return;
+    flushPendingNote();
     if (targetIssueNum) activeIssueNum = Number(targetIssueNum);
-    b.switchView("expression");
-    if (!loaded) {
-      renderStudio();
-      await loadIssues(false);
+    isOpeningStudio = true;
+    try {
+      b.switchView("expression");
+      if (!loaded) {
+        renderStudio();
+        await loadIssues(false);
+      }
+      if (targetIssueNum && issues.some((x) => x.issueNum === Number(targetIssueNum))) {
+        activeIssueNum = Number(targetIssueNum);
+      }
+      if (b.state?.activeView === "expression") {
+        renderStudio();
+      }
+    } finally {
+      isOpeningStudio = false;
     }
-    if (targetIssueNum && issues.some((x) => x.issueNum === Number(targetIssueNum))) {
-      activeIssueNum = Number(targetIssueNum);
-    }
-    renderStudio();
   }
 
   function handleDeepLinkHash() {
@@ -1481,17 +1555,28 @@
     },
     onViewChange(viewName) {
       if (viewName === "expression") {
+        if (isOpeningStudio) return;
+        if (loaded) {
+          renderStudio();
+          return;
+        }
         renderStudio();
         loadIssues(false).then(() => {
           if (bridge()?.state?.activeView === "expression") renderStudio();
         });
       } else {
+        flushPendingNote();
         stopActiveTimer();
         stopActiveRecorder(true);
       }
     },
     openStudio: openExpressionStudio,
     resetSession() {
+      clearPendingNote();
+      audioDeckSeq += 1;
+      isStartingRecorder = false;
+      isOpeningStudio = false;
+      issuePatchQueues.clear();
       stopActiveTimer();
       stopActiveRecorder(true);
       revokeAudioUrls();
