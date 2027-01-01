@@ -100,52 +100,103 @@
     } catch {}
   }
 
-  /* -------------------- 2. ENHANCED WATERCOLOR ART RENDERER (9 MORPHOLOGICAL ARCHETYPES) -------------------- */
-  function drawWingShape(ctx, sp, lift, tipLag, isFar, isDark) {
-    const span = 21.5 * (sp.wingSpan || 1.0);
-    const baseLift = lift * 16.0;
-    const tipY = baseLift + tipLag * 6.0 - 2.4;
-    const midY = baseLift * 0.62 - 3.6;
+  /* -------------------- 2. ENHANCED REALISTIC WATERCOLOR ART RENDERER (9 MORPHOLOGICAL ARCHETYPES) -------------------- */
+  function drawWingShape(ctx, sp, lift, tipLag, isFar, isDark, tuckAmt = 0) {
+    const tuckScale = 1 - Math.max(0, Math.min(0.62, tuckAmt)) * 0.55;
+    const span = 23.2 * (sp.wingSpan || 1.0) * tuckScale;
+    const baseLift = lift * 16.4 * (1 - tuckAmt * 0.55);
+    const wristX = -span * 0.36;
+    const wristY = baseLift * 0.52 - 4.0 + tuckAmt * 2.2;
+    const tipX = -span * 1.02;
+    const tipY = baseLift + tipLag * 6.4 - 2.2 + tuckAmt * 3.8;
 
     ctx.save();
+    // 1) Primary & secondary flight feathers (remiges) with individually feathered primary tips
     ctx.beginPath();
-    ctx.moveTo(4.2, -1.5);
-    ctx.bezierCurveTo(-span * 0.14, midY - 3.8, -span * 0.56, tipY - 3.2, -span * 0.98, tipY);
-    // Feathered primary wingtip notches for lifelike watercolor silhouette
-    ctx.quadraticCurveTo(-span * 0.78, tipY + 4.0, -span * 0.62, midY + 4.8);
-    ctx.quadraticCurveTo(-span * 0.36, midY + 6.6, -span * 0.18, 2.3);
-    ctx.quadraticCurveTo(0.8, 3.4, 4.2, -1.5);
+    ctx.moveTo(4.6, -1.6);
+    // Anatomical leading edge: sweeps forward to carpal wrist joint, then tapers cleanly to primary tip
+    ctx.bezierCurveTo(1.2, wristY - 3.2, wristX + 3.2, wristY - 3.6, wristX, wristY - 2.2);
+    ctx.bezierCurveTo(wristX - span * 0.28, (wristY + tipY) * 0.5 - 2.6, tipX + span * 0.16, tipY - 2.4, tipX, tipY);
+
+    // 4 subtle primary flight-feather notches along outer wingtip (splayed on downstroke, sleek on glide)
+    const splay = Math.max(0.25, 1 - tuckAmt * 0.72);
+    const p1x = tipX + span * 0.10;
+    const p1y = tipY + 2.6 * splay;
+    const p2x = tipX + span * 0.19;
+    const p2y = tipY + 4.3 * splay;
+    const p3x = tipX + span * 0.32;
+    const p3y = (tipY + wristY) * 0.5 + 5.2 * splay;
+    const secX = wristX - span * 0.14;
+    const secY = wristY + 6.4 * splay;
+
+    ctx.quadraticCurveTo(tipX + span * 0.04, tipY + 2.1 * splay, p1x, p1y);
+    ctx.lineTo(p1x + span * 0.03, p1y - 0.9 * splay);
+    ctx.quadraticCurveTo(p2x - span * 0.03, p2y + 0.5 * splay, p2x, p2y);
+    ctx.lineTo(p2x + span * 0.03, p2y - 0.8 * splay);
+    ctx.quadraticCurveTo(p3x - span * 0.04, p3y + 0.6 * splay, p3x, p3y);
+    ctx.quadraticCurveTo(secX + span * 0.04, secY + 1.4 * splay, -span * 0.16, 2.7);
+    ctx.quadraticCurveTo(1.2, 3.6, 4.6, -1.6);
     ctx.closePath();
 
-    const wg = ctx.createLinearGradient(4, -2, -span * 0.92, tipY);
+    const wg = ctx.createLinearGradient(4, -2, tipX, tipY + 3);
     if (isFar) {
       wg.addColorStop(0, sp.wingFar);
+      wg.addColorStop(0.62, sp.backDark);
       wg.addColorStop(1, sp.backDark);
-      ctx.globalAlpha = 0.84;
+      ctx.globalAlpha = 0.82;
     } else {
       wg.addColorStop(0, sp.back);
-      wg.addColorStop(0.55, sp.wing);
+      wg.addColorStop(0.46, sp.wing);
+      wg.addColorStop(0.84, sp.backDark);
       wg.addColorStop(1, sp.backDark);
       ctx.globalAlpha = 0.97;
     }
     ctx.fillStyle = wg;
     ctx.fill();
 
+    // 2) Upper wing covert plumage layer (adds real 3D feathered volume & tonal separation)
+    if (!isFar) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(4.2, -1.4);
+      ctx.bezierCurveTo(0.8, wristY - 2.6, wristX + 2.6, wristY - 2.8, wristX - span * 0.12, wristY - 0.8);
+      ctx.quadraticCurveTo(wristX - span * 0.06, wristY + 3.2, -span * 0.12, 1.8);
+      ctx.quadraticCurveTo(1.6, 2.4, 4.2, -1.4);
+      ctx.closePath();
+      const cg = ctx.createLinearGradient(3, -2, wristX, wristY + 3);
+      cg.addColorStop(0, sp.back);
+      cg.addColorStop(1, sp.wing);
+      ctx.fillStyle = cg;
+      ctx.globalAlpha = 0.86;
+      ctx.fill();
+
+      // Delicate feather shaft lines along primary remiges
+      ctx.strokeStyle = isDark ? "rgba(220, 234, 250, 0.22)" : "rgba(255, 248, 236, 0.26)";
+      ctx.lineWidth = 0.55;
+      for (const [fx, fy] of [[p1x, p1y], [p2x, p2y], [p3x, p3y]]) {
+        ctx.beginPath();
+        ctx.moveTo(wristX * 0.72, wristY * 0.72 + 0.8);
+        ctx.quadraticCurveTo((wristX + fx) * 0.5, (wristY + fy) * 0.5, fx, fy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     if (!isFar && sp.stripedWing) {
       ctx.strokeStyle = "#F7F1E6";
-      ctx.lineWidth = 2.0;
+      ctx.lineWidth = 1.9;
       ctx.lineCap = "round";
       ctx.globalAlpha = 0.9;
-      for (const frac of [0.28, 0.5, 0.72]) {
+      for (const frac of [0.28, 0.48, 0.68]) {
         ctx.beginPath();
-        ctx.moveTo(-span * frac + 2, midY * frac + 0.5);
-        ctx.lineTo(-span * frac - 1.5, midY * frac + 4.4);
+        ctx.moveTo(-span * frac + 1.8, wristY * frac + 0.6);
+        ctx.lineTo(-span * frac - 1.4, wristY * frac + 4.4);
         ctx.stroke();
       }
     } else if (!isFar && sp.owlStyle) {
-      ctx.fillStyle = "rgba(86, 78, 70, 0.48)";
+      ctx.fillStyle = "rgba(86, 78, 70, 0.46)";
       for (const [fx, fy] of [
-        [-span * 0.26, midY * 0.4 + 1.2],
+        [-span * 0.26, wristY * 0.4 + 1.2],
         [-span * 0.48, tipY * 0.55 + 1.6],
         [-span * 0.68, tipY * 0.75 + 1.2]
       ]) {
@@ -156,11 +207,11 @@
     } else if (!isFar && sp.wingBar) {
       ctx.beginPath();
       ctx.moveTo(1.2, -0.4);
-      ctx.quadraticCurveTo(-span * 0.34, midY + 1.2, -span * 0.56, midY + 2.5);
+      ctx.quadraticCurveTo(wristX * 0.92, wristY + 1.6, wristX - span * 0.18, (wristY + tipY) * 0.48 + 2.4);
       ctx.strokeStyle = sp.wingBar;
-      ctx.lineWidth = 2.15;
+      ctx.lineWidth = 2.05;
       ctx.lineCap = "round";
-      ctx.globalAlpha = 0.9;
+      ctx.globalAlpha = 0.92;
       ctx.stroke();
     }
 
@@ -169,16 +220,18 @@
       ctx.fillStyle = sp.waxTips;
       ctx.globalAlpha = 0.95;
       ctx.beginPath();
-      ctx.arc(-span * 0.48, midY + 3.2, 1.45, 0, Math.PI * 2);
-      ctx.arc(-span * 0.62, tipY * 0.68 + 2.6, 1.3, 0, Math.PI * 2);
+      ctx.arc(-span * 0.46, wristY + 3.2, 1.4, 0, Math.PI * 2);
+      ctx.arc(-span * 0.60, tipY * 0.68 + 2.6, 1.25, 0, Math.PI * 2);
       ctx.fill();
     }
 
+    // Sunlit leading-edge rim highlight
     ctx.beginPath();
-    ctx.moveTo(3.8, -1.6);
-    ctx.bezierCurveTo(-span * 0.14, midY - 3.4, -span * 0.56, tipY - 3.0, -span * 0.94, tipY);
-    ctx.strokeStyle = isDark ? "rgba(226, 240, 255, 0.42)" : "rgba(255, 250, 238, 0.48)";
-    ctx.lineWidth = 0.82;
+    ctx.moveTo(4.0, -1.6);
+    ctx.bezierCurveTo(1.0, wristY - 2.9, wristX + 2.8, wristY - 3.2, wristX, wristY - 2.0);
+    ctx.quadraticCurveTo(wristX - span * 0.34, (wristY + tipY) * 0.5 - 2.2, tipX + 1.2, tipY);
+    ctx.strokeStyle = isDark ? "rgba(226, 240, 255, 0.40)" : "rgba(255, 250, 238, 0.48)";
+    ctx.lineWidth = 0.78;
     ctx.stroke();
     ctx.restore();
   }
@@ -238,7 +291,7 @@
     ctx.restore();
   }
 
-  function drawBirdHeadAndBeak(ctx, sp, blinkClosed) {
+  function drawBirdHeadAndBeak(ctx, sp, blinkClosed, beakOpen = 0, sleepyAmt = 0) {
     const isOwl = sp.owlStyle;
 
     // Optional cheek patch & crown cap accents
@@ -250,51 +303,105 @@
     }
     if (sp.cheekPatch) {
       ctx.fillStyle = sp.cheekPatch;
-      ctx.globalAlpha = 0.9;
+      ctx.globalAlpha = 0.92;
       ctx.beginPath();
-      ctx.ellipse(8.2, -0.6, 2.5, 1.7, 0.1, 0, Math.PI * 2);
+      ctx.ellipse(8.2, -0.5, 2.6, 1.75, 0.1, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
 
-    // Beak styles
+    // Two-part anatomical beak (upper culmen + articulated lower mandible that opens when singing!)
+    const openAng = Math.max(0, Math.min(0.42, beakOpen || 0));
+    const beakLen =
+      sp.beakStyle === "long" ? 9.6 :
+      sp.beakStyle === "gull" ? 6.6 :
+      sp.beakStyle === "slender" ? 5.9 :
+      sp.beakStyle === "duck" ? 5.5 :
+      sp.beakStyle === "puffin" ? 6.4 :
+      (sp.beakStyle === "hooked" || isOwl) ? 3.8 : 4.8;
+
+    // Warm throat interior flash when singing with open beak
+    if (openAng > 0.05) {
+      ctx.save();
+      ctx.fillStyle = "#C96A5B";
+      ctx.beginPath();
+      ctx.moveTo(10.5, -0.7);
+      ctx.lineTo(10.5 + beakLen * 0.62, -0.4);
+      ctx.lineTo(10.5 + beakLen * 0.56, 0.6 + openAng * 3.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Lower mandible (hinges cleanly downward on openAng!)
+    ctx.save();
+    ctx.translate(10.4, -0.2);
+    ctx.rotate(openAng);
+    ctx.fillStyle = sp.beak;
+    ctx.beginPath();
+    if (sp.beakStyle === "puffin") {
+      ctx.moveTo(-0.2, -0.2);
+      ctx.lineTo(5.8, 0.1);
+      ctx.quadraticCurveTo(4.4, 2.1, -0.2, 1.5);
+    } else if (sp.beakStyle === "duck") {
+      ctx.moveTo(0, -0.1);
+      ctx.lineTo(5.1, 0.3);
+      ctx.quadraticCurveTo(4.2, 1.2, 0, 1.0);
+    } else {
+      ctx.moveTo(0, -0.15);
+      ctx.lineTo(beakLen * 0.88, 0.05);
+      ctx.quadraticCurveTo(beakLen * 0.42, 0.95, 0, 0.85);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(18, 12, 8, 0.22)";
+    ctx.fill();
+    ctx.restore();
+
+    // Upper mandible (curved culmen + delicate specular ridge)
     ctx.fillStyle = sp.beak;
     ctx.beginPath();
     if (sp.beakStyle === "long") {
-      ctx.moveTo(10.6, -2.0);
-      ctx.quadraticCurveTo(15.6, -1.5, 20.2, -0.2);
-      ctx.lineTo(10.5, 0.6);
+      ctx.moveTo(10.4, -2.0);
+      ctx.quadraticCurveTo(15.6, -1.6, 20.2, -0.35);
+      ctx.lineTo(10.4, -0.15);
     } else if (sp.beakStyle === "puffin") {
-      // Iconic vivid banded Puffin bill!
       ctx.moveTo(10.2, -3.2);
-      ctx.quadraticCurveTo(15.2, -3.6, 16.8, -0.4);
-      ctx.quadraticCurveTo(15.2, 2.2, 10.2, 1.4);
+      ctx.quadraticCurveTo(15.2, -3.6, 16.8, -0.35);
+      ctx.lineTo(10.2, -0.15);
     } else if (sp.beakStyle === "hooked" || isOwl) {
-      ctx.moveTo(10.2, -1.8);
-      ctx.quadraticCurveTo(14.0, -1.4, 13.0, 1.2);
-      ctx.lineTo(9.8, 0.2);
+      ctx.moveTo(10.2, -1.85);
+      ctx.quadraticCurveTo(14.0, -1.45, 13.1, 0.9);
+      ctx.quadraticCurveTo(11.8, -0.2, 10.0, -0.1);
     } else if (sp.beakStyle === "gull") {
-      ctx.moveTo(10.6, -2.0);
-      ctx.lineTo(17.2, -0.8);
-      ctx.quadraticCurveTo(16.2, 0.8, 10.6, 0.7);
+      ctx.moveTo(10.4, -2.0);
+      ctx.quadraticCurveTo(14.6, -1.65, 17.2, -0.55);
+      ctx.lineTo(10.4, -0.1);
     } else if (sp.beakStyle === "duck") {
-      ctx.moveTo(10.5, -1.6);
-      ctx.quadraticCurveTo(15.6, -1.8, 16.0, 0.2);
-      ctx.quadraticCurveTo(15.2, 1.2, 10.4, 0.9);
+      ctx.moveTo(10.4, -1.6);
+      ctx.quadraticCurveTo(15.6, -1.75, 16.0, 0.05);
+      ctx.lineTo(10.4, -0.05);
     } else if (sp.beakStyle === "slender") {
-      ctx.moveTo(10.7, -1.8);
-      ctx.lineTo(16.6, -0.6);
-      ctx.lineTo(10.6, 0.4);
+      ctx.moveTo(10.5, -1.8);
+      ctx.quadraticCurveTo(13.8, -1.35, 16.6, -0.48);
+      ctx.lineTo(10.5, -0.15);
     } else {
-      ctx.moveTo(10.8, -2.0);
-      ctx.lineTo(15.3, -0.6);
-      ctx.lineTo(10.7, 0.7);
+      ctx.moveTo(10.6, -2.0);
+      ctx.quadraticCurveTo(13.2, -1.6, 15.4, -0.5);
+      ctx.lineTo(10.5, -0.15);
     }
     ctx.closePath();
     ctx.fill();
 
+    // Subtle sunlit ridge along upper beak
+    ctx.strokeStyle = "rgba(255, 250, 240, 0.34)";
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(10.8, -1.55);
+    ctx.lineTo(10.8 + beakLen * 0.65, -0.82);
+    ctx.stroke();
+
     if (sp.beakStyle === "puffin") {
-      // Golden stripe across puffin bill
       ctx.strokeStyle = "#F5CA3E";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -303,45 +410,69 @@
       ctx.stroke();
     }
 
-    // Eye
+    // Living multi-layer eye (iris + obsidian pupil + dual specular catchlights + sleepy lid)
     const ex = isOwl ? 8.2 : 8.6;
-    const ey = isOwl ? -2.4 : -1.9;
+    const ey = isOwl ? -2.4 : -1.95;
     if (blinkClosed) {
       ctx.strokeStyle = "#2A2420";
       ctx.lineWidth = 1.05;
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.arc(ex, ey + 0.3, 1.35, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.arc(ex, ey + 0.35, 1.38, Math.PI * 1.12, Math.PI * 1.88);
       ctx.stroke();
       return;
     }
     if (sp.eyeRing) {
       ctx.fillStyle = sp.eyeRingColor || "#FCFBF6";
       ctx.beginPath();
-      ctx.arc(ex, ey, 1.9, 0, Math.PI * 2);
+      ctx.arc(ex, ey, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = "rgba(255, 248, 236, 0.24)";
+      ctx.beginPath();
+      ctx.arc(ex, ey, 1.55, 0, Math.PI * 2);
       ctx.fill();
     }
     if (isOwl) {
       ctx.fillStyle = sp.id === "barn_owl_midnight" || sp.id === "tawny_owl" ? "#261E18" : "#F3B63D";
       ctx.beginPath();
-      ctx.arc(ex, ey, 2.1, 0, Math.PI * 2);
+      ctx.arc(ex, ey, 2.15, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#141110";
-      ctx.beginPath();
-      ctx.arc(ex, ey, 1.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
-      ctx.beginPath();
-      ctx.arc(ex + 0.45, ey - 0.45, 0.42, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = "#161412";
+      ctx.fillStyle = "#12100F";
       ctx.beginPath();
       ctx.arc(ex, ey, 1.12, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+      ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
       ctx.beginPath();
-      ctx.arc(ex + 0.35, ey - 0.35, 0.38, 0, Math.PI * 2);
+      ctx.arc(ex + 0.45, ey - 0.45, 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Subtle warm brown iris rim around deep dark pupil
+      ctx.fillStyle = "#3E2A1C";
+      ctx.beginPath();
+      ctx.arc(ex, ey, 1.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#110F0E";
+      ctx.beginPath();
+      ctx.arc(ex, ey, 0.98, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+      ctx.beginPath();
+      ctx.arc(ex + 0.36, ey - 0.36, 0.38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(220, 236, 255, 0.55)";
+      ctx.beginPath();
+      ctx.arc(ex - 0.32, ey + 0.36, 0.18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Drooping upper eyelid during cozy drowsy nap!
+    if (sleepyAmt > 0.1) {
+      ctx.fillStyle = sp.crownCap || sp.back;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 1.5, Math.PI, 0, false);
+      ctx.lineTo(ex + 1.5, ey - 0.6 + sleepyAmt * 1.1);
+      ctx.lineTo(ex - 1.5, ey - 0.6 + sleepyAmt * 1.1);
+      ctx.closePath();
       ctx.fill();
     }
   }
@@ -349,7 +480,6 @@
   function drawTailShape(ctx, sp, fanSpread, isPerched) {
     ctx.fillStyle = sp.backDark;
     if (sp.ribbonTail) {
-      // Flowing twin calligraphic ribbons for Paradise Flycatcher (寿带鸟)
       ctx.strokeStyle = sp.back;
       ctx.lineWidth = 1.4;
       ctx.lineCap = "round";
@@ -363,43 +493,52 @@
     }
     if (sp.forkedTail) {
       const ox = isPerched ? 0 : -7.4;
+      const spread = 1 + (fanSpread - 1) * 0.45;
       ctx.beginPath();
       ctx.moveTo(ox, -1.0);
-      ctx.quadraticCurveTo(ox - 8, -2.8, ox - 15.2, -4.8);
+      ctx.quadraticCurveTo(ox - 8, -2.8 * spread, ox - 15.6, -5.0 * spread);
       ctx.quadraticCurveTo(ox - 8.2, -0.3, ox - 5.2, 0.6);
-      ctx.quadraticCurveTo(ox - 8.6, 2.2, ox - 14.5, 5.0);
+      ctx.quadraticCurveTo(ox - 8.6, 2.2 * spread, ox - 14.8, 5.2 * spread);
       ctx.quadraticCurveTo(ox - 7.4, 2.4, ox, 1.9);
       ctx.closePath();
       ctx.fill();
       return;
     }
-    if (sp.longTail) {
-      const ox = isPerched ? 0 : -7.2;
+    const ox = isPerched ? 0 : -7.2;
+    const len = sp.longTail ? 20.4 : isPerched ? 12.6 : 11.8;
+    const halfSpread = (sp.longTail ? 2.3 : 3.2) * fanSpread;
+    // Layered 3-rectrix watercolor tail fan (gives genuine feathered silhouette instead of a flat wedge!)
+    const feathers = [
+      { dy: -halfSpread * 0.85, lenMul: 0.94, color: sp.backDark, alpha: 0.88 },
+      { dy: halfSpread * 0.85, lenMul: 0.92, color: sp.backDark, alpha: 0.88 },
+      { dy: 0, lenMul: 1.0, color: sp.wing || sp.backDark, alpha: 0.98 }
+    ];
+    for (const rf of feathers) {
+      const fl = len * rf.lenMul;
+      ctx.save();
+      ctx.globalAlpha = rf.alpha;
+      ctx.fillStyle = rf.color;
       ctx.beginPath();
-      ctx.moveTo(ox, -1.2);
-      ctx.lineTo(ox - 19.5, -2.1 * fanSpread);
-      ctx.quadraticCurveTo(ox - 21.0, 0.4, ox - 19.0, 2.4 * fanSpread);
-      ctx.lineTo(ox, 1.8);
+      ctx.moveTo(ox, -0.9 + rf.dy * 0.16);
+      ctx.quadraticCurveTo(ox - fl * 0.55, rf.dy - 1.35, ox - fl, rf.dy - 0.9);
+      ctx.quadraticCurveTo(ox - fl - 1.2, rf.dy + 0.35, ox - fl + 0.6, rf.dy + 1.45);
+      ctx.quadraticCurveTo(ox - fl * 0.52, rf.dy + 1.5, ox, 1.5 + rf.dy * 0.16);
       ctx.closePath();
       ctx.fill();
-      return;
+      ctx.strokeStyle = "rgba(255, 250, 240, 0.22)";
+      ctx.lineWidth = 0.45;
+      ctx.beginPath();
+      ctx.moveTo(ox - 1, rf.dy * 0.2);
+      ctx.lineTo(ox - fl + 1.2, rf.dy + 0.2);
+      ctx.stroke();
+      ctx.restore();
     }
-    const ox = isPerched ? 0 : -7.2;
-    const len = isPerched ? 12.2 : 11.4;
-    ctx.beginPath();
-    ctx.moveTo(ox, -1.2);
-    ctx.lineTo(ox - len, -2.8 * fanSpread);
-    ctx.quadraticCurveTo(ox - len - 1.4, 0.6, ox - len + 0.6, 3.4 * fanSpread);
-    ctx.lineTo(ox, 2.2);
-    ctx.closePath();
-    ctx.fill();
-    // Waxwing tail tip crimson band
     if (sp.waxTips) {
       ctx.strokeStyle = sp.waxTips;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.65;
       ctx.beginPath();
-      ctx.moveTo(ox - len + 0.5, -2.2 * fanSpread);
-      ctx.lineTo(ox - len + 0.9, 2.8 * fanSpread);
+      ctx.moveTo(ox - len + 0.5, -halfSpread * 0.72);
+      ctx.lineTo(ox - len + 0.9, halfSpread * 0.78);
       ctx.stroke();
     }
   }
@@ -435,25 +574,46 @@
 
   function drawFlyingBird(ctx, b, isDark, isInsideRoom, hasUnreadDailyLetter, nowSec) {
     const sp = b.species;
-    const sc = b.scale * (sp.sizeMul || 1.0) * 1.36;
+    const sc = b.scale * (sp.sizeMul || 1.0) * 1.38;
     const alpha = b.alpha !== undefined ? b.alpha : 1;
     if (alpha <= 0.01) return;
 
+    const isHeavyFlyer = sp.owlStyle || sp.archetype === "pigeon" || sp.archetype === "egret" || sp.archetype === "puffin";
     let flapAmp;
     let wingOffset;
-    if (b.phase === "landing") {
-      flapAmp = 0.66;
-      wingOffset = -0.58;
+    let tuckAmt = 0;
+    if (b.phase === "hovering") {
+      // Curious mid-air scout hover: rapid crisp vertical braking wingbeats!
+      flapAmp = 0.88;
+      wingOffset = -0.34;
+    } else if (b.phase === "landing") {
+      flapAmp = 0.72;
+      wingOffset = -0.60;
     } else if (b.urgentFlap) {
-      flapAmp = 1.18;
-      wingOffset = -0.05;
+      flapAmp = 1.2;
+      wingOffset = -0.06;
+    } else if (isHeavyFlyer) {
+      // Owls, pigeons & egrets fly with deeper, slower, gliding wingbeats
+      const cycle = (Math.sin(b.glideClock * 1.15) + 1) * 0.5;
+      flapAmp = 0.42 + 0.58 * cycle;
+      wingOffset = (1 - flapAmp) * -0.36;
     } else {
-      const cycle = (Math.sin(b.glideClock * 1.62) + 1) * 0.5;
-      flapAmp = 0.24 + 0.76 * Math.pow(cycle, 0.65);
-      wingOffset = (1 - flapAmp) * -0.44;
+      // Authentic passerine bounding flight: 3–4 crisp wingbeats -> brief aerodynamic wing-tuck glide!
+      const boundPhase = (b.glideClock * 1.48) % 1;
+      const inGlide = boundPhase > 0.64;
+      if (inGlide) {
+        const gU = Math.sin(((boundPhase - 0.64) / 0.36) * Math.PI);
+        flapAmp = 0.14;
+        wingOffset = -0.18;
+        tuckAmt = 0.52 * gU;
+      } else {
+        flapAmp = 0.96;
+        wingOffset = -0.08;
+      }
     }
     const lift = Math.sin(b.flapPhase) * flapAmp + wingOffset;
-    const tipLag = Math.sin(b.flapPhase - 0.55) * flapAmp;
+    const tipLag = Math.sin(b.flapPhase - 0.62) * flapAmp;
+    const bodyBobY = -lift * 1.35 * (1 - tuckAmt * 0.6); // Newton 3rd law: body lifts slightly on each downstroke!
 
     const facingLeft = b.facingLeft;
     const pitch = b.smoothPitch || 0;
@@ -465,13 +625,13 @@
       ctx.translate(b.x + 15 * sc, b.y + 25 * sc);
       if (facingLeft) ctx.scale(-1, 1);
       ctx.rotate(pitch * 0.6);
-      ctx.scale(sc * 0.9, sc * 0.4);
+      ctx.scale(sc * 0.92, sc * 0.4);
       const sg = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
       sg.addColorStop(0, isDark ? "rgba(0, 0, 0, 0.30)" : "rgba(48, 34, 20, 0.15)");
       sg.addColorStop(1, "rgba(48, 34, 20, 0)");
       ctx.fillStyle = sg;
       ctx.beginPath();
-      ctx.ellipse(-2, 0, 22 + Math.abs(lift) * 4, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(-2, 0, 22 + Math.abs(lift) * 4 * (1 - tuckAmt * 0.5), 11, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -479,7 +639,7 @@
     // 2. Articulated Watercolor Bird
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.translate(b.x, b.y);
+    ctx.translate(b.x, b.y + bodyBobY);
     if (facingLeft) ctx.scale(-1, 1);
     ctx.rotate(pitch);
     ctx.scale(sc, sc);
@@ -487,40 +647,45 @@
     // Far wing
     ctx.save();
     ctx.translate(1.5, -1.2);
-    drawWingShape(ctx, sp, lift * 0.88 - 0.12, tipLag * 0.82, true, isDark);
+    drawWingShape(ctx, sp, lift * 0.88 - 0.12, tipLag * 0.82, true, isDark, tuckAmt);
     ctx.restore();
 
-    // Extended landing feet (plus Carrier Pigeon mail tube!)
-    if (b.phase === "landing" || sp.isPigeon) {
+    // Extended landing feet & toes (plus Carrier Pigeon mail tube!)
+    if (b.phase === "landing" || b.phase === "hovering" || sp.isPigeon) {
       ctx.strokeStyle = sp.isPigeon ? "#B46458" : "#5B4A3C";
-      ctx.lineWidth = 1.0;
+      ctx.lineWidth = 1.05;
       ctx.lineCap = "round";
       ctx.beginPath();
-      if (b.phase === "landing") {
+      if (b.phase === "landing" || b.phase === "hovering") {
         ctx.moveTo(1.2, 4.2);
-        ctx.lineTo(3.4, 9.2);
+        ctx.lineTo(3.8, 9.0);
+        ctx.lineTo(6.2, 8.6);
+        ctx.moveTo(3.8, 9.0);
+        ctx.lineTo(2.4, 10.2);
         ctx.moveTo(-1.2, 4.4);
-        ctx.lineTo(0.8, 9.4);
+        ctx.lineTo(1.0, 9.2);
+        ctx.lineTo(3.2, 9.0);
       } else {
         ctx.moveTo(-1.2, 3.8);
         ctx.lineTo(-4.8, 6.2);
       }
       ctx.stroke();
       if (sp.isPigeon) {
-        drawPigeonMailTube(ctx, b.phase === "landing" ? 2.4 : -4.4, b.phase === "landing" ? 7.4 : 6.4, hasUnreadDailyLetter, nowSec);
+        drawPigeonMailTube(ctx, b.phase === "landing" ? 2.6 : -4.4, b.phase === "landing" ? 7.4 : 6.4, hasUnreadDailyLetter, nowSec);
       }
     }
 
-    // Tail
+    // Layered Tail (fans wide on braking/hovering!)
     ctx.save();
-    drawTailShape(ctx, sp, b.phase === "landing" ? 1.42 : 1.0, false);
+    const tailFan = b.phase === "landing" ? 1.62 : b.phase === "hovering" ? 1.42 : 1.0 - tuckAmt * 0.25;
+    drawTailShape(ctx, sp, tailFan, false);
     ctx.restore();
 
-    // Body silhouette by archetype
-    const bodyGrad = ctx.createLinearGradient(0, -6.5, 0, 6.2);
+    // Body silhouette by archetype (with soft 3-stop watercolor plumage wash)
+    const bodyGrad = ctx.createLinearGradient(0, -6.5, 0, 6.4);
     bodyGrad.addColorStop(0, sp.back);
-    bodyGrad.addColorStop(0.54, sp.back);
-    bodyGrad.addColorStop(0.68, sp.belly);
+    bodyGrad.addColorStop(0.50, sp.back);
+    bodyGrad.addColorStop(0.66, sp.belly);
     bodyGrad.addColorStop(1, sp.belly);
     ctx.fillStyle = bodyGrad;
     ctx.beginPath();
@@ -531,14 +696,12 @@
       ctx.bezierCurveTo(-7.2, 5.8, -0.6, 6.6, 5.4, 5.2);
       ctx.bezierCurveTo(9.4, 4.0, 11.6, 1.4, 11.4, -1.8);
     } else if (sp.archetype === "pigeon" || sp.archetype === "puffin") {
-      // Plump rounded chest for Pigeons & Puffins
       ctx.moveTo(11.4, -1.8);
       ctx.bezierCurveTo(9.6, -6.0, 3.0, -5.8, -2.2, -3.6);
       ctx.bezierCurveTo(-6.4, -1.8, -9.2, -0.8, -9.8, 0.8);
       ctx.bezierCurveTo(-6.8, 5.4, -0.4, 6.4, 5.6, 5.0);
       ctx.bezierCurveTo(9.4, 3.8, 11.6, 1.2, 11.4, -1.8);
     } else if (sp.archetype === "egret") {
-      // Slender graceful egret neck & body
       ctx.moveTo(12.2, -2.6);
       ctx.bezierCurveTo(9.8, -5.6, 4.0, -4.4, -1.6, -3.2);
       ctx.bezierCurveTo(-6.4, -2.0, -9.4, -0.8, -10.0, 0.6);
@@ -553,6 +716,14 @@
     }
     ctx.closePath();
     ctx.fill();
+
+    // Soft underbelly shadow for subtle 3D roundness
+    ctx.save();
+    ctx.fillStyle = "rgba(38, 26, 16, 0.09)";
+    ctx.beginPath();
+    ctx.ellipse(0.5, 3.4, 6.2, 1.7, -0.06, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     if (sp.throat) {
       ctx.save();
@@ -575,49 +746,62 @@
       ctx.restore();
     }
 
-    drawSpeciesCrest(ctx, sp, b.phase === "landing" ? 1.0 : 0.45);
+    drawSpeciesCrest(ctx, sp, b.phase === "landing" || b.phase === "hovering" ? 1.0 : 0.45);
 
-    ctx.strokeStyle = isDark ? "rgba(226, 240, 255, 0.44)" : "rgba(255, 252, 244, 0.38)";
+    ctx.strokeStyle = isDark ? "rgba(226, 240, 255, 0.42)" : "rgba(255, 252, 244, 0.38)";
     ctx.lineWidth = 0.78;
     ctx.beginPath();
     ctx.moveTo(10.8, -2.0);
     ctx.bezierCurveTo(8.5, -5.4, 2.4, -5.4, -3.2, -3.0);
     ctx.stroke();
 
-    drawBirdHeadAndBeak(ctx, sp, false);
+    const flyingBeakOpen = b.singTimer > 0 ? (0.14 + Math.abs(Math.sin(nowSec * 16)) * 0.22) : 0;
+    drawBirdHeadAndBeak(ctx, sp, false, flyingBeakOpen, 0);
 
     // Near wing
     ctx.save();
     ctx.translate(0.4, -0.4);
-    drawWingShape(ctx, sp, lift, tipLag, false, isDark);
+    drawWingShape(ctx, sp, lift, tipLag, false, isDark, tuckAmt);
     ctx.restore();
 
     ctx.restore();
   }
 
-  // Expressive Standing/Perched Watercolor Bird (With Folded Wing, Dainty Claws, Preening, Tail-Wag & Mail Tube!)
+  // Expressive Standing/Perched Watercolor Bird (Articulated Legs/Toes, Layered Folded Wing, Wing-Stretch, Open-Beak Song, Beak-Wipe & Cozy Nap!)
   function drawPerchedBird(ctx, b, isDark, nowSec, hasUnreadDailyLetter) {
     const sp = b.species;
-    const sc = b.scale * (sp.sizeMul || 1.0) * 1.44;
-    const breathe = Math.sin(nowSec * 3.0 + b.id) * 0.45;
-    const shakeX = b.shakeTimer > 0 ? Math.sin(nowSec * 52) * 2.2 : 0;
-    const happyLift = b.happyTimer > 0 ? Math.abs(Math.sin(b.happyTimer * 18)) * 5.2 : 0;
-    const peckPitch = b.peckPitch || 0;
-    const preenTilt = b.preenTimer > 0 ? Math.sin(nowSec * 9) * 0.34 - 0.55 : 0;
-    const headTilt = (b.headTilt || 0) + peckPitch + preenTilt;
-    const wagAmp = sp.wagTail ? 0.22 : 0.06;
+    const sc = b.scale * (sp.sizeMul || 1.0) * 1.46;
+    const breathe = Math.sin(nowSec * 3.0 + b.id) * 0.42;
+    const shakeX = b.shakeTimer > 0 ? Math.sin(nowSec * 52) * 2.1 : 0;
+    const happyLift = b.happyTimer > 0 ? Math.abs(Math.sin(b.happyTimer * 18)) * 4.8 : 0;
+    const crouchDrop = (b.crouchAmt || 0) * 2.8;
+    const isNapping = b.napTimer > 0;
+    const sleepyAmt = isNapping ? Math.min(1, b.napTimer > 0.6 ? 0.85 : b.napTimer / 0.6) : 0;
+    const fluffScale = (b.fluffTimer > 0 || b.shakeTimer > 0) ? 1.14 : isNapping ? 1.10 : 1.0;
+    const isSinging = b.singTimer > 0;
+    const beakOpen = isSinging ? (0.14 + Math.abs(Math.sin(nowSec * 18 + b.id)) * 0.28) : 0;
+    const singHeadPitch = isSinging ? -0.34 - Math.sin(nowSec * 12) * 0.08 : 0;
+    const wipeTilt = b.wipeBeakTimer > 0 ? 0.78 + Math.sin(nowSec * 22) * 0.22 : 0;
+    const peckPitch = (b.peckPitch || 0) + wipeTilt * 0.7;
+    const preenTilt = b.preenTimer > 0 ? Math.sin(nowSec * 11) * 0.28 - 0.62 : 0;
+    const headTilt = (b.headTilt || 0) + peckPitch + preenTilt + singHeadPitch;
+    const stretchAmt = b.stretchTimer > 0 ? Math.sin(Math.min(1, 1 - b.stretchTimer / 1.28) * Math.PI) : 0;
+    const wagAmp = sp.wagTail ? 0.24 : 0.06;
     const wagFreq = sp.wagTail ? 5.8 : 2.1;
-    const tailBob = Math.sin(nowSec * wagFreq + b.id * 1.7) * wagAmp + (b.happyTimer > 0 ? Math.sin(nowSec * 24) * 0.14 : 0);
-    const blinkClosed = b.blinkTimer > 0;
+    const tailBob =
+      Math.sin(nowSec * wagFreq + b.id * 1.7) * wagAmp +
+      (b.happyTimer > 0 || isSinging ? Math.sin(nowSec * 24) * 0.14 : 0) +
+      stretchAmt * 0.34;
+    const blinkClosed = b.blinkTimer > 0 || (isNapping && Math.sin(nowSec * 1.2 + b.id) > 0.2);
 
     // Grounded contact shadow beneath perched feet
     ctx.save();
-    const shGrad = ctx.createRadialGradient(b.x, b.y + 1, 1, b.x, b.y + 1, 13.5 * sc);
+    const shGrad = ctx.createRadialGradient(b.x, b.y + 1, 1, b.x, b.y + 1, 14.2 * sc);
     shGrad.addColorStop(0, isDark ? "rgba(0, 0, 0, 0.46)" : "rgba(42, 28, 16, 0.24)");
     shGrad.addColorStop(1, "rgba(42, 28, 16, 0)");
     ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.ellipse(b.x, b.y + 1, 12.8 * sc, 3.2 * sc, 0, 0, Math.PI * 2);
+    ctx.ellipse(b.x, b.y + 1, 13.4 * sc, 3.2 * sc, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -626,42 +810,63 @@
     if (b.facingLeft) ctx.scale(-1, 1);
     ctx.scale(sc, sc);
 
-    // Dainty perched legs & toes
-    const legH = sp.archetype === "egret" ? 9.6 : 6.2;
+    // Anatomical legs: feathered tibial drumstick + slender tarsus + 3 forward & 1 rear grasping toes
+    const baseLegH = sp.archetype === "egret" ? 9.6 : 6.4;
+    const legH = Math.max(3.2, baseLegH - crouchDrop - (isNapping ? 1.8 : 0));
+    const kneeY = -legH * 0.62;
+
     ctx.strokeStyle = sp.owlStyle ? "#C8BFA8" : sp.isPigeon || sp.archetype === "puffin" ? "#C46552" : "#5D4B3D";
-    ctx.lineWidth = 1.15;
+    ctx.lineWidth = 1.08;
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     ctx.beginPath();
-    ctx.moveTo(-1.2, -legH);
-    ctx.lineTo(-2.4, -0.8);
-    ctx.lineTo(0.4, -0.3);
-    ctx.moveTo(2.2, -legH);
-    ctx.lineTo(1.6, -0.5);
-    ctx.lineTo(4.6, -0.2);
-    ctx.moveTo(1.6, -0.5);
+    // Rear leg
+    ctx.moveTo(-1.4, -legH);
+    ctx.lineTo(-2.5, kneeY);
+    ctx.lineTo(-1.8, -0.6);
+    ctx.lineTo(0.8, -0.2);
+    ctx.moveTo(-1.8, -0.6);
+    ctx.lineTo(-3.4, -0.25);
+    // Front leg with 3 grasping toes
+    ctx.moveTo(2.0, -legH);
+    ctx.lineTo(1.2, kneeY);
+    ctx.lineTo(1.8, -0.5);
+    ctx.lineTo(4.8, -0.15);
+    ctx.moveTo(1.8, -0.5);
+    ctx.lineTo(3.9, 0.35);
+    ctx.moveTo(1.8, -0.5);
     ctx.lineTo(-0.4, -0.2);
     ctx.stroke();
 
+    // Soft feathered tibial drumstick cuff ("羽裤") at top of legs
+    ctx.fillStyle = sp.belly;
+    ctx.beginPath();
+    ctx.ellipse(-1.4, -legH + 0.5, 2.0, 1.5, 0.15, 0, Math.PI * 2);
+    ctx.ellipse(2.0, -legH + 0.5, 2.1, 1.5, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+
     // Carrier Pigeon miniature wax-sealed letter scroll tied to front ankle!
     if (sp.isPigeon) {
-      drawPigeonMailTube(ctx, 2.6, -2.9, hasUnreadDailyLetter, nowSec);
+      drawPigeonMailTube(ctx, 2.6, -Math.min(2.9, legH * 0.48), hasUnreadDailyLetter, nowSec);
     }
 
-    // Pivot whole upper body gently when pecking seeds!
-    ctx.translate(0, -(legH + 4.0) + breathe * 0.45);
-    ctx.rotate(peckPitch * 0.62);
+    // Pivot whole upper body smoothly when pecking, wiping beak, crouching, or napping!
+    ctx.translate(0, -(legH + 3.9) + breathe * 0.42 + (isNapping ? 0.9 : 0));
+    ctx.rotate(peckPitch * 0.58 + (b.crouchAmt || 0) * 0.28);
 
-    // Perched Tail
+    // Perched Layered Tail (fans wide during stretch or singing!)
     ctx.save();
     ctx.translate(-6.2, 2.2);
     ctx.rotate(0.42 + tailBob);
-    drawTailShape(ctx, sp, 1.0, true);
+    drawTailShape(ctx, sp, 1.0 + stretchAmt * 0.48 + (isSinging ? 0.14 : 0), true);
     ctx.restore();
 
-    // Plump Standing Watercolor Torso
+    // Plump Standing Watercolor Torso (scales gently on fluff/nap!)
+    ctx.save();
+    ctx.scale(fluffScale, fluffScale * (1 - (b.crouchAmt || 0) * 0.08));
     const torsoGrad = ctx.createLinearGradient(-4, -8, 6, 7);
     torsoGrad.addColorStop(0, sp.back);
-    torsoGrad.addColorStop(0.52, sp.back);
+    torsoGrad.addColorStop(0.50, sp.back);
     torsoGrad.addColorStop(0.68, sp.belly);
     torsoGrad.addColorStop(1, sp.belly);
     ctx.fillStyle = torsoGrad;
@@ -669,7 +874,6 @@
     if (sp.owlStyle || sp.archetype === "puffin") {
       ctx.ellipse(0.5, -1.2, 7.6, 8.8, -0.15, 0, Math.PI * 2);
     } else if (sp.id === "long_tailed_tit" || sp.id === "bearded_reedling" || sp.id === "european_robin") {
-      // Extra adorable fluffy round dumpling torso!
       ctx.ellipse(0.8, -1.0, 7.4, 7.4, -0.1, 0, Math.PI * 2);
     } else if (sp.archetype === "pigeon") {
       ctx.moveTo(5.8, -7.2);
@@ -685,18 +889,24 @@
     ctx.closePath();
     ctx.fill();
 
-    // Soft Breast/Throat Pigment Wash
+    // Soft belly watercolor shading for round 3D warmth
+    ctx.fillStyle = "rgba(42, 28, 16, 0.08)";
+    ctx.beginPath();
+    ctx.ellipse(0.2, 3.8, 5.8, 2.2, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft Breast/Throat Pigment Wash (puffs gently while singing!)
     if (sp.throat) {
       ctx.save();
       ctx.fillStyle = sp.throat;
       ctx.globalAlpha = 0.86;
+      const puff = isSinging ? 1.16 : 1.0;
       ctx.beginPath();
-      ctx.ellipse(4.4, -0.8, 3.9, 4.5, 0.12, 0, Math.PI * 2);
+      ctx.ellipse(4.4, -0.8, 3.9 * puff, 4.5 * puff, 0.12, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // Subtle speckled breast dots (Owls / Thrushes / Partridges / Pipits)
     if (sp.spottedBreast) {
       ctx.fillStyle = "rgba(58, 44, 32, 0.34)";
       for (const [sx, sy] of [[2.8, 1.4], [5.2, 0.4], [3.6, 3.6], [1.2, 3.2], [5.4, 2.6]]) {
@@ -716,26 +926,57 @@
       ctx.stroke();
       ctx.restore();
     }
+    ctx.restore(); // end torso fluff
 
-    // Folded Near Wing (flutters joyfully when greeted, preening, or rain-shaking!)
+    // Folded Near Wing (flutters joyfully, extends gracefully during one-wing stretch, or folds in 3 layered feather tiers!)
     ctx.save();
-    if (b.happyTimer > 0 || b.shakeTimer > 0) {
-      const flut = Math.sin(nowSec * 36) * 0.52 - 0.35;
+    if (b.happyTimer > 0 || b.shakeTimer > 0 || (b.phase === "hopping" && b.hopData)) {
+      const flut = b.phase === "hopping" ? -0.45 : Math.sin(nowSec * 36) * 0.52 - 0.35;
       ctx.translate(-0.5, -2.2);
-      drawWingShape(ctx, sp, flut, flut * 0.6, false, isDark);
+      drawWingShape(ctx, sp, flut, flut * 0.6, false, isDark, b.phase === "hopping" ? 0.2 : 0);
+    } else if (stretchAmt > 0.04) {
+      // Graceful avian one-wing backward stretch ("伸懒腰")!
+      ctx.translate(-0.8, -1.6);
+      ctx.rotate(-0.48 * stretchAmt);
+      drawWingShape(ctx, sp, 0.32 * stretchAmt, 0.12 * stretchAmt, false, isDark, 0.18);
     } else {
-      ctx.fillStyle = sp.wing;
+      // Realistic 3-tier layered folded wing (primary tips + median coverts + sunlit shoulder edge)
+      // Tier 1: Darker primary wingtips extending neatly toward tail
+      ctx.fillStyle = sp.backDark;
       ctx.beginPath();
-      ctx.moveTo(2.4, -3.6);
-      ctx.bezierCurveTo(-3.4, -3.4, -8.8, 0.6, -10.8, 5.4);
-      ctx.quadraticCurveTo(-5.8, 5.6, -1.2, 3.4);
-      ctx.bezierCurveTo(2.2, 1.8, 3.8, -1.2, 2.4, -3.6);
+      ctx.moveTo(-2.4, 0.2);
+      ctx.bezierCurveTo(-6.2, 1.6, -9.8, 4.0, -11.6, 6.2);
+      ctx.quadraticCurveTo(-7.6, 6.0, -3.2, 3.8);
       ctx.closePath();
       ctx.fill();
 
+      // Tier 2: Main folded wing coverts
+      const fwGrad = ctx.createLinearGradient(2.4, -3.6, -9.8, 5.2);
+      fwGrad.addColorStop(0, sp.back);
+      fwGrad.addColorStop(0.55, sp.wing);
+      fwGrad.addColorStop(1, sp.backDark);
+      ctx.fillStyle = fwGrad;
+      ctx.beginPath();
+      ctx.moveTo(2.6, -3.7);
+      ctx.bezierCurveTo(-3.4, -3.5, -8.8, 0.5, -10.4, 5.0);
+      ctx.quadraticCurveTo(-5.6, 5.3, -1.0, 3.2);
+      ctx.bezierCurveTo(2.4, 1.6, 3.9, -1.2, 2.6, -3.7);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tier 3: Stepped covert feather edge lines for fine watercolor illustration depth
+      ctx.strokeStyle = isDark ? "rgba(220, 236, 255, 0.24)" : "rgba(255, 250, 238, 0.35)";
+      ctx.lineWidth = 0.62;
+      ctx.beginPath();
+      ctx.moveTo(1.4, -2.2);
+      ctx.quadraticCurveTo(-2.6, -0.6, -6.2, 2.0);
+      ctx.moveTo(-0.4, 0.2);
+      ctx.quadraticCurveTo(-4.0, 1.8, -7.8, 3.8);
+      ctx.stroke();
+
       if (sp.stripedWing) {
         ctx.strokeStyle = "#F6EFE4";
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.45;
         ctx.beginPath();
         ctx.moveTo(-2.2, -1.0);
         ctx.lineTo(-4.8, 2.6);
@@ -766,33 +1007,44 @@
     }
     ctx.restore();
 
-    // Expressive Articulated Head
+    // Expressive Articulated Head (sinks softly into puffed shoulders when napping, tucks into back when preening!)
     ctx.save();
-    const headY = sp.archetype === "egret" ? -8.4 : -6.4;
-    ctx.translate(4.6, headY);
-    ctx.rotate(headTilt * 0.48);
+    const baseHeadY = sp.archetype === "egret" ? -8.4 : -6.4;
+    const headX = b.preenTimer > 0 ? 1.8 : isNapping ? 3.8 : 4.6;
+    const headY = baseHeadY + (isNapping ? 1.4 : 0) + (b.preenTimer > 0 ? 1.2 : 0);
+    ctx.translate(headX, headY);
+    if (b.preenTimer > 0) {
+      // Turn head back toward wing coverts when preening!
+      ctx.scale(-1, 1);
+      ctx.rotate(0.45 + Math.sin(nowSec * 14) * 0.2);
+    } else {
+      ctx.rotate(headTilt * 0.52);
+    }
 
-    ctx.fillStyle = sp.back;
+    const headGrad = ctx.createRadialGradient(-1, -1.5, 0.8, 0, 0, sp.owlStyle ? 6.2 : 5.2);
+    headGrad.addColorStop(0, sp.back);
+    headGrad.addColorStop(1, sp.backDark);
+    ctx.fillStyle = headGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, sp.owlStyle ? 5.6 : 4.6, 0, Math.PI * 2);
+    ctx.arc(0, 0, sp.owlStyle ? 5.6 : 4.7, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = isDark ? "rgba(226, 240, 255, 0.44)" : "rgba(255, 252, 244, 0.42)";
+    ctx.strokeStyle = isDark ? "rgba(226, 240, 255, 0.42)" : "rgba(255, 252, 244, 0.42)";
     ctx.lineWidth = 0.72;
     ctx.beginPath();
-    ctx.arc(0, 0, sp.owlStyle ? 5.4 : 4.4, -Math.PI * 0.92, -Math.PI * 0.1);
+    ctx.arc(0, 0, sp.owlStyle ? 5.4 : 4.5, -Math.PI * 0.92, -Math.PI * 0.1);
     ctx.stroke();
 
     if (sp.crest) {
       ctx.save();
       ctx.translate(-6.8, 3.6);
-      drawSpeciesCrest(ctx, sp, b.happyTimer > 0 ? 1.0 : 0.72 + Math.sin(nowSec * 1.4) * 0.14);
+      drawSpeciesCrest(ctx, sp, b.happyTimer > 0 || isSinging ? 1.0 : 0.72 + Math.sin(nowSec * 1.4) * 0.14);
       ctx.restore();
     }
 
     ctx.save();
     ctx.translate(-6.8, 1.5);
-    drawBirdHeadAndBeak(ctx, sp, blinkClosed);
+    drawBirdHeadAndBeak(ctx, sp, blinkClosed, beakOpen, sleepyAmt);
     ctx.restore();
 
     ctx.restore(); // end head
@@ -1380,14 +1632,17 @@
     function getAvailablePerches() {
       const perches = [];
       const sill = getSillRect();
+      const arch = getArchRect();
+      const sillOpenMinX = isWindowOpenFn() ? Math.max(sill.left + 26, arch.x + arch.w * 0.30) : sill.left + 26;
+      const sillOpenMaxX = isWindowOpenFn() ? Math.min(sill.right - 26, arch.x + arch.w * 0.70) : sill.right - 26;
       perches.push({
         kind: "sill",
         zone: "sill", // Fixed viewport sill -> NEVER startled by main-page scrolling!
         label: "胡桃木窗台",
-        x: sill.left + sill.width * (0.24 + Math.random() * 0.52),
+        x: sillOpenMinX + Math.random() * Math.max(16, sillOpenMaxX - sillOpenMinX),
         y: sill.top + 2,
-        minX: sill.left + 26,
-        maxX: sill.right - 26,
+        minX: sillOpenMinX,
+        maxX: sillOpenMaxX,
         facingLeft: true,
         el: null,
         lastTop: sill.top,
@@ -1422,11 +1677,12 @@
         }
       }
 
-      // Standing Vintage Brass Desk Lamp shade top (fixed desk -> NOT startled by scroll)
+      // Standing Vintage Brass Desk Lamp shade brass crown (exact SVG viewBox 260x250 crown at x=138, y=60!)
       if (document.body.dataset.lampFit === "full") {
         const lampEl = document.getElementById("desk-lamp-fixture-dock");
-        if (lampEl) {
-          const lr = lampEl.getBoundingClientRect();
+        const lampSvg = lampEl?.querySelector(".lamp-silhouette") || lampEl;
+        if (lampSvg) {
+          const lr = lampSvg.getBoundingClientRect();
           if (lr.width > 60 && lr.top > 180 && lr.bottom <= vh + 20) {
             const isCozy =
               document.body.classList.contains("dark-mode") ||
@@ -1436,14 +1692,14 @@
               kind: "lamp",
               zone: "desk",
               label: "黄铜复古台灯",
-              x: lr.left + lr.width * 0.48,
-              y: lr.top + lr.height * 0.25,
-              minX: lr.left + lr.width * 0.42,
-              maxX: lr.left + lr.width * 0.54,
+              x: lr.left + lr.width * (142 / 260),
+              y: lr.top + lr.height * (62 / 250),
+              minX: lr.left + lr.width * (134 / 260),
+              maxX: lr.left + lr.width * (149 / 260),
               facingLeft: true,
               el: null,
               lastTop: lr.top,
-              weight: isCozy ? 3.0 : 1.3
+              weight: isCozy ? 2.6 : 1.3
             });
           }
         }
@@ -1478,19 +1734,33 @@
     function pickPerch(preferKind = null, excludeZone = null) {
       const list = getAvailablePerches().filter((p) => !excludeZone || p.zone !== excludeZone);
       if (!list.length) return null;
+      const isOccupiedKind = (kind) =>
+        birds.some((b) => b.mode === "visit" && b.perch?.kind === kind);
+      const separateFromPartner = (picked) => {
+        const partner = birds.find((b) => b.mode === "visit" && b.perch?.kind === picked.kind);
+        if (!partner) return picked;
+        const span = picked.maxX - picked.minX;
+        if (span < 36) return picked;
+        const px = partner.perch?.x ?? partner.x;
+        const shiftedX =
+          px > (picked.minX + picked.maxX) * 0.5
+            ? Math.max(picked.minX + 6, px - 42)
+            : Math.min(picked.maxX - 6, px + 42);
+        return { ...picked, x: shiftedX };
+      };
       if (preferKind) {
         const found = list.find((p) => p.kind === preferKind || p.zone === preferKind);
-        if (found) return found;
+        if (found) return separateFromPartner(found);
       }
-      const free = list.filter((p) => !birds.some((b) => b.perch?.kind === p.kind && (b.phase === "perched" || b.phase === "landing")));
+      const free = list.filter((p) => !isOccupiedKind(p.kind));
       const pool = free.length ? free : list;
       const totalW = pool.reduce((sum, p) => sum + p.weight, 0);
       let r = Math.random() * totalW;
       for (const p of pool) {
         r -= p.weight;
-        if (r <= 0) return p;
+        if (r <= 0) return separateFromPartner(p);
       }
-      return pool[0];
+      return separateFromPartner(pool[0]);
     }
 
     /* -------------------- 7. ECOLOGICAL SPECIES SELECTION (REGIONAL + DAILY 2-SPECIES CAP!) -------------------- */
@@ -1618,6 +1888,63 @@
       return x >= arch.x - pad && x <= arch.x + arch.w + pad && y >= arch.y - pad && y <= arch.y + arch.h + pad;
     }
 
+    // Exact geometric clearance corridors around the open double-casement arched window
+    function getWindowClearance(arch) {
+      const clearLeft = arch.x + arch.w * 0.30;
+      const clearRight = arch.x + arch.w * 0.70;
+      const clearCenterX = arch.x + arch.w * 0.50;
+      const clearTop = arch.y + arch.h * 0.24;
+      const clearBot = arch.y + arch.h * 0.76;
+      return {
+        clearLeft,
+        clearRight,
+        clearCenterX,
+        clearTop,
+        clearBot,
+        portalX: clearLeft + 10 + Math.random() * Math.max(12, clearRight - clearLeft - 20),
+        portalY: clearTop + 14 + Math.random() * Math.max(16, (clearBot - clearTop) * 0.48),
+        exitGateX: clearLeft + 14 + Math.random() * Math.max(10, clearRight - clearLeft - 28),
+        exitGateY: clearTop + (clearBot - clearTop) * (0.44 + Math.random() * 0.34),
+        vestibuleX: Math.max(140, arch.x - (48 + Math.random() * 56)),
+        vestibuleY: arch.y + arch.h * (0.38 + Math.random() * 0.36),
+        // Left & right open casement sash + upper masonry arch obstacle boxes
+        leftSash: { x1: arch.x - 12, x2: arch.x + arch.w * 0.27, y1: arch.y - 12, y2: arch.y + arch.h - 10 },
+        rightSash: { x1: arch.x + arch.w * 0.73, x2: arch.x + arch.w + 14, y1: arch.y - 12, y2: arch.y + arch.h - 10 },
+        archHeader: { x1: arch.x - 12, x2: arch.x + arch.w + 12, y1: arch.y - 14, y2: arch.y + arch.h * 0.21 }
+      };
+    }
+
+    function pointHitsBox(x, y, box) {
+      return x >= box.x1 && x <= box.x2 && y >= box.y1 && y <= box.y2;
+    }
+
+    function pointHitsWindowObstacles(x, y, arch) {
+      if (!isWindowOpenFn()) return false;
+      const cl = getWindowClearance(arch);
+      return (
+        pointHitsBox(x, y, cl.leftSash) ||
+        pointHitsBox(x, y, cl.rightSash) ||
+        pointHitsBox(x, y, cl.archHeader)
+      );
+    }
+
+    function segmentHitsWindowObstacles(p0, p1, p2, p3, arch, pad = 6) {
+      if (!isWindowOpenFn()) return false;
+      const cl = getWindowClearance(arch);
+      const boxes = [cl.leftSash, cl.rightSash, cl.archHeader];
+      for (let i = 1; i <= 15; i++) {
+        const pt = evalCubicBezier(p0, p1, p2, p3, i / 16);
+        for (const bx of boxes) {
+          if (pt.x >= bx.x1 - pad && pt.x <= bx.x2 + pad && pt.y >= bx.y1 - pad && pt.y <= bx.y2 + pad) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    let windowCollisionCount = 0;
+
     function isCanvasSuppressed() {
       const bCls = document.body.classList;
       return (
@@ -1725,8 +2052,127 @@
         elapsed: optsSeg.delay ? -optsSeg.delay : 0,
         dur: safeDur,
         easeMode: optsSeg.easeMode || "smooth",
+        boundingAmp: optsSeg.boundingAmp !== undefined ? optsSeg.boundingAmp : 0,
         nextPhase
       };
+    }
+
+    // Room-safe Bézier planner: steers indoor flights cleanly around open casement sashes & stone arch header (ZERO collisions!)
+    function assignSafeRoomFlight(b, targetX, targetY, targetScale, dur, nextPhase, optsSeg = {}) {
+      const arch = getArchRect();
+      const p0 = { x: b.x, y: b.y };
+      const p3 = { x: targetX, y: targetY };
+      const dx = p3.x - p0.x;
+      const dy = p3.y - p0.y;
+      const arcLift = optsSeg.arcLift !== undefined ? optsSeg.arcLift : Math.min(105, Math.max(34, Math.abs(dx) * 0.2));
+      let p1 = optsSeg.p1 || { x: p0.x + dx * 0.30, y: p0.y - Math.max(32, arcLift * 0.82) };
+      let p2 = optsSeg.p2 || { x: p0.x + dx * 0.72, y: p0.y + dy * 0.68 - arcLift * 0.52 };
+      let safeBound = optsSeg.boundingAmp;
+
+      if (segmentHitsWindowObstacles(p0, p1, p2, p3, arch)) {
+        const safeRoomX = Math.max(96, arch.x - 68);
+        const safeApronY = Math.min(vh - 44, arch.y + arch.h + 26);
+        const startInWindowCol = p0.x >= arch.x - 24;
+        const targetInWindowCol = p3.x >= arch.x - 24;
+        if (startInWindowCol && !targetInWindowCol) {
+          // Leaving open portal / windowsill toward left room: hold below sill apron past arch.x - 68 before climbing!
+          p1 = { x: safeRoomX + 18, y: safeApronY + 18 };
+          p2 = { x: Math.min(safeRoomX - 28, p3.x + 48), y: Math.max(safeApronY, p3.y + 30) };
+          safeBound = 2.0;
+        } else if (!startInWindowCol && targetInWindowCol) {
+          // Flying from left room to windowsill or desk lamp beneath window: drop below sill apron BEFORE moving right past arch.x!
+          p1 = { x: Math.min(p0.x + dx * 0.35, safeRoomX - 24), y: Math.max(p0.y + 24, safeApronY + 8) };
+          p2 = { x: safeRoomX - 8, y: Math.max(p3.y - 8, safeApronY + 22) };
+          safeBound = 0;
+        } else {
+          // Both ends on same side near window: keep curve safely clear to the left of arch.x - 68
+          p1 = { x: Math.min(p1.x, safeRoomX), y: Math.max(p1.y, safeApronY) };
+          p2 = { x: Math.min(p2.x, safeRoomX), y: Math.max(p2.y, safeApronY) };
+          safeBound = 2.0;
+        }
+        if (segmentHitsWindowObstacles(p0, p1, p2, p3, arch, 2) && !optsSeg._isDetour && b.waypoints) {
+          // Guaranteed obstacle-free 2-leg fallback via room-side sill apron!
+          b.waypoints.unshift(
+            nextPhase === "perched" && b.perch
+              ? { type: "land", perch: b.perch }
+              : { type: "fly", phase: b.phase || "cruising", x: targetX, y: targetY, scale: targetScale, easeMode: optsSeg.easeMode || "smooth" }
+          );
+          const wpX = safeRoomX - 16;
+          const wpY = safeApronY + 14;
+          const legDur = Math.max(0.55, Math.min(1.15, Math.hypot(wpX - p0.x, wpY - p0.y) / 340));
+          assignFlightSegment(b, wpX, wpY, Math.max(0.94, b.scale), legDur, "next_waypoint", {
+            p1: { x: (p0.x + wpX) * 0.5, y: Math.max(p0.y, wpY) },
+            p2: { x: wpX, y: wpY },
+            easeMode: "smooth",
+            boundingAmp: 0,
+            _isDetour: true
+          });
+          return;
+        }
+      }
+
+      const defaultBound =
+        b.species.owlStyle || b.species.archetype === "egret"
+          ? 2.4
+          : b.species.archetype === "pigeon"
+            ? 4.2
+            : 7.4;
+
+      assignFlightSegment(b, targetX, targetY, targetScale, dur, nextPhase, {
+        ...optsSeg,
+        p1,
+        p2,
+        boundingAmp: safeBound !== undefined ? safeBound : (nextPhase === "perched" ? 0 : defaultBound)
+      });
+    }
+
+    function advanceWaypointQueue(b) {
+      if (!b.waypoints || !b.waypoints.length) return false;
+      const wp = b.waypoints.shift();
+      if (wp.type === "hover") {
+        b.phase = "hovering";
+        b.hoverTimer = wp.dur || (0.58 + Math.random() * 0.36);
+        b.hoverOrigin = { x: b.x, y: b.y };
+        b.vx = 0;
+        b.vy = 0;
+        b.smoothPitch = -0.22;
+        return true;
+      }
+      if (wp.type === "land") {
+        const p = wp.perch || b.perch || pickPerch();
+        if (p) {
+          sendBirdToLandOnPerch(b, p);
+          return true;
+        }
+        return false;
+      }
+      if (wp.type === "exit_portal") {
+        const arch = getArchRect();
+        const cl = getWindowClearance(arch);
+        const exitX = cl.clearLeft + 12 + Math.random() * Math.max(10, cl.clearRight - cl.clearLeft - 24);
+        const exitY = cl.clearTop + 12 + Math.random() * Math.max(14, (cl.clearBot - cl.clearTop) * 0.32);
+        const dist = Math.hypot(exitX - b.x, exitY - b.y);
+        const dur = Math.max(0.75, Math.min(1.25, dist / 240));
+        b.phase = "exiting_window";
+        assignFlightSegment(b, exitX, exitY, 0.28, dur, "done", {
+          p1: { x: (b.x + exitX) * 0.5, y: b.y - 16 },
+          p2: { x: exitX, y: exitY + 18 },
+          easeMode: "accel",
+          fadeOutEnd: true,
+          boundingAmp: 2.5
+        });
+        return true;
+      }
+      // Generic flight waypoint
+      b.phase = wp.phase || "cruising";
+      const dist = Math.hypot(wp.x - b.x, wp.y - b.y);
+      const dur = wp.dur || Math.max(0.62, Math.min(1.65, dist / (wp.speed || 310)));
+      assignSafeRoomFlight(b, wp.x, wp.y, wp.scale || 1.02, dur, "next_waypoint", {
+        arcLift: wp.arcLift !== undefined ? wp.arcLift : 46,
+        easeMode: wp.easeMode || "smooth",
+        boundingAmp: wp.boundingAmp
+      });
+      return true;
     }
 
     function spawnMotes(x, y, sp, count = 2, burst = false) {
@@ -1799,27 +2245,21 @@
       ensureLoop();
     }
 
-    /* -------------------- 9. BIRD FACTORIES & VARIED EXIT ROUTES -------------------- */
-    function buildFlybyBird(sp, delaySec = 0, scaleMul = 1) {
-      const arch = getArchRect();
-      const leftToRight = Math.random() < 0.52;
-      const yBase = arch.y + arch.h * (0.16 + Math.random() * 0.36);
-      const xStart = leftToRight ? arch.x - 36 : arch.x + arch.w + 36;
-      const xEnd = leftToRight ? arch.x + arch.w + 38 : arch.x - 38;
-      const sc = (0.5 + Math.random() * 0.14) * scaleMul;
-      const b = {
+    /* -------------------- 9. BIRD FACTORIES & VARIED NATURAL ARRIVAL / EXIT ROUTES -------------------- */
+    function createBaseBirdFields(sp, mode, phase, x, y, vx, vy, scale, facingLeft) {
+      return {
         id: nextBirdId++,
         species: sp,
-        mode: "flyby",
-        phase: "flyby",
-        x: xStart,
-        y: yBase,
-        vx: leftToRight ? 95 : -95,
-        vy: 0,
+        mode,
+        phase,
+        x,
+        y,
+        vx,
+        vy,
         smoothPitch: 0,
-        scale: sc,
+        scale,
         alpha: 1,
-        facingLeft: !leftToRight,
+        facingLeft,
         flapPhase: Math.random() * Math.PI * 2,
         glideClock: Math.random() * 6,
         urgentFlap: false,
@@ -1834,77 +2274,137 @@
         shakeTimer: 0,
         happyTimer: 0,
         preenTimer: 0,
+        singTimer: 0,
+        stretchTimer: 0,
+        fluffTimer: 0,
+        wipeBeakTimer: 0,
+        napTimer: 0,
+        crouchAmt: 0,
+        pendingHop: null,
+        hoverTimer: 0,
+        hoverOrigin: null,
+        waypoints: [],
+        arrivalStyle: "",
         blinkTimer: 0,
-        nextBlinkAt: 2.2,
+        nextBlinkAt: 1.8 + Math.random() * 2.4,
         headTilt: 0,
+        glanceTarget: 0,
+        nextGlanceAt: 0.65 + Math.random() * 1.1,
         peckPitch: 0,
         peckState: null,
         flight: null,
-        moteCooldown: 0.9
+        moteCooldown: 0.8
       };
+    }
+
+    function buildFlybyBird(sp, delaySec = 0, scaleMul = 1) {
+      const arch = getArchRect();
+      const leftToRight = Math.random() < 0.52;
+      const yBase = arch.y + arch.h * (0.16 + Math.random() * 0.36);
+      const xStart = leftToRight ? arch.x - 36 : arch.x + arch.w + 36;
+      const xEnd = leftToRight ? arch.x + arch.w + 38 : arch.x - 38;
+      const sc = (0.5 + Math.random() * 0.14) * scaleMul;
+      const b = createBaseBirdFields(sp, "flyby", "flyby", xStart, yBase, leftToRight ? 95 : -95, 0, sc, !leftToRight);
       assignFlightSegment(b, xEnd, yBase + (Math.random() - 0.5) * 32, sc, 3.1 + Math.random() * 1.2, "done", {
         delay: delaySec,
         arcLift: 24 + Math.random() * 24,
-        easeMode: "linear"
+        easeMode: "linear",
+        boundingAmp: sp.owlStyle || sp.archetype === "egret" ? 2.5 : 5.5
       });
       return b;
     }
 
     function buildIndoorVisitor(sp, preferPerchKind = null) {
       const arch = getArchRect();
-      const startX = arch.x + arch.w * (0.35 + Math.random() * 0.3);
-      const startY = arch.y + arch.h * (0.22 + Math.random() * 0.22);
+      const cl = getWindowClearance(arch);
       const isRainy = getWeather() === "rain";
       const targetPerch = pickPerch(preferPerchKind || (seeds.length > 0 ? "sill" : null));
 
-      const b = {
-        id: nextBirdId++,
-        species: sp,
-        mode: "visit",
-        phase: "entering",
-        x: startX,
-        y: startY,
-        vx: -145,
-        vy: 26,
-        smoothPitch: 0.14,
-        scale: 0.38,
-        alpha: 0.05,
-        facingLeft: true,
-        flapPhase: Math.random() * Math.PI * 2,
-        glideClock: Math.random() * 6,
-        urgentFlap: false,
-        perch: targetPerch,
-        perchTimer: 0,
-        lingerTimer: 0,
-        hopsDone: 0,
-        visitsDone: 0,
-        giftedFeather: false,
-        greeted: false,
-        isWet: isRainy,
-        shakeTimer: 0,
-        happyTimer: 0,
-        preenTimer: 0,
-        blinkTimer: 0,
-        nextBlinkAt: 1.8 + Math.random() * 2.2,
-        headTilt: 0,
-        peckPitch: 0,
-        peckState: null,
-        flight: null,
-        moteCooldown: 0.65
-      };
+      // Spawn strictly inside the unobstructed central sky corridor between the two open casements!
+      const startX = cl.portalX;
+      const startY = cl.portalY;
+      const b = createBaseBirdFields(sp, "visit", "entering", startX, startY, -35, 34, 0.30, true);
+      b.alpha = 0.05;
+      b.smoothPitch = 0.12;
+      b.perch = targetPerch;
+      b.isWet = isRainy;
+      b.moteCooldown = 0.65;
 
-      const entryMidX =
-        targetPerch?.kind === "sill" && seeds.length > 0
-          ? Math.max(vw * 0.64, arch.x - 86)
-          : vw * (0.42 + Math.random() * 0.2);
-      const entryMidY =
-        targetPerch?.kind === "sill" && seeds.length > 0
-          ? arch.y + arch.h * 0.62
-          : vh * (0.24 + Math.random() * 0.22);
+      // Pick one of 5 randomized, natural avian arrival flight archetypes!
+      const roll = Math.random();
+      let arrivalStyle;
+      if (targetPerch?.kind === "sill" && seeds.length > 0 && roll < 0.58) {
+        arrivalStyle = "direct_sill_swoop";
+      } else if (roll < 0.24) {
+        arrivalStyle = "thermal_s_sweep";
+      } else if (roll < 0.48) {
+        arrivalStyle = "hover_scout";
+      } else if (roll < 0.68) {
+        arrivalStyle = "high_canopy_arc";
+      } else if (roll < 0.86) {
+        arrivalStyle = "agile_low_swoop";
+      } else {
+        arrivalStyle = "direct_sill_swoop";
+      }
+      b.arrivalStyle = arrivalStyle;
 
-      assignFlightSegment(b, entryMidX, entryMidY, 1.0, 1.48, "cruising", {
-        arcLift: 34,
-        easeMode: "smooth"
+      // LEG 0 (Window Clearance): Glide smoothly forward & gently downward straight through the central sky opening
+      // down to the room-side sill apron (strictly inside [clearLeft, clearRight], clearing BOTH open sashes & stone arch!)
+      const gateX = cl.exitGateX;
+      const gateY =
+        arrivalStyle === "direct_sill_swoop" && targetPerch?.kind === "sill"
+          ? Math.min(arch.y + arch.h - 14, cl.clearBot + 10)
+          : Math.min(vh - 54, arch.y + arch.h + 12);
+
+      // Build randomized room-side waypoints AFTER cleanly clearing the window plane
+      const safeLeftRoomMax = Math.max(180, arch.x - 76);
+      if (arrivalStyle === "direct_sill_swoop" && targetPerch?.kind === "sill") {
+        b.waypoints.push({ type: "land", perch: targetPerch });
+      } else if (arrivalStyle === "hover_scout") {
+        // Emerge into room vestibule -> flutter & hover mid-air while scouting -> dart to perch!
+        const scoutX = Math.max(160, Math.min(safeLeftRoomMax - 20, vw * (0.48 + Math.random() * 0.18)));
+        const scoutY = vh * (0.28 + Math.random() * 0.22);
+        b.waypoints.push({
+          type: "fly",
+          phase: "cruising",
+          x: scoutX,
+          y: scoutY,
+          scale: 1.0,
+          arcLift: 36 + Math.random() * 26,
+          speed: 320
+        });
+        b.waypoints.push({ type: "hover", dur: 0.62 + Math.random() * 0.34 });
+        b.waypoints.push({ type: "land", perch: targetPerch });
+      } else if (arrivalStyle === "thermal_s_sweep") {
+        // Graceful two-turn S-curve across the Study before landing
+        const wp1X = Math.max(160, Math.min(safeLeftRoomMax, vw * (0.50 + Math.random() * 0.16)));
+        const wp1Y = vh * (0.24 + Math.random() * 0.16);
+        const wp2X = Math.max(140, Math.min(safeLeftRoomMax - 80, vw * (0.24 + Math.random() * 0.20)));
+        const wp2Y = vh * (0.40 + Math.random() * 0.20);
+        b.waypoints.push({ type: "fly", phase: "cruising", x: wp1X, y: wp1Y, scale: 1.02, arcLift: 44, speed: 340 });
+        b.waypoints.push({ type: "fly", phase: "cruising", x: wp2X, y: wp2Y, scale: 1.04, arcLift: -28, speed: 320 });
+        b.waypoints.push({ type: "land", perch: targetPerch });
+      } else if (arrivalStyle === "high_canopy_arc") {
+        // Climb cleanly clear of window into high airy arc, then long glide onto perch
+        const highX = Math.max(180, Math.min(safeLeftRoomMax - 30, vw * (0.34 + Math.random() * 0.26)));
+        const highY = vh * (0.14 + Math.random() * 0.11);
+        b.waypoints.push({ type: "fly", phase: "cruising", x: highX, y: highY, scale: 0.98, arcLift: 58, speed: 330 });
+        b.waypoints.push({ type: "land", perch: targetPerch });
+      } else {
+        // Agile low passerine swoop below desk/sill horizon, then upward climb-flare onto perch!
+        const lowX = Math.max(170, Math.min(safeLeftRoomMax - 18, vw * (0.36 + Math.random() * 0.26)));
+        const lowY = vh * (0.58 + Math.random() * 0.14);
+        b.waypoints.push({ type: "fly", phase: "cruising", x: lowX, y: lowY, scale: 1.04, arcLift: -18, speed: 360 });
+        b.waypoints.push({ type: "land", perch: targetPerch });
+      }
+
+      // First segment strictly traverses the unobstructed central sky aperture (scale grows 0.30 -> 0.88 as bird flies forward out of window!)
+      const midPortalX = Math.max(cl.clearLeft + 12, Math.min(cl.clearRight - 12, (startX + gateX) * 0.5));
+      assignFlightSegment(b, gateX, gateY, 0.88, 0.72 + Math.random() * 0.18, "next_waypoint", {
+        p1: { x: midPortalX, y: startY + (gateY - startY) * 0.30 },
+        p2: { x: gateX, y: gateY - 12 },
+        easeMode: "smooth",
+        boundingAmp: 1.5
       });
       recordSpeciesEncounter(sp);
       getBridge()?.studySoundscape?.playBirdSong?.(sp.voice);
@@ -1915,32 +2415,76 @@
       b.perch = perch;
       b.peckState = null;
       b.hopData = null;
+      b.pendingHop = null;
+      b.crouchAmt = 0;
+      b.napTimer = 0;
       const dist = Math.hypot(perch.x - b.x, perch.y - b.y);
-      const dur = Math.max(0.75, Math.min(1.5, dist / 330));
-      assignFlightSegment(b, perch.x, perch.y, 1.02, dur, "perched", {
-        p2: { x: perch.x + (b.x > perch.x ? 26 : -26), y: perch.y - 32 },
+      const dur = Math.max(0.75, Math.min(1.55, dist / 320));
+      const arch = getArchRect();
+      const cl = getWindowClearance(arch);
+      // Approach windowsill cleanly through central opening (from sky) or from below-sill apron (from room) -> ZERO sash clips!
+      const approachP2 =
+        perch.kind === "sill"
+          ? b.x >= cl.clearLeft - 10
+            ? {
+                x: Math.max(cl.clearLeft + 8, Math.min(cl.clearRight - 8, (b.x + perch.x) * 0.5)),
+                y: perch.y - 20
+              }
+            : { x: Math.max(96, arch.x - 56), y: perch.y + 10 }
+          : { x: perch.x + (b.x > perch.x ? 26 : -26), y: perch.y - 34 };
+      assignSafeRoomFlight(b, perch.x, perch.y, 1.02, dur, "perched", {
+        p2: approachP2,
         arcLift: 46,
-        easeMode: "decel"
+        easeMode: "decel",
+        boundingAmp: 0
       });
       b.phase = "landing";
     }
 
     function sendBirdOutOpenWindow(b) {
       const arch = getArchRect();
+      const cl = getWindowClearance(arch);
       b.perch = null;
       b.peckState = null;
       b.hopData = null;
-      // Fly cleanly through the open window arch into the upper outdoor horizon while fading softly out!
-      const exitX = arch.x + arch.w * (0.34 + Math.random() * 0.32);
-      const exitY = arch.y + arch.h * (0.18 + Math.random() * 0.2);
-      const dist = Math.hypot(exitX - b.x, exitY - b.y);
-      const dur = Math.max(1.15, Math.min(1.85, dist / 390));
-      assignFlightSegment(b, exitX, exitY, 0.34, dur, "done", {
-        arcLift: 68,
-        easeMode: "accel",
-        fadeOutEnd: true
+      b.pendingHop = null;
+      b.crouchAmt = 0;
+      b.napTimer = 0;
+      b.waypoints = [{ type: "exit_portal" }];
+
+      // Stage 1: Line up cleanly at the room-side sill apron directly in front of the central sky opening (NEVER cutting across left sash!)
+      const stageX = cl.clearCenterX + (Math.random() - 0.5) * Math.max(12, (cl.clearRight - cl.clearLeft) * 0.34);
+      const stageY = Math.min(vh - 52, arch.y + arch.h + 10);
+      const alreadyAligned = b.x >= cl.clearLeft && b.x <= cl.clearRight && b.y >= cl.clearTop && b.y <= arch.y + arch.h + 20;
+      if (alreadyAligned) {
+        // Already in front of the open central aperture (e.g. perched on center sill) -> climb straight out!
+        b.waypoints = [];
+        const exitX = cl.clearLeft + 12 + Math.random() * Math.max(10, cl.clearRight - cl.clearLeft - 24);
+        const exitY = cl.clearTop + 12 + Math.random() * Math.max(14, (cl.clearBot - cl.clearTop) * 0.32);
+        const dist = Math.hypot(exitX - b.x, exitY - b.y);
+        const dur = Math.max(0.95, Math.min(1.45, dist / 245));
+        assignFlightSegment(b, exitX, exitY, 0.28, dur, "done", {
+          p1: { x: (b.x + exitX) * 0.5, y: Math.min(b.y - 34, cl.clearBot - 20) },
+          p2: { x: exitX, y: exitY + 18 },
+          easeMode: "accel",
+          fadeOutEnd: true,
+          boundingAmp: 2.6
+        });
+        b.phase = "exiting_window";
+        return;
+      }
+
+      const dist = Math.hypot(stageX - b.x, stageY - b.y);
+      const dur = Math.max(0.68, Math.min(1.3, dist / 370));
+      b.phase = "exiting_approach";
+      // Curve smoothly below the left sash apron into the center-window staging point!
+      const safeRoomX = Math.max(110, arch.x - 64);
+      assignFlightSegment(b, stageX, stageY, 0.90, dur, "next_waypoint", {
+        p1: { x: Math.min(b.x + (stageX - b.x) * 0.4, safeRoomX), y: Math.max(b.y, stageY - 12) },
+        p2: { x: safeRoomX + 12, y: stageY + 16 },
+        easeMode: "smooth",
+        boundingAmp: 4.0
       });
-      b.phase = "exiting_window";
     }
 
     // Varied natural off-screen exit paths (used when window is closed OR startled away!)
@@ -1974,8 +2518,12 @@
       b.perch = null;
       b.peckState = null;
       b.hopData = null;
+      b.pendingHop = null;
+      b.waypoints = [];
+      b.crouchAmt = 0;
+      b.napTimer = 0;
       b.urgentFlap = true;
-      assignFlightSegment(b, targetX, targetY, Math.max(0.88, b.scale), dur, "done", {
+      assignSafeRoomFlight(b, targetX, targetY, Math.max(0.88, b.scale), dur, "done", {
         arcLift,
         easeMode: "accel"
       });
@@ -2020,15 +2568,19 @@
         return;
       }
 
-      // 2. Tandem Playful Air Chase across the Study!
+      // 2. Tandem Playful Air Chase across the Study (strictly clear of window sashes)!
       if (roll < 0.72) {
-        const cx = vw * (0.3 + Math.random() * 0.28);
+        const arch = getArchRect();
+        const safeMaxX = Math.max(240, arch.x - 110);
+        const cx = Math.min(safeMaxX, vw * (0.28 + Math.random() * 0.28));
         const cy = vh * (0.24 + Math.random() * 0.24);
         b1.perch = null;
         b2.perch = null;
-        assignFlightSegment(b1, cx, cy, 1.06, 1.5, "after_cruise", { arcLift: 64, easeMode: "smooth" });
+        b1.napTimer = 0;
+        b2.napTimer = 0;
+        assignSafeRoomFlight(b1, cx, cy, 1.06, 1.5, "after_cruise", { arcLift: 64, easeMode: "smooth" });
         b1.phase = "tandem_play";
-        assignFlightSegment(b2, cx + 38, cy + 16, 1.02, 1.68, "after_cruise", {
+        assignSafeRoomFlight(b2, cx + 38, cy + 16, 1.02, 1.68, "after_cruise", {
           delay: 0.18,
           arcLift: 74,
           easeMode: "smooth"
@@ -2039,8 +2591,11 @@
         return;
       }
 
-      // 3. Call-and-Response Duet Singing!
+      // 3. Call-and-Response Open-Beak Duet Singing!
+      b1.napTimer = 0;
+      b2.napTimer = 0;
       b1.happyTimer = 0.9;
+      b1.singTimer = 1.4;
       b1.facingLeft = b2.x < b1.x;
       b2.facingLeft = b1.x < b2.x;
       spawnFloatingNote(b1.x, b1.y - 28, "♪", false);
@@ -2048,6 +2603,7 @@
       window.setTimeout(() => {
         if (birds.includes(b2) && b2.phase === "perched") {
           b2.happyTimer = 0.9;
+          b2.singTimer = 1.45;
           spawnFloatingNote(b2.x, b2.y - 28, "♫", false);
           getBridge()?.studySoundscape?.playBirdSong?.(b2.species.voice);
         }
@@ -2232,7 +2788,9 @@
     function greetBird(b) {
       if (!b || b.mode !== "visit") return;
       const sp = b.species;
+      b.napTimer = 0;
       b.happyTimer = 1.3;
+      b.singTimer = 1.55;
       b.greeted = true;
       if (b.phase === "perched") {
         b.perchTimer = Math.max(b.perchTimer, 7.5);
@@ -2514,7 +3072,9 @@
     window.addEventListener("study:entry-saved", () => {
       const companion = birds.find((b) => b.mode === "visit" && b.phase === "perched");
       if (companion) {
-        companion.happyTimer = 0.9;
+        companion.napTimer = 0;
+        companion.happyTimer = 0.95;
+        companion.singTimer = 1.45;
         spawnFloatingNote(companion.x + 8, companion.y - 26, "♪", false);
         getBridge()?.studySoundscape?.playBirdChirp?.(false);
       }
@@ -2561,27 +3121,62 @@
       ctx.restore();
     }
 
-    /* -------------------- 15. STRICT UPDATE-FIRST STEP (GUARANTEES ZERO GHOSTING & ZERO FLASH-CUT!) -------------------- */
+    /* -------------------- 15. STRICT UPDATE-FIRST STEP (BOUNDING FLIGHT + HOVER SCOUT + 12 LIFELIKE ACTIONS!) -------------------- */
     function updateBirdStep(b, dt, nowSec, arch, isDark, hasUnreadMail) {
+      const sp = b.species;
       b.glideClock += dt;
-      b.flapPhase += dt * (b.urgentFlap ? 18.2 : b.phase === "landing" ? 14.2 : 11.2);
+      // Species-calibrated wingbeat cadence (slow & majestic for owl/egret/pigeon, brisk & agile for songbirds!)
+      const baseFlapRate = sp.owlStyle || sp.archetype === "egret" ? 7.6 : sp.archetype === "pigeon" ? 9.8 : 13.4;
+      const flapMult =
+        b.urgentFlap ? 1.55 : b.phase === "hovering" ? 1.72 : b.phase === "landing" ? 1.35 : 1.0;
+      b.flapPhase += dt * baseFlapRate * flapMult;
+
       if (b.happyTimer > 0) b.happyTimer = Math.max(0, b.happyTimer - dt);
       if (b.shakeTimer > 0) b.shakeTimer = Math.max(0, b.shakeTimer - dt);
       if (b.preenTimer > 0) b.preenTimer = Math.max(0, b.preenTimer - dt);
+      if (b.singTimer > 0) b.singTimer = Math.max(0, b.singTimer - dt);
+      if (b.stretchTimer > 0) b.stretchTimer = Math.max(0, b.stretchTimer - dt);
+      if (b.fluffTimer > 0) b.fluffTimer = Math.max(0, b.fluffTimer - dt);
+      if (b.wipeBeakTimer > 0) b.wipeBeakTimer = Math.max(0, b.wipeBeakTimer - dt);
+      if (b.napTimer > 0) b.napTimer = Math.max(0, b.napTimer - dt);
 
       if (b.blinkTimer > 0) {
         b.blinkTimer = Math.max(0, b.blinkTimer - dt);
       } else {
         b.nextBlinkAt -= dt;
         if (b.nextBlinkAt <= 0) {
-          b.blinkTimer = 0.13;
-          b.nextBlinkAt = 2.4 + Math.random() * 3.8;
+          b.blinkTimer = 0.12;
+          b.nextBlinkAt = 2.2 + Math.random() * 3.6;
         }
+      }
+
+      // 0. Mid-Air Curious Hover Scout (rapid fluttering wings + fanned tail + looking around before darting to perch!)
+      if (b.phase === "hovering") {
+        b.hoverTimer -= dt;
+        const ho = b.hoverOrigin || { x: b.x, y: b.y };
+        b.x = ho.x + Math.sin(nowSec * 4.8 + b.id) * 4.5;
+        b.y = ho.y + Math.sin(nowSec * 7.6 + b.id) * 5.2;
+        b.smoothPitch = -0.24 + Math.sin(nowSec * 4.0) * 0.06;
+        // Quick curious glance left/right mid-hover
+        if (b.hoverTimer < 0.34 && b.hoverTimer > 0.28) {
+          b.facingLeft = !b.facingLeft;
+        }
+        drawFlyingBird(ctx, b, isDark, true, hasUnreadMail, nowSec);
+        if (b.hoverTimer <= 0) {
+          if (!advanceWaypointQueue(b)) {
+            const p = b.perch || pickPerch();
+            if (p) sendBirdToLandOnPerch(b, p);
+            else if (isWindowOpenFn()) sendBirdOutOpenWindow(b);
+            else sendBirdOffscreenVaried(b);
+          }
+        }
+        return false;
       }
 
       // 1. Brief curious linger after window closes -> then smoothly fly off in a varied direction!
       if (b.phase === "lingering_closed") {
         b.lingerTimer -= dt;
+        b.napTimer = 0;
         const idleTilt = Math.sin(nowSec * 2.1 + b.id) * 0.2;
         b.headTilt += (idleTilt - b.headTilt) * Math.min(1, dt * 5);
         if (b.lingerTimer <= 0) {
@@ -2593,7 +3188,7 @@
         }
       }
 
-      // 2. Perched / Pecking / Hopping state (Unhurried 18–34s stays + micro-life!)
+      // 2. Perched / Pecking / Hopping state (Unhurried 18–34s stays + rich 12-action avian life!)
       if (b.phase === "perched" || b.phase === "pecking" || b.phase === "hopping") {
         // Keep page-perched birds softly aligned (throttled to ~8Hz instead of 60Hz layout reads)
         if (b.perch?.zone === "page" && b.perch.el && b.phase === "perched") {
@@ -2614,19 +3209,54 @@
         }
 
         const distCursor = Math.hypot(cursorX - b.x, cursorY - (b.y - 12));
-        if (distCursor < 185 && b.phase === "perched" && b.preenTimer <= 0) {
+        // Wake gently from a cozy nap if the user brings the cursor nearby
+        if (b.napTimer > 0 && distCursor < 195) {
+          b.napTimer = 0;
+          b.blinkTimer = 0.1;
+        }
+
+        if (distCursor < 185 && b.phase === "perched" && b.preenTimer <= 0 && b.wipeBeakTimer <= 0) {
           b.facingLeft = cursorX < b.x;
-          const targetTilt = Math.max(-0.34, Math.min(0.34, (cursorY - (b.y - 12)) / 180));
-          b.headTilt += (targetTilt - b.headTilt) * Math.min(1, dt * 8);
+          const targetTilt = Math.max(-0.36, Math.min(0.36, (cursorY - (b.y - 12)) / 175));
+          b.headTilt += (targetTilt - b.headTilt) * Math.min(1, dt * 9);
+        } else if (b.napTimer > 0) {
+          b.headTilt += (0.14 - b.headTilt) * Math.min(1, dt * 3);
         } else {
-          const idleTilt = Math.sin(nowSec * 1.4 + b.id * 2.1) * 0.14;
-          b.headTilt += (idleTilt - b.headTilt) * Math.min(1, dt * 4);
+          // Crisp saccadic real-bird head-cock glances (snap & hold!) instead of robotic continuous sine sway
+          b.nextGlanceAt = (b.nextGlanceAt || 0) - dt;
+          if (b.nextGlanceAt <= 0 && b.preenTimer <= 0 && b.singTimer <= 0 && b.wipeBeakTimer <= 0) {
+            b.nextGlanceAt = 0.58 + Math.random() * 1.15;
+            b.glanceTarget = (Math.random() - 0.5) * 0.56;
+            if (Math.random() < 0.24 && b.phase === "perched" && b.stretchTimer <= 0) {
+              b.facingLeft = !b.facingLeft;
+            }
+          }
+          b.headTilt += ((b.glanceTarget || 0) - b.headTilt) * Math.min(1, dt * 13);
         }
 
         if (b.isWet && b.phase === "perched" && b.perchTimer < 22) {
           b.isWet = false;
-          b.shakeTimer = 0.42;
+          b.fluffTimer = 0.65;
+          b.shakeTimer = 0.45;
           spawnRainDroplets(b.x, b.y);
+        }
+
+        // Pre-hop bend/crouch coil -> then spring into hop!
+        if (b.pendingHop && b.phase === "perched") {
+          b.pendingHop.elapsed += dt;
+          b.crouchAmt = Math.min(1, b.pendingHop.elapsed / 0.13);
+          if (b.pendingHop.elapsed >= 0.13) {
+            const targetX = b.pendingHop.x1;
+            const hopDur = b.pendingHop.dur || 0.26;
+            b.pendingHop = null;
+            b.crouchAmt = 0;
+            b.phase = "hopping";
+            b.hopData = { x0: b.x, y0: b.y, x1: targetX, dur: hopDur, elapsed: 0 };
+          }
+          drawPerchedBird(ctx, b, isDark, nowSec, hasUnreadMail);
+          return false;
+        } else if (b.crouchAmt > 0) {
+          b.crouchAmt = Math.max(0, b.crouchAmt - dt * 6);
         }
 
         // Hopping along perch edge
@@ -2646,11 +3276,11 @@
           return false;
         }
 
-        // Windowsill millet pecking (supports 2 birds sharing grains cooperatively!)
+        // Windowsill millet pecking (supports 2 birds sharing grains cooperatively + post-meal beak wipe!)
         const settledSeeds = seeds.filter((s) => s.settled);
         if (b.perch?.kind === "sill" && b.phase !== "hopping" && (b.peckState || settledSeeds.length > 0)) {
+          b.napTimer = 0;
           if (!b.peckState) {
-            // Pick closest grain not directly under another pecking bird
             const otherSillBird = birds.find((o) => o !== b && o.perch?.kind === "sill");
             let nearest = settledSeeds[0];
             let bestScore = Infinity;
@@ -2699,8 +3329,10 @@
             b.peckPitch = 0;
             if (seeds.length === 0) {
               b.phase = "perched";
+              b.wipeBeakTimer = 0.85; // Authentic avian beak wipe on wooden sill right after eating!
               b.happyTimer = 1.1;
-              b.perchTimer = Math.max(b.perchTimer, 8.0);
+              b.singTimer = 1.45;
+              b.perchTimer = Math.max(b.perchTimer, 8.5);
               getBridge()?.studySoundscape?.playBirdSong?.(b.species.voice);
               spawnFloatingNote(b.x, b.y - 28, "♪", false);
               if (!b.giftedFeather) {
@@ -2713,29 +3345,59 @@
           return false;
         }
 
-        // Unhurried peaceful perched micro-life (hops, preening, soft chirps)
+        // Unhurried peaceful perched micro-life (crouch-hop, one-wing stretch, fluff-shake, preen, beak-wipe, open-beak song, cozy nap!)
         b.phase = "perched";
         b.peckPitch = 0;
         b.perchTimer -= dt;
 
-        if (b.perch && b.hopsDone < 3 && b.perchTimer > 4.0 && Math.random() < dt * 0.14) {
-          const span = b.perch.maxX - b.perch.minX;
-          if (span > 28) {
-            const hopTargetX = Math.max(b.perch.minX, Math.min(b.perch.maxX, b.x + (Math.random() < 0.5 ? -24 : 24)));
-            b.hopsDone++;
-            b.phase = "hopping";
-            b.hopData = { x0: b.x, y0: b.y, x1: hopTargetX, dur: 0.25, elapsed: 0 };
+        const isBusyAct =
+          b.preenTimer > 0 ||
+          b.stretchTimer > 0 ||
+          b.fluffTimer > 0 ||
+          b.wipeBeakTimer > 0 ||
+          b.singTimer > 0 ||
+          b.napTimer > 0 ||
+          Boolean(b.pendingHop);
+
+        if (!isBusyAct && b.perchTimer > 3.2) {
+          const rAct = Math.random();
+          if (b.perch && b.hopsDone < 4 && rAct < dt * 0.14) {
+            const span = b.perch.maxX - b.perch.minX;
+            if (span > 26) {
+              const hopTargetX = Math.max(b.perch.minX, Math.min(b.perch.maxX, b.x + (Math.random() < 0.5 ? -24 : 24)));
+              b.hopsDone++;
+              b.facingLeft = hopTargetX < b.x;
+              b.pendingHop = { x1: hopTargetX, dur: 0.25, elapsed: 0 };
+            }
+          } else if (rAct < dt * 0.24) {
+            // Deep scapular preening ("回首理羽")
+            b.preenTimer = 1.45;
+          } else if (rAct < dt * 0.33) {
+            // Graceful one-wing backward stretch ("伸懒腰")
+            b.stretchTimer = 1.28;
+          } else if (rAct < dt * 0.42) {
+            // Fluff-up & dry feather shake ("蓬羽抖松")
+            b.fluffTimer = 0.72;
+            b.shakeTimer = 0.42;
+            spawnMotes(b.x, b.y - 8, b.species, 2, false);
+          } else if (rAct < dt * 0.50) {
+            // Open-beak melodic singing ("仰首欢鸣")
+            b.singTimer = 1.25 + Math.random() * 0.55;
+            spawnFloatingNote(b.x + (b.facingLeft ? -10 : 10), b.y - 26, Math.random() < 0.5 ? "♪" : "♫", false);
+            getBridge()?.studySoundscape?.playBirdChirp?.(false);
+          } else if (rAct < dt * 0.55) {
+            // Casual beak wipe against perch ("蹭喙理嘴")
+            b.wipeBeakTimer = 0.78;
+          } else if (rAct < dt * 0.60 && distCursor > 220 && b.perchTimer > 6.5) {
+            // Cozy tucked warm nap ("缩脖打盹")
+            b.napTimer = 3.6 + Math.random() * 2.4;
           }
-        } else if (b.preenTimer <= 0 && b.perchTimer > 3.5 && Math.random() < dt * 0.09) {
-          b.preenTimer = 1.15; // Cute feather-preening tuck!
-        } else if (Math.random() < dt * 0.085 && b.perchTimer > 2.5) {
-          spawnFloatingNote(b.x + (b.facingLeft ? -10 : 10), b.y - 24, "♪", false);
-          getBridge()?.studySoundscape?.playBirdChirp?.(false);
         }
 
         if (b.perchTimer <= 0) {
+          b.napTimer = 0;
           b.visitsDone++;
-          if (b.visitsDone < 2 && Math.random() < 0.54) {
+          if (b.visitsDone < 2 && Math.random() < 0.56) {
             const nextP = pickPerch();
             if (nextP && nextP.kind !== b.perch?.kind) {
               sendBirdToLandOnPerch(b, nextP);
@@ -2756,7 +3418,7 @@
         return false;
       }
 
-      // 3. C1-Continuous Airborne Bézier Flight (`flyby`, `entering`, `cruising`, `tandem_play`, `landing`, `exiting_window`, `escape_*`)
+      // 3. C1-Continuous Airborne Bézier Flight with Bounding Undulation & Window Obstacle Clearance
       if (b.flight) {
         const fl = b.flight;
         fl.elapsed += dt;
@@ -2782,10 +3444,20 @@
         }
 
         const pos = evalCubicBezier(fl.p0, fl.p1, fl.p2, fl.p3, u);
+        // Natural bounding flight wave (tapered smoothly to 0 at endpoints so takeoff/landing never jumps!)
+        const boundEnv = Math.sin(rawU * Math.PI);
+        const boundWave = fl.boundingAmp ? Math.sin(b.glideClock * 3.8 + b.id) * fl.boundingAmp * boundEnv : 0;
+        const boundVy = fl.boundingAmp ? Math.cos(b.glideClock * 3.8 + b.id) * fl.boundingAmp * 3.8 * boundEnv : 0;
+
         b.x = pos.x;
-        b.y = pos.y;
+        b.y = pos.y + boundWave;
         b.vx = pos.dx * Math.max(0.18, du);
-        b.vy = pos.dy * Math.max(0.18, du);
+        b.vy = pos.dy * Math.max(0.18, du) + boundVy;
+
+        // Track window-sash clearance telemetry across ALL active indoor/entry/exit flights
+        if (b.mode === "visit" && pointHitsWindowObstacles(b.x, b.y, arch)) {
+          windowCollisionCount++;
+        }
 
         // Smooth heading deadband + low-pass pitch damping -> ZERO 1-frame flip jitter!
         if (Math.abs(b.vx) > 22) {
@@ -2793,7 +3465,7 @@
         }
         const targetPitch =
           b.phase === "landing"
-            ? -0.26
+            ? -0.30
             : Math.max(-0.52, Math.min(0.52, Math.atan2(b.vy, Math.max(36, Math.abs(b.vx)))));
         b.smoothPitch = (b.smoothPitch || 0) + (targetPitch - (b.smoothPitch || 0)) * Math.min(1, dt * 11);
 
@@ -2819,12 +3491,12 @@
           }
         }
 
-        // Only clip to arch when bird center is genuinely inside the arch bounds (NO mid-wing hard cut!)
+        // Only clip to arch when bird is genuinely deep inside the window sky aperture
         const insideArchBounds = isInsideArch(b.x, b.y, arch, 4);
         const needsArchClip =
           b.mode === "flyby" ||
-          (b.phase === "entering" && rawU < 0.28 && insideArchBounds) ||
-          (b.phase === "exiting_window" && rawU > 0.62 && insideArchBounds);
+          (b.phase === "entering" && rawU < 0.42 && insideArchBounds) ||
+          (b.phase === "exiting_window" && rawU > 0.48 && insideArchBounds);
 
         if (needsArchClip) {
           ctx.save();
@@ -2840,15 +3512,23 @@
           b.flight = null;
           b.urgentFlap = false;
           if (next === "done") return true;
-          if (next === "cruising") {
+          if (next === "next_waypoint") {
+            if (!advanceWaypointQueue(b)) {
+              const p = b.perch || pickPerch();
+              if (p) sendBirdToLandOnPerch(b, p);
+              else if (isWindowOpenFn()) sendBirdOutOpenWindow(b);
+              else sendBirdOffscreenVaried(b);
+            }
+          } else if (next === "cruising") {
             const targetP = b.perch || pickPerch();
             if (targetP && (seeds.length > 0 || Math.random() < 0.74)) {
               sendBirdToLandOnPerch(b, targetP);
             } else {
               b.phase = "cruising";
-              const cx = vw * (0.26 + Math.random() * 0.26);
+              const safeMaxX = Math.max(240, arch.x - 100);
+              const cx = Math.min(safeMaxX, vw * (0.26 + Math.random() * 0.26));
               const cy = vh * (0.3 + Math.random() * 0.24);
-              assignFlightSegment(b, cx, cy, 1.06, 1.65, "after_cruise", { arcLift: 58, easeMode: "smooth" });
+              assignSafeRoomFlight(b, cx, cy, 1.06, 1.65, "after_cruise", { arcLift: 58, easeMode: "smooth" });
             }
           } else if (next === "after_cruise") {
             const p = pickPerch();
@@ -2860,6 +3540,7 @@
             b.vx = 0;
             b.vy = 0;
             b.smoothPitch = 0;
+            b.crouchAmt = 0;
             if (b.perch) {
               b.x = b.perch.x;
               b.y = b.perch.y;
@@ -3065,6 +3746,8 @@
           canvas.dataset.birdPerches = birds.map((b) => b.perch?.kind || "").join(",");
           canvas.dataset.birdZones = birds.map((b) => b.perch?.zone || "").join(",");
           canvas.dataset.birdCoords = birds.map((b) => `${Math.round(b.x)},${Math.round(b.y)}`).join(";");
+          canvas.dataset.birdArrivals = birds.map((b) => b.arrivalStyle || "").join(",");
+          canvas.dataset.windowCollisions = String(windowCollisionCount);
         }
       } else if (lastTelemetryKey !== "0") {
         lastTelemetryKey = "0";

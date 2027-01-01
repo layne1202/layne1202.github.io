@@ -6697,18 +6697,51 @@ body.dark-mode .arch-open-breeze {
   }
 }
 
-/* True 3D Hinged Outward-Push Casement Stage (推窗向外开启: recedes cleanly into outdoor depth, zero overhang!) */
-.arch-casements-stage {
+/* True 3D Hinged Outward-Push Casement Aperture Clip (Stone Arch Wall Naturally Occludes Outward-Swung Leaves -> ZERO Overflow!) */
+.arch-casements-clip {
   position: absolute;
   top: 11.5px;
   left: 11.5px;
   right: 11.5px;
   bottom: 4.5px;
   z-index: 5;
-  perspective: 720px;
+  border-radius: 999px 999px 2px 2px;
+  overflow: hidden;
+  clip-path: inset(0 round 999px 999px 2px 2px);
+  pointer-events: none;
+}
+
+/* Architectural Stone Arch Reveal Shadow Cast Over Outward-Swung Sashes */
+.arch-casements-clip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: 4;
+  pointer-events: none;
+  box-shadow:
+    inset 0 7px 15px -4px rgba(30, 19, 10, 0.28),
+    inset 0 0 0 1.2px rgba(74, 53, 38, 0.24);
+  opacity: 0;
+  transition: opacity 640ms ease;
+}
+
+.study-arch-window.is-window-open .arch-casements-clip::after {
+  opacity: 1;
+}
+
+body.dark-mode .arch-casements-clip::after {
+  box-shadow:
+    inset 0 8px 18px -4px rgba(0, 0, 0, 0.62),
+    inset 0 0 0 1.2px rgba(214, 174, 118, 0.14);
+}
+
+.arch-casements-stage {
+  position: absolute;
+  inset: 0;
+  perspective: 860px;
   perspective-origin: 50% 48%;
   transform-style: preserve-3d;
-  overflow: visible;
   pointer-events: none;
 }
 
@@ -6848,8 +6881,8 @@ body.dark-mode .arch-casement-leaf.is-right .casement-stile-inner {
 
 .casement-hinge.is-top { top: 46%; }
 .casement-hinge.is-bot { top: 82%; }
-.arch-casement-leaf.is-left .casement-hinge { left: -3px; }
-.arch-casement-leaf.is-right .casement-hinge { right: -3px; }
+.arch-casement-leaf.is-left .casement-hinge { left: -0.5px; }
+.arch-casement-leaf.is-right .casement-hinge { right: -0.5px; }
 
 body.dark-mode .casement-hinge {
   background: linear-gradient(180deg, #987744 0%, #5F4420 55%, #2D1E0E 100%);
@@ -6871,33 +6904,33 @@ body.dark-mode .casement-hinge {
   box-shadow: 0 3px 6px rgba(12, 8, 4, 0.5), inset 0 1px 0 rgba(255, 246, 224, 0.7);
 }
 
-/* Open 3D Outward-Pushed Casement Angles (Recedes naturally into exterior sky with zero top/bottom spill!) */
+/* Open 3D Outward-Pushed Casement Angles (Recedes naturally behind stone arch soffit with zero spill & wide central sky opening!) */
 .study-arch-window.is-window-open .arch-casement-leaf.is-left {
-  transform: rotateY(72deg);
+  transform: rotateY(60deg);
   box-shadow:
     inset 0 0 0 1px rgba(255, 238, 206, 0.24),
     inset -3px 0 8px rgba(32, 20, 10, 0.22),
-    8px 4px 16px -4px rgba(24, 14, 6, 0.28);
+    8px 4px 16px -4px rgba(24, 14, 6, 0.26);
 }
 
 .study-arch-window.is-window-open .arch-casement-leaf.is-right {
-  transform: rotateY(-69deg);
+  transform: rotateY(-58deg);
   box-shadow:
     inset 0 0 0 1px rgba(255, 238, 206, 0.24),
     inset 3px 0 8px rgba(32, 20, 10, 0.22),
-    -8px 4px 16px -4px rgba(24, 14, 6, 0.28);
+    -8px 4px 16px -4px rgba(24, 14, 6, 0.26);
 }
 
 body.dark-mode .study-arch-window.is-window-open .arch-casement-leaf.is-left {
   box-shadow:
     inset 0 0 0 1px rgba(235, 198, 146, 0.16),
-    10px 6px 22px -4px rgba(0, 0, 0, 0.65);
+    10px 6px 22px -4px rgba(0, 0, 0, 0.62);
 }
 
 body.dark-mode .study-arch-window.is-window-open .arch-casement-leaf.is-right {
   box-shadow:
     inset 0 0 0 1px rgba(235, 198, 146, 0.16),
-    -10px 6px 22px -4px rgba(0, 0, 0, 0.65);
+    -10px 6px 22px -4px rgba(0, 0, 0, 0.62);
 }
 
 /* Organic Courtyard Wind Micro-Sway Once Casements Have Settled Open */
@@ -6910,15 +6943,15 @@ body.dark-mode .study-arch-window.is-window-open .arch-casement-leaf.is-right {
 }
 
 @keyframes casement-breeze-left {
-  0% { transform: rotateY(72deg); }
-  50% { transform: rotateY(70.2deg); }
-  100% { transform: rotateY(74.2deg); }
+  0% { transform: rotateY(60deg); }
+  50% { transform: rotateY(58.4deg); }
+  100% { transform: rotateY(61.8deg); }
 }
 
 @keyframes casement-breeze-right {
-  0% { transform: rotateY(-69deg); }
-  50% { transform: rotateY(-71deg); }
-  100% { transform: rotateY(-67.2deg); }
+  0% { transform: rotateY(-58deg); }
+  50% { transform: rotateY(-59.6deg); }
+  100% { transform: rotateY(-56.4deg); }
 }
 
 /* Enhanced Glow & Trigger Cue Styling When Window Is Open */

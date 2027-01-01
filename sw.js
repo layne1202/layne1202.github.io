@@ -5,7 +5,7 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20270101e";
+const SW_VERSION = "20270101f";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 const MAX_CACHE_ENTRIES = 95;
 const SLASHLESS_DIRS = new Set(["/gym", "/withnana", "/journal", "/withnana/2026"]);
