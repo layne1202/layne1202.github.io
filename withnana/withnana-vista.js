@@ -138,8 +138,7 @@
       short: "上海",
       region: "华东",
       landmarks: [
-        { id: "shanghai_far", name: "陆家嘴外滩远眺", type: "suite", suite: "far", side: "shanghai" },
-        { id: "shanghai_near", name: "武康大楼梧桐近景", type: "suite", suite: "near", side: "shanghai" }
+        { id: "shanghai_far", name: "陆家嘴外滩远眺", type: "suite", suite: "far", side: "shanghai" }
       ]
     },
     shanxi: {
@@ -147,8 +146,7 @@
       short: "山西",
       region: "华北",
       landmarks: [
-        { id: "shanxi_far", name: "永祚寺双塔远眺", type: "suite", suite: "far", side: "taiyuan" },
-        { id: "shanxi_near", name: "山西古建飞檐灯笼", type: "suite", suite: "near", side: "taiyuan" }
+        { id: "shanxi_far", name: "永祚寺双塔远眺", type: "suite", suite: "far", side: "taiyuan" }
       ]
     },
     beijing: {
@@ -481,27 +479,23 @@
     }
 
     _initSessionTier() {
+      // Close-up building tier ("near") hidden by owner preference; always lock to open panoramic distant view ("far").
       try {
-        const prev = localStorage.getItem(VISTA_TIER_STORAGE_KEY);
-        const next = prev === "far" ? "near" : "far";
-        localStorage.setItem(VISTA_TIER_STORAGE_KEY, next);
-        return next;
-      } catch {
-        return Math.random() < 0.5 ? "far" : "near";
-      }
+        localStorage.setItem(VISTA_TIER_STORAGE_KEY, "far");
+      } catch {}
+      return "far";
     }
 
     getSuiteTier() {
       return this.sessionVistaTier;
     }
 
-    setSuiteTier(tier) {
-      const next = tier === "near" ? "near" : "far";
-      this.sessionVistaTier = next;
+    setSuiteTier() {
+      this.sessionVistaTier = "far";
       this.paneLandmarkMap = { him: null, her: null };
       this.lastDrawSig = "";
       this.plateVersionTick += 1;
-      try { localStorage.setItem(VISTA_TIER_STORAGE_KEY, next); } catch {}
+      try { localStorage.setItem(VISTA_TIER_STORAGE_KEY, "far"); } catch {}
       this.onArtReady?.();
     }
 
@@ -556,7 +550,7 @@
     }
 
     _ensureSuiteArt(suite = "far", phase = "day") {
-      const sKey = suite === "near" ? "near" : "far";
+      const sKey = "far";
       const targetKey = phase === "night" ? "night" : phase === "dusk" ? "dusk" : "day";
       const failedAt = Number(this.suiteFailed[sKey][targetKey]) || 0;
       if (this.suiteArt[sKey][targetKey] || this.suiteLoading[sKey][targetKey] || (failedAt && Date.now() - failedAt < 30_000)) {
@@ -568,10 +562,7 @@
         const img = new Image();
         img.decoding = "async";
         img.fetchPriority = "high";
-        const src =
-          sKey === "near"
-            ? `art/vista-near-${targetKey}.webp?v=${VISTA_BOUNDS.NEAR_VERSION}`
-            : `art/vista-${targetKey}.webp?v=${VISTA_BOUNDS.CLASSIC_VERSION}`;
+        const src = `art/vista-${targetKey}.webp?v=${VISTA_BOUNDS.CLASSIC_VERSION}`;
         const commit = () => {
           this.suiteLoading[sKey][targetKey] = false;
           this.suiteFailed[sKey][targetKey] = 0;
