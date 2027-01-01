@@ -1,12 +1,11 @@
 /**
- * Shared iPhone Face ID (WebAuthn Passkey), 30-Day Device Security Center & Background Privacy Veil
- * Powers both 《千里暖居 · 栖光》(/withnana/) and 《栖光运动间 · Kinetic Room》(/gym/).
+ * Shared iPhone Face ID (WebAuthn Passkey) & 30-Day Device Security Center
+ * Powers 《千里暖居 · 栖光》(/withnana/), 《栖光运动间 · Kinetic Room》(/gym/) & Study (/journal/).
  */
 (function () {
   "use strict";
 
   const API_BASE = "/api/journal/withnana";
-  const CURTAIN_KEY = "wn-privacy-curtain-v1";
   const PASSKEY_BOUND_KEY = "wn-passkey-bound-v1";
 
   function toB64Url(buffer) {
@@ -88,17 +87,11 @@
   }
 
   function isPrivacyCurtainEnabled() {
-    try {
-      return localStorage.getItem(CURTAIN_KEY) !== "0";
-    } catch {
-      return true;
-    }
+    return false;
   }
 
-  function setPrivacyCurtainEnabled(enabled) {
-    try {
-      localStorage.setItem(CURTAIN_KEY, enabled ? "1" : "0");
-    } catch {}
+  function setPrivacyCurtainEnabled() {
+    try { localStorage.removeItem("wn-privacy-curtain-v1"); } catch {}
   }
 
   async function apiJson(path, init = {}) {
@@ -293,57 +286,12 @@
     }
   }
 
-  /* ==================== BACKGROUND APP-SWITCHER PRIVACY VEIL ==================== */
-  function initPrivacyCurtain({ getAuthenticated, brandTitle = "千里暖居 · 栖光", brandSub = "隐私保护中", onHidden } = {}) {
-    if (document.getElementById("wn-privacy-veil")) return;
-    const veil = document.createElement("div");
-    veil.id = "wn-privacy-veil";
-    veil.className = "wn-privacy-veil";
-    veil.hidden = true;
-    veil.setAttribute("aria-hidden", "true");
-    veil.innerHTML = `
-      <div class="wn-privacy-veil-card">
-        <div class="wn-privacy-veil-mark">✦</div>
-        <strong>${esc(brandTitle)}</strong>
-        <span>${esc(brandSub)}</span>
-      </div>
-    `;
-    document.body.appendChild(veil);
-
-    // Inject self-contained styling so it works identically on /withnana/ and /gym/
-    if (!document.getElementById("wn-privacy-veil-style")) {
-      const st = document.createElement("style");
-      st.id = "wn-privacy-veil-style";
-      st.textContent = `
-        .wn-privacy-veil {
-          position: fixed;
-          inset: 0;
-          z-index: 99998;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          background: rgba(15, 16, 20, 0.84);
-          backdrop-filter: blur(32px) saturate(1.1);
-          -webkit-backdrop-filter: blur(32px) saturate(1.1);
-          color: #FAF6EE;
-          opacity: 1;
-          transition: opacity 180ms ease;
-        }
-        .wn-privacy-veil[hidden] { display: none !important; }
-        .wn-privacy-veil-card {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 8px;
-          padding: 26px 36px;
-          border-radius: 24px;
-          background: rgba(255, 250, 242, 0.08);
-          border: 1px solid rgba(255, 240, 214, 0.16);
-          text-align: center;
-        }
-        .wn-privacy-veil-mark { font-size: 1.7rem; color: #E8A653; }
-        .wn-privacy-veil-card strong { font-size: 1.08rem; letter-spacing: 0.04em; }
-        .wn-privacy-veil-card span { font-size: 0.78rem; opacity: 0.68; }
+  /* ==================== SHARED SECURITY CENTER & PASSKEY UI STYLES ==================== */
+  function ensureSecurityStyles() {
+    if (document.getElementById("wn-sec-shared-style")) return;
+    const st = document.createElement("style");
+    st.id = "wn-sec-shared-style";
+    st.textContent = `
         .wn-sec-center { display: flex; flex-direction: column; gap: 14px; }
         .wn-sec-box {
           padding: 13px 14px;
@@ -657,38 +605,19 @@
         .wn-passkey-nudge-copy small { display: block; font-size: 0.71rem; opacity: 0.74; margin-top: 2px; }
         .wn-passkey-nudge-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
       `;
-      document.head.appendChild(st);
-    }
+    document.head.appendChild(st);
+  }
 
-    const hideVeil = () => {
-      veil.hidden = true;
-    };
-    const showVeilIfAuthed = () => {
-      const authed = typeof getAuthenticated === "function" ? Boolean(getAuthenticated()) : false;
-      if (!authed) {
-        veil.hidden = true;
-        return;
-      }
-      if (typeof onHidden === "function") {
-        try { onHidden(); } catch {}
-      }
-      if (isPrivacyCurtainEnabled()) {
-        veil.hidden = false;
-      }
-    };
-    const syncVisibility = () => {
-      if (document.hidden) showVeilIfAuthed();
-      else hideVeil();
-    };
-    document.addEventListener("visibilitychange", syncVisibility);
-    window.addEventListener("pagehide", showVeilIfAuthed);
-    window.addEventListener("pageshow", () => {
-      if (!document.hidden) hideVeil();
-    });
-    if (isStandalonePwa()) {
-      window.addEventListener("blur", showVeilIfAuthed);
-      window.addEventListener("focus", () => {
-        if (!document.hidden) hideVeil();
+  // Legacy hook preserved as no-op after privacy curtain removal (ensures styles & cleans up any stale element/key)
+  function initPrivacyCurtain({ onHidden } = {}) {
+    ensureSecurityStyles();
+    document.getElementById("wn-privacy-veil")?.remove();
+    try { localStorage.removeItem("wn-privacy-curtain-v1"); } catch {}
+    if (typeof onHidden === "function") {
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          try { onHidden(); } catch {}
+        }
       });
     }
   }
@@ -800,6 +729,7 @@
 
   function mountUnifiedAuthGate(containerEl, opts = {}) {
     if (!containerEl) return null;
+    ensureSecurityStyles();
     ensureUnifiedAuthStyles();
     const state = {
       passkeyEnabled: Boolean(opts.passkeyEnabled),
@@ -991,6 +921,7 @@
   /* ==================== SHARED SECURITY & DEVICE CENTER RENDERER ==================== */
   async function renderSecurityCenterInto(containerEl, { onToast, onPolicyChanged, onPasskeyChanged, names = { him: "振国", her: "娜娜" } } = {}) {
     if (!containerEl) return;
+    ensureSecurityStyles();
     containerEl.innerHTML = `<div class="wn-sec-box"><small>正在加载面容密钥与设备状态…</small></div>`;
     const res = await apiJson("/security/overview", { method: "GET" });
     if (!res.ok || !res.data?.ok) {
@@ -1002,7 +933,6 @@
     const roleTag = (r) => (r === "him" ? names.him || "振国" : names.her || "娜娜");
     const supported = isPasskeySupported();
     const wechat = isWeChatBrowser();
-    const curtainOn = isPrivacyCurtainEnabled();
 
     const pkRows = (d.passkeys || []).length
       ? d.passkeys
@@ -1096,17 +1026,6 @@
           <div class="wn-sec-list">${sessRows}</div>
         </div>
 
-        <div class="wn-sec-box">
-          <div class="wn-sec-switch-row">
-            <div>
-              <strong>🙈 切后台隐私封面</strong>
-            </div>
-            <button type="button" class="wn-sec-btn ${curtainOn ? "is-primary" : ""}" id="wn-sec-toggle-curtain">
-              ${curtainOn ? "已开启" : "已关闭"}
-            </button>
-          </div>
-        </div>
-
         ${ownerSection}
       </div>
     `;
@@ -1167,13 +1086,6 @@
       } else {
         toast(r.data?.error || "下线操作失败，请重试");
       }
-    });
-
-    containerEl.querySelector("#wn-sec-toggle-curtain")?.addEventListener("click", async () => {
-      const next = !isPrivacyCurtainEnabled();
-      setPrivacyCurtainEnabled(next);
-      toast(next ? "已开启切后台自动隐私封面" : "已关闭切后台隐私封面");
-      await renderSecurityCenterInto(containerEl, { onToast, onPolicyChanged, onPasskeyChanged, names });
     });
 
     containerEl.querySelectorAll("[data-sec-gen-inv]").forEach((btn) => {

@@ -5,7 +5,7 @@
    - STRICT SECURITY INVARIANT: NEVER caches /api/* requests!
    - Auto-updates HTML via Stale-While-Revalidate & purges old caches on version bump
    ========================================================================== */
-const SW_VERSION = "20270101g";
+const SW_VERSION = "20270101h";
 const CACHE_NAME = `wn-shell-${SW_VERSION}`;
 const MAX_CACHE_ENTRIES = 95;
 const SLASHLESS_DIRS = new Set(["/gym", "/withnana", "/journal", "/withnana/2026"]);
@@ -24,7 +24,7 @@ const PRECACHE_URLS = [
   "/withnana/withnana-cottage-data.js?v=20270101e",
   "/withnana/withnana-cottage.js?v=20270101e",
   "/withnana/withnana-delight.js?v=20270101d",
-  "/withnana/withnana.js?v=20270101d",
+  "/withnana/withnana.js?v=20270101h",
   "/withnana/withnana-chat-bridge.js?v=20270101d",
   "/withnana/withnana-chat-theme.css?v=20270101d",
   "/withnana/withnana-map.js?v=20270101d",
@@ -37,12 +37,12 @@ const PRECACHE_URLS = [
   "/gym/gym-chat.css?v=20270101d",
   "/gym/gym-guides.css?v=20270101d",
   "/gym/gym-strength.css?v=20270101c",
-  "/gym/gym.js?v=20270101d",
+  "/gym/gym.js?v=20270101h",
   "/gym/gym-chat.js?v=20270101d",
   "/gym/gym-guides.js?v=20270101d",
   "/gym/gym-strength.js?v=20270101d",
   "/assets/site-sso.js?v=20270101d",
-  "/assets/withnana-security.js?v=20270101d",
+  "/assets/withnana-security.js?v=20270101h",
   "/assets/space-presence.js?v=20270101c"
 ];
 

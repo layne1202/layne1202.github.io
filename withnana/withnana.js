@@ -7193,11 +7193,7 @@
 
   /* ==================== INIT ==================== */
   initThemeAndScrollbars();
-  window.WithNanaSecurity?.initPrivacyCurtain?.({
-    getAuthenticated: () => state.authenticated,
-    brandTitle: "千里暖居 · 栖光",
-    brandSub: "隐私保护中"
-  });
+  window.WithNanaSecurity?.initPrivacyCurtain?.();
   playReturnFromGymIfNeeded();
   bindEvents();
   document.querySelectorAll('[data-door-target="gym"]').forEach((link) => {

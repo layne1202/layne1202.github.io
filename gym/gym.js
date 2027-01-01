@@ -4281,9 +4281,6 @@
     }
     playArrivalDoorwayIfNeeded();
     window.WithNanaSecurity?.initPrivacyCurtain?.({
-      getAuthenticated: () => state.authenticated,
-      brandTitle: "栖光运动间 · Kinetic Room",
-      brandSub: "隐私保护中",
       onHidden: clearAllPeekingPhotos
     });
     bindEvents();
