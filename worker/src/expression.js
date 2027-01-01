@@ -4,13 +4,40 @@
  * Zero runtime dependencies; 100% compatible with Cloudflare Workers D1 and local dev-server.
  */
 
-const expressionSchemaByDb = new WeakMap();
+const expressionSchemaByDb = new WeakSet();
 const EXPRESSION_HABIT_ID = "habit_expression";
 
+async function d1BatchWrite(db, stmts) {
+  if (!stmts.length) return [];
+  if (typeof db.batch === "function") return db.batch(stmts);
+  const out = [];
+  for (const s of stmts) out.push(await s.run());
+  return out;
+}
+
+async function d1BatchRead(db, stmts) {
+  if (!stmts.length) return [];
+  if (typeof db.batch === "function") return db.batch(stmts);
+  const out = [];
+  for (const s of stmts) out.push(await s.all());
+  return out;
+}
+
+async function d1BatchSql(db, sqlList) {
+  if (!db || !sqlList || !sqlList.length) return;
+  if (typeof db.batch === "function") {
+    await db.batch(sqlList.map((sql) => db.prepare(sql)));
+    return;
+  }
+  for (const sql of sqlList) {
+    await db.prepare(sql).run();
+  }
+}
+
 export async function ensureExpressionTable(db) {
-  if (!db || expressionSchemaByDb.get(db)) return;
+  if (!db || expressionSchemaByDb.has(db)) return;
   try {
-    await db.prepare(
+    await d1BatchSql(db, [
       `CREATE TABLE IF NOT EXISTS expression_issues (
         id TEXT PRIMARY KEY,
         issue_num INTEGER NOT NULL UNIQUE,
@@ -26,18 +53,16 @@ export async function ensureExpressionTable(db) {
         saved_keys_json TEXT NOT NULL DEFAULT '[]',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
-      )`
-    ).run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_expression_issues_num ON expression_issues(issue_num DESC)").run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_expression_issues_date ON expression_issues(issue_date DESC)").run();
-    await db.prepare(
+      )`,
+      "CREATE INDEX IF NOT EXISTS idx_expression_issues_num ON expression_issues(issue_num DESC)",
+      "CREATE INDEX IF NOT EXISTS idx_expression_issues_date ON expression_issues(issue_date DESC)",
       `CREATE TABLE IF NOT EXISTS expression_ingest_config (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )`
-    ).run();
-    expressionSchemaByDb.set(db, true);
+    ]);
+    expressionSchemaByDb.add(db);
   } catch (err) {
     console.error("[ensureExpressionTable]", err);
   }
@@ -177,10 +202,10 @@ function normalizeIssueInput(raw) {
   };
 }
 
-async function upsertIssueRow(db, item) {
+async function upsertIssueRows(db, items) {
+  if (!items.length) return [];
   const now = new Date().toISOString();
-  await db.prepare(
-    `INSERT INTO expression_issues (
+  const sql = `INSERT INTO expression_issues (
        id, issue_num, issue_date, title, theme_category, stage_label,
        weekly_focus, daily_pattern, payload_json, created_at, updated_at
      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -192,9 +217,10 @@ async function upsertIssueRow(db, item) {
        weekly_focus = excluded.weekly_focus,
        daily_pattern = excluded.daily_pattern,
        payload_json = excluded.payload_json,
-       updated_at = excluded.updated_at`
-  )
-    .bind(
+       updated_at = excluded.updated_at
+     RETURNING *`;
+  const stmts = items.map((item) =>
+    db.prepare(sql).bind(
       item.id,
       item.issueNum,
       item.issueDate,
@@ -207,44 +233,51 @@ async function upsertIssueRow(db, item) {
       now,
       now
     )
-    .run();
-
-  const row = await db
-    .prepare("SELECT * FROM expression_issues WHERE issue_num = ?")
-    .bind(item.issueNum)
-    .first();
-  return hydrateExpressionIssue(row);
+  );
+  const saved = [];
+  for (let i = 0; i < stmts.length; i += 30) {
+    const chunk = stmts.slice(i, i + 30);
+    const results = await d1BatchRead(db, chunk);
+    for (const res of results) {
+      const row = res?.results?.[0];
+      if (row) saved.push(hydrateExpressionIssue(row));
+    }
+  }
+  return saved;
 }
 
 async function ensureAndStampExpressionHabit(db, logDate, completed) {
   const now = new Date().toISOString();
-  await db.prepare(
-    `INSERT OR IGNORE INTO habits (id, name, icon, color, sort_order, archived, created_at)
-     VALUES (?, '表达日课', '言', '#9A5E35', 6, 0, ?)`
-  )
-    .bind(EXPRESSION_HABIT_ID, now)
-    .run();
+  const writeStmts = [
+    db.prepare(
+      `INSERT OR IGNORE INTO habits (id, name, icon, color, sort_order, archived, created_at)
+       VALUES (?, '表达日课', '言', '#9A5E35', 6, 0, ?)`
+    ).bind(EXPRESSION_HABIT_ID, now)
+  ];
 
   // Ensure it's unarchived when stamped
   if (completed) {
-    await db.prepare("UPDATE habits SET archived = 0 WHERE id = ?").bind(EXPRESSION_HABIT_ID).run();
-    await db.prepare(
-      `INSERT INTO habit_logs (habit_id, log_date, completed, note, updated_at)
-       VALUES (?, ?, 1, 'expression', ?)
-       ON CONFLICT(habit_id, log_date) DO UPDATE SET
-         completed = 1,
-         note = 'expression',
-         updated_at = excluded.updated_at`
-    )
-      .bind(EXPRESSION_HABIT_ID, logDate, now)
-      .run();
+    writeStmts.push(db.prepare("UPDATE habits SET archived = 0 WHERE id = ?").bind(EXPRESSION_HABIT_ID));
+    writeStmts.push(
+      db.prepare(
+        `INSERT INTO habit_logs (habit_id, log_date, completed, note, updated_at)
+         VALUES (?, ?, 1, 'expression', ?)
+         ON CONFLICT(habit_id, log_date) DO UPDATE SET
+           completed = 1,
+           note = 'expression',
+           updated_at = excluded.updated_at`
+      ).bind(EXPRESSION_HABIT_ID, logDate, now)
+    );
   }
+  await d1BatchWrite(db, writeStmts);
 
-  const habitRow = await db.prepare("SELECT * FROM habits WHERE id = ?").bind(EXPRESSION_HABIT_ID).first();
-  const logRow = await db
-    .prepare("SELECT habit_id, log_date, completed, note, updated_at FROM habit_logs WHERE habit_id = ? AND log_date = ?")
-    .bind(EXPRESSION_HABIT_ID, logDate)
-    .first();
+  const [habitRes, logRes] = await d1BatchRead(db, [
+    db.prepare("SELECT * FROM habits WHERE id = ?").bind(EXPRESSION_HABIT_ID),
+    db.prepare("SELECT habit_id, log_date, completed, note, updated_at FROM habit_logs WHERE habit_id = ? AND log_date = ?")
+      .bind(EXPRESSION_HABIT_ID, logDate)
+  ]);
+  const habitRow = habitRes?.results?.[0] || null;
+  const logRow = logRes?.results?.[0] || null;
 
   return {
     habit: habitRow
@@ -313,15 +346,15 @@ export async function handleExpressionIngest(request, env, { jsonResponse, readJ
     return jsonResponse({ error: "单次同步期数需在 1–60 期之间" }, 400);
   }
 
-  const saved = [];
+  const normalizedItems = [];
   for (const rawItem of rawList) {
     const normalized = normalizeIssueInput(rawItem);
     if (normalized.error) {
       return jsonResponse({ error: normalized.error }, 400);
     }
-    const row = await upsertIssueRow(env.DB, normalized.data);
-    saved.push(row);
+    normalizedItems.push(normalized.data);
   }
+  const saved = await upsertIssueRows(env.DB, normalizedItems);
 
   const summary = await getExpressionSummary(env.DB);
   return jsonResponse({
@@ -336,8 +369,13 @@ export async function handleExpressionRequest(request, env, path, method, { json
   await ensureExpressionTable(env.DB);
 
   if (path === "/api/journal/expression/issues" && method === "GET") {
+    const reqUrl = new URL(request.url);
+    const isSlim = reqUrl.searchParams.get("slim") === "1";
+    const cols = isSlim
+      ? "id, issue_num, issue_date, title, theme_category, stage_label, weekly_focus, daily_pattern, '{}' AS payload_json, completed_at, checklist_json, saved_keys_json, created_at, updated_at"
+      : "*";
     const res = await env.DB
-      .prepare("SELECT * FROM expression_issues ORDER BY issue_num DESC")
+      .prepare(`SELECT ${cols} FROM expression_issues ORDER BY issue_num DESC`)
       .all();
     const issues = (res.results || []).map(hydrateExpressionIssue);
     const completedIssues = issues.filter((it) => it.completed).length;
@@ -356,12 +394,13 @@ export async function handleExpressionRequest(request, env, path, method, { json
     if (!rawList.length || rawList.length > 60) {
       return jsonResponse({ error: "期数列表无效" }, 400);
     }
-    const saved = [];
+    const normalizedItems = [];
     for (const rawItem of rawList) {
       const normalized = normalizeIssueInput(rawItem);
       if (normalized.error) return jsonResponse({ error: normalized.error }, 400);
-      saved.push(await upsertIssueRow(env.DB, normalized.data));
+      normalizedItems.push(normalized.data);
     }
+    const saved = await upsertIssueRows(env.DB, normalizedItems);
     return jsonResponse({
       ok: true,
       issue: saved[saved.length - 1],
@@ -374,7 +413,7 @@ export async function handleExpressionRequest(request, env, path, method, { json
   if (progressMatch && (method === "PATCH" || method === "POST")) {
     const issueNum = Number(progressMatch[1]);
     const existing = await env.DB
-      .prepare("SELECT * FROM expression_issues WHERE issue_num = ?")
+      .prepare("SELECT issue_num, checklist_json, saved_keys_json, completed_at FROM expression_issues WHERE issue_num = ?")
       .bind(issueNum)
       .first();
     if (!existing) {
@@ -426,17 +465,13 @@ export async function handleExpressionRequest(request, env, path, method, { json
       }
     }
 
-    await env.DB.prepare(
+    const updated = await env.DB.prepare(
       `UPDATE expression_issues
        SET checklist_json = ?, saved_keys_json = ?, completed_at = ?, updated_at = ?
-       WHERE issue_num = ?`
+       WHERE issue_num = ?
+       RETURNING *`
     )
       .bind(JSON.stringify(checklist), JSON.stringify(savedKeys), completedAt, now, issueNum)
-      .run();
-
-    const updated = await env.DB
-      .prepare("SELECT * FROM expression_issues WHERE issue_num = ?")
-      .bind(issueNum)
       .first();
 
     return jsonResponse({

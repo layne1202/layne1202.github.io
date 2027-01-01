@@ -1108,6 +1108,13 @@ body.dark-mode .expr-read-tip {
   box-shadow: 0 0 0 4px var(--cinnabar-tint);
 }
 
+body.dark-mode .expr-rec-btn:not(.is-recording),
+body[data-time-phase="night"] .expr-rec-btn:not(.is-recording) {
+  background: #A83B2A;
+  border-color: #C24E3B;
+  color: #FFFDF9;
+}
+
 .expr-rec-dot {
   width: 9px;
   height: 9px;
@@ -1258,6 +1265,20 @@ body.dark-mode .expr-read-tip {
   background: var(--success);
   border-color: var(--success);
   box-shadow: 0 8px 20px -8px rgba(78, 116, 88, 0.45);
+}
+
+body.dark-mode .expr-stamp-btn:not(.is-stamped),
+body[data-time-phase="night"] .expr-stamp-btn:not(.is-stamped) {
+  background: #A83B2A;
+  border-color: #C24E3B;
+  color: #FFFDF9;
+}
+
+body.dark-mode .expr-stamp-btn.is-stamped,
+body[data-time-phase="night"] .expr-stamp-btn.is-stamped {
+  background: #3E684A;
+  border-color: #4E7D5B;
+  color: #FFFDF9;
 }
 
 /* Empty State */

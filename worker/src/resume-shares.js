@@ -7,15 +7,33 @@ const TOKEN_REGEX = /^[A-Za-z0-9_-]{12,48}$/;
 const MAX_ACTIVE_SHARES = 40;
 const MAX_SHARE_PAYLOAD_BYTES = 450000;
 const SHARE_PBKDF2_ITERATIONS = 60000;
+const SHARE_MAX_UNLOCK_FAILS = 5;
+const SHARE_UNLOCK_LOCK_MS = 15 * 60 * 1000;
 
-function jsonResp(payload, status = 200) {
+const resumeSharesReadyByDb = new WeakSet();
+
+function jsonResp(payload, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(payload), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+      "X-Robots-Tag": "noindex, nofollow, noarchive",
+      ...extraHeaders
     }
   });
+}
+
+function getShareClientIp(request) {
+  const cfIp = request?.headers?.get("cf-connecting-ip");
+  if (cfIp && cfIp.trim()) return cfIp.trim().slice(0, 64);
+  const realIp = request?.headers?.get("x-real-ip");
+  if (realIp && realIp.trim()) return realIp.trim().slice(0, 64);
+  const fwd = request?.headers?.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return (fwd || "local").slice(0, 64);
 }
 
 function cleanText(val, maxLen = 160) {
@@ -70,25 +88,39 @@ async function hashPasscode(password, saltBase64) {
 }
 
 export async function ensureResumeSharesTable(db) {
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS resume_shares (
-        token TEXT PRIMARY KEY,
-        label TEXT NOT NULL,
-        version_title TEXT NOT NULL,
-        payload_json TEXT NOT NULL,
-        password_hash TEXT,
-        password_salt TEXT,
-        redacted INTEGER NOT NULL DEFAULT 0,
-        allow_print INTEGER NOT NULL DEFAULT 1,
-        expires_at TEXT,
-        revoked INTEGER NOT NULL DEFAULT 0,
-        views_count INTEGER NOT NULL DEFAULT 0,
-        last_viewed_at TEXT,
-        created_at TEXT NOT NULL
-      )`
-    )
-    .run();
+  if (!db || resumeSharesReadyByDb.has(db)) return;
+  const stmts = [
+    `CREATE TABLE IF NOT EXISTS resume_shares (
+      token TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      version_title TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      password_hash TEXT,
+      password_salt TEXT,
+      redacted INTEGER NOT NULL DEFAULT 0,
+      allow_print INTEGER NOT NULL DEFAULT 1,
+      expires_at TEXT,
+      revoked INTEGER NOT NULL DEFAULT 0,
+      views_count INTEGER NOT NULL DEFAULT 0,
+      last_viewed_at TEXT,
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_resume_shares_created ON resume_shares(created_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS login_attempts (
+      ip_key TEXT PRIMARY KEY,
+      fail_count INTEGER NOT NULL DEFAULT 0,
+      locked_until INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL DEFAULT 0
+    )`
+  ];
+  if (typeof db.batch === "function") {
+    await db.batch(stmts.map((sql) => db.prepare(sql)));
+  } else {
+    for (const sql of stmts) {
+      await db.prepare(sql).run();
+    }
+  }
+  resumeSharesReadyByDb.add(db);
 }
 
 function summarizeShareRow(row) {
@@ -148,19 +180,24 @@ export async function handleCreateResumeShare(request, env, readJsonBody) {
     );
   }
 
-  // Soft prune oldest revoked/expired links if over cap
+  // Prune only revoked or expired links when at cap; refuse with 409 if 40 live shares remain
+  const nowIsoCheck = new Date().toISOString();
   const countRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM resume_shares").first();
   if (Number(countRow?.cnt || 0) >= MAX_ACTIVE_SHARES) {
     await env.DB
       .prepare(
         `DELETE FROM resume_shares
-         WHERE token IN (
-           SELECT token FROM resume_shares
-           ORDER BY revoked DESC, created_at ASC
-           LIMIT 5
-         )`
+         WHERE revoked = 1 OR (expires_at IS NOT NULL AND expires_at < ?)`
       )
+      .bind(nowIsoCheck)
       .run();
+    const afterRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM resume_shares").first();
+    if (Number(afterRow?.cnt || 0) >= MAX_ACTIVE_SHARES) {
+      return jsonResp(
+        { error: `有效分享链接已达上限（${MAX_ACTIVE_SHARES} 条），请先撤销不再使用的旧链接后再创建。` },
+        409
+      );
+    }
   }
 
   const token = generateShareToken();
@@ -281,11 +318,11 @@ export async function handleGetPublicResumeShare(env, rawToken) {
   }
 
   const now = new Date().toISOString();
-  const nextCount = Number(row.views_count || 0) + 1;
-  await env.DB
-    .prepare("UPDATE resume_shares SET views_count = ?, last_viewed_at = ? WHERE token = ?")
-    .bind(nextCount, now, token)
-    .run();
+  const upd = await env.DB
+    .prepare("UPDATE resume_shares SET views_count = views_count + 1, last_viewed_at = ? WHERE token = ? RETURNING views_count")
+    .bind(now, token)
+    .first();
+  const nextCount = Number(upd?.views_count ?? Number(row.views_count || 0) + 1);
 
   try {
     const version = JSON.parse(row.payload_json);
@@ -311,9 +348,30 @@ export async function handleUnlockPublicResumeShare(request, env, rawToken, read
     return jsonResp({ error: "分享链接不存在或格式无效。" }, 404);
   }
 
+  const ip = getShareClientIp(request);
+  const ipKey = `resume_share:${ip}:${token}`;
+  const nowMs = Date.now();
+  const attempt = await env.DB
+    .prepare("SELECT fail_count, locked_until FROM login_attempts WHERE ip_key = ?")
+    .bind(ipKey)
+    .first()
+    .catch(() => null);
+  if (attempt && Number(attempt.locked_until) > nowMs) {
+    const remainSec = Math.max(1, Math.ceil((Number(attempt.locked_until) - nowMs) / 1000));
+    const remainMin = Math.max(1, Math.ceil(remainSec / 60));
+    return jsonResp(
+      { error: `口令尝试次数过多，请约 ${remainMin} 分钟后再试。`, retryAfterSeconds: remainSec },
+      429,
+      { "Retry-After": String(remainSec) }
+    );
+  }
+
   const parsed = await readJsonBody(request);
   if (parsed.error) return jsonResp({ error: parsed.error }, parsed.status);
   const password = typeof parsed.data?.password === "string" ? parsed.data.password.trim() : "";
+  if (password.length > 64) {
+    return jsonResp({ error: "访问口令长度不能超过 64 个字符。" }, 400);
+  }
 
   const row = await env.DB
     .prepare("SELECT * FROM resume_shares WHERE token = ?")
@@ -329,21 +387,56 @@ export async function handleUnlockPublicResumeShare(request, env, rawToken, read
   }
 
   if (row.password_hash && row.password_salt) {
+    const recordFailure = async (fallbackMsg) => {
+      const lockUntilCandidate = nowMs + SHARE_UNLOCK_LOCK_MS;
+      const afterRow = await env.DB
+        .prepare(
+          `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
+           VALUES (?, 1, 0, ?)
+           ON CONFLICT(ip_key) DO UPDATE SET
+             fail_count = CASE
+               WHEN login_attempts.locked_until > 0 AND login_attempts.locked_until <= ? THEN 1
+               ELSE login_attempts.fail_count + 1
+             END,
+             locked_until = CASE
+               WHEN (CASE WHEN login_attempts.locked_until > 0 AND login_attempts.locked_until <= ? THEN 1 ELSE login_attempts.fail_count + 1 END) >= ? THEN ?
+               WHEN login_attempts.locked_until > 0 AND login_attempts.locked_until <= ? THEN 0
+               ELSE login_attempts.locked_until
+             END,
+             updated_at = excluded.updated_at
+           RETURNING fail_count, locked_until`
+        )
+        .bind(ipKey, nowMs, nowMs, nowMs, SHARE_MAX_UNLOCK_FAILS, lockUntilCandidate, nowMs)
+        .first()
+        .catch(() => null);
+      const locked = Number(afterRow?.locked_until || 0) > nowMs;
+      if (locked) {
+        const remainSec = Math.max(1, Math.ceil((Number(afterRow.locked_until) - nowMs) / 1000));
+        return jsonResp(
+          { error: "口令输错次数过多，已安全锁定 15 分钟。", retryAfterSeconds: remainSec },
+          429,
+          { "Retry-After": String(remainSec) }
+        );
+      }
+      return jsonResp({ error: fallbackMsg }, 403);
+    };
+
     if (!password) {
-      return jsonResp({ error: "请输入访问口令。" }, 403);
+      return recordFailure("请输入访问口令。");
     }
     const candidate = await hashPasscode(password, row.password_salt);
     if (!timingSafeEqualStr(candidate, row.password_hash)) {
-      return jsonResp({ error: "访问口令错误，请重试。" }, 403);
+      return recordFailure("访问口令错误，请重试。");
     }
+    await env.DB.prepare("DELETE FROM login_attempts WHERE ip_key = ?").bind(ipKey).run().catch(() => {});
   }
 
   const now = new Date().toISOString();
-  const nextCount = Number(row.views_count || 0) + 1;
-  await env.DB
-    .prepare("UPDATE resume_shares SET views_count = ?, last_viewed_at = ? WHERE token = ?")
-    .bind(nextCount, now, token)
-    .run();
+  const upd = await env.DB
+    .prepare("UPDATE resume_shares SET views_count = views_count + 1, last_viewed_at = ? WHERE token = ? RETURNING views_count")
+    .bind(now, token)
+    .first();
+  const nextCount = Number(upd?.views_count ?? Number(row.views_count || 0) + 1);
 
   try {
     const version = JSON.parse(row.payload_json);

@@ -43,9 +43,11 @@
     }
   } catch {}
 
+  const isValidNum = (v) => v !== null && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v));
+
   function computeGeoAutoSeason(month, lat) {
     const m = Math.max(1, Math.min(12, Math.floor(Number(month) || new Date().getMonth() + 1)));
-    const latitude = Number.isFinite(Number(lat)) ? Number(lat) : 31.2304;
+    const latitude = isValidNum(lat) ? Number(lat) : 31.2304;
 
     // Tropical belt (|lat| < 18 deg): warm evergreen floral rhythm year-round
     if (Math.abs(latitude) < 18) {
@@ -118,10 +120,10 @@
   }
 
   function updateGeoLocation(info = {}) {
-    if (Number.isFinite(Number(info.lat))) geoState.lat = Number(info.lat);
-    if (Number.isFinite(Number(info.lon))) geoState.lon = Number(info.lon);
+    if (isValidNum(info.lat)) geoState.lat = Number(info.lat);
+    if (isValidNum(info.lon)) geoState.lon = Number(info.lon);
     if (typeof info.city === "string" && info.city.trim()) geoState.city = info.city.trim();
-    if (typeof info.tempC === "number" && Number.isFinite(info.tempC)) geoState.tempC = info.tempC;
+    if (isValidNum(info.tempC)) geoState.tempC = Number(info.tempC);
   }
 
   /* ============================================================================

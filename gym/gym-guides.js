@@ -29,6 +29,7 @@
   let playbackRate = 1;
   let mirrored = false;
   let wakeLock = null;
+  let wakeLockDesired = false;
   let shownNoteIds = new Set();
   let lastVideoTime = 0;
   let createKind = "article";
@@ -58,6 +59,7 @@
   let scrubVideoEl = null;
   let scrubTimeSec = 1;
   let scrubBusy = false;
+  let pendingScrubSec = null;
   let lightboxImages = [];
   let lightboxIndex = 0;
   let deleteConfirmId = "";
@@ -66,7 +68,9 @@
   let idleFetchHandle = 0;
   let idleFetchIsRic = false;
   const likeInFlight = new Set();
+  const pinInFlight = new Set();
   const MAX_ARTICLE_IMAGES = 12;
+  const MAX_VIDEO_BYTES = 95 * 1024 * 1024;
   const GUIDES_SWR_PREFIX = "kr-guides-swr-v2:";
   const XHS_DRAFT_PREFIX = "kr-xhs-guide-draft-v1:";
   const HOT_TOPICS = ["日常碎片", "今日打卡", "美食种草", "想和你一起", "骨盆回正", "睡前拉伸", "经期呵护", "体态蜕变", "好物分享"];
@@ -210,8 +214,22 @@
     try {
       const compact = guides.slice(0, 40).map((g) => ({
         ...g,
-        coverData: typeof g.coverData === "string" && g.coverData.length <= 55000 ? g.coverData : "",
-        steps: Array.isArray(g.steps) ? g.steps.map((s) => ({ ...s, imageData: "" })) : []
+        coverData:
+          typeof g.coverData === "string" &&
+          (/^\/api\/|^https?:\/\//i.test(g.coverData) || g.coverData.length <= 55000)
+            ? g.coverData
+            : "",
+        steps: Array.isArray(g.steps)
+          ? g.steps.map((s) => {
+              const img = typeof s?.imageData === "string" ? s.imageData : "";
+              const isUrl = /^\/api\/|^https?:\/\//i.test(img);
+              return {
+                ...s,
+                imageData: isUrl ? img : "",
+                ...(img && !isUrl ? { hasImage: true } : {})
+              };
+            })
+          : []
       }));
       localStorage.setItem(guidesSwrKey(), JSON.stringify(compact));
     } catch {}
@@ -254,6 +272,21 @@
         updateGuideNavCount();
         renderGuidesGrid();
         renderTodayNotesRail();
+        if (currentGuide) {
+          const fresh = guides.find((g) => g.id === currentGuide.id);
+          if (fresh) {
+            const playerModal = $("kr-guide-player-modal");
+            const v = $("kr-guide-video-el");
+            const isVideoPlaying = Boolean(v && !v.paused && !v.ended);
+            currentGuide = fresh;
+            if (playerModal && !playerModal.hidden && !isVideoPlaying && !composerOpen && !activeDrawer) {
+              openGuidePlayer(fresh);
+            } else if (playerModal && !playerModal.hidden) {
+              renderCommentsSection();
+              renderBottomBar();
+            }
+          }
+        }
         checkDeepLinkNote();
         const pinnedVid = guides.find((g) => g.isPinned && g.streamUrl);
         if (pinnedVid) prewarmVideoEdge(pinnedVid);
@@ -313,9 +346,14 @@
       return;
     }
 
+    // Snapshot prior like state so failed requests roll back cleanly
+    const prevLikedRoles = Array.isArray(g.likedRoles) ? [...g.likedRoles] : [];
+    const prevLikedByMe = Boolean(g.likedByMe);
+    const prevLikeCount = Number(g.likeCount) || 0;
+
     // Optimistic UI update (<5ms instant feedback, patching button in place without rebuilding the waterfall!)
     likeInFlight.add(guideId);
-    const roles = new Set(Array.isArray(g.likedRoles) ? g.likedRoles : []);
+    const roles = new Set(prevLikedRoles);
     if (nextLiked) roles.add(myRole);
     else roles.delete(myRole);
     g.likedRoles = Array.from(roles);
@@ -333,13 +371,31 @@
     patchCardLikeUi(guideId, g.likedByMe, g.likeCount);
     renderTodayNotesRail();
 
+    const rollbackLike = (errMsg) => {
+      g.likedRoles = prevLikedRoles;
+      g.likedByMe = prevLikedByMe;
+      g.likeCount = prevLikeCount;
+      if (currentGuide?.id === guideId) {
+        currentGuide.likedRoles = prevLikedRoles;
+        currentGuide.likedByMe = prevLikedByMe;
+        currentGuide.likeCount = prevLikeCount;
+        renderBottomBar();
+        const mutEl = $("kr-xhs-detail-mutual");
+        if (mutEl) mutEl.hidden = g.likeCount < 2;
+      }
+      saveGuidesSwr();
+      patchCardLikeUi(guideId, prevLikedByMe, prevLikeCount);
+      renderTodayNotesRail();
+      KR()?.showToast?.(errMsg || "点赞同步失败，请稍后重试", 2000);
+    };
+
     try {
       const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
       const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(guideId)}/like`, {
         method: "POST",
         body: JSON.stringify({ liked: nextLiked })
       });
-      if (res.ok && typeof res.data?.likeCount === "number") {
+      if (res?.ok && typeof res.data?.likeCount === "number") {
         g.likedByMe = Boolean(res.data.liked);
         g.likeCount = res.data.likeCount;
         g.likedRoles = Array.isArray(res.data.likedRoles) ? res.data.likedRoles : g.likedRoles;
@@ -354,7 +410,11 @@
         saveGuidesSwr();
         patchCardLikeUi(guideId, g.likedByMe, g.likeCount);
         renderTodayNotesRail();
+      } else {
+        rollbackLike(res?.data?.error);
       }
+    } catch {
+      rollbackLike("网络异常，点赞未能保存");
     } finally {
       likeInFlight.delete(guideId);
     }
@@ -375,19 +435,33 @@
 
   let lastRenderedColCount = 0;
 
-  function renderGuideCardHtml(g, idx) {
+  function pickCardRatioClass(g, hasCover) {
+    const isVid = g.kind !== "article";
+    const key = String(g.id || g.title || "");
+    let hash = 0;
+    for (let i = 0; i < key.length; i++) {
+      hash = (hash * 31 + key.charCodeAt(i)) | 0;
+    }
+    const bucket = Math.abs(hash) % 5;
+    if (hasCover) {
+      if (isVid) return bucket < 2 ? "is-tall" : "is-wide";
+      return bucket === 4 ? "is-square" : "is-tall";
+    }
+    return bucket < 2 ? "is-tall" : bucket < 4 ? "is-square" : "is-wide";
+  }
+
+  function renderGuideCardHtml(g, _idx, explicitRatioClass = "") {
     const isVid = g.kind !== "article";
     const au = authorInfo(g.authorRole);
     const stepImgs = Array.isArray(g.steps) ? g.steps.filter((s) => s?.imageData).map((s) => s.imageData) : [];
+    const stepImgCount = Array.isArray(g.steps) ? g.steps.filter((s) => s?.imageData || s?.hasImage).length : 0;
     const coverImg = g.coverData || stepImgs[0] || "";
-    const multiCount = !isVid ? Math.max(stepImgs.length, g.coverData ? 1 : 0) : 0;
+    const multiCount = !isVid ? Math.max(stepImgCount, g.coverData ? 1 : 0) : 0;
     const likeCnt = Number(g.likeCount) || 0;
     const cmtCnt = Number(g.commentCount) || (Array.isArray(g.comments) ? g.comments.length : 0);
     const wkRef = g.workoutRef;
-    // Staggered organic XHS aspect ratios for authentic waterfall rhythm
-    const ratioClass = coverImg
-      ? (isVid ? (idx % 3 === 0 ? "is-tall" : "is-wide") : "is-tall")
-      : (idx % 2 === 0 ? "is-tall" : "is-square");
+    const safeCover = safeImgSrc(coverImg);
+    const ratioClass = explicitRatioClass || pickCardRatioClass(g, Boolean(safeCover));
     const fallbackTheme = isVid
       ? "is-video"
       : (g.isPeriodFriendly || g.category === "period")
@@ -397,7 +471,6 @@
           : g.category === "core" || g.category === "workout"
             ? "is-core"
             : "";
-    const safeCover = safeImgSrc(coverImg);
     const catShort = CAT_LABELS[g.category] || (isVid ? "视频" : "笔记");
     const fallbackKicker = `${catShort} · ${isVid ? "VIDEO" : "NOTE"}`;
 
@@ -471,12 +544,23 @@
       return;
     }
 
-    // Strict pinned-first then newest-to-oldest, left-to-right distribution across columns (idx 0->col0, 1->col1, ...)
+    // Shortest-column masonry balancing weighted by card aspect ratio + estimated title height
     const colCount = getMasonryColCount();
     lastRenderedColCount = colCount;
     const cols = Array.from({ length: colCount }, () => []);
+    const colHeights = new Array(colCount).fill(0);
+    const RATIO_WEIGHT = { "is-tall": 1.33, "is-square": 1.0, "is-wide": 0.75 };
     filtered.forEach((g, idx) => {
-      cols[idx % colCount].push(renderGuideCardHtml(g, idx));
+      const stepImgs = Array.isArray(g.steps) ? g.steps.filter((s) => s?.imageData) : [];
+      const hasCover = Boolean(safeImgSrc(g.coverData || stepImgs[0]?.imageData || ""));
+      const ratioClass = pickCardRatioClass(g, hasCover);
+      let minCol = 0;
+      for (let c = 1; c < colCount; c++) {
+        if (colHeights[c] < colHeights[minCol]) minCol = c;
+      }
+      cols[minCol].push(renderGuideCardHtml(g, idx, ratioClass));
+      const titleLines = Math.min(2, Math.max(1, Math.ceil(Array.from(String(g.title || "")).length / 12)));
+      colHeights[minCol] += (RATIO_WEIGHT[ratioClass] || 1.0) + 0.36 + titleLines * 0.14;
     });
 
     grid.innerHTML = cols
@@ -515,35 +599,44 @@
   }
 
   /* ==================== 2. WAKE LOCK & FLOATING DANMAKU ==================== */
-  function releaseWakeLock() {
+  function releaseWakeLock(clearDesired = true) {
+    if (clearDesired) wakeLockDesired = false;
     if (wakeLock) {
       wakeLock.release().catch(() => {});
       wakeLock = null;
     }
   }
 
-  async function toggleWakeLock() {
-    if (wakeLock) {
-      releaseWakeLock();
-      KR()?.showToast?.("已关闭屏幕常亮", 1600);
-      if (activeDrawer === "settings") renderDrawer();
-      return;
-    }
+  async function acquireWakeLock(silent = false) {
     if (!("wakeLock" in navigator)) {
-      KR()?.showToast?.("当前浏览器暂不支持自动常亮", 2200);
-      return;
+      if (!silent) KR()?.showToast?.("当前浏览器暂不支持自动常亮", 2200);
+      return false;
     }
     try {
       wakeLock = await navigator.wakeLock.request("screen");
-      KR()?.showToast?.("☀️ 已开启屏幕常亮，跟练不息屏", 2000);
+      if (!silent) KR()?.showToast?.("☀️ 已开启屏幕常亮，跟练不息屏", 2000);
       wakeLock.addEventListener("release", () => {
         wakeLock = null;
         if (activeDrawer === "settings") renderDrawer();
       });
       if (activeDrawer === "settings") renderDrawer();
+      return true;
     } catch {
-      KR()?.showToast?.("未能开启常亮，请保持页面在前台", 2200);
+      if (!silent) KR()?.showToast?.("未能开启常亮，请保持页面在前台", 2200);
+      return false;
     }
+  }
+
+  async function toggleWakeLock() {
+    if (wakeLock || wakeLockDesired) {
+      releaseWakeLock(true);
+      KR()?.showToast?.("已关闭屏幕常亮", 1600);
+      if (activeDrawer === "settings") renderDrawer();
+      return;
+    }
+    wakeLockDesired = true;
+    const ok = await acquireWakeLock(false);
+    if (!ok) wakeLockDesired = false;
   }
 
   function pushDanmakuBubble(note) {
@@ -565,6 +658,11 @@
   /* ==================== 3. VIDEO BIND / REPLACE HELPER ==================== */
   async function handleBindOrReplaceVideo(file) {
     if (!file || !currentGuide) return;
+    if (file.size > MAX_VIDEO_BYTES) {
+      KR()?.showToast?.(`视频体积 ${(file.size / 1024 / 1024).toFixed(1)} MB 超过 95 MB 上限，请压缩后再试`, 2800);
+      return;
+    }
+    const targetId = currentGuide.id;
     closeDrawer();
     const prog = $("kr-guide-bind-progress");
     if (prog) prog.textContent = `正在提取封面并上传 ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)…`;
@@ -572,7 +670,7 @@
       const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
       const meta = await captureVideoMeta(file).catch(() => ({ durationSec: 0, coverData: "" }));
       if (meta.coverData || meta.durationSec > 0) {
-        await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, {
+        await KR().apiFetch(`${base}/guides/${encodeURIComponent(targetId)}`, {
           method: "PUT",
           body: JSON.stringify({
             ...(meta.coverData ? { coverData: meta.coverData } : {}),
@@ -581,7 +679,7 @@
         }).catch(() => {});
       }
       const upRes = await fetch(
-        `${base}/guides/${encodeURIComponent(currentGuide.id)}/upload-video?fileName=${encodeURIComponent(file.name)}`,
+        `${base}/guides/${encodeURIComponent(targetId)}/upload-video?fileName=${encodeURIComponent(file.name)}`,
         {
           method: "POST",
           credentials: "include",
@@ -591,18 +689,24 @@
       );
       const upData = await upRes.json().catch(() => null);
       if (upRes.ok && upData?.ok && upData.guide) {
-        const idx = guides.findIndex((x) => x.id === currentGuide.id);
+        const idx = guides.findIndex((x) => x.id === targetId);
         if (idx !== -1) guides[idx] = upData.guide;
-        currentGuide = upData.guide;
         saveGuidesSwr();
         renderGuidesGrid();
-        openGuidePlayer(currentGuide);
+        if (currentGuide?.id === targetId) {
+          currentGuide = upData.guide;
+          openGuidePlayer(currentGuide);
+        }
         KR()?.showToast?.("🎬 视频已更新，点开即可秒播跟练！", 2800);
-      } else {
-        if (prog) prog.textContent = upData?.error || "上传失败，请重试";
+      } else if (currentGuide?.id === targetId) {
+        const curProg = $("kr-guide-bind-progress");
+        if (curProg) curProg.textContent = upData?.error || "上传失败，请重试";
       }
     } catch {
-      if (prog) prog.textContent = "网络波动导致上传中断，请重试";
+      if (currentGuide?.id === targetId) {
+        const curProg = $("kr-guide-bind-progress");
+        if (curProg) curProg.textContent = "网络波动导致上传中断，请重试";
+      }
     }
   }
 
@@ -711,46 +815,57 @@
       dr.querySelector("#kr-guide-append-imgs-in")?.addEventListener("change", async (ev) => {
         const files = Array.from(ev.target?.files || []);
         if (!files.length || !currentGuide) return;
+        const targetId = currentGuide.id;
+        const existingSteps = Array.isArray(currentGuide.steps) ? [...currentGuide.steps] : [];
+        const hadCover = Boolean(currentGuide.coverData);
         closeDrawer();
-        const existingSteps = Array.isArray(currentGuide.steps) ? currentGuide.steps : [];
         const room = Math.max(0, MAX_ARTICLE_IMAGES - existingSteps.length);
         if (room <= 0) {
           KR()?.showToast?.(`每篇图文最多支持 ${MAX_ARTICLE_IMAGES} 张图片`, 2200);
           return;
         }
+        const chosenFiles = files.slice(0, room);
         const prog = $("kr-guide-bind-progress");
-        if (prog) prog.textContent = `正在压缩并追加 ${Math.min(files.length, room)} 张高清图片…`;
-        const totalPlanned = Math.min(MAX_ARTICLE_IMAGES, existingSteps.length + files.length);
-        const perImgBudget = Math.floor(1_500_000 / Math.max(1, totalPlanned));
+        if (prog) prog.textContent = `正在压缩并追加 ${chosenFiles.length} 张高清图片…`;
+        const existingBytes = existingSteps.reduce(
+          (sum, st) => sum + (typeof st?.imageData === "string" && st.imageData.startsWith("data:") ? st.imageData.length : 0),
+          0
+        );
+        const remainingBudget = Math.max(120_000, 1_550_000 - existingBytes);
+        const perImgBudget = Math.min(230_000, Math.floor(remainingBudget / Math.max(1, chosenFiles.length)));
         const newSteps = [];
-        for (const f of files.slice(0, room)) {
+        for (const f of chosenFiles) {
           const item = await compressArticleImage(f, perImgBudget);
           if (item?.dataUrl) newSteps.push({ title: "", desc: "", tip: "", imageData: item.dataUrl });
         }
         if (!newSteps.length) {
-          if (prog) prog.textContent = "";
+          if (currentGuide?.id === targetId && $("kr-guide-bind-progress")) $("kr-guide-bind-progress").textContent = "";
           KR()?.showToast?.("未能读取所选图片，请重试", 2200);
           return;
         }
         const mergedSteps = [...existingSteps, ...newSteps].slice(0, MAX_ARTICLE_IMAGES);
         const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, {
+        const newCover = !hadCover && newSteps[0] ? (await compressArticleImage(chosenFiles[0], 45_000, 480))?.dataUrl || "" : "";
+        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(targetId)}`, {
           method: "PUT",
           body: JSON.stringify({
             steps: mergedSteps,
-            ...(!currentGuide.coverData && newSteps[0] ? { coverData: (await compressArticleImage(files[0], 45_000, 480))?.dataUrl || "" } : {})
+            ...(newCover ? { coverData: newCover } : {})
           })
         });
-        if (res.ok && res.data?.guide) {
-          const idx = guides.findIndex((x) => x.id === currentGuide.id);
+        if (res?.ok && res.data?.guide) {
+          const idx = guides.findIndex((x) => x.id === targetId);
           if (idx !== -1) guides[idx] = res.data.guide;
-          currentGuide = res.data.guide;
           saveGuidesSwr();
           renderGuidesGrid();
-          openGuidePlayer(currentGuide);
+          if (currentGuide?.id === targetId) {
+            currentGuide = res.data.guide;
+            openGuidePlayer(currentGuide);
+          }
           KR()?.showToast?.(`🖼 已追加 ${newSteps.length} 张图片，共 ${mergedSteps.length} 张`, 2400);
-        } else {
-          if (prog) prog.textContent = res?.data?.error || "追加图片失败，可减少单次张数重试";
+        } else if (currentGuide?.id === targetId) {
+          const curProg = $("kr-guide-bind-progress");
+          if (curProg) curProg.textContent = res?.data?.error || "追加图片失败，可减少单次张数重试";
         }
       });
       dr.querySelector("#kr-guide-del-btn")?.addEventListener("click", async (ev) => {
@@ -1056,32 +1171,45 @@
       openCommentComposer(null);
     });
     bar.querySelector("#kr-guide-complete-btn")?.addEventListener("click", (ev) => triggerFollowComplete(ev.currentTarget));
-    bar.querySelector("#kr-xhs-pin-btn")?.addEventListener("click", async (ev) => {
-      const pinBtn = ev.currentTarget;
-      if (!currentGuide || pinBtn.disabled) return;
-      pinBtn.disabled = true;
-      const nextPin = !currentGuide.isPinned;
+    bar.querySelector("#kr-xhs-pin-btn")?.addEventListener("click", async () => {
+      const targetId = currentGuide?.id;
+      if (!targetId || pinInFlight.has(targetId)) return;
+      pinInFlight.add(targetId);
+      const prevPin = Boolean(currentGuide.isPinned);
+      const nextPin = !prevPin;
       currentGuide.isPinned = nextPin;
       renderBottomBar();
       try {
         const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
-        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(currentGuide.id)}`, {
+        const res = await KR().apiFetch(`${base}/guides/${encodeURIComponent(targetId)}`, {
           method: "PUT",
           body: JSON.stringify({ isPinned: nextPin })
         });
-        if (res.ok && res.data?.guide) {
-          const idx = guides.findIndex((x) => x.id === currentGuide.id);
+        if (res?.ok && res.data?.guide) {
+          const idx = guides.findIndex((x) => x.id === targetId);
           if (idx !== -1) guides[idx] = res.data.guide;
-          currentGuide = res.data.guide;
+          if (currentGuide?.id === targetId) currentGuide = res.data.guide;
           guides.sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)) || String(b.createdAt).localeCompare(String(a.createdAt)));
           saveGuidesSwr();
           renderGuidesGrid();
           renderTodayNotesRail();
-          renderBottomBar();
+          if (currentGuide?.id === targetId) renderBottomBar();
           KR()?.showToast?.(nextPin ? "📌 已置顶到笔记最前" : "已取消置顶", 1600);
+        } else {
+          if (currentGuide?.id === targetId) {
+            currentGuide.isPinned = prevPin;
+            renderBottomBar();
+          }
+          KR()?.showToast?.(res?.data?.error || "置顶操作失败，请重试", 2000);
         }
+      } catch {
+        if (currentGuide?.id === targetId) {
+          currentGuide.isPinned = prevPin;
+          renderBottomBar();
+        }
+        KR()?.showToast?.("网络异常，置顶操作失败", 2000);
       } finally {
-        pinBtn.disabled = false;
+        pinInFlight.delete(targetId);
       }
     });
   }
@@ -1388,19 +1516,46 @@
     renderBottomBar();
 
     // Double-tap / double-click media stage -> floating red heart + automatic Like!
+    let singleTapTimer = null;
     const mediaHit = bodyEl.querySelector("#kr-xhs-media-hit");
     if (mediaHit) {
       let lastTapTs = 0;
-      let singleTapTimer = null;
+      let touchStartPt = null;
+      mediaHit.addEventListener("touchstart", (ev) => {
+        const t = ev.touches?.[0];
+        touchStartPt = t && ev.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+      }, { passive: true });
       mediaHit.addEventListener("dblclick", (ev) => {
+        if (ev.target.closest("video")) return;
+        if (singleTapTimer) {
+          clearTimeout(singleTapTimer);
+          singleTapTimer = null;
+        }
         spawnDoubleTapHeart(ev.clientX || window.innerWidth / 2, ev.clientY || 260);
         toggleGuideLike(guide.id, true);
       });
       mediaHit.addEventListener("touchend", (ev) => {
-        const now = Date.now();
+        if (ev.target.closest("video")) {
+          touchStartPt = null;
+          return;
+        }
         const t = ev.changedTouches?.[0];
+        if (touchStartPt && t) {
+          const dx = t.clientX - touchStartPt.x;
+          const dy = t.clientY - touchStartPt.y;
+          if (Math.hypot(dx, dy) > 12) {
+            touchStartPt = null;
+            lastTapTs = 0;
+            return;
+          }
+        }
+        touchStartPt = null;
+        const now = Date.now();
         if (now - lastTapTs > 0 && now - lastTapTs < 290) {
-          if (singleTapTimer) clearTimeout(singleTapTimer);
+          if (singleTapTimer) {
+            clearTimeout(singleTapTimer);
+            singleTapTimer = null;
+          }
           lastTapTs = 0;
           spawnDoubleTapHeart(t?.clientX || window.innerWidth / 2, t?.clientY || 260);
           toggleGuideLike(guide.id, true);
@@ -1431,7 +1586,7 @@
       if (f) handleBindOrReplaceVideo(f);
     });
 
-    // Swipe carousel indicator sync (throttled via requestAnimationFrame)
+    // Swipe carousel indicator sync (throttled via requestAnimationFrame & clamped against iOS overscroll)
     const car = bodyEl.querySelector("#kr-xhs-carousel");
     if (car && slideImgs.length > 1) {
       let carRaf = 0;
@@ -1439,18 +1594,25 @@
         if (carRaf) return;
         carRaf = requestAnimationFrame(() => {
           carRaf = 0;
-          const idx = Math.round(car.scrollLeft / Math.max(1, car.clientWidth));
+          const idx = Math.max(0, Math.min(slideImgs.length - 1, Math.round(car.scrollLeft / Math.max(1, car.clientWidth))));
           const cnt = bodyEl.querySelector("#kr-xhs-slide-count");
-          if (cnt) cnt.textContent = `${Math.min(slideImgs.length, idx + 1)}/${slideImgs.length}`;
+          if (cnt) cnt.textContent = `${idx + 1}/${slideImgs.length}`;
           bodyEl.querySelectorAll("#kr-xhs-dots .kr-xhs-dot").forEach((d, i) => d.classList.toggle("is-active", i === idx));
         });
       }, { passive: true });
     }
 
-    // Tap any graphic slide to inspect fullscreen HD lightbox
+    // Tap any graphic slide to inspect fullscreen HD lightbox (delayed 260ms so double-tap cancels cleanly)
     bodyEl.querySelectorAll(".kr-xhs-slide[data-lb-idx]").forEach((slide) => {
       slide.addEventListener("click", () => {
-        openImageLightbox(slideImgs, Number(slide.dataset.lbIdx) || 0);
+        const lbIdx = Number(slide.dataset.lbIdx) || 0;
+        if (singleTapTimer) clearTimeout(singleTapTimer);
+        singleTapTimer = setTimeout(() => {
+          singleTapTimer = null;
+          if (currentGuide?.id === guide.id) {
+            openImageLightbox(slideImgs, lbIdx);
+          }
+        }, 260);
       });
     });
 
@@ -1603,6 +1765,20 @@
     });
   }
 
+  function clampImageDims(nw, nh, maxW, maxH = 2160, maxPixels = 4_000_000) {
+    const safeW = Math.max(1, Number(nw) || maxW);
+    const safeH = Math.max(1, Number(nh) || maxW);
+    let sc = Math.min(1, maxW / safeW, maxH / safeH);
+    const area = safeW * sc * safeH * sc;
+    if (area > maxPixels) {
+      sc *= Math.sqrt(maxPixels / area);
+    }
+    return {
+      w: Math.max(1, Math.round(safeW * sc)),
+      h: Math.max(1, Math.round(safeH * sc))
+    };
+  }
+
   function compressArticleImage(file, maxChars = 220_000, maxWidth = 1080) {
     return new Promise((resolve) => {
       const url = URL.createObjectURL(file);
@@ -1613,17 +1789,17 @@
         try {
           const nw = img.naturalWidth || maxWidth;
           const nh = img.naturalHeight || maxWidth;
-          // Lightweight 480px cover thumbnail for fast waterfall feed & SWR
+          // Lightweight 480px cover thumbnail for fast waterfall feed & SWR (bounded height for tall screenshots)
           const tc = document.createElement("canvas");
-          const tScale = Math.min(1, 480 / nw);
-          tc.width = Math.max(120, Math.round(nw * tScale));
-          tc.height = Math.max(120, Math.round(nh * tScale));
+          const tDims = clampImageDims(nw, nh, 480, 960, 500_000);
+          tc.width = tDims.w;
+          tc.height = tDims.h;
           tc.getContext("2d").drawImage(img, 0, 0, tc.width, tc.height);
           thumbUrl = tc.toDataURL("image/jpeg", 0.72);
           tc.width = 0;
           tc.height = 0;
 
-          // Adaptive HD compression keeping text infographics crisp while staying under Worker budget
+          // Adaptive HD compression clamping both width, height (<=2160px) and total megapixels (<=4MP)
           const c = document.createElement("canvas");
           const attempts = [
             { w: maxWidth, q: 0.82 },
@@ -1632,9 +1808,9 @@
             { w: Math.min(maxWidth, 680), q: 0.58 }
           ];
           for (const a of attempts) {
-            const sc = Math.min(1, a.w / nw);
-            c.width = Math.max(120, Math.round(nw * sc));
-            c.height = Math.max(120, Math.round(nh * sc));
+            const dims = clampImageDims(nw, nh, a.w, 2160, 4_000_000);
+            c.width = dims.w;
+            c.height = dims.h;
             c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
             const cand = c.toDataURL("image/jpeg", a.q);
             dataUrl = cand;
@@ -1677,27 +1853,44 @@
       const ttl = draft.title ? `《${draft.title.slice(0, 14)}》` : "未命名笔记";
       const kindTxt = draft.kind === "article"
         ? `图文${Array.isArray(draft.images) && draft.images.length ? ` (${draft.images.length}张)` : ""}`
-        : "视频笔记";
+        : draft.needsVideoReselect && !draft.importedVideoDriveId
+          ? "视频草稿（需重选视频）"
+          : "视频笔记";
       sumEl.textContent = `${ttl} · ${kindTxt}`;
     }
   }
 
   function saveCurrentDraft(silent = false) {
+    const rawCoverData = customCoverRaw || rawVideoFrameCover || "";
+    const truncatedImages = pendingArticleImages.length > 6;
+    const needsVideoReselect = Boolean(pendingVideoFile && !pendingImportedVideoDriveId);
+    const baseDraft = {
+      savedAt: Date.now(),
+      kind: createKind,
+      title: ($("kr-gc-title")?.value || "").trim(),
+      articleBody: $("kr-gc-article-body")?.value || "",
+      category: $("kr-gc-category")?.value || "posture",
+      durMin: Number($("kr-gc-dur-min")?.value) || 8,
+      videoUrl: ($("kr-gc-video-url")?.value || "").trim(),
+      isPeriodFriendly: Boolean($("kr-gc-period")?.checked),
+      isPinned: Boolean($("kr-gc-pinned")?.checked),
+      tags: [...selectedTags],
+      stickerStyle,
+      stickerText,
+      workoutRef: pendingWorkoutRef || null,
+      importedGuideId: pendingImportedGuideId || "",
+      importedVideoDriveId: pendingImportedVideoDriveId || "",
+      importedVideoSize: Number(pendingImportedVideoSize) || 0,
+      importedMediaIds: [...pendingImportedMediaIds],
+      sourceRef: pendingSourceRef || null,
+      pendingVideoDur: Number(pendingVideoDur) || 0,
+      needsVideoReselect,
+      rawCoverData: rawCoverData.length <= 160_000 ? rawCoverData : "",
+      coverData: !rawCoverData && pendingCoverData.length <= 160_000 ? pendingCoverData : ""
+    };
     try {
       const draft = {
-        savedAt: Date.now(),
-        kind: createKind,
-        title: ($("kr-gc-title")?.value || "").trim(),
-        articleBody: $("kr-gc-article-body")?.value || "",
-        category: $("kr-gc-category")?.value || "posture",
-        durMin: Number($("kr-gc-dur-min")?.value) || 8,
-        videoUrl: ($("kr-gc-video-url")?.value || "").trim(),
-        isPeriodFriendly: Boolean($("kr-gc-period")?.checked),
-        isPinned: Boolean($("kr-gc-pinned")?.checked),
-        tags: [...selectedTags],
-        stickerStyle,
-        stickerText,
-        coverData: pendingCoverData || rawVideoFrameCover || customCoverRaw || "",
+        ...baseDraft,
         // Store compact thumbnails + up to 6 slides in localStorage safely within 5MB browser quota
         images: pendingArticleImages.slice(0, 6).map((it) => ({
           dataUrl: (it.dataUrl || "").length <= 240_000 ? it.dataUrl : (it.thumbUrl || ""),
@@ -1708,7 +1901,13 @@
       localStorage.setItem(xhsDraftKey(), JSON.stringify(draft));
       syncDraftIndicator();
       if (!silent) {
-        KR()?.showToast?.("📥 已存入草稿箱，下次点击「发布」可继续编辑", 2600);
+        if (truncatedImages) {
+          KR()?.showToast?.(`📥 草稿已保存（仅保留前 6 张图片，超出部分下次需重选）`, 3000);
+        } else if (needsVideoReselect) {
+          KR()?.showToast?.("📥 已存入草稿箱（本地视频文件下次需重新选择）", 2800);
+        } else {
+          KR()?.showToast?.("📥 已存入草稿箱，下次点击「发布」可继续编辑", 2600);
+        }
       }
       return true;
     } catch {
@@ -1717,18 +1916,9 @@
         localStorage.setItem(
           xhsDraftKey(),
           JSON.stringify({
-            savedAt: Date.now(),
-            kind: createKind,
-            title: ($("kr-gc-title")?.value || "").trim(),
-            articleBody: $("kr-gc-article-body")?.value || "",
-            category: $("kr-gc-category")?.value || "posture",
-            durMin: Number($("kr-gc-dur-min")?.value) || 8,
-            videoUrl: ($("kr-gc-video-url")?.value || "").trim(),
-            isPeriodFriendly: Boolean($("kr-gc-period")?.checked),
-            isPinned: Boolean($("kr-gc-pinned")?.checked),
-            tags: [...selectedTags],
-            stickerStyle,
-            stickerText,
+            ...baseDraft,
+            rawCoverData: "",
+            coverData: "",
             images: []
           })
         );
@@ -1744,6 +1934,8 @@
   }
 
   function releaseScrubVideo() {
+    pendingScrubSec = null;
+    scrubBusy = false;
     if (scrubVideoEl) {
       try {
         scrubVideoEl.pause();
@@ -1824,7 +2016,7 @@
     KR()?.closeModal?.("kr-xhs-entry-sheet");
   }
 
-  function resumeFromSavedDraft() {
+  async function resumeFromSavedDraft() {
     const d = readSavedDraft();
     if (!d) return;
     closeEntrySheet();
@@ -1839,9 +2031,25 @@
     selectedTags = Array.isArray(d.tags) ? [...d.tags] : [];
     stickerStyle = d.stickerStyle || "none";
     stickerText = d.stickerText || "";
-    if ($("kr-xhs-sticker-text")) $("kr-xhs-sticker-text").value = stickerText;
-    pendingCoverData = d.coverData || "";
-    rawVideoFrameCover = d.coverData || "";
+    if ($("kr-xhs-sticker-text")) {
+      $("kr-xhs-sticker-text").value = stickerText;
+      $("kr-xhs-sticker-text").hidden = stickerStyle === "none";
+    }
+    pendingWorkoutRef = d.workoutRef || null;
+    pendingImportedGuideId = d.importedGuideId || "";
+    pendingImportedVideoDriveId = d.importedVideoDriveId || "";
+    pendingImportedVideoSize = Number(d.importedVideoSize) || 0;
+    pendingImportedMediaIds = Array.isArray(d.importedMediaIds) ? [...d.importedMediaIds] : [];
+    pendingSourceRef = d.sourceRef || null;
+    pendingVideoDur = Number(d.pendingVideoDur) || 0;
+    // Restore unbaked raw cover so stickers are NEVER double-baked upon restore
+    if (d.rawCoverData) {
+      customCoverRaw = d.rawCoverData;
+      rawVideoFrameCover = d.rawCoverData;
+    } else if (d.coverData) {
+      pendingCoverData = d.coverData;
+      if (stickerStyle === "none" || !stickerText) rawVideoFrameCover = d.coverData;
+    }
     if (Array.isArray(d.images) && d.images.length) {
       pendingArticleImages = d.images.map((x) => ({
         dataUrl: x.dataUrl || x.thumbUrl || "",
@@ -1849,12 +2057,19 @@
         filter: x.filter || "none"
       }));
     }
+    if (d.rawCoverData || pendingArticleImages.length) {
+      await refreshBakedCoverPreview();
+    }
     syncTitleCounter();
     syncCategoryUI();
+    syncWorkoutPickerUI();
     syncDurationUI();
     syncAdvancedUI();
     renderTopicSection();
     showPublisherModalStep("publish");
+    if (d.needsVideoReselect && !pendingImportedVideoDriveId) {
+      KR()?.showToast?.("🎬 草稿原为本地视频，请点击「选择本地视频」重新选取文件", 3200);
+    }
   }
 
   function showPublisherModalStep(step) {
@@ -2063,9 +2278,17 @@
         scrubBusy = false;
         if (!$("kr-xhs-step-studio")?.hidden) renderStudioView();
         resolveInit({ durationSec: pendingVideoDur, coverData: rawVideoFrameCover });
+        if (pendingScrubSec !== null) {
+          const nextSec = pendingScrubSec;
+          pendingScrubSec = null;
+          if (Math.abs(nextSec - (v.currentTime || 0)) > 0.05) {
+            seekScrubFrame(nextSec);
+          }
+        }
       };
       v.onerror = () => {
         scrubBusy = false;
+        pendingScrubSec = null;
         resolveInit({ durationSec: 0, coverData: "" });
       };
       v.src = videoObjUrl;
@@ -2079,8 +2302,12 @@
     if ($("kr-xhs-scrub-time")) {
       $("kr-xhs-scrub-time").textContent = `${fmtSec(scrubTimeSec)} / ${fmtSec(pendingVideoDur)}`;
     }
-    if (scrubBusy) return;
+    if (scrubBusy) {
+      pendingScrubSec = scrubTimeSec;
+      return;
+    }
     scrubBusy = true;
+    pendingScrubSec = null;
     try {
       scrubVideoEl.currentTime = scrubTimeSec;
     } catch {
@@ -2089,13 +2316,13 @@
   }
 
   // Bake CSS filter & optional XHS cover title sticker into image DataURL cleanly
-  function bakeImageCanvas(srcUrl, filterKey, withSticker, maxW = 540, quality = 0.78, crop3x4 = false) {
+  function bakeImageCanvas(srcUrl, filterKey, withSticker, maxW = 540, quality = 0.78, crop3x4 = false, maxChars = 0) {
     return new Promise((resolve) => {
       if (!srcUrl) return resolve("");
       const needFilter = filterKey && filterKey !== "none" && FILTER_CSS[filterKey];
       const txt = (stickerText || "").trim();
       const needSticker = withSticker && stickerStyle !== "none" && txt;
-      if (!needFilter && !needSticker && !crop3x4) return resolve(srcUrl);
+      if (!needFilter && !needSticker && !crop3x4 && !(maxChars > 0 && srcUrl.length > maxChars)) return resolve(srcUrl);
 
       const img = new Image();
       img.onload = () => {
@@ -2117,9 +2344,9 @@
             w = 450;
             h = 600;
           } else {
-            const sc = Math.min(1, maxW / nw);
-            w = Math.max(160, Math.round(nw * sc));
-            h = Math.max(160, Math.round(nh * sc));
+            const dims = clampImageDims(nw, nh, maxW, 2160, 4_000_000);
+            w = dims.w;
+            h = dims.h;
           }
 
           const c = document.createElement("canvas");
@@ -2169,7 +2396,12 @@
             ctx.fillText(txt, w / 2, boxY + boxH / 2 + 1, boxW - 22);
           }
 
-          const outUrl = c.toDataURL("image/jpeg", quality);
+          let q = quality;
+          let outUrl = c.toDataURL("image/jpeg", q);
+          while (maxChars > 0 && outUrl.length > maxChars && q > 0.42) {
+            q = Math.max(0.42, Number((q - 0.1).toFixed(2)));
+            outUrl = c.toDataURL("image/jpeg", q);
+          }
           c.width = 0;
           c.height = 0;
           resolve(outUrl);
@@ -2185,10 +2417,10 @@
   async function refreshBakedCoverPreview() {
     if (createKind === "video") {
       const base = customCoverRaw || rawVideoFrameCover || "";
-      pendingCoverData = await bakeImageCanvas(base, "none", true, 540, 0.78);
+      pendingCoverData = await bakeImageCanvas(base, "none", true, 540, 0.78, false, 140_000);
     } else if (pendingArticleImages.length) {
       const first = pendingArticleImages[0];
-      pendingCoverData = await bakeImageCanvas(first.thumbUrl || first.dataUrl, first.filter || "none", true, 540, 0.78);
+      pendingCoverData = await bakeImageCanvas(first.thumbUrl || first.dataUrl, first.filter || "none", true, 540, 0.78, false, 140_000);
     } else {
       pendingCoverData = "";
     }
@@ -3287,9 +3519,10 @@
       const social = extractCleanSocialUrl(val);
       if (social) {
         el.value = "";
+        if (hasUnsavedWork()) saveCurrentDraft(true);
         KR()?.closeModal?.("kr-guide-create-modal");
         openSocialImportModal(social.url);
-        KR()?.showToast?.("🔗 已从口令提取链接，为你切入智能图文导入", 2200);
+        KR()?.showToast?.("🔗 已提取链接并切入智能图文导入（原编辑已暂存草稿）", 2400);
         return;
       }
       const genericHttp = val.match(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+/i);
@@ -3359,8 +3592,12 @@
         return;
       }
       const chosen = files.slice(0, room);
-      const totalPlanned = pendingArticleImages.length + chosen.length;
-      const perImgBudget = Math.min(230_000, Math.floor(1_550_000 / Math.max(1, totalPlanned)));
+      const existingBytes = pendingArticleImages.reduce(
+        (sum, it) => sum + (typeof it?.dataUrl === "string" && it.dataUrl.startsWith("data:") ? it.dataUrl.length : 0),
+        0
+      );
+      const remainingBudget = Math.max(120_000, 1_550_000 - existingBytes);
+      const perImgBudget = Math.min(230_000, Math.floor(remainingBudget / Math.max(1, chosen.length)));
       KR()?.showToast?.(`正在处理 ${chosen.length} 张高清图片…`, 1400);
 
       const startLen = pendingArticleImages.length;
@@ -3384,6 +3621,10 @@
       const f = ev.target?.files?.[0];
       ev.target.value = "";
       if (!f) return;
+      if (f.size > MAX_VIDEO_BYTES) {
+        KR()?.showToast?.(`视频体积 ${(f.size / 1024 / 1024).toFixed(1)} MB 超过 95 MB 上限，请压缩后再试`, 2800);
+        return;
+      }
 
       if (pickIntent === "entry-video") {
         closeEntrySheet();
@@ -3592,11 +3833,29 @@
     $("kr-gc-period")?.addEventListener("change", syncAdvancedUI);
     $("kr-gc-pinned")?.addEventListener("change", syncAdvancedUI);
 
-    // Fullscreen Lightbox controls
+    // Fullscreen Lightbox controls + horizontal touch-swipe navigation
     $("kr-xhs-lb-close")?.addEventListener("click", closeImageLightbox);
-    $("kr-xhs-lb-stage")?.addEventListener("click", (ev) => {
-      if (ev.target === $("kr-xhs-lb-stage")) closeImageLightbox();
-    });
+    const lbStage = $("kr-xhs-lb-stage");
+    if (lbStage) {
+      let lbTouchStart = null;
+      lbStage.addEventListener("click", (ev) => {
+        if (ev.target === lbStage) closeImageLightbox();
+      });
+      lbStage.addEventListener("touchstart", (ev) => {
+        const t = ev.touches?.[0];
+        lbTouchStart = t && ev.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+      }, { passive: true });
+      lbStage.addEventListener("touchend", (ev) => {
+        if (!lbTouchStart || !ev.changedTouches?.length) return;
+        const t = ev.changedTouches[0];
+        const dx = t.clientX - lbTouchStart.x;
+        const dy = t.clientY - lbTouchStart.y;
+        lbTouchStart = null;
+        if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          navigateLightbox(dx < 0 ? 1 : -1);
+        }
+      }, { passive: true });
+    }
     $("kr-xhs-lb-prev")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
       navigateLightbox(-1);
@@ -3604,6 +3863,24 @@
     $("kr-xhs-lb-next")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
       navigateLightbox(1);
+    });
+
+    // Pause active guide video on background & re-acquire wakeLock on foreground return
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        const v = $("kr-guide-video-el");
+        if (v && !v.paused) {
+          try { v.pause(); } catch {}
+        }
+      } else if (
+        wakeLockDesired &&
+        !wakeLock &&
+        currentGuide &&
+        $("kr-guide-player-modal") &&
+        !$("kr-guide-player-modal").hidden
+      ) {
+        acquireWakeLock(true);
+      }
     });
 
     // ---- Final Xiaohongshu Publish Submit ----
@@ -3640,14 +3917,15 @@
         const base = KR()?.GYM_CLIENT_CONSTRAINTS?.GYM_BASE || "/api/journal/withnana/gym";
         await refreshBakedCoverPreview();
 
-        // Bake per-image filters cleanly for multi-image graphic notes
+        // Bake per-image filters cleanly for multi-image graphic notes with adaptive payload cap
         const articleSteps = [];
         if (createKind === "article" && pendingArticleImages.length) {
           const perImgMaxW = pendingArticleImages.length > 6 ? 880 : 1080;
           const perImgQ = pendingArticleImages.length > 6 ? 0.72 : 0.80;
+          const perImgMaxChars = Math.min(240_000, Math.floor(1_550_000 / Math.max(1, pendingArticleImages.length)));
           for (let i = 0; i < pendingArticleImages.length; i++) {
             const it = pendingArticleImages[i];
-            const baked = await bakeImageCanvas(it.dataUrl, it.filter || "none", false, perImgMaxW, perImgQ);
+            const baked = await bakeImageCanvas(it.dataUrl, it.filter || "none", false, perImgMaxW, perImgQ, false, perImgMaxChars);
             articleSteps.push({ title: "", desc: "", tip: "", imageData: baked });
           }
         }
@@ -3784,12 +4062,15 @@
       shownNoteIds.clear();
       warmedVideoIds.clear();
       likeInFlight.clear();
+      pinInFlight.clear();
+      wakeLockDesired = false;
       const grid = $("kr-guides-grid");
       if (grid) grid.innerHTML = "";
       updateGuideNavCount();
     },
     cleanupGuidePlayer,
     cleanupPublisher: releaseScrubVideo,
+    requestClosePublisher,
     closeDrawer,
     closeImageLightbox,
     navigateLightbox,

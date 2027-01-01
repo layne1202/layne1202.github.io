@@ -183,6 +183,7 @@
     }
     el.hidden = false;
     document.body.classList.add("wn-modal-open");
+    hostRef?.onOverlayToggle?.();
   }
 
   function closeModal(id) {
@@ -195,16 +196,26 @@
     }
     const anyOpen = document.querySelector(".wn-modal:not([hidden]), .kr-modal:not([hidden])");
     if (!anyOpen) document.body.classList.remove("wn-modal-open");
+    hostRef?.onOverlayToggle?.();
   }
 
   function compressChatImage(file) {
     return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error("读取图片失败"));
-      reader.onload = () => {
-        const img = new Image();
-        img.onerror = () => reject(new Error("图片解析失败"));
-        img.onload = () => {
+      if (!file) {
+        reject(new Error("读取图片失败"));
+        return;
+      }
+      const objectUrl = URL.createObjectURL(file);
+      const cleanup = () => {
+        try { URL.revokeObjectURL(objectUrl); } catch {}
+      };
+      const img = new Image();
+      img.onerror = () => {
+        cleanup();
+        reject(new Error("图片解析失败"));
+      };
+      img.onload = () => {
+        try {
           const maxSide = 1100;
           let w = img.naturalWidth || img.width;
           let h = img.naturalHeight || img.height;
@@ -224,11 +235,14 @@
             q -= 0.1;
             dataUrl = canvas.toDataURL("image/jpeg", q);
           }
+          cleanup();
           resolve({ imageData: dataUrl, dataUrl, width: w, height: h });
-        };
-        img.src = reader.result;
+        } catch (err) {
+          cleanup();
+          reject(err || new Error("图片处理失败"));
+        }
       };
-      reader.readAsDataURL(file);
+      img.src = objectUrl;
     });
   }
 
@@ -251,11 +265,25 @@
     setTimeout(() => layer.remove(), 2200);
   }
 
+  let sharedBeepCtx = null;
+
   function playKineticBeep() {
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      const ctx = new AC();
+      let ctx = null;
+      try {
+        ctx = window.WithNanaCottageData?.CottageAudio?.ensureCtx?.() || null;
+      } catch {}
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!sharedBeepCtx || sharedBeepCtx.state === "closed") {
+          sharedBeepCtx = new AC();
+        }
+        ctx = sharedBeepCtx;
+      }
+      if (ctx.state === "suspended" || ctx.state === "interrupted") {
+        ctx.resume().catch(() => {});
+      }
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = "sine";
@@ -267,7 +295,6 @@
       g.connect(ctx.destination);
       osc.start();
       osc.stop(ctx.currentTime + 0.15);
-      setTimeout(() => ctx.close().catch(() => {}), 260);
     } catch {}
   }
 
@@ -378,8 +405,10 @@
     const city = other === "her" ? (p?.her?.city || "太原") : (p?.him?.city || "上海");
     const weatherObj = other === "her" ? wnStateRef?.twinWeather?.her : wnStateRef?.twinWeather?.him;
     const parts = [];
-    if (weatherObj && Number.isFinite(Number(weatherObj.temp))) {
-      parts.push(`${city} ${Math.round(Number(weatherObj.temp))}°C ${weatherObj.desc || ""}`.trim());
+    const tempVal = weatherObj ? (weatherObj.tempC ?? weatherObj.temp) : null;
+    const descVal = weatherObj ? (weatherObj.label || weatherObj.desc || "") : "";
+    if (weatherObj && tempVal !== null && tempVal !== undefined && Number.isFinite(Number(tempVal))) {
+      parts.push(`${city} ${Math.round(Number(tempVal))}°C ${descVal}`.trim());
     } else {
       parts.push(`${city} · 双城私语`);
     }
@@ -400,8 +429,29 @@
     return parts.join(" · ");
   }
 
+  function resolveGalleryThumbSrc(ph) {
+    if (!ph || ph.isSealed) return "";
+    if (typeof hostRef?.getPhotoThumbSrc === "function") {
+      const src = hostRef.getPhotoThumbSrc(ph);
+      if (src) return src;
+    }
+    return ph.thumbData || ph.imageData || "";
+  }
+
+  async function resolveAndCompressGalleryPhoto(ph) {
+    const src = resolveGalleryThumbSrc(ph);
+    if (!src) throw new Error("照片尚未就绪");
+    if (src.startsWith("data:image/") && src.length <= 340000) {
+      return { imageData: src, width: ph.width || 640, height: ph.height || 480 };
+    }
+    const resp = await fetch(src, { credentials: "include" });
+    if (!resp.ok) throw new Error("获取照片失败");
+    const blob = await resp.blob();
+    return compressChatImage(blob);
+  }
+
   function openGallerySharePicker(onPick) {
-    const photos = (wnStateRef?.photos || []).filter((ph) => ph && !ph.isSealed && ph.thumbData).slice(0, 24);
+    const photos = (wnStateRef?.photos || []).filter((ph) => ph && !ph.isSealed && resolveGalleryThumbSrc(ph)).slice(0, 24);
     const listEl = document.getElementById("kr-chat-wk-pick-list");
     if (!listEl) return;
     const modalTitle = "🖼️ 从影壁挑选合照发进聊天";
@@ -410,16 +460,20 @@
       openModal("kr-chat-workout-modal", modalTitle);
       return;
     }
+    if (typeof hostRef?.warmPhotoThumbnails === "function") {
+      hostRef.warmPhotoThumbnails(photos.map((p) => p.id), true).catch(() => {});
+    }
     listEl.innerHTML = `
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
         ${photos
-          .map(
-            (ph) => `
+          .map((ph) => {
+            const thumbSrc = resolveGalleryThumbSrc(ph);
+            return `
           <button type="button" data-pick-gal-ph="${escapeHtml(ph.id)}" style="padding:0;border:1px solid var(--kr-border);border-radius:12px;overflow:hidden;background:var(--kr-surface-2);cursor:pointer;text-align:left;">
-            <img src="${ph.thumbData}" alt="${escapeHtml(ph.caption || ph.city || "合照")}" style="width:100%;aspect-ratio:1/1;object-fit:cover;display:block;">
+            <img data-thumb-pid="${escapeHtml(ph.id)}" src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(ph.caption || ph.city || "合照")}" style="width:100%;aspect-ratio:1/1;object-fit:cover;display:block;">
             <div style="padding:4px 6px;font-size:0.7rem;color:var(--kr-text-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(ph.city || ph.takenDate || "影壁")}</div>
-          </button>`
-          )
+          </button>`;
+          })
           .join("")}
       </div>`;
     listEl.querySelectorAll("[data-pick-gal-ph]").forEach((btn) => {
@@ -428,12 +482,17 @@
         if (!ph) return;
         closeModal("kr-chat-workout-modal");
         const capParts = [ph.city ? `📍${ph.city}` : "", ph.takenDate || "", ph.caption || ph.title || ""].filter(Boolean);
-        await onPick({
-          imageData: ph.thumbData,
-          width: ph.width || 640,
-          height: ph.height || 480,
-          caption: capParts.join(" · ").slice(0, 120)
-        });
+        try {
+          const compressed = await resolveAndCompressGalleryPhoto(ph);
+          await onPick({
+            imageData: compressed.imageData,
+            width: compressed.width || ph.width || 640,
+            height: compressed.height || ph.height || 480,
+            caption: capParts.join(" · ").slice(0, 120)
+          });
+        } catch {
+          hostRef?.showToast?.("照片加载失败，请稍后重试", 2200);
+        }
       });
     });
     openModal("kr-chat-workout-modal", modalTitle);
@@ -540,12 +599,40 @@
       { id: "vinyl_dawn", title: "清晨咖啡 · 轻爵士", artist: "千里暖居精选" },
       { id: "vinyl_stars", title: "双城星光 · 钢琴晚安曲", artist: "千里暖居精选" }
     ];
-    const favs = (wnStateRef?.cottageV2?.prefs?.music?.favorites || []).map((f) => ({
-      id: f.id || f.trackId || "",
-      title: f.title || f.name || "收藏曲目",
-      artist: f.artist || "云盘歌单"
-    }));
-    const tracks = [...favs, ...builtIn].slice(0, 16);
+    const cloudTracks = Array.isArray(window.__wnCottageCtrl?.cloudTracks) ? window.__wnCottageCtrl.cloudTracks : [];
+    const byId = new Map();
+    [...cloudTracks, ...builtIn].forEach((t) => {
+      if (t?.id) byId.set(String(t.id), t);
+    });
+    const rawFavs = Array.isArray(wnStateRef?.cottageV2?.prefs?.music?.favorites)
+      ? wnStateRef.cottageV2.prefs.music.favorites
+      : [];
+    const seenIds = new Set();
+    const favs = [];
+    for (const f of rawFavs) {
+      let item = null;
+      if (typeof f === "string") {
+        const hit = byId.get(f);
+        if (hit) item = { id: hit.id, title: hit.title || "收藏曲目", artist: hit.artist || "云盘黑胶" };
+      } else if (f && typeof f === "object") {
+        const fid = String(f.id || f.trackId || "");
+        const hit = fid ? byId.get(fid) : null;
+        item = {
+          id: fid || hit?.id || "",
+          title: f.title || f.name || hit?.title || "收藏曲目",
+          artist: f.artist || hit?.artist || "云盘歌单"
+        };
+      }
+      if (item && (!item.id || !seenIds.has(String(item.id)))) {
+        if (item.id) seenIds.add(String(item.id));
+        favs.push(item);
+      }
+    }
+    const restCloud = cloudTracks
+      .filter((t) => t && t.id && !seenIds.has(String(t.id)))
+      .map((t) => ({ id: t.id, title: t.title || "云盘黑胶", artist: t.artist || "云盘黑胶" }));
+    const restBuiltIn = builtIn.filter((t) => !t?.id || !seenIds.has(String(t.id)));
+    const tracks = [...favs, ...restCloud, ...restBuiltIn].slice(0, 16);
     listEl.innerHTML = tracks
       .map(
         (t, i) => `
@@ -659,7 +746,31 @@
     }
   }
 
-  function playCottageVinyl(trackId, title) {
+  async function playCottageVinyl(trackId, title) {
+    const ctrl = window.__wnCottageCtrl;
+    const CD = window.WithNanaCottageData;
+    if (ctrl && typeof ctrl.ensureCloudTracksLoaded === "function" && (!Array.isArray(ctrl.cloudTracks) || !ctrl.cloudTracks.length)) {
+      await ctrl.ensureCloudTracksLoaded(false).catch(() => {});
+    }
+    const cloudTracks = Array.isArray(ctrl?.cloudTracks) ? ctrl.cloudTracks : [];
+    const target =
+      (trackId ? cloudTracks.find((t) => String(t?.id || "") === String(trackId)) : null) ||
+      (title ? cloudTracks.find((t) => String(t?.title || "").trim() === String(title).trim()) : null);
+    if (target && CD?.CottageAudio?.playCloudTrack) {
+      if (CD.CottageAudio.localMuted) CD.CottageAudio.setLocalMute?.(false);
+      if (ctrl) {
+        ctrl.coListeningWith = "";
+        ctrl.remoteLiveSync = null;
+      }
+      const ok = await CD.CottageAudio.playCloudTrack(target, { fadeIn: true });
+      if (ok) {
+        ctrl?.broadcastLiveSync?.({ playing: true, track: target, positionSec: 0 });
+        ctrl?.syncTurntableVisual?.();
+        ctrl?.syncState?.(false);
+        hostRef?.showToast?.(`🎵 正在播放黑胶：《${target.title}》✦`, 2400);
+        return;
+      }
+    }
     hostRef?.showToast?.(`🎵 正在为你打开小屋黑胶：《${title || "双城黑胶"}》`, 2400);
     hostRef?.switchTab?.("now");
     setTimeout(() => {

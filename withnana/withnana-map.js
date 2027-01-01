@@ -85,6 +85,7 @@
       this.gliderDir = 1;
       this.upcomingVehicles = [];
       this.isActive = false;
+      this.overlayPaused = false;
       this.pickMode = false;
       this.selectedCityKey = "";
       this.albumFilter = "all"; // all | visited | want
@@ -94,6 +95,41 @@
       this.tourTimer = 0;
       this.tourIndex = 0;
       this.tourStops = [];
+      this._onVisibilityChange = () => {
+        if (document.hidden) {
+          if (this.gliderTimer) {
+            window.clearInterval(this.gliderTimer);
+            this.gliderTimer = 0;
+          }
+        } else if (this.isActive && !this.overlayPaused && !this.hasBlockingModalOpen()) {
+          this.startGliderLoop();
+        }
+      };
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", this._onVisibilityChange);
+      }
+    }
+
+    hasBlockingModalOpen() {
+      if (typeof document === "undefined") return false;
+      if (document.documentElement.classList.contains("wn-portal-open")) return true;
+      return Boolean(
+        document.querySelector(".wn-modal:not([hidden]), .kr-modal:not([hidden]), #wn-cinema-overlay:not([hidden]), #wn-story-cinema:not([hidden]), #wn-nye-gala:not([hidden])")
+      );
+    }
+
+    setOverlayPaused(paused) {
+      const next = Boolean(paused);
+      if (this.overlayPaused === next) return;
+      this.overlayPaused = next;
+      if (next) {
+        if (this.gliderTimer) {
+          window.clearInterval(this.gliderTimer);
+          this.gliderTimer = 0;
+        }
+      } else if (this.isActive && !document.hidden && !this.hasBlockingModalOpen()) {
+        this.startGliderLoop();
+      }
     }
 
     usesGcj02() {
@@ -156,6 +192,9 @@
 
     destroy() {
       this.stopTour();
+      if (this._onVisibilityChange && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", this._onVisibilityChange);
+      }
       if (this.gliderTimer) {
         window.clearInterval(this.gliderTimer);
         this.gliderTimer = 0;
@@ -194,12 +233,15 @@
     }
 
     startGliderLoop() {
-      if (this.gliderTimer) window.clearInterval(this.gliderTimer);
+      if (this.gliderTimer) {
+        window.clearInterval(this.gliderTimer);
+        this.gliderTimer = 0;
+      }
       const hasStar = Boolean(this.gliderMarker && this.gliderArc && this.gliderArc.length >= 2);
       const hasVehicles = Array.isArray(this.upcomingVehicles) && this.upcomingVehicles.length > 0;
-      if (!this.isActive || (!hasStar && !hasVehicles)) return;
+      if (!this.isActive || this.overlayPaused || document.hidden || this.hasBlockingModalOpen() || (!hasStar && !hasVehicles)) return;
       this.gliderTimer = window.setInterval(() => {
-        if (!this.isActive || document.hidden) return;
+        if (!this.isActive || this.overlayPaused || document.hidden || this.hasBlockingModalOpen()) return;
         if (this.gliderMarker && this.gliderArc && this.gliderArc.length >= 2) {
           this.gliderIdx += this.gliderDir;
           if (this.gliderIdx >= this.gliderArc.length - 1) this.gliderDir = -1;
@@ -346,7 +388,7 @@
       const manual = st.cottageV2?.footprints || [];
       const map = new Map();
 
-      const ensure = (rawName, lat, lon, provinceHint = "") => {
+      const ensure = (rawName, lat, lon, provinceHint = "", defaultStatus = "visited") => {
         const norm = DATA.normalizeCityName(rawName);
         if (!norm) return null;
         const atlas = DATA.lookupCityCoords(norm);
@@ -363,7 +405,7 @@
             lon: rLon,
             isHomeHim: false,
             isHomeHer: false,
-            status: "visited", // home | visited | want
+            status: defaultStatus, // home | visited | want
             photos: [],
             reunions: [],
             manualEntry: null,
@@ -404,8 +446,10 @@
       }
 
       for (const r of reunions) {
-        const rec = ensure(r.city || r.toCity, r.cityLat, r.cityLon);
+        const isPlanned = r.status === "planned";
+        const rec = ensure(r.city || r.toCity, r.cityLat, r.cityLon, "", isPlanned ? "want" : "visited");
         if (!rec) continue;
+        if (isPlanned) continue;
         rec.reunions.push(r);
         if (r.startDate && (!rec.firstDate || r.startDate < rec.firstDate)) rec.firstDate = r.startDate;
         if (rec.status !== "home") rec.status = "visited";
@@ -468,10 +512,13 @@
       if (this.cityGeoCache[adcode]) return this.cityGeoCache[adcode];
       if (this.cityGeoPromises[adcode]) return this.cityGeoPromises[adcode];
       this.cityGeoPromises[adcode] = (async () => {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const tid = ctrl ? window.setTimeout(() => ctrl.abort(), 5500) : 0;
         try {
           const resp = await fetch(`https://geo.datav.aliyun.com/areas_v3/bound/${adcode}_full.json`, {
             referrerPolicy: "no-referrer",
-            mode: "cors"
+            mode: "cors",
+            signal: ctrl?.signal
           });
           if (resp.ok) {
             const json = await resp.json();
@@ -483,6 +530,7 @@
         } catch {
           // Non-fatal fallback
         } finally {
+          if (tid) window.clearTimeout(tid);
           delete this.cityGeoPromises[adcode];
         }
         return null;
@@ -578,7 +626,7 @@
         }
       }
       if (neededAdcodes.size) {
-        await Promise.all([...neededAdcodes].map((code) => this.fetchProvinceCitiesGeo(code)));
+        await Promise.allSettled([...neededAdcodes].map((code) => this.fetchProvinceCitiesGeo(code)));
       }
       if (token !== this.cityRenderToken || !this.map) return;
 
@@ -764,6 +812,7 @@
         if (r.status === "planned" || r.status === "active") {
           upcomingList.push({ r, fromGeo, toGeo });
         }
+        if (r.status === "planned") continue;
         if (!fromGeo || !toGeo) continue;
         const a = DATA.normalizeCityName(fromGeo.name || r.fromCity);
         const b = DATA.normalizeCityName(toGeo.name || r.toCity || r.city);

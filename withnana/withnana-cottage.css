@@ -179,9 +179,11 @@ body.is-candlelight .wn-cottage-shell.is-fire-lit .wn-fire-bounce {
   cursor: pointer;
   transition: transform 180ms var(--ease-hover), background-color 180ms ease;
 }
-.wn-hud-pill:hover {
-  transform: translate3d(0, -1px, 0);
-  background: rgba(255, 252, 246, 0.96);
+@media (hover: hover) and (pointer: fine) {
+  .wn-hud-pill:hover {
+    transform: translate3d(0, -1px, 0);
+    background: rgba(255, 252, 246, 0.96);
+  }
 }
 .wn-hud-pill.is-warmth {
   color: #9A6024;
@@ -220,9 +222,11 @@ body.is-candlelight .wn-hud-pill:not(.is-accent) {
   overflow: hidden;
   transition: transform 220ms var(--ease-hover), box-shadow 220ms var(--ease-hover);
 }
-.wn-wall-frame:hover {
-  transform: translate3d(0, -3px, 0) scale(1.03);
-  box-shadow: 0 16px 28px -8px rgba(42, 24, 10, 0.48);
+@media (hover: hover) and (pointer: fine) {
+  .wn-wall-frame:hover {
+    transform: translate3d(0, -3px, 0) scale(1.03);
+    box-shadow: 0 16px 28px -8px rgba(42, 24, 10, 0.48);
+  }
 }
 .wn-wall-frame-mat {
   width: 100%;
@@ -298,8 +302,10 @@ body.is-candlelight .wn-hud-pill:not(.is-accent) {
   justify-content: flex-end;
   transition: transform 200ms var(--ease-hover);
 }
-.wn-hotspot:hover {
-  transform: translate3d(0, -2px, 0);
+@media (hover: hover) and (pointer: fine) {
+  .wn-hotspot:hover {
+    transform: translate3d(0, -2px, 0);
+  }
 }
 .wn-hotspot-tip {
   position: absolute;
@@ -319,10 +325,15 @@ body.is-candlelight .wn-hud-pill:not(.is-accent) {
   box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.4);
   z-index: 20;
 }
-.wn-hotspot:hover .wn-hotspot-tip,
 .wn-hotspot:focus-visible .wn-hotspot-tip {
   opacity: 1;
   transform: translate3d(-50%, 0, 0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wn-hotspot:hover .wn-hotspot-tip {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0);
+  }
 }
 .wn-hotspot-badge {
   position: absolute;
@@ -346,7 +357,10 @@ body.is-candlelight .wn-hud-pill:not(.is-accent) {
 
 .wn-hs-window    { left: 34.8%; top: 7.5%; width: 30.4%; height: 38.5%; }
 .wn-hs-window .wn-hotspot-tip { bottom: auto; top: calc(100% + 6px); transform: translate3d(-50%, -4px, 0); }
-.wn-hs-window:hover .wn-hotspot-tip, .wn-hs-window:focus-visible .wn-hotspot-tip { transform: translate3d(-50%, 0, 0); }
+.wn-hs-window:focus-visible .wn-hotspot-tip { transform: translate3d(-50%, 0, 0); }
+@media (hover: hover) and (pointer: fine) {
+  .wn-hs-window:hover .wn-hotspot-tip { transform: translate3d(-50%, 0, 0); }
+}
 .wn-hs-fireplace { left: 6.2%;  top: 44%;  width: 17.5%; height: 32%; }
 .wn-hs-vinyl     { left: 24.4%; top: 57%;  width: 8.6%;  height: 19%; }
 .wn-hs-plant     { left: 66.2%; top: 46%;  width: 6.4%;  height: 19%; }
@@ -361,11 +375,15 @@ body.is-candlelight .wn-hud-pill:not(.is-accent) {
   right: 0;
   transform: translate3d(0, 4px, 0);
 }
-.wn-hs-corkboard:hover .wn-hotspot-tip,
-.wn-hs-mailbox:hover .wn-hotspot-tip,
 .wn-hs-corkboard:focus-visible .wn-hotspot-tip,
 .wn-hs-mailbox:focus-visible .wn-hotspot-tip {
   transform: translate3d(0, 0, 0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wn-hs-corkboard:hover .wn-hotspot-tip,
+  .wn-hs-mailbox:hover .wn-hotspot-tip {
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 /* SVG Micro-Animations */
@@ -496,8 +514,10 @@ body.is-candlelight .wn-hud-pill:not(.is-accent) {
   overflow: visible;
   transition: transform 240ms var(--ease-hover);
 }
-.wn-pet-actor:hover .wn-pet-svg {
-  filter: drop-shadow(0 6px 14px rgba(182, 130, 67, 0.36));
+@media (hover: hover) and (pointer: fine) {
+  .wn-pet-actor:hover .wn-pet-svg {
+    filter: drop-shadow(0 6px 14px rgba(182, 130, 67, 0.36));
+  }
 }
 
 .wn-pet-body { transform-origin: 56px 92px; animation: wnPetBreathe 3.2s ease-in-out infinite; }
@@ -607,6 +627,7 @@ body.is-candlelight .wn-pet-name-tag {
   border-radius: 999px;
   background: rgba(255, 251, 244, 0.94);
   border: 1px solid rgba(182, 130, 67, 0.38);
+  -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   box-shadow: 0 14px 32px -10px rgba(36, 20, 8, 0.38);
   transform: translate3d(-50%, -100%, 0);
@@ -676,6 +697,7 @@ body.is-candlelight .wn-pet-radial {
   font-family: var(--font-serif);
   font-size: 0.7rem;
   white-space: nowrap;
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 240, 214, 0.2);
   cursor: pointer;
@@ -725,10 +747,12 @@ body.is-candlelight .wn-pet-radial {
   white-space: nowrap;
   transition: transform 160ms var(--ease-hover), border-color 180ms ease, background-color 180ms ease;
 }
-.wn-dock-btn:hover {
-  border-color: var(--gold);
-  background: var(--gold-soft);
-  transform: translate3d(0, -1px, 0);
+@media (hover: hover) and (pointer: fine) {
+  .wn-dock-btn:hover {
+    border-color: var(--gold);
+    background: var(--gold-soft);
+    transform: translate3d(0, -1px, 0);
+  }
 }
 .wn-dock-btn:active { transform: scale(0.965); }
 .wn-dock-btn.is-warm {
@@ -754,10 +778,12 @@ body.is-candlelight .wn-pet-radial {
   cursor: pointer;
   transition: transform 160ms var(--ease-hover), border-color 180ms ease, background-color 180ms ease;
 }
-.wn-dock-ico:hover {
-  border-color: var(--gold);
-  background: var(--gold-soft);
-  transform: translate3d(0, -1px, 0);
+@media (hover: hover) and (pointer: fine) {
+  .wn-dock-ico:hover {
+    border-color: var(--gold);
+    background: var(--gold-soft);
+    transform: translate3d(0, -1px, 0);
+  }
 }
 .wn-dock-ico.is-active {
   border-color: var(--rose);
@@ -797,7 +823,9 @@ body.is-candlelight .wn-pet-radial {
   cursor: pointer;
   transition: transform 180ms var(--ease-hover), border-color 180ms ease;
 }
-.wn-decor-card:hover { transform: translate3d(0, -1px, 0); border-color: var(--gold); }
+@media (hover: hover) and (pointer: fine) {
+  .wn-decor-card:hover { transform: translate3d(0, -1px, 0); border-color: var(--gold); }
+}
 .wn-decor-card.is-equipped {
   border-color: var(--rose);
   background: linear-gradient(135deg, var(--surface-solid), var(--rose-soft));
@@ -875,7 +903,9 @@ body.is-candlelight .wn-pet-radial {
   cursor: pointer;
   transition: transform 160ms var(--ease-hover), border-color 160ms ease;
 }
-.wn-drink-chip:hover { border-color: var(--gold); transform: translate3d(0, -1px, 0); }
+@media (hover: hover) and (pointer: fine) {
+  .wn-drink-chip:hover { border-color: var(--gold); transform: translate3d(0, -1px, 0); }
+}
 .wn-drink-chip.is-picked { border-color: var(--rose); background: var(--rose-soft); color: var(--rose); font-weight: 700; }
 
 .wn-notes-board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
@@ -1024,6 +1054,7 @@ body.is-candlelight .wn-pet-radial {
     padding: 0.18rem 0.3rem;
     border-radius: 999px;
     background: rgba(28, 20, 15, 0.56);
+    -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     border: 1px solid rgba(255, 244, 224, 0.22);
   }

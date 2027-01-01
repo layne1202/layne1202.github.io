@@ -1686,6 +1686,8 @@ body[data-time-phase="night"] .nav-item.is-active {
   color: var(--success);
   font-size: 0.71rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .sync-pill::before {

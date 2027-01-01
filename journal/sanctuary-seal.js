@@ -54,6 +54,8 @@
   };
 
   let currentSeal = { ...DEFAULT_SEAL };
+  let sealDraft = { ...DEFAULT_SEAL };
+  let isComposingSealText = false;
   let cachedCustomImg = null;
   let cachedCustomImgSrc = "";
   let studioInitialized = false;
@@ -75,7 +77,8 @@
     const enabled = src.enabled !== false;
     const blendMultiply = src.blendMultiply !== false;
     const customImage =
-      typeof src.customImage === "string" && /^data:image\/(png|webp|jpeg);base64,/.test(src.customImage)
+      typeof src.customImage === "string" &&
+      /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(src.customImage)
         ? src.customImage
         : "";
     return { text, style, ink, autoSuffix, enabled, blendMultiply, customImage };
@@ -111,6 +114,7 @@
   }
 
   currentSeal = loadLocalSeal();
+  sealDraft = { ...currentSeal };
   preloadCustomImage(currentSeal.customImage);
 
   /**
@@ -145,7 +149,7 @@
     // Style 4: Custom Uploaded Image
     if (seal.style === "custom" && seal.customImage) {
       const blendCls = seal.blendMultiply ? " is-multiply" : "";
-      return `<img class="scholar-seal-img${blendCls}" src="${seal.customImage}" alt="${escapeHtml(seal.text)}印章" draggable="false">`;
+      return `<img class="scholar-seal-img${blendCls}" src="${escapeHtml(seal.customImage)}" alt="${escapeHtml(seal.text)}印章" draggable="false">`;
     }
 
     // Style 3: Vertical Studio Seal (竖条斋印 — 36x68 aspect ratio, slender & poetic)
@@ -287,7 +291,7 @@
     return `
       <span
         class="scholar-seal-stamp is-size-${escapeHtml(size)} is-style-${escapeHtml(seal.style)}${isFresh}${clickable}${extraCls}"
-        style="--seal-ink-light:${inkPal.light};--seal-ink-dark:${inkPal.dark};--seal-paper:${inkPal.paper};"
+        style="--seal-ink-light:${inkPal.light};--seal-ink-dark:${inkPal.dark};--seal-paper-light:${inkPal.paper};"
         title="${escapeHtml(titleText)}"
         aria-label="${escapeHtml(label)}"
         ${opts.liveSlot ? `data-scholar-seal="${escapeHtml(size)}"` : ""}
@@ -523,60 +527,64 @@
       preloadCustomImage(currentSeal.customImage);
       saveLocalSeal(currentSeal);
     }
-    syncStudioInputs();
+    sealDraft = { ...currentSeal };
+    syncStudioInputs({ syncTextValue: true });
     refreshAllLiveSeals();
   }
 
   /* ======================== SETTINGS SEAL STUDIO UI ======================== */
-  function renderStudioPreview() {
+  function renderStudioPreview(previewSeal = sealDraft) {
     const stage = $("seal-studio-preview");
     const miniNote = $("seal-studio-margin-demo");
     if (stage) {
-      stage.innerHTML = renderSealHtml({ size: "lg", respectEnabled: false, title: "当前印章预览" });
+      stage.innerHTML = renderSealHtml({ seal: previewSeal, size: "lg", respectEnabled: false, title: "当前印章预览" });
     }
     if (miniNote) {
       miniNote.innerHTML = `
         <span class="seal-demo-text">「今日眉批」岁寒温茶，万事可期。</span>
-        ${renderSealHtml({ size: "sm", respectEnabled: false })}
+        ${renderSealHtml({ seal: previewSeal, size: "sm", respectEnabled: false })}
       `;
     }
   }
 
-  function syncStudioInputs() {
+  function syncStudioInputs({ syncTextValue = false } = {}) {
     const textInp = $("seal-text-input");
-    if (textInp && textInp.value !== currentSeal.text) textInp.value = currentSeal.text;
+    if (textInp && syncTextValue && !isComposingSealText) {
+      if (textInp.value !== sealDraft.text) textInp.value = sealDraft.text;
+    }
     const suffixChk = $("seal-auto-suffix");
-    if (suffixChk) suffixChk.checked = Boolean(currentSeal.autoSuffix);
+    if (suffixChk) suffixChk.checked = Boolean(sealDraft.autoSuffix);
     const enabledChk = $("seal-enabled-toggle");
-    if (enabledChk) enabledChk.checked = Boolean(currentSeal.enabled);
+    if (enabledChk) enabledChk.checked = Boolean(sealDraft.enabled);
 
     document.querySelectorAll("[data-seal-style]").forEach((btn) => {
-      const active = btn.dataset.sealStyle === currentSeal.style;
+      const active = btn.dataset.sealStyle === sealDraft.style;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", String(active));
     });
     document.querySelectorAll("[data-seal-ink]").forEach((btn) => {
-      const active = btn.dataset.sealInk === currentSeal.ink;
+      const active = btn.dataset.sealInk === sealDraft.ink;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", String(active));
     });
 
     const clearCustomBtn = $("seal-clear-custom-btn");
-    if (clearCustomBtn) clearCustomBtn.hidden = !currentSeal.customImage;
+    if (clearCustomBtn) clearCustomBtn.hidden = !sealDraft.customImage;
     const customRow = $("seal-custom-status");
     if (customRow) {
-      customRow.textContent = currentSeal.customImage
-        ? currentSeal.style === "custom"
+      customRow.textContent = sealDraft.customImage
+        ? sealDraft.style === "custom"
           ? "当前正使用自定义印章图片"
           : "已上传自定义印章（点击「自定义印图」即可启用）"
         : "支持上传透明 PNG / 印章扫描图（自动去白底融纸）";
     }
-    renderStudioPreview();
+    renderStudioPreview(sealDraft);
   }
 
   function initSealStudio() {
     if (studioInitialized) return;
     studioInitialized = true;
+    sealDraft = { ...currentSeal };
 
     const textInp = $("seal-text-input");
     const suffixChk = $("seal-auto-suffix");
@@ -586,45 +594,60 @@
     const uploadInp = $("seal-upload-input");
     const clearCustomBtn = $("seal-clear-custom-btn");
 
-    // Live instant preview while typing or switching styles
-    textInp?.addEventListener("input", () => {
+    const applyDraftTextFromInput = () => {
+      if (!textInp) return;
       const clean = textInp.value.replace(/\s+/g, "").slice(0, 6);
-      currentSeal = normalizeSeal({
-        ...currentSeal,
+      sealDraft = normalizeSeal({
+        ...sealDraft,
         text: clean || DEFAULT_SEAL.text,
-        style: currentSeal.style === "custom" ? "zhuhong" : currentSeal.style
+        style: sealDraft.style === "custom" ? "zhuhong" : sealDraft.style
       });
-      syncStudioInputs();
-      renderStudioPreview();
+      syncStudioInputs({ syncTextValue: false });
+    };
+
+    textInp?.addEventListener("compositionstart", () => {
+      isComposingSealText = true;
+    });
+    textInp?.addEventListener("compositionend", () => {
+      isComposingSealText = false;
+      applyDraftTextFromInput();
+    });
+    // Live instant preview in draft state without overwriting textInp.value or mutating currentSeal mid-typing
+    textInp?.addEventListener("input", (ev) => {
+      if (ev.isComposing || isComposingSealText) return;
+      applyDraftTextFromInput();
     });
 
     suffixChk?.addEventListener("change", () => {
-      updateSeal({ autoSuffix: suffixChk.checked }, { persistCloud: true });
+      sealDraft = normalizeSeal({ ...sealDraft, autoSuffix: suffixChk.checked });
+      syncStudioInputs({ syncTextValue: false });
     });
 
     enabledChk?.addEventListener("change", () => {
+      sealDraft = normalizeSeal({ ...sealDraft, enabled: enabledChk.checked });
       updateSeal(
         { enabled: enabledChk.checked },
         { persistCloud: true, toastMsg: enabledChk.checked ? "已开启书房朱砂落印 ✦" : "已暂隐朱砂落印" }
       );
+      syncStudioInputs({ syncTextValue: false });
     });
 
     document.querySelectorAll("[data-seal-style]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const nextStyle = btn.dataset.sealStyle;
-        if (nextStyle === "custom" && !currentSeal.customImage) {
+        if (nextStyle === "custom" && !sealDraft.customImage) {
           uploadInp?.click();
           return;
         }
-        updateSeal({ style: nextStyle }, { persistCloud: true });
-        syncStudioInputs();
+        sealDraft = normalizeSeal({ ...sealDraft, style: nextStyle });
+        syncStudioInputs({ syncTextValue: false });
       });
     });
 
     document.querySelectorAll("[data-seal-ink]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        updateSeal({ ink: btn.dataset.sealInk }, { persistCloud: true });
-        syncStudioInputs();
+        sealDraft = normalizeSeal({ ...sealDraft, ink: btn.dataset.sealInk });
+        syncStudioInputs({ syncTextValue: false });
       });
     });
 
@@ -634,31 +657,35 @@
       if (!file) return;
       try {
         const dataUrl = await processCustomSealFile(file, true);
+        sealDraft = normalizeSeal({ ...sealDraft, customImage: dataUrl, style: "custom", enabled: true });
         await updateSeal(
           { customImage: dataUrl, style: "custom", enabled: true },
           { persistCloud: true, toastMsg: "已替换为你的专属印章图片并同步云端 ✦" }
         );
-        syncStudioInputs();
+        syncStudioInputs({ syncTextValue: false });
       } catch (err) {
         bridge()?.showToast?.(err?.message || "印章图片处理失败", 2200);
       }
     });
 
     clearCustomBtn?.addEventListener("click", async () => {
+      sealDraft = normalizeSeal({ ...sealDraft, customImage: "", style: "zhuhong" });
       await updateSeal(
         { customImage: "", style: "zhuhong" },
         { persistCloud: true, toastMsg: "已移除自定义印图，切回朱文方印" }
       );
-      syncStudioInputs();
+      syncStudioInputs({ syncTextValue: false });
     });
 
     saveBtn?.addEventListener("click", async () => {
       const clean = (textInp?.value || "").replace(/\s+/g, "").slice(0, 6) || DEFAULT_SEAL.text;
+      sealDraft = normalizeSeal({ ...sealDraft, text: clean });
       await updateSeal(
-        { text: clean },
-        { persistCloud: true, toastMsg: `印章「${getSealDisplayLabel({ ...currentSeal, text: clean })}」已刻印并同步云端 ✦` }
+        { ...sealDraft },
+        { persistCloud: true, toastMsg: `印章「${getSealDisplayLabel(sealDraft)}」已刻印并同步云端 ✦` }
       );
-      syncStudioInputs();
+      sealDraft = { ...currentSeal };
+      syncStudioInputs({ syncTextValue: true });
     });
 
     resetBtn?.addEventListener("click", async () => {
@@ -666,10 +693,19 @@
         { ...DEFAULT_SEAL },
         { persistCloud: true, toastMsg: "已恢复默认「王振国印」朱文方印 ✦" }
       );
-      syncStudioInputs();
+      sealDraft = { ...currentSeal };
+      syncStudioInputs({ syncTextValue: true });
     });
 
-    syncStudioInputs();
+    window.addEventListener("study:modal-closed", (ev) => {
+      if (ev?.detail?.id === "settings-modal") {
+        isComposingSealText = false;
+        sealDraft = { ...currentSeal };
+        syncStudioInputs({ syncTextValue: true });
+      }
+    });
+
+    syncStudioInputs({ syncTextValue: true });
     refreshAllLiveSeals();
   }
 

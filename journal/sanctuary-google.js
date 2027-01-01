@@ -33,8 +33,15 @@
     quickAddKind: "custom",
     countdownTimer: null,
     isCollapsed: false,
-    agendaSeq: 0
+    agendaSeq: 0,
+    monthDensitySeq: 0,
+    activeCalMonth: ""
   };
+
+  function clearGoogleDomArtifacts() {
+    document.querySelectorAll(".cal-gcal-badge").forEach((el) => el.remove());
+    document.querySelectorAll(".gcal-insight-item").forEach((el) => el.remove());
+  }
 
   function escapeHtml(s) {
     return String(s ?? "")
@@ -122,6 +129,12 @@
         bridge()?.showAuthBanner?.("Google 授权校验已过期，请重试登录。", true);
       } else if (status === "cancelled") {
         bridge()?.showAuthBanner?.("已取消 Google 账号授权。", false);
+      } else if (status === "token_failed") {
+        bridge()?.showAuthBanner?.("换取 Google 登录凭证失败，请检查 OAuth 配置或稍后重试。", true);
+      } else if (status === "profile_failed") {
+        bridge()?.showAuthBanner?.("读取 Google 账号资料失败，请稍后重试登录。", true);
+      } else if (status === "error") {
+        bridge()?.showAuthBanner?.("Google 登录过程出现异常，请稍后重试。", true);
       }
       return;
     }
@@ -165,6 +178,7 @@
       const targetDate = br.getSelectedDate?.() || gState.currentDate || getTodayStr();
       await loadDayAgenda(targetDate, false);
     } else {
+      clearGoogleDomArtifacts();
       const strip = $("gcal-agenda-strip");
       if (strip) strip.hidden = true;
     }
@@ -347,10 +361,13 @@
       const res = await br.apiFetch("/google/disconnect", { method: "POST" });
       if (res.ok) {
         gState.agendaSeq += 1;
+        gState.monthDensitySeq += 1;
+        gState.activeCalMonth = "";
         gState.connected = false;
         gState.account = null;
         gState.dayEvents = [];
         gState.monthDensityCache.clear();
+        clearGoogleDomArtifacts();
         renderSettingsPanel();
         syncConnectedUiVisibility();
         const strip = $("gcal-agenda-strip");
@@ -396,9 +413,27 @@
       return;
     }
     if (!res?.ok || !res.data) {
-      if (res?.data?.needsReauth) {
-        const list = $("gcal-agenda-list");
-        if (list) list.innerHTML = `<p class="gcal-empty-note">Google 日历授权已失效，请前往「设置」重新绑定账号。</p>`;
+      gState.dayEvents = [];
+      const countEl = $("gcal-count-pill");
+      if (countEl) countEl.textContent = "加载失败";
+      const cdEl = $("gcal-next-countdown");
+      if (cdEl) {
+        cdEl.classList.remove("is-live");
+        cdEl.textContent = res?.data?.needsReauth
+          ? "Google 日历授权已失效，请重新绑定"
+          : "日程同步遇到异常，可稍后重试";
+      }
+      const list = $("gcal-agenda-list");
+      if (list) {
+        if (res?.data?.needsReauth) {
+          list.innerHTML = `<p class="gcal-empty-note">Google 日历授权已失效，请前往「设置」重新绑定账号。</p>`;
+        } else {
+          const errMsg = escapeHtml(res?.data?.error || "暂时无法读取当日 Google 日历日程，请稍后重试。");
+          list.innerHTML = `<p class="gcal-empty-note">${errMsg} <button type="button" class="text-btn" data-gcal-retry="1">重试</button></p>`;
+          list.querySelector("[data-gcal-retry]")?.addEventListener("click", () => {
+            loadDayAgenda(targetDate, true);
+          });
+        }
       }
       return;
     }
@@ -648,8 +683,12 @@
   async function decorateCalendarMonth(year, monthZeroIndexed) {
     if (!gState.connected) return;
     const monthStr = `${year}-${String(monthZeroIndexed + 1).padStart(2, "0")}`;
+    gState.activeCalMonth = monthStr;
+    const reqSeq = ++gState.monthDensitySeq;
     const data = await fetchMonthDensity(monthStr);
-    if (!data) return;
+    if (!data || reqSeq !== gState.monthDensitySeq || gState.activeCalMonth !== monthStr || !gState.connected) {
+      return;
+    }
 
     const grid = $("calendar-days-grid");
     if (!grid) return;
@@ -806,7 +845,14 @@
       }
       const blob = await res.blob();
       const rawName = res.headers.get("x-book-filename") || "";
-      const fileName = rawName ? decodeURIComponent(rawName) : `${bookKey}.epub`;
+      let fileName = `${bookKey}.epub`;
+      if (rawName) {
+        try {
+          fileName = decodeURIComponent(rawName);
+        } catch {
+          fileName = rawName;
+        }
+      }
       return { ok: true, blob, fileName, mime: blob.type || "application/octet-stream" };
     } catch (err) {
       return { ok: false, error: `拉取云盘原书遇到网络异常（${err?.message || "fetch error"}）` };
@@ -883,6 +929,8 @@
 
   function resetSession() {
     gState.agendaSeq += 1;
+    gState.monthDensitySeq += 1;
+    gState.activeCalMonth = "";
     if (gState.countdownTimer) {
       window.clearInterval(gState.countdownTimer);
       gState.countdownTimer = null;
@@ -893,6 +941,7 @@
     gState.dayEvents = [];
     gState.currentDate = "";
     gState.monthDensityCache.clear();
+    clearGoogleDomArtifacts();
     const strip = $("gcal-agenda-strip");
     if (strip) strip.hidden = true;
     const listEl = $("gcal-agenda-list");

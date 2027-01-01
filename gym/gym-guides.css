@@ -193,6 +193,26 @@
   background: linear-gradient(155deg, #2A221D 0%, #3E2E24 55%, #553B2C 100%);
   color: #FDF5EC;
 }
+html.is-kinetic-dark .kr-xhs-poster-fallback {
+  background: linear-gradient(155deg, #27221E 0%, #332922 55%, #413127 100%);
+  color: #F4EDE4;
+}
+html.is-kinetic-dark .kr-xhs-poster-fallback.is-period {
+  background: linear-gradient(155deg, #2B1E24 0%, #3C242F 55%, #4D2B3A 100%);
+  color: #FCE9EE;
+}
+html.is-kinetic-dark .kr-xhs-poster-fallback.is-stretch {
+  background: linear-gradient(155deg, #1B2822 0%, #23382E 55%, #2B4739 100%);
+  color: #E7F5ED;
+}
+html.is-kinetic-dark .kr-xhs-poster-fallback.is-core {
+  background: linear-gradient(155deg, #1C2330 0%, #243045 55%, #2D3D59 100%);
+  color: #E8F0FC;
+}
+html.is-kinetic-dark .kr-xhs-poster-fallback.is-video {
+  background: linear-gradient(155deg, #1A1614 0%, #2A201A 55%, #3B2B20 100%);
+  color: #FDF5EC;
+}
 .kr-xhs-poster-kicker {
   font-size: 0.68rem;
   font-weight: 700;
@@ -782,7 +802,7 @@
   border-color: rgba(217, 132, 92, 0.45);
 }
 .kr-guide-ctrl-btn.is-danger {
-  color: #D94848;
+  color: var(--xhs-red-text, #D94848);
   border-color: rgba(217, 72, 72, 0.28);
 }
 
@@ -862,7 +882,7 @@
   padding: 4px 6px;
   font-size: 0.8rem;
 }
-.kr-guide-note-del:hover { color: #D94848; }
+.kr-guide-note-del:hover { color: var(--xhs-red-text, #D94848); }
 
 .kr-guide-empty {
   column-span: all;
@@ -1106,7 +1126,7 @@
   transition: transform 0.16s ease, color 0.16s ease;
 }
 .kr-xhs-like-mini.is-liked {
-  color: var(--xhs-red);
+  color: var(--xhs-red-text, var(--xhs-red));
 }
 .kr-xhs-like-mini.is-popping svg,
 .kr-xhs-act-btn.is-liked.is-popping svg {
@@ -1237,7 +1257,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--xhs-red-soft);
-  color: var(--xhs-red);
+  color: var(--xhs-red-text, var(--xhs-red));
   font-size: 0.7rem;
   font-weight: 700;
 }
@@ -1280,7 +1300,7 @@
 }
 .kr-xhs-qreply-chip:hover {
   border-color: rgba(255, 36, 66, 0.36);
-  color: var(--xhs-red);
+  color: var(--xhs-red-text, var(--xhs-red));
 }
 .kr-xhs-qreply-chip:active { transform: scale(0.95); }
 
@@ -1370,11 +1390,11 @@
   cursor: pointer;
 }
 .kr-xhs-cmt-link:hover { color: var(--kr-text); }
-.kr-xhs-cmt-link.is-del:hover { color: #D94848; }
+.kr-xhs-cmt-link.is-del:hover { color: var(--xhs-red-text, #D94848); }
 
 /* Bottom Social Bar & Inline Comment Composer */
 .kr-xhs-act-btn.is-liked {
-  color: var(--xhs-red);
+  color: var(--xhs-red-text, var(--xhs-red));
 }
 .kr-xhs-act-btn.is-pinned {
   color: #E69A28;
@@ -1405,7 +1425,7 @@
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--xhs-red-soft);
-  color: var(--xhs-red);
+  color: var(--xhs-red-text, var(--xhs-red));
   font-size: 0.7rem;
   font-weight: 600;
 }
@@ -1464,9 +1484,9 @@
   cursor: pointer;
 }
 .kr-xhs-wk-opt.is-active {
-  border-color: var(--xhs-red);
+  border-color: var(--xhs-red-text, var(--xhs-red));
   background: var(--xhs-red-soft);
-  color: var(--xhs-red);
+  color: var(--xhs-red-text, var(--xhs-red));
   font-weight: 700;
 }
 .kr-xhs-wk-opt small {
@@ -1567,12 +1587,14 @@
    ========================================================================== */
 :root {
   --xhs-red: #FF2442;
+  --xhs-red-text: #FF2442;
   --xhs-red-dark: #E31C38;
   --xhs-red-soft: rgba(255, 36, 66, 0.10);
   --xhs-topic-blue: #134886;
 }
 html.is-kinetic-dark {
-  --xhs-red-soft: rgba(255, 56, 84, 0.18);
+  --xhs-red-text: #FF6B7F;
+  --xhs-red-soft: rgba(255, 107, 127, 0.18);
   --xhs-topic-blue: #7AB4FF;
 }
 
@@ -1948,7 +1970,7 @@ html.is-kinetic-dark {
 .kr-xhs-scrubber-right em {
   font-style: normal;
   font-variant-numeric: tabular-nums;
-  color: var(--xhs-red);
+  color: var(--xhs-red-text, var(--xhs-red));
   font-weight: 700;
 }
 .kr-xhs-mini-ghost {
@@ -1993,8 +2015,8 @@ html.is-kinetic-dark {
 .kr-xhs-filter-chip.is-active,
 .kr-xhs-st-chip.is-active {
   background: var(--xhs-red-soft);
-  border-color: var(--xhs-red);
-  color: var(--xhs-red);
+  border-color: var(--xhs-red-text, var(--xhs-red));
+  color: var(--xhs-red-text, var(--xhs-red));
 }
 .kr-xhs-sticker-input {
   width: 100%;
@@ -2264,7 +2286,7 @@ html.is-kinetic-dark {
   font-variant-numeric: tabular-nums;
 }
 .kr-xhs-title-cnt.is-warn {
-  color: var(--xhs-red);
+  color: var(--xhs-red-text, var(--xhs-red));
   font-weight: 600;
 }
 
@@ -2393,7 +2415,7 @@ html.is-kinetic-dark .kr-xhs-chosen-pill {
 }
 .kr-xhs-rec-tag.is-picked {
   background: var(--xhs-red-soft);
-  color: var(--xhs-red);
+  color: var(--xhs-red-text, var(--xhs-red));
   font-weight: 600;
 }
 .kr-xhs-custom-tag-row {
@@ -2503,8 +2525,8 @@ html.is-kinetic-dark .kr-xhs-chosen-pill {
 .kr-xhs-pill-grid button.is-active,
 .kr-xhs-dur-row button.is-active {
   background: var(--xhs-red-soft);
-  border-color: var(--xhs-red);
-  color: var(--xhs-red);
+  border-color: var(--xhs-red-text, var(--xhs-red));
+  color: var(--xhs-red-text, var(--xhs-red));
 }
 .kr-xhs-dur-custom {
   display: flex;
@@ -2722,7 +2744,7 @@ html.is-kinetic-dark .kr-xhs-chosen-pill {
   cursor: pointer;
 }
 .kr-xhs-exit-act.is-save {
-  color: var(--xhs-red);
+  color: var(--xhs-red-text, var(--xhs-red));
   font-weight: 700;
 }
 .kr-xhs-exit-act.is-discard {
@@ -2750,7 +2772,7 @@ html.is-kinetic-dark .kr-xhs-chosen-pill {
   border-radius: 999px;
   border: 1px solid rgba(255, 36, 66, 0.24);
   background: rgba(255, 36, 66, 0.07);
-  color: var(--xhs-red, #ff2442);
+  color: var(--xhs-red-text, #ff2442);
   font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
@@ -2797,8 +2819,8 @@ html.is-kinetic-dark .kr-xhs-chosen-pill {
   color: var(--kr-text-soft);
 }
 .kr-si-plat-badge.is-xhs {
-  background: rgba(255, 36, 66, 0.12);
-  color: #ff2442;
+  background: var(--xhs-red-soft, rgba(255, 36, 66, 0.12));
+  color: var(--xhs-red-text, #ff2442);
 }
 .kr-si-plat-badge.is-x {
   background: rgba(24, 24, 28, 0.12);
@@ -3133,7 +3155,7 @@ html.is-kinetic-dark .kr-si-prev-media-tag {
 .kr-xhs-copy-clean-btn {
   border: none;
   background: transparent;
-  color: var(--xhs-red, #ff2442);
+  color: var(--xhs-red-text, #ff2442);
   font-size: 0.74rem;
   font-weight: 700;
   text-decoration: none;

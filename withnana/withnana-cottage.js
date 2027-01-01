@@ -376,6 +376,7 @@
       this.mounted = false;
       this.tabActive = true;
       this.inViewport = true;
+      this.overlayPaused = false;
       this.fxRaf = 0;
       this.parallaxRaf = 0;
       this.resizeRaf = 0;
@@ -424,6 +425,7 @@
       this.activeEaterUntil = 0;
       this.lastEaterPetId = "";
       this.bowlQueue = null;
+      this.bowlFollowupTimers = new Set();
       this.cloudTracks = [];
       this.songNotes = [];
       this.musicLoaded = false;
@@ -494,7 +496,18 @@
     }
 
     isVisuallyRunning() {
-      return this.mounted && this.tabActive && this.inViewport && !document.hidden;
+      return this.mounted && this.tabActive && this.inViewport && !this.overlayPaused && !document.hidden;
+    }
+
+    setOverlayPaused(paused) {
+      const next = Boolean(paused);
+      if (this.overlayPaused === next) return;
+      this.overlayPaused = next;
+      if (next) {
+        this.pauseVisualLoops();
+      } else if (this.isVisuallyRunning()) {
+        this.resumeVisualLoops();
+      }
     }
 
     pauseVisualLoops() {
@@ -511,6 +524,7 @@
         if (this.petJumpRafs[k]) { cancelAnimationFrame(this.petJumpRafs[k]); this.petJumpRafs[k] = 0; }
       });
       if (this.petMusicTimer) { clearTimeout(this.petMusicTimer); this.petMusicTimer = 0; }
+      this.releaseBowlLock();
     }
 
     resumeVisualLoops() {
@@ -535,6 +549,7 @@
           this.resizeFxCanvas();
           this.applyPetTransforms(true);
           this.resumeVisualLoops();
+          this.checkConfiscatedAlerts(this.host.getState?.(), { isBoot: false });
         });
       }
     }
@@ -1144,6 +1159,7 @@
       if (!target) return false;
       this.pendingAutoPlayTrack = null;
       this.clearPendingCoListen();
+      if (CD.CottageAudio.localMuted) CD.CottageAudio.setLocalMute(false);
       this.coListeningWith = "";
       const ok = await CD.CottageAudio.playCloudTrack(target, { fadeIn: false });
       this.broadcastLiveSync({ playing: ok, track: target, positionSec: 0 });
@@ -1201,6 +1217,7 @@
         if (!tr || !this.mounted) return;
         try { localStorage.setItem(lsKey, bjToday); } catch {}
         CD.CottageAudio.playCloudTrack(tr, { fadeIn: true }).then((started) => {
+          if (started) this.broadcastLiveSync({ playing: true, track: tr, positionSec: 0 });
           this.syncTurntableVisual();
           if (started) this.host.showToast(`♫ 今日随机黑胶《${tr.title}》已轻声响起 ✦`, 2200);
         });
@@ -1245,8 +1262,15 @@
 
                 <!-- Layer 1: Photorealistic 16:10 Architectural Digest Living Room Plates (Day + Evening Firelight + Lazy Photorealistic Festival Editions) -->
                 <div class="wn-room-svg-layer" id="wn-room-svg-layer">
-                  <img class="wn-room-photo is-day" src="art/living-day.webp?v=20261228b" alt="双城实景客厅" decoding="async" fetchpriority="high" draggable="false">
-                  <img class="wn-room-photo is-night" src="art/living-night.webp?v=20261228b" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false">
+                  ${(() => {
+                    const bjNow = new Date(Date.now() + 8 * 3600 * 1000);
+                    const bjMin = bjNow.getUTCHours() * 60 + bjNow.getUTCMinutes();
+                    const initNight = document.body.classList.contains("is-candlelight") || bjMin >= 1135 || bjMin < 350;
+                    const dayAttr = initNight ? 'loading="lazy"' : 'fetchpriority="high"';
+                    const nightAttr = initNight ? 'fetchpriority="high"' : 'loading="lazy"';
+                    return `<img class="wn-room-photo is-day" src="art/living-day.webp?v=20261228b" alt="双城实景客厅" decoding="async" ${dayAttr} draggable="false">
+                  <img class="wn-room-photo is-night" src="art/living-night.webp?v=20261228b" alt="" aria-hidden="true" decoding="async" ${nightAttr} draggable="false">`;
+                  })()}
                   <img class="wn-room-photo is-lamp-off-patch" src="art/lamp-off-patch.webp?v=20261207zg" alt="" aria-hidden="true" decoding="async" loading="lazy" draggable="false">
                   <img class="wn-room-photo is-festival" id="wn-room-festival-photo" alt="" aria-hidden="true" decoding="async" draggable="false" hidden>
                   <div class="wn-curtain-veil" id="wn-curtain-veil" aria-hidden="true"></div>
@@ -4124,10 +4148,10 @@
       if (!candidates.length) return;
       candidates.sort((a, b) => (b.ts || 0) - (a.ts || 0));
       const latest = candidates[0];
-      candidates.forEach((c) => this.markConfiscatedSeen(c.key));
 
       const showNow = () => {
         if (!this.mounted || !this.tabActive) return;
+        candidates.forEach((c) => this.markConfiscatedSeen(c.key));
         this.openConfiscatedNoticeModal(latest, this.host.getState?.() || st);
       };
 
@@ -4971,28 +4995,50 @@
 
     playToyAnimation(petId) {
       const scene = this.container?.querySelector("#wn-cottage-scene");
-      if (!scene) return;
+      if (!scene || !this.mounted) return;
       const w = scene.clientWidth || 1000;
       const h = scene.clientHeight || 508;
-      const targetX = petId === "pet_dog" ? 56 + Math.random() * 5.2 : 39.5 + Math.random() * 5.2;
-      const targetY = 85.5 + Math.random() * 3.0;
+      const rawX = petId === "pet_dog" ? 56 + Math.random() * 5.2 : 39.5 + Math.random() * 5.2;
+      const rawY = 94.4 + Math.random() * 1.8;
+      const targetSpot = this.resolveSafeRugSpot(rawX, rawY);
       const toy = document.createElement("div");
       toy.className = "wn-toy-actor";
       toy.textContent = petId === "pet_dog" ? "🎾" : "🪶";
       toy.style.transform = `translate3d(${(0.5 * w).toFixed(0)}px, ${(0.52 * h).toFixed(0)}px, 0)`;
       scene.appendChild(toy);
       requestAnimationFrame(() => {
-        toy.style.transform = `translate3d(${((targetX / 100) * w).toFixed(0)}px, ${((targetY / 100) * h - 18).toFixed(0)}px, 0) rotate(220deg)`;
+        toy.style.transform = `translate3d(${((targetSpot.x / 100) * w).toFixed(0)}px, ${((targetSpot.y / 100) * h - 18).toFixed(0)}px, 0) rotate(220deg)`;
       });
 
       const prevPos = { ...this.petPositions[petId] };
       this.releaseBowlLock(petId);
-      this.petPositions[petId] = { x: targetX, y: targetY, facingLeft: targetX < prevPos.x, pose: "walk", zone: "rug" };
+      if (this.petActionTimers[petId]) {
+        clearTimeout(this.petActionTimers[petId]);
+        this.petActionTimers[petId] = 0;
+      }
+      this.petPositions[petId] = {
+        ...prevPos,
+        x: targetSpot.x,
+        y: targetSpot.y,
+        facingLeft: targetSpot.x < prevPos.x,
+        pose: "walk",
+        zone: "rug"
+      };
       this.syncState(false);
-      setTimeout(() => {
+      this.petActionTimers[petId] = setTimeout(() => {
+        this.petActionTimers[petId] = 0;
         toy.style.opacity = "0";
         setTimeout(() => toy.remove(), 260);
-        this.petPositions[petId] = { x: petId === "pet_dog" ? 53.8 : 46.2, y: 86.0, facingLeft: petId === "pet_dog", pose: "playful" };
+        if (!this.mounted) return;
+        const restSpot = this.resolveSafeRugSpot(petId === "pet_dog" ? 53.8 : 46.2, 94.8);
+        this.petPositions[petId] = {
+          ...this.petPositions[petId],
+          x: restSpot.x,
+          y: restSpot.y,
+          facingLeft: petId === "pet_dog",
+          pose: "playful",
+          zone: "rug"
+        };
         this.syncState(false);
       }, 1500);
     }
@@ -5131,11 +5177,33 @@
       return def;
     }
 
-    releaseBowlLock(petId) {
+    releaseBowlLock(petId = null) {
+      if (!petId) {
+        this.activeEaterPetId = "";
+        this.activeEaterUntil = 0;
+        this.bowlQueue = null;
+        if (this.bowlFollowupTimers) {
+          this.bowlFollowupTimers.forEach((tid) => clearTimeout(tid));
+          this.bowlFollowupTimers.clear();
+        }
+        return;
+      }
       if (this.activeEaterPetId === petId) {
         this.activeEaterPetId = "";
         this.activeEaterUntil = 0;
       }
+      if (this.bowlQueue && this.bowlQueue.petId === petId) {
+        this.bowlQueue = null;
+      }
+    }
+
+    scheduleBowlFollowup(fn, delayMs) {
+      const tid = setTimeout(() => {
+        this.bowlFollowupTimers?.delete?.(tid);
+        fn();
+      }, delayMs);
+      this.bowlFollowupTimers?.add?.(tid);
+      return tid;
     }
 
     savePetLifeState() {
@@ -5546,14 +5614,14 @@
               const nextJob = this.bowlQueue;
               this.bowlQueue = null;
               if (nextJob && nextJob.petId !== petId && (this.bowls?.[nextJob.kind] || 0) > 0) {
-                setTimeout(() => {
+                this.scheduleBowlFollowup(() => {
                   if (this.mounted && !this.activeEaterPetId) {
                     this.sendPetToBowl(nextJob.petId, nextJob.kind);
                   }
                 }, 1400);
               }
               if (isCat && Math.random() < 0.72) {
-                setTimeout(() => {
+                this.scheduleBowlFollowup(() => {
                   if (this.mounted && this.activeEaterPetId !== "pet_cat" && this.petPositions.pet_cat.zone === "rug") {
                     this.jumpCatToSofa();
                   }
@@ -5599,6 +5667,10 @@
       const dx = (x - el.cx) / (el.rx * pad);
       const dy = (y - el.cy) / (el.ry * pad);
       return dx * dx + dy * dy < 1.0;
+    }
+
+    resolveSafeRugSpot(x, y, allowBowls = false) {
+      return this.clampClearRugPoint(x, y, allowBowls);
     }
 
     // Clamp any rug coordinate smoothly outside the oval coffee table, fireplace hearth, sideboard & bowls
@@ -6497,12 +6569,36 @@
             const hasStars = this.shootingStars.length > 0;
             const hasPrecip = leftRain || rightRain || leftSnow || rightSnow;
             const vistaCadence = (hasStars || hasWinFw || hasWinLanterns) ? 0 : hasPrecip ? 33 : isNightVista ? 90 : 2800;
-            const himCityName = st.togetherMode?.active ? (st.togetherMode.city || st.profile?.him?.city || "上海") : (st.profile?.him?.city || "上海");
-            const herCityName = st.togetherMode?.active ? (st.togetherMode.city || st.profile?.her?.city || "太原") : (st.profile?.her?.city || "太原");
-            const himLat = st.togetherMode?.active ? (st.profile?.him?.lat ?? null) : (st.profile?.him?.lat ?? null);
-            const himLon = st.togetherMode?.active ? (st.profile?.him?.lon ?? null) : (st.profile?.him?.lon ?? null);
-            const herLat = st.profile?.her?.lat ?? null;
-            const herLon = st.profile?.her?.lon ?? null;
+            const tog = st.togetherMode?.active ? st.togetherMode : null;
+            const togCity = tog ? (tog.city || st.profile?.him?.city || st.profile?.her?.city || "上海") : "";
+            const togReu = tog?.reunion || null;
+            const togGeo = togCity ? window.WithNanaData?.lookupCityCoords?.(togCity) : null;
+            const viewerFallbackLat = st.viewer?.role === "her"
+              ? (st.profile?.her?.lat ?? st.profile?.him?.lat ?? null)
+              : (st.profile?.him?.lat ?? st.profile?.her?.lat ?? null);
+            const viewerFallbackLon = st.viewer?.role === "her"
+              ? (st.profile?.her?.lon ?? st.profile?.him?.lon ?? null)
+              : (st.profile?.him?.lon ?? st.profile?.her?.lon ?? null);
+            const togLat = tog
+              ? (Number.isFinite(Number(togReu?.cityLat))
+                  ? Number(togReu.cityLat)
+                  : Number.isFinite(Number(togGeo?.lat))
+                    ? Number(togGeo.lat)
+                    : viewerFallbackLat)
+              : null;
+            const togLon = tog
+              ? (Number.isFinite(Number(togReu?.cityLon))
+                  ? Number(togReu.cityLon)
+                  : Number.isFinite(Number(togGeo?.lon))
+                    ? Number(togGeo.lon)
+                    : viewerFallbackLon)
+              : null;
+            const himCityName = tog ? togCity : (st.profile?.him?.city || "上海");
+            const herCityName = tog ? togCity : (st.profile?.her?.city || "太原");
+            const himLat = tog ? togLat : (st.profile?.him?.lat ?? null);
+            const himLon = tog ? togLon : (st.profile?.him?.lon ?? null);
+            const herLat = tog ? togLat : (st.profile?.her?.lat ?? null);
+            const herLon = tog ? togLon : (st.profile?.her?.lon ?? null);
             const artLoadedSig = this.vistaPainter.getCacheSig ? this.vistaPainter.getCacheSig() : "";
             const curVistaSig = `${vcv.width}x${vcv.height}|${wMode}|${curtainsOpen}|${lp}|${rp}|${leftW?.fx}|${rightW?.fx}|${himCityName}|${herCityName}|${artLoadedSig}`;
             if (hasStars || hasWinFw || hasWinLanterns || hasPrecip || curVistaSig !== lastVistaSig || ts - lastVistaTs >= vistaCadence) {
@@ -8555,7 +8651,9 @@
           btn.addEventListener("click", async () => {
             const tr = this.cloudTracks.find((x) => x.id === btn.dataset.notePlay);
             if (!tr) return;
+            if (CD.CottageAudio.localMuted) CD.CottageAudio.setLocalMute(false);
             this.coListeningWith = "";
+            this.remoteLiveSync = null;
             const ok = await CD.CottageAudio.playCloudTrack(tr, { fadeIn: true });
             if (ok) this.broadcastLiveSync({ playing: true, track: tr, positionSec: 0 });
             this.host.showToast(`♫ 正在为你播放《${tr.title}》✦`, 2200);

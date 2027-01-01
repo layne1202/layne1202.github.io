@@ -144,15 +144,20 @@
   /* ==================== 2. TOGETHER-NOW (0 KM) DETECTOR ==================== */
   const TOGETHER_MANUAL_KEY = "withnana-together-manual-v1";
 
-  function isManualTogetherOn() {
+  function getManualTogetherRecord() {
     try {
       const v = localStorage.getItem(TOGETHER_MANUAL_KEY);
-      if (!v) return false;
+      if (!v) return null;
       const obj = JSON.parse(v);
-      return Boolean(obj?.active && Date.now() - (obj.ts || 0) < 72 * 3600 * 1000);
+      if (obj?.active && Date.now() - (obj.ts || 0) < 72 * 3600 * 1000) return obj;
+      return null;
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  function isManualTogetherOn() {
+    return Boolean(getManualTogetherRecord());
   }
 
   function setManualTogether(active, city = "") {
@@ -180,13 +185,38 @@
       };
     }
 
-    // 2. When real GPS proves >= 10 km apart, clear any stale manual flag
-    if (hasRealDist && dist >= 10) {
+    // 2. Honor manual "Together Now" toggle unless a newer GPS check superseded it
+    if (isManualTogetherOn()) {
+      const rec = getManualTogetherRecord();
+      let lastGeoCheckMs = 0;
+      try {
+        lastGeoCheckMs = Number(localStorage.getItem("withnana-geo-auto-prompted-v1")) || 0;
+      } catch {}
+      const profileGeoMs = Math.max(
+        Date.parse(state?.profile?.him?.geoUpdatedAt || state?.profile?.him?.locationAt || "") || 0,
+        Date.parse(state?.profile?.her?.geoUpdatedAt || state?.profile?.her?.locationAt || "") || 0
+      );
+      const latestGeoMs = Math.max(lastGeoCheckMs, profileGeoMs);
+      const toggledAfterGeo = !latestGeoMs || (rec?.ts || 0) >= latestGeoMs - 1500;
+      if (toggledAfterGeo || !hasRealDist || dist < 10) {
+        return {
+          active: true,
+          source: "manual",
+          city: rec?.city || viewerCity,
+          reunion: null
+        };
+      }
+      // Fresh GPS check strictly after manual toggle proved >= 10 km apart -> clear stale manual flag
       try { localStorage.removeItem(TOGETHER_MANUAL_KEY); } catch {}
       return { active: false, source: "", city: "", reunion: null };
     }
 
-    // 3. Fallback only when GPS is unavailable: explicitly active reunion
+    // 3. When real GPS proves >= 10 km apart (and no active manual override)
+    if (hasRealDist && dist >= 10) {
+      return { active: false, source: "", city: "", reunion: null };
+    }
+
+    // 4. Fallback only when GPS is unavailable: explicitly active reunion
     const reunions = Array.isArray(state?.reunions) ? state.reunions : [];
     const activeReu = reunions.find(
       (r) =>
@@ -758,6 +788,9 @@
 
   let petalsPlayedToday = "";
   function triggerCelebrationPetals(todayKey = "") {
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    } catch {}
     if (todayKey && petalsPlayedToday === todayKey) return;
     if (todayKey) petalsPlayedToday = todayKey;
     const layer = document.createElement("div");
@@ -781,6 +814,50 @@
   /* ==================== 4. 15s VOICE WHISPER RECORDER & PLAYER ==================== */
   let activeAudioEl = null;
   let activeAudioBtn = null;
+  let signalDuckedState = null;
+
+  function duckCottageAudioForSignal() {
+    if (signalDuckedState) return;
+    try {
+      const ca = window.WithNanaCottageData?.CottageAudio;
+      if (!ca) return;
+      const ms = ca.getMusicState?.();
+      const wasMusicPlaying = Boolean(ms?.playing && ms?.track);
+      const wasMixerPlaying = Boolean(ca.isPlaying && ca.mixerMasterGain && ca.ctx);
+      if (!wasMusicPlaying && !wasMixerPlaying) return;
+      signalDuckedState = {
+        ca,
+        resumeTrack: wasMusicPlaying ? ms.track : null,
+        resumeTime: wasMusicPlaying ? Number(ms.currentTime || 0) : 0,
+        duckedMixer: wasMixerPlaying
+      };
+      if (wasMusicPlaying) {
+        ca.pauseCloudTrack?.();
+      }
+      if (wasMixerPlaying) {
+        try {
+          ca.mixerMasterGain.gain.cancelScheduledValues(ca.ctx.currentTime);
+          ca.mixerMasterGain.gain.setTargetAtTime(0.0001, ca.ctx.currentTime, 0.04);
+        } catch {
+          ca.mixerMasterGain.gain.value = 0.0001;
+        }
+      }
+    } catch {}
+  }
+
+  function restoreCottageAudioAfterSignal() {
+    const snap = signalDuckedState;
+    signalDuckedState = null;
+    if (!snap || !snap.ca) return;
+    try {
+      if (snap.resumeTrack && !snap.ca.localMuted) {
+        snap.ca.playCloudTrack?.(snap.resumeTrack, { fadeIn: true, startTime: snap.resumeTime }).catch(() => {});
+      }
+      if (snap.duckedMixer) {
+        snap.ca.syncMixerDucking?.(true);
+      }
+    } catch {}
+  }
 
   function playSignalAudio(audioData, btnEl) {
     if (!audioData) return;
@@ -790,12 +867,14 @@
       if (btnEl) btnEl.classList.remove("is-playing");
       activeAudioEl = null;
       activeAudioBtn = null;
+      restoreCottageAudioAfterSignal();
       return;
     }
     if (activeAudioEl) {
       try { activeAudioEl.pause(); } catch {}
       activeAudioBtn?.classList.remove("is-playing");
     }
+    duckCottageAudioForSignal();
     const audio = new Audio(audioData);
     activeAudioEl = audio;
     activeAudioBtn = btnEl;
@@ -805,6 +884,7 @@
       if (activeAudioEl === audio) {
         activeAudioEl = null;
         activeAudioBtn = null;
+        restoreCottageAudioAfterSignal();
       }
     };
     audio.addEventListener("ended", reset);
@@ -950,15 +1030,17 @@
       closeModal("wn-simple-modal");
     });
 
-    // Ensure mic releases if user closes modal mid-recording
+    // Ensure mic releases if user closes modal OR another feature replaces #wn-simple-body mid-recording
     const modal = document.getElementById("wn-simple-modal");
+    const recBox = bodyEl.querySelector(".wn-voice-rec-box");
     const cleanupObs = new MutationObserver(() => {
-      if (modal?.hidden) {
+      if (modal?.hidden || (recBox && !bodyEl.contains(recBox))) {
         stopRec();
         cleanupObs.disconnect();
       }
     });
     if (modal) cleanupObs.observe(modal, { attributes: true, attributeFilter: ["hidden"] });
+    cleanupObs.observe(bodyEl, { childList: true });
 
     openModal("wn-simple-modal");
   }

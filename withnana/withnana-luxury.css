@@ -248,9 +248,11 @@ body.is-candlelight .wn-gallery-grid.is-editorial .wn-photo-card {
   background: rgba(30, 24, 20, 0.92) !important;
   border-color: rgba(236, 204, 158, 0.14) !important;
 }
-.wn-gallery-grid.is-editorial .wn-photo-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 24px 44px -18px rgba(42, 26, 14, 0.26) !important;
+@media (hover: hover) and (pointer: fine) {
+  .wn-gallery-grid.is-editorial .wn-photo-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 24px 44px -18px rgba(42, 26, 14, 0.26) !important;
+  }
 }
 .wn-gallery-grid.is-editorial .wn-photo-media,
 .wn-gallery-grid.is-editorial .wn-photo-img-wrap {
@@ -966,6 +968,48 @@ body.is-clean-frame .wn-main {
   height: 100%;
   background: linear-gradient(90deg, #C79652, #F3D498);
   transition: width 0.55s var(--lux-spring);
+}
+@media (max-width: 680px) {
+  .wn-story-cinema {
+    padding: max(12px, env(safe-area-inset-top, 12px)) 14px max(14px, env(safe-area-inset-bottom, 14px));
+  }
+  .wn-sc-topbar {
+    flex-wrap: wrap;
+    gap: 0.55rem;
+  }
+  .wn-sc-brand {
+    gap: 0.55rem;
+    font-size: 0.74rem;
+  }
+  .wn-sc-mono {
+    font-size: 0.92rem;
+    padding: 0.16rem 0.52rem;
+  }
+  .wn-sc-controls {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .wn-sc-btn {
+    padding: 0.34rem 0.68rem;
+    font-size: 0.74rem;
+  }
+  .wn-sc-stage {
+    padding: 1rem 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    align-content: safe center;
+  }
+  .wn-sc-photo-frame {
+    padding: 8px;
+    max-height: 52vh;
+  }
+  .wn-sc-photo-img {
+    max-height: calc(52vh - 16px);
+  }
+  .wn-sc-tickets {
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+  }
 }
 
 /* 13. Wedding Keepsake Poster Studio Modal */
@@ -1976,18 +2020,26 @@ body.is-candlelight .wn-wf-3,
   left: 50%;
   transform: translateX(-50%);
 }
-.wn-wf-2:hover .wn-hotspot-tip {
+.wn-wf-2:focus-visible .wn-hotspot-tip {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wn-wf-2:hover .wn-hotspot-tip {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 .wn-wf-2.is-visitbook {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
 }
-.wn-wf-2.is-visitbook:hover {
-  transform: scale(1.03) !important;
-  background: radial-gradient(ellipse at center, rgba(255, 244, 222, 0.14) 0%, transparent 72%) !important;
+@media (hover: hover) and (pointer: fine) {
+  .wn-wf-2.is-visitbook:hover {
+    transform: scale(1.03) !important;
+    background: radial-gradient(ellipse at center, rgba(255, 244, 222, 0.14) 0%, transparent 72%) !important;
+  }
 }
 .wn-vb-plaque {
   position: relative;
@@ -2083,10 +2135,12 @@ body.is-candlelight .wn-cottage-shell.is-fire-lit .wn-vb-plaque {
   position: absolute;
   inset: -8px;
 }
-.wn-wf-1:hover,
-.wn-wf-2:hover,
-.wn-wf-3:hover {
-  transform: scale(1.035) !important;
+@media (hover: hover) and (pointer: fine) {
+  .wn-wf-1:hover,
+  .wn-wf-2:hover,
+  .wn-wf-3:hover {
+    transform: scale(1.035) !important;
+  }
 }
 .wn-wf-1 img,
 .wn-wf-2 img,
@@ -2613,7 +2667,13 @@ body.is-candlelight .wn-photo-card.is-instax {
   background: #F7F1E5 !important;
   color: #2B2119 !important;
 }
-.wn-photo-card.is-instax:hover,
+@media (hover: hover) and (pointer: fine) {
+  .wn-photo-card.is-instax:hover {
+    transform: rotate(0deg) translateY(-3px) scale(1.015) !important;
+    box-shadow: 0 20px 36px -14px rgba(34, 20, 10, 0.36) !important;
+    z-index: 4;
+  }
+}
 .wn-photo-card.is-instax:active {
   transform: rotate(0deg) translateY(-3px) scale(1.015) !important;
   box-shadow: 0 20px 36px -14px rgba(34, 20, 10, 0.36) !important;
@@ -3048,9 +3108,13 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   left: 0 !important;
   transform: translate3d(0, 4px, 0) !important;
 }
-.wn-hs-left-art:hover .wn-hotspot-tip,
 .wn-hs-left-art:focus-visible .wn-hotspot-tip {
   transform: translate3d(0, 0, 0) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  .wn-hs-left-art:hover .wn-hotspot-tip {
+    transform: translate3d(0, 0, 0) !important;
+  }
 }
 .wn-hs-vase {
   left: 10.6% !important;
@@ -3098,9 +3162,13 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   left: 4px !important;
   transform: translate3d(0, 4px, 0) !important;
 }
-.wn-hs-fireplace:hover .wn-hotspot-tip,
 .wn-hs-fireplace:focus-visible .wn-hotspot-tip {
   transform: translate3d(0, 0, 0) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  .wn-hs-fireplace:hover .wn-hotspot-tip {
+    transform: translate3d(0, 0, 0) !important;
+  }
 }
 .wn-hs-sofa {
   left: 30% !important;
@@ -3162,15 +3230,19 @@ body.is-candlelight .wn-vb-hero-pill.is-both {
   right: 4px !important;
   transform: translate3d(0, 4px, 0) !important;
 }
-.wn-hs-olive:hover .wn-hotspot-tip,
 .wn-hs-olive:focus-visible .wn-hotspot-tip {
   transform: translate3d(0, 0, 0) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  .wn-hs-olive:hover .wn-hotspot-tip {
+    transform: translate3d(0, 0, 0) !important;
+  }
 }
 .wn-hotspot {
   border-radius: 14px;
   transition: background 240ms ease;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .wn-hotspot:hover {
     background: radial-gradient(ellipse at center, rgba(255, 240, 210, 0.14) 0%, transparent 72%);
   }
@@ -3240,8 +3312,10 @@ body.is-candlelight .wn-pet-bowl-wrap,
   position: absolute;
   inset: -10px;
 }
-.wn-table-turntable:hover {
-  transform: translate(-50%, -100%) scale(1.06);
+@media (hover: hover) and (pointer: fine) {
+  .wn-table-turntable:hover {
+    transform: translate(-50%, -100%) scale(1.06);
+  }
 }
 .wn-table-turntable:active {
   transform: translate(-50%, -100%) scale(0.95);
@@ -3308,10 +3382,15 @@ body.is-candlelight .wn-pet-bowl-wrap,
   bottom: calc(100% + 6px);
   transform: translate3d(-50%, 4px, 0);
 }
-.wn-table-turntable:hover .wn-hotspot-tip,
 .wn-table-turntable:focus-visible .wn-hotspot-tip {
   opacity: 1;
   transform: translate3d(-50%, 0, 0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wn-table-turntable:hover .wn-hotspot-tip {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0);
+  }
 }
 /* Day / Dusk / Candlelight / Lamp-Off Lighting Harmonization for Vinyl Turntable */
 .wn-cottage-shell.is-dusk-glow .wn-table-turntable { filter: brightness(0.88) sepia(0.10); }
@@ -3600,8 +3679,10 @@ body.is-candlelight .wn-vs-deck {
   position: absolute;
   inset: -10px;
 }
-.wn-pet-bowl:hover {
-  transform: scale(1.07);
+@media (hover: hover) and (pointer: fine) {
+  .wn-pet-bowl:hover {
+    transform: scale(1.07);
+  }
 }
 .wn-pet-bowl:active {
   transform: scale(0.95);
@@ -3915,9 +3996,11 @@ body.is-candlelight .wn-pet-svg,
   pointer-events: none;
   transition: opacity 220ms ease;
 }
-@media (hover: hover) {
-  .wn-pet-actor:hover .wn-pet-name-tag,
-  .wn-pet-actor:focus-visible .wn-pet-name-tag {
+.wn-pet-actor:focus-visible .wn-pet-name-tag {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .wn-pet-actor:hover .wn-pet-name-tag {
     opacity: 1;
   }
 }
@@ -4914,10 +4997,12 @@ body.is-candlelight .wn-pet-svg,
   height: 15px;
   flex-shrink: 0;
 }
-.wn-study-top-btn:hover {
-  transform: translateY(-1px);
-  border-color: rgba(182, 130, 67, 0.6);
-  background: linear-gradient(135deg, rgba(182, 130, 67, 0.22), rgba(164, 92, 68, 0.18));
+@media (hover: hover) and (pointer: fine) {
+  .wn-study-top-btn:hover {
+    transform: translateY(-1px);
+    border-color: rgba(182, 130, 67, 0.6);
+    background: linear-gradient(135deg, rgba(182, 130, 67, 0.22), rgba(164, 92, 68, 0.18));
+  }
 }
 body.is-candlelight .wn-study-top-btn {
   color: #EBC894;
@@ -5007,9 +5092,11 @@ body.is-candlelight .wn-hgb-cta.is-study {
   background: rgba(235, 200, 148, 0.15);
   border-color: rgba(235, 200, 148, 0.32);
 }
-.wn-home-gym-bar:hover {
-  transform: translateY(-1px);
-  border-color: rgba(46, 134, 108, 0.52);
+@media (hover: hover) and (pointer: fine) {
+  .wn-home-gym-bar:hover {
+    transform: translateY(-1px);
+    border-color: rgba(46, 134, 108, 0.52);
+  }
 }
 .wn-home-gym-bar:active {
   transform: scale(0.985);

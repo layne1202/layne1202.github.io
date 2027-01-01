@@ -17,17 +17,21 @@
       (function () {
         try {
           var saved = localStorage.getItem("withnana-theme");
-          var bjHr = new Date(Date.now() + 8 * 3600 * 1000).getUTCHours();
+          var bjNow = new Date(Date.now() + 8 * 3600 * 1000);
+          var bjHr = bjNow.getUTCHours();
+          var bjMin = bjHr * 60 + bjNow.getUTCMinutes();
           var isNight = saved === "dark" || (!saved && (bjHr >= 21 || bjHr < 6));
           if (isNight) {
             document.documentElement.classList.add("is-candlelight-init");
           }
-          // Preload ONLY the active living-room plate immediately (parallel with CSS/JS)
+          // Align hero living-room preload with actual solar/room night rule (candlelight OR 18:55-05:50 Beijing night)
+          var isRoomNight = isNight || bjMin >= 1135 || bjMin < 350;
           var pl = document.createElement("link");
           pl.rel = "preload";
           pl.as = "image";
           pl.fetchPriority = "high";
-          pl.href = isNight ? "art/living-night.webp?v=20261228b" : "art/living-day.webp?v=20261228b";
+          pl.setAttribute("fetchpriority", "high");
+          pl.href = isRoomNight ? "art/living-night.webp?v=20261228b" : "art/living-day.webp?v=20261228b";
           document.head.appendChild(pl);
           // Speculative zero-waterfall /bootstrap prefetch (overlaps network RTT with CSS/JS download!)
           if (location.search.indexOf("invite=") === -1 && typeof fetch === "function") {
@@ -39,7 +43,7 @@
               })
               .catch(function () { return null; });
           }
-          // Register Instant App-Shell Service Worker immediately & auto-refresh seamlessly when a new version activates!
+          // Register Instant App-Shell Service Worker immediately & guard auto-reload against wiping unsaved user work!
           if ("serviceWorker" in navigator) {
             var hadSwCtrl = Boolean(navigator.serviceWorker.controller);
             navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
@@ -48,6 +52,31 @@
             navigator.serviceWorker.addEventListener("controllerchange", function () {
               if (hadSwCtrl && !window.__WN_SW_RELOADING) {
                 if (document.documentElement.classList.contains("wn-portal-open")) return;
+                var hasOpenOverlay = Boolean(
+                  document.querySelector(".wn-modal:not([hidden]), .kr-modal:not([hidden]), #wn-cinema-overlay:not([hidden]), #wn-story-cinema:not([hidden]), #wn-nye-gala:not([hidden])")
+                );
+                var hasUnsavedInput = false;
+                try {
+                  var fields = document.querySelectorAll("textarea, input[type='text'], input:not([type])");
+                  for (var fi = 0; fi < fields.length; fi++) {
+                    var fld = fields[fi];
+                    if (fld.readOnly || fld.disabled) continue;
+                    if (!fld.value || !fld.value.trim()) continue;
+                    if (fld.offsetParent !== null || document.activeElement === fld) {
+                      hasUnsavedInput = true;
+                      break;
+                    }
+                  }
+                } catch (e) {}
+                if (hasOpenOverlay || hasUnsavedInput) {
+                  window.__WN_SW_UPDATE_READY = true;
+                  if (typeof window.__WN_SHOW_SW_UPDATE_TOAST === "function") {
+                    window.__WN_SHOW_SW_UPDATE_TOAST();
+                  } else {
+                    window.dispatchEvent(new CustomEvent("wn-sw-update-ready"));
+                  }
+                  return;
+                }
                 window.__WN_SW_RELOADING = true;
                 location.reload();
               }
@@ -56,19 +85,19 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="withnana.css?v=20270101c">
-    <link rel="stylesheet" href="withnana-cottage.css?v=20270101c">
-    <link rel="stylesheet" href="withnana-luxury.css?v=20270101c">
-    <link rel="stylesheet" href="../gym/gym-chat.css?v=20270101c" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="withnana-chat-theme.css?v=20270101c" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="withnana.css?v=20270101d">
+    <link rel="stylesheet" href="withnana-cottage.css?v=20270101d">
+    <link rel="stylesheet" href="withnana-luxury.css?v=20270101d">
+    <link rel="stylesheet" href="../gym/gym-chat.css?v=20270101d" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="withnana-chat-theme.css?v=20270101d" media="print" onload="this.media='all'">
     <noscript>
-      <link rel="stylesheet" href="../gym/gym-chat.css?v=20270101c">
-      <link rel="stylesheet" href="withnana-chat-theme.css?v=20270101c">
+      <link rel="stylesheet" href="../gym/gym-chat.css?v=20270101d">
+      <link rel="stylesheet" href="withnana-chat-theme.css?v=20270101d">
     </noscript>
     <!-- Idle prefetch Kinetic Room assets for instant <20ms Cottage <-> Gym switching -->
     <link rel="prefetch" href="../gym/">
-    <link rel="prefetch" href="../gym/gym.css?v=20270101c">
-    <link rel="prefetch" href="../gym/gym.js?v=20270101c">
+    <link rel="prefetch" href="../gym/gym.css?v=20270101d">
+    <link rel="prefetch" href="../gym/gym.js?v=20270101d">
   </head>
   <body>
     <!-- Warm Ambient Gallery Glow -->
@@ -1725,17 +1754,17 @@
     <datalist id="wn-city-datalist"></datalist>
 
     <!-- Leaflet + Map engine + Wedding Suite are lazy-loaded strictly on demand for instant startup -->
-    <script src="../assets/site-sso.js?v=20261207m" defer></script>
-    <script src="../assets/withnana-security.js?v=20261214s" defer></script>
-    <script src="withnana-data.js?v=20261207zu" defer></script>
-    <script src="withnana-vista.js?v=20261209c" defer></script>
-    <script src="withnana-cottage-data.js?v=20270101c" defer></script>
-    <script src="withnana-cottage.js?v=20270101c" defer></script>
-    <script src="withnana-period-sanctuary.js?v=20270101c" defer></script>
-    <script src="withnana-delight.js?v=20270101c" defer></script>
-    <script src="withnana-chat-bridge.js?v=20270101c" defer></script>
-    <script src="withnana.js?v=20270101c" defer></script>
-    <script src="withnana-nye-gala.js?v=20270101c" defer></script>
-    <script src="../gym/gym-chat.js?v=20270101c" defer></script>
+    <script src="../assets/site-sso.js?v=20270101d" defer></script>
+    <script src="../assets/withnana-security.js?v=20270101d" defer></script>
+    <script src="withnana-data.js?v=20270101d" defer></script>
+    <script src="withnana-vista.js?v=20270101d" defer></script>
+    <script src="withnana-cottage-data.js?v=20270101d" defer></script>
+    <script src="withnana-cottage.js?v=20270101d" defer></script>
+    <script src="withnana-period-sanctuary.js?v=20270101d" defer></script>
+    <script src="withnana-delight.js?v=20270101d" defer></script>
+    <script src="withnana-chat-bridge.js?v=20270101d" defer></script>
+    <script src="withnana.js?v=20270101d" defer></script>
+    <script src="withnana-nye-gala.js?v=20270101d" defer fetchpriority="low"></script>
+    <script src="../gym/gym-chat.js?v=20270101d" defer></script>
   </body>
 </html>

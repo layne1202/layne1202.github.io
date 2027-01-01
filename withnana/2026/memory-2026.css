@@ -1976,7 +1976,7 @@ html[data-edition="linen"] .m26-whisper-quote p {
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   color: var(--ink-strong);
   font-family: var(--font-serif);
-  font-size: 0.96rem;
+  font-size: 16px;
   line-height: 1.8;
 }
 
@@ -2503,7 +2503,10 @@ dialog.m26-letter-dialog {
   opacity: 0.72;
   mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.85) 68%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.85) 68%, transparent 100%);
+}
+.m26-cover-photo-bg img {
   animation: m26CandleBreathe 7.5s ease-in-out infinite;
+  will-change: opacity;
 }
 
 .m26-cover-photo-bg::after {
@@ -2520,11 +2523,12 @@ dialog.m26-letter-dialog {
   opacity: 0.88;
   mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.95) 16%, rgba(0, 0, 0, 0.95) 84%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.95) 16%, rgba(0, 0, 0, 0.95) 84%, transparent 100%);
-  animation: m26FlameFlicker 5.8s ease-in-out infinite;
 }
 
 .m26-preface-photo-bg img {
   object-position: center center;
+  animation: m26FlameFlicker 5.8s ease-in-out infinite;
+  will-change: opacity;
 }
 
 /* Finale: Subtle upper fairy-light bokeh canopy floating above the 2027 countdown */
@@ -2539,15 +2543,15 @@ dialog.m26-letter-dialog {
 }
 
 @keyframes m26CandleBreathe {
-  0%, 100% { filter: brightness(0.98) saturate(1.04); }
-  50% { filter: brightness(1.09) saturate(1.1); }
+  0%, 100% { opacity: 0.84; }
+  50% { opacity: 1; }
 }
 
 @keyframes m26FlameFlicker {
-  0%, 100% { filter: brightness(0.96); }
-  28% { filter: brightness(1.05); }
-  54% { filter: brightness(0.99); }
-  79% { filter: brightness(1.07); }
+  0%, 100% { opacity: 0.82; }
+  28% { opacity: 0.96; }
+  54% { opacity: 0.88; }
+  79% { opacity: 1; }
 }
 
 /* Living Tungsten Fairy-Light Catenary Garland */
@@ -2619,6 +2623,10 @@ html[data-ambience="quiet"] .m26-preface-photo-bg,
 html[data-ambience="quiet"] .m26-finale-photo-bg,
 html[data-ambience="quiet"] .m26-fairy-garland {
   opacity: 0 !important;
+}
+html[data-ambience="quiet"] .m26-cover-photo-bg img,
+html[data-ambience="quiet"] .m26-preface-photo-bg img {
+  animation: none !important;
 }
 
 /* Linen Print Edition gently softens dark photographic plates into warm paper glow */
@@ -2885,6 +2893,7 @@ body.is-gala-open .m26-atmos-dock {
     width: 32px;
     height: 44px;
     background: rgba(17, 14, 12, 0.72);
+    color: #FCF6EC;
   }
   .m26-ft-digits > div {
     min-width: 52px;

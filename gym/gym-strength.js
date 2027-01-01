@@ -78,6 +78,7 @@
   let elapsedTimer = null;
   let restTimer = null;
   let restLeftSec = 0;
+  let restEndMs = 0;
   let wakeLock = null;
   let wakeLockWanted = true;
   let pickerCallback = null;
@@ -164,6 +165,13 @@
         }
       }
     }
+    // Exclude zero-value PRs so 0kg/0reps/0s entries never pollute PR board or false-trigger PR badges
+    for (const k of Object.keys(prByEx)) {
+      const p = prByEx[k];
+      if (!(p.best1RM > 0 || p.bestReps > 0 || p.bestSec > 0)) {
+        delete prByEx[k];
+      }
+    }
     return { prevByEx, prByEx };
   }
 
@@ -186,15 +194,23 @@
   }
 
   async function syncStateToServer() {
-    if (!myState) return;
+    if (!myState) return false;
     const role = kr()?.myRole?.() || "him";
     try { localStorage.setItem(CACHE_PREFIX + role, JSON.stringify(myState)); } catch {}
     try {
-      await kr().apiFetch(API_BASE, {
+      const res = await kr().apiFetch(API_BASE, {
         method: "PUT",
         body: JSON.stringify({ state: myState })
       });
-    } catch {}
+      if (!res?.ok) {
+        kr()?.showToast?.(res?.data?.error || "⚠️ 力量训练云端同步失败，已暂存本地", 2600);
+        return false;
+      }
+      return true;
+    } catch {
+      kr()?.showToast?.("⚠️ 网络波动导致同步失败，已暂存本地", 2600);
+      return false;
+    }
   }
 
   async function fetchStrengthData() {
@@ -206,6 +222,7 @@
     } catch {}
     if (!activeWorkout) activeWorkout = loadLocalDraft();
     renderAll();
+    if (activeWorkout) ensureElapsedTicker();
 
     try {
       const res = await kr().apiFetch(API_BASE);
@@ -224,7 +241,12 @@
     if (!("wakeLock" in navigator)) return;
     try {
       if (wantOn && activeWorkout) {
-        if (!wakeLock) wakeLock = await navigator.wakeLock.request("screen");
+        if (!wakeLock) {
+          wakeLock = await navigator.wakeLock.request("screen");
+          wakeLock.addEventListener("release", () => {
+            wakeLock = null;
+          });
+        }
       } else if (wakeLock) {
         await wakeLock.release();
         wakeLock = null;
@@ -232,28 +254,87 @@
     } catch {}
   }
 
-  function startRestTimer(seconds) {
-    restLeftSec = Math.max(10, Math.round(Number(seconds) || 60));
-    clearInterval(restTimer);
-    renderRestBar();
-    restTimer = setInterval(() => {
-      restLeftSec = Math.max(0, restLeftSec - 1);
+  function updateLiveElapsedDisplays() {
+    if (!activeWorkout) return;
+    const elapsedText = formatElapsed(activeWorkout.startedAt);
+    const el = $("kr-og-elapsed");
+    if (el) el.textContent = elapsedText;
+    const resumeMeta = $("kr-og-resume-meta");
+    if (resumeMeta) {
+      const doneSets = (activeWorkout.exercises || []).reduce((acc, ex) => acc + (ex.sets || []).filter((s) => s.done).length, 0);
+      const restPart =
+        restLeftSec > 0
+          ? ` · 休息 ${String(Math.floor(restLeftSec / 60)).padStart(2, "0")}:${String(restLeftSec % 60).padStart(2, "0")}`
+          : "";
+      resumeMeta.textContent = `已用时 ${elapsedText} · 已完成 ${doneSets} 组${restPart}`;
+    }
+  }
+
+  function ensureElapsedTicker() {
+    if (!activeWorkout) {
+      clearInterval(elapsedTimer);
+      elapsedTimer = null;
+      return;
+    }
+    updateLiveElapsedDisplays();
+    if (!elapsedTimer) {
+      elapsedTimer = setInterval(() => {
+        if (!activeWorkout) {
+          clearInterval(elapsedTimer);
+          elapsedTimer = null;
+          return;
+        }
+        updateLiveElapsedDisplays();
+      }, 1000);
+    }
+  }
+
+  function syncRestFromClock(notifyOnExpire = true) {
+    if (!restEndMs) {
+      restLeftSec = 0;
       renderRestBar();
-      if (restLeftSec <= 0) {
-        clearInterval(restTimer);
-        restTimer = null;
+      updateLiveElapsedDisplays();
+      return;
+    }
+    restLeftSec = Math.max(0, Math.ceil((restEndMs - Date.now()) / 1000));
+    renderRestBar();
+    updateLiveElapsedDisplays();
+    if (restLeftSec <= 0) {
+      restEndMs = 0;
+      clearInterval(restTimer);
+      restTimer = null;
+      if (notifyOnExpire) {
         kr()?.playKineticBeep?.();
         if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
         kr()?.showToast?.("⏰ 组间休息结束，下一组走起！");
       }
-    }, 1000);
+    }
+  }
+
+  function startRestTimer(seconds) {
+    const sec = Math.max(10, Math.round(Number(seconds) || 60));
+    restEndMs = Date.now() + sec * 1000;
+    clearInterval(restTimer);
+    syncRestFromClock(false);
+    restTimer = setInterval(() => syncRestFromClock(true), 500);
+  }
+
+  function adjustRestTimer(deltaSec) {
+    if (!restEndMs) return;
+    const now = Date.now();
+    const curRemaining = Math.max(0, Math.ceil((restEndMs - now) / 1000));
+    const clamped = Math.max(5, Math.min(300, curRemaining + deltaSec));
+    restEndMs = now + clamped * 1000;
+    syncRestFromClock(false);
   }
 
   function stopRestTimer() {
     clearInterval(restTimer);
     restTimer = null;
+    restEndMs = 0;
     restLeftSec = 0;
     renderRestBar();
+    updateLiveElapsedDisplays();
   }
 
   function renderRestBar() {
@@ -409,11 +490,15 @@
     const activeDoneSets = activeWorkout
       ? (activeWorkout.exercises || []).reduce((acc, ex) => acc + (ex.sets || []).filter((s) => s.done).length, 0)
       : 0;
+    const restPart =
+      restLeftSec > 0
+        ? ` · 休息 ${String(Math.floor(restLeftSec / 60)).padStart(2, "0")}:${String(restLeftSec % 60).padStart(2, "0")}`
+        : "";
     const resumeHtml = activeWorkout
       ? `<div class="kr-og-resume-bar" id="kr-og-resume-bar">
           <div>
             <strong>🔥 训练进行中：${esc(activeWorkout.title)}</strong>
-            <small>已用时 ${formatElapsed(activeWorkout.startedAt)} · 已完成 ${activeDoneSets} 组</small>
+            <small id="kr-og-resume-meta">已用时 ${formatElapsed(activeWorkout.startedAt)} · 已完成 ${activeDoneSets} 组${restPart}</small>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
             <button type="button" class="kr-og-mini-btn is-danger" id="kr-og-resume-discard-btn">删除</button>
@@ -682,22 +767,20 @@
     $("kr-og-wake-btn").classList.toggle("is-on", wakeLockWanted);
     syncWakeLock(wakeLockWanted);
     renderActiveExercises();
-    clearInterval(elapsedTimer);
-    elapsedTimer = setInterval(() => {
-      if (!activeWorkout) return;
-      const el = $("kr-og-elapsed");
-      if (el) el.textContent = formatElapsed(activeWorkout.startedAt);
-    }, 1000);
+    if (restEndMs) syncRestFromClock(false);
+    ensureElapsedTicker();
   }
 
   function cleanupActiveModal(keepDraft = true) {
-    clearInterval(elapsedTimer);
-    elapsedTimer = null;
     syncWakeLock(false);
     if (!keepDraft) {
+      clearInterval(elapsedTimer);
+      elapsedTimer = null;
       activeWorkout = null;
       activeHistoryCache = null;
       stopRestTimer();
+    } else {
+      ensureElapsedTicker();
     }
     saveLocalDraft();
     renderTodayCard();
@@ -734,9 +817,16 @@
     const { prByEx } = activeHistoryCache || (activeHistoryCache = buildHistoryIndex());
     const hist = prByEx[ex.exerciseId || ex.name];
     if (!hist) return false; // First time doing exercise sets baseline rather than noisy PR
-    if (ex.mode === "timed") return (Number(st.sec) || 0) > (hist.bestSec || 0);
-    if (ex.mode === "reps") return (Number(st.reps) || 0) > (hist.bestReps || 0);
-    return calc1RM(st.weight, st.reps) > (hist.best1RM || 0) + 0.1;
+    if (ex.mode === "timed") {
+      const sec = Math.max(0, Number(st.sec) || 0);
+      return sec > 0 && sec > (hist.bestSec || 0);
+    }
+    if (ex.mode === "reps") {
+      const rp = Math.max(0, Number(st.reps) || 0);
+      return rp > 0 && rp > (hist.bestReps || 0);
+    }
+    const e1 = calc1RM(Math.max(0, Number(st.weight) || 0), Math.max(0, Number(st.reps) || 0));
+    return e1 > 0 && e1 > (hist.best1RM || 0) + 0.1;
   }
 
   function renderActiveExercises() {
@@ -976,6 +1066,10 @@
     // Case 2: Generic OpenGym / Strong / Hevy workouts array
     const list = Array.isArray(parsed?.workouts) ? parsed.workouts : Array.isArray(parsed) ? parsed : [];
     if (!list.length) throw new Error("未识别到可导入的训练记录");
+    const safeNonNeg = (v) => {
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? Math.max(0, n) : 0;
+    };
     let addedS = 0;
     for (const w of list.slice(0, 120)) {
       const exList = (w.exercises || []).map((ex) => ({
@@ -985,20 +1079,21 @@
         mode: ex.mode || "weight",
         sets: (ex.sets || []).map((st) => ({
           type: normalizeSetType(st?.type),
-          weight: Number(st.weight ?? st.weightKg ?? 0),
-          reps: Number(st.reps ?? 0),
-          sec: Number(st.duration ?? st.sec ?? 0),
+          weight: safeNonNeg(st?.weight ?? st?.weightKg),
+          reps: Math.round(safeNonNeg(st?.reps)),
+          sec: Math.round(safeNonNeg(st?.duration ?? st?.sec)),
           done: true
         }))
       }));
       const totalSets = exList.reduce((s, e) => s + e.sets.length, 0);
       const totalVol = exList.reduce((s, e) => s + e.sets.reduce((sv, st) => sv + (st.weight || 0) * (st.reps || 0), 0), 0);
+      const durMinRaw = w.durationMin != null ? safeNonNeg(w.durationMin) : w.durationSec != null ? safeNonNeg(w.durationSec) / 60 : 40;
       myState.sessions.push({
         id: uid("ogi"),
         title: w.name || w.title || "导入力量训练",
         category: "fitness",
         date: String(w.date || w.startedAt || todayStr()).slice(0, 10),
-        durationMin: Math.max(1, Math.round(Number(w.durationMin || (w.durationSec ? w.durationSec / 60 : 40)))),
+        durationMin: Math.max(1, Math.round(durMinRaw || 40)),
         totalSets,
         totalVolumeKg: Math.round(totalVol),
         prCount: 0,
@@ -1007,6 +1102,7 @@
       addedS++;
     }
     myState.sessions.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    activeHistoryCache = null;
     return { addedR: 0, addedS };
   }
 
@@ -1059,8 +1155,8 @@
       });
     });
 
-    $("kr-og-rest-minus").addEventListener("click", () => { restLeftSec = Math.max(5, restLeftSec - 15); renderRestBar(); });
-    $("kr-og-rest-plus").addEventListener("click", () => { restLeftSec = Math.min(300, restLeftSec + 15); renderRestBar(); });
+    $("kr-og-rest-minus").addEventListener("click", () => adjustRestTimer(-15));
+    $("kr-og-rest-plus").addEventListener("click", () => adjustRestTimer(15));
     $("kr-og-rest-skip").addEventListener("click", stopRestTimer);
 
     $("kr-og-picker-q").addEventListener("input", renderPicker);
@@ -1110,6 +1206,9 @@
         const res = await kr().apiFetch(`${API_BASE}/drive-restore`, { method: "POST" });
         if (!res?.ok) throw new Error(res?.data?.error || "恢复失败");
         myState = res.data.myState;
+        const role = kr()?.myRole?.() || "him";
+        try { localStorage.setItem(CACHE_PREFIX + role, JSON.stringify(myState)); } catch {}
+        activeHistoryCache = null;
         renderAll();
         kr()?.showToast?.("✅ 已从 Google 云盘成功恢复档案！");
       } catch (e) {
@@ -1361,8 +1460,41 @@
     const ex = activeWorkout.exercises.find((x) => x.uid === e.target.dataset.ex);
     const st = ex?.sets?.find((x) => x.id === e.target.dataset.st);
     if (st) {
-      st[field] = e.target.value;
+      let val = e.target.value;
+      if (val !== "") {
+        const num = Number(val);
+        if (!Number.isFinite(num) || num < 0) {
+          val = "0";
+          e.target.value = "0";
+        }
+      }
+      st[field] = val;
+      if (st.done) {
+        st.isPr = checkSetPr(ex, st);
+        const sum = computeActiveSummary();
+        const volEl = $("kr-og-live-vol");
+        if (volEl) {
+          volEl.textContent = `${sum.totalSets} 组${sum.totalVolumeKg ? ` · ${sum.totalVolumeKg.toLocaleString("zh-CN")} kg` : ""}${sum.prCount ? ` · 🏆${sum.prCount}` : ""}`;
+        }
+        const rowEl = e.target.closest(".kr-og-set-row");
+        const prevEl = rowEl?.querySelector(".kr-og-prev");
+        if (prevEl) {
+          prevEl.innerHTML = `${esc(st.prevText || "—")}${st.isPr ? `<span class="kr-og-pr-tag">PR</span>` : ""}`;
+        }
+      }
       saveLocalDraft();
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    if (restEndMs) syncRestFromClock(true);
+    if (activeWorkout) {
+      updateLiveElapsedDisplays();
+      const actModal = $("kr-og-active-modal");
+      if (wakeLockWanted && actModal && !actModal.hidden) {
+        syncWakeLock(true);
+      }
     }
   });
 

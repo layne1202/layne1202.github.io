@@ -6,6 +6,7 @@
    ============================================================================ */
 
 :root {
+  color-scheme: light;
   --kr-bg: #F5F2EC;
   --kr-bg-2: #ECE7DE;
   --kr-surface: rgba(255, 253, 249, 0.86);
@@ -40,6 +41,7 @@
 }
 
 html.is-kinetic-dark {
+  color-scheme: dark;
   --kr-bg: #0B0D11;
   --kr-bg-2: #12161E;
   --kr-surface: rgba(20, 24, 32, 0.84);
@@ -1591,11 +1593,13 @@ html.is-kinetic-dark .kr-lock-all-btn {
 
 .kr-pb-val {
   margin-top: 5px;
-  font-size: 1.24rem;
+  font-size: clamp(0.95rem, 3.6vw, 1.24rem);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (min-width: 720px) {
@@ -1627,6 +1631,25 @@ html.is-kinetic-dark .kr-lock-all-btn {
   width: 100%;
   height: auto;
   display: block;
+}
+
+.kr-chart-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--kr-surface-muted);
+  border: 1px solid var(--kr-border);
+  font-size: 0.72rem;
+  color: var(--kr-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.kr-chart-readout strong {
+  color: var(--kr-ink);
+  font-weight: 700;
 }
 
 .kr-metric-mini-list {

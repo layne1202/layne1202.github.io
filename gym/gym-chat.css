@@ -319,14 +319,12 @@ body.is-chat-tab .kr-main {
   color: var(--kr-ink-2);
 }
 
-/* Message Rows */
+/* Message Rows (no content-visibility:auto on <=60-row chat timeline to prevent iOS/Chrome upward scroll jump) */
 .kr-msg-row {
   display: flex;
   align-items: flex-start;
   gap: 9px;
   max-width: 100%;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 220px;
   animation: krMsgIn 200ms var(--kr-ease);
 }
 
@@ -924,7 +922,7 @@ body.is-chat-tab .kr-main {
   font-variant-numeric: tabular-nums;
 }
 
-/* Floating Scroll to Bottom Pill */
+/* Floating Scroll to Bottom Pill (anchored cleanly above composer & open drawers) */
 .kr-chat-scroll-bottom {
   position: absolute;
   right: 16px;
@@ -939,6 +937,10 @@ body.is-chat-tab .kr-main {
   font-weight: 800;
   box-shadow: var(--kr-shadow-md);
   cursor: pointer;
+}
+
+.kr-chat-composer-wrap > .kr-chat-scroll-bottom {
+  bottom: calc(100% + 10px);
 }
 
 /* ==================== STICKY BOTTOM COMPOSER DOCK ==================== */

@@ -93,13 +93,18 @@ function decodeCborAt(bytes, startOffset) {
   let pos = startOffset;
   const readUint = (ai) => {
     if (ai < 24) return ai;
-    if (ai === 24) return bytes[pos++];
+    if (ai === 24) {
+      if (pos + 1 > bytes.length) throw new Error("Unexpected end of CBOR");
+      return bytes[pos++];
+    }
     if (ai === 25) {
+      if (pos + 2 > bytes.length) throw new Error("Unexpected end of CBOR");
       const v = (bytes[pos] << 8) | bytes[pos + 1];
       pos += 2;
       return v;
     }
     if (ai === 26) {
+      if (pos + 4 > bytes.length) throw new Error("Unexpected end of CBOR");
       const v = ((bytes[pos] << 24) >>> 0) + (bytes[pos + 1] << 16) + (bytes[pos + 2] << 8) + bytes[pos + 3];
       pos += 4;
       return v;
@@ -107,7 +112,8 @@ function decodeCborAt(bytes, startOffset) {
     throw new Error("Unsupported CBOR integer length");
   };
 
-  const decode = () => {
+  const decode = (depth = 0) => {
+    if (depth > 16) throw new Error("CBOR nesting depth exceeded");
     if (pos >= bytes.length) throw new Error("Unexpected end of CBOR");
     const initial = bytes[pos++];
     const major = initial >> 5;
@@ -116,35 +122,39 @@ function decodeCborAt(bytes, startOffset) {
     if (major === 1) return -1 - readUint(ai);
     if (major === 2) {
       const len = readUint(ai);
+      if (len < 0 || pos + len > bytes.length) throw new Error("CBOR byte string out of bounds");
       const out = bytes.subarray(pos, pos + len);
       pos += len;
       return out;
     }
     if (major === 3) {
       const len = readUint(ai);
+      if (len < 0 || pos + len > bytes.length) throw new Error("CBOR text string out of bounds");
       const out = textDecoder.decode(bytes.subarray(pos, pos + len));
       pos += len;
       return out;
     }
     if (major === 4) {
       const len = readUint(ai);
+      if (len < 0 || len > 256) throw new Error("CBOR array too large");
       const arr = [];
-      for (let i = 0; i < len; i += 1) arr.push(decode());
+      for (let i = 0; i < len; i += 1) arr.push(decode(depth + 1));
       return arr;
     }
     if (major === 5) {
       const len = readUint(ai);
+      if (len < 0 || len > 256) throw new Error("CBOR map too large");
       const map = new Map();
       for (let i = 0; i < len; i += 1) {
-        const k = decode();
-        const v = decode();
+        const k = decode(depth + 1);
+        const v = decode(depth + 1);
         map.set(k, v);
       }
       return map;
     }
     if (major === 6) {
       readUint(ai); // ignore tag
-      return decode();
+      return decode(depth + 1);
     }
     if (major === 7) {
       if (ai === 20) return false;
@@ -156,7 +166,7 @@ function decodeCborAt(bytes, startOffset) {
     throw new Error("Unsupported CBOR major type");
   };
 
-  const value = decode();
+  const value = decode(0);
   return { value, nextOffset: pos };
 }
 
@@ -245,7 +255,13 @@ export async function verifyRegistrationResponse({
   if (clientData.type !== "webauthn.create") {
     return { ok: false, error: "Passkey 注册类型不匹配" };
   }
-  if (clientData.challenge !== expectedChallenge) {
+  if (clientData.crossOrigin === true) {
+    return { ok: false, error: "不允许跨源调用面容注册" };
+  }
+  if (
+    typeof clientData.challenge !== "string" ||
+    !timingSafeEqualBytes(textEncoder.encode(clientData.challenge), textEncoder.encode(String(expectedChallenge || "")))
+  ) {
     return { ok: false, error: "验证挑战已过期或无效，请重试" };
   }
   if (!expectedOrigins.includes(clientData.origin)) {
@@ -361,7 +377,13 @@ export async function verifyAuthenticationResponse({
   if (clientData.type !== "webauthn.get") {
     return { ok: false, error: "验证类型不匹配" };
   }
-  if (clientData.challenge !== expectedChallenge) {
+  if (clientData.crossOrigin === true) {
+    return { ok: false, error: "不允许跨源调用面容验证" };
+  }
+  if (
+    typeof clientData.challenge !== "string" ||
+    !timingSafeEqualBytes(textEncoder.encode(clientData.challenge), textEncoder.encode(String(expectedChallenge || "")))
+  ) {
     return { ok: false, error: "验证挑战已过期，请再点一次面容解锁" };
   }
   if (!expectedOrigins.includes(clientData.origin)) {
@@ -381,8 +403,9 @@ export async function verifyAuthenticationResponse({
   }
 
   // Note: iCloud Keychain synced Passkeys legitimately emit signCount === 0 on every assertion.
+  // Only skip monotonicity enforcement when both stored and reported counters are 0.
   const prevCount = Number(storedSignCount || 0);
-  if (prevCount > 0 && parsedAuth.signCount > 0 && parsedAuth.signCount <= prevCount) {
+  if (prevCount > 0 && parsedAuth.signCount <= prevCount) {
     return { ok: false, error: "检测到异常密钥计数器，已拒绝本次登录" };
   }
 

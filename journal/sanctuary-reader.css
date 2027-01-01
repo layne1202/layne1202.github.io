@@ -2176,6 +2176,12 @@ body.is-reader-open .journal-toast.is-visible {
     transition: opacity 210ms ease, transform 210ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
   }
 
+  .reader-mobile-back-pill::after {
+    content: "";
+    position: absolute;
+    inset: -7px -6px;
+  }
+
   .reader-mobile-back-pill .sf-ico {
     width: 15px;
     height: 15px;
@@ -2273,6 +2279,7 @@ body.is-reader-open .journal-toast.is-visible {
     align-items: center;
     justify-content: center;
     gap: 0.16rem;
+    min-height: 44px;
     border: none;
     background: transparent;
     color: var(--r-ink);
@@ -2348,10 +2355,29 @@ body.is-reader-open .journal-toast.is-visible {
     right: 0;
     bottom: calc(56px + env(safe-area-inset-bottom, 0px));
     width: auto;
+    max-height: calc(100dvh - 80px - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
     border-radius: 20px 20px 0 0;
     border-left: none;
     border-right: none;
     border-bottom: none;
+  }
+
+  body.is-reader-open .journal-toast {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .reader-topbar .reader-icon-btn,
+  #reader-close-btn.reader-back-btn {
+    position: relative;
+    min-height: 36px;
+  }
+
+  .reader-topbar .reader-icon-btn::after,
+  #reader-close-btn.reader-back-btn::after {
+    content: "";
+    position: absolute;
+    inset: -6px -4px;
   }
 
   .reader-relink-card {

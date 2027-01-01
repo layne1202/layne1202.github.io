@@ -45,14 +45,26 @@ const ALLOWED_NEXT_PATHS = new Map([
   ["/resume/index.html", "/resume/"],
   ["/stats", "/stats/"],
   ["/stats/", "/stats/"],
-  ["/stats/index.html", "/stats/"]
+  ["/stats/index.html", "/stats/"],
+  ["/withnana", "/withnana/"],
+  ["/withnana/", "/withnana/"],
+  ["/withnana/index.html", "/withnana/"],
+  ["/gym", "/gym/"],
+  ["/gym/", "/gym/"],
+  ["/gym/index.html", "/gym/"],
+  ["/desk", "/desk/"],
+  ["/desk/", "/desk/"],
+  ["/desk/index.html", "/desk/"]
 ]);
 
 const NEXT_PATH_LABELS = {
   "/": "学术主页",
   "/journal/": "午后书房",
   "/resume/": "简历工坊",
-  "/stats/": "访客观测台"
+  "/stats/": "访客观测台",
+  "/withnana/": "千里暖居",
+  "/gym/": "栖光运动间",
+  "/desk/": "个人工作台"
 };
 
 export function sanitizeNextPath(raw, fallback = "/journal/") {
@@ -66,14 +78,61 @@ export function sanitizeNextPath(raw, fallback = "/journal/") {
 }
 
 function securityHeaders(extra = {}) {
+  const cacheCtrl = extra["Cache-Control"] ?? extra["cache-control"];
+  const wantsNoCache = !cacheCtrl || /no-store|no-cache/i.test(String(cacheCtrl));
   return {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store, no-cache, must-revalidate, private",
-    Pragma: "no-cache",
+    ...(wantsNoCache ? { Pragma: "no-cache" } : {}),
     ...extra
   };
+}
+
+function toShanghaiDateStr(raw, fallback = "") {
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) return raw.trim();
+  const ms = typeof raw === "number" ? raw : Date.parse(String(raw || ""));
+  if (!Number.isFinite(ms)) {
+    return fallback || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+  return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function toShanghaiDateTimeStr(raw) {
+  const ms = typeof raw === "number" ? raw : Date.parse(String(raw || ""));
+  if (!Number.isFinite(ms)) return String(raw || "").slice(0, 16).replace("T", " ");
+  return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
+}
+
+async function cancelBodyQuietly(res) {
+  try {
+    await res?.body?.cancel();
+  } catch {}
+}
+
+async function d1BatchSql(db, sqlList) {
+  if (!db || !sqlList || !sqlList.length) return;
+  if (typeof db.batch === "function") {
+    await db.batch(sqlList.map((sql) => db.prepare(sql)));
+    return;
+  }
+  for (const sql of sqlList) {
+    await db.prepare(sql).run();
+  }
+}
+
+async function d1BatchWrite(db, stmts, chunkSize = 60) {
+  if (!db || !stmts || !stmts.length) return;
+  if (typeof db.batch === "function") {
+    for (let i = 0; i < stmts.length; i += chunkSize) {
+      await db.batch(stmts.slice(i, i + chunkSize));
+    }
+    return;
+  }
+  for (const s of stmts) {
+    await s.run();
+  }
 }
 
 function jsonResponse(data, status = 200, extraHeaders = {}) {
@@ -219,71 +278,51 @@ async function decryptTokenPayload(encJson, sessionSecret) {
 /* ============================================================================
    2. D1 SCHEMA INITIALIZATION
    ============================================================================ */
-const googleSchemaByDb = new WeakMap();
+const googleSchemaByDb = new WeakSet();
 
 export async function ensureGoogleTables(db) {
-  if (googleSchemaByDb.get(db)) return;
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS google_connections (
-        id TEXT PRIMARY KEY,
-        google_sub TEXT NOT NULL,
-        email TEXT NOT NULL,
-        display_name TEXT NOT NULL DEFAULT '',
-        avatar_url TEXT NOT NULL DEFAULT '',
-        scopes TEXT NOT NULL DEFAULT '',
-        token_enc_json TEXT NOT NULL,
-        drive_root_id TEXT DEFAULT NULL,
-        drive_folders_json TEXT NOT NULL DEFAULT '{}',
-        sync_settings_json TEXT NOT NULL DEFAULT '{}',
-        last_drive_sync_at TEXT DEFAULT NULL,
-        last_calendar_sync_at TEXT DEFAULT NULL,
-        updated_at TEXT NOT NULL
-      )`
-    )
-    .run();
-
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS google_drive_map (
-        entity_key TEXT PRIMARY KEY,
-        drive_file_id TEXT NOT NULL,
-        folder_name TEXT NOT NULL,
-        file_name TEXT NOT NULL,
-        local_updated_at TEXT NOT NULL,
-        drive_modified_time TEXT DEFAULT NULL,
-        synced_at TEXT NOT NULL
-      )`
-    )
-    .run();
-  await db
-    .prepare("CREATE INDEX IF NOT EXISTS idx_google_drive_file_id ON google_drive_map(drive_file_id)")
-    .run();
-
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS google_calendar_cache (
-        cache_key TEXT PRIMARY KEY,
-        payload_json TEXT NOT NULL,
-        fetched_at INTEGER NOT NULL
-      )`
-    )
-    .run();
-
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS oauth_states (
-        state TEXT PRIMARY KEY,
-        nonce TEXT NOT NULL,
-        intent TEXT NOT NULL,
-        next_path TEXT NOT NULL DEFAULT '/journal/',
-        created_at INTEGER NOT NULL
-      )`
-    )
-    .run();
-  await db
-    .prepare("CREATE INDEX IF NOT EXISTS idx_oauth_states_created ON oauth_states(created_at)")
-    .run();
+  if (!db || googleSchemaByDb.has(db)) return;
+  await d1BatchSql(db, [
+    `CREATE TABLE IF NOT EXISTS google_connections (
+      id TEXT PRIMARY KEY,
+      google_sub TEXT NOT NULL,
+      email TEXT NOT NULL,
+      display_name TEXT NOT NULL DEFAULT '',
+      avatar_url TEXT NOT NULL DEFAULT '',
+      scopes TEXT NOT NULL DEFAULT '',
+      token_enc_json TEXT NOT NULL,
+      drive_root_id TEXT DEFAULT NULL,
+      drive_folders_json TEXT NOT NULL DEFAULT '{}',
+      sync_settings_json TEXT NOT NULL DEFAULT '{}',
+      last_drive_sync_at TEXT DEFAULT NULL,
+      last_calendar_sync_at TEXT DEFAULT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS google_drive_map (
+      entity_key TEXT PRIMARY KEY,
+      drive_file_id TEXT NOT NULL,
+      folder_name TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      local_updated_at TEXT NOT NULL,
+      drive_modified_time TEXT DEFAULT NULL,
+      synced_at TEXT NOT NULL
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_google_drive_file_id ON google_drive_map(drive_file_id)",
+    "CREATE INDEX IF NOT EXISTS idx_google_drive_folder_name ON google_drive_map(folder_name, file_name)",
+    `CREATE TABLE IF NOT EXISTS google_calendar_cache (
+      cache_key TEXT PRIMARY KEY,
+      payload_json TEXT NOT NULL,
+      fetched_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS oauth_states (
+      state TEXT PRIMARY KEY,
+      nonce TEXT NOT NULL,
+      intent TEXT NOT NULL,
+      next_path TEXT NOT NULL DEFAULT '/journal/',
+      created_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_oauth_states_created ON oauth_states(created_at)"
+  ]);
 
   try {
     const cols = await db.prepare("PRAGMA table_info(oauth_states)").all();
@@ -302,7 +341,7 @@ export async function ensureGoogleTables(db) {
       // Column already exists
     }
   }
-  googleSchemaByDb.set(db, true);
+  googleSchemaByDb.add(db);
 }
 
 function hydrateConnection(row) {
@@ -556,6 +595,7 @@ export async function handleGoogleCallback(request, env, deps) {
   });
 
   if (!tokenRes.ok) {
+    await cancelBodyQuietly(tokenRes);
     return htmlRedirectPage(`${returnOrigin}${targetPath}?google=token_failed`, { "Set-Cookie": clearNonce }, targetLabel);
   }
   const tokenData = await tokenRes.json();
@@ -569,6 +609,7 @@ export async function handleGoogleCallback(request, env, deps) {
     headers: { Authorization: `Bearer ${accessToken}` }
   });
   if (!userRes.ok) {
+    await cancelBodyQuietly(userRes);
     return htmlRedirectPage(`${returnOrigin}${targetPath}?google=profile_failed`, { "Set-Cookie": clearNonce }, targetLabel);
   }
   const profile = await userRes.json();
@@ -602,7 +643,7 @@ export async function handleGoogleCallback(request, env, deps) {
     headers.append("Set-Cookie", sessionCookie);
     const destUrl = `${returnOrigin}${targetPath}`;
     return new Response(
-      `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${destUrl.replace(/"/g, "&quot;")}"><title>欢迎归来…</title></head><body style="font-family:serif;background:#F6F1EA;color:#2E241C;display:grid;place-items:center;height:100vh;margin:0;"><p>身份已核验，正在进入${targetLabel}…</p><script>try{if(typeof BroadcastChannel!=="undefined"){var ch=new BroadcastChannel("sanctuary-sso-v1");ch.postMessage({type:"login",ts:Date.now()});ch.close();}localStorage.setItem("sanctuary-sso-event",JSON.stringify({type:"login",ts:Date.now(),r:Math.random()}));}catch(e){}window.location.replace(${JSON.stringify(destUrl)});</script></body></html>`,
+      `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${destUrl.replace(/"/g, "&quot;")}"><title>欢迎归来…</title></head><body style="font-family:serif;background:#F6F1EA;color:#2E241C;display:grid;place-items:center;height:100vh;margin:0;"><p>身份已核验，正在进入${targetLabel}…</p><script>try{var p={type:"login",ts:Date.now(),r:Math.random().toString(36).slice(2,10)};if(typeof BroadcastChannel!=="undefined"){var ch=new BroadcastChannel("sanctuary-sso-v1");ch.postMessage(p);ch.close();}localStorage.setItem("sanctuary-sso-event",JSON.stringify(p));}catch(e){}window.location.replace(${JSON.stringify(destUrl)});</script></body></html>`,
       { status: 200, headers }
     );
   }
@@ -703,16 +744,23 @@ export async function handleGoogleDisconnect(env) {
       const tokenToRevoke = tokens.refreshToken || tokens.accessToken;
       if (tokenToRevoke) {
         const fetcher = getGoogleFetcher(env);
-        await fetcher(
+        const revRes = await fetcher(
           `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(tokenToRevoke)}`,
           { method: "POST" }
-        ).catch(() => {});
+        ).catch(() => null);
+        await cancelBodyQuietly(revRes);
       }
     } catch {}
   }
-  await env.DB.prepare("DELETE FROM google_connections WHERE id = 'primary'").run();
-  await env.DB.prepare("DELETE FROM google_calendar_cache").run();
-  await env.DB.prepare("DELETE FROM google_drive_map").run();
+  await d1BatchWrite(env.DB, [
+    env.DB.prepare("DELETE FROM google_connections WHERE id = 'primary'"),
+    env.DB.prepare("DELETE FROM google_calendar_cache"),
+    env.DB.prepare("DELETE FROM google_drive_map")
+  ]);
+  // Evict all in-isolate caches bound to the disconnected Google account
+  _videoTokenCache = { token: "", expiresAtMs: 0 };
+  _videoMetaCache.clear();
+  musicListCache = { ts: 0, data: null };
   return jsonResponse({ ok: true });
 }
 
@@ -726,8 +774,9 @@ async function getValidGoogleAccess(env) {
 
   const tokens = await decryptTokenPayload(conn.tokenEncJson, env.SESSION_SECRET);
   const now = Date.now();
-  if (tokens.accessToken && Number(tokens.expiresAt || 0) > now + 120000) {
-    return { conn, accessToken: tokens.accessToken };
+  const storedExpMs = Number(tokens.expiresAt || 0);
+  if (tokens.accessToken && storedExpMs > now + 120000) {
+    return { conn, accessToken: tokens.accessToken, expiresAtMs: storedExpMs };
   }
 
   if (!tokens.refreshToken) {
@@ -747,6 +796,7 @@ async function getValidGoogleAccess(env) {
   });
 
   if (!res.ok) {
+    await cancelBodyQuietly(res);
     throw new Error("GOOGLE_REAUTH_REQUIRED");
   }
   const refreshed = await res.json();
@@ -764,7 +814,7 @@ async function getValidGoogleAccess(env) {
     .bind(nextEnc, new Date().toISOString())
     .run();
 
-  return { conn, accessToken: nextAccess };
+  return { conn, accessToken: nextAccess, expiresAtMs: nextPayload.expiresAt };
 }
 
 /* ============================================================================
@@ -1072,6 +1122,8 @@ async function findOrCreateDriveFolder(fetcher, accessToken, folderName, parentI
   if (listRes.ok) {
     const data = await listRes.json();
     if (data.files?.[0]?.id) return data.files[0].id;
+  } else {
+    await cancelBodyQuietly(listRes);
   }
 
   const createRes = await fetcher("https://www.googleapis.com/drive/v3/files?fields=id,name", {
@@ -1086,7 +1138,10 @@ async function findOrCreateDriveFolder(fetcher, accessToken, folderName, parentI
       ...(parentId ? { parents: [parentId] } : {})
     })
   });
-  if (!createRes.ok) throw new Error(`Failed creating Drive folder ${folderName}`);
+  if (!createRes.ok) {
+    await cancelBodyQuietly(createRes);
+    throw new Error(`Failed creating Drive folder ${folderName}`);
+  }
   const created = await createRes.json();
   return created.id;
 }
@@ -1257,8 +1312,10 @@ async function upsertDriveBinaryFile(fetcher, accessToken, { existingFileId, par
     body
   });
   if (!res.ok) {
+    const status = res.status;
+    await cancelBodyQuietly(res);
     // If cached file was manually deleted in Drive, retry fresh create once
-    if (existingFileId && res.status === 404) {
+    if (existingFileId && status === 404) {
       return upsertDriveBinaryFile(fetcher, accessToken, {
         existingFileId: null,
         parentId,
@@ -1267,22 +1324,110 @@ async function upsertDriveBinaryFile(fetcher, accessToken, { existingFileId, par
         bytes
       });
     }
-    throw new Error(`Drive upload failed (${res.status})`);
+    throw new Error(`Drive upload failed (${status})`);
   }
   return res.json();
 }
 
-async function upsertMappedDriveText(env, access, { entityKey, folderKey, fileName, content, mimeType = "text/markdown; charset=utf-8", localUpdatedAt }) {
+async function uploadDriveStreamResumable(
+  fetcher,
+  accessToken,
+  { existingFileId = null, parentId, fileName, mimeType, bodyStream, contentLen = 0, isMockFetcher = false }
+) {
+  const initEndpoint = existingFileId
+    ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingFileId)}?uploadType=resumable&fields=id,name,size,modifiedTime`
+    : "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size,modifiedTime";
+  const metadata = existingFileId ? { name: fileName } : { name: fileName, parents: [parentId] };
+
+  let initRes = null;
+  try {
+    initRes = await fetcher(initEndpoint, {
+      method: existingFileId ? "PATCH" : "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Type": mimeType,
+        ...(contentLen > 0 ? { "X-Upload-Content-Length": String(contentLen) } : {})
+      },
+      body: JSON.stringify(metadata)
+    });
+  } catch (err) {
+    if (isMockFetcher) return { fallbackMultipart: true };
+    throw err;
+  }
+
+  if (!initRes.ok) {
+    const st = initRes.status;
+    await cancelBodyQuietly(initRes);
+    if (existingFileId && st === 404) {
+      return uploadDriveStreamResumable(fetcher, accessToken, {
+        existingFileId: null,
+        parentId,
+        fileName,
+        mimeType,
+        bodyStream,
+        contentLen,
+        isMockFetcher
+      });
+    }
+    if (isMockFetcher) return { fallbackMultipart: true };
+    return { error: `云盘上传初始化失败 (${st})`, status: 502 };
+  }
+
+  const uploadUrl = initRes.headers.get("location");
+  await cancelBodyQuietly(initRes);
+  if (!uploadUrl) {
+    if (isMockFetcher) return { fallbackMultipart: true };
+    return { error: "未能获取云盘续传地址", status: 502 };
+  }
+
+  const putHeaders = { "Content-Type": mimeType };
+  if (contentLen > 0) putHeaders["Content-Length"] = String(contentLen);
+  const upRes = await fetcher(uploadUrl, {
+    method: "PUT",
+    headers: putHeaders,
+    body: bodyStream
+  });
+  if (!upRes.ok) {
+    const st = upRes.status;
+    await cancelBodyQuietly(upRes);
+    return { error: `写入 Google 云盘失败 (${st})`, status: 502 };
+  }
+  const uploaded = await upRes.json().catch(() => null);
+  if (!uploaded?.id) {
+    return { error: "云盘未返回文件 ID", status: 502 };
+  }
+  return { uploaded };
+}
+
+async function upsertMappedDriveText(
+  env,
+  access,
+  {
+    entityKey,
+    folderKey,
+    fileName,
+    content,
+    mimeType = "text/markdown; charset=utf-8",
+    localUpdatedAt,
+    existingDriveFileId = undefined,
+    skipLastSyncUpdate = false
+  }
+) {
   const { folders } = await ensureDriveFolders(env, access);
   const parentId = folders[folderKey];
-  const existing = await env.DB
-    .prepare("SELECT drive_file_id FROM google_drive_map WHERE entity_key = ?")
-    .bind(entityKey)
-    .first();
+  let driveFileId = existingDriveFileId;
+  if (driveFileId === undefined) {
+    const existing = await env.DB
+      .prepare("SELECT drive_file_id FROM google_drive_map WHERE entity_key = ?")
+      .bind(entityKey)
+      .first();
+    driveFileId = existing?.drive_file_id || null;
+  }
 
   const fetcher = getGoogleFetcher(env);
   const uploaded = await upsertDriveBinaryFile(fetcher, access.accessToken, {
-    existingFileId: existing?.drive_file_id || null,
+    existingFileId: driveFileId || null,
     parentId,
     fileName,
     mimeType,
@@ -1306,10 +1451,12 @@ async function upsertMappedDriveText(env, access, { entityKey, folderKey, fileNa
     .bind(entityKey, uploaded.id, folderKey, fileName, localUpdatedAt || nowIso, uploaded.modifiedTime || nowIso, nowIso)
     .run();
 
-  await env.DB
-    .prepare("UPDATE google_connections SET last_drive_sync_at = ? WHERE id = 'primary'")
-    .bind(nowIso)
-    .run();
+  if (!skipLastSyncUpdate) {
+    await env.DB
+      .prepare("UPDATE google_connections SET last_drive_sync_at = ? WHERE id = 'primary'")
+      .bind(nowIso)
+      .run();
+  }
 
   return uploaded;
 }
@@ -1550,45 +1697,72 @@ export async function handleGoogleDriveSyncAll(env, deps) {
   await deps.ensureDiaryTable(env.DB);
   await deps.ensureReaderTables(env.DB);
 
-  const [entriesRes, diariesRes, insightsRes, booksRes, hlRes] = await Promise.all([
+  const [entriesRes, diariesRes, insightsRes, booksRes, hlRes, existingMapRes] = await Promise.all([
     env.DB.prepare("SELECT * FROM entries ORDER BY entry_date DESC").all(),
     env.DB.prepare("SELECT * FROM diaries ORDER BY diary_date DESC").all(),
     env.DB.prepare("SELECT * FROM insights ORDER BY updated_at DESC").all(),
     env.DB.prepare("SELECT * FROM reader_books ORDER BY updated_at DESC").all(),
-    env.DB.prepare("SELECT * FROM reader_highlights ORDER BY created_at ASC").all()
+    env.DB.prepare("SELECT * FROM reader_highlights ORDER BY created_at ASC").all(),
+    env.DB.prepare("SELECT entity_key, drive_file_id, local_updated_at FROM google_drive_map").all()
   ]);
+
+  const driveMap = new Map(
+    (existingMapRes.results || []).map((r) => [
+      r.entity_key,
+      { driveFileId: r.drive_file_id || null, localUpdatedAt: r.local_updated_at || "" }
+    ])
+  );
 
   let syncedEntries = 0;
   let syncedDiaries = 0;
   let skippedLockedDiaries = 0;
+  let skippedUnchanged = 0;
   let syncedInsights = 0;
   let syncedBookNotes = 0;
 
   const entries = (entriesRes.results || []).map(deps.hydrateEntry);
   for (const entry of entries) {
+    const key = `entry:${entry.id}`;
+    const mapped = driveMap.get(key);
+    if (mapped && entry.updatedAt && mapped.localUpdatedAt >= entry.updatedAt) {
+      skippedUnchanged++;
+      syncedEntries++;
+      continue;
+    }
     const slug = sanitizeFileSegment(entry.title || entry.templateType, "note");
     await upsertMappedDriveText(env, access, {
-      entityKey: `entry:${entry.id}`,
+      entityKey: key,
       folderKey: "Daily",
       fileName: `${entry.entryDate}-${slug}-${entry.id.slice(-4)}.md`,
       content: formatEntryMarkdown(entry),
-      localUpdatedAt: entry.updatedAt
+      localUpdatedAt: entry.updatedAt,
+      existingDriveFileId: mapped?.driveFileId || null,
+      skipLastSyncUpdate: true
     });
     syncedEntries++;
   }
 
   const diaries = (diariesRes.results || []).map(deps.hydrateDiary);
   for (const diary of diaries) {
+    const key = `diary:${diary.id}`;
+    const mapped = driveMap.get(key);
     if (diary.isLocked) {
       const encPayload = diary.encryptedBlob || diary.encrypted;
       if (access.conn.settings.syncEncryptedDiaries === "ciphertext" && encPayload) {
+        if (mapped && diary.updatedAt && mapped.localUpdatedAt >= diary.updatedAt) {
+          skippedUnchanged++;
+          syncedDiaries++;
+          continue;
+        }
         await upsertMappedDriveText(env, access, {
-          entityKey: `diary:${diary.id}`,
+          entityKey: key,
           folderKey: "Diary",
           fileName: `${diary.diaryDate}-sealed-${diary.id.slice(-6)}.enc.json`,
           content: JSON.stringify({ id: diary.id, diaryDate: diary.diaryDate, isLocked: true, encryptedBlob: encPayload, updatedAt: diary.updatedAt }, null, 2),
           mimeType: "application/json; charset=utf-8",
-          localUpdatedAt: diary.updatedAt
+          localUpdatedAt: diary.updatedAt,
+          existingDriveFileId: mapped?.driveFileId || null,
+          skipLastSyncUpdate: true
         });
         syncedDiaries++;
       } else {
@@ -1596,25 +1770,41 @@ export async function handleGoogleDriveSyncAll(env, deps) {
       }
       continue;
     }
+    if (mapped && diary.updatedAt && mapped.localUpdatedAt >= diary.updatedAt) {
+      skippedUnchanged++;
+      syncedDiaries++;
+      continue;
+    }
     const slug = sanitizeFileSegment(diary.title || "随笔", "diary");
     await upsertMappedDriveText(env, access, {
-      entityKey: `diary:${diary.id}`,
+      entityKey: key,
       folderKey: "Diary",
       fileName: `${diary.diaryDate}-${slug}-${diary.id.slice(-4)}.md`,
       content: formatDiaryMarkdown(diary),
-      localUpdatedAt: diary.updatedAt
+      localUpdatedAt: diary.updatedAt,
+      existingDriveFileId: mapped?.driveFileId || null,
+      skipLastSyncUpdate: true
     });
     syncedDiaries++;
   }
 
   const insights = (insightsRes.results || []).map(deps.hydrateInsight);
   for (const ins of insights) {
+    const key = `insight:${ins.id}`;
+    const mapped = driveMap.get(key);
+    if (mapped && ins.updatedAt && mapped.localUpdatedAt >= ins.updatedAt) {
+      skippedUnchanged++;
+      syncedInsights++;
+      continue;
+    }
     await upsertMappedDriveText(env, access, {
-      entityKey: `insight:${ins.id}`,
+      entityKey: key,
       folderKey: "Principles",
       fileName: `${sanitizeFileSegment(ins.title, "principle")}-${ins.id.slice(-4)}.md`,
       content: formatInsightMarkdown(ins),
-      localUpdatedAt: ins.updatedAt
+      localUpdatedAt: ins.updatedAt,
+      existingDriveFileId: mapped?.driveFileId || null,
+      skipLastSyncUpdate: true
     });
     syncedInsights++;
   }
@@ -1632,29 +1822,40 @@ export async function handleGoogleDriveSyncAll(env, deps) {
   for (const br of booksRes.results || []) {
     const hls = hlByBook.get(br.book_key) || [];
     if (!hls.length) continue;
+    const key = `booknote:${br.book_key}`;
+    const mapped = driveMap.get(key);
+    if (mapped && br.updated_at && mapped.localUpdatedAt >= br.updated_at) {
+      skippedUnchanged++;
+      syncedBookNotes++;
+      continue;
+    }
     await upsertMappedDriveText(env, access, {
-      entityKey: `booknote:${br.book_key}`,
+      entityKey: key,
       folderKey: "BookNotes",
       fileName: `${sanitizeFileSegment(br.book_title, "book")}-阅读笔记.md`,
       content: formatBookHighlightsMarkdown(
         { bookKey: br.book_key, bookTitle: br.book_title, author: br.author || "", progressPct: br.progress_pct, updatedAt: br.updated_at },
         hls
       ),
-      localUpdatedAt: br.updated_at
+      localUpdatedAt: br.updated_at,
+      existingDriveFileId: mapped?.driveFileId || null,
+      skipLastSyncUpdate: true
     });
     syncedBookNotes++;
   }
 
   // Write dated full JSON snapshot to WarmStudySanctuary/Backups/
-  const todayStr = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const todayStr = toShanghaiDateStr(Date.now());
+  const backupKey = `backup:${todayStr}`;
   const backupName = `study-backup-${todayStr}.json`;
+  const finalSyncIso = new Date().toISOString();
   await upsertMappedDriveText(env, access, {
-    entityKey: `backup:${todayStr}`,
+    entityKey: backupKey,
     folderKey: "Backups",
     fileName: backupName,
     content: JSON.stringify(
       {
-        exportedAt: new Date().toISOString(),
+        exportedAt: finalSyncIso,
         entries,
         diaries: diaries.filter((d) => !d.isLocked),
         insights
@@ -1663,31 +1864,39 @@ export async function handleGoogleDriveSyncAll(env, deps) {
       2
     ),
     mimeType: "application/json; charset=utf-8",
-    localUpdatedAt: new Date().toISOString()
+    localUpdatedAt: finalSyncIso,
+    existingDriveFileId: driveMap.get(backupKey)?.driveFileId || null,
+    skipLastSyncUpdate: true
   });
 
   // Also keep Cottage & Gym text/memory archives synced when Study "Sync All" runs (only if tables exist)
   let syncedCoupleArchives = false;
   try {
     const tbls = await env.DB
-      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('wn_photos','gym_workouts')")
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('wn_photos','gym_workouts','gym_body_metrics')")
       .all();
     const names = new Set((tbls.results || []).map((r) => r.name));
     if (names.has("wn_photos")) await mirrorWithNanaRecordsToDrive(env, "all", access);
-    if (names.has("gym_workouts")) await mirrorGymRecordsToDrive(env, "all", access);
+    if (names.has("gym_workouts") && names.has("gym_body_metrics")) await mirrorGymRecordsToDrive(env, "all", access);
     syncedCoupleArchives = names.size > 0;
   } catch {}
+
+  await env.DB
+    .prepare("UPDATE google_connections SET last_drive_sync_at = ? WHERE id = 'primary'")
+    .bind(finalSyncIso)
+    .run();
 
   return jsonResponse({
     ok: true,
     syncedEntries,
     syncedDiaries,
     skippedLockedDiaries,
+    skippedUnchanged,
     syncedInsights,
     syncedBookNotes,
     syncedCoupleArchives,
     backupFile: backupName,
-    syncedAt: new Date().toISOString()
+    syncedAt: finalSyncIso
   });
 }
 
@@ -1746,19 +1955,26 @@ export async function handleGoogleDrivePullDiaries(env, deps) {
     headers: { Authorization: `Bearer ${access.accessToken}` }
   });
   if (!listRes.ok) {
+    await cancelBodyQuietly(listRes);
     return jsonResponse({ error: "读取 Google 云盘日记目录失败" }, 502);
   }
   const files = (await listRes.json()).files || [];
 
+  // Prefetch Drive map & existing diaries to eliminate N+1 SELECTs inside the loop
+  const [driveMapRes, existingDiariesRes] = await Promise.all([
+    env.DB.prepare("SELECT entity_key, drive_file_id, drive_modified_time FROM google_drive_map").all(),
+    env.DB.prepare("SELECT id, is_locked, title, mood_color, mood_label, weather, location, tags_json FROM diaries").all()
+  ]);
+  const mapByDriveId = new Map((driveMapRes.results || []).map((r) => [r.drive_file_id, r]));
+  const existingDiaryById = new Map((existingDiariesRes.results || []).map((r) => [r.id, r]));
+
   let updatedCount = 0;
   let importedCount = 0;
+  const writeStmts = [];
 
   for (const f of files) {
     if (!f.name || !f.name.endsWith(".md")) continue;
-    const mapRow = await env.DB
-      .prepare("SELECT * FROM google_drive_map WHERE drive_file_id = ?")
-      .bind(f.id)
-      .first();
+    const mapRow = mapByDriveId.get(f.id) || null;
 
     // Skip unchanged files
     if (mapRow && mapRow.drive_modified_time && f.modifiedTime && f.modifiedTime <= mapRow.drive_modified_time) {
@@ -1769,7 +1985,10 @@ export async function handleGoogleDrivePullDiaries(env, deps) {
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media`,
       { headers: { Authorization: `Bearer ${access.accessToken}` } }
     );
-    if (!mediaRes.ok) continue;
+    if (!mediaRes.ok) {
+      await cancelBodyQuietly(mediaRes);
+      continue;
+    }
     const rawMd = await mediaRes.text();
     const { meta, title, body } = parseMarkdownFrontmatter(rawMd);
     if (!body && !title) continue;
@@ -1777,9 +1996,9 @@ export async function handleGoogleDrivePullDiaries(env, deps) {
     const diaryId = meta.id || (mapRow?.entity_key?.startsWith("diary:") ? mapRow.entity_key.slice(6) : `diary_gd_${f.id.slice(0, 12)}`);
     const diaryDate = /^\d{4}-\d{2}-\d{2}$/.test(meta.date || "")
       ? meta.date
-      : (f.name.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10));
+      : (f.name.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] || toShanghaiDateStr(Date.now()));
 
-    const existing = await env.DB.prepare("SELECT * FROM diaries WHERE id = ?").bind(diaryId).first();
+    const existing = existingDiaryById.get(diaryId) || null;
     if (existing && Number(existing.is_locked) === 1) {
       continue; // Never overwrite a locally wax-sealed E2EE diary
     }
@@ -1789,68 +2008,81 @@ export async function handleGoogleDrivePullDiaries(env, deps) {
     const tags = Array.isArray(meta.tags) ? meta.tags : [];
 
     if (existing) {
-      await env.DB
-        .prepare(
-          `UPDATE diaries
-           SET diary_date = ?, title = ?, content = ?, mood_color = ?, mood_label = ?,
-               weather = ?, location = ?, tags_json = ?, word_count = ?, updated_at = ?
-           WHERE id = ?`
-        )
-        .bind(
-          diaryDate,
-          title || existing.title,
-          body,
-          meta.mood_color || existing.mood_color || "tianqing",
-          meta.mood_label || existing.mood_label || "澄明",
-          meta.weather !== undefined ? meta.weather : existing.weather,
-          meta.location !== undefined ? meta.location : existing.location,
-          JSON.stringify(tags.length ? tags : JSON.parse(existing.tags_json || "[]")),
-          wordCount,
-          nowIso,
-          diaryId
-        )
-        .run();
+      writeStmts.push(
+        env.DB
+          .prepare(
+            `UPDATE diaries
+             SET diary_date = ?, title = ?, content = ?, mood_color = ?, mood_label = ?,
+                 weather = ?, location = ?, tags_json = ?, word_count = ?, updated_at = ?
+             WHERE id = ?`
+          )
+          .bind(
+            diaryDate,
+            title || existing.title,
+            body,
+            meta.mood_color || existing.mood_color || "tianqing",
+            meta.mood_label || existing.mood_label || "澄明",
+            meta.weather !== undefined ? meta.weather : existing.weather,
+            meta.location !== undefined ? meta.location : existing.location,
+            JSON.stringify(tags.length ? tags : JSON.parse(existing.tags_json || "[]")),
+            wordCount,
+            nowIso,
+            diaryId
+          )
+      );
       updatedCount++;
     } else {
-      await env.DB
-        .prepare(
-          `INSERT INTO diaries
-           (id, diary_date, title, content, paper_style, mood_color, mood_label, weather, location, bgm,
-            tags_json, photos_json, is_three_line, is_starred, is_locked, encrypted_json, word_count, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'xuan', ?, ?, ?, ?, '', ?, '[]', 0, 0, 0, NULL, ?, ?, ?)`
-        )
-        .bind(
-          diaryId,
-          diaryDate,
-          title || f.name.replace(/\.md$/i, ""),
-          body,
-          meta.mood_color || "tianqing",
-          meta.mood_label || "澄明",
-          meta.weather || "",
-          meta.location || "",
-          JSON.stringify(tags),
-          wordCount,
-          nowIso,
-          nowIso
-        )
-        .run();
+      writeStmts.push(
+        env.DB
+          .prepare(
+            `INSERT INTO diaries
+             (id, diary_date, title, content, paper_style, mood_color, mood_label, weather, location, bgm,
+              tags_json, photos_json, is_three_line, is_starred, is_locked, encrypted_json, word_count, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 'xuan', ?, ?, ?, ?, '', ?, '[]', 0, 0, 0, NULL, ?, ?, ?)`
+          )
+          .bind(
+            diaryId,
+            diaryDate,
+            title || f.name.replace(/\.md$/i, ""),
+            body,
+            meta.mood_color || "tianqing",
+            meta.mood_label || "澄明",
+            meta.weather || "",
+            meta.location || "",
+            JSON.stringify(tags),
+            wordCount,
+            nowIso,
+            nowIso
+          )
+      );
       importedCount++;
     }
 
-    await env.DB
-      .prepare(
-        `INSERT INTO google_drive_map
-         (entity_key, drive_file_id, folder_name, file_name, local_updated_at, drive_modified_time, synced_at)
-         VALUES (?, ?, 'Diary', ?, ?, ?, ?)
-         ON CONFLICT(entity_key) DO UPDATE SET
-          drive_file_id = excluded.drive_file_id,
-          file_name = excluded.file_name,
-          local_updated_at = excluded.local_updated_at,
-          drive_modified_time = excluded.drive_modified_time,
-          synced_at = excluded.synced_at`
-      )
-      .bind(`diary:${diaryId}`, f.id, f.name, nowIso, f.modifiedTime || nowIso, nowIso)
-      .run();
+    writeStmts.push(
+      env.DB
+        .prepare(
+          `INSERT INTO google_drive_map
+           (entity_key, drive_file_id, folder_name, file_name, local_updated_at, drive_modified_time, synced_at)
+           VALUES (?, ?, 'Diary', ?, ?, ?, ?)
+           ON CONFLICT(entity_key) DO UPDATE SET
+            drive_file_id = excluded.drive_file_id,
+            file_name = excluded.file_name,
+            local_updated_at = excluded.local_updated_at,
+            drive_modified_time = excluded.drive_modified_time,
+            synced_at = excluded.synced_at`
+        )
+        .bind(`diary:${diaryId}`, f.id, f.name, nowIso, f.modifiedTime || nowIso, nowIso)
+    );
+  }
+
+  if (writeStmts.length) {
+    const syncStamp = new Date().toISOString();
+    writeStmts.push(
+      env.DB
+        .prepare("UPDATE google_connections SET last_drive_sync_at = ? WHERE id = 'primary'")
+        .bind(syncStamp)
+    );
+    await d1BatchWrite(env.DB, writeStmts, 60);
   }
 
   const allRes = await env.DB.prepare("SELECT * FROM diaries ORDER BY diary_date DESC, created_at DESC").all();
@@ -1873,15 +2105,20 @@ export async function handleGoogleDriveUploadBook(request, env, bookKey) {
 
   const reqUrl = new URL(request.url);
   const rawName = reqUrl.searchParams.get("fileName") || request.headers.get("x-book-filename") || `${bookKey}.epub`;
-  const fileName = sanitizeFileSegment(decodeURIComponent(rawName), `${bookKey}.epub`);
+  let decodedName = rawName;
+  try { decodedName = decodeURIComponent(rawName); } catch {}
+  const fileName = sanitizeFileSegment(decodedName, `${bookKey}.epub`);
   const mimeType = request.headers.get("content-type") || "application/octet-stream";
 
-  const buf = await request.arrayBuffer();
-  if (!buf.byteLength) {
-    return jsonResponse({ error: "上传电子书内容为空" }, 400);
-  }
-  if (buf.byteLength > MAX_DRIVE_BOOK_BYTES) {
+  // Validate Content-Length up front BEFORE reading request.body to prevent 90MB double-copy OOM
+  const rawContentLen = request.headers.get("content-length");
+  const contentLen = rawContentLen !== null ? Number(rawContentLen) : -1;
+  if (Number.isFinite(contentLen) && contentLen > MAX_DRIVE_BOOK_BYTES) {
+    await cancelBodyQuietly(request);
     return jsonResponse({ error: "单本电子书超过 45MB 边缘上传上限，建议压缩后同步。" }, 413);
+  }
+  if (contentLen === 0 || !request.body) {
+    return jsonResponse({ error: "上传电子书内容为空" }, 400);
   }
 
   const { folders } = await ensureDriveFolders(env, access);
@@ -1892,13 +2129,40 @@ export async function handleGoogleDriveUploadBook(request, env, bookKey) {
     .first();
 
   const fetcher = getGoogleFetcher(env);
-  const uploaded = await upsertDriveBinaryFile(fetcher, access.accessToken, {
+  const isMockFetcher = typeof env.__GOOGLE_FETCH === "function";
+  let uploaded = null;
+  let finalSize = contentLen > 0 ? contentLen : 0;
+
+  const streamRes = await uploadDriveStreamResumable(fetcher, access.accessToken, {
     existingFileId: existing?.drive_file_id || null,
     parentId: folders.Books,
     fileName,
     mimeType,
-    bytes: new Uint8Array(buf)
+    bodyStream: request.body,
+    contentLen: contentLen > 0 ? contentLen : 0,
+    isMockFetcher
   });
+
+  if (streamRes.fallbackMultipart) {
+    const buf = await request.arrayBuffer();
+    if (!buf.byteLength) return jsonResponse({ error: "上传电子书内容为空" }, 400);
+    if (buf.byteLength > MAX_DRIVE_BOOK_BYTES) {
+      return jsonResponse({ error: "单本电子书超过 45MB 边缘上传上限，建议压缩后同步。" }, 413);
+    }
+    finalSize = buf.byteLength;
+    uploaded = await upsertDriveBinaryFile(fetcher, access.accessToken, {
+      existingFileId: existing?.drive_file_id || null,
+      parentId: folders.Books,
+      fileName,
+      mimeType,
+      bytes: new Uint8Array(buf)
+    });
+  } else if (streamRes.error) {
+    return jsonResponse({ error: streamRes.error }, streamRes.status || 502);
+  } else {
+    uploaded = streamRes.uploaded;
+    finalSize = Number(uploaded.size || finalSize || 0);
+  }
 
   const nowIso = new Date().toISOString();
   await env.DB
@@ -1921,7 +2185,7 @@ export async function handleGoogleDriveUploadBook(request, env, bookKey) {
     bookKey,
     driveFileId: uploaded.id,
     fileName,
-    size: buf.byteLength,
+    size: finalSize,
     syncedAt: nowIso
   });
 }
@@ -1950,6 +2214,7 @@ export async function handleGoogleDriveDownloadBook(env, bookKey) {
     { headers: { Authorization: `Bearer ${access.accessToken}` } }
   );
   if (!mediaRes.ok) {
+    await cancelBodyQuietly(mediaRes);
     return jsonResponse({ error: "从 Google 云盘拉取电子书失败" }, 502);
   }
 
@@ -1976,7 +2241,7 @@ function roleDisplayZh(role) {
 }
 
 function buildWithNanaPhotoFileName(row, ext) {
-  const dateStr = String(row.taken_date || row.created_at || "").slice(0, 10) || "photo";
+  const dateStr = row.taken_date ? toShanghaiDateStr(row.taken_date, "photo") : toShanghaiDateStr(row.created_at, "photo");
   const city = sanitizeFileSegment(row.city || "", "");
   const title = sanitizeFileSegment(row.title || row.caption || "", "合影");
   const who = roleDisplayZh(row.uploaded_by);
@@ -1985,7 +2250,7 @@ function buildWithNanaPhotoFileName(row, ext) {
 }
 
 function buildGymPhotoFileName(row, ext) {
-  const dateStr = String(row.taken_date || row.created_at || "").slice(0, 10) || "physique";
+  const dateStr = row.taken_date ? toShanghaiDateStr(row.taken_date, "physique") : toShanghaiDateStr(row.created_at, "physique");
   const who = roleDisplayZh(row.owner_role);
   const pose = sanitizeFileSegment(row.pose || "front", "front");
   const vis = row.visibility === "shared" ? "shared" : "private";
@@ -2061,7 +2326,7 @@ function formatGymChatMarkdown(rows) {
   const ordered = [...(rows || [])].reverse();
   for (const m of ordered) {
     if (Number(m.recalled) === 1) continue;
-    const ts = String(m.created_at || "").slice(0, 16).replace("T", " ");
+    const ts = toShanghaiDateTimeStr(m.created_at);
     const who = roleDisplayZh(m.from_role);
     let body = m.text_content || "";
     if (!body && m.msg_type && m.msg_type !== "text") body = `[${m.msg_type}]`;
@@ -2102,7 +2367,7 @@ export async function mirrorWithNanaLetterToDrive(env, letterRow) {
     if (!letterRow?.id) return null;
     const access = await getValidGoogleAccess(env);
     if (!access || !access.conn.settings?.autoDriveSync) return null;
-    const dateStr = String(letterRow.created_at || "").slice(0, 10) || "letter";
+    const dateStr = toShanghaiDateStr(letterRow.created_at, "letter");
     const slug = sanitizeFileSegment(letterRow.title || "信笺", "letter");
     const fileName = `${dateStr}-${roleDisplayZh(letterRow.author)}-${slug}-${letterRow.id.slice(-4)}.md`;
     return await upsertMappedDriveBinary(env, access, {
@@ -2200,8 +2465,31 @@ export async function mirrorWithNanaRecordsToDrive(env, scope = "all", existingA
         env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all().catch(() => ({ results: [] })),
         env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 80").all().catch(() => ({ results: [] }))
       ]);
-      // Strip password hashes before archiving cottage state to Drive
-      const safeProfile = profileRow ? { ...profileRow, partner_pass_hash: undefined, him_code_hash: undefined, her_code_hash: undefined } : null;
+      // Strip all auth secrets (hashes, salts, invite hashes, phoneAuth) before archiving cottage state to Drive
+      const safeProfile = profileRow
+        ? {
+            ...profileRow,
+            partner_pass_hash: undefined,
+            partner_pass_salt: undefined,
+            partner_invite_hash: undefined,
+            him_code_hash: undefined,
+            her_code_hash: undefined
+          }
+        : null;
+      let safeV2 = null;
+      if (v2Row) {
+        let safePrefsJson = v2Row.prefs_json || "{}";
+        try {
+          const parsedPrefs = JSON.parse(safePrefsJson);
+          if (parsedPrefs && typeof parsedPrefs === "object") {
+            delete parsedPrefs.phoneAuth;
+            delete parsedPrefs.himCodeHash;
+            delete parsedPrefs.himCodeSalt;
+            safePrefsJson = JSON.stringify(parsedPrefs);
+          }
+        } catch {}
+        safeV2 = { ...v2Row, prefs_json: safePrefsJson };
+      }
       await upsertMappedDriveBinary(env, access, {
         entityKey: "wn_archive:cottage-state",
         folderKey: "WithNanaMemories",
@@ -2213,7 +2501,7 @@ export async function mirrorWithNanaRecordsToDrive(env, scope = "all", existingA
               updatedAt: nowIso,
               profile: safeProfile,
               home: homeRow || null,
-              cottageV2: v2Row || null,
+              cottageV2: safeV2,
               pets: petsRes?.results || [],
               petLogs: logsRes?.results || []
             },
@@ -2235,6 +2523,8 @@ export async function mirrorWithNanaRecordsToDrive(env, scope = "all", existingA
 export async function mirrorGymPhotoToDrive(env, photoRow) {
   try {
     if (!photoRow?.id) return null;
+    // Privacy invariant: NEVER mirror partner's ('her') private physique photos to owner's ('him') Google Drive!
+    if (photoRow.owner_role === "her" && photoRow.visibility !== "shared") return null;
     const access = await getValidGoogleAccess(env);
     if (!access || !access.conn.settings?.autoDriveSync) return null;
     const rawData = photoRow.image_data || photoRow.thumb_data || "";
@@ -2273,7 +2563,7 @@ export async function mirrorGymChatMediaToDrive(env, msgRow, existingAccess = nu
     if (!parsed) return null;
     const access = existingAccess || (await getValidGoogleAccess(env));
     if (!access || !access.conn.settings?.autoDriveSync) return null;
-    const dateStr = String(msgRow.created_at || "").slice(0, 10) || "media";
+    const dateStr = toShanghaiDateStr(msgRow.created_at, "media");
     const who = roleDisplayZh(msgRow.from_role);
     const kind = msgRow.msg_type === "voice" ? "voice" : "photo";
     const fileName = `${dateStr}-${who}-${kind}-${msgRow.id.slice(-5)}.${parsed.ext}`;
@@ -2343,7 +2633,9 @@ export async function mirrorGymRecordsToDrive(env, scope = "all", existingAccess
         .prepare(
           `SELECT id, owner_role, taken_date, pose, visibility, width, height, weight_kg, body_fat_pct,
                   waist_cm, note, cheered_by_partner, cheer_note, created_at, updated_at
-           FROM gym_photos ORDER BY taken_date DESC, created_at DESC`
+           FROM gym_photos
+           WHERE NOT (owner_role = 'her' AND visibility != 'shared')
+           ORDER BY taken_date DESC, created_at DESC`
         )
         .all();
       await upsertMappedDriveBinary(env, access, {
@@ -2488,14 +2780,15 @@ export async function trashDriveEntity(env, entityKey) {
     const access = await getValidGoogleAccess(env);
     if (!access) return false;
     const fetcher = getGoogleFetcher(env);
-    await fetcher(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(mapRow.drive_file_id)}`, {
+    const trashRes = await fetcher(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(mapRow.drive_file_id)}`, {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${access.accessToken}`,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ trashed: true })
-    }).catch(() => {});
+    }).catch(() => null);
+    await cancelBodyQuietly(trashRes);
     await env.DB.prepare("DELETE FROM google_drive_map WHERE entity_key = ?").bind(entityKey).run();
     return true;
   } catch (err) {
@@ -2520,7 +2813,10 @@ export async function readDriveEntityBinary(env, entityKey) {
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(mapRow.drive_file_id)}?alt=media`,
       { headers: { Authorization: `Bearer ${access.accessToken}` } }
     );
-    if (!mediaRes.ok) return null;
+    if (!mediaRes.ok) {
+      await cancelBodyQuietly(mediaRes);
+      return null;
+    }
     const buf = await mediaRes.arrayBuffer();
     const ct = mediaRes.headers.get("content-type") || (mapRow.file_name?.endsWith(".webp") ? "image/webp" : mapRow.file_name?.endsWith(".png") ? "image/png" : "image/jpeg");
     return { bytes: new Uint8Array(buf), mimeType: ct, fileName: mapRow.file_name || "" };
@@ -2591,9 +2887,13 @@ export async function handleGoogleDriveSyncCoupleBatch(request, env) {
     }
   }
 
-  // 2. Incremental Gym Physique Photos
+  // 2. Incremental Gym Physique Photos (strictly exclude her's private physique photos!)
   const gymPhotoMeta = await env.DB
-    .prepare("SELECT id, updated_at, created_at FROM gym_photos ORDER BY taken_date DESC, created_at DESC")
+    .prepare(
+      `SELECT id, updated_at, created_at FROM gym_photos
+       WHERE NOT (owner_role = 'her' AND visibility != 'shared')
+       ORDER BY taken_date DESC, created_at DESC`
+    )
     .all()
     .catch(() => ({ results: [] }));
   for (const meta of gymPhotoMeta.results || []) {
@@ -2657,7 +2957,7 @@ export async function handleGoogleDriveSyncCoupleBatch(request, env) {
     await upsertMappedDriveBinary(env, access, {
       entityKey: key,
       folderKey: "WithNanaLetters",
-      fileName: `${String(lRow.created_at || "").slice(0, 10) || "letter"}-${roleDisplayZh(lRow.author)}-${sanitizeFileSegment(lRow.title || "信笺", "letter")}-${lRow.id.slice(-4)}.md`,
+      fileName: `${toShanghaiDateStr(lRow.created_at, "letter")}-${roleDisplayZh(lRow.author)}-${sanitizeFileSegment(lRow.title || "信笺", "letter")}-${lRow.id.slice(-4)}.md`,
       mimeType: "text/markdown; charset=utf-8",
       bytes: textEncoder.encode(formatWithNanaLetterMarkdown(lRow)),
       localUpdatedAt: stamp,
@@ -2715,7 +3015,7 @@ export async function catchUpCoupleDriveInBackground(env, batchLimit = 10) {
       .prepare(
         `SELECT
           (SELECT COUNT(*) FROM wn_photos p WHERE NOT EXISTS (SELECT 1 FROM google_drive_map m WHERE m.entity_key = 'wn_photo:' || p.id)) AS unsynced_wn,
-          (SELECT COUNT(*) FROM gym_photos g WHERE NOT EXISTS (SELECT 1 FROM google_drive_map m WHERE m.entity_key = 'gym_photo:' || g.id)) AS unsynced_gym,
+          (SELECT COUNT(*) FROM gym_photos g WHERE NOT (g.owner_role = 'her' AND g.visibility != 'shared') AND NOT EXISTS (SELECT 1 FROM google_drive_map m WHERE m.entity_key = 'gym_photo:' || g.id)) AS unsynced_gym,
           (SELECT COUNT(*) FROM google_drive_map WHERE entity_key IN ('wn_archive:reunions-md','gym_archive:workouts-md')) AS archives_ok`
       )
       .first()
@@ -2758,7 +3058,10 @@ async function assertTrackInWithNanaMusic(env, access, safeId) {
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?fields=id,name,parents,trashed,modifiedTime`,
     { headers: { Authorization: `Bearer ${access.accessToken}` } }
   );
-  if (!metaRes.ok) return false;
+  if (!metaRes.ok) {
+    await cancelBodyQuietly(metaRes);
+    return false;
+  }
   const meta = await metaRes.json().catch(() => null);
   if (!meta || meta.trashed || !Array.isArray(meta.parents) || !meta.parents.includes(folders.WithNanaMusic)) {
     return false;
@@ -2833,7 +3136,10 @@ export async function listWithNanaDriveMusic(env, opts = {}) {
       `https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime)&orderBy=name&pageSize=500${tokenPart}`,
       { headers: { Authorization: `Bearer ${access.accessToken}` } }
     );
-    if (!listRes.ok) break;
+    if (!listRes.ok) {
+      await cancelBodyQuietly(listRes);
+      break;
+    }
     const data = await listRes.json().catch(() => ({}));
     const files = Array.isArray(data?.files) ? data.files : [];
     for (const f of files) {
@@ -2921,22 +3227,54 @@ export async function uploadWithNanaDriveMusic(request, env) {
       });
     }
   }
-  const buf = await request.arrayBuffer();
-  if (!buf.byteLength) return jsonResponse({ error: "音频文件内容为空" }, 400);
-  if (buf.byteLength > MAX_DRIVE_AUDIO_BYTES) {
+  // Validate Content-Length up front BEFORE reading request.body to prevent Worker RAM OOM
+  const rawContentLen = request.headers.get("content-length");
+  const contentLen = rawContentLen !== null ? Number(rawContentLen) : -1;
+  if (Number.isFinite(contentLen) && contentLen > MAX_DRIVE_AUDIO_BYTES) {
+    await cancelBodyQuietly(request);
     return jsonResponse({ error: "单首音频超过 25MB 上限，请压缩为标准 MP3 后上传" }, 413);
+  }
+  if (contentLen === 0 || !request.body) {
+    return jsonResponse({ error: "音频文件内容为空" }, 400);
   }
 
   const { folders } = await ensureCoupleDriveFolders(env, access);
   const fetcher = getGoogleFetcher(env);
+  const isMockFetcher = typeof env.__GOOGLE_FETCH === "function";
   const mimeType = guessAudioMime(fileName, request.headers.get("content-type") || "audio/mpeg");
-  const uploaded = await upsertDriveBinaryFile(fetcher, access.accessToken, {
+  let uploaded = null;
+  let finalSize = contentLen > 0 ? contentLen : 0;
+
+  const streamRes = await uploadDriveStreamResumable(fetcher, access.accessToken, {
     existingFileId: null,
     parentId: folders.WithNanaMusic,
     fileName,
     mimeType,
-    bytes: new Uint8Array(buf)
+    bodyStream: request.body,
+    contentLen: contentLen > 0 ? contentLen : 0,
+    isMockFetcher
   });
+
+  if (streamRes.fallbackMultipart) {
+    const buf = await request.arrayBuffer();
+    if (!buf.byteLength) return jsonResponse({ error: "音频文件内容为空" }, 400);
+    if (buf.byteLength > MAX_DRIVE_AUDIO_BYTES) {
+      return jsonResponse({ error: "单首音频超过 25MB 上限，请压缩为标准 MP3 后上传" }, 413);
+    }
+    finalSize = buf.byteLength;
+    uploaded = await upsertDriveBinaryFile(fetcher, access.accessToken, {
+      existingFileId: null,
+      parentId: folders.WithNanaMusic,
+      fileName,
+      mimeType,
+      bytes: new Uint8Array(buf)
+    });
+  } else if (streamRes.error) {
+    return jsonResponse({ error: streamRes.error }, streamRes.status || 502);
+  } else {
+    uploaded = streamRes.uploaded;
+    finalSize = Number(uploaded.size || finalSize || 0);
+  }
 
   const nowIso = new Date().toISOString();
   const entityKey = `wn_music:${uploaded.id}`;
@@ -2965,7 +3303,7 @@ export async function uploadWithNanaDriveMusic(request, env) {
       title: meta.title,
       artist: meta.artist,
       mimeType,
-      size: buf.byteLength,
+      size: finalSize,
       modifiedTime: uploaded.modifiedTime || nowIso,
       streamUrl: `/api/journal/withnana/music/${encodeURIComponent(uploaded.id)}/stream`
     }
@@ -2987,11 +3325,12 @@ export async function deleteWithNanaDriveMusic(env, trackId) {
   if (!allowed) return jsonResponse({ error: "该文件不属于小屋唱片曲库，已拒绝访问" }, 403);
 
   const fetcher = getGoogleFetcher(env);
-  await fetcher(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}`, {
+  const delRes = await fetcher(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}`, {
     method: "PATCH",
     headers: { Authorization: `Bearer ${access.accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ trashed: true })
-  }).catch(() => {});
+  }).catch(() => null);
+  await cancelBodyQuietly(delRes);
   await env.DB
     .prepare("DELETE FROM google_drive_map WHERE entity_key = ? OR drive_file_id = ?")
     .bind(`wn_music:${safeId}`, safeId)
@@ -3001,13 +3340,22 @@ export async function deleteWithNanaDriveMusic(env, trackId) {
   return jsonResponse({ ok: true, deleted: safeId });
 }
 
-export async function streamWithNanaDriveMusic(request, env, trackId) {
+export async function streamWithNanaDriveMusic(request, env, trackId, scheduleBg = null) {
   const safeId = String(trackId || "").replace(/[^A-Za-z0-9_-]/g, "");
   if (!safeId) return jsonResponse({ error: "无效音轨 ID" }, 400);
+
+  const method = (request.method || "GET").toUpperCase();
+  const rangeHdr = request.headers.get("range") || "";
+  const isRangeReq = /^bytes=\d+-\d*$/i.test(rangeHdr.trim());
+  const runBg = typeof scheduleBg === "function" ? scheduleBg : (p) => p;
+  const trackEtag = `"wn-music-${safeId}"`;
+
+  // Verify the requested Drive ID belongs strictly to WithNanaMusic before serving (even on ETag / cache hits!)
   let access;
   try {
     access = await getValidGoogleAccess(env);
   } catch {
+    _videoTokenCache = { token: "", expiresAtMs: 0 };
     return jsonResponse({ error: "Google 云盘授权已失效" }, 401);
   }
   if (!access) return jsonResponse({ error: "尚未绑定 Google 云盘" }, 400);
@@ -3015,33 +3363,153 @@ export async function streamWithNanaDriveMusic(request, env, trackId) {
   const allowed = await assertTrackInWithNanaMusic(env, access, safeId);
   if (!allowed) return jsonResponse({ error: "该音频不属于小屋唱片曲库，已拒绝访问" }, 403);
 
+  if (!isRangeReq && request.headers.get("if-none-match") === trackEtag) {
+    return new Response(null, {
+      status: 304,
+      headers: securityHeaders({
+        ETag: trackEtag,
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, max-age=86400",
+        Vary: "Cookie"
+      })
+    });
+  }
+
+  // Authenticated Edge Cache (caches.default) for HEAD & Range chunks (206 wrapped as 200)
+  const edgeCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
+  const cacheKeyUrl = `https://wn-music-edge.internal/v1/${safeId}/${method === "HEAD" ? "head" : encodeURIComponent(rangeHdr || "full")}`;
+  const cacheReq = new Request(cacheKeyUrl, { method: "GET" });
+  if (edgeCache && (method === "HEAD" || isRangeReq)) {
+    try {
+      const hit = await edgeCache.match(cacheReq);
+      if (hit) {
+        const origStatus = Number(hit.headers.get("x-orig-status") || hit.status) || 200;
+        const hitHeaders = new Headers(hit.headers);
+        hitHeaders.delete("x-orig-status");
+        hitHeaders.set("Cache-Control", "private, max-age=86400");
+        hitHeaders.set("X-Edge-Audio-Cache", "HIT");
+        return new Response(method === "HEAD" ? null : hit.body, {
+          status: origStatus,
+          headers: hitHeaders
+        });
+      }
+    } catch {}
+  }
+
+  let accessToken = "";
+  try {
+    accessToken = await getFastGoogleAccessToken(env);
+  } catch {
+    _videoTokenCache = { token: "", expiresAtMs: 0 };
+    return jsonResponse({ error: "Google 云盘授权已失效" }, 401);
+  }
+  if (!accessToken) accessToken = access.accessToken;
   const fetcher = getGoogleFetcher(env);
-  const reqHeaders = { Authorization: `Bearer ${access.accessToken}` };
-  const rangeHdr = request.headers.get("range");
+
+  if (method === "HEAD") {
+    let meta = _videoMetaCache.get(`music:${safeId}`);
+    if (!meta || Date.now() - meta.cachedAtMs > 10 * 60 * 1000) {
+      let mRes = await fetcher(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?fields=size,mimeType,name,md5Checksum`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      if (mRes.status === 401) {
+        await cancelBodyQuietly(mRes);
+        _videoTokenCache = { token: "", expiresAtMs: 0 };
+        accessToken = await getFastGoogleAccessToken(env).catch(() => "");
+        if (accessToken) {
+          mRes = await fetcher(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?fields=size,mimeType,name,md5Checksum`,
+            { headers: { Authorization: `Bearer ${accessToken}` } }
+          );
+        }
+      }
+      if (!mRes.ok) {
+        const st = mRes.status;
+        await cancelBodyQuietly(mRes);
+        return jsonResponse({ error: "无法获取唱片音频信息" }, st === 404 ? 404 : 502);
+      }
+      const mj = await mRes.json().catch(() => ({}));
+      meta = {
+        size: String(mj.size || ""),
+        mimeType: guessAudioMime(mj.name || "", mj.mimeType || "audio/mpeg"),
+        etag: mj.md5Checksum ? `"${mj.md5Checksum}"` : trackEtag,
+        cachedAtMs: Date.now()
+      };
+      setBoundedCache(_videoMetaCache, `music:${safeId}`, meta, 128);
+    }
+    const headHeaders = securityHeaders({
+      "Content-Type": meta.mimeType,
+      "Accept-Ranges": "bytes",
+      ...(meta.size ? { "Content-Length": meta.size } : {}),
+      ETag: meta.etag || trackEtag,
+      "Cache-Control": "private, max-age=86400",
+      "X-Edge-Audio-Cache": "MISS"
+    });
+    const headResp = new Response(null, { status: 200, headers: headHeaders });
+    if (edgeCache) {
+      const ch = new Headers(headHeaders);
+      ch.set("Cache-Control", "public, max-age=86400");
+      ch.set("X-Orig-Status", "200");
+      runBg(edgeCache.put(cacheReq, new Response("", { status: 200, headers: ch })).catch(() => {}));
+    }
+    return headResp;
+  }
+
+  const reqHeaders = { Authorization: `Bearer ${accessToken}` };
   if (rangeHdr) reqHeaders.Range = rangeHdr;
 
-  const mediaRes = await fetcher(
+  let mediaRes = await fetcher(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?alt=media`,
     { headers: reqHeaders }
   );
+  if (mediaRes.status === 401) {
+    await cancelBodyQuietly(mediaRes);
+    _videoTokenCache = { token: "", expiresAtMs: 0 };
+    accessToken = await getFastGoogleAccessToken(env).catch(() => "");
+    if (accessToken) {
+      reqHeaders.Authorization = `Bearer ${accessToken}`;
+      mediaRes = await fetcher(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?alt=media`,
+        { headers: reqHeaders }
+      );
+    }
+  }
   if (!mediaRes.ok && mediaRes.status !== 206) {
-    return jsonResponse({ error: "无法从云盘读取该唱片音频" }, mediaRes.status === 404 ? 404 : 502);
+    const st = mediaRes.status;
+    await cancelBodyQuietly(mediaRes);
+    return jsonResponse({ error: "无法从云盘读取该唱片音频" }, st === 404 ? 404 : 502);
   }
 
   const outHeaders = {
     "Content-Type": mediaRes.headers.get("content-type") || "audio/mpeg",
     "Accept-Ranges": "bytes",
-    "Cache-Control": "private, max-age=86400"
+    ETag: trackEtag,
+    "Cache-Control": "private, max-age=86400",
+    "X-Edge-Audio-Cache": "MISS"
   };
   const contentRange = mediaRes.headers.get("content-range");
   const contentLength = mediaRes.headers.get("content-length");
   if (contentRange) outHeaders["Content-Range"] = contentRange;
   if (contentLength) outHeaders["Content-Length"] = contentLength;
 
-  return new Response(mediaRes.body || (await mediaRes.arrayBuffer()), {
-    status: mediaRes.status === 206 ? 206 : 200,
+  const status = mediaRes.status === 206 ? 206 : 200;
+  const resp = new Response(mediaRes.body || (await mediaRes.arrayBuffer()), {
+    status,
     headers: securityHeaders(outHeaders)
   });
+
+  const clNum = Number(contentLength || 0);
+  if (edgeCache && status === 206 && clNum > 0 && clNum <= 4_500_000) {
+    try {
+      const cacheCopy = resp.clone();
+      const cacheHeaders = new Headers(cacheCopy.headers);
+      cacheHeaders.set("Cache-Control", "public, max-age=86400");
+      cacheHeaders.set("X-Orig-Status", "206");
+      runBg(edgeCache.put(cacheReq, new Response(cacheCopy.body, { status: 200, headers: cacheHeaders })).catch(() => {}));
+    } catch {}
+  }
+  return resp;
 }
 
 /* ============================================================================
@@ -3085,9 +3553,12 @@ export async function uploadGymGuideVideoToDrive(request, env, guideId, { fileNa
     })
   });
   if (!initRes.ok) {
-    return { ok: false, status: 502, error: `云盘上传初始化失败 (${initRes.status})` };
+    const st = initRes.status;
+    await cancelBodyQuietly(initRes);
+    return { ok: false, status: 502, error: `云盘上传初始化失败 (${st})` };
   }
   const uploadUrl = initRes.headers.get("location");
+  await cancelBodyQuietly(initRes);
   if (!uploadUrl) {
     return { ok: false, status: 502, error: "未能获取云盘续传地址" };
   }
@@ -3101,7 +3572,9 @@ export async function uploadGymGuideVideoToDrive(request, env, guideId, { fileNa
     body: request.body
   });
   if (!upRes.ok) {
-    return { ok: false, status: 502, error: `视频写入云盘失败 (${upRes.status})` };
+    const st = upRes.status;
+    await cancelBodyQuietly(upRes);
+    return { ok: false, status: 502, error: `视频写入云盘失败 (${st})` };
   }
   const uploaded = await upRes.json().catch(() => null);
   if (!uploaded?.id) {
@@ -3135,8 +3608,18 @@ export async function uploadGymGuideVideoToDrive(request, env, guideId, { fileNa
 
 // In-isolate hot memoization for video Range requests (eliminates 2 D1 queries per 206 chunk -> 0.01ms!)
 let _videoTokenCache = { token: "", expiresAtMs: 0 };
-const _videoMetaCache = new Map(); // driveFileId -> { size, mimeType, cachedAtMs }
+const _videoMetaCache = new Map(); // driveFileId -> { size, mimeType, cachedAtMs } (bounded <= 128 entries)
 let _videoHmacKeyCache = { secret: "", key: null };
+
+function setBoundedCache(map, key, val, maxEntries = 128) {
+  if (map.has(key)) map.delete(key);
+  while (map.size >= maxEntries) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+  map.set(key, val);
+}
 
 async function getVideoHmacKey(secret) {
   const sec = String(secret || "");
@@ -3251,7 +3734,11 @@ export async function streamGymGuideVideoFromDrive(request, env, driveFileId, sc
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(safeId)}?fields=size,mimeType,md5Checksum`,
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
-      if (!mRes.ok) return jsonResponse({ error: "无法获取教学视频信息" }, mRes.status === 404 ? 404 : 502);
+      if (!mRes.ok) {
+        const st = mRes.status;
+        await cancelBodyQuietly(mRes);
+        return jsonResponse({ error: "无法获取教学视频信息" }, st === 404 ? 404 : 502);
+      }
       const mj = await mRes.json().catch(() => ({}));
       const rawMime = String(mj.mimeType || "").toLowerCase();
       meta = {
@@ -3260,7 +3747,7 @@ export async function streamGymGuideVideoFromDrive(request, env, driveFileId, sc
         etag: mj.md5Checksum ? `"${mj.md5Checksum}"` : `"gv-${safeId}"`,
         cachedAtMs: Date.now()
       };
-      _videoMetaCache.set(safeId, meta);
+      setBoundedCache(_videoMetaCache, safeId, meta, 128);
     }
     const headHeaders = securityHeaders({
       "Content-Type": meta.mimeType,
@@ -3293,6 +3780,7 @@ export async function streamGymGuideVideoFromDrive(request, env, driveFileId, sc
     { headers: reqHeaders }
   );
   if (mediaRes.status === 401) {
+    await cancelBodyQuietly(mediaRes);
     _videoTokenCache = { token: "", expiresAtMs: 0 };
     accessToken = await getFastGoogleAccessToken(env).catch(() => "");
     if (accessToken) {
@@ -3304,7 +3792,9 @@ export async function streamGymGuideVideoFromDrive(request, env, driveFileId, sc
     }
   }
   if (!mediaRes.ok && mediaRes.status !== 206) {
-    return jsonResponse({ error: "无法从云盘读取教学视频" }, mediaRes.status === 404 ? 404 : 502);
+    const st = mediaRes.status;
+    await cancelBodyQuietly(mediaRes);
+    return jsonResponse({ error: "无法从云盘读取教学视频" }, st === 404 ? 404 : 502);
   }
 
   const rawCt = String(mediaRes.headers.get("content-type") || "").toLowerCase();

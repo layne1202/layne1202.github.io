@@ -25,6 +25,7 @@
 
   let heatTimerId = 0;
   let heatRemainingSec = 0;
+  let heatEndAtMs = 0;
   let heatRunning = false;
   let hostRef = null;
   let lastRenderSig = "";
@@ -63,14 +64,32 @@
     }
   }
 
+  function syncHeatFromWallClock() {
+    if (!heatRunning || !heatEndAtMs) return;
+    const rem = Math.max(0, Math.ceil((heatEndAtMs - Date.now()) / 1000));
+    heatRemainingSec = rem;
+    if (rem <= 0) {
+      stopHeatTimer(true);
+      return;
+    }
+    syncHeatDom();
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && heatRunning) {
+      syncHeatFromWallClock();
+    }
+  });
+
   function stopHeatTimer(finished = false) {
     if (heatTimerId) {
       clearInterval(heatTimerId);
       heatTimerId = 0;
     }
     heatRunning = false;
+    heatEndAtMs = 0;
+    heatRemainingSec = 0;
     if (finished) {
-      heatRemainingSec = 0;
       try { window.WithNanaCottageData?.CottageAudio?.playFoley?.("chime"); } catch {}
       hostRef?.showToast?.("🫖 15 分钟热敷完成啦，喝两口温水慢慢歇会儿 ♡", 3800);
     }
@@ -79,27 +98,25 @@
 
   function toggleHeatTimer() {
     if (heatRunning) {
+      if (heatEndAtMs) {
+        heatRemainingSec = Math.max(1, Math.ceil((heatEndAtMs - Date.now()) / 1000));
+      }
       if (heatTimerId) {
         clearInterval(heatTimerId);
         heatTimerId = 0;
       }
       heatRunning = false;
+      heatEndAtMs = 0;
       syncHeatDom();
       return;
     }
     if (heatRemainingSec <= 0) heatRemainingSec = 15 * 60;
     heatRunning = true;
+    heatEndAtMs = Date.now() + heatRemainingSec * 1000;
     try { window.WithNanaCottageData?.CottageAudio?.playFoley?.("chime"); } catch {}
     hostRef?.showToast?.("🔥 已开启 15 分钟暖宝宝热敷陪伴，乖乖盖好小毯子 ♡", 3000);
     syncHeatDom();
-    heatTimerId = window.setInterval(() => {
-      heatRemainingSec -= 1;
-      if (heatRemainingSec <= 0) {
-        stopHeatTimer(true);
-        return;
-      }
-      syncHeatDom();
-    }, 1000);
+    heatTimerId = window.setInterval(syncHeatFromWallClock, 1000);
   }
 
   function getLatestWarmCareNote(pcState) {

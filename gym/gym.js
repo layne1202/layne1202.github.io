@@ -101,6 +101,7 @@
   /* ==================== APPLICATION STATE ==================== */
   const state = {
     authenticated: false,
+    authConfirmed: false,
     viewer: { role: "him", isOwner: true, name: "振国", hasJournalSso: false },
     names: { him: "振国", her: "娜娜" },
     today: "",
@@ -155,8 +156,11 @@
     tlPlaying: false,
     tlSpeedMs: 1100,
     tlTimer: null,
-    tlActiveLayer: "a"
+    tlActiveLayer: "a",
+    tlSessionGen: 0
   };
+
+  let initialRouteApplied = false;
 
   /* ==================== UTILITIES ==================== */
   function escapeHtml(s) {
@@ -165,6 +169,19 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function hasFiniteNum(v) {
+    return v != null && v !== "" && Number.isFinite(Number(v));
+  }
+
+  function safeImageDataUrl(raw) {
+    if (typeof raw !== "string") return "";
+    const s = raw.trim();
+    if (!s) return "";
+    if (/^data:image\/(webp|jpeg|jpg|png|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return escapeHtml(s);
+    if (/^\/api\/[^\s"'<>]+$/.test(s)) return escapeHtml(s);
+    return "";
   }
 
   function getBeijingToday() {
@@ -280,8 +297,10 @@
     } catch {}
     const isDark = state.themeMode === "dark" || (state.themeMode === "auto" && isBeijingNight());
     document.documentElement.classList.toggle("is-kinetic-dark", isDark);
-    const meta = $("gym-theme-color");
+    const meta = $("gym-theme-color") || document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", isDark ? "#0B0D11" : "#F5F2EC");
+    const appleStatus = $("gym-apple-status-bar") || document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (appleStatus) appleStatus.setAttribute("content", isDark ? "black-translucent" : "default");
 
     const icon = state.themeMode === "auto" ? "◐" : state.themeMode === "dark" ? "☾" : "☀";
     const text = state.themeMode === "auto" ? "智能双境" : state.themeMode === "dark" ? "暗夜馆" : "晨光白";
@@ -528,6 +547,7 @@
 
   function showAuthGate(opts = {}) {
     state.authenticated = false;
+    state.authConfirmed = false;
     $("kr-app").hidden = true;
     $("kr-auth-gate").hidden = false;
     const sec = window.WithNanaSecurity;
@@ -659,6 +679,13 @@
       weeklyWorkouts: Math.max(1, Number(raw.weeklyWorkouts) || Number(raw.weeklySessions) || (role === "him" ? 4 : 3)),
       weeklyMinutes: Math.max(30, Number(raw.weeklyMinutes) || (role === "him" ? 180 : 150)),
       weeklyCardioKm: Math.max(1, Number(raw.weeklyCardioKm) || (role === "him" ? 15 : 10)),
+      targetWeightKg: hasFiniteNum(raw.targetWeightKg) ? Number(raw.targetWeightKg) : null,
+      targetBodyFatPct: hasFiniteNum(raw.targetBodyFatPct) ? Number(raw.targetBodyFatPct) : null,
+      targetWaistCm: hasFiniteNum(raw.targetWaistCm) ? Number(raw.targetWaistCm) : null,
+      challengeTitle:
+        typeof raw.challengeTitle === "string" && raw.challengeTitle.trim()
+          ? raw.challengeTitle.trim()
+          : "90天体态重塑计划",
       challengeTargetSessions: Math.max(4, Number(raw.challengeTargetSessions) || 40),
       challengeStartDate: raw.challengeStartDate || today,
       challengeEndDate: raw.challengeEndDate || shiftDate(today, 90)
@@ -690,10 +717,12 @@
 
       for (const w of list) {
         const t = normalizeSportType(w.type);
+        const durMin = Number(w.durationMin) || 0;
+        const kcal = Number(w.calories) || 0;
         activeDates.add(w.workoutDate);
-        totalMinutes += w.durationMin;
-        totalCalories += w.calories;
-        if (w.durationMin > longestSessionMin) longestSessionMin = w.durationMin;
+        totalMinutes += durMin;
+        totalCalories += kcal;
+        if (durMin > longestSessionMin) longestSessionMin = durMin;
         if ((t === "walk" || t === "incline") && w.distanceKm > longestRunKm) longestRunKm = w.distanceKm;
         if (["walk", "incline", "cycle"].includes(t) && w.distanceKm > longestCardioKm) longestCardioKm = w.distanceKm;
         if (t === "swim" && w.distanceKm) {
@@ -702,8 +731,8 @@
         }
         if (w.workoutDate >= weekStart && w.workoutDate <= today) {
           weekWorkouts += 1;
-          weekMinutes += w.durationMin;
-          weekCalories += Number(w.calories) || 0;
+          weekMinutes += durMin;
+          weekCalories += kcal;
           if (w.distanceKm && ["swim", "cycle", "walk", "incline"].includes(t)) {
             weekCardioKm += w.distanceKm;
           }
@@ -819,14 +848,16 @@
         today: d.today,
         weekStart: d.weekStart,
         workouts: (d.workouts || []).slice(0, 40),
-        photos: (d.photos || []).slice(0, 8).map((p) => {
-          if (!p || typeof p !== "object") return p;
-          const { imageData: _img, thumbData, ...rest } = p;
-          return {
-            ...rest,
-            thumbData: includeThumbs && typeof thumbData === "string" && thumbData.length <= 24000 ? thumbData : ""
-          };
-        }),
+        photos: (d.photos || [])
+          .filter((p) => p && typeof p === "object" && p.visibility !== "private")
+          .slice(0, 8)
+          .map((p) => {
+            const { imageData: _img, thumbData, ...rest } = p;
+            return {
+              ...rest,
+              thumbData: includeThumbs && typeof thumbData === "string" && thumbData.length <= 24000 ? thumbData : ""
+            };
+          }),
         metrics: (d.metrics || []).slice(0, 30),
         goals: d.goals,
         cheers: (d.cheers || []).slice(0, 20),
@@ -902,6 +933,7 @@
 
   function applyKineticBootPayload(d, isFinal = true) {
     state.authenticated = true;
+    state.authConfirmed = Boolean(isFinal);
     state.viewer = d.viewer || state.viewer;
     state.names = d.names || state.names;
     state.today = d.today || getBeijingToday();
@@ -949,10 +981,16 @@
     renderNavBadges();
     if (isFinal) window.KineticGuides?.onBoot?.();
     if (isFinal) window.KineticStrength?.onBoot?.();
-    const wantGuides =
-      window.location.hash === "#guides" || new URLSearchParams(window.location.search).get("tab") === "guides";
-    if (wantGuides) switchTab("guides");
-    else renderActiveTab();
+    if (!initialRouteApplied) {
+      initialRouteApplied = true;
+      const wantGuides =
+        window.location.hash === "#guides" || new URLSearchParams(window.location.search).get("tab") === "guides";
+      if (wantGuides) {
+        switchTab("guides");
+        return;
+      }
+    }
+    renderActiveTab();
   }
 
   async function bootKineticRoom() {
@@ -1071,6 +1109,7 @@
       return;
     }
     if (!["today", "transform", "logs", "guides"].includes(tab)) return;
+    initialRouteApplied = true;
     clearAllPeekingPhotos();
     state.activeTab = tab;
     document.querySelectorAll(".kr-view").forEach((sec) => {
@@ -1483,10 +1522,21 @@
   }
 
   function renderTransformView() {
-    const list = getFilteredPhotos();
-    const isViewingMine = state.photoOwnerFilter === "me";
     const banner = $("kr-compare-banner");
     const tl = $("kr-photo-timeline");
+    if (!state.authConfirmed) {
+      if (banner) {
+        banner.hidden = true;
+        banner.innerHTML = "";
+      }
+      if (tl) {
+        tl.innerHTML = `<div class="kr-empty"><strong>正在校验私密体态档案…</strong><p>服务端身份验证通过后立即安全呈现你的体态时间线</p></div>`;
+      }
+      return;
+    }
+
+    const list = getFilteredPhotos();
+    const isViewingMine = state.photoOwnerFilter === "me";
 
     // Dynamic partner shared count & 1-tap "Lock All Private" control
     const mySharedCount = state.photos.filter((p) => p.ownerRole === myRole() && p.visibility === "shared").length;
@@ -1512,19 +1562,19 @@
       const oldest = list[list.length - 1];
       const span = Math.max(0, daysBetween(oldest.takenDate, newest.takenDate));
       const dw =
-        oldest.weightKg !== null && newest.weightKg !== null
-          ? ` · 体重 ${newest.weightKg - oldest.weightKg >= 0 ? "+" : ""}${(newest.weightKg - oldest.weightKg).toFixed(1)} kg`
+        hasFiniteNum(oldest.weightKg) && hasFiniteNum(newest.weightKg)
+          ? ` · 体重 ${Number(newest.weightKg) - Number(oldest.weightKg) >= 0 ? "+" : ""}${(Number(newest.weightKg) - Number(oldest.weightKg)).toFixed(1)} kg`
           : "";
       const dwst =
-        oldest.waistCm !== null && newest.waistCm !== null
-          ? ` · 腰围 ${newest.waistCm - oldest.waistCm >= 0 ? "+" : ""}${(newest.waistCm - oldest.waistCm).toFixed(1)} cm`
+        hasFiniteNum(oldest.waistCm) && hasFiniteNum(newest.waistCm)
+          ? ` · 腰围 ${Number(newest.waistCm) - Number(oldest.waistCm) >= 0 ? "+" : ""}${(Number(newest.waistCm) - Number(oldest.waistCm)).toFixed(1)} cm`
           : "";
       banner.hidden = false;
       banner.innerHTML = `
         <div class="kr-cb-thumbs">
-          <img src="${oldest.thumbData}" alt="起点" class="kr-physique-photo" loading="lazy" decoding="async">
+          <img src="${safeImageDataUrl(oldest.thumbData)}" alt="起点" class="kr-physique-photo" loading="lazy" decoding="async">
           <span class="kr-cb-arrow">→</span>
-          <img src="${newest.thumbData}" alt="最新" class="kr-physique-photo" loading="lazy" decoding="async">
+          <img src="${safeImageDataUrl(newest.thumbData)}" alt="最新" class="kr-physique-photo" loading="lazy" decoding="async">
           <div class="kr-cb-copy">
             <strong>Day 1 ⇄ Day ${span + 1} · 一键滑动对比</strong>
             <small>${oldest.takenDate} → ${newest.takenDate}（跨度 ${span} 天${dw}${dwst}）</small>
@@ -1572,7 +1622,7 @@
             <span class="kr-tl-node" aria-hidden="true"></span>
             <div class="kr-tl-photo-wrap">
               <button type="button" class="kr-tl-photo-btn" data-open-photo="${escapeHtml(p.id)}" title="点击查看高清原图">
-                <img src="${p.thumbData}" alt="${escapeHtml(p.takenDate)} 体态照" class="kr-physique-photo" loading="lazy" decoding="async">
+                <img src="${safeImageDataUrl(p.thumbData)}" alt="${escapeHtml(p.takenDate)} 体态照" class="kr-physique-photo" loading="lazy" decoding="async">
                 <span class="kr-tl-pose-chip">${escapeHtml(POSE_LABELS[p.pose] || p.pose)}</span>
               </button>
               ${quickVisPill}
@@ -1587,9 +1637,9 @@
                   ${isViewingMine ? visBadge : ""}
                 </div>
                 <div class="kr-tl-stats">
-                  ${Number.isFinite(Number(p.weightKg)) && p.weightKg !== null && p.weightKg !== "" ? `<span class="kr-tag is-amber">体重 ${p.weightKg} kg</span>` : ""}
-                  ${Number.isFinite(Number(p.bodyFatPct)) && p.bodyFatPct !== null && p.bodyFatPct !== "" ? `<span class="kr-tag is-blue">体脂 ${p.bodyFatPct}%</span>` : ""}
-                  ${Number.isFinite(Number(p.waistCm)) && p.waistCm !== null && p.waistCm !== "" ? `<span class="kr-tag is-mint">腰围 ${p.waistCm} cm</span>` : ""}
+                  ${hasFiniteNum(p.weightKg) ? `<span class="kr-tag is-amber">体重 ${Number(p.weightKg)} kg</span>` : ""}
+                  ${hasFiniteNum(p.bodyFatPct) ? `<span class="kr-tag is-blue">体脂 ${Number(p.bodyFatPct)}%</span>` : ""}
+                  ${hasFiniteNum(p.waistCm) ? `<span class="kr-tag is-mint">腰围 ${Number(p.waistCm)} cm</span>` : ""}
                 </div>
                 ${p.note ? `<p class="kr-tl-note">${escapeHtml(p.note)}</p>` : ""}
               </div>
@@ -1672,14 +1722,15 @@
     $("kr-metric-chart-title").textContent = cfg.title;
 
     const myMetrics = state.metrics
-      .filter((m) => m.ownerRole === myRole() && m[kind] !== null && m[kind] !== undefined)
+      .filter((m) => m.ownerRole === myRole() && hasFiniteNum(m[kind]))
       .slice()
       .sort((a, b) => a.logDate.localeCompare(b.logDate))
       .slice(-24);
 
     const box = $("kr-metric-chart-box");
     const mini = $("kr-metric-recent-list");
-    const goalVal = state.goals[myRole()]?.[cfg.goalKey] ?? null;
+    const rawGoalVal = state.goals[myRole()]?.[cfg.goalKey];
+    const goalVal = hasFiniteNum(rawGoalVal) ? Number(rawGoalVal) : null;
 
     if (!myMetrics.length) {
       box.innerHTML = `<div class="kr-empty"><strong>尚未记录${cfg.title.slice(0, 2)}数据</strong><p>上传体态照时填上体重/腰围，或点击「+ 体征」即可生成趋势曲线。</p></div>`;
@@ -1688,7 +1739,7 @@
     }
 
     const vals = myMetrics.map((m) => Number(m[kind]));
-    if (goalVal !== null) vals.push(Number(goalVal));
+    if (goalVal !== null) vals.push(goalVal);
     const minV = Math.floor(Math.min(...vals) - 1);
     const maxV = Math.ceil(Math.max(...vals) + 1);
     const span = Math.max(1, maxV - minV);
@@ -1714,8 +1765,13 @@
         ? `<line x1="${pad.left}" y1="${yOf(goalVal).toFixed(1)}" x2="${W - pad.right}" y2="${yOf(goalVal).toFixed(1)}" stroke="${cfg.color}" stroke-dasharray="4 4" stroke-opacity="0.7"/>
            <text x="${W - pad.right}" y="${(yOf(goalVal) - 5).toFixed(1)}" text-anchor="end" font-size="10" fill="${cfg.color}">目标 ${goalVal}${cfg.unit}</text>`
         : "";
+    const latestPt = pts[pts.length - 1];
 
     box.innerHTML = `
+      <div class="kr-chart-readout" id="kr-metric-readout">
+        <span>轻点曲线节点</span>
+        <strong>${escapeHtml(latestPt.date)} · ${latestPt.val}${cfg.unit}</strong>
+      </div>
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${cfg.title}">
         <defs>
           <linearGradient id="krMetricGrad" x1="0" y1="0" x2="0" y2="1">
@@ -1732,14 +1788,37 @@
         ${pts.length > 1 ? `<path d="${area}" fill="url(#krMetricGrad)"/><path d="${d}" fill="none" stroke="${cfg.color}" stroke-width="2.6" stroke-linecap="round"/>` : ""}
         ${pts
           .map(
-            (p) =>
-              `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="${cfg.color}" stroke="var(--kr-surface-solid)" stroke-width="1.6"><title>${p.date} · ${p.val}${cfg.unit}</title></circle>`
+            (p, idx) =>
+              `<g data-metric-pt="${idx}" style="cursor:pointer">
+                 <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="14" fill="transparent" tabindex="0" role="button" aria-label="${escapeHtml(p.date)} ${p.val}${cfg.unit}"></circle>
+                 <circle class="kr-chart-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${idx === pts.length - 1 ? 5 : 4}" fill="${cfg.color}" stroke="var(--kr-surface-solid)" stroke-width="1.6"><title>${escapeHtml(p.date)} · ${p.val}${cfg.unit}</title></circle>
+               </g>`
           )
           .join("")}
-        <text x="${pts[0].x.toFixed(1)}" y="${H - 6}" text-anchor="start" font-size="10" fill="currentColor" opacity="0.65">${pts[0].date.slice(5)}</text>
-        ${pts.length > 1 ? `<text x="${pts[pts.length - 1].x.toFixed(1)}" y="${H - 6}" text-anchor="end" font-size="10" fill="currentColor" opacity="0.65">${pts[pts.length - 1].date.slice(5)} (${pts[pts.length - 1].val}${cfg.unit})</text>` : ""}
+        ${
+          pts.length === 1
+            ? `<text x="${pts[0].x.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.72">${escapeHtml(pts[0].date.slice(5))} (${pts[0].val}${cfg.unit})</text>`
+            : `<text x="${pts[0].x.toFixed(1)}" y="${H - 6}" text-anchor="start" font-size="10" fill="currentColor" opacity="0.65">${escapeHtml(pts[0].date.slice(5))}</text>
+               <text x="${pts[pts.length - 1].x.toFixed(1)}" y="${H - 6}" text-anchor="end" font-size="10" fill="currentColor" opacity="0.65">${escapeHtml(pts[pts.length - 1].date.slice(5))} (${pts[pts.length - 1].val}${cfg.unit})</text>`
+        }
       </svg>
     `;
+
+    const selectPt = (idx) => {
+      const p = pts[idx];
+      if (!p) return;
+      const ro = $("kr-metric-readout");
+      if (ro) ro.innerHTML = `<span>已选中节点</span><strong>${escapeHtml(p.date)} · ${p.val}${cfg.unit}</strong>`;
+      box.querySelectorAll(".kr-chart-dot").forEach((dot, i) => {
+        dot.setAttribute("r", i === idx ? "6" : "4");
+      });
+    };
+    box.querySelectorAll("[data-metric-pt]").forEach((gEl) => {
+      const idx = Number(gEl.dataset.metricPt);
+      gEl.addEventListener("click", () => selectPt(idx));
+      gEl.addEventListener("pointerenter", () => selectPt(idx));
+      gEl.addEventListener("focusin", () => selectPt(idx));
+    });
 
     const recentChips = myMetrics.slice(-5).reverse();
     mini.innerHTML = recentChips
@@ -1801,16 +1880,18 @@
     $("kr-goal-ch-end").value = g.challengeEndDate;
 
     // Body Gap Summary Card
-    const myLatestWeight = state.metrics.find((m) => m.ownerRole === me && m.weightKg !== null)?.weightKg ?? null;
-    const myLatestFat = state.metrics.find((m) => m.ownerRole === me && m.bodyFatPct !== null)?.bodyFatPct ?? null;
-    const myLatestWaist = state.metrics.find((m) => m.ownerRole === me && m.waistCm !== null)?.waistCm ?? null;
+    const myLatestWeight = state.metrics.find((m) => m.ownerRole === me && hasFiniteNum(m.weightKg))?.weightKg ?? null;
+    const myLatestFat = state.metrics.find((m) => m.ownerRole === me && hasFiniteNum(m.bodyFatPct))?.bodyFatPct ?? null;
+    const myLatestWaist = state.metrics.find((m) => m.ownerRole === me && hasFiniteNum(m.waistCm))?.waistCm ?? null;
     const gapRow = (lbl, cur, target, unit) => {
-      if (target === null && cur === null) return "";
-      const diff = cur !== null && target !== null ? (cur - target).toFixed(1) : null;
+      const hasCur = hasFiniteNum(cur);
+      const hasTgt = hasFiniteNum(target);
+      if (!hasTgt && !hasCur) return "";
+      const diff = hasCur && hasTgt ? (Number(cur) - Number(target)).toFixed(1) : null;
       return `
         <div class="kr-ring-row" style="padding:8px 0;border-bottom:1px solid var(--kr-border);">
           <span style="color:var(--kr-muted)">${lbl}</span>
-          <strong>当前 ${cur !== null ? `${cur}${unit}` : "—"} · 目标 ${target !== null ? `${target}${unit}` : "未设"}${diff !== null ? `（差 ${Number(diff) > 0 ? `+${diff}` : diff}${unit}）` : ""}</strong>
+          <strong>当前 ${hasCur ? `${Number(cur)}${unit}` : "—"} · 目标 ${hasTgt ? `${Number(target)}${unit}` : "未设"}${diff !== null ? `（差 ${Number(diff) > 0 ? `+${diff}` : diff}${unit}）` : ""}</strong>
         </div>`;
     };
     const gapRows = [
@@ -1867,7 +1948,14 @@
     if (!el) return;
     const wasOpen = !el.hidden;
     el.hidden = true;
-    if (id === "kr-timelapse-modal") stopTimelapse();
+    if (id === "kr-timelapse-modal") {
+      stopTimelapse();
+      state.tlSessionGen += 1;
+      ["kr-tl-img-a", "kr-tl-img-b"].forEach((imgId) => {
+        const img = $(imgId);
+        if (img) img.removeAttribute("src");
+      });
+    }
     if (id === "kr-photo-detail-modal") {
       const body = $("kr-pd-body");
       if (body) body.innerHTML = "";
@@ -1983,14 +2071,17 @@
     const t = normalizeSportType(w.type);
     state.wkType = t;
     state.wkIntensity = w.intensity || "moderate";
-    const dur = Math.max(5, Math.min(180, Number(w.durationMin) || 45));
-    $("kr-wk-duration").value = String(dur);
+    const dur = Math.max(1, Math.round(Number(w.durationMin) || 45));
+    const durInp = $("kr-wk-duration");
+    durInp.min = String(Math.min(5, dur));
+    durInp.max = String(Math.max(180, dur));
+    durInp.value = String(dur);
     $("kr-wk-dur-display").textContent = `${dur} 分钟`;
     $("kr-wk-distance").value =
-      w.distanceKm !== null && w.distanceKm !== undefined
+      hasFiniteNum(w.distanceKm)
         ? t === "swim"
-          ? String(Math.round(w.distanceKm * 1000))
-          : String(w.distanceKm)
+          ? String(Math.round(Number(w.distanceKm) * 1000))
+          : String(Number(w.distanceKm))
         : "";
     $("kr-wk-title").value = w.title || "";
     $("kr-wk-location").value = w.location || "";
@@ -2039,13 +2130,17 @@
       $("kr-wk-edit-id").value = editWorkout.id;
       state.wkType = normalizeSportType(editWorkout.type);
       state.wkIntensity = editWorkout.intensity || "moderate";
-      $("kr-wk-duration").value = String(Math.min(180, editWorkout.durationMin));
-      $("kr-wk-dur-display").textContent = `${editWorkout.durationMin} 分钟`;
+      const editDur = Math.max(1, Math.round(Number(editWorkout.durationMin) || 45));
+      const durInp = $("kr-wk-duration");
+      durInp.min = String(Math.min(5, editDur));
+      durInp.max = String(Math.max(180, editDur));
+      durInp.value = String(editDur);
+      $("kr-wk-dur-display").textContent = `${editDur} 分钟`;
       $("kr-wk-distance").value =
-        editWorkout.distanceKm !== null && editWorkout.distanceKm !== undefined
+        hasFiniteNum(editWorkout.distanceKm)
           ? editWorkout.type === "swim"
-            ? String(Math.round(editWorkout.distanceKm * 1000))
-            : String(editWorkout.distanceKm)
+            ? String(Math.round(Number(editWorkout.distanceKm) * 1000))
+            : String(Number(editWorkout.distanceKm))
           : "";
       $("kr-wk-date").value = editWorkout.workoutDate;
       $("kr-wk-title").value = editWorkout.title || "";
@@ -2070,9 +2165,12 @@
       $("kr-wk-edit-id").value = "";
       state.wkType = preselectedType ? normalizeSportType(preselectedType) : SPORTS[0].id;
       const prevSame = state.workouts.find((w) => w.ownerRole === myRole() && normalizeSportType(w.type) === state.wkType);
-      const initDur = prevSame ? Math.max(5, Math.min(180, Number(prevSame.durationMin) || 45)) : 45;
+      const initDur = prevSame ? Math.max(5, Math.min(180, Math.round(Number(prevSame.durationMin) || 45))) : 45;
       state.wkIntensity = prevSame?.intensity || "moderate";
-      $("kr-wk-duration").value = String(initDur);
+      const durInp = $("kr-wk-duration");
+      durInp.min = "5";
+      durInp.max = "180";
+      durInp.value = String(initDur);
       $("kr-wk-dur-display").textContent = `${initDur} 分钟`;
       $("kr-wk-distance").value = "";
       $("kr-wk-date").value = state.today || getBeijingToday();
@@ -2123,7 +2221,12 @@
     const payload = {
       type: state.wkType,
       durationMin: dur,
-      distanceKm: distKm && Number.isFinite(distKm) && distKm > 0 ? Math.round(distKm * 100) / 100 : null,
+      distanceKm:
+        distKm && Number.isFinite(distKm) && distKm > 0
+          ? state.wkType === "swim"
+            ? Math.round(distKm * 1000) / 1000
+            : Math.round(distKm * 100) / 100
+          : null,
       intensity: state.wkIntensity,
       workoutDate: $("kr-wk-date").value || state.today,
       title: $("kr-wk-title").value.trim(),
@@ -2402,23 +2505,23 @@
     const pills = [
       `<span class="kr-delta-pill is-good">相隔 ${spanDays} 天</span>`
     ];
-    if (pA.weightKg !== null && pB.weightKg !== null) {
-      const d = pB.weightKg - pA.weightKg;
+    if (hasFiniteNum(pA.weightKg) && hasFiniteNum(pB.weightKg)) {
+      const d = Number(pB.weightKg) - Number(pA.weightKg);
       pills.push(`<span class="kr-delta-pill${d <= 0 ? " is-good" : ""}">体重 ${d > 0 ? "+" : ""}${d.toFixed(1)} kg</span>`);
     }
-    if (pA.waistCm !== null && pB.waistCm !== null) {
-      const d = pB.waistCm - pA.waistCm;
+    if (hasFiniteNum(pA.waistCm) && hasFiniteNum(pB.waistCm)) {
+      const d = Number(pB.waistCm) - Number(pA.waistCm);
       pills.push(`<span class="kr-delta-pill${d <= 0 ? " is-good" : ""}">腰围 ${d > 0 ? "+" : ""}${d.toFixed(1)} cm</span>`);
     }
-    if (pA.bodyFatPct !== null && pB.bodyFatPct !== null) {
-      const d = pB.bodyFatPct - pA.bodyFatPct;
+    if (hasFiniteNum(pA.bodyFatPct) && hasFiniteNum(pB.bodyFatPct)) {
+      const d = Number(pB.bodyFatPct) - Number(pA.bodyFatPct);
       pills.push(`<span class="kr-delta-pill${d <= 0 ? " is-good" : ""}">体脂 ${d > 0 ? "+" : ""}${d.toFixed(1)}%</span>`);
     }
     $("kr-cmp-delta-strip").innerHTML = pills.join("");
 
     // Show crisp thumbnails immediately, then hot-swap full resolution from BoundedLruCache
-    const tagA = `${pA.takenDate}${pA.weightKg !== null ? ` · ${pA.weightKg}kg` : ""}`;
-    const tagB = `${pB.takenDate}${pB.weightKg !== null ? ` · ${pB.weightKg}kg` : ""}`;
+    const tagA = `${pA.takenDate}${hasFiniteNum(pA.weightKg) ? ` · ${Number(pA.weightKg)}kg` : ""}`;
+    const tagB = `${pB.takenDate}${hasFiniteNum(pB.weightKg) ? ` · ${Number(pB.weightKg)}kg` : ""}`;
     $("kr-cmp-tag-before").textContent = tagA;
     $("kr-cmp-tag-after").textContent = tagB;
     $("kr-cmp-side-cap-before").textContent = `起点 · ${tagA}`;
@@ -2457,7 +2560,7 @@
     const optsHtml = list
       .map(
         (p) =>
-          `<option value="${escapeHtml(p.id)}">${escapeHtml(p.takenDate)} · ${escapeHtml(POSE_LABELS[p.pose] || p.pose)}${p.weightKg !== null ? ` (${p.weightKg}kg)` : ""}</option>`
+          `<option value="${escapeHtml(p.id)}">${escapeHtml(p.takenDate)} · ${escapeHtml(POSE_LABELS[p.pose] || p.pose)}${hasFiniteNum(p.weightKg) ? ` (${Number(p.weightKg)}kg)` : ""}</option>`
       )
       .join("");
     $("kr-cmp-select-a").innerHTML = optsHtml;
@@ -2487,7 +2590,7 @@
         const badge = isA && isB ? "A·B" : isA ? "A" : isB ? "B" : "";
         return `
           <button type="button" class="${cls}" data-cmp-pick="${escapeHtml(p.id)}">
-            <img src="${p.thumbData}" alt="${escapeHtml(p.takenDate)}" loading="lazy" decoding="async">
+            <img src="${safeImageDataUrl(p.thumbData)}" alt="${escapeHtml(p.takenDate)}" loading="lazy" decoding="async">
             ${badge ? `<span class="kr-cmp-thumb-badge">${badge}</span>` : ""}
             <span class="kr-cmp-thumb-date">${escapeHtml(p.takenDate.slice(5))}</span>
           </button>`;
@@ -2557,16 +2660,16 @@
       // Footer captions
       ctx.fillStyle = "#C8C2B8";
       ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(`BEFORE · ${pA.takenDate}${pA.weightKg !== null ? ` · ${pA.weightKg} kg` : ""}`, 56, 876);
-      ctx.fillText(`AFTER · ${pB.takenDate}${pB.weightKg !== null ? ` · ${pB.weightKg} kg` : ""}`, 618, 876);
+      ctx.fillText(`BEFORE · ${pA.takenDate}${hasFiniteNum(pA.weightKg) ? ` · ${Number(pA.weightKg)} kg` : ""}`, 56, 876);
+      ctx.fillText(`AFTER · ${pB.takenDate}${hasFiniteNum(pB.weightKg) ? ` · ${Number(pB.weightKg)} kg` : ""}`, 618, 876);
 
       const deltaParts = [];
-      if (pA.weightKg !== null && pB.weightKg !== null) {
-        const d = pB.weightKg - pA.weightKg;
+      if (hasFiniteNum(pA.weightKg) && hasFiniteNum(pB.weightKg)) {
+        const d = Number(pB.weightKg) - Number(pA.weightKg);
         deltaParts.push(`体重 ${d > 0 ? "+" : ""}${d.toFixed(1)} kg`);
       }
-      if (pA.waistCm !== null && pB.waistCm !== null) {
-        const d = pB.waistCm - pA.waistCm;
+      if (hasFiniteNum(pA.waistCm) && hasFiniteNum(pB.waistCm)) {
+        const d = Number(pB.waistCm) - Number(pA.waistCm);
         deltaParts.push(`腰围 ${d > 0 ? "+" : ""}${d.toFixed(1)} cm`);
       }
       ctx.fillStyle = "#2DD4A0";
@@ -2617,13 +2720,14 @@
     curEl.classList.remove("is-shown");
     state.tlActiveLayer = nextLayer;
 
-    // Warm full-res in background for subsequent loops
+    // Warm full-res in background for subsequent loops (guarded by sessionGen so close never repaints!)
+    const gen = state.tlSessionGen;
     fetchFullPhotoData(p.id).then((full) => {
-      if (state.tlIdx === safeIdx && full) nextEl.src = full;
+      if (state.tlSessionGen === gen && state.tlIdx === safeIdx && full) nextEl.src = full;
     });
 
     $("kr-tl-day").textContent = `DAY ${dayNum}`;
-    $("kr-tl-meta").textContent = `${p.takenDate}${p.weightKg !== null ? ` · ${p.weightKg} kg` : ""}${p.waistCm !== null ? ` · 腰围 ${p.waistCm} cm` : ""}`;
+    $("kr-tl-meta").textContent = `${p.takenDate}${hasFiniteNum(p.weightKg) ? ` · ${Number(p.weightKg)} kg` : ""}${hasFiniteNum(p.waistCm) ? ` · 腰围 ${Number(p.waistCm)} cm` : ""}`;
     $("kr-tl-scrubber").value = String(safeIdx);
   }
 
@@ -2643,6 +2747,7 @@
       showToast("当前筛选下至少需要 2 张体态照才能播放延时蜕变", 2200);
       return;
     }
+    state.tlSessionGen += 1;
     state.tlFrames = pool;
     state.tlIdx = 0;
     const scrub = $("kr-tl-scrubber");
@@ -2672,7 +2777,7 @@
     const body = $("kr-pd-body");
     body.innerHTML = `
       <div class="kr-pd-photo-wrap">
-        <img id="kr-pd-full-img" src="${p.thumbData}" alt="体态高清原图">
+        <img id="kr-pd-full-img" src="${safeImageDataUrl(p.thumbData)}" alt="体态高清原图">
       </div>
       ${
         isMine
@@ -2701,9 +2806,9 @@
         </form>`
           : `
         <div class="kr-tl-stats">
-          ${p.weightKg !== null ? `<span class="kr-tag is-amber">体重 ${p.weightKg} kg</span>` : ""}
-          ${p.bodyFatPct !== null ? `<span class="kr-tag is-blue">体脂 ${p.bodyFatPct}%</span>` : ""}
-          ${p.waistCm !== null ? `<span class="kr-tag is-mint">腰围 ${p.waistCm} cm</span>` : ""}
+          ${hasFiniteNum(p.weightKg) ? `<span class="kr-tag is-amber">体重 ${Number(p.weightKg)} kg</span>` : ""}
+          ${hasFiniteNum(p.bodyFatPct) ? `<span class="kr-tag is-blue">体脂 ${Number(p.bodyFatPct)}%</span>` : ""}
+          ${hasFiniteNum(p.waistCm) ? `<span class="kr-tag is-mint">腰围 ${Number(p.waistCm)} cm</span>` : ""}
         </div>
         ${p.note ? `<p class="kr-tl-note">${escapeHtml(p.note)}</p>` : ""}
         <button type="button" class="kr-btn-primary kr-btn-full" id="kr-pd-cheer-btn">${p.cheeredByPartner ? "👏 已夸赞过TA的蜕变" : `👏 夸夸 ${escapeHtml(roleName(p.ownerRole))} 的变化`}</button>
@@ -2738,10 +2843,19 @@
           const idx = state.photos.findIndex((x) => x.id === p.id);
           if (idx >= 0) state.photos[idx] = res.data.photo;
           state.photos.sort((a, b) => b.takenDate.localeCompare(a.takenDate) || b.createdAt.localeCompare(a.createdAt));
+          if (res.data.metric) {
+            const m = res.data.metric;
+            const mIdx = state.metrics.findIndex((x) => x.id === m.id);
+            if (mIdx >= 0) state.metrics[mIdx] = m;
+            else state.metrics.unshift(m);
+            state.metrics.sort((a, b) => b.logDate.localeCompare(a.logDate));
+          }
           saveCurrentSwrSnapshot();
           closeModal("kr-photo-detail-modal");
-          markTabsDirty("today", "transform");
+          markTabsDirty("today", "transform", "logs");
           showToast("体态照片信息已更新 ✓");
+        } else {
+          showToast(res.data?.error || "保存体态信息失败，请重试");
         }
       } finally {
         if (subBtn) subBtn.disabled = false;
@@ -2909,9 +3023,19 @@
     if (/明天|明早|明晚/.test(raw)) dStr = shiftDate(todayStr, 1);
     else if (/后天/.test(raw)) dStr = shiftDate(todayStr, 2);
     const ymd = dStr.replace(/-/g, "");
-    const endHh = String((Number(hh) + 1) % 24).padStart(2, "0");
-    const summary = `🤝 和${roleName(partnerRole())}约练 · ${p.sportLabel || sp.name}`;
-    const desc = [p.note || "", "来自栖光运动间 · Kinetic Room"].filter(Boolean).join("\\n");
+    const hhNum = Number(hh);
+    const endYmd = hhNum === 23 ? shiftDate(dStr, 1).replace(/-/g, "") : ymd;
+    const endHh = String((hhNum + 1) % 24).padStart(2, "0");
+    const escIcs = (s) =>
+      String(s ?? "")
+        .replace(/\\/g, "\\\\")
+        .replace(/\r?\n/g, "\\n")
+        .replace(/;/g, "\\;")
+        .replace(/,/g, "\\,");
+    const summary = escIcs(`🤝 和${roleName(partnerRole())}约练 · ${p.sportLabel || sp.name}`);
+    const desc = escIcs([p.note || "", "来自栖光运动间 · Kinetic Room"].filter(Boolean).join("\n"));
+    const locLine = p.location ? `LOCATION:${escIcs(p.location)}` : "";
+    const alarmDesc = escIcs(`30分钟后一起去${p.sportLabel || sp.name}啦`);
     const ics = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
@@ -2919,14 +3043,14 @@
       "BEGIN:VEVENT",
       `UID:${inviteMsg.id}@kineticroom`,
       `DTSTART;TZID=Asia/Shanghai:${ymd}T${hh}${mm}00`,
-      `DTEND;TZID=Asia/Shanghai:${ymd}T${endHh}${mm}00`,
+      `DTEND;TZID=Asia/Shanghai:${endYmd}T${endHh}${mm}00`,
       `SUMMARY:${summary}`,
-      p.location ? `LOCATION:${p.location}` : "",
+      locLine,
       `DESCRIPTION:${desc}`,
       "BEGIN:VALARM",
       "TRIGGER:-PT30M",
       "ACTION:DISPLAY",
-      `DESCRIPTION:30分钟后一起去${p.sportLabel || sp.name}啦`,
+      `DESCRIPTION:${alarmDesc}`,
       "END:VALARM",
       "END:VEVENT",
       "END:VCALENDAR"
@@ -3170,6 +3294,12 @@
     window.SpacePresence?.stop?.();
     renderGymPartnerPresence(null);
     stopTimelapse();
+    state.tlSessionGen += 1;
+    state.authConfirmed = false;
+    ["kr-tl-img-a", "kr-tl-img-b"].forEach((imgId) => {
+      const img = $(imgId);
+      if (img) img.removeAttribute("src");
+    });
     clearAllPeekingPhotos();
     document.querySelectorAll(".kr-modal").forEach((m) => { m.hidden = true; });
     const xhsLb = $("kr-xhs-lightbox");
@@ -3357,7 +3487,12 @@
         const open = [...document.querySelectorAll(".kr-modal")].filter((m) => !m.hidden);
         if (open.length) {
           open.sort((a, b) => (parseInt(getComputedStyle(a).zIndex, 10) || 0) - (parseInt(getComputedStyle(b).zIndex, 10) || 0));
-          closeModal(open[open.length - 1].id);
+          const topId = open[open.length - 1].id;
+          if (topId === "kr-guide-create-modal" && window.KineticGuides?.requestClosePublisher) {
+            window.KineticGuides.requestClosePublisher();
+          } else {
+            closeModal(topId);
+          }
         }
       }
     });

@@ -652,7 +652,16 @@
       }
       if (frameEl) {
         frameEl.style.cursor = "pointer";
-        frameEl.onclick = () => openPhotoLightbox([coverPhoto, ...state.photosScope.filter((x) => x.id !== coverPhoto.id)], 0);
+        frameEl.setAttribute("tabindex", "0");
+        frameEl.setAttribute("role", "button");
+        const openCover = () => openPhotoLightbox([coverPhoto, ...state.photosScope.filter((x) => x.id !== coverPhoto.id)], 0);
+        frameEl.onclick = openCover;
+        frameEl.onkeydown = (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openCover();
+          }
+        };
       }
       fetchFullPhoto(coverPhoto.id).then((full) => {
         if (full?.imageData && imgEl.isConnected) imgEl.src = full.imageData;
@@ -1205,7 +1214,7 @@
         const hasBack = Boolean((p.backNoteHim || "").trim() || (p.backNoteHer || "").trim());
         const num = String(idx + 1).padStart(2, "0");
         return `
-          <figure class="m26-frame-item" data-idx="${idx}">
+          <figure class="m26-frame-item" data-idx="${idx}" tabindex="0" role="button" aria-label="${esc(cap)}">
             <div class="m26-frame-imgbox">
               <img src="${esc(thumb)}" alt="${esc(cap)}" loading="lazy" decoding="async">
               ${hasBack ? '<span class="m26-frame-note-dot">背面有字</span>' : ""}
@@ -1219,7 +1228,14 @@
       .join("");
 
     grid.querySelectorAll(".m26-frame-item").forEach((item) => {
-      item.addEventListener("click", () => openPhotoLightbox(filtered, Number(item.dataset.idx) || 0));
+      const openItem = () => openPhotoLightbox(filtered, Number(item.dataset.idx) || 0);
+      item.addEventListener("click", openItem);
+      item.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openItem();
+        }
+      });
     });
 
     if (moreWrap) {
@@ -1461,6 +1477,7 @@
       const sEl = $("m26-cd-s");
 
       // Refresh daysTogether right across midnight Beijing Time!
+      if (document.hidden) return;
       const freshDays = calcDaysTogether(state.boot?.profile?.startDate);
       if (freshDays > 0 && freshDays !== state.daysTogether) {
         state.daysTogether = freshDays;
@@ -1475,17 +1492,25 @@
       }
 
       if (diffMs <= 0) {
-        if (coverLbl) coverLbl.textContent = "2027 新岁已至 · HAPPY NEW YEAR";
-        if (coverTip) coverTip.textContent = "零点烟花为你而绽，点击下方随时重温盛典";
-        if (coverClk) coverClk.textContent = "2027 · 01 · 01";
-        if (mpText) mpText.textContent = "2027 新年快乐";
-        if (finKicker) finKicker.textContent = "HAPPY NEW YEAR 2027 · 新岁共启";
-        if (hEl) hEl.textContent = "20";
-        if (mEl) mEl.textContent = "27";
-        if (sEl) sEl.textContent = "✦";
+        if (!state.midnightDomUpdated) {
+          state.midnightDomUpdated = true;
+          if (coverLbl) coverLbl.textContent = "2027 新岁已至 · HAPPY NEW YEAR";
+          if (coverTip) coverTip.textContent = "零点烟花为你而绽，点击下方随时重温盛典";
+          if (coverClk) coverClk.textContent = "2027 · 01 · 01";
+          if (mpText) mpText.textContent = "2027 新年快乐";
+          if (finKicker) finKicker.textContent = "HAPPY NEW YEAR 2027 · 新岁共启";
+          if (hEl) hEl.textContent = "20";
+          if (mEl) mEl.textContent = "27";
+          if (sEl) sEl.textContent = "✦";
+        }
         if (!state.midnightCelebrated) {
           state.midnightCelebrated = true;
           state.finaleFireworks?.launchSymphony();
+        }
+        if (state.countdownTimer && !state.countdownDowngraded) {
+          clearInterval(state.countdownTimer);
+          state.countdownDowngraded = true;
+          state.countdownTimer = setInterval(tick, 60000);
         }
         return;
       }
@@ -1496,6 +1521,8 @@
       const secs = totalSec % 60;
       const pad = (n) => String(n).padStart(2, "0");
       const clockStr = `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+      if (clockStr === state.lastCountdownClock) return;
+      state.lastCountdownClock = clockStr;
 
       if (coverClk) coverClk.textContent = clockStr;
       if (mpText) mpText.textContent = `距 2027 · ${clockStr}`;
@@ -1504,17 +1531,33 @@
       if (sEl) sEl.textContent = pad(secs);
     };
 
+    state.countdownDowngraded = false;
+    state.midnightDomUpdated = false;
+    state.lastCountdownClock = "";
     tick();
     clearInterval(state.countdownTimer);
-    state.countdownTimer = setInterval(tick, 250);
+    if (!state.countdownDowngraded) {
+      state.countdownTimer = setInterval(tick, 250);
+    }
   }
 
   /* ==================== PHOTO LIGHTBOX, LETTER DIALOG & GALA TRIGGERS ==================== */
+  const MAX_FULL_IMAGE_CACHE = 10;
+
   async function fetchFullPhoto(id) {
     if (!id) return null;
-    if (state.fullImageCache.has(id)) return state.fullImageCache.get(id);
+    if (state.fullImageCache.has(id)) {
+      const hit = state.fullImageCache.get(id);
+      state.fullImageCache.delete(id);
+      state.fullImageCache.set(id, hit);
+      return hit;
+    }
     const res = await fetchJsonSafe(`${API_BASE}/photos/${encodeURIComponent(id)}`);
     if (res.ok && res.data?.photo) {
+      if (state.fullImageCache.size >= MAX_FULL_IMAGE_CACHE) {
+        const oldestKey = state.fullImageCache.keys().next().value;
+        if (oldestKey !== undefined) state.fullImageCache.delete(oldestKey);
+      }
       state.fullImageCache.set(id, res.data.photo);
       return res.data.photo;
     }
@@ -1607,6 +1650,10 @@
 
   function bindDialogsAndForms() {
     const lb = $("m26-lightbox");
+    lb?.addEventListener("close", () => {
+      const lbImg = $("m26-lb-img");
+      if (lbImg) lbImg.removeAttribute("src");
+    });
     $("m26-lb-close")?.addEventListener("click", () => lb?.close());
     $("m26-lb-prev")?.addEventListener("click", () => {
       if (!state.lightboxList.length) return;
@@ -1624,6 +1671,32 @@
       state.lightboxFlipped = !state.lightboxFlipped;
       paintLightboxFrame();
     });
+
+    const lbStage = lb?.querySelector(".m26-lb-stage");
+    if (lbStage) {
+      let swipeStartX = 0;
+      let swipeStartY = 0;
+      let swipeTracking = false;
+      lbStage.addEventListener("touchstart", (ev) => {
+        if (!ev.touches || ev.touches.length !== 1) {
+          swipeTracking = false;
+          return;
+        }
+        swipeStartX = ev.touches[0].clientX;
+        swipeStartY = ev.touches[0].clientY;
+        swipeTracking = true;
+      }, { passive: true });
+      lbStage.addEventListener("touchend", (ev) => {
+        if (!swipeTracking || !ev.changedTouches || !ev.changedTouches.length) return;
+        swipeTracking = false;
+        const dx = ev.changedTouches[0].clientX - swipeStartX;
+        const dy = ev.changedTouches[0].clientY - swipeStartY;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+          if (dx > 0) $("m26-lb-prev")?.click();
+          else $("m26-lb-next")?.click();
+        }
+      }, { passive: true });
+    }
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && state.gala?.isOpen()) {
@@ -1872,7 +1945,7 @@
     const BAR_MS = 4000;
 
     const scheduleBar = () => {
-      if (!playing || !ctx) return;
+      if (!playing || !ctx || document.hidden || ctx.state !== "running") return;
       const bar = SCORE[stepIdx % SCORE.length];
       stepIdx++;
       swellStringPad(bar.pad, 4.1, 0.026);
@@ -2032,8 +2105,49 @@
     let h = 0;
     let dpr = 1;
     let rafId = 0;
-    let active = true;
+    let stopped = false;
+    let inView = true;
+    let galaPaused = false;
     const orbs = [];
+
+    // Pre-render spherical 50mm lens bokeh sprites once per tone (zero per-frame createRadialGradient allocations!)
+    const TONES = [
+      [232, 152, 134],
+      [246, 198, 122],
+      [255, 236, 202]
+    ];
+    const bokehSprites = TONES.map(([r, g, b]) => {
+      const sz = 64;
+      const half = sz / 2;
+      const off = document.createElement("canvas");
+      off.width = sz;
+      off.height = sz;
+      const octx = off.getContext("2d");
+      if (octx) {
+        const grad = octx.createRadialGradient(half, half, half * 0.15, half, half, half);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.52)`);
+        grad.addColorStop(0.76, `rgba(${r}, ${g}, ${b}, 0.76)`);
+        grad.addColorStop(0.92, "rgba(255, 242, 218, 1)");
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        octx.fillStyle = grad;
+        octx.beginPath();
+        octx.arc(half, half, half, 0, Math.PI * 2);
+        octx.fill();
+      }
+      return off;
+    });
+
+    const shouldRun = () =>
+      !stopped && !document.hidden && inView && !galaPaused && !document.body.classList.contains("is-gala-open");
+
+    const syncLoop = () => {
+      if (shouldRun()) {
+        if (!rafId) rafId = requestAnimationFrame(draw);
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -2050,13 +2164,14 @@
       for (let i = 0; i < total; i++) {
         const layer = i < total * 0.24 ? "far" : i < total * 0.62 ? "mid" : "near";
         const r = layer === "far" ? 13 + Math.random() * 22 : layer === "mid" ? 4.5 + Math.random() * 7.5 : 1 + Math.random() * 2;
-        const tone = Math.random() > 0.72 ? [232, 152, 134] : Math.random() > 0.35 ? [246, 198, 122] : [255, 236, 202];
+        const toneIdx = Math.random() > 0.72 ? 0 : Math.random() > 0.35 ? 1 : 2;
         orbs.push({
           x: Math.random() * w,
           y: Math.random() * h,
           r,
           layer,
-          tone,
+          toneIdx,
+          tone: TONES[toneIdx],
           phase: Math.random() * Math.PI * 2,
           speed: 0.007 + Math.random() * 0.013,
           vy: layer === "far" ? -0.06 - Math.random() * 0.08 : -0.10 - Math.random() * 0.14,
@@ -2066,7 +2181,7 @@
     };
 
     const draw = () => {
-      if (!active) {
+      if (!shouldRun()) {
         rafId = 0;
         return;
       }
@@ -2084,39 +2199,56 @@
           o.x = Math.random() * w;
         }
         const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(o.phase));
-        const [r, g, b] = o.tone;
 
         if (o.layer === "far" || o.layer === "mid") {
-          // Real 50mm spherical lens bokeh: soft luminous fill + delicate bright optical rim ring
-          const baseAlpha = (o.layer === "far" ? 0.095 : 0.16) * pulse * mult;
-          const grad = ctx.createRadialGradient(o.x, o.y, o.r * 0.15, o.x, o.y, o.r);
-          grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(baseAlpha * 0.65).toFixed(3)})`);
-          grad.addColorStop(0.76, `rgba(${r}, ${g}, ${b}, ${(baseAlpha * 0.95).toFixed(3)})`);
-          grad.addColorStop(0.92, `rgba(255, 242, 218, ${(baseAlpha * 1.25).toFixed(3)})`);
-          grad.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
-          ctx.fill();
+          const baseAlpha = Math.min(1, (o.layer === "far" ? 0.118 : 0.20) * pulse * mult);
+          const sprite = bokehSprites[o.toneIdx];
+          if (sprite) {
+            ctx.globalAlpha = baseAlpha;
+            ctx.drawImage(sprite, o.x - o.r, o.y - o.r, o.r * 2, o.r * 2);
+          }
         } else {
+          const [r, g, b] = o.tone;
           const alpha = 0.48 * pulse * mult;
+          ctx.globalAlpha = 1;
           ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
           ctx.fill();
         }
       }
+      ctx.globalAlpha = 1;
       rafId = requestAnimationFrame(draw);
     };
 
     resize();
     window.addEventListener("resize", resize, { passive: true });
-    document.addEventListener("visibilitychange", () => {
-      active = !document.hidden;
-      if (active && !rafId) rafId = requestAnimationFrame(draw);
-    });
-    rafId = requestAnimationFrame(draw);
-    return { stop: () => { active = false; cancelAnimationFrame(rafId); } };
+    document.addEventListener("visibilitychange", syncLoop);
+
+    let io = null;
+    const coverEl = $("sec-cover");
+    if (coverEl && "IntersectionObserver" in window) {
+      io = new IntersectionObserver(
+        (entries) => {
+          inView = entries.some((e) => e.isIntersecting);
+          syncLoop();
+        },
+        { rootMargin: "80px 0px" }
+      );
+      io.observe(coverEl);
+    }
+
+    syncLoop();
+    return {
+      pause: () => { galaPaused = true; syncLoop(); },
+      resume: () => { galaPaused = false; syncLoop(); },
+      stop: () => {
+        stopped = true;
+        if (io) { try { io.disconnect(); } catch {} io = null; }
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
   }
 
   /* ==================== REALISTIC PYROTECHNIC & BELL WEB AUDIO (SPEED-OF-SOUND DELAY) ==================== */
@@ -2312,13 +2444,24 @@
     };
     const CHEM_KEYS = Object.keys(CHEM);
 
-    let w = 1;
-    let h = 1;
-    let dpr = 1;
+    let w = 0;
+    let h = 0;
+    let dpr = 0;
     let rafId = 0;
     let running = false;
+    let pausedByHidden = false;
     let tapCounter = 0;
     let windX = 0.012;
+    const salvoTimers = new Set();
+
+    const scheduleSalvo = (fn, delayMs) => {
+      const tid = setTimeout(() => {
+        salvoTimers.delete(tid);
+        fn();
+      }, delayMs);
+      salvoTimers.add(tid);
+      return tid;
+    };
 
     const rockets = [];
     const particles = [];
@@ -2346,9 +2489,13 @@
 
     const resize = () => {
       const rect = containerEl.getBoundingClientRect();
-      w = Math.max(1, Math.round(rect.width || window.innerWidth));
-      h = Math.max(1, Math.round(rect.height || window.innerHeight));
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      const nextW = Math.max(1, Math.round(rect.width || window.innerWidth));
+      const nextH = Math.max(1, Math.round(rect.height || window.innerHeight));
+      const nextDpr = Math.min(2, window.devicePixelRatio || 1);
+      if (nextW === w && nextH === h && nextDpr === dpr) return;
+      w = nextW;
+      h = nextH;
+      dpr = nextDpr;
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2385,8 +2532,13 @@
 
     const ensureLoop = () => {
       if (REDUCED_MOTION) return;
+      if (document.hidden) {
+        pausedByHidden = true;
+        return;
+      }
       if (!running) {
         running = true;
+        pausedByHidden = false;
         rafId = requestAnimationFrame(step);
       }
     };
@@ -2623,7 +2775,7 @@
 
     const launchRocket = (targetX, targetY, shellType = "auto", chemKey = "") => {
       if (REDUCED_MOTION) return;
-      resize();
+      if (w <= 1 || h <= 1) resize();
       const tx = targetX ?? rand(w * 0.14, w * 0.86);
       const ty = targetY ?? rand(h * 0.14, h * 0.42);
       const sx = tx + rand(-w * 0.08, w * 0.08);
@@ -2700,7 +2852,12 @@
     };
 
     const step = () => {
-      if (!running || document.hidden) {
+      if (!running) {
+        rafId = 0;
+        return;
+      }
+      if (document.hidden) {
+        pausedByHidden = true;
         running = false;
         rafId = 0;
         return;
@@ -2922,14 +3079,14 @@
     };
 
     const launchHeartAndWillow = () => {
-      resize();
+      if (w <= 1 || h <= 1) resize();
       launchRocket(w * 0.5, h * 0.25, "heart", "rose");
-      setTimeout(() => launchRocket(w * 0.24, h * 0.28, "kamuro", "kamuro"), 280);
-      setTimeout(() => launchRocket(w * 0.76, h * 0.26, "willow", "champagne"), 500);
+      scheduleSalvo(() => launchRocket(w * 0.24, h * 0.28, "kamuro", "kamuro"), 280);
+      scheduleSalvo(() => launchRocket(w * 0.76, h * 0.26, "willow", "champagne"), 500);
     };
 
     const launchSymphony = () => {
-      resize();
+      if (w <= 1 || h <= 1) resize();
       const cues = [
         { t: 0, x: 0.5, y: 0.25, type: "kamuro", pal: "kamuro" },
         { t: 240, x: 0.24, y: 0.29, type: "palm", pal: "kamuro" },
@@ -2942,7 +3099,7 @@
         { t: 2750, x: 0.82, y: 0.29, type: "kamuro", pal: "champagne" }
       ];
       cues.forEach((c) => {
-        setTimeout(() => {
+        scheduleSalvo(() => {
           if (inlineMode && document.hidden) return;
           launchRocket(w * c.x, h * c.y, c.type, c.pal);
         }, c.t);
@@ -2951,8 +3108,11 @@
 
     const clearAndStop = () => {
       running = false;
+      pausedByHidden = false;
       cancelAnimationFrame(rafId);
       rafId = 0;
+      salvoTimers.forEach((tid) => clearTimeout(tid));
+      salvoTimers.clear();
       rockets.length = 0;
       particles.length = 0;
       smokeClouds.length = 0;
@@ -2962,6 +3122,12 @@
 
     resize();
     window.addEventListener("resize", resize, { passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && (pausedByHidden || running)) {
+        pausedByHidden = false;
+        ensureLoop();
+      }
+    });
 
     const clickTarget = inlineMode ? containerEl : canvas;
     clickTarget.addEventListener("click", (e) => {
@@ -3054,10 +3220,15 @@
     };
 
     const enterStage = () => {
+      const lb = $("m26-lightbox");
+      if (lb?.open) lb.close();
+      const ld = $("m26-letter-dialog");
+      if (ld?.open) ld.close();
       hydrateGalaCopy();
       openState = true;
       overlay.hidden = false;
       document.body.classList.add("is-gala-open");
+      state.starfield?.pause?.();
       requestAnimationFrame(() => overlay.classList.add("is-visible"));
       stage?.startAmbient();
       if (audio.isEnabled()) {
@@ -3182,6 +3353,7 @@
       openState = false;
       overlay.classList.remove("is-visible");
       document.body.classList.remove("is-gala-open");
+      state.starfield?.resume?.();
       setTimeout(() => {
         if (!openState) {
           overlay.hidden = true;

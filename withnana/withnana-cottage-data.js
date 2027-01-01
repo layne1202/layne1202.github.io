@@ -2502,6 +2502,7 @@
     },
 
     computeMixerMasterTarget(v = this.musicVolume) {
+      if (this.localMuted) return 0.0001;
       const clamped = Math.max(0, Math.min(1, Number(v) || 0));
       if (clamped <= 0.005) return 0.0001;
       const gain = this.usesNativeBackgroundEngine() ? 0.85 : this.perceptualGain(clamped);
@@ -2973,6 +2974,7 @@
       this.timers.push(window.setInterval(playChord, 3800));
 
       this.isPlaying = true;
+      this.notifyMusicListeners("state");
       return true;
     },
 

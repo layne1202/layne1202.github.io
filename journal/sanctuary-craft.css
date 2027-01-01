@@ -1587,6 +1587,43 @@ body.dark-mode .spine-bookplate-tip {
   transform: translateX(0);
 }
 
+.walnut-book-spine.is-tip-left .spine-bookplate-tip {
+  left: auto;
+  right: calc(100% + 12px);
+  transform: translateX(6px);
+}
+
+.walnut-book-spine.is-tip-left:hover .spine-bookplate-tip,
+.walnut-book-spine.is-tip-left:focus-visible .spine-bookplate-tip {
+  transform: translateX(0);
+}
+
+@media (hover: none) {
+  .spine-bookplate-tip {
+    display: none !important;
+  }
+}
+
+@media (max-width: 900px), (hover: none) {
+  .spine-palette-trigger::after {
+    content: "";
+    position: absolute;
+    inset: -11px;
+  }
+  .spine-pop-close,
+  .polaroid-flip-btn,
+  .margin-del-btn {
+    position: relative;
+  }
+  .spine-pop-close::after,
+  .polaroid-flip-btn::after,
+  .margin-del-btn::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+}
+
 .spine-bookplate-tip strong {
   display: block;
   font-family: var(--font-serif);
@@ -1923,7 +1960,7 @@ body.dark-mode .wl-kind-badge {
   flex-shrink: 0;
   color: var(--seal-ink-light, #B83326);
   --seal-cut: #FBF6EE;
-  --seal-paper: #FCF5EC;
+  --seal-paper: var(--seal-paper-light, #FCF5EC);
   opacity: 0.9;
   transform: rotate(-2.8deg);
   filter: drop-shadow(0 1px 1px rgba(138, 34, 24, 0.1));

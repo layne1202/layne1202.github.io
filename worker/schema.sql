@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS insights (
 CREATE INDEX IF NOT EXISTS idx_insights_category ON insights(category);
 CREATE INDEX IF NOT EXISTS idx_insights_mastery ON insights(mastery);
 CREATE INDEX IF NOT EXISTS idx_insights_pinned ON insights(is_pinned DESC, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_insights_source_entry ON insights(source_entry_id);
 
 CREATE TABLE IF NOT EXISTS preferences (
   key TEXT PRIMARY KEY,
@@ -133,6 +134,7 @@ CREATE INDEX IF NOT EXISTS idx_site_visits_date ON site_visits(visit_date DESC);
 CREATE INDEX IF NOT EXISTS idx_site_visits_session ON site_visits(session_id);
 CREATE INDEX IF NOT EXISTS idx_site_visits_visitor ON site_visits(visitor_hash, visit_date);
 CREATE INDEX IF NOT EXISTS idx_site_visits_country ON site_visits(country);
+CREATE INDEX IF NOT EXISTS idx_site_visits_created ON site_visits(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS site_events (
   id TEXT PRIMARY KEY,
@@ -275,6 +277,7 @@ CREATE TABLE IF NOT EXISTS wn_photos (
 
 CREATE INDEX IF NOT EXISTS idx_wn_photos_date ON wn_photos(taken_date DESC, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_wn_photos_reunion ON wn_photos(reunion_id);
+CREATE INDEX IF NOT EXISTS idx_wn_photos_wish ON wn_photos(wish_id);
 
 CREATE TABLE IF NOT EXISTS wn_letters (
   id TEXT PRIMARY KEY,
@@ -293,6 +296,7 @@ CREATE TABLE IF NOT EXISTS wn_letters (
 );
 
 CREATE INDEX IF NOT EXISTS idx_wn_letters_created ON wn_letters(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_wn_letters_recipient_open ON wn_letters(recipient, is_opened, unlock_date);
 
 CREATE TABLE IF NOT EXISTS wn_prompts (
   id TEXT PRIMARY KEY,
@@ -409,3 +413,146 @@ CREATE TABLE IF NOT EXISTS expression_ingest_config (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- WithNana Passkeys, Sessions, Challenges & Device Invites
+CREATE TABLE IF NOT EXISTS wn_sessions (
+  id TEXT PRIMARY KEY,
+  role TEXT NOT NULL DEFAULT 'her',
+  auth_via TEXT NOT NULL DEFAULT 'token',
+  device_label TEXT NOT NULL DEFAULT 'iPhone Safari',
+  ip_city TEXT NOT NULL DEFAULT '',
+  user_agent TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  revoked_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_wn_sessions_role ON wn_sessions(role, revoked_at, expires_at);
+
+CREATE TABLE IF NOT EXISTS wn_passkeys (
+  id TEXT PRIMARY KEY,
+  role TEXT NOT NULL,
+  device_name TEXT NOT NULL DEFAULT 'iPhone 面容 ID',
+  public_key_jwk TEXT NOT NULL,
+  sign_count INTEGER NOT NULL DEFAULT 0,
+  transports TEXT NOT NULL DEFAULT 'internal',
+  created_at TEXT NOT NULL,
+  last_used_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_wn_passkeys_role ON wn_passkeys(role);
+
+CREATE TABLE IF NOT EXISTS wn_webauthn_challenges (
+  id TEXT PRIMARY KEY,
+  challenge TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT '',
+  expires_at INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wn_challenges_expires ON wn_webauthn_challenges(expires_at);
+
+CREATE TABLE IF NOT EXISTS wn_device_invites (
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  target_role TEXT NOT NULL DEFAULT 'her',
+  label TEXT NOT NULL DEFAULT '',
+  expires_at INTEGER NOT NULL,
+  used_at TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wn_device_invites_expires ON wn_device_invites(expires_at);
+
+-- Controllable Resume Share Links
+CREATE TABLE IF NOT EXISTS resume_shares (
+  token TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  version_title TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  password_hash TEXT,
+  password_salt TEXT,
+  redacted INTEGER NOT NULL DEFAULT 0,
+  allow_print INTEGER NOT NULL DEFAULT 1,
+  expires_at TEXT,
+  revoked INTEGER NOT NULL DEFAULT 0,
+  views_count INTEGER NOT NULL DEFAULT 0,
+  last_viewed_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_resume_shares_created ON resume_shares(created_at DESC);
+
+-- Google Drive Sync Mapping
+CREATE TABLE IF NOT EXISTS google_drive_map (
+  entity_key TEXT PRIMARY KEY,
+  drive_file_id TEXT NOT NULL,
+  folder_name TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  local_updated_at TEXT NOT NULL,
+  drive_modified_time TEXT DEFAULT NULL,
+  synced_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_google_drive_file_id ON google_drive_map(drive_file_id);
+CREATE INDEX IF NOT EXISTS idx_google_drive_folder_name ON google_drive_map(folder_name, file_name);
+
+-- Kinetic Room (/gym/) Core Tables & Performance Indexes
+CREATE TABLE IF NOT EXISTS gym_workouts (
+  id TEXT PRIMARY KEY,
+  owner_role TEXT NOT NULL DEFAULT 'him',
+  workout_date TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'run',
+  duration_min INTEGER NOT NULL DEFAULT 30,
+  distance_km REAL,
+  calories INTEGER NOT NULL DEFAULT 0,
+  intensity TEXT NOT NULL DEFAULT 'moderate',
+  title TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  location TEXT NOT NULL DEFAULT '',
+  joined_from_id TEXT NOT NULL DEFAULT '',
+  cheered_by_partner INTEGER NOT NULL DEFAULT 0,
+  cheer_note TEXT NOT NULL DEFAULT '',
+  cheered_at TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_gym_workouts_date ON gym_workouts(workout_date DESC, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_gym_workouts_owner_date ON gym_workouts(owner_role, workout_date DESC);
+CREATE INDEX IF NOT EXISTS idx_gym_workouts_joined_from ON gym_workouts(owner_role, joined_from_id);
+
+CREATE TABLE IF NOT EXISTS gym_photos (
+  id TEXT PRIMARY KEY,
+  owner_role TEXT NOT NULL DEFAULT 'him',
+  taken_date TEXT NOT NULL,
+  pose TEXT NOT NULL DEFAULT 'front',
+  visibility TEXT NOT NULL DEFAULT 'private',
+  image_data TEXT NOT NULL,
+  thumb_data TEXT NOT NULL DEFAULT '',
+  width INTEGER NOT NULL DEFAULT 0,
+  height INTEGER NOT NULL DEFAULT 0,
+  weight_kg REAL,
+  body_fat_pct REAL,
+  waist_cm REAL,
+  note TEXT NOT NULL DEFAULT '',
+  cheered_by_partner INTEGER NOT NULL DEFAULT 0,
+  cheer_note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_gym_photos_owner_date ON gym_photos(owner_role, taken_date DESC, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_gym_photos_vis_date ON gym_photos(visibility, taken_date DESC, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS gym_messages (
+  id TEXT PRIMARY KEY,
+  from_role TEXT NOT NULL DEFAULT 'him',
+  to_role TEXT NOT NULL DEFAULT 'her',
+  msg_type TEXT NOT NULL DEFAULT 'text',
+  text_content TEXT NOT NULL DEFAULT '',
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  reply_to_id TEXT NOT NULL DEFAULT '',
+  read_at TEXT NOT NULL DEFAULT '',
+  recalled INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_gym_messages_created ON gym_messages(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_gym_messages_updated ON gym_messages(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_gym_messages_unread ON gym_messages(from_role, read_at, recalled);
+CREATE INDEX IF NOT EXISTS idx_gym_messages_type_recalled ON gym_messages(msg_type, recalled, created_at DESC);

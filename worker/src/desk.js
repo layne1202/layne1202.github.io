@@ -80,7 +80,10 @@ export function buildDefaultDeskState() {
   };
 }
 
+const deskTableReadyByDb = new WeakSet();
+
 async function ensureDeskTable(env) {
+  if (!env?.DB || deskTableReadyByDb.has(env.DB)) return;
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS desk_state (
       id TEXT PRIMARY KEY,
@@ -88,6 +91,7 @@ async function ensureDeskTable(env) {
       updated_at TEXT NOT NULL
     )`
   ).run();
+  deskTableReadyByDb.add(env.DB);
 }
 
 function sanitizeDeskPayload(raw) {
@@ -148,12 +152,16 @@ export async function handleDeskRequest(request, env, path, method, jsonResponse
   }
 
   if (path === "/api/journal/desk" && (method === "PUT" || method === "POST")) {
-    let body = null;
+    let parsed = null;
     try {
-      body = await readJsonBody(request);
+      parsed = await readJsonBody(request);
     } catch {
       return jsonResponse({ ok: false, error: "请求体不是合法 JSON" }, 400);
     }
+    if (parsed?.error) {
+      return jsonResponse({ ok: false, error: parsed.error }, parsed.status || 400);
+    }
+    const body = Object.prototype.hasOwnProperty.call(parsed || {}, "data") ? parsed.data : parsed;
     const candidate = body && body.state && typeof body.state === "object" ? body.state : body;
     const result = sanitizeDeskPayload(candidate);
     if (!result) {

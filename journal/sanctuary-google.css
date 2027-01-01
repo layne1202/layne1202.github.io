@@ -577,6 +577,20 @@ body.dark-mode,
 
   .gcal-event-tools {
     justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  .gcal-mini-btn {
+    position: relative;
+    min-height: 36px;
+    padding: 0.38rem 0.78rem;
+    font-size: 0.76rem;
+  }
+
+  .gcal-mini-btn::after {
+    content: "";
+    position: absolute;
+    inset: -4px -2px;
   }
 
   .gcal-next-countdown {

@@ -55,19 +55,36 @@
       const m = iso.match(/T(\d{2}):(\d{2})/);
       return m ? Number(m[1]) * 60 + Number(m[2]) : null;
     };
-    const sr = parseMin(weatherObj?.sunriseIso) ?? 390; // ~06:30 fallback
-    const ss = parseMin(weatherObj?.sunsetIso) ?? 1070; // ~17:50 fallback
+    const sr = parseMin(weatherObj?.sunriseIso);
+    const ss = parseMin(weatherObj?.sunsetIso);
 
     let phase = "night";
     let sunProgress = 0.5;
-    if (ss > sr) {
+    if (sr !== null && ss !== null && ss > sr) {
       if (localMinutes >= sr - 35 && localMinutes < sr + 55) phase = "dawn";
       else if (localMinutes >= sr + 55 && localMinutes < ss - 65) phase = "day";
       else if (localMinutes >= ss - 65 && localMinutes < ss + 35) phase = "dusk";
       else phase = "night";
       sunProgress = clamp((localMinutes - sr) / Math.max(60, ss - sr), 0, 1);
     } else if (weatherObj && (weatherObj.isDay === 0 || weatherObj.isDay === 1)) {
-      phase = weatherObj.isDay === 1 ? "day" : "night";
+      if (weatherObj.isDay === 0) {
+        if (localMinutes >= 315 && localMinutes < 420) phase = "dawn";
+        else if (localMinutes >= 1030 && localMinutes < 1140) phase = "dusk";
+        else phase = "night";
+      } else {
+        if (localMinutes < 480) phase = "dawn";
+        else if (localMinutes >= 1010) phase = "dusk";
+        else phase = "day";
+      }
+      sunProgress = clamp((localMinutes - 390) / (1070 - 390), 0, 1);
+    } else {
+      const srFb = 390; // ~06:30 fallback
+      const ssFb = 1070; // ~17:50 fallback
+      if (localMinutes >= srFb - 35 && localMinutes < srFb + 55) phase = "dawn";
+      else if (localMinutes >= srFb + 55 && localMinutes < ssFb - 65) phase = "day";
+      else if (localMinutes >= ssFb - 65 && localMinutes < ssFb + 35) phase = "dusk";
+      else phase = "night";
+      sunProgress = clamp((localMinutes - srFb) / (ssFb - srFb), 0, 1);
     }
 
     return { phase, localMinutes, sunProgress, isNight: phase === "night" };
@@ -268,11 +285,11 @@
   const PROVINCE_MATCH_RULES = [
     ["shanghai", ["上海", "沪", "浦东", "徐汇", "静安", "黄浦", "虹口", "杨浦", "闵行", "松江", "青浦", "嘉定", "崇明", "奉贤", "金山", "长宁", "普陀", "宝山", "武康", "外滩", "豫园"]],
     ["shanxi", ["山西", "晋", "太原", "大同", "平遥", "晋中", "运城", "临汾", "忻州", "五台", "长治", "阳泉", "晋城", "朔州", "吕梁", "恒山", "云冈", "悬空寺"]],
-    ["beijing", ["北京", "京", "故宫", "海淀", "朝阳", "东城", "西城", "通州", "昌平", "延庆", "怀柔", "密云", "八达岭"]],
+    ["beijing", ["北京", "京", "故宫", "海淀", "朝阳区", "北京朝阳", "东城", "西城", "通州", "昌平", "延庆", "怀柔", "密云", "八达岭"]],
     ["tianjin", ["天津", "津", "滨海", "塘沽", "蓟州", "海河"]],
     ["hebei", ["河北", "冀", "石家庄", "秦皇岛", "北戴河", "承德", "保定", "唐山", "邯郸", "邢台", "张家口", "崇礼", "沧州", "廊坊", "衡水", "雄安", "正定", "金山岭"]],
     ["neimenggu", ["内蒙古", "内蒙", "呼和浩特", "呼伦贝尔", "包头", "鄂尔多斯", "赤峰", "通辽", "锡林郭勒", "阿拉善", "乌兰察布", "满洲里", "海拉尔", "阿尔山"]],
-    ["liaoning", ["辽宁", "辽", "沈阳", "大连", "鞍山", "抚顺", "本溪", "丹东", "锦州", "营口", "阜新", "辽阳", "盘锦", "铁岭", "朝阳", "葫芦岛"]],
+    ["liaoning", ["辽宁", "辽", "沈阳", "大连", "鞍山", "抚顺", "本溪", "丹东", "锦州", "营口", "阜新", "辽阳", "盘锦", "铁岭", "辽宁朝阳", "朝阳市", "朝阳", "葫芦岛"]],
     ["jilin", ["吉林", "长春", "延吉", "延边", "长白山", "四平", "辽源", "通化", "白山", "松原", "白城"]],
     ["heilongjiang", ["黑龙江", "黑", "哈尔滨", "漠河", "齐齐哈尔", "牡丹江", "雪乡", "佳木斯", "大庆", "伊春", "黑河", "绥化", "鸡西", "鹤岗", "双鸭山", "七台河", "大兴安岭"]],
     ["jiangsu", ["江苏", "苏", "南京", "苏州", "无锡", "扬州", "常州", "南通", "徐州", "镇江", "泰州", "盐城", "淮安", "连云港", "宿迁", "昆山", "周庄", "同里"]],
@@ -286,6 +303,7 @@
     ["hunan", ["湖南", "湘", "长沙", "张家界", "凤凰", "湘西", "株洲", "湘潭", "衡阳", "衡山", "邵阳", "岳阳", "常德", "益阳", "郴州", "永州", "怀化", "娄底"]],
     ["guangdong", ["广东", "粤", "广州", "深圳", "珠海", "汕头", "佛山", "顺德", "东莞", "惠州", "中山", "江门", "湛江", "茂名", "肇庆", "梅州", "汕尾", "河源", "阳江", "清远", "潮州", "揭阳", "云浮", "韶关"]],
     ["guangxi", ["广西", "桂", "南宁", "桂林", "阳朔", "北海", "涠洲岛", "柳州", "梧州", "防城港", "钦州", "贵港", "玉林", "百色", "贺州", "河池", "来宾", "崇左"]],
+    ["qinghai", ["青海", "青", "西宁", "青海湖", "茶卡", "海东", "海北", "黄南", "海南州", "海南藏族自治州", "果洛", "玉树", "海西", "格尔木", "德令哈", "茫崖", "门源"]],
     ["hainan", ["海南", "琼", "海口", "三亚", "万宁", "陵水", "文昌", "琼海", "儋州", "五指山", "亚龙湾", "蜈支洲"]],
     ["chongqing", ["重庆", "渝", "洪崖洞", "武隆", "万州", "涪陵", "永川", "合川", "南川", "仙女山"]],
     ["sichuan", ["四川", "川", "蜀", "成都", "乐山", "峨眉", "九寨沟", "甘孜", "稻城", "亚丁", "阿坝", "川西", "绵阳", "德阳", "自贡", "攀枝花", "泸州", "遂宁", "内江", "南充", "眉山", "宜宾", "广安", "达州", "雅安", "巴中", "资阳", "凉山", "西昌", "都江堰", "青城山"]],
@@ -294,7 +312,6 @@
     ["tibet", ["西藏", "藏", "拉萨", "林芝", "日喀则", "昌都", "山南", "那曲", "阿里", "珠峰", "纳木错", "羊卓雍错"]],
     ["shaanxi", ["陕西", "陕", "秦", "西安", "咸阳", "延安", "华山", "渭南", "宝鸡", "铜川", "汉中", "榆林", "安康", "商洛"]],
     ["gansu", ["甘肃", "甘", "陇", "兰州", "敦煌", "张掖", "嘉峪关", "酒泉", "天水", "武威", "白银", "平凉", "庆阳", "定西", "陇南", "甘南", "临夏", "月牙泉"]],
-    ["qinghai", ["青海", "青", "西宁", "青海湖", "茶卡", "海东", "海北", "黄南", "海南州", "果洛", "玉树", "海西", "格尔木", "德令哈", "茫崖", "门源"]],
     ["ningxia", ["宁夏", "宁", "银川", "中卫", "沙坡头", "石嘴山", "吴忠", "固原", "贺兰"]],
     ["xinjiang", ["新疆", "新", "乌鲁木齐", "阿勒泰", "喀纳斯", "禾木", "伊犁", "赛里木湖", "那拉提", "喀什", "吐鲁番", "克拉玛依", "哈密", "昌吉", "天池", "博尔塔拉", "巴音郭楞", "库尔勒", "阿克苏", "和田", "塔城", "独库"]],
     ["hongkong", ["香港", "港", "九龙", "新界", "维多利亚", "尖沙咀", "中环"]],
@@ -345,12 +362,23 @@
 
       // 2. Match against comprehensive 34-province + 260-city alias table
       // Single-char abbreviations (e.g. 鲁/晋/沪/新/台) only match exact 1-char strings, never substrings of county names like 平鲁区!
+      // Prefer longest exact/substring token match so "海南州" beats "海南" and "朝阳区" vs "朝阳市"/"辽宁朝阳" never collide.
       const norm = raw.replace(/(特别行政区|自治区|市|省|县|区)$/u, "");
+      let bestKey = "";
+      let bestScore = 0;
       for (const [key, tokens] of PROVINCE_MATCH_RULES) {
-        if (tokens.some((tk) => norm === tk || (tk.length >= 2 && raw.includes(tk)) || (norm.length >= 2 && tk.length >= 2 && tk.includes(norm)))) {
-          return key;
+        for (const tk of tokens) {
+          let score = 0;
+          if (raw === tk) score = 1000 + tk.length;
+          else if (norm === tk) score = 500 + tk.length;
+          else if (tk.length >= 2 && raw.includes(tk)) score = 100 + tk.length;
+          if (score > bestScore) {
+            bestScore = score;
+            bestKey = key;
+          }
         }
       }
+      if (bestKey) return bestKey;
     }
 
     // 3. Nearest-province GPS coordinate fallback (guarantees even rural counties/townships map accurately!)
@@ -406,14 +434,14 @@
         near: { day: false, dusk: false, night: false }
       };
       this.suiteFailed = {
-        far: { day: false, dusk: false, night: false },
-        near: { day: false, dusk: false, night: false }
+        far: { day: 0, dusk: 0, night: 0 },
+        near: { day: 0, dusk: 0, night: 0 }
       };
       // Offscreen scratch canvas for silky feathered cross-window transitions (allocated lazily once)
       this.blendCanvas = null;
 
       // Bounded LRU cache for all 32 travel province WebP plates
-      this.plateCache = new Map(); // id -> { img, loaded, failed, lastUsed }
+      this.plateCache = new Map(); // id -> { img, loaded, failedAt, lastUsed }
       this.plateVersionTick = 0;
 
       // Locked session depth tier ("far" | "near") — alternates smoothly on each visit so BOTH windows ALWAYS match scale!
@@ -421,6 +449,35 @@
       this.paneLandmarkMap = { him: null, her: null };
       this.panePreviewOverride = { him: null, her: null };
       this.lastDrawSig = "";
+
+      if (typeof window !== "undefined") {
+        window.addEventListener("online", () => {
+          this._clearFailedImages();
+        });
+      }
+    }
+
+    _clearFailedImages() {
+      let cleared = false;
+      ["far", "near"].forEach((sKey) => {
+        ["day", "dusk", "night"].forEach((pKey) => {
+          if (this.suiteFailed[sKey][pKey]) {
+            this.suiteFailed[sKey][pKey] = 0;
+            cleared = true;
+          }
+        });
+      });
+      for (const [k, v] of this.plateCache.entries()) {
+        if (v && v.failedAt && !v.loaded) {
+          this.plateCache.delete(k);
+          cleared = true;
+        }
+      }
+      if (cleared) {
+        this.plateVersionTick += 1;
+        this.lastDrawSig = "";
+        this.onArtReady?.();
+      }
     }
 
     _initSessionTier() {
@@ -501,9 +558,11 @@
     _ensureSuiteArt(suite = "far", phase = "day") {
       const sKey = suite === "near" ? "near" : "far";
       const targetKey = phase === "night" ? "night" : phase === "dusk" ? "dusk" : "day";
-      if (this.suiteArt[sKey][targetKey] || this.suiteLoading[sKey][targetKey] || this.suiteFailed[sKey][targetKey]) {
+      const failedAt = Number(this.suiteFailed[sKey][targetKey]) || 0;
+      if (this.suiteArt[sKey][targetKey] || this.suiteLoading[sKey][targetKey] || (failedAt && Date.now() - failedAt < 30_000)) {
         return targetKey;
       }
+      this.suiteFailed[sKey][targetKey] = 0;
       this.suiteLoading[sKey][targetKey] = true;
       try {
         const img = new Image();
@@ -515,6 +574,7 @@
             : `art/vista-${targetKey}.webp?v=${VISTA_BOUNDS.CLASSIC_VERSION}`;
         const commit = () => {
           this.suiteLoading[sKey][targetKey] = false;
+          this.suiteFailed[sKey][targetKey] = 0;
           this.suiteArt[sKey][targetKey] = img;
           this.plateVersionTick += 1;
           this.lastDrawSig = "";
@@ -526,7 +586,7 @@
         };
         img.onerror = () => {
           this.suiteLoading[sKey][targetKey] = false;
-          this.suiteFailed[sKey][targetKey] = true;
+          this.suiteFailed[sKey][targetKey] = Date.now();
         };
         img.src = src;
       } catch {
@@ -595,15 +655,24 @@
       if (!landmark || !landmark.src) return null;
       const hit = this.plateCache.get(landmark.id);
       if (hit) {
-        hit.lastUsed = Date.now();
-        return hit.loaded ? hit.img : null;
+        if (hit.loaded) {
+          hit.lastUsed = Date.now();
+          return hit.img;
+        }
+        if (hit.failedAt && Date.now() - hit.failedAt >= 30_000) {
+          this.plateCache.delete(landmark.id);
+        } else {
+          hit.lastUsed = Date.now();
+          return null;
+        }
       }
-      const entry = { img: new Image(), loaded: false, failed: false, lastUsed: Date.now() };
+      const entry = { img: new Image(), loaded: false, failedAt: 0, lastUsed: Date.now() };
       this.plateCache.set(landmark.id, entry);
       entry.img.decoding = "async";
       entry.img.fetchPriority = "high";
       const commit = () => {
         entry.loaded = true;
+        entry.failedAt = 0;
         entry.lastUsed = Date.now();
         // Enforce bounded LRU VRAM cap
         if (this.plateCache.size > VISTA_BOUNDS.MAX_CACHED_PLATES) {
@@ -630,7 +699,7 @@
         else commit();
       };
       entry.img.onerror = () => {
-        entry.failed = true;
+        entry.failedAt = Date.now();
       };
       entry.img.src = `${landmark.src}?v=${VISTA_BOUNDS.PLATE_VERSION}`;
       return null;
@@ -875,7 +944,13 @@
       const panX = Math.sin(ts * 0.00018) * 0.42;
 
       // Case 1: Matched Twin-City Suite (Shanghai <-> Shanxi, both "far" OR both "near") -> ONE CONTINUOUS SEAMLESS DIAPTYCH!
-      if (leftLm?.type === "suite" && rightLm?.type === "suite" && leftLm.suite === rightLm.suite) {
+      if (
+        leftLm?.type === "suite" &&
+        rightLm?.type === "suite" &&
+        leftLm.suite === rightLm.suite &&
+        leftLm.side === "shanghai" &&
+        rightLm.side === "taiyuan"
+      ) {
         const suite = leftLm.suite;
         const lKey = this._ensureSuiteArt(suite, leftSolar.phase);
         const rKey = this._ensureSuiteArt(suite, rightSolar.phase);
@@ -1033,5 +1108,6 @@
     }
   }
 
+  window.WithNanaResolveSolar = resolveSolarContext;
   window.WithNanaVistaPainter = TwinCityVistaPainter;
 })();

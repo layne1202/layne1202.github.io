@@ -224,17 +224,24 @@
       window.clearInterval(recTimer);
       recTimer = null;
     }
-    if (mediaRecorder && mediaRecorder.state !== "inactive") {
+    const rec = mediaRecorder;
+    if (discard && rec) {
+      rec.ondataavailable = null;
+      rec.onstop = null;
+    }
+    if (rec && rec.state !== "inactive") {
       try {
-        if (discard) mediaRecorder.onstop = null;
-        mediaRecorder.stop();
-      } catch {}
+        rec.stop();
+        if (!discard) return;
+      } catch {
+        // Fallback cleanup if MediaRecorder.stop() throws
+      }
     }
     if (activeStream) {
       activeStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
       activeStream = null;
     }
-    mediaRecorder = null;
+    if (mediaRecorder === rec) mediaRecorder = null;
     recordedChunks = [];
   }
 
@@ -1352,23 +1359,26 @@
       }
       activeStream = stream;
       const mimeType = pickSupportedMimeType();
-      mediaRecorder = mimeType ? new MediaRecorder(activeStream, { mimeType }) : new MediaRecorder(activeStream);
-      recordedChunks = [];
+      const rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const chunks = [];
+      let sessionSec = 0;
+      mediaRecorder = rec;
+      recordedChunks = chunks;
       recSeconds = 0;
 
-      mediaRecorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data);
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
       };
 
-      mediaRecorder.onstop = async () => {
-        const finalSec = recSeconds;
-        const blobType = mediaRecorder?.mimeType || mimeType || "audio/webm";
-        const blob = new Blob(recordedChunks, { type: blobType });
-        recordedChunks = [];
-        if (activeStream) {
-          activeStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
-          activeStream = null;
-        }
+      rec.onstop = async () => {
+        const finalSec = sessionSec;
+        const blobType = rec.mimeType || mimeType || "audio/webm";
+        const blob = new Blob(chunks, { type: blobType });
+        chunks.length = 0;
+        if (recordedChunks === chunks) recordedChunks = [];
+        stream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+        if (activeStream === stream) activeStream = null;
+        if (mediaRecorder === rec) mediaRecorder = null;
         if (blob.size > 0) {
           try {
             await saveAudioClip(`issue_${issue.issueNum}`, blob, {
@@ -1394,15 +1404,16 @@
         }
       };
 
-      mediaRecorder.start(250);
+      rec.start(250);
       btn.classList.add("is-recording");
       label.textContent = "正在录音 0s（点此停止）";
       if (status) status.hidden = true;
 
       recTimer = window.setInterval(() => {
-        recSeconds += 1;
-        if (label) label.textContent = `正在录音 ${formatSec(recSeconds)}（点此停止）`;
-        if (recSeconds >= 180) {
+        sessionSec += 1;
+        recSeconds = sessionSec;
+        if (label) label.textContent = `正在录音 ${formatSec(sessionSec)}（点此停止）`;
+        if (sessionSec >= 180) {
           stopActiveRecorder(false);
           btn.classList.remove("is-recording");
           label.textContent = "重新录音";

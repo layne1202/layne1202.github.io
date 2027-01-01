@@ -8,7 +8,14 @@
 
   const REDUCED_MOTION = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const BRASS_INBOX_KEY = "study-brass-inbox-v1";
-  const ASSET_VER = "20261206p";
+  const ASSET_VER = (() => {
+    try {
+      const src = document.currentScript?.src || "";
+      const m = src.match(/[?&]v=([^&]+)/);
+      if (m && m[1]) return decodeURIComponent(m[1]);
+    } catch {}
+    return "20270101d";
+  })();
   const BUILTIN_WINDOW_SCENES = new Set(["campus_jiangwan", "courtyard_hills"]);
   const $ = (id) => document.getElementById(id);
 
@@ -18,6 +25,7 @@
   let studyBirdsPromise = null;
   let bokehWakeFn = null;
   let dustSyncFn = null;
+  let stopTeaSteamFn = null;
 
   function loadScriptOnce(src) {
     if (scriptLoadCache.has(src)) return scriptLoadCache.get(src);
@@ -140,15 +148,22 @@
     }
   }
 
+  let lampSwitchSuspendTimer = 0;
+
   function playBrassSwitchClick(turningOn) {
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!lampSwitchAudioCtx) lampSwitchAudioCtx = new AC();
-      if (lampSwitchAudioCtx.state === "suspended") {
-        lampSwitchAudioCtx.resume().catch(() => {});
+      const soundscape = bridge()?.studySoundscape;
+      const sharedCtx = soundscape?.isActive?.() ? soundscape.ensureCtx?.() : null;
+      let ctx = sharedCtx;
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!lampSwitchAudioCtx) lampSwitchAudioCtx = new AC();
+        ctx = lampSwitchAudioCtx;
       }
-      const ctx = lampSwitchAudioCtx;
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -162,6 +177,15 @@
       gain.connect(ctx.destination);
       osc.start(now);
       osc.stop(now + 0.032);
+      if (!sharedCtx && lampSwitchAudioCtx) {
+        if (lampSwitchSuspendTimer) window.clearTimeout(lampSwitchSuspendTimer);
+        lampSwitchSuspendTimer = window.setTimeout(() => {
+          lampSwitchSuspendTimer = 0;
+          if (lampSwitchAudioCtx && lampSwitchAudioCtx.state === "running") {
+            lampSwitchAudioCtx.suspend().catch(() => {});
+          }
+        }, 250);
+      }
     } catch {}
   }
 
@@ -3412,19 +3436,53 @@
 
   function insertTextIntoActivePaper(text) {
     const clean = String(text || "").trim();
-    if (!clean) return;
+    if (!clean) return false;
     const view = bridge()?.state?.activeView || "today";
     if (view === "diary") {
-      const ta = $("diary-content-input");
-      if (ta) {
-        const prev = ta.value.trim();
-        ta.value = prev ? `${prev}\n\n${clean}` : clean;
-        ta.dispatchEvent(new Event("input", { bubbles: true }));
-        bridge()?.showToast?.("碎片已从黄铜夹并入案头日记 ✦", 1600);
+      const dApi = diaryApi();
+      const dSt = dApi?.dState;
+      const currentDiary = dSt?.activeDiaryId
+        ? (dApi?.getDiaries?.() || []).find((d) => d.id === dSt.activeDiaryId)
+        : null;
+      const isSealedLocked = Boolean(
+        currentDiary?.isLocked && !dSt?.unlockedCache?.has?.(currentDiary.id)
+      );
+      const curtain = $("diary-lock-curtain");
+      if (isSealedLocked || (curtain && !curtain.hidden)) {
+        bridge()?.showToast?.("当前日记处于火漆加密封缄状态，请先启封后再并入碎片", 2200);
+        return false;
       }
-    } else {
-      bridge()?.appendToTodayGlimmer?.(clean);
+
+      if (dSt?.isThreeLine) {
+        const tlInputs = ["diary-tl-1", "diary-tl-2", "diary-tl-3"].map((id) => $(id)).filter(Boolean);
+        if (!tlInputs.length) return false;
+        const activeEl = document.activeElement;
+        const targetInput =
+          (activeEl && tlInputs.includes(activeEl) ? activeEl : null) ||
+          tlInputs.find((inp) => !inp.value.trim()) ||
+          tlInputs[tlInputs.length - 1];
+        const prev = targetInput.value.trim();
+        targetInput.value = prev ? `${prev} ${clean}` : clean;
+        targetInput.dispatchEvent(new Event("input", { bubbles: true }));
+        targetInput.focus();
+        bridge()?.showToast?.("碎片已从黄铜夹并入三行速写 ✦", 1600);
+        return true;
+      }
+
+      const ta = $("diary-content-input");
+      if (!ta) return false;
+      const prev = ta.value.trim();
+      ta.value = prev ? `${prev}\n\n${clean}` : clean;
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+      bridge()?.showToast?.("碎片已从黄铜夹并入案头日记 ✦", 1600);
+      return true;
     }
+
+    if (typeof bridge()?.appendToTodayGlimmer === "function") {
+      bridge().appendToTodayGlimmer(clean);
+      return true;
+    }
+    return false;
   }
 
   function renderBrassInboxClip() {
@@ -3467,7 +3525,8 @@
       btn.addEventListener("click", () => {
         const item = items.find((x) => x.id === btn.dataset.clipInsert);
         if (!item) return;
-        insertTextIntoActivePaper(item.text);
+        const inserted = insertTextIntoActivePaper(item.text);
+        if (!inserted) return;
         if (item.isLocal) {
           const rest = items.filter((x) => x.isLocal && x.id !== item.id);
           saveLocalBrassSnippets(rest);
@@ -4118,6 +4177,7 @@
       const bCls = document.body.classList;
       if (
         document.hidden ||
+        bCls.contains("is-auth-visible") ||
         bCls.contains("is-book-launching") ||
         bCls.contains("is-reader-open") ||
         bCls.contains("is-privacy-veil-open")
@@ -4385,7 +4445,32 @@
   }
 
   /* Canvas 2D Multi-Octave Value/Perlin Noise Paper Burn */
+  let burnSeq = 0;
+  let activeBurnRaf = 0;
+  let activeBurnOffCanvas = null;
+
+  function cancelPerlinBurn() {
+    burnSeq += 1;
+    if (activeBurnRaf) {
+      window.cancelAnimationFrame(activeBurnRaf);
+      activeBurnRaf = 0;
+    }
+    if (activeBurnOffCanvas) {
+      activeBurnOffCanvas.width = 0;
+      activeBurnOffCanvas.height = 0;
+      activeBurnOffCanvas = null;
+    }
+  }
+
+  window.addEventListener("study:modal-closed", (ev) => {
+    if (ev?.detail?.id === "diary-burn-modal") {
+      cancelPerlinBurn();
+    }
+  });
+
   function runPerlinBurn({ textarea, canvas, afterglow, btn, countEl, afterglowTextEl, quotes }) {
+    cancelPerlinBurn();
+    const myBurnSeq = ++burnSeq;
     btn.disabled = true;
     const rect = textarea.getBoundingClientRect();
     const w = Math.max(280, Math.round(rect.width));
@@ -4432,6 +4517,7 @@
     const off = document.createElement("canvas");
     off.width = bw;
     off.height = bh;
+    activeBurnOffCanvas = off;
     const offCtx = off.getContext("2d");
     const imgData = offCtx.createImageData(bw, bh);
     ctx.imageSmoothingEnabled = true;
@@ -4450,6 +4536,10 @@
     const duration = REDUCED_MOTION ? 400 : 1750;
 
     function frame(now) {
+      if (myBurnSeq !== burnSeq) {
+        activeBurnRaf = 0;
+        return;
+      }
       const progress = Math.min(1, (now - start) / duration);
       textarea.style.opacity = String(Math.max(0, 1 - progress * 1.35));
 
@@ -4515,8 +4605,10 @@
       }
 
       if (progress < 1) {
-        requestAnimationFrame(frame);
+        activeBurnRaf = requestAnimationFrame(frame);
       } else {
+        activeBurnRaf = 0;
+        if (activeBurnOffCanvas === off) activeBurnOffCanvas = null;
         textarea.value = "";
         textarea.hidden = true;
         canvas.hidden = true;
@@ -4532,7 +4624,7 @@
       }
     }
 
-    requestAnimationFrame(frame);
+    activeBurnRaf = requestAnimationFrame(frame);
   }
 
   /* ============================================================================
@@ -4853,20 +4945,26 @@
       buildGraphData();
     }
 
-    let lastConstDrawAt = 0;
-    function draw(now) {
+    const isConstellationVisible = () => {
+      const vaultView = $("view-vault");
       const panel = $("vault-panel-constellation");
       const bCls = document.body.classList;
-      if (
-        !panel ||
-        panel.hidden ||
-        document.hidden ||
-        !w ||
-        !h ||
-        bCls.contains("is-reader-open") ||
-        bCls.contains("is-book-launching") ||
-        bCls.contains("is-privacy-veil-open")
-      ) {
+      return Boolean(
+        vaultView &&
+          !vaultView.hidden &&
+          panel &&
+          !panel.hidden &&
+          !document.hidden &&
+          !bCls.contains("is-auth-visible") &&
+          !bCls.contains("is-reader-open") &&
+          !bCls.contains("is-book-launching") &&
+          !bCls.contains("is-privacy-veil-open")
+      );
+    };
+
+    let lastConstDrawAt = 0;
+    function draw(now) {
+      if (!isConstellationVisible() || !w || !h) {
         constellationRaf = 0;
         return;
       }
@@ -5033,17 +5131,20 @@
       if (tip) tip.hidden = true;
     });
 
-    canvas.addEventListener("click", () => {
-      if (!hoverNode) return;
-      if (hoverNode.kind === "star") {
-        bridge()?.openInsightModal?.(hoverNode.item);
-      } else if (hoverNode.refKind === "entry") {
+    canvas.addEventListener("click", (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const hit = findNodeAt(ev.clientX - rect.left, ev.clientY - rect.top) || hoverNode;
+      if (!hit) return;
+      hoverNode = hit;
+      if (hit.kind === "star") {
+        bridge()?.openInsightModal?.(hit.item);
+      } else if (hit.refKind === "entry") {
         const list = bridge()?.state?.entries || [];
-        const idx = list.findIndex((e) => e.id === hoverNode.item.id);
+        const idx = list.findIndex((e) => e.id === hit.item.id);
         if (idx >= 0) bridge()?.openEntryModal?.(list, idx);
-      } else if (hoverNode.refKind === "diary") {
+      } else if (hit.refKind === "diary") {
         bridge()?.switchView?.("diary");
-        diaryApi()?.loadDiaryIntoEditor?.(hoverNode.item);
+        diaryApi()?.loadDiaryIntoEditor?.(hit.item);
       }
     });
 
@@ -5052,10 +5153,9 @@
       if (constResizeTimer) window.clearTimeout(constResizeTimer);
       constResizeTimer = window.setTimeout(() => {
         constResizeTimer = 0;
-        const panel = $("vault-panel-constellation");
-        if (panel && !panel.hidden) {
+        if (isConstellationVisible()) {
           resize();
-          if (!constellationRaf) constellationRaf = requestAnimationFrame(draw);
+          if (!constellationRaf && w && h) constellationRaf = requestAnimationFrame(draw);
         }
       }, 120);
     };
@@ -5067,18 +5167,7 @@
     }
 
     const resumeConstellationIfVisible = () => {
-      const panel = $("vault-panel-constellation");
-      const bCls = document.body.classList;
-      if (
-        !panel ||
-        panel.hidden ||
-        document.hidden ||
-        bCls.contains("is-reader-open") ||
-        bCls.contains("is-book-launching") ||
-        bCls.contains("is-privacy-veil-open")
-      ) {
-        return;
-      }
+      if (!isConstellationVisible()) return;
       if (!w || !h || canvas.width === 0) resize();
       if (!constellationRaf && w && h) {
         constellationRaf = requestAnimationFrame(draw);
@@ -5095,11 +5184,18 @@
     return {
       refresh() {
         resize();
-        if (!constellationRaf) constellationRaf = requestAnimationFrame(draw);
+        lastConstDrawAt = 0;
+        if (!constellationRaf && isConstellationVisible() && w && h) {
+          constellationRaf = requestAnimationFrame(draw);
+        }
         window.StudyCraft?.renderConstellationIslands?.();
       },
       setCategoryFilter(cat) {
         activeConstCat = cat || "all";
+        lastConstDrawAt = 0;
+        if (!constellationRaf && isConstellationVisible() && w && h) {
+          constellationRaf = requestAnimationFrame(draw);
+        }
       },
       clear() {
         if (constellationRaf) {
@@ -5879,6 +5975,7 @@
           if (
             document.hidden ||
             document.body.dataset.teaFit !== "full" ||
+            bCls.contains("is-auth-visible") ||
             bCls.contains("is-book-launching") ||
             bCls.contains("is-reader-open") ||
             bCls.contains("is-privacy-veil-open") ||
@@ -5945,6 +6042,13 @@
             lastT = performance.now();
             steamRafId = requestAnimationFrame(drawSteam);
           }
+        };
+        stopTeaSteamFn = () => {
+          if (steamRafId) {
+            cancelAnimationFrame(steamRafId);
+            steamRafId = 0;
+          }
+          ctx.clearRect(0, 0, cw, ch);
         };
         wakeTeaSteam();
       }
@@ -6254,6 +6358,7 @@
     closeWindowPopover();
     if (windowCasementOpen) setWindowOpen(false, { silent: true });
     studyBirdsCtrl?.pauseForLogout?.();
+    stopTeaSteamFn?.();
     bokehWakeFn?.(false);
     dustSyncFn?.();
   }
@@ -6289,6 +6394,7 @@
     onIncenseUpdate: updateIncenseStickGeometry,
     playWaxSealAnimation,
     runPerlinBurn,
+    cancelPerlinBurn,
     fetchPublicMetadataFallback,
     updateAdaptiveLayout,
     syncWindowAudioUi,

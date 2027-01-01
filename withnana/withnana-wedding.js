@@ -146,6 +146,7 @@
       this.storySlides = [];
       this.storyIndex = 0;
       this.storyPlaying = true;
+      this.posterRenderSeq = 0;
       this._bindGlobal();
     }
 
@@ -268,8 +269,11 @@
       this.storyPlaying = true;
       this._ensureCinemaDom();
       const ov = document.getElementById("wn-story-cinema");
+      const playBtn = ov.querySelector("#wn-sc-play");
+      if (playBtn) playBtn.textContent = "❚❚ 暂停";
       ov.hidden = false;
       document.body.style.overflow = "hidden";
+      this.host.onOverlayToggle?.(true);
       this._renderStorySlide();
       this._restartStoryTimer();
     }
@@ -346,11 +350,12 @@
         `;
       } else if (s.type === "photo") {
         const ph = s.photo;
-        const note = ph.noteHim || ph.noteHer || ph.caption || "";
+        const note = ph.backNoteHim || ph.backNoteHer || ph.caption || "";
+        const initSrc = ph.imageData || this.host.getPhotoThumbSrc?.(ph) || ph.thumbData || "";
         stage.innerHTML = `
           <div class="wn-sc-photo-wrap is-enter">
             <div class="wn-sc-photo-frame">
-              <img class="wn-sc-photo-img" src="${esc(ph.imageData || ph.thumbData)}" alt="${esc(ph.caption || "回忆")}">
+              <img class="wn-sc-photo-img" src="${esc(initSrc)}" alt="${esc(ph.caption || "回忆")}">
             </div>
             <div class="wn-sc-photo-cap">
               <span class="wn-sc-kicker">${esc(s.kicker)}</span>
@@ -359,6 +364,17 @@
             </div>
           </div>
         `;
+        if (!ph.imageData && ph.id && typeof this.host.fetchFullPhoto === "function") {
+          const curIdx = this.storyIndex;
+          this.host.fetchFullPhoto(ph.id).then((res) => {
+            const fullSrc = typeof res === "string" ? res : res?.imageData || "";
+            if (!fullSrc) return;
+            const ov = document.getElementById("wn-story-cinema");
+            if (!ov || ov.hidden || this.storyIndex !== curIdx) return;
+            const imgEl = stage.querySelector(".wn-sc-photo-img");
+            if (imgEl && imgEl.isConnected) imgEl.src = fullSrc;
+          }).catch(() => {});
+        }
       } else if (s.type === "letter") {
         stage.innerHTML = `
           <div class="wn-sc-letter is-enter">
@@ -392,7 +408,10 @@
       this.storyTimer = 0;
       const ov = document.getElementById("wn-story-cinema");
       if (ov) ov.hidden = true;
-      document.body.style.overflow = "";
+      const anyModalOpen = [...document.querySelectorAll(".wn-modal, .kr-modal")].some((m) => !m.hidden);
+      const cinemaOpen = !(document.getElementById("wn-cinema-overlay")?.hidden ?? true);
+      if (!anyModalOpen && !cinemaOpen) document.body.style.overflow = "";
+      this.host.onOverlayToggle?.(false);
     }
 
     /* ==================== 3. 3x RETINA WEDDING KEEPSAKE POSTER STUDIO ==================== */
@@ -451,11 +470,42 @@
       this.host.openModal?.("wn-simple-modal");
     }
 
+    async _resolvePosterPhotoImg(ph) {
+      if (!ph) return null;
+      let src = ph.imageData || "";
+      if (!src && ph.id && typeof this.host.fetchFullPhoto === "function") {
+        try {
+          const res = await this.host.fetchFullPhoto(ph.id);
+          src = typeof res === "string" ? res : res?.imageData || "";
+        } catch {}
+      }
+      if (!src) src = this.host.getPhotoThumbSrc?.(ph) || ph.thumbData || "";
+      return loadImg(src);
+    }
+
     async renderPoster(kind) {
+      const seq = ++this.posterRenderSeq;
       const wrap = document.getElementById("wn-ks-preview-wrap");
       const cv = document.getElementById("wn-ks-canvas");
       if (!wrap || !cv) return;
       wrap.hidden = false;
+
+      const st = this.host.getState();
+      const p = st.profile || { him: { name: "振国", city: "上海" }, her: { name: "娜娜", city: "太原" }, distanceKm: 1089 };
+      const today = getBeijingToday();
+      const togetherDays = p.startDate ? Math.max(1, daysBetween(p.startDate, today) + 1) : 1;
+      const completed = (st.reunions || []).filter((r) => r.status !== "planned");
+      const totalKm = completed.reduce((acc, r) => acc + (Number(r.distanceKm) || 0), 0);
+      const photos = (st.photos || []).filter((ph) => !ph.isSealed);
+      const heroPhoto = photos.find((ph) => ph.isStarred) || photos[0] || null;
+
+      let heroImg = null;
+      if ((kind === "yearbook" || kind === "postcard") && heroPhoto) {
+        heroImg = await this._resolvePosterPhotoImg(heroPhoto);
+        if (seq !== this.posterRenderSeq) return;
+      }
+
+      if (seq !== this.posterRenderSeq) return;
       cv.dataset.kind = kind;
 
       const W = 1200;
@@ -480,15 +530,6 @@
       ctx.lineWidth = 1;
       ctx.strokeRect(62, 62, W - 124, H - 124);
 
-      const st = this.host.getState();
-      const p = st.profile || { him: { name: "振国", city: "上海" }, her: { name: "娜娜", city: "太原" }, distanceKm: 1089 };
-      const today = getBeijingToday();
-      const togetherDays = p.startDate ? Math.max(1, daysBetween(p.startDate, today) + 1) : 1;
-      const completed = (st.reunions || []).filter((r) => r.status !== "planned");
-      const totalKm = completed.reduce((acc, r) => acc + (Number(r.distanceKm) || 0), 0);
-      const photos = (st.photos || []).filter((ph) => !ph.isSealed);
-      const heroPhoto = photos.find((ph) => ph.isStarred) || photos[0] || null;
-
       // Top Header
       ctx.fillStyle = "#9E7740";
       ctx.font = `500 22px "Cormorant Garamond", Georgia, serif`;
@@ -511,9 +552,8 @@
         ctx.shadowOffsetY = 14;
         ctx.fillRect(140, 278, W - 280, 680);
         ctx.shadowColor = "transparent";
-        if (heroPhoto) {
-          const im = await loadImg(heroPhoto.imageData || heroPhoto.thumbData);
-          if (im) drawCoverImg(ctx, im, 174, 312, W - 348, 612, 4);
+        if (heroImg) {
+          drawCoverImg(ctx, heroImg, 174, 312, W - 348, 612, 4);
         } else {
           ctx.fillStyle = "#EDE4D6";
           ctx.fillRect(174, 312, W - 348, 612);
@@ -586,9 +626,8 @@
         ctx.shadowBlur = 32;
         ctx.fillRect(130, 270, W - 260, 620);
         ctx.shadowColor = "transparent";
-        if (ph) {
-          const im = await loadImg(ph.imageData || ph.thumbData);
-          if (im) drawCoverImg(ctx, im, 160, 300, W - 320, 560, 4);
+        if (heroImg) {
+          drawCoverImg(ctx, heroImg, 160, 300, W - 320, 560, 4);
         }
         // Back postcard box
         ctx.fillStyle = "#FFFDF9";
@@ -608,8 +647,8 @@
 
         ctx.fillStyle = "#35281F";
         ctx.font = `400 26px "Noto Serif SC", serif`;
-        wrapCanvasText(ctx, ph?.noteHim || ph?.caption || "这一帧很想永久珍藏。", 170, 1054, W / 2 - 210, 44, 6);
-        wrapCanvasText(ctx, ph?.noteHer || "和你在一起的每一天都闪闪发光。", W / 2 + 40, 1054, W / 2 - 210, 44, 6);
+        wrapCanvasText(ctx, ph?.backNoteHim || ph?.caption || "这一帧很想永久珍藏。", 170, 1054, W / 2 - 210, 44, 6);
+        wrapCanvasText(ctx, ph?.backNoteHer || "和你在一起的每一天都闪闪发光。", W / 2 + 40, 1054, W / 2 - 210, 44, 6);
         ctx.textAlign = "center";
       }
 

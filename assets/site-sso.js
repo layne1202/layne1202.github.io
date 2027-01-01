@@ -11,6 +11,7 @@
 
   const SPACES = [
     { id: "home", label: "学术主页", href: "/", short: "主页" },
+    { id: "desk", label: "个人工作台", href: "/desk/", short: "工作台" },
     { id: "journal", label: "午后书房", href: "/journal/", short: "书房" },
     { id: "withnana", label: "千里暖居 · 栖光", href: "/withnana/", short: "暖居" },
     { id: "gym", label: "栖光运动间 · Kinetic Room", href: "/gym/", short: "运动间" },
@@ -36,7 +37,13 @@
     "</svg>";
 
   function getGoogleLoginUrl(nextPath) {
-    const safeNext = typeof nextPath === "string" && nextPath.startsWith("/") ? nextPath : "/";
+    const safeNext =
+      typeof nextPath === "string" &&
+      nextPath.startsWith("/") &&
+      !nextPath.startsWith("//") &&
+      !nextPath.includes("\\")
+        ? nextPath
+        : "/";
     return `${API_BASE}/google/auth-start?intent=login&next=${encodeURIComponent(safeNext)}`;
   }
 
@@ -84,17 +91,25 @@
   function subscribe(handlers) {
     const h = handlers || {};
     let lastSig = "";
+    const lastTypeTs = Object.create(null);
 
     function dispatch(msg) {
       if (!msg || typeof msg !== "object") return;
       if (msg.tabId && msg.tabId === TAB_ID) return;
       const sig = `${msg.type}:${msg.ts || 0}:${msg.r || ""}`;
       if (sig === lastSig) return;
+      const now = Date.now();
+      if (msg.type && lastTypeTs[msg.type] && now - lastTypeTs[msg.type] < 500) return;
       lastSig = sig;
+      if (msg.type) lastTypeTs[msg.type] = now;
       if (msg.type === "logout" && typeof h.onLogout === "function") {
-        h.onLogout(msg);
+        try {
+          h.onLogout(msg);
+        } catch {}
       } else if (msg.type === "login" && typeof h.onLogin === "function") {
-        h.onLogin(msg);
+        try {
+          h.onLogin(msg);
+        } catch {}
       }
     }
 

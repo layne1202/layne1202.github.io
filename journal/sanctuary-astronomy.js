@@ -26,6 +26,8 @@
   const J2000 = 2451545;
   const OBLIQUITY = 23.4397 * RAD; // Earth's axial tilt
 
+  const isValidNum = (v) => v !== null && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v));
+
   const GEO_STORAGE_KEY = "study-astro-geo-v2";
   const DEFAULT_GEO = {
     lat: 31.336,       // Fudan Jiangwan Campus, Shanghai
@@ -35,8 +37,8 @@
     utcOffsetSeconds: 28800
   };
   const BEIJING_GEO = {
-    lat: 31.336,
-    lon: 121.503,
+    lat: 39.904,
+    lon: 116.407,
     city: "北京",
     timezone: "Asia/Shanghai",
     utcOffsetSeconds: 28800
@@ -48,13 +50,13 @@
       const raw = localStorage.getItem(GEO_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && Number.isFinite(Number(parsed.lat)) && Number.isFinite(Number(parsed.lon))) {
+        if (parsed && isValidNum(parsed.lat) && isValidNum(parsed.lon)) {
           activeGeo = {
             lat: Number(parsed.lat),
             lon: Number(parsed.lon),
             city: typeof parsed.city === "string" && parsed.city.trim() ? parsed.city.trim() : DEFAULT_GEO.city,
             timezone: typeof parsed.timezone === "string" ? parsed.timezone : "",
-            utcOffsetSeconds: Number.isFinite(Number(parsed.utcOffsetSeconds))
+            utcOffsetSeconds: isValidNum(parsed.utcOffsetSeconds)
               ? Number(parsed.utcOffsetSeconds)
               : null
           };
@@ -148,7 +150,7 @@
   // Exact daily sunrise, solar noon, sunset, civil dawn & dusk for the local calendar day of `date`
   function getSunTimes(date, lat = activeGeo.lat, lon = activeGeo.lon, offsetMinutes = null) {
     const refMs = date instanceof Date ? date.getTime() : Number(date) || Date.now();
-    const tzOffMin = Number.isFinite(Number(offsetMinutes))
+    const tzOffMin = isValidNum(offsetMinutes)
       ? Number(offsetMinutes)
       : resolveOffsetMinutes(date, activeGeo.timezone, activeGeo.utcOffsetSeconds, lon);
 
@@ -313,12 +315,12 @@
    * - Looking South (180°): East (90°, delta=-90°) is LEFT, West (270°, delta=+90°) is RIGHT.
    */
   function projectToWindow(altDeg, azDeg, windowSpec = {}) {
-    const facingAz = Number.isFinite(Number(windowSpec.facingAzDeg)) ? Number(windowSpec.facingAzDeg) : 180;
-    const halfFovX = Number.isFinite(Number(windowSpec.halfFovXDeg)) ? Number(windowSpec.halfFovXDeg) : 64;
-    const minAlt = Number.isFinite(Number(windowSpec.minAltDeg)) ? Number(windowSpec.minAltDeg) : 4;
-    const maxAlt = Number.isFinite(Number(windowSpec.maxAltDeg)) ? Number(windowSpec.maxAltDeg) : 68;
-    const skyBottomY = Number.isFinite(Number(windowSpec.skyBottomY)) ? Number(windowSpec.skyBottomY) : 0.72;
-    const skyTopY = Number.isFinite(Number(windowSpec.skyTopY)) ? Number(windowSpec.skyTopY) : 0.10;
+    const facingAz = isValidNum(windowSpec.facingAzDeg) ? Number(windowSpec.facingAzDeg) : 180;
+    const halfFovX = isValidNum(windowSpec.halfFovXDeg) ? Number(windowSpec.halfFovXDeg) : 64;
+    const minAlt = isValidNum(windowSpec.minAltDeg) ? Number(windowSpec.minAltDeg) : 4;
+    const maxAlt = isValidNum(windowSpec.maxAltDeg) ? Number(windowSpec.maxAltDeg) : 68;
+    const skyBottomY = isValidNum(windowSpec.skyBottomY) ? Number(windowSpec.skyBottomY) : 0.72;
+    const skyTopY = isValidNum(windowSpec.skyTopY) ? Number(windowSpec.skyTopY) : 0.10;
 
     // Signed angular offset from window center (-180..+180); positive = to the right of window center
     let deltaAz = ((azDeg - facingAz + 540) % 360) - 180;
@@ -378,10 +380,10 @@
         return Math.round((asUtc - d.getTime()) / 60000);
       } catch {}
     }
-    if (Number.isFinite(Number(utcOffsetSeconds))) {
+    if (isValidNum(utcOffsetSeconds)) {
       return Math.round(Number(utcOffsetSeconds) / 60);
     }
-    if (Number.isFinite(Number(lon))) {
+    if (isValidNum(lon)) {
       return Math.round(Number(lon) / 15) * 60;
     }
     return 480; // UTC+8 default
@@ -479,13 +481,23 @@
 
   function updateGeo(info = {}) {
     const next = { ...activeGeo };
-    if (Number.isFinite(Number(info.lat))) next.lat = Number(info.lat);
-    if (Number.isFinite(Number(info.lon))) next.lon = Number(info.lon);
+    const hasLat = isValidNum(info.lat);
+    const hasLon = isValidNum(info.lon);
+    const coordsChanged =
+      (hasLat && Math.abs(Number(info.lat) - activeGeo.lat) > 1e-4) ||
+      (hasLon && Math.abs(Number(info.lon) - activeGeo.lon) > 1e-4);
+    if (hasLat) next.lat = Number(info.lat);
+    if (hasLon) next.lon = Number(info.lon);
     if (typeof info.city === "string" && info.city.trim()) next.city = info.city.trim();
-    if (typeof info.timezone === "string" && info.timezone.trim()) next.timezone = info.timezone.trim();
-    if (Number.isFinite(Number(info.utcOffsetSeconds))) {
+    const hasExplicitTz = typeof info.timezone === "string" && info.timezone.trim().length > 0;
+    if (hasExplicitTz) {
+      next.timezone = info.timezone.trim();
+    } else if (coordsChanged) {
+      next.timezone = "";
+    }
+    if (isValidNum(info.utcOffsetSeconds)) {
       next.utcOffsetSeconds = Number(info.utcOffsetSeconds);
-    } else if (Number.isFinite(Number(info.lon)) && !info.timezone) {
+    } else if (hasLon && !hasExplicitTz) {
       next.utcOffsetSeconds = Math.round(Number(info.lon) / 15) * 3600;
     }
     activeGeo = next;

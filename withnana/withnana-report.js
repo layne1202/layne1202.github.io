@@ -213,7 +213,23 @@
       this.lastDataUrl = "";
       this.lastCanvas = null;
       this.rendering = false;
+      this.pendingRerender = false;
       this.boundOnce = false;
+    }
+
+    releaseBuffer() {
+      this.pendingRerender = false;
+      if (this.lastCanvas) {
+        this.lastCanvas.width = 0;
+        this.lastCanvas.height = 0;
+        this.lastCanvas = null;
+      }
+      this.lastDataUrl = "";
+      const previewImg = document.getElementById("wn-rep-preview-img");
+      if (previewImg) {
+        previewImg.removeAttribute("src");
+        previewImg.hidden = true;
+      }
     }
 
     async ensureProvinceGeo() {
@@ -233,6 +249,7 @@
     extractAvailableYears(st) {
       const years = new Set();
       (st.reunions || []).forEach((r) => {
+        if (!r || r.status === "planned") return;
         const y = String(r.startDate || "").slice(0, 4);
         if (/^\d{4}$/.test(y)) years.add(y);
       });
@@ -254,7 +271,7 @@
 
       const matchYear = (dateStr) => yearKey === "all" || String(dateStr || "").startsWith(yearKey);
       const reunions = (st.reunions || [])
-        .filter((r) => matchYear(r.startDate || r.endDate))
+        .filter((r) => r && r.status !== "planned" && matchYear(r.startDate || r.endDate))
         .sort((a, b) => String(b.startDate || "").localeCompare(String(a.startDate || "")));
       const photos = (st.photos || [])
         .filter((p) => !p.isSealed && matchYear(p.takenDate || p.createdAt));
@@ -448,8 +465,12 @@
     }
 
     async renderPoster() {
-      if (this.rendering) return;
+      if (this.rendering) {
+        this.pendingRerender = true;
+        return;
+      }
       this.rendering = true;
+      this.pendingRerender = false;
       const statusEl = document.getElementById("wn-rep-loading");
       const previewImg = document.getElementById("wn-rep-preview-img");
       const saveBtn = document.getElementById("wn-rep-save-btn");
@@ -493,6 +514,11 @@
         this.host.showToast?.("报告卡生成遇到小插曲，请重试");
       } finally {
         this.rendering = false;
+        if (this.pendingRerender) {
+          this.pendingRerender = false;
+          this.renderPoster();
+          return;
+        }
         if (statusEl) statusEl.hidden = true;
         if (saveBtn) saveBtn.disabled = false;
       }

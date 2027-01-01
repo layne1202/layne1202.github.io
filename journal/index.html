@@ -84,14 +84,15 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="journal.css?v=20270101c">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20270101c">
-    <link rel="stylesheet" href="sanctuary-craft.css?v=20261206p">
-    <link rel="stylesheet" href="sanctuary-motion.css?v=20270101c">
-    <link rel="stylesheet" href="sanctuary-expression.css?v=20270101c" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="sanctuary-expression.css?v=20270101c"></noscript>
-    <link rel="stylesheet" href="sanctuary-google.css?v=20261206p" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="sanctuary-google.css?v=20261206p"></noscript>
+    <link rel="stylesheet" href="journal.css?v=20270101d">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20270101d">
+    <link rel="stylesheet" href="sanctuary-craft.css?v=20270101d" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="sanctuary-craft.css?v=20270101d"></noscript>
+    <link rel="stylesheet" href="sanctuary-motion.css?v=20270101d">
+    <link rel="stylesheet" href="sanctuary-expression.css?v=20270101d" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="sanctuary-expression.css?v=20270101d"></noscript>
+    <link rel="stylesheet" href="sanctuary-google.css?v=20270101d" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="sanctuary-google.css?v=20270101d"></noscript>
   </head>
   <body>
     <script>
@@ -721,7 +722,7 @@
           title="切换私密空间 · 学术主页 / 书房 / 简历 / 观测台"
         >
           <span class="sidebar-avatar">
-            <img src="../assets/wzg.png" alt="Zhenguo Wang">
+            <img src="../assets/wzg.png" alt="Zhenguo Wang" width="36" height="36" decoding="async">
           </span>
           <span class="dock-brand-caret" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
@@ -817,7 +818,7 @@
             aria-label="切换私密空间"
             title="切换私密空间"
           >
-            <img class="mobile-space-avatar" src="../assets/wzg.png" alt="">
+            <img class="mobile-space-avatar" src="../assets/wzg.png" alt="" width="26" height="26" decoding="async">
             <svg class="mobile-space-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <span class="mobile-dot" id="mobile-sync-dot" title="已与云端同步"></span>
@@ -3606,7 +3607,7 @@
           <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
         <figure class="polaroid-lb-frame">
-          <img id="diary-photo-img" src="" alt="拍立得照片大图">
+          <img id="diary-photo-img" alt="拍立得照片大图" decoding="async">
           <figcaption id="diary-photo-caption"></figcaption>
         </figure>
       </div>
@@ -4012,19 +4013,19 @@
     <div id="journal-toast" class="journal-toast" role="status" aria-live="polite" hidden></div>
 
     <!-- Core Study scripts (all deferred for non-blocking HTML parse; Reader/Birds/WindowGallery ~646 KB lazy-loaded on demand!) -->
-    <script src="../assets/site-sso.js?v=20261206a" defer></script>
-    <script src="../assets/withnana-security.js?v=20261214m" defer></script>
+    <script src="../assets/site-sso.js?v=20270101d" defer></script>
+    <script src="../assets/withnana-security.js?v=20270101d" defer></script>
     <script src="../assets/space-presence.js?v=20270101c" defer></script>
-    <script src="sanctuary-astronomy.js?v=20261206p" defer></script>
+    <script src="sanctuary-astronomy.js?v=20270101d" defer></script>
     <script src="wisdom-bank.js?v=20261206p" defer></script>
-    <script src="sanctuary-seal.js?v=20261206p" defer></script>
+    <script src="sanctuary-seal.js?v=20270101d" defer></script>
     <script src="sanctuary-motion.js?v=20261206p" defer></script>
-    <script src="journal.js?v=20270101c" defer></script>
-    <script src="diary.js?v=20270101c" defer></script>
-    <script src="sanctuary-window-scenes.js?v=20270101c" defer></script>
-    <script src="sanctuary-atelier.js?v=20270101c" defer></script>
-    <script src="sanctuary-craft.js?v=20270101c" defer></script>
-    <script src="sanctuary-google.js?v=20270101c" defer></script>
-    <script src="sanctuary-expression.js?v=20270101c" defer></script>
+    <script src="journal.js?v=20270101d" defer></script>
+    <script src="diary.js?v=20270101d" defer></script>
+    <script src="sanctuary-window-scenes.js?v=20270101d" defer></script>
+    <script src="sanctuary-atelier.js?v=20270101d" defer></script>
+    <script src="sanctuary-craft.js?v=20270101d" defer fetchpriority="low"></script>
+    <script src="sanctuary-google.js?v=20270101d" defer fetchpriority="low"></script>
+    <script src="sanctuary-expression.js?v=20270101d" defer fetchpriority="low"></script>
   </body>
 </html>

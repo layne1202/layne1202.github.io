@@ -33,7 +33,31 @@ import {
   restoreGymStrengthFromDrive
 } from "./google-sync.js";
 
-const _guideDriveIdCache = new Map(); // guideId -> { id, ts }
+const _guideDriveIdCache = new Map(); // guideId -> { id, ts } (bounded <= 128 entries)
+
+function setGuideDriveCache(gid, entry) {
+  if (_guideDriveIdCache.has(gid)) _guideDriveIdCache.delete(gid);
+  while (_guideDriveIdCache.size >= 128) {
+    const oldest = _guideDriveIdCache.keys().next().value;
+    if (oldest === undefined) break;
+    _guideDriveIdCache.delete(oldest);
+  }
+  _guideDriveIdCache.set(gid, entry);
+}
+
+async function cancelBodyQuietly(res) {
+  try {
+    await res?.body?.cancel();
+  } catch {}
+}
+
+function safeDecodeParam(raw) {
+  try {
+    return decodeURIComponent(String(raw ?? ""));
+  } catch {
+    return String(raw ?? "");
+  }
+}
 
 export const GYM_CONSTRAINTS = Object.freeze({
   WORKOUT_TYPES: Object.freeze(["badminton", "posture", "fitness", "swim", "cycle", "walk", "incline", "hiit"]),
@@ -201,6 +225,7 @@ function sanitizeSourceRef(raw) {
 
 /* ==================== POST SAVER: XIAOHONGSHU & X LINK PARSER + MEDIA REHOSTING ==================== */
 const SOCIAL_ALLOWED_HOST_RE = /(?:^|\.)(?:xhslink\.com|xiaohongshu\.com|rednote\.com|xhscdn\.com|rednotecdn\.com|x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com|fixupx\.com|twimg\.com)$/i;
+const SOCIAL_MEDIA_CDN_HOST_RE = /(?:^|\.)(?:xhscdn\.com|rednotecdn\.com|twimg\.com)$/i;
 const DESKTOP_CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 const MOBILE_SAFARI_UA =
@@ -210,11 +235,36 @@ const XHS_INAPP_UA =
 const WECHAT_IOS_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.50(0x18003237) NetType/WIFI Language/zh_CN";
 
+function isForbiddenHostOrIp(hostname) {
+  const h = String(hostname || "").trim().toLowerCase();
+  if (!h) return true;
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) return true;
+  // Block IPv4, IPv6 bracketed/hex literals, and integer IP forms
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)) return true;
+  if (h.startsWith("[") || h.includes(":")) return true;
+  if (/^(?:0x[0-9a-f]+|\d+)$/i.test(h)) return true;
+  return false;
+}
+
 function isAllowedSocialUrl(urlStr) {
   try {
     const u = new URL(String(urlStr || ""));
     if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+    if (u.username || u.password) return false;
+    if (isForbiddenHostOrIp(u.hostname)) return false;
     return SOCIAL_ALLOWED_HOST_RE.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedSocialMediaCdnUrl(urlStr) {
+  try {
+    const u = new URL(String(urlStr || ""));
+    if (u.protocol !== "https:") return false;
+    if (u.username || u.password) return false;
+    if (isForbiddenHostOrIp(u.hostname)) return false;
+    return SOCIAL_MEDIA_CDN_HOST_RE.test(u.hostname);
   } catch {
     return false;
   }
@@ -223,6 +273,40 @@ function isAllowedSocialUrl(urlStr) {
 function toHttpsSocialUrl(raw) {
   const s = String(raw || "").trim().replace(/^\/\//, "https://").replace(/^http:\/\//i, "https://");
   return isAllowedSocialUrl(s) ? s : "";
+}
+
+function toHttpsSocialMediaCdnUrl(raw) {
+  const s = String(raw || "").trim().replace(/^\/\//, "https://").replace(/^http:\/\//i, "https://");
+  return isAllowedSocialMediaCdnUrl(s) ? s : "";
+}
+
+async function fetchMediaCdnSafe(startUrl, { headers = {}, timeoutMs = 9000, maxHops = 3 } = {}) {
+  let curUrl = startUrl;
+  for (let hop = 0; hop <= maxHops; hop++) {
+    if (!isAllowedSocialMediaCdnUrl(curUrl)) return null;
+    const res = await fetch(curUrl, {
+      method: "GET",
+      headers,
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      await cancelBodyQuietly(res);
+      if (!loc) return null;
+      let nextUrl = "";
+      try {
+        nextUrl = new URL(loc, curUrl).toString();
+      } catch {
+        return null;
+      }
+      if (!isAllowedSocialMediaCdnUrl(nextUrl)) return null;
+      curUrl = nextUrl;
+      continue;
+    }
+    return res;
+  }
+  return null;
 }
 
 function extractSocialUrlFromText(rawText) {
@@ -413,6 +497,7 @@ async function fetchSocialFollowingRedirects(startUrl, { ua = DESKTOP_CHROME_UA,
     }
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location");
+      await cancelBodyQuietly(res);
       if (!loc) break;
       let nextUrl = "";
       try {
@@ -578,14 +663,14 @@ function hydrateVerifiedClientXhs(clientXhs, inputUrl) {
   const { text: cleanedDesc, tags } = cleanXhsTextAndTags(rawDesc, rawTagList);
   const authorName = cleanStr(clientXhs.authorName || "", 60);
 
-  // Strictly validate every image URL against allowed social CDN hosts (zero SSRF)
+  // Strictly validate every image/video URL against dedicated CDN hosts only (zero SSRF)
   const imageCandidatesList = [];
   if (Array.isArray(clientXhs.imageCandidatesList)) {
     for (const slide of clientXhs.imageCandidatesList.slice(0, 12)) {
       const arr = Array.isArray(slide) ? slide : [slide];
       const valid = [];
       for (const u of arr.slice(0, 6)) {
-        const s = toHttpsSocialUrl(u);
+        const s = toHttpsSocialMediaCdnUrl(u);
         if (s && !isXhsPlaceholderMedia(s) && !valid.includes(s)) valid.push(s);
       }
       if (valid.length) imageCandidatesList.push(valid);
@@ -595,7 +680,7 @@ function hydrateVerifiedClientXhs(clientXhs, inputUrl) {
   const videoCandidates = [];
   if (Array.isArray(clientXhs.videoCandidates)) {
     for (const u of clientXhs.videoCandidates.slice(0, 8)) {
-      const s = toHttpsSocialUrl(u);
+      const s = toHttpsSocialMediaCdnUrl(u);
       if (s && !videoCandidates.includes(s)) videoCandidates.push(s);
     }
   }
@@ -714,13 +799,16 @@ async function parseXiaohongshuPost(inputUrl, clientXhs = null) {
             signal: AbortSignal.timeout(16000)
           });
           if (jRes.status === 429 || jRes.status === 503) {
+            await cancelBodyQuietly(jRes);
             if (attemptIdx < 2) {
               await new Promise((r) => setTimeout(r, 1400 * (attemptIdx + 1) + Math.floor(Math.random() * 500)));
               continue;
             }
             break;
           }
-          if (jRes.ok) {
+          if (!jRes.ok) {
+            await cancelBodyQuietly(jRes);
+          } else {
             const jPayload = await jRes.json().catch(() => null);
             const jData = jPayload?.data || {};
             const jHtml = typeof jData.html === "string" ? jData.html : "";
@@ -936,7 +1024,9 @@ async function parseXPost(inputUrl) {
       headers: { "User-Agent": "KineticRoomPostSaver/1.0", Accept: "application/json" },
       signal: AbortSignal.timeout(9000)
     });
-    if (fxRes.ok) {
+    if (!fxRes.ok) {
+      await cancelBodyQuietly(fxRes);
+    } else {
       const fxJson = await fxRes.json();
       const tw = fxJson?.tweet || fxJson?.status;
       if (tw) {
@@ -1018,7 +1108,9 @@ async function parseXPost(inputUrl) {
       headers: { "User-Agent": "KineticRoomPostSaver/1.0", Accept: "application/json" },
       signal: AbortSignal.timeout(9000)
     });
-    if (vxRes.ok) {
+    if (!vxRes.ok) {
+      await cancelBodyQuietly(vxRes);
+    } else {
       const vx = await vxRes.json();
       if (vx && (vx.text || vx.media_extended?.length)) {
         const authorName = cleanStr(vx.user_name || "", 60);
@@ -1073,7 +1165,9 @@ async function parseXPost(inputUrl) {
     }
   );
   if (!synRes.ok) {
-    throw new Error(`未能获取该 X 帖子内容 (HTTP ${synRes.status})，请确认帖子为公开状态`);
+    const st = synRes.status;
+    await cancelBodyQuietly(synRes);
+    throw new Error(`未能获取该 X 帖子内容 (HTTP ${st})，请确认帖子为公开状态`);
   }
   const syn = await synRes.json();
   const authorName = cleanStr(syn?.user?.name || "", 60);
@@ -1195,13 +1289,14 @@ async function rehostImageCandidatesToD1(db, candidates, referer = "", guideId =
   const MAX_D1_IMG_BYTES = 720_000; // <= 720 KB binary (~960 KB base64, safely below D1 1MB statement cap)
   const expanded = [];
   for (const c of (candidates || [])) {
-    if (!isAllowedSocialUrl(c) || isXhsPlaceholderMedia(c)) continue;
-    expanded.push(c);
+    const safeUrl = toHttpsSocialMediaCdnUrl(c);
+    if (!safeUrl || isXhsPlaceholderMedia(safeUrl)) continue;
+    expanded.push(safeUrl);
     try {
-      const u = new URL(c);
+      const u = new URL(safeUrl);
       // Only append imageView2 when URL is an unsigned raw key (never on MD5-signed !h5_1080jpg paths)
       if (u.hostname.endsWith("xhscdn.com") && !u.search && !u.pathname.includes("!")) {
-        expanded.push(`${c}?imageView2/2/w/1080/format/jpg/q/84`);
+        expanded.push(`${safeUrl}?imageView2/2/w/1080/format/jpg/q/84`);
       }
     } catch {}
   }
@@ -1211,18 +1306,25 @@ async function rehostImageCandidatesToD1(db, candidates, referer = "", guideId =
     const targetUrl = expanded[idx];
     const effectiveRef = /rednotecdn\.com/i.test(targetUrl) ? "https://www.rednote.com/" : referer;
     try {
-      const res = await fetch(targetUrl, {
-        method: "GET",
+      const res = await fetchMediaCdnSafe(targetUrl, {
         headers: {
           "User-Agent": fetchUa,
           Accept: "image/webp,image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5",
           ...(effectiveRef ? { Referer: effectiveRef } : {})
         },
-        signal: AbortSignal.timeout(9000)
+        timeoutMs: 9000,
+        maxHops: 3
       });
-      if (!res.ok) continue;
+      if (!res) continue;
+      if (!res.ok) {
+        await cancelBodyQuietly(res);
+        continue;
+      }
       const declLen = Number(res.headers.get("content-length") || 0);
-      if (declLen > MAX_D1_IMG_BYTES && idx + 1 < expanded.length) continue;
+      if (declLen > MAX_D1_IMG_BYTES && idx + 1 < expanded.length) {
+        await cancelBodyQuietly(res);
+        continue;
+      }
       const buf = await res.arrayBuffer();
       const bytes = new Uint8Array(buf);
       if (bytes.length < 180 || bytes.length > MAX_D1_IMG_BYTES) continue;
@@ -1251,24 +1353,34 @@ async function rehostImageCandidatesToD1(db, candidates, referer = "", guideId =
 }
 
 async function rehostRemoteVideoToDrive(env, guideId, videoCandidates, referer = "") {
-  for (const vidUrl of (videoCandidates || [])) {
-    if (!isAllowedSocialUrl(vidUrl)) continue;
+  for (const rawVidUrl of (videoCandidates || [])) {
+    const vidUrl = toHttpsSocialMediaCdnUrl(rawVidUrl);
+    if (!vidUrl) continue;
     try {
-      const res = await fetch(vidUrl, {
-        method: "GET",
+      const res = await fetchMediaCdnSafe(vidUrl, {
         headers: {
           "User-Agent": DESKTOP_CHROME_UA,
           Accept: "video/mp4,video/*;q=0.9,*/*;q=0.5",
           ...(referer ? { Referer: referer } : {})
         },
-        redirect: "follow",
-        signal: AbortSignal.timeout(25000)
+        timeoutMs: 25000,
+        maxHops: 3
       });
-      if (!res.ok || !res.body) continue;
+      if (!res) continue;
+      if (!res.ok || !res.body) {
+        await cancelBodyQuietly(res);
+        continue;
+      }
       const cLen = Number(res.headers.get("content-length") || 0);
-      if (cLen > 92 * 1024 * 1024) continue;
+      if (cLen > 92 * 1024 * 1024) {
+        await cancelBodyQuietly(res);
+        continue;
+      }
       const cType = String(res.headers.get("content-type") || "video/mp4").split(";")[0].trim();
-      if (/text\/html/i.test(cType)) continue;
+      if (/text\/html/i.test(cType)) {
+        await cancelBodyQuietly(res);
+        continue;
+      }
       const synthHeaders = new Headers({ "Content-Type": /^video\//i.test(cType) ? cType : "video/mp4" });
       if (cLen > 0) synthHeaders.set("Content-Length", String(cLen));
       const synthReq = new Request("https://internal.gym/upload-imported-video", {
@@ -1329,6 +1441,9 @@ export async function ensureGymTables(db) {
              'gym_cheers','gym_messages','gym_partner_status','gym_rest_days',
              'gym_guide_likes','gym_guide_comments','gym_guide_media'
            )) AS tbl_cnt,
+           (SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN (
+             'idx_gym_messages_type_recalled','idx_gym_photos_vis_date','idx_gym_workouts_joined_from'
+           )) AS idx_cnt,
            (SELECT COUNT(*) FROM pragma_table_info('gym_workouts') WHERE name = 'joined_from_id') AS has_joined,
            (SELECT COUNT(*) FROM pragma_table_info('gym_guides') WHERE name = 'workout_ref_json') AS has_wk_ref,
            (SELECT COUNT(*) FROM pragma_table_info('gym_guides') WHERE name = 'source_ref_json') AS has_src_ref,
@@ -1339,6 +1454,7 @@ export async function ensureGymTables(db) {
     if (
       probe &&
       Number(probe.tbl_cnt) >= 11 &&
+      Number(probe.idx_cnt) >= 3 &&
       Number(probe.has_joined) >= 1 &&
       Number(probe.has_wk_ref) >= 1 &&
       Number(probe.has_src_ref) >= 1 &&
@@ -1392,6 +1508,7 @@ export async function ensureGymTables(db) {
         updated_at TEXT NOT NULL
       )`,
       `CREATE INDEX IF NOT EXISTS idx_gym_photos_owner_date ON gym_photos(owner_role, taken_date DESC, created_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_photos_vis_date ON gym_photos(visibility, taken_date DESC, created_at DESC)`,
       `CREATE TABLE IF NOT EXISTS gym_body_metrics (
         id TEXT PRIMARY KEY,
         owner_role TEXT NOT NULL DEFAULT 'him',
@@ -1444,6 +1561,7 @@ export async function ensureGymTables(db) {
       `CREATE INDEX IF NOT EXISTS idx_gym_messages_created ON gym_messages(created_at DESC)`,
       `CREATE INDEX IF NOT EXISTS idx_gym_messages_updated ON gym_messages(updated_at DESC)`,
       `CREATE INDEX IF NOT EXISTS idx_gym_messages_unread ON gym_messages(from_role, read_at, recalled)`,
+      `CREATE INDEX IF NOT EXISTS idx_gym_messages_type_recalled ON gym_messages(msg_type, recalled, created_at DESC)`,
       `CREATE TABLE IF NOT EXISTS gym_partner_status (
         owner_role TEXT PRIMARY KEY,
         status_emoji TEXT NOT NULL DEFAULT '',
@@ -1542,6 +1660,7 @@ export async function ensureGymTables(db) {
       if (!hasJoinedCol) {
         await db.prepare("ALTER TABLE gym_workouts ADD COLUMN joined_from_id TEXT NOT NULL DEFAULT ''").run();
       }
+      await db.prepare("CREATE INDEX IF NOT EXISTS idx_gym_workouts_joined_from ON gym_workouts(owner_role, joined_from_id)").run();
       const stCols = await db.prepare("PRAGMA table_info(gym_partner_status)").all();
       const hasAvCol = (stCols.results || []).some((c) => c.name === "avatar_data");
       if (!hasAvCol) {
@@ -2246,7 +2365,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       env.DB
         .prepare(
           `SELECT id, owner_role, taken_date, pose, visibility,
-                  (CASE WHEN LENGTH(thumb_data) > 0 THEN 1 ELSE 0 END) AS has_thumb,
+                  (CASE WHEN LENGTH(thumb_data) > 0 OR LENGTH(image_data) > 0 THEN 1 ELSE 0 END) AS has_thumb,
                   width, height, weight_kg, body_fat_pct, waist_cm, note,
                   cheered_by_partner, cheer_note, created_at, updated_at
            FROM gym_photos
@@ -2676,7 +2795,10 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     if (!imageData) {
       return jsonResponse({ error: "请上传有效的 WebP / JPEG / PNG 体态照片（压缩后不超过 800 KB）" }, 400);
     }
-    const thumbData = sanitizeImageDataUrl(d.thumbData, GYM_CONSTRAINTS.MAX_THUMB_CHARS) || imageData.slice(0, GYM_CONSTRAINTS.MAX_THUMB_CHARS);
+    // Never truncate imageData into a corrupted half-base64 thumbnail; store "" and let GET /thumb fall back to image_data
+    const thumbData =
+      sanitizeImageDataUrl(d.thumbData, GYM_CONSTRAINTS.MAX_THUMB_CHARS) ||
+      (imageData.length <= GYM_CONSTRAINTS.MAX_THUMB_CHARS ? imageData : "");
     const takenDate = cleanDate(d.takenDate) || getBeijingToday();
     const pose = GYM_CONSTRAINTS.POSE_TYPES.includes(d.pose) ? d.pose : "front";
     const visibility = d.visibility === "shared" ? "shared" : "private";
@@ -2736,33 +2858,39 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
 
     const row = await env.DB
       .prepare(
-        `SELECT id, owner_role, taken_date, pose, visibility, thumb_data, width, height,
-                weight_kg, body_fat_pct, waist_cm, note, cheered_by_partner, cheer_note,
+        `SELECT id, owner_role, taken_date, pose, visibility, thumb_data,
+                (CASE WHEN LENGTH(thumb_data) > 0 OR LENGTH(image_data) > 0 THEN 1 ELSE 0 END) AS has_thumb,
+                width, height, weight_kg, body_fat_pct, waist_cm, note, cheered_by_partner, cheer_note,
                 created_at, updated_at
          FROM gym_photos WHERE id = ?`
       )
       .bind(id)
       .first();
-    // Auto-mirror genuine full-res physique photo (+ optional metric) to owner's Google Drive for BOTH him & her!
-    scheduleBg(
-      mirrorGymPhotoToDrive(env, {
-        ...(row || {}),
-        id,
-        owner_role: viewerRole,
-        taken_date: takenDate,
-        pose,
-        visibility,
-        image_data: imageData,
-        thumb_data: thumbData,
-        created_at: now,
-        updated_at: now
-      }).then(() => (syncedMetric ? mirrorGymRecordsToDrive(env, "metrics") : null))
-    );
+    // Privacy invariant: NEVER mirror partner's ('her') private physique photos to owner's ('him') Google Drive!
+    const shouldMirrorPhoto = !(viewerRole === "her" && visibility !== "shared");
+    if (shouldMirrorPhoto) {
+      scheduleBg(
+        mirrorGymPhotoToDrive(env, {
+          ...(row || {}),
+          id,
+          owner_role: viewerRole,
+          taken_date: takenDate,
+          pose,
+          visibility,
+          image_data: imageData,
+          thumb_data: thumbData,
+          created_at: now,
+          updated_at: now
+        }).then(() => (syncedMetric ? mirrorGymRecordsToDrive(env, "metrics") : null))
+      );
+    } else if (syncedMetric) {
+      scheduleBg(mirrorGymRecordsToDrive(env, "metrics"));
+    }
     // Never echo full imageData back on POST
     return jsonResponse({ ok: true, photo: hydratePhoto(row, false), metric: syncedMetric }, 201);
   }
 
-  // Ultra-fast immutable binary thumbnail & full-media streaming endpoints (strict privacy check!)
+  // Ultra-fast immutable binary thumbnail & full-media streaming endpoints (strict privacy check + metadata-only 304!)
   const photoBinMatch = gymPath.match(/^\/photos\/([^/]+)\/(thumb|media)$/);
   if (photoBinMatch && method === "GET") {
     let id;
@@ -2772,25 +2900,36 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       return jsonResponse({ error: "无效的照片 ID" }, 400);
     }
     const kind = photoBinMatch[2];
-    const col = kind === "media" ? "image_data, thumb_data" : "thumb_data";
-    const cur = await env.DB
-      .prepare(`SELECT id, owner_role, visibility, ${col}, updated_at, created_at FROM gym_photos WHERE id = ?`)
+    // Query lightweight metadata first so 404/403/304 NEVER read 820KB image_data from D1!
+    const meta = await env.DB
+      .prepare("SELECT id, owner_role, visibility, updated_at, created_at FROM gym_photos WHERE id = ?")
       .bind(id)
       .first();
-    if (!cur) return jsonResponse({ error: "体态照片不存在" }, 404);
-    if (cur.owner_role !== viewerRole && cur.visibility !== "shared") {
+    if (!meta) return jsonResponse({ error: "体态照片不存在" }, 404);
+    if (meta.owner_role !== viewerRole && meta.visibility !== "shared") {
       return jsonResponse({ error: "该体态照片已设为仅本人可见" }, 403);
     }
-    const etag = `"gym-${kind}-${cur.id}-${cur.updated_at || cur.created_at || "1"}"`;
+    const etag = `"gym-${kind}-${meta.id}-${meta.updated_at || meta.created_at || "1"}"`;
     if (request.headers.get("if-none-match") === etag) {
       return new Response(null, {
         status: 304,
         headers: secHdrs({ ETag: etag, "Cache-Control": "private, max-age=31536000, immutable", Vary: "Cookie" })
       });
     }
-    let bin = parseDataUrlToBinary(kind === "media" ? cur.image_data || cur.thumb_data : cur.thumb_data);
-    if (!bin && kind === "media") {
-      bin = await readDriveEntityBinary(env, `gym_photo:${cur.id}`);
+    let bin = null;
+    if (kind === "thumb") {
+      const tRow = await env.DB.prepare("SELECT thumb_data FROM gym_photos WHERE id = ?").bind(id).first();
+      bin = parseDataUrlToBinary(tRow?.thumb_data);
+      if (!bin) {
+        // Fallback to full image_data when thumb_data was intentionally left empty for large images
+        const imgRow = await env.DB.prepare("SELECT image_data FROM gym_photos WHERE id = ?").bind(id).first();
+        bin = parseDataUrlToBinary(imgRow?.image_data);
+        if (!bin) bin = await readDriveEntityBinary(env, `gym_photo:${meta.id}`);
+      }
+    } else {
+      const imgRow = await env.DB.prepare("SELECT image_data, thumb_data FROM gym_photos WHERE id = ?").bind(id).first();
+      bin = parseDataUrlToBinary(imgRow?.image_data || imgRow?.thumb_data);
+      if (!bin) bin = await readDriveEntityBinary(env, `gym_photo:${meta.id}`);
     }
     if (!bin) return jsonResponse({ error: "图片数据不可用" }, 404);
     return new Response(bin.bytes, {
@@ -2809,11 +2948,28 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
     const nextVis = parsed.data?.visibility === "shared" ? "shared" : "private";
     const now = new Date().toISOString();
+    let trashIds = [];
+    if (viewerRole === "her" && nextVis === "private") {
+      const toHide = await env.DB
+        .prepare("SELECT id FROM gym_photos WHERE owner_role = 'her' AND visibility != 'private'")
+        .all()
+        .catch(() => ({ results: [] }));
+      trashIds = (toHide.results || []).map((r) => r.id).filter(Boolean);
+    }
     const res = await env.DB
       .prepare("UPDATE gym_photos SET visibility = ?, updated_at = ? WHERE owner_role = ? AND visibility != ?")
       .bind(nextVis, now, viewerRole, nextVis)
       .run();
     const updatedCount = Number(res?.meta?.changes || 0);
+    if (trashIds.length > 0) {
+      scheduleBg(
+        Promise.all(trashIds.map((pid) => trashDriveEntity(env, `gym_photo:${pid}`))).then(() =>
+          mirrorGymRecordsToDrive(env, "physique-index")
+        )
+      );
+    } else if (updatedCount > 0) {
+      scheduleBg(mirrorGymRecordsToDrive(env, "physique-index"));
+    }
     return jsonResponse({ ok: true, visibility: nextVis, updatedCount });
   }
 
@@ -2825,7 +2981,16 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     } catch {
       return jsonResponse({ error: "无效的照片 ID" }, 400);
     }
-    const cur = await env.DB.prepare("SELECT * FROM gym_photos WHERE id = ?").bind(id).first();
+    // Project metadata-only columns first so 304 / PUT / DELETE / 403 NEVER fetch 820KB image_data!
+    const cur = await env.DB
+      .prepare(
+        `SELECT id, owner_role, taken_date, pose, visibility, width, height,
+                weight_kg, body_fat_pct, waist_cm, note, cheered_by_partner, cheer_note,
+                created_at, updated_at
+         FROM gym_photos WHERE id = ?`
+      )
+      .bind(id)
+      .first();
     if (!cur) return jsonResponse({ error: "体态照片不存在" }, 404);
 
     if (method === "GET") {
@@ -2840,12 +3005,17 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
           headers: secHdrs({ ETag: etag, "Cache-Control": "private, max-age=86400", Vary: "Cookie" })
         });
       }
-      if (!cur.image_data || cur.image_data === "__gdrive__") {
+      const mediaRow = await env.DB
+        .prepare("SELECT image_data, thumb_data FROM gym_photos WHERE id = ?")
+        .bind(id)
+        .first();
+      const fullRow = { ...cur, image_data: mediaRow?.image_data || "", thumb_data: mediaRow?.thumb_data || "" };
+      if (!fullRow.image_data || fullRow.image_data === "__gdrive__") {
         const driveUrl = await readDriveEntityDataUrl(env, `gym_photo:${cur.id}`);
-        if (driveUrl) cur.image_data = driveUrl;
+        if (driveUrl) fullRow.image_data = driveUrl;
       }
       return jsonResponse(
-        { ok: true, photo: hydratePhoto(cur, true) },
+        { ok: true, photo: hydratePhoto(fullRow, true) },
         200,
         { ETag: etag, "Cache-Control": "private, max-age=86400", Vary: "Cookie" }
       );
@@ -2883,14 +3053,20 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
 
     const updated = await env.DB
       .prepare(
-        `SELECT id, owner_role, taken_date, pose, visibility, thumb_data, width, height,
-                weight_kg, body_fat_pct, waist_cm, note, cheered_by_partner, cheer_note,
+        `SELECT id, owner_role, taken_date, pose, visibility, thumb_data,
+                (CASE WHEN LENGTH(thumb_data) > 0 OR LENGTH(image_data) > 0 THEN 1 ELSE 0 END) AS has_thumb,
+                width, height, weight_kg, body_fat_pct, waist_cm, note, cheered_by_partner, cheer_note,
                 created_at, updated_at
          FROM gym_photos WHERE id = ?`
       )
       .bind(id)
       .first();
-    scheduleBg(mirrorGymRecordsToDrive(env, "physique-index"));
+    // Privacy invariant: when her switches a physique photo from shared -> private, trash mirrored Drive copy!
+    if (viewerRole === "her" && cur.visibility === "shared" && visibility === "private") {
+      scheduleBg(trashDriveEntity(env, `gym_photo:${id}`).then(() => mirrorGymRecordsToDrive(env, "physique-index")));
+    } else {
+      scheduleBg(mirrorGymRecordsToDrive(env, "physique-index"));
+    }
     return jsonResponse({ ok: true, photo: hydratePhoto(updated, false) });
   }
 
@@ -2902,7 +3078,10 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     } catch {
       return jsonResponse({ error: "无效的照片 ID" }, 400);
     }
-    const cur = await env.DB.prepare("SELECT * FROM gym_photos WHERE id = ?").bind(id).first();
+    const cur = await env.DB
+      .prepare("SELECT id, owner_role, visibility, cheered_by_partner, cheer_note FROM gym_photos WHERE id = ?")
+      .bind(id)
+      .first();
     if (!cur) return jsonResponse({ error: "体态照片不存在" }, 404);
     if (cur.owner_role === viewerRole) {
       return jsonResponse({ error: "留给另一半为你点赞鼓励吧 ✦" }, 400);
@@ -3521,23 +3700,43 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       if (!GYM_CONSTRAINTS.REACTION_EMOJIS.includes(emoji)) {
         return jsonResponse({ error: "不支持的表情回应" }, 400);
       }
-      if (!payload.reactions || typeof payload.reactions !== "object") payload.reactions = {};
-      const list = Array.isArray(payload.reactions[emoji]) ? [...payload.reactions[emoji]] : [];
-      const idx = list.indexOf(viewerRole);
-      if (idx >= 0) {
-        list.splice(idx, 1);
-      } else {
-        list.push(viewerRole);
-      }
-      if (list.length) payload.reactions[emoji] = list;
-      else delete payload.reactions[emoji];
+      // Atomic json_set on $.reactions + optimistic CAS retry prevents clobbering partner reactions/fields
+      let updatedRow = null;
+      let latest = cur;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt > 0) {
+          latest = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
+          if (!latest || latest.recalled) return jsonResponse({ error: "该消息已撤回" }, 400);
+        }
+        const curPayload = safeJsonParse(latest.payload_json, {});
+        const reactions = curPayload.reactions && typeof curPayload.reactions === "object" ? { ...curPayload.reactions } : {};
+        const list = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
+        const idx = list.indexOf(viewerRole);
+        if (idx >= 0) list.splice(idx, 1);
+        else list.push(viewerRole);
+        if (list.length) reactions[emoji] = list;
+        else delete reactions[emoji];
 
-      const nextPayloadStr = JSON.stringify(payload);
-      await env.DB
-        .prepare("UPDATE gym_messages SET payload_json = ?, updated_at = ? WHERE id = ?")
-        .bind(nextPayloadStr, now, id)
-        .run();
-      return jsonResponse({ ok: true, message: hydrateMessage({ ...cur, payload_json: nextPayloadStr, updated_at: now }), serverTime: now });
+        const nextTs = new Date().toISOString();
+        updatedRow = await env.DB
+          .prepare(
+            `UPDATE gym_messages
+             SET payload_json = json_set(
+               CASE WHEN json_valid(payload_json) AND json_type(payload_json) = 'object' THEN payload_json ELSE '{}' END,
+               '$.reactions',
+               json(?)
+             ),
+             updated_at = ?
+             WHERE id = ? AND updated_at = ?
+             RETURNING *`
+          )
+          .bind(JSON.stringify(reactions), nextTs, id, latest.updated_at)
+          .first()
+          .catch(() => null);
+        if (updatedRow) break;
+      }
+      const finalRow = updatedRow || (await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first());
+      return jsonResponse({ ok: true, message: hydrateMessage(finalRow), serverTime: finalRow?.updated_at || now });
     }
 
     if (action === "invite_respond") {
@@ -3601,18 +3800,52 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
 
     if (action === "sync_ready") {
       if (cur.msg_type !== "sync_together") return jsonResponse({ error: "不是异地同步卡片" }, 400);
-      const ready = Array.isArray(payload.readyRoles) ? [...payload.readyRoles] : [];
-      if (!ready.includes(viewerRole)) ready.push(viewerRole);
-      payload.readyRoles = ready;
-      if (ready.includes("him") && ready.includes("her") && !payload.startedAt) {
-        payload.startedAt = now;
+      // Atomic json_set + optimistic CAS retry so simultaneous him/her ready taps never overwrite each other
+      let updatedRow = null;
+      let latest = cur;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt > 0) {
+          latest = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
+          if (!latest || latest.recalled) return jsonResponse({ error: "该消息已撤回" }, 400);
+        }
+        const curPayload = safeJsonParse(latest.payload_json, {});
+        const ready = Array.isArray(curPayload.readyRoles) ? [...curPayload.readyRoles] : [];
+        if (!ready.includes(viewerRole)) ready.push(viewerRole);
+        const nextTs = new Date().toISOString();
+        const startedAt = curPayload.startedAt || (ready.includes("him") && ready.includes("her") ? nextTs : "");
+        const stmt = startedAt
+          ? env.DB
+              .prepare(
+                `UPDATE gym_messages
+                 SET payload_json = json_set(
+                   CASE WHEN json_valid(payload_json) AND json_type(payload_json) = 'object' THEN payload_json ELSE '{}' END,
+                   '$.readyRoles', json(?),
+                   '$.startedAt', ?
+                 ),
+                 read_at = CASE WHEN read_at = '' THEN ? ELSE read_at END,
+                 updated_at = ?
+                 WHERE id = ? AND updated_at = ?
+                 RETURNING *`
+              )
+              .bind(JSON.stringify(ready), startedAt, nextTs, nextTs, id, latest.updated_at)
+          : env.DB
+              .prepare(
+                `UPDATE gym_messages
+                 SET payload_json = json_set(
+                   CASE WHEN json_valid(payload_json) AND json_type(payload_json) = 'object' THEN payload_json ELSE '{}' END,
+                   '$.readyRoles', json(?)
+                 ),
+                 read_at = CASE WHEN read_at = '' THEN ? ELSE read_at END,
+                 updated_at = ?
+                 WHERE id = ? AND updated_at = ?
+                 RETURNING *`
+              )
+              .bind(JSON.stringify(ready), nextTs, nextTs, id, latest.updated_at);
+        updatedRow = await stmt.first().catch(() => null);
+        if (updatedRow) break;
       }
-      await env.DB
-        .prepare("UPDATE gym_messages SET payload_json = ?, read_at = CASE WHEN read_at = '' THEN ? ELSE read_at END, updated_at = ? WHERE id = ?")
-        .bind(JSON.stringify(payload), now, now, id)
-        .run();
-      const updated = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
-      return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: now });
+      const updated = updatedRow || (await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first());
+      return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: updated?.updated_at || now });
     }
 
     if (action === "recall") {
@@ -3625,6 +3858,9 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
         .prepare("UPDATE gym_messages SET recalled = 1, text_content = '', payload_json = '{}', updated_at = ? WHERE id = ?")
         .bind(now, id)
         .run();
+      if (cur.msg_type === "photo" || cur.msg_type === "voice") {
+        scheduleBg(trashDriveEntity(env, `gym_media:${id}`));
+      }
       const updated = await env.DB.prepare("SELECT * FROM gym_messages WHERE id = ?").bind(id).first();
       return jsonResponse({ ok: true, message: hydrateMessage(updated), serverTime: now });
     }
@@ -3883,7 +4119,12 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const title = cleanStr(d.title, 80);
     if (!title) return jsonResponse({ error: "请填写笔记标题" }, 400);
     const now = new Date().toISOString();
-    const id = cleanStr(d.id || genId("gd"), 64);
+    const requestedId = cleanStr(d.id || "", 64);
+    if (requestedId) {
+      const dup = await env.DB.prepare("SELECT id FROM gym_guides WHERE id = ?").bind(requestedId).first();
+      if (dup) return jsonResponse({ error: "该笔记 ID 已存在，请勿重复提交" }, 409);
+    }
+    const id = requestedId || genId("gd");
     const kind = d.kind === "article" ? "article" : "video";
     const allowedCats = ["daily", "workout", "life", "posture", "stretch", "period", "core", "cardio", "article"];
     const category = allowedCats.includes(d.category) ? d.category : (kind === "article" ? "daily" : "posture");
@@ -3962,30 +4203,36 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       else for (const st of bindStmts) await st.run().catch(() => {});
     }
     if (videoDriveId) {
-      _guideDriveIdCache.set(id, { id: videoDriveId, ts: Date.now() });
+      setGuideDriveCache(id, { id: videoDriveId, ts: Date.now() });
     }
 
-    // Optional initial timeline love-note danmaku
+    // Optional initial timeline love-note danmaku (batched via D1 batch)
     const initNotes = Array.isArray(d.notes) ? d.notes.slice(0, 20) : [];
+    const noteStmts = [];
     for (const n of initNotes) {
       const txt = cleanStr(n?.text || "", 120);
       if (!txt) continue;
-      await env.DB
-        .prepare(
-          `INSERT INTO gym_guide_notes (id, guide_id, time_sec, author_role, emoji, text_content, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .bind(
-          genId("gdn"),
-          id,
-          Math.max(0, Math.min(7200, Math.round(Number(n?.timeSec) || 0))),
-          n?.authorRole === "her" ? "her" : viewerRole,
-          cleanStr(n?.emoji || "💛", 8),
-          txt,
-          now,
-          now
-        )
-        .run();
+      noteStmts.push(
+        env.DB
+          .prepare(
+            `INSERT INTO gym_guide_notes (id, guide_id, time_sec, author_role, emoji, text_content, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            genId("gdn"),
+            id,
+            Math.max(0, Math.min(7200, Math.round(Number(n?.timeSec) || 0))),
+            n?.authorRole === "her" ? "her" : viewerRole,
+            cleanStr(n?.emoji || "💛", 8),
+            txt,
+            now,
+            now
+          )
+      );
+    }
+    if (noteStmts.length) {
+      if (typeof env.DB.batch === "function") await env.DB.batch(noteStmts);
+      else for (const st of noteStmts) await st.run();
     }
 
     await pushGymChatEvent(env.DB, {
@@ -4155,7 +4402,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       if (vidUp.ok && vidUp.driveFileId) {
         videoDriveId = vidUp.driveFileId;
         videoSize = vidUp.size;
-        _guideDriveIdCache.set(draftId, { id: videoDriveId, ts: Date.now() });
+        setGuideDriveCache(draftId, { id: videoDriveId, ts: Date.now() });
       } else if (rehostedImages.length > 0) {
         // Graceful fallback: if video stream couldn't transfer to Drive, preserve cover/slides as graphic note
         finalKind = "article";
@@ -4285,11 +4532,11 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
 
   const guideUploadMatch = gymPath.match(/^\/guides\/([^/]+)\/upload-video$/);
   if (guideUploadMatch && method === "POST") {
-    const gid = decodeURIComponent(guideUploadMatch[1]);
-    const existing = await env.DB.prepare("SELECT * FROM gym_guides WHERE id = ?").bind(gid).first();
+    const gid = safeDecodeParam(guideUploadMatch[1]);
+    const existing = await env.DB.prepare("SELECT id FROM gym_guides WHERE id = ?").bind(gid).first();
     if (!existing) return jsonResponse({ error: "未找到该教学课程" }, 404);
     const reqUrl = new URL(request.url);
-    const fileName = decodeURIComponent(reqUrl.searchParams.get("fileName") || request.headers.get("x-video-filename") || `${gid}.mp4`);
+    const fileName = safeDecodeParam(reqUrl.searchParams.get("fileName") || request.headers.get("x-video-filename") || `${gid}.mp4`);
     const mimeType = request.headers.get("content-type") || "video/mp4";
     const up = await uploadGymGuideVideoToDrive(request, env, gid, { fileName, mimeType });
     if (!up.ok) return jsonResponse({ error: up.error || "视频上传失败" }, up.status || 502);
@@ -4298,20 +4545,20 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .prepare("UPDATE gym_guides SET video_source = 'gdrive', video_drive_id = ?, updated_at = ? WHERE id = ?")
       .bind(up.driveFileId, now, gid)
       .run();
-    _guideDriveIdCache.set(gid, { id: up.driveFileId, ts: Date.now() });
+    setGuideDriveCache(gid, { id: up.driveFileId, ts: Date.now() });
     return jsonResponse({ ok: true, driveFileId: up.driveFileId, size: up.size, guide: await hydrateSingleGuide(gid) });
   }
 
   // In-isolate LRU map for guideId -> driveFileId so video 206 Range chunks hit 0 D1 queries!
   const guideVideoMatch = gymPath.match(/^\/guides\/([^/]+)\/video$/);
   if (guideVideoMatch && (method === "GET" || method === "HEAD")) {
-    const gid = decodeURIComponent(guideVideoMatch[1]);
+    const gid = safeDecodeParam(guideVideoMatch[1]);
     let driveId = _guideDriveIdCache.get(gid);
     if (!driveId || Date.now() - driveId.ts > 5 * 60 * 1000) {
       const existing = await env.DB.prepare("SELECT video_drive_id FROM gym_guides WHERE id = ?").bind(gid).first();
       if (!existing?.video_drive_id) return jsonResponse({ error: "该课程暂无云端视频文件" }, 404);
       driveId = { id: existing.video_drive_id, ts: Date.now() };
-      _guideDriveIdCache.set(gid, driveId);
+      setGuideDriveCache(gid, driveId);
     }
     return streamGymGuideVideoFromDrive(request, env, driveId.id, scheduleBg);
   }
@@ -4508,8 +4755,16 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
 
   const guideNoteDelMatch = gymPath.match(/^\/guides\/([^/]+)\/notes\/([^/]+)$/);
   if (guideNoteDelMatch && method === "DELETE") {
-    const gid = decodeURIComponent(guideNoteDelMatch[1]);
-    const nid = decodeURIComponent(guideNoteDelMatch[2]);
+    const gid = safeDecodeParam(guideNoteDelMatch[1]);
+    const nid = safeDecodeParam(guideNoteDelMatch[2]);
+    const existingNote = await env.DB
+      .prepare("SELECT id, guide_id, author_role FROM gym_guide_notes WHERE id = ? AND guide_id = ?")
+      .bind(nid, gid)
+      .first();
+    if (!existingNote) return jsonResponse({ error: "未找到该条弹幕" }, 404);
+    if (existingNote.author_role !== viewerRole && !isOwner) {
+      return jsonResponse({ error: "只能删除自己留下的弹幕哦" }, 403);
+    }
     await env.DB.prepare("DELETE FROM gym_guide_notes WHERE id = ? AND guide_id = ?").bind(nid, gid).run();
     const nRows = await env.DB.prepare("SELECT * FROM gym_guide_notes WHERE guide_id = ? ORDER BY time_sec ASC").bind(gid).all();
     return jsonResponse({
@@ -4528,7 +4783,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
 
   const guideNotesMatch = gymPath.match(/^\/guides\/([^/]+)\/notes$/);
   if (guideNotesMatch && method === "POST") {
-    const gid = decodeURIComponent(guideNotesMatch[1]);
+    const gid = safeDecodeParam(guideNotesMatch[1]);
     const existing = await env.DB.prepare("SELECT id, title FROM gym_guides WHERE id = ?").bind(gid).first();
     if (!existing) return jsonResponse({ error: "未找到该教学课程" }, 404);
     const parsed = await readJsonBody(request);
@@ -4538,15 +4793,33 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     if (!text) return jsonResponse({ error: "写一句鼓励弹幕吧" }, 400);
     const now = new Date().toISOString();
     const nid = cleanStr(d.id || genId("gdn"), 64);
+    const existingNote = await env.DB
+      .prepare("SELECT guide_id, author_role FROM gym_guide_notes WHERE id = ?")
+      .bind(nid)
+      .first();
+    if (existingNote) {
+      if (existingNote.guide_id !== gid) {
+        return jsonResponse({ error: "弹幕 ID 已被其他课程占用" }, 409);
+      }
+      if (existingNote.author_role !== viewerRole && !isOwner) {
+        return jsonResponse({ error: "只能修改自己留下的弹幕哦" }, 403);
+      }
+    }
     const timeSec = Math.max(0, Math.min(7200, Math.round(Number(d.timeSec) || 0)));
     const emoji = cleanStr(d.emoji || "💛", 8);
     await env.DB
       .prepare(
         `INSERT INTO gym_guide_notes (id, guide_id, time_sec, author_role, emoji, text_content, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET time_sec = excluded.time_sec, emoji = excluded.emoji, text_content = excluded.text_content, updated_at = excluded.updated_at`
+         ON CONFLICT(id) DO UPDATE SET
+           time_sec = excluded.time_sec,
+           emoji = excluded.emoji,
+           text_content = excluded.text_content,
+           updated_at = excluded.updated_at
+         WHERE gym_guide_notes.guide_id = excluded.guide_id
+           AND (gym_guide_notes.author_role = excluded.author_role OR ? = 1)`
       )
-      .bind(nid, gid, timeSec, viewerRole, emoji, text, now, now)
+      .bind(nid, gid, timeSec, viewerRole, emoji, text, now, now, isOwner ? 1 : 0)
       .run();
     await pushGymChatEvent(env.DB, {
       fromRole: viewerRole,
@@ -4644,13 +4917,27 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       return jsonResponse({ ok: true, guide: await hydrateSingleGuide(gid) });
     }
     if (method === "DELETE") {
-      await Promise.all([
-        env.DB.prepare("DELETE FROM gym_guide_notes WHERE guide_id = ?").bind(gid).run(),
-        env.DB.prepare("DELETE FROM gym_guide_likes WHERE guide_id = ?").bind(gid).run(),
-        env.DB.prepare("DELETE FROM gym_guide_comments WHERE guide_id = ?").bind(gid).run(),
-        env.DB.prepare("DELETE FROM gym_guide_media WHERE guide_id = ?").bind(gid).run()
-      ]);
-      await env.DB.prepare("DELETE FROM gym_guides WHERE id = ?").bind(gid).run();
+      const existingGuide = await env.DB
+        .prepare("SELECT id, author_role, video_drive_id FROM gym_guides WHERE id = ?")
+        .bind(gid)
+        .first();
+      if (!existingGuide) return jsonResponse({ error: "未找到该教学课程" }, 404);
+      if (existingGuide.author_role !== viewerRole && !isOwner) {
+        return jsonResponse({ error: "仅作者或主理人可删除该笔记" }, 403);
+      }
+      _guideDriveIdCache.delete(gid);
+      const delStmts = [
+        env.DB.prepare("DELETE FROM gym_guide_notes WHERE guide_id = ?").bind(gid),
+        env.DB.prepare("DELETE FROM gym_guide_likes WHERE guide_id = ?").bind(gid),
+        env.DB.prepare("DELETE FROM gym_guide_comments WHERE guide_id = ?").bind(gid),
+        env.DB.prepare("DELETE FROM gym_guide_media WHERE guide_id = ?").bind(gid),
+        env.DB.prepare("DELETE FROM gym_guides WHERE id = ?").bind(gid)
+      ];
+      if (typeof env.DB.batch === "function") await env.DB.batch(delStmts);
+      else for (const st of delStmts) await st.run();
+      if (existingGuide.video_drive_id) {
+        scheduleBg(trashDriveEntity(env, `gym_guide_video:${gid}`));
+      }
       return jsonResponse({ ok: true, id: gid });
     }
   }
@@ -4749,8 +5036,10 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
   }
 
   function sanitizeStrengthState(raw, role) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return { error: "力量训练档案格式无效", status: 400 };
+    }
     const def = buildDefaultStrengthState(role);
-    if (!raw || typeof raw !== "object") return def;
     const clean = {
       version: 1,
       defaultRestSec: Math.max(15, Math.min(300, Math.round(Number(raw.defaultRestSec) || def.defaultRestSec))),
@@ -4760,7 +5049,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     };
     const serialized = JSON.stringify(clean);
     if (serialized.length > 350 * 1024) {
-      return { error: "力量训练档案体积超过 350 KB 上限" };
+      return { error: "力量训练档案体积超过 350 KB 上限", status: 413 };
     }
     return { state: clean, serialized };
   }
@@ -4778,7 +5067,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
 
   function summarizePartnerStrength(st) {
     const sessions = Array.isArray(st?.sessions) ? st.sessions : [];
-    const cutoff = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    const cutoff = shiftIsoDate(getBeijingToday(), -7);
     const week = sessions.filter((s) => (s.date || "") >= cutoff);
     const totalVol = week.reduce((sum, s) => sum + (Number(s.totalVolumeKg) || 0), 0);
     const totalPrs = week.reduce((sum, s) => sum + (Number(s.prCount) || 0), 0);
@@ -4812,9 +5101,9 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
   if (gymPath === "/strength" && (method === "PUT" || method === "POST")) {
     const parsed = await readJsonBody(request);
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
-    const candidate = parsed.data?.state || parsed.data;
+    const candidate = parsed.data?.state !== undefined ? parsed.data.state : parsed.data;
     const res = sanitizeStrengthState(candidate, viewerRole);
-    if (res.error) return jsonResponse({ error: res.error }, 413);
+    if (res.error) return jsonResponse({ error: res.error }, res.status || 413);
     const now = new Date().toISOString();
     await env.DB
       .prepare(
@@ -4882,7 +5171,8 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
       .run();
 
     // Auto-create linked gym_workouts entry so weekly rings, streaks, and Cottage chat sync seamlessly!
-    const calories = estimateCalories(category, durationMin, totalSets >= 12 ? "intense" : "moderate");
+    const wkIntensity = totalSets >= 12 ? "hard" : "moderate";
+    const calories = estimateCalories(category, durationMin, wkIntensity);
     const summaryParts = [`${totalSets} 组`];
     if (totalVolumeKg > 0) summaryParts.push(`总容量 ${totalVolumeKg.toLocaleString("zh-CN")} kg`);
     if (prCount > 0) summaryParts.push(`🏆 ${prCount} 项新 PR`);
@@ -4894,7 +5184,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
          (id, owner_role, workout_date, type, duration_min, distance_km, calories, intensity, title, note, location, joined_from_id, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, '', '', ?, ?)`
       )
-      .bind(wkId, viewerRole, workoutDate, category, durationMin, calories, totalSets >= 12 ? "intense" : "moderate", title, wkNote, now, now)
+      .bind(wkId, viewerRole, workoutDate, category, durationMin, calories, wkIntensity, title, wkNote, now, now)
       .run();
 
     const partnerSameDay = await env.DB
@@ -4946,7 +5236,7 @@ export async function handleGymRequest(request, env, subPath, method, ctx) {
     const result = await restoreGymStrengthFromDrive(env, viewerRole);
     if (!result.ok) return jsonResponse(result, 404);
     const sanitized = sanitizeStrengthState(result.state, viewerRole);
-    if (sanitized.error) return jsonResponse({ ok: false, error: sanitized.error }, 413);
+    if (sanitized.error) return jsonResponse({ ok: false, error: sanitized.error }, sanitized.status || 413);
     const now = new Date().toISOString();
     await env.DB
       .prepare(

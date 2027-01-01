@@ -10,7 +10,7 @@
   const STUDY_SWR_MAX_AGE_MS = 30 * 60 * 1000;
 
   const STUDY_CONSTRAINTS = Object.freeze({
-    ASSET_VER: "20270101c",
+    ASSET_VER: "20270101d",
     API_TIMEOUT_MS: 15000,
     BOOT_SAFETY_TIMEOUT_MS: 12000,
     DRAFT_DEBOUNCE_MS: 400,
@@ -2663,43 +2663,53 @@
     }
   }
 
+  const habitToggleInFlight = new Set();
+
   async function toggleHabit(habitId, logDate, nextState) {
-    // Snapshot prior state for clean rollback on network/API failure
-    const idx = state.habitLogs.findIndex((l) => l.habitId === habitId && l.logDate === logDate);
-    const prevEntry = idx >= 0 ? { ...state.habitLogs[idx] } : null;
+    const lockKey = `${habitId}|${logDate}`;
+    if (habitToggleInFlight.has(lockKey)) return;
+    habitToggleInFlight.add(lockKey);
 
-    // Optimistic UI update
-    if (nextState) {
-      if (idx >= 0) state.habitLogs[idx].completed = true;
-      else state.habitLogs.push({ habitId, logDate, completed: true, note: "" });
-    } else if (idx >= 0) {
-      state.habitLogs.splice(idx, 1);
-    }
-    bumpDataCaches();
-    renderHabitStrip();
-    markViewsDirty("review", "stats");
+    try {
+      // Snapshot prior state for clean rollback on network/API failure
+      const idx = state.habitLogs.findIndex((l) => l.habitId === habitId && l.logDate === logDate);
+      const prevEntry = idx >= 0 ? { ...state.habitLogs[idx] } : null;
 
-    const res = await apiFetch("/habit-logs/toggle", {
-      method: "POST",
-      body: JSON.stringify({ habitId, logDate, completed: nextState })
-    }).catch(() => ({ ok: false }));
-
-    if (!res.ok) {
-      // Exact rollback of optimistic habit mutation
-      const curIdx = state.habitLogs.findIndex((l) => l.habitId === habitId && l.logDate === logDate);
-      if (prevEntry) {
-        if (curIdx >= 0) state.habitLogs[curIdx] = prevEntry;
-        else state.habitLogs.push(prevEntry);
-      } else if (curIdx >= 0) {
-        state.habitLogs.splice(curIdx, 1);
+      // Optimistic UI update
+      if (nextState) {
+        if (idx >= 0) state.habitLogs[idx].completed = true;
+        else state.habitLogs.push({ habitId, logDate, completed: true, note: "" });
+      } else if (idx >= 0) {
+        state.habitLogs.splice(idx, 1);
       }
       bumpDataCaches();
       renderHabitStrip();
       markViewsDirty("review", "stats");
-      showToast("打卡同步失败，已恢复原状态，请稍后重试");
-    } else if (nextState) {
-      const habit = state.habits.find((h) => h.id === habitId);
-      showToast(`已钤印「${habit ? habit.name : "日课"}」✦`, 1400);
+
+      const res = await apiFetch("/habit-logs/toggle", {
+        method: "POST",
+        body: JSON.stringify({ habitId, logDate, completed: nextState })
+      }).catch(() => ({ ok: false }));
+
+      if (!res.ok) {
+        // Exact rollback of optimistic habit mutation
+        const curIdx = state.habitLogs.findIndex((l) => l.habitId === habitId && l.logDate === logDate);
+        if (prevEntry) {
+          if (curIdx >= 0) state.habitLogs[curIdx] = prevEntry;
+          else state.habitLogs.push(prevEntry);
+        } else if (curIdx >= 0) {
+          state.habitLogs.splice(curIdx, 1);
+        }
+        bumpDataCaches();
+        renderHabitStrip();
+        markViewsDirty("review", "stats");
+        showToast("打卡同步失败，已恢复原状态，请稍后重试");
+      } else if (nextState) {
+        const habit = state.habits.find((h) => h.id === habitId);
+        showToast(`已钤印「${habit ? habit.name : "日课"}」✦`, 1400);
+      }
+    } finally {
+      habitToggleInFlight.delete(lockKey);
     }
   }
 
@@ -2716,28 +2726,54 @@
           <button class="text-btn" type="button" data-delete-habit style="color:var(--danger)">删除</button>
         </div>
       `;
-      row.querySelector("[data-toggle-archive]").addEventListener("click", async () => {
-        const res = await apiFetch(`/habits/${encodeURIComponent(h.id)}`, {
-          method: "PUT",
-          body: JSON.stringify({ archived: !h.archived })
-        });
-        if (res.ok) {
-          h.archived = res.data.habit.archived;
-          renderHabitManager();
-          renderHabitStrip();
-          renderStatsView();
+      const archiveBtn = row.querySelector("[data-toggle-archive]");
+      const deleteBtn = row.querySelector("[data-delete-habit]");
+      archiveBtn.addEventListener("click", async () => {
+        if (archiveBtn.disabled || deleteBtn.disabled) return;
+        archiveBtn.disabled = true;
+        deleteBtn.disabled = true;
+        try {
+          const res = await apiFetch(`/habits/${encodeURIComponent(h.id)}`, {
+            method: "PUT",
+            body: JSON.stringify({ archived: !h.archived })
+          });
+          if (res.ok) {
+            h.archived = res.data.habit.archived;
+            bumpDataCaches();
+            markViewsDirty("review", "stats");
+            renderHabitManager();
+            renderHabitStrip();
+            renderStatsView();
+          } else {
+            showToast(res.data?.error || "更新习惯状态失败，请稍后重试");
+          }
+        } finally {
+          archiveBtn.disabled = false;
+          deleteBtn.disabled = false;
         }
       });
-      row.querySelector("[data-delete-habit]").addEventListener("click", async () => {
+      deleteBtn.addEventListener("click", async () => {
+        if (archiveBtn.disabled || deleteBtn.disabled) return;
         if (!window.confirm(`确定删除习惯「${h.name}」及其历史打卡记录吗？`)) return;
-        const res = await apiFetch(`/habits/${encodeURIComponent(h.id)}`, { method: "DELETE" });
-        if (res.ok) {
-          state.habits = state.habits.filter((x) => x.id !== h.id);
-          state.habitLogs = state.habitLogs.filter((l) => l.habitId !== h.id);
-          renderHabitManager();
-          renderHabitStrip();
-          renderStatsView();
-          showToast("已删除习惯");
+        archiveBtn.disabled = true;
+        deleteBtn.disabled = true;
+        try {
+          const res = await apiFetch(`/habits/${encodeURIComponent(h.id)}`, { method: "DELETE" });
+          if (res.ok) {
+            state.habits = state.habits.filter((x) => x.id !== h.id);
+            state.habitLogs = state.habitLogs.filter((l) => l.habitId !== h.id);
+            bumpDataCaches();
+            markViewsDirty("review", "stats");
+            renderHabitManager();
+            renderHabitStrip();
+            renderStatsView();
+            showToast("已删除习惯");
+          } else {
+            showToast(res.data?.error || "删除习惯失败，请稍后重试");
+          }
+        } finally {
+          archiveBtn.disabled = false;
+          deleteBtn.disabled = false;
         }
       });
       list.appendChild(row);
@@ -4611,10 +4647,15 @@
     const el = $(id);
     if (!el) return;
     if (id === "entry-modal") hideSelectionPop();
-    if (id === "poster-modal") {
-      const pc = $("poster-canvas");
-      if (pc) { pc.width = 0; pc.height = 0; }
-    }
+    const releasePosterCanvas = () => {
+      if (id === "poster-modal") {
+        const pc = $("poster-canvas");
+        if (pc) {
+          pc.width = 0;
+          pc.height = 0;
+        }
+      }
+    };
     const lastFocusedEl = modalLastFocusMap.get(id) || null;
     modalLastFocusMap.delete(id);
     const restoreFocus = () => {
@@ -4632,12 +4673,14 @@
     };
     if (window.StudyMotion?.hideWithExit) {
       window.StudyMotion.hideWithExit(el, () => {
+        releasePosterCanvas();
         syncBodyModalState();
         restoreFocus();
       });
       syncBodyModalState();
     } else {
       el.hidden = true;
+      releasePosterCanvas();
       syncBodyModalState();
       restoreFocus();
     }
@@ -4719,6 +4762,16 @@
         window.clearTimeout(this._suspendTimer);
         this._suspendTimer = null;
       }
+      if (this.source || this.lfo || this.gain) {
+        try { this.source?.stop(); } catch {}
+        try { this.source?.disconnect(); } catch {}
+        try { this.lfo?.stop(); } catch {}
+        try { this.lfo?.disconnect(); } catch {}
+        try { this.gain?.disconnect(); } catch {}
+        this.source = null;
+        this.lfo = null;
+        this.gain = null;
+      }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) {
         showToast("当前浏览器不支持音频合成");
@@ -4788,11 +4841,19 @@
         this.gain.gain.linearRampToValueAtTime(0.0001, now + 0.5);
         const src = this.source;
         const lfo = this.lfo;
+        const gainRef = this.gain;
         const ctxRef = this.ctx;
         if (this._suspendTimer) window.clearTimeout(this._suspendTimer);
         this._suspendTimer = window.setTimeout(() => {
           this._suspendTimer = null;
-          try { src?.stop(); lfo?.stop(); } catch {}
+          try { src?.stop(); } catch {}
+          try { src?.disconnect(); } catch {}
+          try { lfo?.stop(); } catch {}
+          try { lfo?.disconnect(); } catch {}
+          try { gainRef?.disconnect(); } catch {}
+          if (this.source === src) this.source = null;
+          if (this.lfo === lfo) this.lfo = null;
+          if (this.gain === gainRef) this.gain = null;
           if (!this.playing && ctxRef && ctxRef.state === "running") {
             ctxRef.suspend().catch(() => {});
           }
@@ -6953,20 +7014,21 @@
       if (fxEl) fxEl.setAttribute("data-weather", fx);
       if (badge) badge.textContent = labelTxt;
 
-      const resolvedLat = Number.isFinite(Number(resolved.latitude))
+      const isValidNum = (v) => v !== null && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v));
+      const resolvedLat = isValidNum(resolved.latitude)
         ? Number(resolved.latitude)
-        : Number.isFinite(Number(resolved.lat))
+        : isValidNum(resolved.lat)
           ? Number(resolved.lat)
           : lat;
-      const resolvedLon = Number.isFinite(Number(resolved.longitude))
+      const resolvedLon = isValidNum(resolved.longitude)
         ? Number(resolved.longitude)
-        : Number.isFinite(Number(resolved.lon))
+        : isValidNum(resolved.lon)
           ? Number(resolved.lon)
           : lon;
 
       // Cross-check browser OS timezone vs edge IP timezone to detect cross-region VPN/proxy!
       const browserOffsetSec = -new Date().getTimezoneOffset() * 60;
-      const resolvedOffset = Number.isFinite(Number(resolved.utcOffsetSeconds)) ? Number(resolved.utcOffsetSeconds) : null;
+      const resolvedOffset = isValidNum(resolved.utcOffsetSeconds) ? Number(resolved.utcOffsetSeconds) : null;
       const isEdgeIpSource = resolved.source === "edge-auto" || resolved.source === "client-ip-auto";
       const vpnSuspected = Boolean(
         mode === "auto" &&
@@ -7011,8 +7073,8 @@
             lat: resolvedLat,
             lon: resolvedLon,
             city: displayCity,
-            timezone: resolved.timezone || "Asia/Shanghai",
-            utcOffsetSeconds: resolvedOffset !== null ? resolvedOffset : 28800
+            timezone: resolved.timezone || "",
+            utcOffsetSeconds: resolvedOffset
           });
         }
         // Re-sync sunrise/sunset circadian phase immediately whenever city or timezone updates!
@@ -7043,9 +7105,9 @@
         windKmh: typeof resolved.windKmh === "number" ? resolved.windKmh : null,
         cloudCover: typeof resolved.cloudCover === "number" ? resolved.cloudCover : null,
         precipitation: typeof resolved.precipitation === "number" ? resolved.precipitation : null,
-        weatherCode: Number.isFinite(Number(resolved.weatherCode)) ? Number(resolved.weatherCode) : 0,
+        weatherCode: isValidNum(resolved.weatherCode) ? Number(resolved.weatherCode) : 0,
         detail: typeof resolved.detail === "string" && resolved.detail ? resolved.detail : detailFallback.detail,
-        intensity: Number.isFinite(Number(resolved.intensity)) ? Number(resolved.intensity) : detailFallback.intensity,
+        intensity: isValidNum(resolved.intensity) ? Number(resolved.intensity) : detailFallback.intensity,
         source: usedSilentAutoGps ? "gps" : resolved.source || mode,
         mode,
         vpnSuspected,
@@ -7176,10 +7238,11 @@
       return;
     }
 
+    const isValidGeoNum = (v) => v !== null && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v));
     // Never swallow degraded Worker responses! Carry over resolved coordinates/city (unless scene mode fell back from an older Worker)
     if (edgeRes.ok && edgeRes.data && !sceneUnrecognizedByOldWorker) {
-      if (Number.isFinite(Number(edgeRes.data.latitude))) lat = Number(edgeRes.data.latitude);
-      if (Number.isFinite(Number(edgeRes.data.longitude))) lon = Number(edgeRes.data.longitude);
+      if (isValidGeoNum(edgeRes.data.latitude)) lat = Number(edgeRes.data.latitude);
+      if (isValidGeoNum(edgeRes.data.longitude)) lon = Number(edgeRes.data.longitude);
       if (typeof edgeRes.data.city === "string" && edgeRes.data.city.trim()) city = edgeRes.data.city.trim();
     }
 
@@ -7202,7 +7265,7 @@
         latitude: lat,
         longitude: lon,
         timezone: typeof json?.timezone === "string" ? json.timezone : "",
-        utcOffsetSeconds: Number.isFinite(Number(json?.utc_offset_seconds)) ? Number(json.utc_offset_seconds) : null,
+        utcOffsetSeconds: isValidGeoNum(json?.utc_offset_seconds) ? Number(json.utc_offset_seconds) : null,
         tempC: typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null,
         humidity: typeof cur.relative_humidity_2m === "number" ? Math.round(cur.relative_humidity_2m) : null,
         windKmh: typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : null,
@@ -7226,13 +7289,13 @@
   function startLiveWeatherPolling() {
     if (liveWeatherTimer) window.clearInterval(liveWeatherTimer);
     liveWeatherTimer = window.setInterval(() => {
-      if (document.hidden || !state.preferences.weatherEnabled || manualWeatherOverride) return;
+      if (!state.authenticated || document.hidden || !state.preferences.weatherEnabled || manualWeatherOverride) return;
       fetchAndApplyWeather({ forceRefresh: false, silent: true });
     }, LIVE_WEATHER_POLL_MS);
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden || !state.preferences.weatherEnabled || manualWeatherOverride) return;
+    if (!state.authenticated || document.hidden || !state.preferences.weatherEnabled || manualWeatherOverride) return;
     if (!lastLiveWeatherFetchAt || Date.now() - lastLiveWeatherFetchAt >= LIVE_WEATHER_WAKE_STALE_MS) {
       fetchAndApplyWeather({ forceRefresh: false, silent: true });
     }
@@ -7469,20 +7532,59 @@
 
   function navigateWikiLink(label) {
     const clean = String(label || "").trim();
-    const ins = state.insights.find((x) => x.title === clean);
+    if (!clean) return;
+    const ins =
+      state.insights.find((x) => x.title === clean) ||
+      state.insights.find((x) => (x.title || "").includes(clean));
     if (ins) {
       closeModal("entry-modal");
       openInsightModal(ins);
       return;
     }
-    const entry = state.entries.find(
-      (e) => e.title === clean || (e.bookMeta?.bookTitle && (`《${e.bookMeta.bookTitle}》` === clean || e.bookMeta.bookTitle === clean)) || e.entryDate === clean
-    );
+
+    const strippedBook = clean.replace(/^[《「]|[》」]$/g, "");
+    const books = buildGroupedBooks();
+    const bk =
+      books.find((b) => b.bookTitle === strippedBook) ||
+      books.find((b) => b.bookTitle && b.bookTitle.includes(strippedBook));
+    if (bk) {
+      closeModal("entry-modal");
+      openBookDossier(bk.key, false);
+      return;
+    }
+
+    const entry =
+      state.entries.find(
+        (e) =>
+          e.title === clean ||
+          (e.bookMeta?.bookTitle && (`《${e.bookMeta.bookTitle}》` === clean || e.bookMeta.bookTitle === clean)) ||
+          e.entryDate === clean
+      ) || state.entries.find((e) => (e.title || "").includes(clean));
     if (entry) {
       openEntryModal([entry], 0);
       return;
     }
-    showToast(`未找到「${clean}」对应卡片或手札`, 1600);
+
+    const diaries = window.StudyDiary?.getDiaries?.() || [];
+    const resolveD = (d) => window.StudyDiary?.resolveDiaryForDisplay?.(d) || d;
+    const isUnlocked = (d, r) => !d.isLocked || r.isTemporarilyUnlocked;
+    const dia =
+      diaries.find((d) => {
+        const r = resolveD(d);
+        return isUnlocked(d, r) && (r.title === clean || d.diaryDate === clean);
+      }) ||
+      diaries.find((d) => {
+        const r = resolveD(d);
+        return isUnlocked(d, r) && (r.title || "").includes(clean);
+      });
+    if (dia) {
+      closeModal("entry-modal");
+      switchView("diary");
+      window.StudyDiary?.loadDiaryIntoEditor?.(dia);
+      return;
+    }
+
+    showToast(`未找到「${clean}」对应卡片、藏书、手札或日记`, 1800);
   }
 
   function entryFullText(entry) {
@@ -7555,14 +7657,34 @@
         openCapsuleReader(cap);
       });
 
-      card.querySelector("[data-del-capsule]").addEventListener("click", async (ev) => {
+      const delBtn = card.querySelector("[data-del-capsule]");
+      delBtn.addEventListener("click", async (ev) => {
         ev.stopPropagation();
-        const res = await apiFetch(`/capsules/${encodeURIComponent(cap.id)}`, { method: "DELETE" });
-        if (res.ok) {
-          state.capsules = state.capsules.filter((c) => c.id !== cap.id);
-          renderCapsulesPanel();
-          checkGentleCallouts();
-          showToast("已移除该封慢递", 1300);
+        if (delBtn.disabled) return;
+        if (!window.confirm(`确定要移除时光慢递「${cap.title || "致未来的信"}」吗？删除后无法恢复。`)) return;
+        delBtn.disabled = true;
+        try {
+          const res = await apiFetch(`/capsules/${encodeURIComponent(cap.id)}`, { method: "DELETE" });
+          if (res.ok) {
+            state.capsules = state.capsules.filter((c) => c.id !== cap.id);
+            try {
+              const rawReplies = localStorage.getItem("study-capsule-replies-v1");
+              if (rawReplies) {
+                const replyMap = JSON.parse(rawReplies);
+                if (replyMap && typeof replyMap === "object" && cap.id in replyMap) {
+                  delete replyMap[cap.id];
+                  localStorage.setItem("study-capsule-replies-v1", JSON.stringify(replyMap));
+                }
+              }
+            } catch {}
+            renderCapsulesPanel();
+            checkGentleCallouts();
+            showToast("已移除该封慢递", 1300);
+          } else {
+            showToast(res.data?.error || "移除慢递失败，请稍后重试", 2000);
+          }
+        } finally {
+          delBtn.disabled = false;
         }
       });
 
@@ -7918,6 +8040,9 @@
     if (submitBtn?.disabled) return;
     if (submitBtn) submitBtn.disabled = true;
     try {
+      if (state.isDirty && state.selectedDate === today) {
+        await saveCurrentEntry({ silent: true });
+      }
       const res = await apiFetch("/entries/quick", {
         method: "POST",
         body: JSON.stringify({ entryDate: today, prompt, timeLabel, text, tag })
@@ -8419,7 +8544,7 @@
         metaEl.textContent = `当前已封禁 ${items.length} 个 IP · 会话版本 v${res.data.tokenVersion || 1} · 你的 IP：${res.data.currentIp || "未知"}`;
         if (clearBtn) clearBtn.hidden = items.length === 0;
         if (!items.length) {
-          listEl.innerHTML = `<div style="padding:8px 10px;border-radius:10px;border:1px dashed var(--line);font-size:0.8rem;color:var(--ink-muted);">当前没有被封禁的 IP，非常安全。</div>`;
+          listEl.innerHTML = `<div style="padding:8px 10px;border-radius:10px;border:1px dashed var(--line);font-size:0.8rem;color:var(--muted);">当前没有被封禁的 IP，非常安全。</div>`;
           return;
         }
         listEl.innerHTML = items
@@ -8430,7 +8555,7 @@
             return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-soft,rgba(0,0,0,0.02));font-size:0.8rem;">
               <div style="min-width:0;">
                 <strong style="font-family:monospace;">${safeIp}</strong>${where}
-                <div style="font-size:0.74rem;color:var(--ink-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${when} · 失败 ${Number(item.fail_count || 2)} 次</div>
+                <div style="font-size:0.74rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${when} · 失败 ${Number(item.fail_count || 2)} 次</div>
               </div>
               <button type="button" class="btn-ghost-sm" data-sec-unblock-ip="${safeIp}">解除封禁</button>
             </div>`;

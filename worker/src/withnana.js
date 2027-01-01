@@ -277,10 +277,10 @@ function buildPartnerCookie(token, maxAgeSeconds, isHttps, crossSubdomain = fals
     `${PARTNER_COOKIE}=${encodeURIComponent(token)}`,
     "Path=/api/journal/withnana",
     "HttpOnly",
-    crossSubdomain ? "SameSite=None" : "SameSite=Strict",
+    crossSubdomain ? "SameSite=Lax" : "SameSite=Strict",
     `Max-Age=${maxAgeSeconds}`
   ];
-  if (isHttps || crossSubdomain) attrs.push("Secure");
+  if (isHttps) attrs.push("Secure");
   return attrs.join("; ");
 }
 
@@ -289,11 +289,63 @@ function buildClearPartnerCookie(isHttps, crossSubdomain = false) {
     `${PARTNER_COOKIE}=`,
     "Path=/api/journal/withnana",
     "HttpOnly",
-    crossSubdomain ? "SameSite=None" : "SameSite=Strict",
+    crossSubdomain ? "SameSite=Lax" : "SameSite=Strict",
     "Max-Age=0"
   ];
-  if (isHttps || crossSubdomain) attrs.push("Secure");
+  if (isHttps) attrs.push("Secure");
   return attrs.join("; ");
+}
+
+async function d1BatchRead(db, stmts) {
+  if (!stmts || !stmts.length) return [];
+  if (typeof db.batch === "function") return db.batch(stmts);
+  const out = [];
+  for (const s of stmts) out.push(await s.all());
+  return out;
+}
+
+async function patchCottagePrefsKeys(db, patchObj, nowIso = new Date().toISOString(), extraSetSql = "", extraBinds = [], extraWhereSql = "", extraWhereBinds = []) {
+  const entries = Object.entries(patchObj || {}).filter(([k, v]) => /^[A-Za-z0-9_]+$/.test(k) && v !== undefined);
+  if (!entries.length && !extraSetSql) return null;
+  let expr = "CASE WHEN json_valid(prefs_json) AND json_type(prefs_json) = 'object' THEN prefs_json ELSE '{}' END";
+  const binds = [];
+  if (entries.length) {
+    const args = [];
+    for (const [k, v] of entries) {
+      args.push(`'$.${k}'`, "json(?)");
+      binds.push(JSON.stringify(v));
+    }
+    expr = `json_set(${expr}, ${args.join(", ")})`;
+  }
+  const setParts = [`prefs_json = ${expr}`, "updated_at = ?"];
+  binds.push(nowIso);
+  if (extraSetSql) {
+    setParts.push(extraSetSql);
+    binds.push(...extraBinds);
+  }
+  const whereClause = extraWhereSql ? `id = 'cottage_v2_main' AND (${extraWhereSql})` : "id = 'cottage_v2_main'";
+  binds.push(...extraWhereBinds);
+  return db
+    .prepare(`UPDATE wn_cottage_v2 SET ${setParts.join(", ")} WHERE ${whereClause} RETURNING *`)
+    .bind(...binds)
+    .first();
+}
+
+async function consumeWebAuthnChallenge(db, challengeId) {
+  try {
+    return await db
+      .prepare("DELETE FROM wn_webauthn_challenges WHERE id = ? RETURNING id, challenge, purpose, role, expires_at")
+      .bind(challengeId)
+      .first();
+  } catch {
+    const row = await db
+      .prepare("SELECT id, challenge, purpose, role, expires_at FROM wn_webauthn_challenges WHERE id = ?")
+      .bind(challengeId)
+      .first();
+    if (!row) return null;
+    const del = await db.prepare("DELETE FROM wn_webauthn_challenges WHERE id = ?").bind(challengeId).run();
+    return del?.meta?.changes ? row : null;
+  }
 }
 
 async function ensureWithNanaTables(db) {
@@ -384,6 +436,7 @@ async function ensureWithNanaTables(db) {
     )`,
     `CREATE INDEX IF NOT EXISTS idx_wn_photos_date ON wn_photos(taken_date DESC, created_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_wn_photos_reunion ON wn_photos(reunion_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_wn_photos_wish ON wn_photos(wish_id)`,
     `CREATE TABLE IF NOT EXISTS wn_letters (
       id TEXT PRIMARY KEY,
       kind TEXT NOT NULL DEFAULT 'open_when',
@@ -400,6 +453,7 @@ async function ensureWithNanaTables(db) {
       updated_at TEXT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS idx_wn_letters_created ON wn_letters(created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_wn_letters_recipient_open ON wn_letters(recipient, is_opened, unlock_date)`,
     `CREATE TABLE IF NOT EXISTS wn_prompts (
       id TEXT PRIMARY KEY,
       question TEXT NOT NULL,
@@ -518,6 +572,7 @@ async function ensureWithNanaTables(db) {
       expires_at INTEGER NOT NULL,
       created_at TEXT NOT NULL
     )`,
+    `CREATE INDEX IF NOT EXISTS idx_wn_challenges_expires ON wn_webauthn_challenges(expires_at)`,
     `CREATE TABLE IF NOT EXISTS wn_device_invites (
       id TEXT PRIMARY KEY,
       token_hash TEXT NOT NULL UNIQUE,
@@ -526,7 +581,8 @@ async function ensureWithNanaTables(db) {
       expires_at INTEGER NOT NULL,
       used_at TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
-    )`
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_wn_device_invites_expires ON wn_device_invites(expires_at)`
   ];
   if (typeof db.batch === "function") {
     await db.batch(stmts.map((sql) => db.prepare(sql)));
@@ -555,6 +611,9 @@ async function ensureSeedCoupleData(db) {
              'wn_home_state','wn_pets','wn_pet_logs','wn_cottage_v2','login_attempts',
              'wn_sessions','wn_passkeys','wn_webauthn_challenges','wn_device_invites'
            )) AS tbl_cnt,
+           (SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN (
+             'idx_wn_photos_wish','idx_wn_letters_recipient_open','idx_wn_challenges_expires','idx_wn_device_invites_expires'
+           )) AS idx_cnt,
            (SELECT COUNT(*) FROM wn_profile WHERE id = 'couple_main') AS has_profile,
            (SELECT COUNT(*) FROM wn_home_state WHERE id = 'home_main') AS has_home,
            (SELECT COUNT(*) FROM wn_cottage_v2 WHERE id = 'cottage_v2_main') AS has_v2,
@@ -564,6 +623,7 @@ async function ensureSeedCoupleData(db) {
     if (
       probe &&
       Number(probe.tbl_cnt) >= 15 &&
+      Number(probe.idx_cnt) >= 4 &&
       Number(probe.has_profile) >= 1 &&
       Number(probe.has_home) >= 1 &&
       Number(probe.has_v2) >= 1 &&
@@ -852,17 +912,9 @@ async function recordCottageVisit(db, v2Row, viewerRole, city = "") {
       her: role === "her" ? nextSide : book.her,
       logs: nextLogs
     };
-    const nextPrefs = {
-      ...(existingRaw && typeof existingRaw === "object" ? existingRaw : {}),
-      visitBook: nextBook
-    };
-    const nextPrefsJson = JSON.stringify(nextPrefs);
-    await db
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(nextPrefsJson, nowIso)
-      .run();
+    const freshRow = await patchCottagePrefsKeys(db, { visitBook: nextBook }, nowIso);
     return {
-      v2Row: { ...(v2Row || { id: "cottage_v2_main" }), prefs_json: nextPrefsJson, updated_at: nowIso },
+      v2Row: freshRow || { ...(v2Row || { id: "cottage_v2_main" }), prefs_json: JSON.stringify({ ...(existingRaw && typeof existingRaw === "object" ? existingRaw : {}), visitBook: nextBook }), updated_at: nowIso },
       recorded: true
     };
   } catch {
@@ -1169,6 +1221,7 @@ function normalizePeriodCare(raw) {
   const crampCheckSnoozeUntil = cleanDate(src.crampCheckSnoozeUntil || "");
 
   return {
+    cycleLength,
     periodLength,
     cycles,
     crampLogs,
@@ -1693,24 +1746,27 @@ async function pushCoupleChatEvent(db, { fromRole = "him", msgType = "cottage_ev
 }
 
 async function rewardCottage(db, { actor = "him", warmthDelta = 0, plantDelta = 0, actionType = "memory", logMessage = "", petId = "" }) {
-  const home = await loadHomeRaw(db);
+  await ensureSeedCoupleData(db);
   const now = new Date().toISOString();
-  const nextWarmth = Math.max(0, (Number(home?.warmth) || 0) + warmthDelta);
-  const nextTotal = Math.max(0, (Number(home?.total_warmth_earned) || 0) + Math.max(0, warmthDelta));
-  const nextPlant = Math.max(0, (Number(home?.plant_exp) || 0) + plantDelta);
-  await db
+  const wDelta = Math.round(Number(warmthDelta) || 0);
+  const totalDelta = Math.max(0, wDelta);
+  const pDelta = Math.round(Number(plantDelta) || 0);
+  const updated = await db
     .prepare(
       `UPDATE wn_home_state
-       SET warmth = ?, total_warmth_earned = ?, plant_exp = ?, updated_at = ?
-       WHERE id = 'home_main'`
+       SET warmth = MAX(0, warmth + ?),
+           total_warmth_earned = MAX(0, total_warmth_earned + ?),
+           plant_exp = MAX(0, plant_exp + ?),
+           updated_at = ?
+       WHERE id = 'home_main'
+       RETURNING *`
     )
-    .bind(nextWarmth, nextTotal, nextPlant, now)
-    .run();
+    .bind(wDelta, totalDelta, pDelta, now)
+    .first();
   if (logMessage) {
-    await appendPetLog(db, { actor, petId, actionType, message: logMessage, warmthDelta });
+    await appendPetLog(db, { actor, petId, actionType, message: logMessage, warmthDelta: wDelta });
   }
-  const updated = await loadHomeRaw(db);
-  return hydrateHome(updated);
+  return hydrateHome(updated || (await loadHomeRaw(db)));
 }
 
 async function loadProfileRaw(db) {
@@ -2144,44 +2200,112 @@ async function checkPartnerRateLimit(db, ipKey) {
     const mins = Math.max(1, Math.ceil((Number(ipRow.locked_until) - nowMs) / 60000));
     return { locked: true, globalLocked: false, mins };
   }
+  const ipExpired = Boolean(ipRow && Number(ipRow.locked_until) > 0 && Number(ipRow.locked_until) <= nowMs);
+  const globalExpired = Boolean(globalRow && Number(globalRow.locked_until) > 0 && Number(globalRow.locked_until) <= nowMs);
   const decayedGlobal =
-    globalRow && nowMs - Number(globalRow.updated_at || 0) > WITHNANA_CONSTRAINTS.GLOBAL_DECAY_MS
+    globalExpired || (globalRow && nowMs - Number(globalRow.updated_at || 0) > WITHNANA_CONSTRAINTS.GLOBAL_DECAY_MS)
       ? 0
       : Number(globalRow?.fail_count || 0);
-  return { locked: false, failCount: Number(ipRow?.fail_count || 0), globalFailCount: decayedGlobal };
+  return { locked: false, failCount: ipExpired ? 0 : Number(ipRow?.fail_count || 0), globalFailCount: decayedGlobal };
 }
 
-async function recordPartnerLoginFailure(db, ipKey, prevCount, prevGlobalCount = 0) {
-  const nextCount = prevCount + 1;
-  const nextGlobal = prevGlobalCount + 1;
+async function recordPartnerLoginFailure(db, ipKey) {
+  await ensureSeedCoupleData(db);
   const nowMs = Date.now();
-  const lockedUntil = nextCount >= MAX_LOGIN_FAILS ? nowMs + LOCKOUT_MS : 0;
-  let globalLockedUntil = 0;
-  if (nextGlobal >= WITHNANA_CONSTRAINTS.GLOBAL_MAX_FAILS_L2) {
-    globalLockedUntil = nowMs + WITHNANA_CONSTRAINTS.GLOBAL_LOCK_L2_MS;
-  } else if (nextGlobal >= WITHNANA_CONSTRAINTS.GLOBAL_MAX_FAILS_L1) {
-    globalLockedUntil = nowMs + WITHNANA_CONSTRAINTS.GLOBAL_LOCK_L1_MS;
-  }
+  const ipLockCandidate = nowMs + LOCKOUT_MS;
+  const gDecayCutoff = nowMs - WITHNANA_CONSTRAINTS.GLOBAL_DECAY_MS;
+  const gL1 = WITHNANA_CONSTRAINTS.GLOBAL_MAX_FAILS_L1;
+  const gL2 = WITHNANA_CONSTRAINTS.GLOBAL_MAX_FAILS_L2;
+  const gLock1 = nowMs + WITHNANA_CONSTRAINTS.GLOBAL_LOCK_L1_MS;
+  const gLock2 = nowMs + WITHNANA_CONSTRAINTS.GLOBAL_LOCK_L2_MS;
 
-  await Promise.all([
+  const [ipAfter, globalAfter] = await Promise.all([
     db
       .prepare(
         `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(ip_key) DO UPDATE SET fail_count = excluded.fail_count, locked_until = excluded.locked_until, updated_at = excluded.updated_at`
+         VALUES (?, 1, 0, ?)
+         ON CONFLICT(ip_key) DO UPDATE SET
+           fail_count = CASE
+             WHEN login_attempts.locked_until > 0 AND login_attempts.locked_until <= ? THEN 1
+             ELSE login_attempts.fail_count + 1
+           END,
+           locked_until = CASE
+             WHEN (CASE WHEN login_attempts.locked_until > 0 AND login_attempts.locked_until <= ? THEN 1 ELSE login_attempts.fail_count + 1 END) >= ? THEN ?
+             WHEN login_attempts.locked_until > 0 AND login_attempts.locked_until <= ? THEN 0
+             ELSE login_attempts.locked_until
+           END,
+           updated_at = excluded.updated_at
+         RETURNING fail_count, locked_until`
       )
-      .bind(ipKey, nextCount, lockedUntil, nowMs)
-      .run(),
+      .bind(ipKey, nowMs, nowMs, nowMs, MAX_LOGIN_FAILS, ipLockCandidate, nowMs)
+      .first(),
     db
       .prepare(
         `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
-         VALUES ('wn_partner:GLOBAL', ?, ?, ?)
-         ON CONFLICT(ip_key) DO UPDATE SET fail_count = excluded.fail_count, locked_until = excluded.locked_until, updated_at = excluded.updated_at`
+         VALUES ('wn_partner:GLOBAL', 1, 0, ?)
+         ON CONFLICT(ip_key) DO UPDATE SET
+           fail_count = CASE
+             WHEN (login_attempts.locked_until > 0 AND login_attempts.locked_until <= ?) OR login_attempts.updated_at < ? THEN 1
+             ELSE login_attempts.fail_count + 1
+           END,
+           locked_until = CASE
+             WHEN (CASE WHEN (login_attempts.locked_until > 0 AND login_attempts.locked_until <= ?) OR login_attempts.updated_at < ? THEN 1 ELSE login_attempts.fail_count + 1 END) >= ? THEN ?
+             WHEN (CASE WHEN (login_attempts.locked_until > 0 AND login_attempts.locked_until <= ?) OR login_attempts.updated_at < ? THEN 1 ELSE login_attempts.fail_count + 1 END) >= ? THEN ?
+             WHEN (login_attempts.locked_until > 0 AND login_attempts.locked_until <= ?) OR login_attempts.updated_at < ? THEN 0
+             ELSE login_attempts.locked_until
+           END,
+           updated_at = excluded.updated_at
+         RETURNING fail_count, locked_until`
       )
-      .bind(nextGlobal, globalLockedUntil, nowMs)
-      .run()
+      .bind(nowMs, nowMs, gDecayCutoff, nowMs, gDecayCutoff, gL2, gLock2, nowMs, gDecayCutoff, gL1, gLock1, nowMs, gDecayCutoff)
+      .first()
   ]);
+
+  const nextCount = Number(ipAfter?.fail_count || 1);
+  const lockedUntil = Number(ipAfter?.locked_until || 0) > nowMs ? Number(ipAfter.locked_until) : 0;
+  const nextGlobal = Number(globalAfter?.fail_count || 1);
+  const globalLockedUntil = Number(globalAfter?.locked_until || 0) > nowMs ? Number(globalAfter.locked_until) : 0;
   return { nextCount, lockedUntil, nextGlobal, globalLockedUntil };
+}
+
+async function checkAndTouchPasskeyIpLimit(db, ipKey, maxAttempts, windowMs, { incrementAlways = false } = {}) {
+  await ensureSeedCoupleData(db);
+  const nowMs = Date.now();
+  const row = await db
+    .prepare("SELECT fail_count, locked_until, updated_at FROM login_attempts WHERE ip_key = ?")
+    .bind(ipKey)
+    .first();
+  if (row && Number(row.locked_until) > nowMs) {
+    const mins = Math.max(1, Math.ceil((Number(row.locked_until) - nowMs) / 60000));
+    return { locked: true, mins };
+  }
+  if (!incrementAlways) return { locked: false };
+  const decayCutoff = nowMs - windowMs;
+  const lockCandidate = nowMs + windowMs;
+  const after = await db
+    .prepare(
+      `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
+       VALUES (?, 1, 0, ?)
+       ON CONFLICT(ip_key) DO UPDATE SET
+         fail_count = CASE
+           WHEN (login_attempts.locked_until > 0 AND login_attempts.locked_until <= ?) OR login_attempts.updated_at < ? THEN 1
+           ELSE login_attempts.fail_count + 1
+         END,
+         locked_until = CASE
+           WHEN (CASE WHEN (login_attempts.locked_until > 0 AND login_attempts.locked_until <= ?) OR login_attempts.updated_at < ? THEN 1 ELSE login_attempts.fail_count + 1 END) > ? THEN ?
+           WHEN (login_attempts.locked_until > 0 AND login_attempts.locked_until <= ?) OR login_attempts.updated_at < ? THEN 0
+           ELSE login_attempts.locked_until
+         END,
+         updated_at = excluded.updated_at
+       RETURNING fail_count, locked_until`
+    )
+    .bind(ipKey, nowMs, nowMs, decayCutoff, nowMs, decayCutoff, maxAttempts, lockCandidate, nowMs, decayCutoff)
+    .first();
+  if (Number(after?.locked_until || 0) > nowMs) {
+    const mins = Math.max(1, Math.ceil((Number(after.locked_until) - nowMs) / 60000));
+    return { locked: true, mins };
+  }
+  return { locked: false };
 }
 
 async function clearPartnerLoginFailures(db, ipKey) {
@@ -2193,7 +2317,13 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   const scheduleBg = typeof helpers.scheduleBackground === "function" ? helpers.scheduleBackground : () => {};
   const subPath = path.replace(/^\/api\/journal\/withnana/, "") || "/";
   const isHttps = isRequestHttps(request);
-  const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
+  const originHeader = request.headers.get("origin");
+  let crossSubdomain = false;
+  if (env?.ALLOWED_ORIGIN && originHeader === env.ALLOWED_ORIGIN) {
+    try {
+      crossSubdomain = new URL(originHeader).host !== new URL(request.url).host;
+    } catch {}
+  }
 
   if (!env || !env.DB || !env.SESSION_SECRET) {
     return jsonResponse({ error: "服务端密钥尚未配置" }, 503);
@@ -2247,7 +2377,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
 
   // Passkey (Face ID / Touch ID) Public Login — Step 1: Challenge Options
   if (subPath === "/auth/passkey/login/options" && method === "POST") {
-    await ensureSeedCoupleData(env.DB);
+    const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || "unknown";
+    const optRl = await checkAndTouchPasskeyIpLimit(env.DB, `wn_pk_opt:${ip}`, 20, 5 * 60 * 1000, { incrementAlways: true });
+    if (optRl.locked) {
+      return jsonResponse({ error: `面容登录请求过于频繁，请 ${optRl.mins} 分钟后再试` }, 429);
+    }
     const { rpId } = resolveWebAuthnContext(request, env);
     const nowSec = Math.floor(Date.now() / 1000);
     await env.DB.prepare("DELETE FROM wn_webauthn_challenges WHERE expires_at <= ?").bind(nowSec).run();
@@ -2273,7 +2407,12 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
 
   // Passkey (Face ID / Touch ID) Public Login — Step 2: Verify ECDSA P-256 Assertion & Issue 30-Day Session
   if (subPath === "/auth/passkey/login/verify" && method === "POST") {
-    await ensureSeedCoupleData(env.DB);
+    const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || "unknown";
+    const verIpKey = `wn_pk_ver:${ip}`;
+    const verRl = await checkAndTouchPasskeyIpLimit(env.DB, verIpKey, 10, LOCKOUT_MS);
+    if (verRl.locked) {
+      return jsonResponse({ error: `面容验证失败次数过多，请 ${verRl.mins} 分钟后再试` }, 429);
+    }
     const parsed = await readJsonBody(request);
     if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
     const d = parsed.data || {};
@@ -2284,13 +2423,10 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     }
 
     const nowSec = Math.floor(Date.now() / 1000);
-    const chalRow = await env.DB
-      .prepare("SELECT id, challenge, purpose, expires_at FROM wn_webauthn_challenges WHERE id = ?")
-      .bind(challengeId)
-      .first();
-    // Always consume challenge immediately (single-use anti-replay!)
-    await env.DB.prepare("DELETE FROM wn_webauthn_challenges WHERE id = ?").bind(challengeId).run();
+    // Atomic single-use DELETE ... RETURNING defeats concurrent WebAuthn challenge replay!
+    const chalRow = await consumeWebAuthnChallenge(env.DB, challengeId);
     if (!chalRow || chalRow.purpose !== "login" || Number(chalRow.expires_at) <= nowSec) {
+      await checkAndTouchPasskeyIpLimit(env.DB, verIpKey, 10, LOCKOUT_MS, { incrementAlways: true });
       return jsonResponse({ error: "面容验证已超时，请再轻触一次" }, 400);
     }
 
@@ -2299,6 +2435,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .bind(credentialId)
       .first();
     if (!pkRow) {
+      await checkAndTouchPasskeyIpLimit(env.DB, verIpKey, 10, LOCKOUT_MS, { incrementAlways: true });
       return jsonResponse({ error: "该设备面容密钥未绑定或已被移除，请用密语或授权链接重新绑定" }, 401);
     }
 
@@ -2314,8 +2451,10 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       expectedRpId: rpId
     });
     if (!verified.ok) {
-      return jsonResponse({ error: verified.error || "面容验证失败" }, 401);
+      const afterFail = await checkAndTouchPasskeyIpLimit(env.DB, verIpKey, 10, LOCKOUT_MS, { incrementAlways: true });
+      return jsonResponse({ error: verified.error || "面容验证失败" }, afterFail.locked ? 429 : 401);
     }
+    await clearPartnerLoginFailures(env.DB, verIpKey).catch(() => {});
 
     const nowIso = new Date().toISOString();
     await env.DB
@@ -2407,9 +2546,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     }
 
     let verified = false;
+    let ranKdf = false;
     const iterations = Math.min(100000, Math.max(10000, Number(env.PBKDF2_ITERATIONS || 100000)));
     if (candidateRole === "him") {
       if (env.JOURNAL_PASSWORD_HASH && env.JOURNAL_PASSWORD_SALT) {
+        ranKdf = true;
         const computed = await derivePasswordHash(rawPassword, env.JOURNAL_PASSWORD_SALT, iterations);
         if (timingSafeEqualStr(computed.toLowerCase(), String(env.JOURNAL_PASSWORD_HASH).toLowerCase())) {
           verified = true;
@@ -2417,6 +2558,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       }
       const himRec = v2Prefs?.phoneAuth?.him;
       if (!verified && himRec?.hash && himRec?.salt) {
+        ranKdf = true;
         const computed2 = await derivePasswordHash(rawPassword.trim(), himRec.salt, iterations);
         if (timingSafeEqualStr(computed2.toLowerCase(), String(himRec.hash).toLowerCase())) {
           verified = true;
@@ -2425,21 +2567,27 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     } else if (candidateRole === "her") {
       const herRec = v2Prefs?.phoneAuth?.her;
       if (herRec?.hash && herRec?.salt) {
+        ranKdf = true;
         const computed = await derivePasswordHash(rawPassword.trim(), herRec.salt, iterations);
         if (timingSafeEqualStr(computed.toLowerCase(), String(herRec.hash).toLowerCase())) {
           verified = true;
         }
       }
       if (!verified && profile?.partner_pass_hash && profile?.partner_pass_salt) {
+        ranKdf = true;
         const computed2 = await derivePasswordHash(rawPassword.trim(), profile.partner_pass_salt, iterations);
         if (timingSafeEqualStr(computed2.toLowerCase(), String(profile.partner_pass_hash).toLowerCase())) {
           verified = true;
         }
       }
     }
+    if (!candidateRole || !ranKdf) {
+      // Constant-time dummy PBKDF2 hash eliminates username/phone timing enumeration
+      await derivePasswordHash(rawPassword, "00112233445566778899aabbccddeeff", iterations);
+    }
 
     if (!verified || !candidateRole) {
-      const fail = await recordPartnerLoginFailure(env.DB, ipKey, rl.failCount, rl.globalFailCount);
+      const fail = await recordPartnerLoginFailure(env.DB, ipKey);
       const remain = Math.max(0, MAX_LOGIN_FAILS - fail.nextCount);
       return jsonResponse(
         {
@@ -2866,11 +3014,12 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       request
     );
     const rawName = targetRole === "him" ? profile.him_name || "振国" : profile.her_name || "娜娜";
-    return jsonResponse(
+    const invResp = jsonResponse(
       {
         ok: true,
         role: targetRole,
         isOwner: targetRole === "him",
+        hasJournalSso: targetRole === "him",
         name: rawName,
         oneTimeConsumed: oneTimeUsed,
         promptBindPasskey: true,
@@ -2880,6 +3029,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       200,
       { "Set-Cookie": buildPartnerCookie(issued.token, PARTNER_SESSION_SECONDS, isHttps, crossSubdomain) }
     );
+    return appendOwnerJournalSso(invResp, targetRole === "him", helpers);
   }
 
   if (subPath === "/auth/logout" && method === "POST") {
@@ -2892,6 +3042,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         .run()
         .catch(() => {});
     }
+    const isOwnerLogout = curAuth?.role === "him" || Boolean(await helpers.checkOwnerAuth().catch(() => null));
     const headers = new Headers(
       securityHeaders({
         "Content-Type": "application/json; charset=utf-8",
@@ -2899,6 +3050,19 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       })
     );
     headers.append("Set-Cookie", buildClearPartnerCookie(isHttps, crossSubdomain));
+    if (env.ALLOWED_ORIGIN) {
+      try {
+        const allowedHost = new URL(env.ALLOWED_ORIGIN).hostname;
+        if (allowedHost && allowedHost !== "localhost" && allowedHost !== "127.0.0.1") {
+          headers.append("Set-Cookie", `${buildClearPartnerCookie(isHttps, true)}; Domain=${allowedHost}`);
+        }
+      } catch {}
+    }
+    if (isOwnerLogout && typeof helpers.buildClearJournalCookies === "function") {
+      for (const jc of helpers.buildClearJournalCookies()) {
+        headers.append("Set-Cookie", jc);
+      }
+    }
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
   }
 
@@ -3014,11 +3178,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     if (!challengeId) return jsonResponse({ error: "缺少验证挑战 ID" }, 400);
 
     const nowSec = Math.floor(Date.now() / 1000);
-    const chalRow = await env.DB
-      .prepare("SELECT id, challenge, purpose, role, expires_at FROM wn_webauthn_challenges WHERE id = ?")
-      .bind(challengeId)
-      .first();
-    await env.DB.prepare("DELETE FROM wn_webauthn_challenges WHERE id = ?").bind(challengeId).run();
+    // Atomic single-use DELETE ... RETURNING defeats concurrent registration challenge replay!
+    const chalRow = await consumeWebAuthnChallenge(env.DB, challengeId);
     if (!chalRow || chalRow.purpose !== "register" || chalRow.role !== viewerRole || Number(chalRow.expires_at) <= nowSec) {
       return jsonResponse({ error: "绑定挑战已超时，请重新点击绑定面容 ID" }, 400);
     }
@@ -3038,6 +3199,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       return jsonResponse({ error: verified.error || "面容密钥注册失败" }, 400);
     }
 
+    // Prevent cross-role Passkey hijacking/overwrite by checking existing credential ownership first
+    const existingPk = await env.DB
+      .prepare("SELECT id, role FROM wn_passkeys WHERE id = ?")
+      .bind(verified.credentialId)
+      .first();
+    if (existingPk && existingPk.role !== viewerRole) {
+      return jsonResponse({ error: "该通行密钥已绑定到另一角色，无法重复绑定" }, 409);
+    }
+
     const deviceName = cleanStr(d.deviceName || `${detectDeviceLabel(request)} · 面容 ID`, 64);
     const transports = Array.isArray(d.transports) ? d.transports.slice(0, 6).join(",") : "internal";
     const nowIso = new Date().toISOString();
@@ -3045,7 +3215,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       .prepare(
         `INSERT INTO wn_passkeys (id, role, device_name, public_key_jwk, sign_count, transports, created_at, last_used_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, '')
-         ON CONFLICT(id) DO UPDATE SET device_name = excluded.device_name, public_key_jwk = excluded.public_key_jwk`
+         ON CONFLICT(id) DO UPDATE SET
+           device_name = excluded.device_name,
+           public_key_jwk = excluded.public_key_jwk,
+           sign_count = excluded.sign_count
+         WHERE wn_passkeys.role = excluded.role`
       )
       .bind(verified.credentialId, viewerRole, deviceName, JSON.stringify(verified.publicKeyJwk), verified.signCount, transports, nowIso)
       .run();
@@ -3187,11 +3361,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const v2Row = await loadCottageV2Raw(env.DB);
     const curPrefs = parseJsonSafe(v2Row?.prefs_json, {});
     const nextPinDisabled = typeof d.pinPublicDisabled === "boolean" ? d.pinPublicDisabled : Boolean(curPrefs.pinPublicDisabled);
-    const nextPrefs = { ...curPrefs, pinPublicDisabled: nextPinDisabled };
-    await env.DB
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(JSON.stringify(nextPrefs), new Date().toISOString())
-      .run();
+    await patchCottagePrefsKeys(env.DB, { pinPublicDisabled: nextPinDisabled }, new Date().toISOString());
     return jsonResponse({ ok: true, pinPublicDisabled: nextPinDisabled });
   }
 
@@ -3216,22 +3386,14 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       const salt = randomHex(16);
       const hash = await derivePasswordHash(nextPassword, salt, iterations);
       phoneAuth.her = { hash, salt, setAt: now };
-      const nextPrefs = { ...curPrefs, phoneAuth };
-      await env.DB
-        .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-        .bind(JSON.stringify(nextPrefs), now)
-        .run();
+      await patchCottagePrefsKeys(env.DB, { phoneAuth }, now);
       return jsonResponse({ ok: true, herRegistered: true });
     }
 
     if (action === "reset-partner") {
       if (!isOwner) return jsonResponse({ error: "仅主理人可重置伴侣手机号密码" }, 403);
       delete phoneAuth.her;
-      const nextPrefs = { ...curPrefs, phoneAuth };
-      await env.DB
-        .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-        .bind(JSON.stringify(nextPrefs), now)
-        .run();
+      await patchCottagePrefsKeys(env.DB, { phoneAuth }, now);
       return jsonResponse({ ok: true, herRegistered: false });
     }
 
@@ -3252,26 +3414,25 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const salt = randomHex(16);
     const hash = await derivePasswordHash(nextPassword, salt, iterations);
     phoneAuth[viewerRole] = { hash, salt, setAt: now };
-    const nextPrefs = { ...curPrefs, phoneAuth };
-    await env.DB
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(JSON.stringify(nextPrefs), now)
-      .run();
+    await patchCottagePrefsKeys(env.DB, { phoneAuth }, now);
     return jsonResponse({ ok: true, registered: true });
   }
 
   /* ==================== 2.5. KINETIC ROOM (/gym/) SUB-ROUTER ==================== */
   if (subPath === "/gym" || subPath.startsWith("/gym/")) {
-    const [profileRow, v2Row, pkStats] = await Promise.all([
-      loadProfileRaw(env.DB),
-      loadCottageV2Raw(env.DB),
-      getPasskeyStats(env.DB, viewerRole)
-    ]);
-    const v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
-    const renewedCookie =
-      subPath === "/gym/bootstrap" && method === "GET"
-        ? await renewTrackedSessionIfNeeded(env.DB, auth, env.SESSION_SECRET, profileRow.partner_token_version, helpers, isHttps, crossSubdomain)
-        : "";
+    // Reuse auth.profile and ONLY load v2Row & passkey stats on GET /gym/bootstrap!
+    const isGymBoot = subPath === "/gym/bootstrap" && method === "GET";
+    const profileRow = auth.profile || (await loadProfileRaw(env.DB));
+    let v2Prefs = {};
+    let pkStats = { totalPasskeys: 0, myPasskeys: 0 };
+    if (isGymBoot) {
+      const [v2Row, stats] = await Promise.all([loadCottageV2Raw(env.DB), getPasskeyStats(env.DB, viewerRole)]);
+      v2Prefs = parseJsonSafe(v2Row?.prefs_json, {});
+      pkStats = stats;
+    }
+    const renewedCookie = isGymBoot
+      ? await renewTrackedSessionIfNeeded(env.DB, auth, env.SESSION_SECRET, profileRow.partner_token_version, helpers, isHttps, crossSubdomain)
+      : "";
     const gymResp = await handleGymRequest(request, env, subPath, method, {
       viewerRole,
       isOwner,
@@ -3291,38 +3452,58 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       rewardCottage,
       scheduleBackground: scheduleBg
     });
-    if (subPath === "/gym/bootstrap" && method === "GET" && isOwner && !auth.hasJournalSso) {
+    if (isGymBoot && isOwner && !auth.hasJournalSso) {
       return appendOwnerJournalSso(gymResp, true, helpers);
     }
     return gymResp;
   }
 
-  /* ==================== 3. FULL BOOTSTRAP (WITH SLIDING 30-DAY COOKIE RENEWAL) ==================== */
+  /* ==================== 3. FULL BOOTSTRAP (SINGLE D1 BATCH + SLIDING 30-DAY RENEWAL) ==================== */
   if (subPath === "/bootstrap" && method === "GET") {
-    const [profileRow, reunionsRes, photosRes, lettersRes, promptsRes, wishesRes, homeRow, petsRes, logsRes, v2Row, gymSummary, pkStats, studySummary] = await Promise.all([
-      loadProfileRaw(env.DB),
-      env.DB.prepare("SELECT * FROM wn_reunions ORDER BY start_date DESC, episode_num DESC").all(),
-      env.DB
-        .prepare(
+    await ensureSeedCoupleData(env.DB);
+    const profileRow = auth.profile || (await loadProfileRaw(env.DB));
+    const [batchResults, gymSummary, studySummary] = await Promise.all([
+      d1BatchRead(env.DB, [
+        env.DB.prepare("SELECT * FROM wn_reunions ORDER BY start_date DESC, episode_num DESC"),
+        env.DB.prepare(
           `SELECT id, reunion_id, wish_id, (CASE WHEN LENGTH(thumb_data) > 0 THEN 1 ELSE 0 END) AS has_thumb,
                   width, height, dominant_color, taken_date, city, city_lat, city_lon,
                   title, caption, tags_json, frame_style, filter_style, tilt_deg, is_starred, is_moment,
                   back_note_him, back_note_him_at, back_note_her, back_note_her_at, seal_unlock_date,
                   uploaded_by, created_at, updated_at
            FROM wn_photos ORDER BY taken_date DESC, created_at DESC`
-        )
-        .all(),
-      env.DB.prepare("SELECT * FROM wn_letters ORDER BY created_at DESC").all(),
-      env.DB.prepare("SELECT * FROM wn_prompts ORDER BY created_at DESC").all(),
-      env.DB.prepare("SELECT * FROM wn_wishes ORDER BY status ASC, created_at DESC").all(),
-      loadHomeRaw(env.DB),
-      env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC").all(),
-      env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all(),
-      loadCottageV2Raw(env.DB),
+        ),
+        env.DB.prepare("SELECT * FROM wn_letters ORDER BY created_at DESC"),
+        env.DB.prepare("SELECT * FROM wn_prompts ORDER BY created_at DESC"),
+        env.DB.prepare("SELECT * FROM wn_wishes ORDER BY status ASC, created_at DESC"),
+        env.DB.prepare("SELECT * FROM wn_home_state WHERE id = 'home_main'"),
+        env.DB.prepare("SELECT * FROM wn_pets ORDER BY id ASC"),
+        env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24"),
+        env.DB.prepare("SELECT * FROM wn_cottage_v2 WHERE id = 'cottage_v2_main'"),
+        env.DB.prepare("SELECT COUNT(*) AS total_cnt, SUM(CASE WHEN role = ? THEN 1 ELSE 0 END) AS my_cnt FROM wn_passkeys").bind(viewerRole)
+      ]),
       getGymSummaryForCottage(env.DB, viewerRole).catch(() => null),
-      getPasskeyStats(env.DB, viewerRole),
       isOwner ? getStudySummaryForOwner(env.DB) : Promise.resolve(null)
     ]);
+    const [
+      reunionsRes,
+      photosRes,
+      lettersRes,
+      promptsRes,
+      wishesRes,
+      homeRes,
+      petsRes,
+      logsRes,
+      v2Res,
+      pkRes
+    ] = batchResults;
+    const homeRow = homeRes?.results?.[0] || null;
+    const v2Row = v2Res?.results?.[0] || null;
+    const pkRow = pkRes?.results?.[0] || {};
+    const pkStats = {
+      totalPasskeys: Number(pkRow.total_cnt || 0),
+      myPasskeys: Number(pkRow.my_cnt || 0)
+    };
 
     // Record couple visit into Cottage Visit Chronicle (debounced 10 min per partner; skip silent background prefetches)
     const bootUrl = new URL(request.url);
@@ -3412,18 +3593,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     return bootResp;
   }
 
-  /* ==================== 3.5. LIGHTWEIGHT 30S FOREGROUND LIVE PULSE (LEAN SQL AGGREGATES) ==================== */
+  /* ==================== 3.5. LIGHTWEIGHT 30S FOREGROUND LIVE PULSE (SINGLE D1 BATCH) ==================== */
   if (subPath === "/pulse" && method === "GET") {
+    await ensureSeedCoupleData(env.DB);
     const today = getBeijingToday();
-    const waitPromptSql =
-      viewerRole === "him"
-        ? "SELECT COUNT(*) AS cnt FROM wn_prompts WHERE (answer_him IS NULL OR TRIM(answer_him) = '') AND (answer_her IS NOT NULL AND TRIM(answer_her) != '')"
-        : "SELECT COUNT(*) AS cnt FROM wn_prompts WHERE (answer_her IS NULL OR TRIM(answer_her) = '') AND (answer_him IS NOT NULL AND TRIM(answer_him) != '')";
-    const [profileRow, homeRow, petsRes, v2Row, unreadLtrRow, waitPrmRow] = await Promise.all([
-      env.DB.prepare("SELECT him_heartbeat_at, her_heartbeat_at, him_city, her_city, updated_at FROM wn_profile WHERE id = 'couple_main'").first(),
-      loadHomeRaw(env.DB),
-      env.DB.prepare("SELECT id, visit_json FROM wn_pets ORDER BY id ASC").all(),
-      loadCottageV2Raw(env.DB),
+    const [profileRes, homeRes, petsRes, v2Res, unreadLtrRes] = await d1BatchRead(env.DB, [
+      env.DB.prepare("SELECT him_heartbeat_at, her_heartbeat_at, him_city, her_city, updated_at FROM wn_profile WHERE id = 'couple_main'"),
+      env.DB.prepare("SELECT * FROM wn_home_state WHERE id = 'home_main'"),
+      env.DB.prepare("SELECT id, visit_json FROM wn_pets ORDER BY id ASC"),
+      env.DB.prepare("SELECT * FROM wn_cottage_v2 WHERE id = 'cottage_v2_main'"),
       env.DB
         .prepare(
           `SELECT COUNT(*) AS cnt FROM wn_letters
@@ -3431,9 +3609,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
              AND NOT (kind = 'capsule' AND unlock_date != '' AND unlock_date > ?)`
         )
         .bind(viewerRole, today)
-        .first(),
-      env.DB.prepare(waitPromptSql).first()
     ]);
+    const profileRow = profileRes?.results?.[0] || null;
+    const homeRow = homeRes?.results?.[0] || null;
+    const v2Row = v2Res?.results?.[0] || null;
+    const unreadLtrRow = unreadLtrRes?.results?.[0] || null;
     let effectiveV2Row = v2Row;
     const pulseUrl = new URL(request.url);
     if (pulseUrl.searchParams.get("visit") === "1") {
@@ -3767,11 +3947,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       }
       return s;
     });
-    const nextPrefs = { ...prefsRaw, signals: nextSignals };
-    await env.DB
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(JSON.stringify(nextPrefs), now)
-      .run();
+    await patchCottagePrefsKeys(env.DB, { signals: nextSignals }, now);
 
     const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
     const home = await rewardCottage(env.DB, {
@@ -3799,12 +3975,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const nextSignals = prevSignals.map((s) =>
       s && s.to === viewerRole && !s.readAt ? { ...s, readAt: now } : s
     );
-    const nextPrefs = { ...prefsRaw, signals: nextSignals };
-    await env.DB
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(JSON.stringify(nextPrefs), now)
-      .run();
-    const updatedV2 = hydrateCottageV2(await loadCottageV2Raw(env.DB));
+    const freshV2 = await patchCottagePrefsKeys(env.DB, { signals: nextSignals }, now);
+    const updatedV2 = hydrateCottageV2(freshV2 || (await loadCottageV2Raw(env.DB)));
     return jsonResponse({ ok: true, signals: updatedV2.signals, cottageV2: updatedV2 });
   }
 
@@ -3822,12 +3994,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const prefsRaw = parseJsonSafe(v2Row?.prefs_json, {});
     const prev = Array.isArray(prefsRaw.datePocket) ? prefsRaw.datePocket.slice(0, 59) : [];
     const item = { id: genId("dp"), title, city, cat, addedBy: viewerRole, done: false, doneAt: "", createdAt: now };
-    const nextPrefs = { ...prefsRaw, datePocket: [item, ...prev] };
-    await env.DB
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(JSON.stringify(nextPrefs), now)
-      .run();
-    const updatedV2 = hydrateCottageV2(await loadCottageV2Raw(env.DB));
+    const freshV2 = await patchCottagePrefsKeys(env.DB, { datePocket: [item, ...prev] }, now);
+    const updatedV2 = hydrateCottageV2(freshV2 || (await loadCottageV2Raw(env.DB)));
     return jsonResponse({ ok: true, item, datePocket: updatedV2.datePocket, cottageV2: updatedV2 });
   }
 
@@ -3849,12 +4017,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         x && x.id === itemId ? { ...x, done, doneAt: done ? getBeijingToday() : "" } : x
       );
     }
-    const nextPrefs = { ...prefsRaw, datePocket: nextList };
-    await env.DB
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(JSON.stringify(nextPrefs), now)
-      .run();
-    const updatedV2 = hydrateCottageV2(await loadCottageV2Raw(env.DB));
+    const freshV2 = await patchCottagePrefsKeys(env.DB, { datePocket: nextList }, now);
+    const updatedV2 = hydrateCottageV2(freshV2 || (await loadCottageV2Raw(env.DB)));
     return jsonResponse({ ok: true, datePocket: updatedV2.datePocket, cottageV2: updatedV2 });
   }
 
@@ -3929,15 +4093,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     }
     let justCompletedBoth = false;
     if (ck.himDate === today && ck.herDate === today && ck.lastBothDate !== today) {
-      ck.streak = ck.lastBothDate === yesterday ? (Number(ck.streak) || 0) + 1 : Math.max(1, (Number(ck.streak) || 0) + 1);
+      ck.streak = ck.lastBothDate === yesterday ? (Number(ck.streak) || 0) + 1 : 1;
       ck.lastBothDate = today;
       justCompletedBoth = true;
     }
-    const nextPrefs = { ...prefsRaw, dailyCheckin: ck };
-    await env.DB
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(JSON.stringify(nextPrefs), now)
-      .run();
+    await patchCottagePrefsKeys(env.DB, { dailyCheckin: ck }, now);
 
     if (note) {
       if (viewerRole === "him") {
@@ -4425,21 +4585,20 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     });
   }
 
-  // Ultra-fast immutable binary thumbnail & full-media streaming endpoints (170x smaller /bootstrap + browser disk cache!)
+  // Ultra-fast immutable binary thumbnail & full-media streaming endpoints (metadata-only 304!)
   const photoBinMatch = subPath.match(/^\/photos\/([^/]+)\/(thumb|media)$/);
   if (photoBinMatch && method === "GET") {
     const pid = decodeURIComponent(photoBinMatch[1]);
     const kind = photoBinMatch[2];
-    const col = kind === "media" ? "image_data, thumb_data" : "thumb_data";
-    const row = await env.DB
-      .prepare(`SELECT id, ${col}, seal_unlock_date, updated_at, created_at FROM wn_photos WHERE id = ?`)
+    const meta = await env.DB
+      .prepare("SELECT id, seal_unlock_date, updated_at, created_at FROM wn_photos WHERE id = ?")
       .bind(pid)
       .first();
-    if (!row) return jsonResponse({ error: "未找到这张照片" }, 404);
-    if (row.seal_unlock_date && row.seal_unlock_date > getBeijingToday()) {
-      return jsonResponse({ error: "照片尚在时光封存中" }, 403);
+    if (!meta) return jsonResponse({ error: "未找到这张照片" }, 404);
+    if (meta.seal_unlock_date && meta.seal_unlock_date > getBeijingToday()) {
+      return jsonResponse({ error: "照片尚在时光封存中" }, 403, { "Cache-Control": "no-store" });
     }
-    const etag = `"wn-${kind}-${row.id}-${row.updated_at || row.created_at || "1"}"`;
+    const etag = `"wn-${kind}-${meta.id}-${meta.updated_at || meta.created_at || "1"}"`;
     if (request.headers.get("if-none-match") === etag) {
       return new Response(null, {
         status: 304,
@@ -4450,9 +4609,11 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         })
       });
     }
-    let bin = parseDataUrlToBinary(kind === "media" ? row.image_data || row.thumb_data : row.thumb_data);
+    const col = kind === "media" ? "image_data, thumb_data" : "thumb_data";
+    const row = await env.DB.prepare(`SELECT ${col} FROM wn_photos WHERE id = ?`).bind(pid).first();
+    let bin = parseDataUrlToBinary(kind === "media" ? row?.image_data || row?.thumb_data : row?.thumb_data);
     if (!bin && kind === "media") {
-      bin = await readDriveEntityBinary(env, `wn_photo:${row.id}`);
+      bin = await readDriveEntityBinary(env, `wn_photo:${meta.id}`);
     }
     if (!bin) return jsonResponse({ error: "图片数据不可用" }, 404);
     return new Response(bin.bytes, {
@@ -4470,14 +4631,38 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   if (photoMatch) {
     const pid = decodeURIComponent(photoMatch[1]);
     if (method === "GET") {
-      const row = await env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(pid).first();
-      if (!row) return jsonResponse({ error: "未找到这张照片" }, 404);
-      const etag = `"wn-photo-${row.id}-${row.updated_at || row.created_at || "1"}"`;
-      if (request.headers.get("if-none-match") === etag) {
+      const meta = await env.DB
+        .prepare("SELECT id, seal_unlock_date, updated_at, created_at FROM wn_photos WHERE id = ?")
+        .bind(pid)
+        .first();
+      if (!meta) return jsonResponse({ error: "未找到这张照片" }, 404);
+      const isSealed = Boolean(meta.seal_unlock_date && meta.seal_unlock_date > getBeijingToday());
+      const etag = `"wn-photo-${meta.id}-${meta.updated_at || meta.created_at || "1"}"`;
+      if (!isSealed && request.headers.get("if-none-match") === etag) {
         return new Response(null, {
           status: 304,
           headers: securityHeaders({ ETag: etag, "Cache-Control": "private, max-age=86400", Vary: "Cookie" })
         });
+      }
+      const row = isSealed
+        ? await env.DB
+            .prepare(
+              `SELECT id, reunion_id, wish_id, '' AS thumb_data, '' AS image_data, width, height, dominant_color,
+                      taken_date, city, city_lat, city_lon, title, caption, tags_json, frame_style, filter_style,
+                      tilt_deg, is_starred, is_moment, back_note_him, back_note_him_at, back_note_her, back_note_her_at,
+                      seal_unlock_date, uploaded_by, created_at, updated_at
+               FROM wn_photos WHERE id = ?`
+            )
+            .bind(pid)
+            .first()
+        : await env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(pid).first();
+      if (!row) return jsonResponse({ error: "未找到这张照片" }, 404);
+      if (isSealed) {
+        return jsonResponse(
+          { ok: true, photo: hydratePhoto(row, false) },
+          200,
+          { "Cache-Control": "no-store", Vary: "Cookie" }
+        );
       }
       // Transparent Google Drive read-through if full image_data was offloaded from D1
       if (!row.image_data || row.image_data === "__gdrive__") {
@@ -4491,12 +4676,33 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       );
     }
     if (method === "PUT") {
-      const existing = await env.DB.prepare("SELECT * FROM wn_photos WHERE id = ?").bind(pid).first();
+      // Project metadata-only columns so PUT never reads 780KB image_data from D1!
+      const existing = await env.DB
+        .prepare(
+          `SELECT id, reunion_id, wish_id, width, height, dominant_color, taken_date, city, city_lat, city_lon,
+                  title, caption, tags_json, frame_style, filter_style, tilt_deg, is_starred, is_moment,
+                  back_note_him, back_note_him_at, back_note_her, back_note_her_at, seal_unlock_date,
+                  uploaded_by, created_at, updated_at
+           FROM wn_photos WHERE id = ?`
+        )
+        .bind(pid)
+        .first();
       if (!existing) return jsonResponse({ error: "未找到这张照片" }, 404);
       const parsed = await readJsonBody(request);
       if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
       const d = parsed.data || {};
       const now = new Date().toISOString();
+
+      let nextSealDate = existing.seal_unlock_date || "";
+      if (d.sealUnlockDate !== undefined) {
+        const requestedSeal = cleanDate(d.sealUnlockDate);
+        if (requestedSeal !== (existing.seal_unlock_date || "")) {
+          if (existing.uploaded_by !== viewerRole && !isOwner) {
+            return jsonResponse({ error: "仅上传者或主理人可修改照片时光封存日期" }, 403);
+          }
+          nextSealDate = requestedSeal;
+        }
+      }
 
       let backHim = existing.back_note_him || "";
       let backHimAt = existing.back_note_him_at || "";
@@ -4550,7 +4756,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
           backHimAt,
           backHer,
           backHerAt,
-          d.sealUnlockDate !== undefined ? cleanDate(d.sealUnlockDate) : existing.seal_unlock_date,
+          nextSealDate,
           now,
           pid
         )
@@ -4572,7 +4778,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         (Boolean(backHim) && backHim !== (existing.back_note_him || "")) ||
         (Boolean(backHer) && backHer !== (existing.back_note_her || ""));
       if (wroteBackNote) {
-        const profileRow = await loadProfileRaw(env.DB);
+        const profileRow = auth.profile || (await loadProfileRaw(env.DB));
         const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
         home = await rewardCottage(env.DB, {
           actor: viewerRole,
@@ -4601,6 +4807,38 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       await env.DB.prepare("UPDATE wn_reunions SET cover_photo_id = NULL WHERE cover_photo_id = ?").bind(pid).run();
       await env.DB.prepare("UPDATE wn_wishes SET photo_id = NULL WHERE photo_id = ?").bind(pid).run();
       await env.DB.prepare("DELETE FROM wn_photos WHERE id = ?").bind(pid).run();
+      // Scrub deleted photo ID from cottage wallFrames & cityCovers so no dangling frame/cover refs remain
+      try {
+        const v2Row = await loadCottageV2Raw(env.DB);
+        const prefsRaw = parseJsonSafe(v2Row?.prefs_json, {});
+        const patch = {};
+        if (prefsRaw.wallFrames && typeof prefsRaw.wallFrames === "object") {
+          let wfChanged = false;
+          const nextWf = { ...prefsRaw.wallFrames };
+          for (const fk of ["frame1", "frame2", "frame3"]) {
+            const entry = normalizeWallFrameEntry(nextWf[fk]);
+            if (entry.id === pid) {
+              nextWf[fk] = { id: "", x: 50, y: 26, zoom: 1 };
+              wfChanged = true;
+            }
+          }
+          if (wfChanged) patch.wallFrames = nextWf;
+        }
+        if (prefsRaw.cityCovers && typeof prefsRaw.cityCovers === "object" && !Array.isArray(prefsRaw.cityCovers)) {
+          let ccChanged = false;
+          const nextCc = { ...prefsRaw.cityCovers };
+          for (const [ck, val] of Object.entries(nextCc)) {
+            if (val === pid) {
+              delete nextCc[ck];
+              ccChanged = true;
+            }
+          }
+          if (ccChanged) patch.cityCovers = nextCc;
+        }
+        if (Object.keys(patch).length) {
+          await patchCottagePrefsKeys(env.DB, patch, new Date().toISOString());
+        }
+      } catch {}
       scheduleBg(
         trashDriveEntity(env, `wn_photo:${pid}`).then(() => mirrorWithNanaRecordsToDrive(env, "photos-index"))
       );
@@ -4765,6 +5003,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const answer = cleanStr(parsed.data?.answer || "", 1500);
     if (!answer) return jsonResponse({ error: "请先写下你的回答哦" }, 400);
     const now = new Date().toISOString();
+    const alreadyAnswered = Boolean(String(viewerRole === "him" ? existing.answer_him : existing.answer_her || "").trim());
     if (viewerRole === "him") {
       await env.DB
         .prepare("UPDATE wn_prompts SET answer_him = ?, answer_him_at = ?, updated_at = ? WHERE id = ?")
@@ -4778,13 +5017,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     }
     const updated = await env.DB.prepare("SELECT * FROM wn_prompts WHERE id = ?").bind(pid).first();
     const hydrated = hydratePrompt(updated, viewerRole);
-    const home = await rewardCottage(env.DB, {
-      actor: viewerRole,
-      warmthDelta: hydrated.bothAnswered ? 25 : 15,
-      plantDelta: hydrated.bothAnswered ? 12 : 6,
-      actionType: "prompt",
-      logMessage: hydrated.bothAnswered ? "你们同步揭晓了一道盲盒问答，小屋洒下了一片双倍星光 ✦" : "在盲盒慢问答里封存了一句真心话，等待另一半同步拆开"
-    });
+    const home = !alreadyAnswered
+      ? await rewardCottage(env.DB, {
+          actor: viewerRole,
+          warmthDelta: hydrated.bothAnswered ? 25 : 15,
+          plantDelta: hydrated.bothAnswered ? 12 : 6,
+          actionType: "prompt",
+          logMessage: hydrated.bothAnswered ? "你们同步揭晓了一道盲盒问答，小屋洒下了一片双倍星光 ✦" : "在盲盒慢问答里封存了一句真心话，等待另一半同步拆开"
+        })
+      : hydrateHome(await loadHomeRaw(env.DB));
     scheduleBg(mirrorWithNanaRecordsToDrive(env, "prompts"));
     return jsonResponse({ ok: true, prompt: hydrated, home });
   }
@@ -5130,12 +5371,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         if (nextWarmth < accInfo.cost) {
           return jsonResponse({ error: `暖意值还差 ${accInfo.cost - nextWarmth} 点即可解锁「${accInfo.label}」` }, 400);
         }
-        nextWarmth -= accInfo.cost;
         unlocked.push(accKey);
-        await env.DB
-          .prepare("UPDATE wn_home_state SET warmth = ?, unlocked_json = ?, updated_at = ? WHERE id = 'home_main'")
-          .bind(nextWarmth, JSON.stringify(unlocked), now)
+        // Atomic warmth deduction prevents concurrent double-spend races
+        const spendRes = await env.DB
+          .prepare("UPDATE wn_home_state SET warmth = warmth - ?, unlocked_json = ?, updated_at = ? WHERE id = 'home_main' AND warmth >= ?")
+          .bind(accInfo.cost, JSON.stringify(unlocked), now, accInfo.cost)
           .run();
+        if (!spendRes?.meta?.changes) {
+          return jsonResponse({ error: `暖意值不足，无法解锁「${accInfo.label}」` }, 400);
+        }
       }
       nextAcc = d.accessory;
     }
@@ -5166,14 +5410,13 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const unlocked = Array.isArray(parseJsonSafe(homeRow.unlocked_json, [])) ? parseJsonSafe(homeRow.unlocked_json, []) : [];
     const unlockKey = `${slot}:${itemId}`;
     const item = DECOR_CATALOG[slot][itemId];
-    let nextWarmth = Number(homeRow.warmth) || 0;
+    const curWarmth = Number(homeRow.warmth) || 0;
     let newlyUnlocked = false;
 
     if (!unlocked.includes(unlockKey) && item.cost > 0) {
-      if (nextWarmth < item.cost) {
-        return jsonResponse({ error: `暖意值还差 ${item.cost - nextWarmth} 点即可解锁「${item.label}」` }, 400);
+      if (curWarmth < item.cost) {
+        return jsonResponse({ error: `暖意值还差 ${item.cost - curWarmth} 点即可解锁「${item.label}」` }, 400);
       }
-      nextWarmth -= item.cost;
       unlocked.push(unlockKey);
       newlyUnlocked = true;
     } else if (!unlocked.includes(unlockKey)) {
@@ -5181,10 +5424,21 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     }
     decor[slot] = itemId;
 
-    await env.DB
-      .prepare("UPDATE wn_home_state SET warmth = ?, decor_json = ?, unlocked_json = ?, updated_at = ? WHERE id = 'home_main'")
-      .bind(nextWarmth, JSON.stringify(decor), JSON.stringify(unlocked), now)
-      .run();
+    if (newlyUnlocked) {
+      // Atomic warmth deduction prevents concurrent double-spend races
+      const spendRes = await env.DB
+        .prepare("UPDATE wn_home_state SET warmth = warmth - ?, decor_json = ?, unlocked_json = ?, updated_at = ? WHERE id = 'home_main' AND warmth >= ?")
+        .bind(item.cost, JSON.stringify(decor), JSON.stringify(unlocked), now, item.cost)
+        .run();
+      if (!spendRes?.meta?.changes) {
+        return jsonResponse({ error: `暖意值不足，无法解锁「${item.label}」` }, 400);
+      }
+    } else {
+      await env.DB
+        .prepare("UPDATE wn_home_state SET decor_json = ?, unlocked_json = ?, updated_at = ? WHERE id = 'home_main'")
+        .bind(JSON.stringify(decor), JSON.stringify(unlocked), now)
+        .run();
+    }
 
     const profileRow = await loadProfileRaw(env.DB);
     const actorName = viewerRole === "him" ? profileRow.him_name || "振国" : profileRow.her_name || "娜娜";
@@ -5248,12 +5502,24 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const label = cleanStr(parsed.data?.label || "", 40) || (viewerRole === "him" ? "在台灯下专注科研" : "在台灯下认真忙事情");
     const now = new Date().toISOString();
     const endsAt = new Date(Date.now() + minutes * 60000).toISOString();
-    const homeRow = await loadHomeRaw(env.DB);
-    const focusObj = parseJsonSafe(homeRow.focus_json, { him: {}, her: {} });
-    focusObj[viewerRole] = active ? { active: true, label, startedAt: now, endsAt } : { active: false, label: "", startedAt: "", endsAt: "" };
+    await ensureSeedCoupleData(env.DB);
+    const roleFocus = active
+      ? { active: true, label, startedAt: now, endsAt }
+      : { active: false, label: "", startedAt: "", endsAt: "" };
+    const focusPath = viewerRole === "her" ? "$.her" : "$.him";
+    // Atomic per-role JSON patch so him/her concurrent focus toggles never overwrite each other
     await env.DB
-      .prepare("UPDATE wn_home_state SET focus_json = ?, updated_at = ? WHERE id = 'home_main'")
-      .bind(JSON.stringify(focusObj), now)
+      .prepare(
+        `UPDATE wn_home_state
+         SET focus_json = json_set(
+           CASE WHEN json_valid(focus_json) AND json_type(focus_json) = 'object' THEN focus_json ELSE '{}' END,
+           '${focusPath}',
+           json(?)
+         ),
+         updated_at = ?
+         WHERE id = 'home_main'`
+      )
+      .bind(JSON.stringify(roleFocus), now)
       .run();
 
     if (active) {
@@ -5550,6 +5816,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       })()
     };
     // Whole-House 12-Spot Hiding System (dual-side him & her, unified total stash_money accumulation / silent put_back / confiscate)
+    let confiscateGuard = null;
+    let pendingConfiscateChatEvent = null;
     if (d.rugSecret !== undefined) {
       const VALID_SPOTS = new Set(["rug", "frame1", "frame2", "left_art", "tapestry", "sofa", "turntable", "lamp", "vase", "fireplace", "mailbox", "olive"]);
       const SPOT_LABELS = {
@@ -5719,7 +5987,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
               ...(cur.rugHistory || []).filter((h) => h.id !== updatedSecret.id)
             ].slice(0, 20);
             const finderName = viewerRole === "him" ? "振国" : "娜娜";
-            await pushCoupleChatEvent(env.DB, {
+            confiscateGuard = { targetRole, spotId };
+            pendingConfiscateChatEvent = {
               fromRole: viewerRole,
               textContent: `💰 ${finderName}在【${spotLabel}】抓包成功，${target.kind === "stash_money" ? "没收了" : "收下了"}「${updatedSecret.title}」`,
               payload: {
@@ -5733,7 +6002,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
                     ? `${finderName}已将其光荣转入双人甜蜜基金 ✦`
                     : `${finderName}开心收下了这份藏在${spotLabel}的惊喜 ✦`
               }
-            });
+            };
           }
         }
       }
@@ -5974,19 +6243,58 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       pc.updatedAtMs = Date.now();
       nextPrefs.periodCare = normalizePeriodCare(pc);
     }
-    if (updatedCupsJson !== null) {
-      await env.DB
-        .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, cups_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-        .bind(JSON.stringify(nextPrefs), updatedCupsJson, now)
-        .run();
-    } else {
-      await env.DB
-        .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-        .bind(JSON.stringify(nextPrefs), now)
-        .run();
+    // Atomic per-key json_set patch: ONLY touch the keys actually modified in this PUT so concurrent
+    // presence/visitBook/periodCare/music/hidingSpots/phoneAuth/signals writers NEVER clobber each other!
+    const prefsPatch = {};
+    if (d.curtainsOpen !== undefined) prefsPatch.curtainsOpen = nextPrefs.curtainsOpen;
+    if (d.windowMode !== undefined) prefsPatch.windowMode = nextPrefs.windowMode;
+    if (d.festivalTheme !== undefined) prefsPatch.festivalTheme = nextPrefs.festivalTheme;
+    if (d.lampState !== undefined) prefsPatch.lampState = nextPrefs.lampState;
+    if (d.wallFrames !== undefined) prefsPatch.wallFrames = nextPrefs.wallFrames;
+    if (d.cityCovers !== undefined) prefsPatch.cityCovers = nextPrefs.cityCovers;
+    if (d.mixer !== undefined) prefsPatch.mixer = nextPrefs.mixer;
+    if (d.music !== undefined) prefsPatch.music = nextPrefs.music;
+    if (d.petBowls !== undefined) prefsPatch.petBowls = nextPrefs.petBowls;
+    if (d.rugSecret !== undefined) {
+      prefsPatch.hidingSpots = nextPrefs.hidingSpots;
+      prefsPatch.rugSecrets = nextPrefs.rugSecrets;
+      prefsPatch.rugSecret = nextPrefs.rugSecret;
+      prefsPatch.rugFund = nextPrefs.rugFund;
+      prefsPatch.rugHistory = nextPrefs.rugHistory;
     }
-    const updatedV2 = await loadCottageV2Raw(env.DB);
-    return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2, { includeAudio: false }) });
+    if (d.periodCare !== undefined) {
+      prefsPatch.periodCare = nextPrefs.periodCare;
+      if (nextPrefs.signals !== existingRaw.signals) {
+        prefsPatch.signals = nextPrefs.signals;
+      }
+    }
+    let extraWhereSql = "";
+    if (confiscateGuard) {
+      const tr = confiscateGuard.targetRole === "her" ? "her" : "him";
+      const sp = confiscateGuard.spotId;
+      // Atomic SQL guard prevents concurrent double-confiscate from double-crediting rugFund!
+      extraWhereSql =
+        sp === "rug"
+          ? `json_extract(prefs_json, '$.hidingSpots.${tr}.rug.status') = 'hidden' OR json_extract(prefs_json, '$.rugSecrets.${tr}.status') = 'hidden'`
+          : `json_extract(prefs_json, '$.hidingSpots.${tr}.${sp}.status') = 'hidden'`;
+    }
+    const updatedV2 = Object.keys(prefsPatch).length || updatedCupsJson !== null
+      ? await patchCottagePrefsKeys(
+          env.DB,
+          prefsPatch,
+          now,
+          updatedCupsJson !== null ? "cups_json = ?" : "",
+          updatedCupsJson !== null ? [updatedCupsJson] : [],
+          extraWhereSql
+        )
+      : v2Row;
+    if (confiscateGuard && !updatedV2) {
+      return jsonResponse({ error: "这个小秘密已经被抢先发现啦" }, 409);
+    }
+    if (pendingConfiscateChatEvent) {
+      await pushCoupleChatEvent(env.DB, pendingConfiscateChatEvent);
+    }
+    return jsonResponse({ ok: true, cottageV2: hydrateCottageV2(updatedV2 || (await loadCottageV2Raw(env.DB)), { includeAudio: false }) });
   }
 
   /* ==================== COTTAGE VINYL TURNTABLE CLOUD MP3 MUSIC API ==================== */
@@ -6010,7 +6318,6 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
     const message = cleanStr(parsed.data?.message || "", 160);
     if (!song) return jsonResponse({ error: "请写下想听的歌名" }, 400);
     const v2Row = await loadCottageV2Raw(env.DB);
-    const existingRaw = parseJsonSafe(v2Row?.prefs_json, {});
     const cur = hydrateCottageV2(v2Row, { includeAudio: false }).prefs;
     const nowIso = new Date().toISOString();
     const note = {
@@ -6024,20 +6331,14 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       playedAt: ""
     };
     const nextNotes = [note, ...(Array.isArray(cur.songNotes) ? cur.songNotes : [])].slice(0, 60);
-    const nextPrefs = { ...existingRaw, songNotes: nextNotes };
-    await env.DB
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(JSON.stringify(nextPrefs), nowIso)
-      .run();
-    const updatedV2 = await loadCottageV2Raw(env.DB);
-    return jsonResponse({ ok: true, note, songNotes: nextNotes, cottageV2: hydrateCottageV2(updatedV2, { includeAudio: false }) }, 201);
+    const updatedV2 = await patchCottagePrefsKeys(env.DB, { songNotes: nextNotes }, nowIso);
+    return jsonResponse({ ok: true, note, songNotes: nextNotes, cottageV2: hydrateCottageV2(updatedV2 || (await loadCottageV2Raw(env.DB)), { includeAudio: false }) }, 201);
   }
 
   const songNoteMatch = subPath.match(/^\/music\/notes\/([^/]+)$/);
   if (songNoteMatch && (method === "PUT" || method === "DELETE")) {
     const nid = decodeURIComponent(songNoteMatch[1]);
     const v2Row = await loadCottageV2Raw(env.DB);
-    const existingRaw = parseJsonSafe(v2Row?.prefs_json, {});
     const cur = hydrateCottageV2(v2Row, { includeAudio: false }).prefs;
     const list = Array.isArray(cur.songNotes) ? cur.songNotes : [];
     const nowIso = new Date().toISOString();
@@ -6052,13 +6353,8 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
         n.id === nid ? { ...n, status: nextStatus, playedAt: nextStatus === "played" ? nowIso : "" } : n
       );
     }
-    const nextPrefs = { ...existingRaw, songNotes: nextNotes };
-    await env.DB
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(JSON.stringify(nextPrefs), nowIso)
-      .run();
-    const updatedV2 = await loadCottageV2Raw(env.DB);
-    return jsonResponse({ ok: true, songNotes: nextNotes, cottageV2: hydrateCottageV2(updatedV2, { includeAudio: false }) });
+    const updatedV2 = await patchCottagePrefsKeys(env.DB, { songNotes: nextNotes }, nowIso);
+    return jsonResponse({ ok: true, songNotes: nextNotes, cottageV2: hydrateCottageV2(updatedV2 || (await loadCottageV2Raw(env.DB)), { includeAudio: false }) });
   }
 
   if (subPath === "/music/upload" && method === "POST") {
@@ -6066,12 +6362,15 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
   }
 
   const musicStreamMatch = subPath.match(/^\/music\/([^/]+)\/stream$/);
-  if (musicStreamMatch && method === "GET") {
-    return streamWithNanaDriveMusic(request, env, decodeURIComponent(musicStreamMatch[1]));
+  if (musicStreamMatch && (method === "GET" || method === "HEAD")) {
+    return streamWithNanaDriveMusic(request, env, decodeURIComponent(musicStreamMatch[1]), scheduleBg);
   }
 
   const musicItemMatch = subPath.match(/^\/music\/([^/]+)$/);
   if (musicItemMatch && method === "DELETE") {
+    if (!isOwner) {
+      return jsonResponse({ error: "仅主理人可删除云盘唱片曲库中的音频文件" }, 403);
+    }
     return deleteWithNanaDriveMusic(env, decodeURIComponent(musicItemMatch[1]));
   }
 
@@ -6122,11 +6421,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       }
     }
 
-    const nextPrefs = { ...existingRaw, footprints: list.slice(0, 120) };
-    await env.DB
-      .prepare("UPDATE wn_cottage_v2 SET prefs_json = ?, updated_at = ? WHERE id = 'cottage_v2_main'")
-      .bind(JSON.stringify(nextPrefs), now)
-      .run();
+    const freshV2 = await patchCottagePrefsKeys(env.DB, { footprints: list.slice(0, 120) }, now);
 
     let home = null;
     if (newlyLit) {
@@ -6140,7 +6435,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
       });
     }
     const [updatedV2, logsRes] = await Promise.all([
-      loadCottageV2Raw(env.DB),
+      freshV2 ? Promise.resolve(freshV2) : loadCottageV2Raw(env.DB),
       env.DB.prepare("SELECT * FROM wn_pet_logs ORDER BY created_at DESC LIMIT 24").all()
     ]);
     return jsonResponse({

@@ -536,6 +536,7 @@ const readerState = {
   highlightBusy: false,
   relinkTargetBookKey: null,
   pdfPageDocs: new Map(), // LRU-capped (<= 4 pages) pageIndex -> doc
+  pdfPageObservers: new Map(), // Keyed by pageIndex -> MutationObserver
   sectionObservers: new Set(), // Tracked MutationObservers disconnected on close
   syncInFlightPromise: null,
   wheelLockUntil: 0,
@@ -1249,6 +1250,9 @@ async function saveHighlightFromPending({ color, style, note } = {}) {
       saved = res.data.highlight;
       const idx = readerState.highlights.findIndex((h) => h.id === saved.id);
       if (idx >= 0) readerState.highlights[idx] = saved;
+    } else {
+      br?.showToast?.(res?.data?.error || "更新划线批注失败，请稍后重试", 2200);
+      return null;
     }
   } else {
     const res = await br.apiFetch("/reader/highlights", {
@@ -1267,6 +1271,9 @@ async function saveHighlightFromPending({ color, style, note } = {}) {
     if (res.ok && res.data?.highlight) {
       saved = res.data.highlight;
       readerState.highlights.unshift(saved);
+    } else {
+      br?.showToast?.(res?.data?.error || "保存划线同步云端失败，请稍后重试", 2200);
+      return null;
     }
   }
 
@@ -1763,16 +1770,26 @@ function bindSectionIframeEvents(doc, index) {
   if (readerState.isFixedLayout) {
     readerState.pdfPageDocs.delete(index);
     readerState.pdfPageDocs.set(index, doc);
+    const prevObs = readerState.pdfPageObservers.get(index);
+    if (prevObs) {
+      try { prevObs.disconnect(); } catch {}
+      readerState.pdfPageObservers.delete(index);
+    }
     // Strict LRU cap (<= 4 PDF page docs) prevents unbounded multi-page canvas RAM growth!
     while (readerState.pdfPageDocs.size > 4) {
       const oldestIdx = readerState.pdfPageDocs.keys().next().value;
       readerState.pdfPageDocs.delete(oldestIdx);
+      const evictedObs = readerState.pdfPageObservers.get(oldestIdx);
+      if (evictedObs) {
+        try { evictedObs.disconnect(); } catch {}
+        readerState.pdfPageObservers.delete(oldestIdx);
+      }
     }
     const tl = doc.querySelector(".textLayer");
     if (tl) {
       const mo = new MutationObserver(() => paintPdfHighlightsOnPage(doc, index));
       mo.observe(tl, { childList: true });
-      readerState.sectionObservers.add(mo);
+      readerState.pdfPageObservers.set(index, mo);
       setTimeout(() => paintPdfHighlightsOnPage(doc, index), 220);
     }
   }
@@ -1928,11 +1945,12 @@ function bindSectionIframeEvents(doc, index) {
       const viewportX = iframeRect.left + ev.clientX;
       const ratio = viewportX / Math.max(1, window.innerWidth);
       const overlay = $("sanctuary-reader-overlay");
-      if (ratio < 0.28) {
+      const allowEdgeTurn = readerState.isFixedLayout || readerState.prefs.layout !== "scroll";
+      if (allowEdgeTurn && ratio < 0.28) {
         overlay?.classList.add("is-mobile-chrome-hidden");
         $("reader-mobile-progress-sheet").hidden = true;
         view?.goLeft?.();
-      } else if (ratio > 0.72) {
+      } else if (allowEdgeTurn && ratio > 0.72) {
         overlay?.classList.add("is-mobile-chrome-hidden");
         $("reader-mobile-progress-sheet").hidden = true;
         view?.goRight?.();
@@ -2010,6 +2028,7 @@ function startReadingSessionTimers() {
   readerState.sessionReadingSeconds = 0;
 
   const syncIncenseMirror = () => {
+    if (document.hidden) return;
     const btn = $("reader-incense-btn");
     const lbl = $("reader-incense-label");
     if (!btn || !lbl) return;
@@ -2053,6 +2072,10 @@ function stopReadingSessionTimers() {
 
 function destroyActiveView() {
   hideSelectionPopover();
+  for (const mo of readerState.pdfPageObservers.values()) {
+    try { mo.disconnect(); } catch {}
+  }
+  readerState.pdfPageObservers.clear();
   for (const mo of readerState.sectionObservers) {
     try { mo.disconnect(); } catch {}
   }
@@ -3068,7 +3091,22 @@ async function openBook(bookKey, options = {}) {
       return;
     }
     console.error("[StudyReader.openBook]", err);
+    stopReadingSessionTimers();
     loadingVeil.hidden = true;
+    overlay.classList.remove("is-mobile-chrome-hidden");
+    if (relinkCard) {
+      relinkCard.hidden = false;
+      const coverBox = $("reader-relink-cover");
+      if (coverBox) {
+        coverBox.innerHTML = syncedBook.coverDataUrl
+          ? `<img src="${escapeHtml(syncedBook.coverDataUrl)}" alt="封面">`
+          : `<span>《${escapeHtml(syncedBook.bookTitle || bookKey)}》</span>`;
+      }
+      if ($("reader-relink-title")) $("reader-relink-title").textContent = `《${syncedBook.bookTitle || bookKey}》`;
+      if ($("reader-relink-meta")) {
+        $("reader-relink-meta").textContent = `打开电子书失败：${err?.message || "文件可能已损坏或格式受加密保护"}。可重新关联本地原书或点击返回书架。`;
+      }
+    }
     launchCtrl?.revealAndDismiss?.();
     bridge()?.showToast?.(`打开电子书失败：${err?.message || "文件可能已损坏或格式受加密保护"}`, 3600);
   }
@@ -3449,11 +3487,12 @@ function bindUIEvents() {
     const overlay = $("sanctuary-reader-overlay");
     if (!overlay) return;
     const ratio = ev.clientX / Math.max(1, window.innerWidth);
-    if (ratio < 0.28) {
+    const allowEdgeTurn = readerState.isFixedLayout || readerState.prefs.layout !== "scroll";
+    if (allowEdgeTurn && ratio < 0.28) {
       overlay.classList.add("is-mobile-chrome-hidden");
       $("reader-mobile-progress-sheet").hidden = true;
       readerState.activeView?.goLeft?.();
-    } else if (ratio > 0.72) {
+    } else if (allowEdgeTurn && ratio > 0.72) {
       overlay.classList.add("is-mobile-chrome-hidden");
       $("reader-mobile-progress-sheet").hidden = true;
       readerState.activeView?.goRight?.();
@@ -3578,8 +3617,8 @@ function bindUIEvents() {
       if ($("reader-idea-box").hidden) {
         readerState.highlightBusy = true;
         try {
-          await saveHighlightFromPending({ color });
-          hideSelectionPopover();
+          const saved = await saveHighlightFromPending({ color });
+          if (saved) hideSelectionPopover();
         } finally {
           readerState.highlightBusy = false;
         }
@@ -3621,8 +3660,8 @@ function bindUIEvents() {
     if (saveBtn) saveBtn.disabled = true;
     try {
       const note = ($("reader-idea-input")?.value || "").trim();
-      await saveHighlightFromPending({ note });
-      hideSelectionPopover();
+      const saved = await saveHighlightFromPending({ note });
+      if (saved) hideSelectionPopover();
     } finally {
       readerState.highlightBusy = false;
       if (saveBtn) saveBtn.disabled = false;
@@ -3634,7 +3673,8 @@ function bindUIEvents() {
     if (!pend) return;
     const saved = pend.existingId
       ? readerState.highlights.find((h) => h.id === pend.existingId) || pend
-      : (await saveHighlightFromPending()) || pend;
+      : await saveHighlightFromPending();
+    if (!saved) return;
     hideSelectionPopover();
     promoteHighlightToPrinciple({ ...saved, bookKey: readerState.activeBookKey });
   });
@@ -3644,7 +3684,8 @@ function bindUIEvents() {
     if (!pend) return;
     const saved = pend.existingId
       ? readerState.highlights.find((h) => h.id === pend.existingId) || pend
-      : (await saveHighlightFromPending()) || pend;
+      : await saveHighlightFromPending();
+    if (!saved) return;
     hideSelectionPopover();
     clipHighlightToStudy({ ...saved, bookKey: readerState.activeBookKey });
   });

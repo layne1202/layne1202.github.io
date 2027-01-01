@@ -435,7 +435,7 @@
     return map[getPhotoBackKey(p)] || "";
   }
 
-  function savePhotoBackNote(p, text, isEncrypted = false) {
+  function savePhotoBackNote(p, text, isEncrypted = false, markEditorDirty = true) {
     if (!p) return;
     const clean = String(text || "").slice(0, DIARY_CONSTRAINTS.MAX_BACKNOTE_CHARS);
     p.backNote = clean;
@@ -449,7 +449,7 @@
           localStorage.setItem(POLAROID_BACKNOTES_KEY, JSON.stringify(map));
         }
       } catch {}
-      markDirty();
+      if (markEditorDirty) markDirty();
       return;
     }
     try {
@@ -459,6 +459,7 @@
       else delete map[key];
       localStorage.setItem(POLAROID_BACKNOTES_KEY, JSON.stringify(map));
     } catch {}
+    if (markEditorDirty) markDirty();
   }
 
   function renderPolaroidStrip() {
@@ -842,12 +843,20 @@
           dState.unlockedCache.set(saved.id, plain);
         }
         // Attach newly assigned server ID even if user kept typing on the same brand-new page (prevents duplicate POSTs!)
+        const transitionedFromNew = !targetId && Boolean(saved.id);
         const onSameUnsavedPage = dState.activeDiaryId === null && dState.selectedDate === saved.diaryDate;
         const onSamePage = onSameUnsavedPage || (dState.activeDiaryId === targetId && dState.selectedDate === targetDate);
         if (onSameUnsavedPage) {
           dState.activeDiaryId = saved.id;
           const delBtn = $("diary-delete-btn");
           if (delBtn) delBtn.hidden = false;
+        }
+        if (transitionedFromNew) {
+          window.dispatchEvent(
+            new CustomEvent("study:diary-saved", {
+              detail: { id: saved.id, diaryDate: saved.diaryDate, isLocked: Boolean(saved.isLocked), wasNew: true }
+            })
+          );
         }
         if (dState.dirtySeq === flushSeq && onSamePage) {
           dState.isDirty = false;
@@ -1256,12 +1265,20 @@
         else list.unshift(saved);
         list.sort((a, b) => (b.diaryDate.localeCompare(a.diaryDate)) || (b.createdAt || "").localeCompare(a.createdAt || ""));
 
+        const transitionedFromNew = !targetIdAtStart && Boolean(saved.id);
         const stillSamePage =
           dState.selectedDate === saved.diaryDate &&
           (dState.activeDiaryId === targetIdAtStart || dState.activeDiaryId === saved.id);
         if (stillSamePage) {
           dState.activeDiaryId = saved.id;
           dState.isLocked = Boolean(saved.isLocked);
+        }
+        if (transitionedFromNew) {
+          window.dispatchEvent(
+            new CustomEvent("study:diary-saved", {
+              detail: { id: saved.id, diaryDate: saved.diaryDate, isLocked: Boolean(saved.isLocked), wasNew: true }
+            })
+          );
         }
 
         const unchangedDuringSave = dState.dirtySeq === saveSeq && stillSamePage;
@@ -1339,9 +1356,21 @@
         bridge().showToast(res.data?.error || "删除失败", 1800);
         return;
       }
+      if (dState.autoSaveTimer) {
+        window.clearTimeout(dState.autoSaveTimer);
+        dState.autoSaveTimer = null;
+      }
+      if (dState.draftSaveTimer) {
+        window.clearTimeout(dState.draftSaveTimer);
+        dState.draftSaveTimer = null;
+      }
       bridge().state.diaries = bridge().state.diaries.filter((d) => d.id !== id);
       dState.unlockedCache.delete(id);
       dState.unlockedPins.delete(id);
+      dState.isDirty = false;
+      dState.activeDiaryId = null;
+      dState.dirtySeq += 1;
+      clearDraft(id);
       updateDockDiaryBadge();
       bridge().showToast("已移除该篇日记", 1400);
       loadDateForWriting(dState.selectedDate);
@@ -1449,6 +1478,14 @@
   }
 
   /* ======================== /now TIMESTAMP FRAGMENT STREAM ======================== */
+  function formatTimestampFragment() {
+    const now = bridge()?.getStudyClockNow?.() || { hhmm: "" };
+    const loc = ($("diary-location-input")?.value || "").trim();
+    const wea = ($("diary-weather-input")?.value || "").trim().split(/[·\s]+/)[0] || "";
+    const metaParts = [now.hhmm, loc, wea].filter(Boolean).join(" · ");
+    return `〔${metaParts}〕\n`;
+  }
+
   function insertTimestampFragment(viaSlashCommand = false) {
     if (dState.isThreeLine) {
       bridge().showToast("当前处于三行速写模式，切换回长卷即可插入时间碎片", 1800);
@@ -1456,11 +1493,7 @@
     }
     const ta = $("diary-content-input");
     if (!ta) return;
-    const now = bridge().getStudyClockNow();
-    const loc = ($("diary-location-input")?.value || "").trim();
-    const wea = ($("diary-weather-input")?.value || "").trim().split(/[·\s]+/)[0] || "";
-    const metaParts = [now.hhmm, loc, wea].filter(Boolean).join(" · ");
-    const stamp = `〔${metaParts}〕\n`;
+    const stamp = formatTimestampFragment();
 
     const start = ta.selectionStart ?? ta.value.length;
     const end = ta.selectionEnd ?? ta.value.length;
@@ -1488,9 +1521,15 @@
     const before = ta.value.slice(0, ta.selectionStart || 0);
     const lineCount = before.split("\n").length;
     const lineH = parseFloat(window.getComputedStyle(ta).lineHeight) || 32;
-    const caretDocY = window.scrollY + rect.top + lineCount * lineH;
+    const isFixedBody = window.getComputedStyle(document.body).position === "fixed";
+    const curScroll = isFixedBody ? document.body.scrollTop : window.scrollY;
+    const caretDocY = curScroll + rect.top + lineCount * lineH;
     const targetScroll = Math.max(0, caretDocY - window.innerHeight * 0.44);
-    window.scrollTo({ top: targetScroll, behavior: "smooth" });
+    if (isFixedBody) {
+      document.body.scrollTo({ top: targetScroll, behavior: "smooth" });
+    } else {
+      window.scrollTo({ top: targetScroll, behavior: "smooth" });
+    }
   }
 
   /* ======================== ARCHIVE + MOOD TAPESTRY + POLAROID WALL ======================== */
@@ -1685,6 +1724,79 @@
     });
   }
 
+  async function persistWallDiaryPhotoBackNote(it, val) {
+    if (!it || !it.diary || !it.photo) return;
+    const latestDiary = getDiaries().find((x) => x.id === it.diary.id) || it.diary;
+    const clean = String(val || "").slice(0, DIARY_CONSTRAINTS.MAX_BACKNOTE_CHARS);
+    savePhotoBackNote(it.photo, clean, Boolean(latestDiary.isLocked), false);
+
+    const pKey = getPhotoBackKey(it.photo);
+    if (dState.activeDiaryId === latestDiary.id) {
+      const activePhoto = dState.photos.find((ph) => getPhotoBackKey(ph) === pKey);
+      if (activePhoto) activePhoto.backNote = clean;
+    }
+
+    const reqBase = {
+      diaryDate: latestDiary.diaryDate,
+      paperStyle: latestDiary.paperStyle || "xuan",
+      moodColor: latestDiary.moodColor || "tianqing",
+      moodLabel: latestDiary.moodLabel || "澄明",
+      isThreeLine: Boolean(latestDiary.isThreeLine),
+      isStarred: Boolean(latestDiary.isStarred),
+      isLocked: Boolean(latestDiary.isLocked)
+    };
+
+    let reqBody;
+    if (latestDiary.isLocked) {
+      const pin = dState.unlockedPins.get(latestDiary.id);
+      const cachedPlain = dState.unlockedCache.get(latestDiary.id);
+      if (!pin || !cachedPlain) return;
+      const nextPhotos = (cachedPlain.photos || []).map((ph) =>
+        getPhotoBackKey(ph) === pKey ? { ...ph, backNote: clean } : ph
+      );
+      const nextPlain = { ...cachedPlain, photos: nextPhotos };
+      dState.unlockedCache.set(latestDiary.id, nextPlain);
+      if (it.resolved) it.resolved.photos = nextPhotos;
+      const wordCount = `${nextPlain.title || ""} ${nextPlain.content || ""}`.replace(/\s+/g, "").length;
+      const encryptedBlob = await encryptDiaryPayload(pin, nextPlain);
+      reqBody = { ...reqBase, encryptedBlob, wordCount };
+    } else {
+      const nextPhotos = (latestDiary.photos || []).map((ph) =>
+        getPhotoBackKey(ph) === pKey ? { ...ph, backNote: clean } : ph
+      );
+      latestDiary.photos = nextPhotos;
+      if (it.resolved) it.resolved.photos = nextPhotos;
+      reqBody = {
+        ...reqBase,
+        title: latestDiary.title || "",
+        content: latestDiary.content || "",
+        weather: latestDiary.weather || "",
+        location: latestDiary.location || "",
+        bgm: latestDiary.bgm || "",
+        tags: latestDiary.tags || [],
+        photos: nextPhotos,
+        isLocked: false
+      };
+    }
+
+    try {
+      const res = await bridge()?.apiFetch?.(`/diaries/${encodeURIComponent(latestDiary.id)}`, {
+        method: "PUT",
+        body: JSON.stringify(reqBody)
+      });
+      if (res?.ok && res.data?.diary) {
+        const list = bridge().state.diaries;
+        const idx = list.findIndex((x) => x.id === res.data.diary.id);
+        if (idx >= 0) list[idx] = res.data.diary;
+        it.diary = res.data.diary;
+      } else {
+        bridge()?.showToast?.(res?.data?.error || "背面题记云端同步失败，请稍后重试", 2000);
+      }
+    } catch {
+      bridge()?.showToast?.("网络波动，背面题记未能同步至云端", 2000);
+    }
+  }
+
   function renderPolaroidWall() {
     const wall = $("diary-polaroid-wall");
     if (!wall) return;
@@ -1693,7 +1805,7 @@
       const r = resolveDiaryForDisplay(d);
       if (d.isLocked && !r.isTemporarilyUnlocked) continue;
       for (const p of r.photos || []) {
-        items.push({ diary: d, photo: p });
+        items.push({ diary: d, resolved: r, photo: p });
       }
     }
     if (!items.length) {
@@ -1714,7 +1826,7 @@
               <img src="${escapeHtml(sanitizeImageDataUrl(it.photo.dataUrl))}" alt="${escapeHtml(it.photo.caption || it.diary.diaryDate)}" data-wall-zoom="${idx}" loading="lazy" decoding="async">
               <figcaption>
                 <div>
-                  <strong>${escapeHtml(it.photo.caption || it.diary.title || "日常切片")}</strong>
+                  <strong>${escapeHtml(it.photo.caption || it.resolved.title || "日常切片")}</strong>
                   <span>${escapeHtml(it.diary.diaryDate)}</span>
                 </div>
                 <button type="button" class="polaroid-flip-btn${hasBack ? " has-note" : ""}" data-wall-flip="${idx}" title="翻转查看/书写背面题记" aria-label="翻转背面题记">↺</button>
@@ -1737,7 +1849,7 @@
       img.addEventListener("click", (ev) => {
         ev.stopPropagation();
         const it = items[Number(img.dataset.wallZoom)];
-        if (it) openPhotoLightbox(it.photo.dataUrl, `${it.diary.diaryDate} · ${it.photo.caption || it.diary.title || ""}`);
+        if (it) openPhotoLightbox(it.photo.dataUrl, `${it.diary.diaryDate} · ${it.photo.caption || it.resolved.title || ""}`);
       });
     });
 
@@ -1763,14 +1875,27 @@
         if (prev) window.clearTimeout(prev);
         wallBackNoteTimers.set(idx, window.setTimeout(() => {
           wallBackNoteTimers.delete(idx);
-          savePhotoBackNote(it.photo, val, Boolean(it.diary?.isLocked));
+          persistWallDiaryPhotoBackNote(it, val);
         }, DIARY_CONSTRAINTS.BACKNOTE_DEBOUNCE_MS));
       });
     });
   }
 
   /* ======================== ZERO-TRACE BURN-AFTER-WRITING (树洞焚毁纸) ======================== */
+  let fallbackBurnSeq = 0;
+  let fallbackBurnRaf = 0;
+
+  function cancelActiveBurn() {
+    fallbackBurnSeq += 1;
+    if (fallbackBurnRaf) {
+      window.cancelAnimationFrame(fallbackBurnRaf);
+      fallbackBurnRaf = 0;
+    }
+    window.StudyAtelier?.cancelPerlinBurn?.();
+  }
+
   function openBurnModal() {
+    cancelActiveBurn();
     $("burn-textarea").value = "";
     $("burn-textarea").hidden = false;
     $("burn-textarea").style.opacity = "1";
@@ -1792,6 +1917,7 @@
       bridge().showToast("先写下你想倾倒给火焰的心事吧", 1600);
       return;
     }
+    cancelActiveBurn();
     if (window.StudyAtelier && typeof window.StudyAtelier.runPerlinBurn === "function") {
       window.StudyAtelier.runPerlinBurn({
         textarea: ta,
@@ -1805,6 +1931,7 @@
       return;
     }
 
+    const myBurnSeq = ++fallbackBurnSeq;
     btn.disabled = true;
     const rect = ta.getBoundingClientRect();
     const w = Math.max(280, Math.round(rect.width));
@@ -1828,6 +1955,10 @@
     const duration = 1550;
 
     function frame(now) {
+      if (myBurnSeq !== fallbackBurnSeq) {
+        fallbackBurnRaf = 0;
+        return;
+      }
       const t = Math.min(1, (now - startTime) / duration);
       ta.style.opacity = String(Math.max(0, 1 - t * 1.4));
       ctx.clearRect(0, 0, w, h);
@@ -1852,8 +1983,9 @@
       }
 
       if (t < 1) {
-        requestAnimationFrame(frame);
+        fallbackBurnRaf = requestAnimationFrame(frame);
       } else {
+        fallbackBurnRaf = 0;
         // Completely zero out text from memory and release canvas backing store
         ta.value = "";
         ta.hidden = true;
@@ -1865,7 +1997,7 @@
         afterglow.hidden = false;
       }
     }
-    requestAnimationFrame(frame);
+    fallbackBurnRaf = requestAnimationFrame(frame);
   }
 
   /* ======================== BOUND LITERARY DIARY BOOK (PRINT PDF) ======================== */
@@ -1926,7 +2058,7 @@
                 (p) => {
                   const safeUrl = sanitizeImageDataUrl(p.dataUrl);
                   return safeUrl
-                    ? `<figure class="book-photo"><img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(p.caption || "")}" loading="lazy" decoding="async">${p.caption ? `<figcaption>${escapeHtml(p.caption)}</figcaption>` : ""}</figure>`
+                    ? `<figure class="book-photo"><img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(p.caption || "")}" decoding="async">${p.caption ? `<figcaption>${escapeHtml(p.caption)}</figcaption>` : ""}</figure>`
                     : "";
                 }
               )
@@ -2079,7 +2211,7 @@
 
     // Unified Caret-Tracked Slash Commands inside Free Diary + Smart List Continuation
     const DIARY_SLASH_COMMANDS = [
-      { key: "/now", label: "落此时刻地标", insert: () => `\n—— ${bridge()?.getStudyClockNow?.().hhmm || ""} · ` },
+      { key: "/now", label: "落此时刻地标", insert: () => formatTimestampFragment() },
       { key: "/time", label: "当前时间", insert: () => `[${bridge()?.getStudyClockNow?.().hhmm || ""}] ` },
       { key: "/todo", label: "清单事项", insert: () => "- [ ] " },
       { key: "/quote", label: "摘录引用", insert: () => "> " },
@@ -2176,10 +2308,47 @@
     // Diary Book Print modal
     $("diary-open-book-btn")?.addEventListener("click", openDiaryBookModal);
     $("diary-book-period")?.addEventListener("change", renderDiaryBookPreview);
-    $("diary-book-print-btn")?.addEventListener("click", () => {
-      document.body.classList.add("is-printing-diary-book");
-      window.print();
-      window.setTimeout(() => document.body.classList.remove("is-printing-diary-book"), 600);
+    $("diary-book-print-btn")?.addEventListener("click", async () => {
+      const printBtn = $("diary-book-print-btn");
+      if (printBtn?.disabled) return;
+      if (printBtn) printBtn.disabled = true;
+      try {
+        const preview = $("diary-book-preview");
+        const imgs = preview ? Array.from(preview.querySelectorAll("img")) : [];
+        if (imgs.length) {
+          await Promise.allSettled(
+            imgs.map((img) => {
+              if (img.complete && img.naturalWidth > 0) {
+                return typeof img.decode === "function" ? img.decode() : Promise.resolve();
+              }
+              return new Promise((resolve) => {
+                img.addEventListener("load", () => {
+                  if (typeof img.decode === "function") img.decode().then(resolve, resolve);
+                  else resolve();
+                }, { once: true });
+                img.addEventListener("error", resolve, { once: true });
+              });
+            })
+          );
+        }
+        document.body.classList.add("is-printing-diary-book");
+        let cleaned = false;
+        let fallbackTimer = null;
+        const cleanup = () => {
+          if (cleaned) return;
+          cleaned = true;
+          if (fallbackTimer) {
+            window.clearTimeout(fallbackTimer);
+            fallbackTimer = null;
+          }
+          document.body.classList.remove("is-printing-diary-book");
+        };
+        window.addEventListener("afterprint", cleanup, { once: true });
+        fallbackTimer = window.setTimeout(cleanup, 15000);
+        window.print();
+      } finally {
+        if (printBtn) printBtn.disabled = false;
+      }
     });
 
     // Cross-Study Bridges
@@ -2216,6 +2385,7 @@
         const preview = $("diary-book-preview");
         if (preview) preview.innerHTML = "";
       } else if (modalId === "diary-burn-modal") {
+        cancelActiveBurn();
         const canvas = $("burn-canvas");
         if (canvas) { canvas.width = 0; canvas.height = 0; }
       }

@@ -19,6 +19,7 @@ import {
   mirrorDiaryToDrive,
   mirrorInsightToDrive,
   mirrorBookNotesToDrive,
+  trashDriveEntity,
   handleGoogleDriveSyncAll,
   handleGoogleDriveSyncCoupleBatch,
   handleGoogleDrivePullDiaries,
@@ -46,6 +47,40 @@ function scheduleBg(ctx, promise) {
     ctx.waitUntil(promise);
   } else {
     Promise.resolve(promise).catch(() => {});
+  }
+}
+
+async function d1BatchSql(db, sqlList) {
+  if (!db || !sqlList || !sqlList.length) return;
+  if (typeof db.batch === "function") {
+    await db.batch(sqlList.map((sql) => db.prepare(sql)));
+    return;
+  }
+  for (const sql of sqlList) {
+    await db.prepare(sql).run();
+  }
+}
+
+async function d1BatchWrite(db, stmts, chunkSize = 60) {
+  if (!db || !stmts || !stmts.length) return;
+  if (typeof db.batch === "function") {
+    for (let i = 0; i < stmts.length; i += chunkSize) {
+      await db.batch(stmts.slice(i, i + chunkSize));
+    }
+    return;
+  }
+  for (const s of stmts) {
+    await s.run();
+  }
+}
+
+async function hasOwnerPasskey(db) {
+  if (!db) return false;
+  try {
+    const row = await db.prepare("SELECT COUNT(*) AS cnt FROM wn_passkeys WHERE role = 'him'").first();
+    return Number(row?.cnt || 0) > 0;
+  } catch {
+    return false;
   }
 }
 
@@ -95,6 +130,8 @@ const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
 function securityHeaders(extra = {}) {
+  const cacheCtrl = extra["Cache-Control"] ?? extra["cache-control"];
+  const wantsNoCache = !cacheCtrl || /no-store|no-cache/i.test(String(cacheCtrl));
   return {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -102,7 +139,7 @@ function securityHeaders(extra = {}) {
     "X-Robots-Tag": "noindex, nofollow, noarchive",
     "X-Permitted-Cross-Domain-Policies": "none",
     "Cache-Control": "no-store, no-cache, must-revalidate, private",
-    "Pragma": "no-cache",
+    ...(wantsNoCache ? { Pragma: "no-cache" } : {}),
     ...extra
   };
 }
@@ -272,7 +309,7 @@ function corsHeaders(request, env) {
     return {
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Credentials": "true",
-      "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, X-Book-Filename, Range",
       "Access-Control-Expose-Headers": "X-Book-Filename, Content-Disposition, Content-Range, Accept-Ranges, Content-Length, ETag",
       "Vary": "Origin"
@@ -317,12 +354,20 @@ function resolveCookieDomainAttr(request, env) {
   return "";
 }
 
+function isCrossSubdomainRequest(request, env) {
+  const origin = request?.headers?.get("origin");
+  if (!env?.ALLOWED_ORIGIN || !origin || origin !== env.ALLOWED_ORIGIN) return false;
+  try {
+    return new URL(origin).host !== new URL(request.url).host;
+  } catch {
+    return false;
+  }
+}
+
 function buildScopedSessionCookie(request, env, token, maxAgeSeconds) {
   const isHttps = isRequestHttps(request);
   const domainAttr = resolveCookieDomainAttr(request, env);
-  const crossSubdomain = Boolean(
-    domainAttr || (env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN)
-  );
+  const crossSubdomain = isCrossSubdomainRequest(request, env);
   const base = buildSessionCookie(token, maxAgeSeconds, isHttps, crossSubdomain);
   return domainAttr ? `${base}; ${domainAttr}` : base;
 }
@@ -361,6 +406,8 @@ function getClientIp(request) {
 function checkSameOrigin(request, env) {
   const method = request.method.toUpperCase();
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return true;
+  const secFetchSite = (request.headers.get("sec-fetch-site") || "").trim().toLowerCase();
+  if (secFetchSite === "cross-site") return false;
   const origin = request.headers.get("origin");
   if (!origin) return true; // Non-browser clients / curl / same-origin without Origin header
   try {
@@ -535,27 +582,31 @@ const STUDY_CONSTRAINTS = Object.freeze({
   TIMEZONE_OFFSET_MS: 8 * 3600 * 1000
 });
 
-const seededHabitsByDb = new WeakMap();
-const extendedSchemaByDb = new WeakMap();
-const diarySchemaByDb = new WeakMap();
-const resumeSchemaByDb = new WeakMap();
-const readerSchemaByDb = new WeakMap();
+const seededHabitsByDb = new WeakSet();
+const extendedSchemaByDb = new WeakSet();
+const diarySchemaByDb = new WeakSet();
+const resumeSchemaByDb = new WeakSet();
+const readerSchemaByDb = new WeakSet();
+const siteSecuritySchemaByDb = new WeakSet();
+const analyticsSchemaByDb = new WeakSet();
 
 async function ensureSeedHabits(db) {
-  if (seededHabitsByDb.get(db)) return;
+  if (!db || seededHabitsByDb.has(db)) return;
   const existing = await db.prepare("SELECT COUNT(*) as cnt FROM habits").first();
   if (!existing || Number(existing.cnt) === 0) {
     const now = new Date().toISOString();
-    for (const h of DEFAULT_HABITS) {
-      await db
-        .prepare(
-          "INSERT OR IGNORE INTO habits (id, name, icon, color, sort_order, archived, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)"
-        )
-        .bind(h.id, h.name, h.icon, h.color, h.sort_order, now)
-        .run();
-    }
+    await d1BatchWrite(
+      db,
+      DEFAULT_HABITS.map((h) =>
+        db
+          .prepare(
+            "INSERT OR IGNORE INTO habits (id, name, icon, color, sort_order, archived, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)"
+          )
+          .bind(h.id, h.name, h.icon, h.color, h.sort_order, now)
+      )
+    );
   }
-  seededHabitsByDb.set(db, true);
+  seededHabitsByDb.add(db);
 }
 
 async function loadPreferences(db, { includeInternal = false } = {}) {
@@ -568,16 +619,21 @@ async function loadPreferences(db, { includeInternal = false } = {}) {
   return prefs;
 }
 
-async function readJsonBody(request) {
+async function readJsonBody(request, maxBytes = STUDY_CONSTRAINTS.MAX_JSON_BODY_BYTES) {
+  const limit =
+    Number.isFinite(Number(maxBytes)) && Number(maxBytes) > 0
+      ? Number(maxBytes)
+      : STUDY_CONSTRAINTS.MAX_JSON_BODY_BYTES;
+  const limitLabel = limit >= 1024 * 1024 ? `${Math.round(limit / (1024 * 1024))}MB` : `${Math.round(limit / 1024)}KB`;
   try {
     const contentLength = Number(request.headers.get("content-length") || 0);
-    if (contentLength > STUDY_CONSTRAINTS.MAX_JSON_BODY_BYTES) {
-      return { error: "请求体过大（上限 2MB）", status: 413 };
+    if (contentLength > limit) {
+      return { error: `请求体过大（上限 ${limitLabel}）`, status: 413 };
     }
     const text = await request.text();
     // Enforce hard body cap even for chunked transfer-encoding (missing Content-Length header!)
-    if (text.length > STUDY_CONSTRAINTS.MAX_JSON_BODY_BYTES) {
-      return { error: "请求体过大（上限 2MB）", status: 413 };
+    if (text.length > limit) {
+      return { error: `请求体过大（上限 ${limitLabel}）`, status: 413 };
     }
     if (!text) return { data: {} };
     return { data: JSON.parse(text) };
@@ -628,11 +684,9 @@ function buildClearHomeAccessCookie(isHttps, crossSubdomain = false) {
   return attrs.join("; ");
 }
 
-let _siteSecurityTablesReady = false;
-
 async function ensureSiteSecurityTables(env) {
-  if (_siteSecurityTablesReady || !env?.DB) return;
-  await env.DB.prepare(
+  if (!env?.DB || siteSecuritySchemaByDb.has(env.DB)) return;
+  await d1BatchSql(env.DB, [
     `CREATE TABLE IF NOT EXISTS site_ip_blacklist (
       ip TEXT PRIMARY KEY,
       fail_count INTEGER NOT NULL DEFAULT 2,
@@ -640,9 +694,7 @@ async function ensureSiteSecurityTables(env) {
       user_agent TEXT NOT NULL DEFAULT '',
       country TEXT NOT NULL DEFAULT '',
       blocked_at TEXT NOT NULL
-    )`
-  ).run();
-  await env.DB.prepare(
+    )`,
     `CREATE TABLE IF NOT EXISTS site_access_config (
       id TEXT PRIMARY KEY,
       key_hash TEXT NOT NULL DEFAULT '',
@@ -650,7 +702,7 @@ async function ensureSiteSecurityTables(env) {
       token_version INTEGER NOT NULL DEFAULT 1,
       updated_at TEXT NOT NULL DEFAULT ''
     )`
-  ).run();
+  ]);
   try {
     const cols = await env.DB.prepare("PRAGMA table_info(site_access_config)").all();
     const hasVer = (cols.results || []).some((c) => c.name === "token_version");
@@ -658,7 +710,7 @@ async function ensureSiteSecurityTables(env) {
       await env.DB.prepare("ALTER TABLE site_access_config ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1").run();
     }
   } catch {}
-  _siteSecurityTablesReady = true;
+  siteSecuritySchemaByDb.add(env.DB);
 }
 
 async function isIpBlacklisted(env, ip) {
@@ -760,11 +812,19 @@ async function handleSiteUnlock(request, env) {
     if (isOwner) {
       return jsonResponse({ ok: false, error: "口令不正确" }, 401);
     }
-    const attempt = await env.DB
-      .prepare("SELECT fail_count FROM login_attempts WHERE ip_key = ?")
-      .bind(ipKey)
+    const afterRow = await env.DB
+      .prepare(
+        `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
+         VALUES (?, 1, 0, ?)
+         ON CONFLICT(ip_key) DO UPDATE SET
+           fail_count = login_attempts.fail_count + 1,
+           locked_until = 0,
+           updated_at = excluded.updated_at
+         RETURNING fail_count`
+      )
+      .bind(ipKey, now)
       .first();
-    const nextCount = Number(attempt?.fail_count || 0) + 1;
+    const nextCount = Number(afterRow?.fail_count || 1);
 
     if (nextCount >= HOME_MAX_FAILURES) {
       const ua = String(request.headers.get("user-agent") || "").slice(0, 180);
@@ -785,14 +845,6 @@ async function handleSiteUnlock(request, env) {
       );
     }
 
-    await env.DB
-      .prepare(
-        `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
-         VALUES (?, ?, 0, ?)
-         ON CONFLICT(ip_key) DO UPDATE SET fail_count = excluded.fail_count, locked_until = 0, updated_at = excluded.updated_at`
-      )
-      .bind(ipKey, nextCount, now)
-      .run();
     const remain = Math.max(0, HOME_MAX_FAILURES - nextCount);
     return jsonResponse(
       { ok: false, remaining: remain, error: `口令不正确，剩余 ${remain} 次尝试机会。` },
@@ -803,23 +855,31 @@ async function handleSiteUnlock(request, env) {
   await env.DB.prepare("DELETE FROM login_attempts WHERE ip_key = ?").bind(ipKey).run();
   const tokenVer = Math.max(1, Number(cfg?.token_version || 1));
   const isHttps = isRequestHttps(request);
-  const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
+  const crossSubdomain = isCrossSubdomainRequest(request, env);
+  const domainAttr = resolveCookieDomainAttr(request, env);
   const { token } = await createSessionToken(`site:home:v${tokenVer}`, env.SESSION_SECRET, HOME_SESSION_SECONDS);
+  const baseHomeCookie = buildHomeAccessCookie(token, HOME_SESSION_SECONDS, isHttps, crossSubdomain);
   return jsonResponse(
     { ok: true, unlocked: true },
     200,
-    { "Set-Cookie": buildHomeAccessCookie(token, HOME_SESSION_SECONDS, isHttps, crossSubdomain) }
+    { "Set-Cookie": domainAttr ? `${baseHomeCookie}; ${domainAttr}` : baseHomeCookie }
   );
 }
 
 function handleSiteLock(request, env) {
   const isHttps = isRequestHttps(request);
-  const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
-  return jsonResponse(
-    { ok: true, unlocked: false },
-    200,
-    { "Set-Cookie": buildClearHomeAccessCookie(isHttps, crossSubdomain) }
+  const crossSubdomain = isCrossSubdomainRequest(request, env);
+  const domainAttr = resolveCookieDomainAttr(request, env);
+  const headers = new Headers(
+    securityHeaders({
+      "Content-Type": "application/json; charset=utf-8"
+    })
   );
+  headers.append("Set-Cookie", buildClearHomeAccessCookie(isHttps, crossSubdomain));
+  if (domainAttr) {
+    headers.append("Set-Cookie", `${buildClearHomeAccessCookie(isHttps, crossSubdomain)}; ${domainAttr}`);
+  }
+  return new Response(JSON.stringify({ ok: true, unlocked: false }), { status: 200, headers });
 }
 
 async function handleLogin(request, env) {
@@ -871,32 +931,26 @@ async function handleLogin(request, env) {
   }
 
   if (!valid) {
-    const resetExpired = attempt && Number(attempt.locked_until) <= now && Number(attempt.locked_until) > 0;
-    if (resetExpired) {
-      await env.DB
-        .prepare("UPDATE login_attempts SET fail_count = 1, locked_until = 0, updated_at = ? WHERE ip_key = ?")
-        .bind(now, ipKey)
-        .run();
-    } else {
-      // Atomic SQL increment defeats concurrent parallel brute-force race conditions!
-      await env.DB
-        .prepare(
-          `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
-           VALUES (?, 1, 0, ?)
-           ON CONFLICT(ip_key) DO UPDATE SET
-             fail_count = login_attempts.fail_count + 1,
-             locked_until = CASE
-               WHEN login_attempts.fail_count + 1 >= ? THEN ?
-               ELSE login_attempts.locked_until
-             END,
-             updated_at = excluded.updated_at`
-        )
-        .bind(ipKey, now, MAX_LOGIN_FAILURES, now + LOCK_DURATION_MS)
-        .run();
-    }
+    // Single atomic SQL upsert + expired-lock reset defeats concurrent brute-force race conditions!
+    const lockUntilCandidate = now + LOCK_DURATION_MS;
     const afterRow = await env.DB
-      .prepare("SELECT fail_count, locked_until FROM login_attempts WHERE ip_key = ?")
-      .bind(ipKey)
+      .prepare(
+        `INSERT INTO login_attempts (ip_key, fail_count, locked_until, updated_at)
+         VALUES (?, 1, 0, ?)
+         ON CONFLICT(ip_key) DO UPDATE SET
+           fail_count = CASE
+             WHEN login_attempts.locked_until > 0 AND login_attempts.locked_until <= ? THEN 1
+             ELSE login_attempts.fail_count + 1
+           END,
+           locked_until = CASE
+             WHEN (CASE WHEN login_attempts.locked_until > 0 AND login_attempts.locked_until <= ? THEN 1 ELSE login_attempts.fail_count + 1 END) >= ? THEN ?
+             WHEN login_attempts.locked_until > 0 AND login_attempts.locked_until <= ? THEN 0
+             ELSE login_attempts.locked_until
+           END,
+           updated_at = excluded.updated_at
+         RETURNING fail_count, locked_until`
+      )
+      .bind(ipKey, now, now, now, MAX_LOGIN_FAILURES, lockUntilCandidate, now)
       .first();
     const nextCount = Number(afterRow?.fail_count || 1);
     const lockedUntil = Number(afterRow?.locked_until || 0) > now ? Number(afterRow.locked_until) : 0;
@@ -926,21 +980,18 @@ async function handleLogin(request, env) {
   );
 }
 
-let extendedSchemaReady = false;
-
 async function ensureExtendedTables(db) {
-  if (extendedSchemaByDb.get(db)) return;
+  if (!db || extendedSchemaByDb.has(db)) return;
   try {
-    await db.prepare(
+    await d1BatchSql(db, [
       `CREATE TABLE IF NOT EXISTS annotations (
         id TEXT PRIMARY KEY,
         entry_id TEXT NOT NULL,
         content TEXT NOT NULL,
         created_at TEXT NOT NULL
-      )`
-    ).run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_annotations_entry ON annotations(entry_id, created_at)").run();
-    await db.prepare(
+      )`,
+      "CREATE INDEX IF NOT EXISTS idx_annotations_entry ON annotations(entry_id, created_at)",
+      "CREATE INDEX IF NOT EXISTS idx_insights_source_entry ON insights(source_entry_id)",
       `CREATE TABLE IF NOT EXISTS time_capsules (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL DEFAULT '',
@@ -949,10 +1000,10 @@ async function ensureExtendedTables(db) {
         sealed_at TEXT NOT NULL,
         opened_at TEXT DEFAULT NULL,
         created_at TEXT NOT NULL
-      )`
-    ).run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_capsules_unlock ON time_capsules(unlock_date ASC)").run();
-    extendedSchemaByDb.set(db, true);
+      )`,
+      "CREATE INDEX IF NOT EXISTS idx_capsules_unlock ON time_capsules(unlock_date ASC)"
+    ]);
+    extendedSchemaByDb.add(db);
   } catch (err) {
     console.error("[ensureExtendedTables]", err);
   }
@@ -999,43 +1050,41 @@ const MOOD_COLOR_DEFAULTS = {
 };
 
 async function ensureDiaryTable(db) {
-  if (diarySchemaByDb.get(db)) return;
+  if (!db || diarySchemaByDb.has(db)) return;
   try {
-    await db
-      .prepare(
-        `CREATE TABLE IF NOT EXISTS diaries (
-          id TEXT PRIMARY KEY,
-          diary_date TEXT NOT NULL,
-          title TEXT NOT NULL DEFAULT '',
-          content TEXT NOT NULL DEFAULT '',
-          paper_style TEXT NOT NULL DEFAULT 'xuan',
-          mood_color TEXT NOT NULL DEFAULT 'tianqing',
-          mood_label TEXT NOT NULL DEFAULT '澄明',
-          weather TEXT NOT NULL DEFAULT '',
-          location TEXT NOT NULL DEFAULT '',
-          bgm TEXT NOT NULL DEFAULT '',
-          tags_json TEXT NOT NULL DEFAULT '[]',
-          photos_json TEXT NOT NULL DEFAULT '[]',
-          is_three_line INTEGER NOT NULL DEFAULT 0,
-          is_starred INTEGER NOT NULL DEFAULT 0,
-          is_locked INTEGER NOT NULL DEFAULT 0,
-          encrypted_json TEXT DEFAULT NULL,
-          word_count INTEGER NOT NULL DEFAULT 0,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        )`
-      )
-      .run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_diaries_date ON diaries(diary_date DESC, created_at DESC)").run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_diaries_mood ON diaries(mood_color)").run();
-    diarySchemaByDb.set(db, true);
+    await d1BatchSql(db, [
+      `CREATE TABLE IF NOT EXISTS diaries (
+        id TEXT PRIMARY KEY,
+        diary_date TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL DEFAULT '',
+        paper_style TEXT NOT NULL DEFAULT 'xuan',
+        mood_color TEXT NOT NULL DEFAULT 'tianqing',
+        mood_label TEXT NOT NULL DEFAULT '澄明',
+        weather TEXT NOT NULL DEFAULT '',
+        location TEXT NOT NULL DEFAULT '',
+        bgm TEXT NOT NULL DEFAULT '',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        photos_json TEXT NOT NULL DEFAULT '[]',
+        is_three_line INTEGER NOT NULL DEFAULT 0,
+        is_starred INTEGER NOT NULL DEFAULT 0,
+        is_locked INTEGER NOT NULL DEFAULT 0,
+        encrypted_json TEXT DEFAULT NULL,
+        word_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX IF NOT EXISTS idx_diaries_date ON diaries(diary_date DESC, created_at DESC)",
+      "CREATE INDEX IF NOT EXISTS idx_diaries_mood ON diaries(mood_color)"
+    ]);
+    diarySchemaByDb.add(db);
   } catch (err) {
     console.error("[ensureDiaryTable]", err);
   }
 }
 
 async function ensureResumeWorkspaceTable(db) {
-  if (resumeSchemaByDb.get(db)) return;
+  if (!db || resumeSchemaByDb.has(db)) return;
   await db
     .prepare(
       `CREATE TABLE IF NOT EXISTS resume_workspaces (
@@ -1045,7 +1094,7 @@ async function ensureResumeWorkspaceTable(db) {
       )`
     )
     .run();
-  resumeSchemaByDb.set(db, true);
+  resumeSchemaByDb.add(db);
 }
 
 const VALID_READER_FORMATS = new Set(["epub", "pdf", "mobi", "azw3", "kf8", "fb2", "cbz", "txt", "md"]);
@@ -1054,51 +1103,41 @@ const VALID_READER_STYLES = new Set(["highlight", "squiggly", "underline"]);
 const VALID_READER_STATUSES = new Set(["want", "reading", "finished"]);
 
 async function ensureReaderTables(db) {
-  if (readerSchemaByDb.get(db)) return;
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS reader_books (
-        book_key TEXT PRIMARY KEY,
-        book_title TEXT NOT NULL,
-        author TEXT NOT NULL DEFAULT '',
-        category TEXT NOT NULL DEFAULT '经典阅读',
-        format TEXT NOT NULL DEFAULT 'epub',
-        file_name TEXT NOT NULL DEFAULT '',
-        file_size INTEGER NOT NULL DEFAULT 0,
-        cover_data_url TEXT DEFAULT NULL,
-        locator_json TEXT DEFAULT NULL,
-        progress_pct REAL NOT NULL DEFAULT 0,
-        reading_seconds INTEGER NOT NULL DEFAULT 0,
-        bookmarks_json TEXT NOT NULL DEFAULT '[]',
-        status TEXT NOT NULL DEFAULT 'reading',
-        updated_at TEXT NOT NULL
-      )`
-    )
-    .run();
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS reader_highlights (
-        id TEXT PRIMARY KEY,
-        book_key TEXT NOT NULL,
-        locator TEXT NOT NULL,
-        chapter TEXT NOT NULL DEFAULT '',
-        page_label TEXT NOT NULL DEFAULT '',
-        quote TEXT NOT NULL,
-        note TEXT NOT NULL DEFAULT '',
-        color TEXT NOT NULL DEFAULT 'amber',
-        style TEXT NOT NULL DEFAULT 'highlight',
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      )`
-    )
-    .run();
-  await db
-    .prepare("CREATE INDEX IF NOT EXISTS idx_reader_highlights_book ON reader_highlights(book_key, created_at DESC)")
-    .run();
-  await db
-    .prepare("CREATE INDEX IF NOT EXISTS idx_reader_books_updated ON reader_books(updated_at DESC)")
-    .run();
-  readerSchemaByDb.set(db, true);
+  if (!db || readerSchemaByDb.has(db)) return;
+  await d1BatchSql(db, [
+    `CREATE TABLE IF NOT EXISTS reader_books (
+      book_key TEXT PRIMARY KEY,
+      book_title TEXT NOT NULL,
+      author TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT '经典阅读',
+      format TEXT NOT NULL DEFAULT 'epub',
+      file_name TEXT NOT NULL DEFAULT '',
+      file_size INTEGER NOT NULL DEFAULT 0,
+      cover_data_url TEXT DEFAULT NULL,
+      locator_json TEXT DEFAULT NULL,
+      progress_pct REAL NOT NULL DEFAULT 0,
+      reading_seconds INTEGER NOT NULL DEFAULT 0,
+      bookmarks_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'reading',
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS reader_highlights (
+      id TEXT PRIMARY KEY,
+      book_key TEXT NOT NULL,
+      locator TEXT NOT NULL,
+      chapter TEXT NOT NULL DEFAULT '',
+      page_label TEXT NOT NULL DEFAULT '',
+      quote TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      color TEXT NOT NULL DEFAULT 'amber',
+      style TEXT NOT NULL DEFAULT 'highlight',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_reader_highlights_book ON reader_highlights(book_key, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_reader_books_updated ON reader_books(updated_at DESC)"
+  ]);
+  readerSchemaByDb.add(db);
 }
 
 function sanitizeReaderCoverDataUrl(raw) {
@@ -1222,7 +1261,11 @@ async function handleUpsertReaderBook(request, env, rawBookKey) {
   const body = parsed.data || {};
 
   const existingRow = await env.DB
-    .prepare("SELECT * FROM reader_books WHERE book_key = ?")
+    .prepare(
+      `SELECT book_key, book_title, author, category, format, file_name, file_size,
+              locator_json, progress_pct, reading_seconds, bookmarks_json, status, updated_at
+       FROM reader_books WHERE book_key = ?`
+    )
     .bind(bookKey)
     .first();
   const current = existingRow ? hydrateReaderBook(existingRow) : null;
@@ -1249,12 +1292,9 @@ async function handleUpsertReaderBook(request, env, rawBookKey) {
     body.fileSize !== undefined
       ? Math.max(0, Math.floor(Number(body.fileSize) || 0))
       : current?.fileSize || 0;
-  const coverDataUrl =
-    body.coverDataUrl !== undefined
-      ? body.coverDataUrl === null
-        ? null
-        : sanitizeReaderCoverDataUrl(body.coverDataUrl) ?? current?.coverDataUrl ?? null
-      : current?.coverDataUrl ?? null;
+  const coverProvided = body.coverDataUrl !== undefined;
+  const coverExplicitNull = body.coverDataUrl === null;
+  const sanitizedCover = coverProvided && !coverExplicitNull ? sanitizeReaderCoverDataUrl(body.coverDataUrl) : null;
   const locator =
     body.locator !== undefined
       ? sanitizeReaderLocator(body.locator)
@@ -1278,6 +1318,12 @@ async function handleUpsertReaderBook(request, env, rawBookKey) {
   if (progressPct >= 99) status = "finished";
 
   const now = new Date().toISOString();
+  // Avoid reading/rewriting 280 KB cover_data_url on every page-turn PUT when coverDataUrl is omitted!
+  const coverUpdateExpr = coverExplicitNull
+    ? "NULL"
+    : sanitizedCover
+      ? "excluded.cover_data_url"
+      : "reader_books.cover_data_url";
   await env.DB
     .prepare(
       `INSERT INTO reader_books
@@ -1291,7 +1337,7 @@ async function handleUpsertReaderBook(request, env, rawBookKey) {
         format = excluded.format,
         file_name = excluded.file_name,
         file_size = excluded.file_size,
-        cover_data_url = excluded.cover_data_url,
+        cover_data_url = ${coverUpdateExpr},
         locator_json = excluded.locator_json,
         progress_pct = excluded.progress_pct,
         reading_seconds = excluded.reading_seconds,
@@ -1307,7 +1353,7 @@ async function handleUpsertReaderBook(request, env, rawBookKey) {
       format,
       fileName,
       fileSize,
-      coverDataUrl,
+      sanitizedCover,
       locator ? JSON.stringify(locator) : null,
       progressPct,
       readingSeconds,
@@ -1326,7 +1372,7 @@ async function handleUpsertReaderBook(request, env, rawBookKey) {
     format,
     fileName,
     fileSize,
-    ...(body.coverDataUrl !== undefined ? { coverDataUrl } : {}),
+    ...(coverProvided ? { coverDataUrl: coverExplicitNull ? null : sanitizedCover } : {}),
     locator,
     progressPct,
     readingSeconds,
@@ -1449,8 +1495,12 @@ async function handleUpdateReaderHighlight(request, env, rawId) {
 async function handleDeleteReaderHighlight(env, rawId) {
   await ensureReaderTables(env.DB);
   const id = sanitizeString(rawId || "", 80);
-  await env.DB.prepare("DELETE FROM reader_highlights WHERE id = ?").bind(id).run();
-  return jsonResponse({ ok: true, id });
+  const deleted = await env.DB
+    .prepare("DELETE FROM reader_highlights WHERE id = ? RETURNING book_key")
+    .bind(id)
+    .first()
+    .catch(() => null);
+  return { resp: jsonResponse({ ok: true, id }), bookKey: deleted?.book_key || "" };
 }
 
 async function handleGetResumeWorkspace(env) {
@@ -1748,7 +1798,7 @@ async function handleUpdateDiary(request, env, diaryId) {
   return jsonResponse({ diary: hydrateDiary(row) });
 }
 
-async function collectBootstrapPayload(env) {
+async function collectBootstrapPayload(env, { slim = false } = {}) {
   await Promise.all([
     ensureSeedHabits(env.DB),
     ensureExtendedTables(env.DB),
@@ -1756,6 +1806,11 @@ async function collectBootstrapPayload(env) {
     ensureExpressionTable(env.DB)
   ]);
   const todayStr = getBeijingToday();
+  const diarySql = slim
+    ? `SELECT id, diary_date, title, content, paper_style, mood_color, mood_label, weather, location, bgm,
+              tags_json, '[]' AS photos_json, is_three_line, is_starred, is_locked, encrypted_json, word_count, created_at, updated_at
+       FROM diaries ORDER BY diary_date DESC, created_at DESC`
+    : "SELECT * FROM diaries ORDER BY diary_date DESC, created_at DESC";
   const [entriesRes, habitsRes, logsRes, insightsRes, annotationsRes, capsulesRes, diariesRes, preferences, expressionSummary] = await Promise.all([
     env.DB.prepare("SELECT * FROM entries ORDER BY entry_date DESC, updated_at DESC").all(),
     env.DB.prepare("SELECT * FROM habits ORDER BY sort_order ASC, created_at ASC").all(),
@@ -1763,7 +1818,7 @@ async function collectBootstrapPayload(env) {
     env.DB.prepare("SELECT * FROM insights ORDER BY is_pinned DESC, updated_at DESC").all(),
     env.DB.prepare("SELECT * FROM annotations ORDER BY created_at ASC").all(),
     env.DB.prepare("SELECT * FROM time_capsules ORDER BY unlock_date ASC, created_at DESC").all(),
-    env.DB.prepare("SELECT * FROM diaries ORDER BY diary_date DESC, created_at DESC").all(),
+    env.DB.prepare(diarySql).all(),
     loadPreferences(env.DB),
     getExpressionSummary(env.DB)
   ]);
@@ -1789,7 +1844,8 @@ async function collectBootstrapPayload(env) {
 }
 
 async function handleBootstrap(request, env, session = null) {
-  const payload = await collectBootstrapPayload(env);
+  const slim = request ? new URL(request.url).searchParams.get("slim") === "1" : false;
+  const payload = await collectBootstrapPayload(env, { slim });
   let renewedCookie = "";
   let extraAuth = {};
   if (session && request) {
@@ -2475,20 +2531,23 @@ async function handleSavePreferences(request, env) {
   if (parsed.error) return jsonResponse({ error: parsed.error }, parsed.status);
   const allowedKeys = Object.keys(DEFAULT_PREFERENCES);
   const now = new Date().toISOString();
+  const stmts = [];
 
   for (const key of allowedKeys) {
     if (Object.prototype.hasOwnProperty.call(parsed.data, key)) {
       const value = key === "scholarSeal" ? sanitizeScholarSeal(parsed.data[key]) : parsed.data[key];
-      await env.DB
-        .prepare(
-          `INSERT INTO preferences (key, value_json, updated_at)
-           VALUES (?, ?, ?)
-           ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
-        )
-        .bind(key, JSON.stringify(value), now)
-        .run();
+      stmts.push(
+        env.DB
+          .prepare(
+            `INSERT INTO preferences (key, value_json, updated_at)
+             VALUES (?, ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
+          )
+          .bind(key, JSON.stringify(value), now)
+      );
     }
   }
+  await d1BatchWrite(env.DB, stmts);
   const preferences = await loadPreferences(env.DB);
   return jsonResponse({ ok: true, preferences });
 }
@@ -2606,25 +2665,27 @@ async function handleImport(request, env) {
   let importedEntries = 0;
   let importedInsights = 0;
   let importedHabits = 0;
+  const stmts = [];
 
   if (Array.isArray(data.habits)) {
     for (const h of data.habits.slice(0, 50)) {
       if (!h || !h.id || !h.name) continue;
-      await env.DB
-        .prepare(
-          `INSERT OR REPLACE INTO habits (id, name, icon, color, sort_order, archived, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`
-        )
-        .bind(
-          sanitizeString(h.id, 80),
-          sanitizeString(h.name, 32),
-          sanitizeString(h.icon || "✦", 8),
-          /^#[0-9a-fA-F]{6}$/.test(h.color || "") ? h.color : "#2f6f8f",
-          Number(h.sortOrder) || 0,
-          h.archived ? 1 : 0,
-          h.createdAt || now
-        )
-        .run();
+      stmts.push(
+        env.DB
+          .prepare(
+            `INSERT OR REPLACE INTO habits (id, name, icon, color, sort_order, archived, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            sanitizeString(h.id, 80),
+            sanitizeString(h.name, 32),
+            sanitizeString(h.icon || "✦", 8),
+            /^#[0-9a-fA-F]{6}$/.test(h.color || "") ? h.color : "#2f6f8f",
+            Number(h.sortOrder) || 0,
+            h.archived ? 1 : 0,
+            h.createdAt || now
+          )
+      );
       importedHabits++;
     }
   }
@@ -2636,28 +2697,29 @@ async function handleImport(request, env) {
       const bookMeta = sanitizeBookMeta(e.bookMeta);
       const title = sanitizeString(e.title || "", 200);
       const wordCount = computeWordCount(title, grids, bookMeta);
-      await env.DB
-        .prepare(
-          `INSERT OR REPLACE INTO entries
-           (id, entry_date, template_type, title, mood, energy, tags_json, grids_json, book_meta_json, is_starred, word_count, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .bind(
-          sanitizeString(e.id, 80),
-          e.entryDate,
-          VALID_TEMPLATES.has(e.templateType) ? e.templateType : "daily",
-          title,
-          Math.max(0, Math.min(5, Number(e.mood) || 0)),
-          Math.max(0, Math.min(5, Number(e.energy) || 0)),
-          JSON.stringify(sanitizeTags(e.tags)),
-          JSON.stringify(grids),
-          bookMeta ? JSON.stringify(bookMeta) : null,
-          e.isStarred ? 1 : 0,
-          wordCount,
-          e.createdAt || now,
-          e.updatedAt || now
-        )
-        .run();
+      stmts.push(
+        env.DB
+          .prepare(
+            `INSERT OR REPLACE INTO entries
+             (id, entry_date, template_type, title, mood, energy, tags_json, grids_json, book_meta_json, is_starred, word_count, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            sanitizeString(e.id, 80),
+            e.entryDate,
+            VALID_TEMPLATES.has(e.templateType) ? e.templateType : "daily",
+            title,
+            Math.max(0, Math.min(5, Number(e.mood) || 0)),
+            Math.max(0, Math.min(5, Number(e.energy) || 0)),
+            JSON.stringify(sanitizeTags(e.tags)),
+            JSON.stringify(grids),
+            bookMeta ? JSON.stringify(bookMeta) : null,
+            e.isStarred ? 1 : 0,
+            wordCount,
+            e.createdAt || now,
+            e.updatedAt || now
+          )
+      );
       importedEntries++;
     }
   }
@@ -2665,41 +2727,43 @@ async function handleImport(request, env) {
   if (Array.isArray(data.habitLogs)) {
     for (const log of data.habitLogs.slice(0, 20000)) {
       if (!log || !log.habitId || !isValidDateString(log.logDate) || !log.completed) continue;
-      await env.DB
-        .prepare(
-          `INSERT OR REPLACE INTO habit_logs (habit_id, log_date, completed, note, updated_at)
-           VALUES (?, ?, 1, ?, ?)`
-        )
-        .bind(sanitizeString(log.habitId, 80), log.logDate, sanitizeString(log.note || "", 200), log.updatedAt || now)
-        .run();
+      stmts.push(
+        env.DB
+          .prepare(
+            `INSERT OR REPLACE INTO habit_logs (habit_id, log_date, completed, note, updated_at)
+             VALUES (?, ?, 1, ?, ?)`
+          )
+          .bind(sanitizeString(log.habitId, 80), log.logDate, sanitizeString(log.note || "", 200), log.updatedAt || now)
+      );
     }
   }
 
   if (Array.isArray(data.insights)) {
     for (const ins of data.insights.slice(0, 5000)) {
       if (!ins || !ins.id || (!ins.title && !ins.content)) continue;
-      await env.DB
-        .prepare(
-          `INSERT OR REPLACE INTO insights
-           (id, title, content, category, mastery, source_entry_id, source_date, source_label, tags_json, is_pinned, review_count, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .bind(
-          sanitizeString(ins.id, 80),
-          sanitizeString(ins.title || "", 160),
-          sanitizeString(ins.content || "", 10000),
-          VALID_CATEGORIES.has(ins.category) ? ins.category : "principle",
-          VALID_MASTERY.has(ins.mastery) ? ins.mastery : "seed",
-          ins.sourceEntryId ? sanitizeString(ins.sourceEntryId, 80) : null,
-          isValidDateString(ins.sourceDate) ? ins.sourceDate : null,
-          sanitizeString(ins.sourceLabel || "", 120),
-          JSON.stringify(sanitizeTags(ins.tags)),
-          ins.isPinned ? 1 : 0,
-          Number(ins.reviewCount) || 0,
-          ins.createdAt || now,
-          ins.updatedAt || now
-        )
-        .run();
+      stmts.push(
+        env.DB
+          .prepare(
+            `INSERT OR REPLACE INTO insights
+             (id, title, content, category, mastery, source_entry_id, source_date, source_label, tags_json, is_pinned, review_count, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            sanitizeString(ins.id, 80),
+            sanitizeString(ins.title || "", 160),
+            sanitizeString(ins.content || "", 10000),
+            VALID_CATEGORIES.has(ins.category) ? ins.category : "principle",
+            VALID_MASTERY.has(ins.mastery) ? ins.mastery : "seed",
+            ins.sourceEntryId ? sanitizeString(ins.sourceEntryId, 80) : null,
+            isValidDateString(ins.sourceDate) ? ins.sourceDate : null,
+            sanitizeString(ins.sourceLabel || "", 120),
+            JSON.stringify(sanitizeTags(ins.tags)),
+            ins.isPinned ? 1 : 0,
+            Number(ins.reviewCount) || 0,
+            ins.createdAt || now,
+            ins.updatedAt || now
+          )
+      );
       importedInsights++;
     }
   }
@@ -2708,10 +2772,11 @@ async function handleImport(request, env) {
     await ensureExtendedTables(env.DB);
     for (const ann of data.annotations.slice(0, 10000)) {
       if (!ann || !ann.id || !ann.entryId || !ann.content) continue;
-      await env.DB
-        .prepare("INSERT OR REPLACE INTO annotations (id, entry_id, content, created_at) VALUES (?, ?, ?, ?)")
-        .bind(sanitizeString(ann.id, 80), sanitizeString(ann.entryId, 80), sanitizeString(ann.content, 2000), ann.createdAt || now)
-        .run();
+      stmts.push(
+        env.DB
+          .prepare("INSERT OR REPLACE INTO annotations (id, entry_id, content, created_at) VALUES (?, ?, ?, ?)")
+          .bind(sanitizeString(ann.id, 80), sanitizeString(ann.entryId, 80), sanitizeString(ann.content, 2000), ann.createdAt || now)
+      );
     }
   }
 
@@ -2719,20 +2784,21 @@ async function handleImport(request, env) {
     await ensureExtendedTables(env.DB);
     for (const cap of data.capsules.slice(0, 1000)) {
       if (!cap || !cap.id || !cap.body || !isValidDateString(cap.unlockDate)) continue;
-      await env.DB
-        .prepare(
-          "INSERT OR REPLACE INTO time_capsules (id, title, body, unlock_date, sealed_at, opened_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
-        )
-        .bind(
-          sanitizeString(cap.id, 80),
-          sanitizeString(cap.title || "", 160),
-          sanitizeString(cap.body, 15000),
-          cap.unlockDate,
-          isValidDateString(cap.sealedAt) ? cap.sealedAt : getBeijingToday(),
-          cap.openedAt || null,
-          cap.createdAt || now
-        )
-        .run();
+      stmts.push(
+        env.DB
+          .prepare(
+            "INSERT OR REPLACE INTO time_capsules (id, title, body, unlock_date, sealed_at, opened_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+          )
+          .bind(
+            sanitizeString(cap.id, 80),
+            sanitizeString(cap.title || "", 160),
+            sanitizeString(cap.body, 15000),
+            cap.unlockDate,
+            isValidDateString(cap.sealedAt) ? cap.sealedAt : getBeijingToday(),
+            cap.openedAt || null,
+            cap.createdAt || now
+          )
+      );
     }
   }
 
@@ -2748,38 +2814,41 @@ async function handleImport(request, env) {
       const title = isLocked ? "" : sanitizeString(d.title || "", 200);
       const content = isLocked ? "" : (typeof d.content === "string" ? d.content.slice(0, 120000) : "");
       const wordCount = isLocked ? Number(d.wordCount || 0) : countPlainDiaryWords(title, content);
-      await env.DB
-        .prepare(
-          `INSERT OR REPLACE INTO diaries
-           (id, diary_date, title, content, paper_style, mood_color, mood_label, weather, location, bgm,
-            tags_json, photos_json, is_three_line, is_starred, is_locked, encrypted_json, word_count, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .bind(
-          sanitizeString(d.id, 80),
-          d.diaryDate,
-          title,
-          content,
-          VALID_DIARY_PAPERS.has(d.paperStyle) ? d.paperStyle : "xuan",
-          VALID_MOOD_COLORS.has(d.moodColor) ? d.moodColor : "tianqing",
-          sanitizeString(d.moodLabel || "澄明", 20),
-          isLocked ? "" : sanitizeString(d.weather || "", 60),
-          isLocked ? "" : sanitizeString(d.location || "", 80),
-          isLocked ? "" : sanitizeString(d.bgm || "", 120),
-          isLocked ? "[]" : JSON.stringify(sanitizeTags(d.tags)),
-          JSON.stringify(photos),
-          d.isThreeLine ? 1 : 0,
-          d.isStarred ? 1 : 0,
-          isLocked,
-          encBlob ? JSON.stringify(encBlob) : null,
-          wordCount,
-          d.createdAt || now,
-          d.updatedAt || now
-        )
-        .run();
+      stmts.push(
+        env.DB
+          .prepare(
+            `INSERT OR REPLACE INTO diaries
+             (id, diary_date, title, content, paper_style, mood_color, mood_label, weather, location, bgm,
+              tags_json, photos_json, is_three_line, is_starred, is_locked, encrypted_json, word_count, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            sanitizeString(d.id, 80),
+            d.diaryDate,
+            title,
+            content,
+            VALID_DIARY_PAPERS.has(d.paperStyle) ? d.paperStyle : "xuan",
+            VALID_MOOD_COLORS.has(d.moodColor) ? d.moodColor : "tianqing",
+            sanitizeString(d.moodLabel || "澄明", 20),
+            isLocked ? "" : sanitizeString(d.weather || "", 60),
+            isLocked ? "" : sanitizeString(d.location || "", 80),
+            isLocked ? "" : sanitizeString(d.bgm || "", 120),
+            isLocked ? "[]" : JSON.stringify(sanitizeTags(d.tags)),
+            JSON.stringify(photos),
+            d.isThreeLine ? 1 : 0,
+            d.isStarred ? 1 : 0,
+            isLocked,
+            encBlob ? JSON.stringify(encBlob) : null,
+            wordCount,
+            d.createdAt || now,
+            d.updatedAt || now
+          )
+      );
       importedDiaries++;
     }
   }
+
+  await d1BatchWrite(env.DB, stmts, 60);
 
   return jsonResponse({
     ok: true,
@@ -2832,7 +2901,6 @@ const ACADEMIC_ORG_PATTERN =
   /university|universit|institute|academy|college|school|cernet|cstnet|edu\b|research|ocean|marine|noaa|nasa|whoi|scripps|geomar|eth\b|max planck|cnrs|ifremer|csiro|fudan|tsinghua|peking|zhejiang|nanjing|shanghai jiao|xiamen|qingdao|cas\b|observatory|laboratory|lab\b|national center|met office|ecmwf|jamstec/i;
 
 const collectRateMap = new Map();
-let analyticsSchemaReady = false;
 
 function checkCollectRateLimit(key, limit = 60, windowMs = 60000) {
   const now = Date.now();
@@ -2851,65 +2919,60 @@ function checkCollectRateLimit(key, limit = 60, windowMs = 60000) {
 }
 
 async function ensureAnalyticsTables(db) {
-  if (analyticsSchemaReady) return;
+  if (!db || analyticsSchemaByDb.has(db)) return;
   try {
-    await db
-      .prepare(
-        `CREATE TABLE IF NOT EXISTS site_visits (
-          id TEXT PRIMARY KEY,
-          session_id TEXT NOT NULL,
-          visit_date TEXT NOT NULL,
-          visit_hour INTEGER NOT NULL DEFAULT 0,
-          visitor_hash TEXT NOT NULL,
-          is_new_visitor INTEGER NOT NULL DEFAULT 1,
-          path TEXT NOT NULL DEFAULT '/',
-          referrer_host TEXT NOT NULL DEFAULT '',
-          source_tag TEXT NOT NULL DEFAULT '',
-          country TEXT NOT NULL DEFAULT 'XX',
-          region TEXT NOT NULL DEFAULT '',
-          city TEXT NOT NULL DEFAULT '',
-          lat REAL DEFAULT NULL,
-          lon REAL DEFAULT NULL,
-          timezone TEXT NOT NULL DEFAULT '',
-          org TEXT NOT NULL DEFAULT '',
-          device TEXT NOT NULL DEFAULT 'desktop',
-          os TEXT NOT NULL DEFAULT 'Other',
-          browser TEXT NOT NULL DEFAULT 'Other',
-          lang TEXT NOT NULL DEFAULT 'en',
-          theme TEXT NOT NULL DEFAULT 'light',
-          max_section TEXT NOT NULL DEFAULT 'about',
-          max_depth INTEGER NOT NULL DEFAULT 10,
-          duration_sec INTEGER NOT NULL DEFAULT 0,
-          is_demo INTEGER NOT NULL DEFAULT 0,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        )`
-      )
-      .run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_visits_date ON site_visits(visit_date DESC)").run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_visits_session ON site_visits(session_id)").run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_visits_visitor ON site_visits(visitor_hash, visit_date)").run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_visits_country ON site_visits(country)").run();
-    await db
-      .prepare(
-        `CREATE TABLE IF NOT EXISTS site_events (
-          id TEXT PRIMARY KEY,
-          session_id TEXT NOT NULL,
-          event_date TEXT NOT NULL,
-          visitor_hash TEXT NOT NULL,
-          event_type TEXT NOT NULL,
-          target_key TEXT NOT NULL DEFAULT '',
-          target_label TEXT NOT NULL DEFAULT '',
-          country TEXT NOT NULL DEFAULT 'XX',
-          is_demo INTEGER NOT NULL DEFAULT 0,
-          created_at TEXT NOT NULL
-        )`
-      )
-      .run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_events_date ON site_events(event_date DESC)").run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_events_type ON site_events(event_type, target_key)").run();
-    await db.prepare("CREATE INDEX IF NOT EXISTS idx_site_events_session ON site_events(session_id)").run();
-    analyticsSchemaReady = true;
+    await d1BatchSql(db, [
+      `CREATE TABLE IF NOT EXISTS site_visits (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        visit_date TEXT NOT NULL,
+        visit_hour INTEGER NOT NULL DEFAULT 0,
+        visitor_hash TEXT NOT NULL,
+        is_new_visitor INTEGER NOT NULL DEFAULT 1,
+        path TEXT NOT NULL DEFAULT '/',
+        referrer_host TEXT NOT NULL DEFAULT '',
+        source_tag TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT 'XX',
+        region TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        lat REAL DEFAULT NULL,
+        lon REAL DEFAULT NULL,
+        timezone TEXT NOT NULL DEFAULT '',
+        org TEXT NOT NULL DEFAULT '',
+        device TEXT NOT NULL DEFAULT 'desktop',
+        os TEXT NOT NULL DEFAULT 'Other',
+        browser TEXT NOT NULL DEFAULT 'Other',
+        lang TEXT NOT NULL DEFAULT 'en',
+        theme TEXT NOT NULL DEFAULT 'light',
+        max_section TEXT NOT NULL DEFAULT 'about',
+        max_depth INTEGER NOT NULL DEFAULT 10,
+        duration_sec INTEGER NOT NULL DEFAULT 0,
+        is_demo INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX IF NOT EXISTS idx_site_visits_date ON site_visits(visit_date DESC)",
+      "CREATE INDEX IF NOT EXISTS idx_site_visits_session ON site_visits(session_id)",
+      "CREATE INDEX IF NOT EXISTS idx_site_visits_visitor ON site_visits(visitor_hash, visit_date)",
+      "CREATE INDEX IF NOT EXISTS idx_site_visits_country ON site_visits(country)",
+      "CREATE INDEX IF NOT EXISTS idx_site_visits_created ON site_visits(created_at DESC)",
+      `CREATE TABLE IF NOT EXISTS site_events (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        event_date TEXT NOT NULL,
+        visitor_hash TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        target_key TEXT NOT NULL DEFAULT '',
+        target_label TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT 'XX',
+        is_demo INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX IF NOT EXISTS idx_site_events_date ON site_events(event_date DESC)",
+      "CREATE INDEX IF NOT EXISTS idx_site_events_type ON site_events(event_type, target_key)",
+      "CREATE INDEX IF NOT EXISTS idx_site_events_session ON site_events(session_id)"
+    ]);
+    analyticsSchemaByDb.add(db);
   } catch (err) {
     console.error("[ensureAnalyticsTables]", err);
   }
@@ -3214,7 +3277,25 @@ async function handleSiteCollect(request, env) {
   return jsonResponse({ error: "无效的上报类型" }, 400);
 }
 
-async function handleSiteSummary(env) {
+const SITE_SUMMARY_CACHE_URL = "https://site-summary-edge.internal/v1/summary";
+
+async function purgeSiteSummaryCache() {
+  try {
+    const edgeCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
+    if (edgeCache) await edgeCache.delete(new Request(SITE_SUMMARY_CACHE_URL, { method: "GET" }));
+  } catch {}
+}
+
+async function handleSiteSummary(env, ctx = null) {
+  const edgeCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
+  const cacheReq = new Request(SITE_SUMMARY_CACHE_URL, { method: "GET" });
+  if (edgeCache) {
+    try {
+      const hit = await edgeCache.match(cacheReq);
+      if (hit) return new Response(hit.body, { status: hit.status, headers: new Headers(hit.headers) });
+    } catch {}
+  }
+
   await ensureAnalyticsTables(env.DB);
   const config = await loadAnalyticsConfig(env.DB);
   const { date: today } = getBeijingDateParts();
@@ -3239,7 +3320,7 @@ async function handleSiteSummary(env) {
       : Promise.resolve({ results: [] })
   ]);
 
-  return jsonResponse(
+  const resp = jsonResponse(
     {
       config: {
         showPublicCounter: config.showPublicCounter,
@@ -3264,6 +3345,11 @@ async function handleSiteSummary(env) {
     200,
     { "Cache-Control": "public, max-age=60" }
   );
+
+  if (edgeCache) {
+    scheduleBg(ctx, edgeCache.put(cacheReq, resp.clone()).catch(() => {}));
+  }
+  return resp;
 }
 
 async function handleAnalyticsDashboard(request, env) {
@@ -3595,7 +3681,8 @@ async function handleAnalyticsConfigSave(request, env) {
 }
 
 function csvCell(val) {
-  const s = String(val ?? "");
+  let s = String(val ?? "");
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -4320,16 +4407,13 @@ export default {
       if ((path === "/api/site/summary" || path === "/api/journal/site/summary") && method === "GET") {
         const bl = await isIpBlacklisted(env, getClientIp(request));
         if (bl) return withCors(jsonResponse({ error: "Access denied" }, 403));
-        return withCors(await handleSiteSummary(env));
+        return withCors(await handleSiteSummary(env, ctx));
       }
 
       if (path === "/api/journal/health" && method === "GET") {
         const session = isServerConfigured(env) ? await checkAuth(request, env) : null;
         const googleQuickLoginEnabled = isServerConfigured(env) ? await isGoogleQuickLoginEnabled(env) : false;
-        const pkRow = env.DB
-          ? await env.DB.prepare("SELECT COUNT(*) AS cnt FROM wn_passkeys WHERE role = 'him'").first().catch(() => null)
-          : null;
-        const passkeyEnabled = Number(pkRow?.cnt || 0) > 0;
+        const passkeyEnabled = await hasOwnerPasskey(env.DB);
         const renewedCookie = session ? await maybeBuildSlidingSessionCookie(request, env, session) : "";
         return withCors(
           jsonResponse(
@@ -4353,20 +4437,49 @@ export default {
       }
 
       if (path === "/api/journal/auth/logout" && method === "POST") {
-        const crossSubdomain = Boolean(env.ALLOWED_ORIGIN && request.headers.get("origin") === env.ALLOWED_ORIGIN);
+        const crossSubdomain = isCrossSubdomainRequest(request, env);
         const isHttps = isRequestHttps(request);
+        // Revoke any paired withnana:him tracked session row so logout invalidates all owner spaces!
+        try {
+          const cookies = parseCookies(request.headers.get("cookie"));
+          const wnTok = cookies.withnana_session;
+          if (wnTok && env.SESSION_SECRET && env.DB) {
+            const wnPayload = await verifySessionToken(wnTok, env.SESSION_SECRET, "withnana:him");
+            if (wnPayload?.sid) {
+              await env.DB
+                .prepare("UPDATE wn_sessions SET revoked_at = ? WHERE id = ? AND role = 'him'")
+                .bind(new Date().toISOString(), wnPayload.sid)
+                .run();
+            }
+          }
+        } catch {}
+
         const headers = new Headers(
           securityHeaders({
             "Content-Type": "application/json; charset=utf-8",
             ...corsHeaders(request, env)
           })
         );
+        const wnClearAttrs = [
+          "withnana_session=",
+          "Path=/api/journal/withnana",
+          "HttpOnly",
+          crossSubdomain ? "SameSite=Lax" : "SameSite=Strict",
+          "Max-Age=0",
+          ...(isHttps ? ["Secure"] : [])
+        ].join("; ");
         headers.append("Set-Cookie", buildClearCookie(isHttps, crossSubdomain));
-        if (env.ALLOWED_ORIGIN) {
+        headers.append("Set-Cookie", wnClearAttrs);
+        const domainAttr = resolveCookieDomainAttr(request, env);
+        if (domainAttr) {
+          headers.append("Set-Cookie", `${buildClearCookie(isHttps, crossSubdomain)}; ${domainAttr}`);
+          headers.append("Set-Cookie", `${wnClearAttrs}; ${domainAttr}`);
+        } else if (env.ALLOWED_ORIGIN) {
           try {
             const allowedHost = new URL(env.ALLOWED_ORIGIN).hostname;
             if (allowedHost && allowedHost !== "localhost" && allowedHost !== "127.0.0.1") {
               headers.append("Set-Cookie", `${buildClearCookie(isHttps, true)}; Domain=${allowedHost}`);
+              headers.append("Set-Cookie", `${wnClearAttrs}; Domain=${allowedHost}`);
             }
           } catch {}
         }
@@ -4428,6 +4541,23 @@ export default {
               );
               return buildScopedSessionCookie(request, env, token, REMEMBER_SESSION_SECONDS);
             },
+            buildClearJournalCookies: () => {
+              const isHttps = isRequestHttps(request);
+              const crossSubdomain = isCrossSubdomainRequest(request, env);
+              const out = [buildClearCookie(isHttps, crossSubdomain)];
+              const domainAttr = resolveCookieDomainAttr(request, env);
+              if (domainAttr) {
+                out.push(`${buildClearCookie(isHttps, crossSubdomain)}; ${domainAttr}`);
+              } else if (env.ALLOWED_ORIGIN) {
+                try {
+                  const allowedHost = new URL(env.ALLOWED_ORIGIN).hostname;
+                  if (allowedHost && allowedHost !== "localhost" && allowedHost !== "127.0.0.1") {
+                    out.push(`${buildClearCookie(isHttps, true)}; Domain=${allowedHost}`);
+                  }
+                } catch {}
+              }
+              return out;
+            },
             readJsonBody,
             derivePasswordHash,
             createSessionToken,
@@ -4464,9 +4594,9 @@ export default {
       if (!session) {
         // 1-RTT cold-boot support: /bootstrap 401 carries login-gate flags directly so frontend skips fallback /health!
         if (path === "/api/journal/bootstrap" && method === "GET") {
-          const [googleQuickLoginEnabled, pkRow] = await Promise.all([
+          const [googleQuickLoginEnabled, passkeyEnabled] = await Promise.all([
             isGoogleQuickLoginEnabled(env).catch(() => false),
-            env.DB ? env.DB.prepare("SELECT COUNT(*) AS cnt FROM wn_passkeys WHERE role = 'him'").first().catch(() => null) : Promise.resolve(null)
+            hasOwnerPasskey(env.DB)
           ]);
           return withCors(
             jsonResponse(
@@ -4475,7 +4605,7 @@ export default {
                 authenticated: false,
                 configured: isServerConfigured(env),
                 googleQuickLoginEnabled,
-                passkeyEnabled: Number(pkRow?.cnt || 0) > 0,
+                passkeyEnabled,
                 sessionDays: 30,
                 error: "未登录或登录已过期，请重新验证身份。"
               },
@@ -4660,6 +4790,7 @@ export default {
           // Cascade-clean child annotations and unlink insights so zero orphan rows remain
           try { await env.DB.prepare("DELETE FROM annotations WHERE entry_id = ?").bind(entryId).run(); } catch {}
           try { await env.DB.prepare("UPDATE insights SET source_entry_id = NULL WHERE source_entry_id = ?").bind(entryId).run(); } catch {}
+          scheduleBg(ctx, trashDriveEntity(env, `entry:${entryId}`));
           return withCors(jsonResponse({ ok: true, id: entryId }));
         }
       }
@@ -4705,6 +4836,7 @@ export default {
         }
         if (method === "DELETE") {
           await env.DB.prepare("DELETE FROM insights WHERE id = ?").bind(insightId).run();
+          scheduleBg(ctx, trashDriveEntity(env, `insight:${insightId}`));
           return withCors(jsonResponse({ ok: true, id: insightId }));
         }
       }
@@ -4784,6 +4916,7 @@ export default {
         if (method === "DELETE") {
           await ensureDiaryTable(env.DB);
           await env.DB.prepare("DELETE FROM diaries WHERE id = ?").bind(diaryId).run();
+          scheduleBg(ctx, trashDriveEntity(env, `diary:${diaryId}`));
           return withCors(jsonResponse({ ok: true, id: diaryId }));
         }
       }
@@ -4793,7 +4926,9 @@ export default {
       }
 
       if (path === "/api/journal/analytics/config" && method === "PUT") {
-        return withCors(await handleAnalyticsConfigSave(request, env));
+        const resp = await handleAnalyticsConfigSave(request, env);
+        await purgeSiteSummaryCache();
+        return withCors(resp);
       }
 
       if (path === "/api/journal/analytics/export" && method === "GET") {
@@ -4801,7 +4936,9 @@ export default {
       }
 
       if (path === "/api/journal/analytics/clear" && method === "POST") {
-        return withCors(await handleAnalyticsClear(request, env));
+        const resp = await handleAnalyticsClear(request, env);
+        await purgeSiteSummaryCache();
+        return withCors(resp);
       }
 
       if (path === "/api/journal/export" && method === "GET") {
@@ -4870,7 +5007,11 @@ export default {
           }
           return withCors(resp);
         }
-        if (method === "DELETE") return withCors(await handleDeleteReaderHighlight(env, hlId));
+        if (method === "DELETE") {
+          const { resp, bookKey } = await handleDeleteReaderHighlight(env, hlId);
+          if (bookKey) scheduleBg(ctx, mirrorBookNotesToDrive(env, bookKey));
+          return withCors(resp);
+        }
       }
 
       // Google Ecosystem Routes (OAuth status/settings/disconnect + Calendar + Drive + E-Book Cloud Vault)

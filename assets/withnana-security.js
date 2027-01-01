@@ -144,6 +144,17 @@
     return err?.message || "面容 ID 验证未完成，请重试";
   }
 
+  let activeWebAuthnAbort = null;
+
+  function beginWebAuthnAbort() {
+    if (activeWebAuthnAbort) {
+      try { activeWebAuthnAbort.abort(); } catch {}
+    }
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    activeWebAuthnAbort = ctrl;
+    return ctrl;
+  }
+
   async function registerPasskey(customDeviceName) {
     if (!isPasskeySupported()) {
       return {
@@ -153,62 +164,73 @@
           : "当前浏览器不支持面容 ID / 通行密钥"
       };
     }
-    const optRes = await apiJson("/auth/passkey/register/options", { method: "POST" });
-    if (!optRes.ok || !optRes.data?.challenge) {
-      return { ok: false, error: optRes.data?.error || "获取面容绑定参数失败" };
-    }
-    const o = optRes.data;
-    const publicKey = {
-      challenge: fromB64Url(o.challenge),
-      rp: o.rp,
-      user: {
-        id: fromB64Url(o.user.id),
-        name: o.user.name,
-        displayName: o.user.displayName
-      },
-      pubKeyCredParams: o.pubKeyCredParams || [{ type: "public-key", alg: -7 }],
-      timeout: o.timeout || 60000,
-      attestation: "none",
-      authenticatorSelection: o.authenticatorSelection || {
-        authenticatorAttachment: "platform",
-        residentKey: "required",
-        requireResidentKey: true,
-        userVerification: "required"
-      },
-      excludeCredentials: (o.excludeCredentials || []).map((c) => ({
-        id: fromB64Url(c.id),
-        type: "public-key"
-      }))
-    };
-
-    let cred;
+    const abortCtrl = beginWebAuthnAbort();
     try {
-      cred = await navigator.credentials.create({ publicKey });
-    } catch (err) {
-      return { ok: false, error: friendlyWebAuthnError(err) };
-    }
-    if (!cred || !cred.response) {
-      return { ok: false, error: "未获取到设备面容凭证" };
-    }
+      const optRes = await apiJson("/auth/passkey/register/options", { method: "POST" });
+      if (!optRes.ok || !optRes.data?.challenge) {
+        return { ok: false, error: optRes.data?.error || "获取面容绑定参数失败" };
+      }
+      const o = optRes.data;
+      const publicKey = {
+        challenge: fromB64Url(o.challenge),
+        rp: o.rp,
+        user: {
+          id: fromB64Url(o.user.id),
+          name: o.user.name,
+          displayName: o.user.displayName
+        },
+        pubKeyCredParams: o.pubKeyCredParams || [{ type: "public-key", alg: -7 }],
+        timeout: o.timeout || 60000,
+        attestation: "none",
+        authenticatorSelection: o.authenticatorSelection || {
+          authenticatorAttachment: "platform",
+          residentKey: "required",
+          requireResidentKey: true,
+          userVerification: "required"
+        },
+        excludeCredentials: (o.excludeCredentials || []).map((c) => ({
+          id: fromB64Url(c.id),
+          type: "public-key"
+        }))
+      };
 
-    const resp = cred.response;
-    const payload = {
-      challengeId: o.challengeId,
-      credentialId: cred.id || toB64Url(cred.rawId),
-      clientDataJSON: toB64Url(resp.clientDataJSON),
-      attestationObject: resp.attestationObject ? toB64Url(resp.attestationObject) : "",
-      authenticatorData: typeof resp.getAuthenticatorData === "function" ? toB64Url(resp.getAuthenticatorData()) : "",
-      publicKeySpki: typeof resp.getPublicKey === "function" && resp.getPublicKey() ? toB64Url(resp.getPublicKey()) : "",
-      transports: typeof resp.getTransports === "function" ? resp.getTransports() : ["internal"],
-      deviceName: customDeviceName || detectFriendlyDeviceName()
-    };
+      let cred;
+      try {
+        cred = await navigator.credentials.create({
+          publicKey,
+          ...(abortCtrl ? { signal: abortCtrl.signal } : {})
+        });
+      } catch (err) {
+        return { ok: false, error: friendlyWebAuthnError(err) };
+      }
+      if (!cred || !cred.response) {
+        return { ok: false, error: "未获取到设备面容凭证" };
+      }
 
-    const verRes = await apiJson("/auth/passkey/register/verify", {
-      method: "POST",
-      body: JSON.stringify(payload)
-    });
-    if (verRes.ok) setLocalPasskeyHint(true);
-    return verRes;
+      const resp = cred.response;
+      const payload = {
+        challengeId: o.challengeId,
+        credentialId: cred.id || toB64Url(cred.rawId),
+        clientDataJSON: toB64Url(resp.clientDataJSON),
+        attestationObject: resp.attestationObject ? toB64Url(resp.attestationObject) : "",
+        authenticatorData: typeof resp.getAuthenticatorData === "function" ? toB64Url(resp.getAuthenticatorData()) : "",
+        publicKeySpki: typeof resp.getPublicKey === "function" && resp.getPublicKey() ? toB64Url(resp.getPublicKey()) : "",
+        transports: typeof resp.getTransports === "function" ? resp.getTransports() : ["internal"],
+        deviceName: customDeviceName || detectFriendlyDeviceName()
+      };
+
+      const verRes = await apiJson("/auth/passkey/register/verify", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      if (verRes.ok) {
+        setLocalPasskeyHint(true);
+        return verRes;
+      }
+      return { ...verRes, error: verRes.error || verRes.data?.error || "面容绑定验证失败，请重试" };
+    } finally {
+      if (activeWebAuthnAbort === abortCtrl) activeWebAuthnAbort = null;
+    }
   }
 
   async function loginWithPasskey() {
@@ -220,40 +242,55 @@
           : "当前浏览器不支持面容 ID / 通行密钥"
       };
     }
-    const optRes = await apiJson("/auth/passkey/login/options", { method: "POST" });
-    if (!optRes.ok || !optRes.data?.challenge) {
-      return { ok: false, error: optRes.data?.error || "获取面容解锁参数失败" };
-    }
-    const o = optRes.data;
-    const publicKey = {
-      challenge: fromB64Url(o.challenge),
-      rpId: o.rpId,
-      timeout: o.timeout || 60000,
-      userVerification: "required"
-    };
-
-    let assertion;
+    const abortCtrl = beginWebAuthnAbort();
     try {
-      assertion = await navigator.credentials.get({ publicKey });
-    } catch (err) {
-      return { ok: false, error: friendlyWebAuthnError(err) };
+      const optRes = await apiJson("/auth/passkey/login/options", { method: "POST" });
+      if (!optRes.ok || !optRes.data?.challenge) {
+        if (optRes.status === 401 || optRes.status === 404) setLocalPasskeyHint(false);
+        return { ok: false, error: optRes.data?.error || "获取面容解锁参数失败" };
+      }
+      const o = optRes.data;
+      const publicKey = {
+        challenge: fromB64Url(o.challenge),
+        rpId: o.rpId,
+        timeout: o.timeout || 60000,
+        userVerification: "required"
+      };
+
+      let assertion;
+      try {
+        assertion = await navigator.credentials.get({
+          publicKey,
+          ...(abortCtrl ? { signal: abortCtrl.signal } : {})
+        });
+      } catch (err) {
+        return { ok: false, error: friendlyWebAuthnError(err) };
+      }
+      if (!assertion || !assertion.response) {
+        return { ok: false, error: "未获取到面容解锁响应" };
+      }
+      const resp = assertion.response;
+      const verRes = await apiJson("/auth/passkey/login/verify", {
+        method: "POST",
+        body: JSON.stringify({
+          challengeId: o.challengeId,
+          credentialId: assertion.id || toB64Url(assertion.rawId),
+          clientDataJSON: toB64Url(resp.clientDataJSON),
+          authenticatorData: toB64Url(resp.authenticatorData),
+          signature: toB64Url(resp.signature)
+        })
+      });
+      if (verRes.ok) {
+        setLocalPasskeyHint(true);
+        return verRes;
+      }
+      if (verRes.status === 401 || verRes.status === 404) {
+        setLocalPasskeyHint(false);
+      }
+      return { ...verRes, error: verRes.error || verRes.data?.error || "面容验证失败，请重试" };
+    } finally {
+      if (activeWebAuthnAbort === abortCtrl) activeWebAuthnAbort = null;
     }
-    if (!assertion || !assertion.response) {
-      return { ok: false, error: "未获取到面容解锁响应" };
-    }
-    const resp = assertion.response;
-    const verRes = await apiJson("/auth/passkey/login/verify", {
-      method: "POST",
-      body: JSON.stringify({
-        challengeId: o.challengeId,
-        credentialId: assertion.id || toB64Url(assertion.rawId),
-        clientDataJSON: toB64Url(resp.clientDataJSON),
-        authenticatorData: toB64Url(resp.authenticatorData),
-        signature: toB64Url(resp.signature)
-      })
-    });
-    if (verRes.ok) setLocalPasskeyHint(true);
-    return verRes;
   }
 
   /* ==================== BACKGROUND APP-SWITCHER PRIVACY VEIL ==================== */
@@ -623,21 +660,37 @@
       document.head.appendChild(st);
     }
 
-    const syncVisibility = () => {
+    const hideVeil = () => {
+      veil.hidden = true;
+    };
+    const showVeilIfAuthed = () => {
       const authed = typeof getAuthenticated === "function" ? Boolean(getAuthenticated()) : false;
-      if (document.hidden && authed) {
-        if (typeof onHidden === "function") {
-          try { onHidden(); } catch {}
-        }
-        if (isPrivacyCurtainEnabled()) {
-          veil.hidden = false;
-        }
-      } else {
+      if (!authed) {
         veil.hidden = true;
+        return;
+      }
+      if (typeof onHidden === "function") {
+        try { onHidden(); } catch {}
+      }
+      if (isPrivacyCurtainEnabled()) {
+        veil.hidden = false;
       }
     };
+    const syncVisibility = () => {
+      if (document.hidden) showVeilIfAuthed();
+      else hideVeil();
+    };
     document.addEventListener("visibilitychange", syncVisibility);
-    window.addEventListener("pageshow", () => { veil.hidden = true; });
+    window.addEventListener("pagehide", showVeilIfAuthed);
+    window.addEventListener("pageshow", () => {
+      if (!document.hidden) hideVeil();
+    });
+    if (isStandalonePwa()) {
+      window.addEventListener("blur", showVeilIfAuthed);
+      window.addEventListener("focus", () => {
+        if (!document.hidden) hideVeil();
+      });
+    }
   }
 
   function relTimeZh(iso) {
@@ -758,6 +811,22 @@
     const clearErr = () => (typeof opts.onClearError === "function" ? opts.onClearError() : null);
 
     function render() {
+      const prevAccEl = containerEl.querySelector("#wn-ua-account");
+      const prevPwEl = containerEl.querySelector("#wn-ua-password");
+      const prevAccVal = prevAccEl ? prevAccEl.value : "";
+      const prevPwVal = prevPwEl ? prevPwEl.value : "";
+      const prevPwVisible = prevPwEl ? prevPwEl.type === "text" : false;
+      const activeEl = document.activeElement;
+      const focusedId = activeEl && containerEl.contains(activeEl) ? activeEl.id : "";
+      let selStart = null;
+      let selEnd = null;
+      if (focusedId && (activeEl === prevAccEl || activeEl === prevPwEl)) {
+        try {
+          selStart = activeEl.selectionStart;
+          selEnd = activeEl.selectionEnd;
+        } catch {}
+      }
+
       const showPasskey = isPasskeySupported() && !isWeChatBrowser() && (state.passkeyEnabled || hasLocalPasskeyHint());
       const googleHref = `/api/journal/google/auth-start?intent=login&next=${encodeURIComponent(state.nextPath)}`;
       containerEl.innerHTML = `
@@ -793,12 +862,12 @@
                   class="wn-ua-input has-eye"
                   id="wn-ua-password"
                   name="password"
-                  type="password"
+                  type="${prevPwVisible ? "text" : "password"}"
                   autocomplete="current-password"
                   placeholder="输入登录密码"
                   required
                 >
-                <button type="button" class="wn-ua-eye" id="wn-ua-eye" aria-label="显示或隐藏密码">显示</button>
+                <button type="button" class="wn-ua-eye" id="wn-ua-eye" aria-label="显示或隐藏密码">${prevPwVisible ? "隐藏" : "显示"}</button>
               </div>
             </div>
             <button type="submit" class="wn-ua-submit" id="wn-ua-submit">登 录（${state.sessionDays} 天免登）</button>
@@ -824,8 +893,16 @@
         pkBtn.innerHTML = `<span>正在唤起面容 ID / 通行密钥…</span>`;
         const res = await loginWithPasskey();
         if (res.ok && res.data) {
-          if (typeof opts.onSuccess === "function") opts.onSuccess(res.data);
-          return;
+          try {
+            window.SanctuarySSO?.broadcastLogin?.();
+            if (typeof opts.onSuccess === "function") await opts.onSuccess(res.data);
+            return;
+          } catch (err) {
+            pkBtn.disabled = false;
+            pkBtn.innerHTML = origHtml;
+            reportErr(err?.message || "登录后加载页面失败，请重试");
+            return;
+          }
         }
         pkBtn.disabled = false;
         pkBtn.innerHTML = origHtml;
@@ -844,6 +921,18 @@
       const form = containerEl.querySelector("#wn-ua-form");
       const accIn = containerEl.querySelector("#wn-ua-account");
       const subBtn = containerEl.querySelector("#wn-ua-submit");
+      if (accIn && prevAccVal) accIn.value = prevAccVal;
+      if (pwIn && prevPwVal) pwIn.value = prevPwVal;
+      if (focusedId) {
+        const nextFocusEl = containerEl.querySelector(`#${focusedId}`);
+        if (nextFocusEl && typeof nextFocusEl.focus === "function") {
+          nextFocusEl.focus();
+          if (selStart !== null && typeof nextFocusEl.setSelectionRange === "function") {
+            try { nextFocusEl.setSelectionRange(selStart, selEnd); } catch {}
+          }
+        }
+      }
+
       form?.addEventListener("submit", async (ev) => {
         ev.preventDefault();
         clearErr();
@@ -861,8 +950,16 @@
           body: JSON.stringify({ account, password })
         });
         if (res.ok && res.data?.ok) {
-          if (typeof opts.onSuccess === "function") opts.onSuccess(res.data);
-          return;
+          try {
+            window.SanctuarySSO?.broadcastLogin?.();
+            if (typeof opts.onSuccess === "function") await opts.onSuccess(res.data);
+            return;
+          } catch (err) {
+            subBtn.disabled = false;
+            subBtn.textContent = `登 录（${state.sessionDays} 天免登）`;
+            reportErr(err?.message || "登录后加载页面失败，请重试");
+            return;
+          }
         }
         subBtn.disabled = false;
         subBtn.textContent = `登 录（${state.sessionDays} 天免登）`;
@@ -901,6 +998,7 @@
       return;
     }
     const d = res.data;
+    if (!(d.passkeys || []).length) setLocalPasskeyHint(false);
     const roleTag = (r) => (r === "him" ? names.him || "振国" : names.her || "娜娜");
     const supported = isPasskeySupported();
     const wechat = isWeChatBrowser();
@@ -1036,6 +1134,7 @@
         if (!window.confirm("移除后该设备将无法使用此面容密钥，确认移除吗？")) return;
         const r = await apiJson(`/security/passkeys/${encodeURIComponent(btn.dataset.secDelPk)}`, { method: "DELETE" });
         if (r.ok) {
+          if ((d.passkeys || []).length <= 1) setLocalPasskeyHint(false);
           toast("已移除该通行密钥");
           await renderSecurityCenterInto(containerEl, { onToast, onPolicyChanged, onPasskeyChanged, names });
         } else {
@@ -1065,6 +1164,8 @@
       if (r.ok) {
         toast("已踢出所有其他设备 ✓");
         await renderSecurityCenterInto(containerEl, { onToast, onPolicyChanged, onPasskeyChanged, names });
+      } else {
+        toast(r.data?.error || "下线操作失败，请重试");
       }
     });
 
@@ -1141,7 +1242,15 @@
     if (touchGuardInitialized) return;
     touchGuardInitialized = true;
 
-    // 1. Block Safari proprietary two-finger pinch-zoom on app UI (keep Leaflet map pinch-zoom intact!)
+    // 1. CSS touch-action: manipulation prevents mobile double-tap zoom with zero non-passive scroll jank
+    if (!document.getElementById("wn-touch-action-style")) {
+      const st = document.createElement("style");
+      st.id = "wn-touch-action-style";
+      st.textContent = "html, body { touch-action: manipulation; } .leaflet-container { touch-action: none; }";
+      document.head.appendChild(st);
+    }
+
+    // 2. Block Safari proprietary two-finger pinch-zoom on app UI (keep Leaflet map pinch-zoom intact!)
     const blockGesture = (ev) => {
       if (ev.target && ev.target.closest && ev.target.closest(".leaflet-container")) return;
       ev.preventDefault();
@@ -1149,7 +1258,7 @@
     document.addEventListener("gesturestart", blockGesture, { passive: false });
     document.addEventListener("gesturechange", blockGesture, { passive: false });
 
-    // 2. Block synthetic double-click zoom outside text editing controls
+    // 3. Block synthetic double-click zoom outside text editing controls
     document.addEventListener(
       "dblclick",
       (ev) => {
@@ -1157,28 +1266,6 @@
           return;
         }
         ev.preventDefault();
-      },
-      { passive: false }
-    );
-
-    // 3. Block rapid double-tap zoom on non-interactive chrome WITHOUT ever dropping rapid button/PIN taps!
-    let lastBgTouchEnd = 0;
-    const interactiveSel =
-      "button, a, input, textarea, select, label, summary, [role='button'], .leaflet-container, .wn-pet-actor, .wn-hotspot, .kr-cmp-slider-stage";
-    document.addEventListener(
-      "touchend",
-      (ev) => {
-        if (ev.touches && ev.touches.length > 0) return;
-        const target = ev.target;
-        if (target && target.closest && target.closest(interactiveSel)) {
-          lastBgTouchEnd = 0;
-          return;
-        }
-        const now = Date.now();
-        if (now - lastBgTouchEnd > 0 && now - lastBgTouchEnd <= 320) {
-          ev.preventDefault();
-        }
-        lastBgTouchEnd = now;
       },
       { passive: false }
     );

@@ -849,10 +849,23 @@
     };
 
     if (!discovered) {
-      ctx.save();
-      ctx.filter = isDark ? "brightness(0.18) saturate(0) opacity(0.55)" : "brightness(0.28) saturate(0) opacity(0.32)";
-      drawPerchedBird(ctx, mockBird, isDark, 1.2, false);
-      ctx.restore();
+      const off = document.createElement("canvas");
+      off.width = canvasEl.width;
+      off.height = canvasEl.height;
+      const octx = off.getContext("2d");
+      if (octx) {
+        octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawPerchedBird(octx, mockBird, isDark, 1.2, false);
+        octx.globalCompositeOperation = "source-in";
+        octx.fillStyle = isDark ? "rgba(26, 22, 18, 0.72)" : "rgba(56, 46, 38, 0.36)";
+        octx.fillRect(0, 0, cw, ch);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(off, 0, 0);
+        ctx.restore();
+        off.width = 0;
+        off.height = 0;
+      }
     } else {
       drawPerchedBird(ctx, mockBird, isDark, 1.2, false);
     }
@@ -950,6 +963,26 @@
       vw = window.innerWidth || 1440;
       vh = window.innerHeight || 900;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (seeds.length) {
+        const sill = getSillRect();
+        for (const s of seeds) {
+          if (typeof s.sillFracX === "number" && sill.width > 0) {
+            const nextTargetX = Math.max(sill.left + 16, Math.min(sill.right - 16, sill.left + sill.width * s.sillFracX));
+            const nextTargetY = sill.top + (typeof s.sillOffsetY === "number" ? s.sillOffsetY : 2.5);
+            const dx = nextTargetX - s.targetX;
+            const dy = nextTargetY - s.targetY;
+            s.targetX = nextTargetX;
+            s.targetY = nextTargetY;
+            if (s.settled) {
+              s.x = nextTargetX;
+              s.y = nextTargetY;
+            } else {
+              s.x += dx;
+              s.y += dy;
+            }
+          }
+        }
+      }
       if (hasActiveVisuals() && !isCanvasSuppressed()) {
         ensureCanvasBacked();
       } else {
@@ -1204,10 +1237,10 @@
                     return `
                       <button type="button" class="pigeon-mail-card" data-open-letter-idx="${idx}">
                         <div class="pigeon-mail-head">
-                          <span class="pigeon-mail-cat">${lt.categoryLabel}</span>
-                          <small>${entry.date || ""} · ${lt.postmark}</small>
+                          <span class="pigeon-mail-cat">${escapeHtml(lt.categoryLabel || "")}</span>
+                          <small>${escapeHtml(entry.date || "")} · ${escapeHtml(lt.postmark || "")}</small>
                         </div>
-                        <strong>${lt.title}</strong>
+                        <strong>${escapeHtml(lt.title || "")}</strong>
                         <p>${String(lt.body || "").replace(/\n+/g, " ").slice(0, 62)}……</p>
                         <div class="pigeon-mail-foot">
                           <span>${escapeHtml(lt.from)}</span>
@@ -1628,16 +1661,6 @@
       }
     });
     moBirdSuppress.observe(document.body, { attributes: true, attributeFilter: ["class", "data-window-fit"] });
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) {
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-      } else if (hasActiveVisuals()) {
-        ensureLoop();
-      }
-    });
 
     function evalCubicBezier(p0, p1, p2, p3, t) {
       const omt = 1 - t;
@@ -2071,14 +2094,19 @@
         const targetY = sill.top + 1.0 + Math.random() * 4.2;
         const dropHeight = 18 + Math.random() * 24;
         const hueIdx = Math.floor(Math.random() * MILLET_PALETTE_DAY.length);
+        const startX = targetX + (Math.random() - 0.5) * 14;
+        const sillFracX = sill.width > 0 ? (targetX - sill.left) / sill.width : 0.5;
+        const sillOffsetY = targetY - sill.top;
 
         seeds.push({
           id: nextBirdId++,
-          x: targetX + (Math.random() - 0.5) * 14,
+          x: startX,
           targetX,
+          sillFracX,
+          sillOffsetY,
           y: targetY - dropHeight,
           targetY,
-          vx: (targetX - (targetX + (Math.random() - 0.5) * 14)) * 2.2,
+          vx: (targetX - startX) * 2.2,
           vy: 15 + Math.random() * 35,
           bounces: 0,
           settled: false,
@@ -2620,43 +2648,51 @@
 
         // Windowsill millet pecking (supports 2 birds sharing grains cooperatively!)
         const settledSeeds = seeds.filter((s) => s.settled);
-        if (b.perch?.kind === "sill" && settledSeeds.length > 0 && b.phase !== "hopping") {
-          // Pick closest grain not directly under another pecking bird
-          const otherSillBird = birds.find((o) => o !== b && o.perch?.kind === "sill");
-          let nearest = settledSeeds[0];
-          let bestScore = Infinity;
-          for (const s of settledSeeds) {
-            const dSelf = Math.abs(s.x - b.x);
-            const dOther = otherSillBird ? Math.abs(s.x - otherSillBird.x) : 999;
-            const score = dSelf + (dOther < 18 ? 48 : 0);
-            if (score < bestScore) {
-              bestScore = score;
-              nearest = s;
+        if (b.perch?.kind === "sill" && b.phase !== "hopping" && (b.peckState || settledSeeds.length > 0)) {
+          if (!b.peckState) {
+            // Pick closest grain not directly under another pecking bird
+            const otherSillBird = birds.find((o) => o !== b && o.perch?.kind === "sill");
+            let nearest = settledSeeds[0];
+            let bestScore = Infinity;
+            for (const s of settledSeeds) {
+              const dSelf = Math.abs(s.x - b.x);
+              const dOther = otherSillBird ? Math.abs(s.x - otherSillBird.x) : 999;
+              const score = dSelf + (dOther < 18 ? 48 : 0);
+              if (score < bestScore) {
+                bestScore = score;
+                nearest = s;
+              }
             }
-          }
-          const minD = Math.abs(nearest.x - b.x);
-          if (minD > 16) {
-            b.phase = "hopping";
-            b.peckPitch = 0;
-            b.hopData = { x0: b.x, y0: b.y, x1: nearest.x + (nearest.x > b.x ? -9 : 9), dur: 0.27, elapsed: 0 };
-            drawPerchedBird(ctx, b, isDark, nowSec, hasUnreadMail);
-            return false;
+            const minD = Math.abs(nearest.x - b.x);
+            if (minD > 16) {
+              b.phase = "hopping";
+              b.peckPitch = 0;
+              b.hopData = { x0: b.x, y0: b.y, x1: nearest.x + (nearest.x > b.x ? -9 : 9), dur: 0.27, elapsed: 0 };
+              drawPerchedBird(ctx, b, isDark, nowSec, hasUnreadMail);
+              return false;
+            }
+            b.facingLeft = nearest.x < b.x;
+            b.peckState = { elapsed: 0, dur: 0.44, pecked: false, targetId: nearest.id };
           }
           b.phase = "pecking";
-          b.facingLeft = nearest.x < b.x;
-          if (!b.peckState) b.peckState = { elapsed: 0, dur: 0.44, pecked: false };
           b.peckState.elapsed += dt;
           const pu = Math.min(1, b.peckState.elapsed / b.peckState.dur);
           b.peckPitch = Math.sin(pu * Math.PI) * 0.85;
           if (pu >= 0.48 && !b.peckState.pecked) {
             b.peckState.pecked = true;
-            const sIdx = seeds.indexOf(nearest);
-            if (sIdx >= 0) seeds.splice(sIdx, 1);
-            journal.totalFed = (journal.totalFed || 0) + 1;
-            saveJournal(journal);
-            syncJournalBadgeUi();
-            getBridge()?.studySoundscape?.playBirdPeck?.();
-            spawnMotes(nearest.x, nearest.y - 2, b.species, 2, false);
+            const target =
+              (b.peckState.targetId ? settledSeeds.find((s) => s.id === b.peckState.targetId) : null) ||
+              settledSeeds[0] ||
+              null;
+            if (target) {
+              const sIdx = seeds.indexOf(target);
+              if (sIdx >= 0) seeds.splice(sIdx, 1);
+              journal.totalFed = (journal.totalFed || 0) + 1;
+              saveJournal(journal);
+              syncJournalBadgeUi();
+              getBridge()?.studySoundscape?.playBirdPeck?.();
+              spawnMotes(target.x, target.y - 2, b.species, 2, false);
+            }
           }
           if (pu >= 1) {
             b.peckState = null;
@@ -3087,8 +3123,16 @@
     });
 
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) clearSpawnTimer();
-      else if (isWindowOpenFn()) scheduleNextSpawn(false);
+      if (document.hidden) {
+        clearSpawnTimer();
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      } else {
+        if (hasActiveVisuals()) ensureLoop();
+        if (isWindowOpenFn()) scheduleNextSpawn(false);
+      }
     });
 
     syncJournalBadgeUi();

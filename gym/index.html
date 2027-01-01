@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#F5F2EC" id="gym-theme-color">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" id="gym-apple-status-bar">
     <meta name="apple-mobile-web-app-title" content="栖光运动间">
     <title>栖光运动间 · Kinetic Room — 双人运动与体态蜕变空间</title>
     <link rel="icon" type="image/svg+xml" href="icon.svg">
@@ -25,6 +25,8 @@
             document.documentElement.classList.add("is-kinetic-dark");
             var meta = document.getElementById("gym-theme-color");
             if (meta) meta.setAttribute("content", "#0B0D11");
+            var appleMeta = document.getElementById("gym-apple-status-bar");
+            if (appleMeta) appleMeta.setAttribute("content", "black-translucent");
           }
           // Speculative zero-waterfall /gym/bootstrap prefetch (overlaps network RTT with CSS/JS download!)
           if (typeof fetch === "function") {
@@ -36,23 +38,31 @@
               })
               .catch(function () { return null; });
           }
-          // Register Instant App-Shell Service Worker immediately (caches both /gym/ and /withnana/ locally!)
+          // Register Instant App-Shell Service Worker immediately; defer reg.update() until after load + idle
           if ("serviceWorker" in navigator) {
             navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
-              .then(function (reg) { try { reg.update(); } catch (e) {} })
+              .then(function (reg) {
+                var scheduleUpdate = function () {
+                  var run = function () { try { reg.update(); } catch (e) {} };
+                  if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 4000 });
+                  else setTimeout(run, 2500);
+                };
+                if (document.readyState === "complete") scheduleUpdate();
+                else window.addEventListener("load", scheduleUpdate, { once: true });
+              })
               .catch(function () {});
           }
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="gym.css?v=20270101c">
-    <link rel="stylesheet" href="gym-guides.css?v=20270101c" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="gym-guides.css?v=20270101c"></noscript>
+    <link rel="stylesheet" href="gym.css?v=20270101d">
+    <link rel="stylesheet" href="gym-guides.css?v=20270101d" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="gym-guides.css?v=20270101d"></noscript>
     <link rel="stylesheet" href="gym-strength.css?v=20270101c">
     <!-- Idle prefetch Cottage assets for instant <20ms Gym -> Cottage return -->
     <link rel="prefetch" href="../withnana/">
-    <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20270101c">
-    <link rel="prefetch" href="../withnana/withnana.js?v=20270101c">
+    <link rel="prefetch" href="../withnana/withnana-luxury.css?v=20270101d">
+    <link rel="prefetch" href="../withnana/withnana.js?v=20270101d">
   </head>
   <body>
     <!-- Ambient Kinetic Studio Backdrop -->
@@ -467,7 +477,7 @@
               <button type="button" data-dur="60">60m</button>
               <button type="button" data-dur="90">90m</button>
             </div>
-            <input id="kr-wk-duration" type="range" min="5" max="180" step="5" value="45" class="kr-range">
+            <input id="kr-wk-duration" type="range" min="5" max="180" step="1" value="45" class="kr-range">
           </div>
 
           <div class="kr-field-grid-2">
@@ -1371,11 +1381,11 @@
     <!-- Toast Notification -->
     <div id="kr-toast" class="kr-toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="../assets/site-sso.js?v=20261207m" defer></script>
-    <script src="../assets/withnana-security.js?v=20261214s" defer></script>
+    <script src="../assets/site-sso.js?v=20270101d" defer></script>
+    <script src="../assets/withnana-security.js?v=20270101d" defer></script>
     <script src="../assets/space-presence.js?v=20270101c" defer></script>
-    <script src="gym.js?v=20270101c" defer></script>
-    <script src="gym-guides.js?v=20270101c" defer></script>
-    <script src="gym-strength.js?v=20270101c" defer></script>
+    <script src="gym.js?v=20270101d" defer></script>
+    <script src="gym-guides.js?v=20270101d" defer fetchpriority="low"></script>
+    <script src="gym-strength.js?v=20270101d" defer fetchpriority="low"></script>
   </body>
 </html>

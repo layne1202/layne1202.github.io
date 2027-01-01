@@ -526,12 +526,46 @@
     });
   }
 
+  function applyCanvasFilterFallback(ctx, x, y, w, h, filterCss) {
+    if (!filterCss || filterCss === "none") return;
+    ctx.save();
+    if (filterCss.includes("grayscale(1)")) {
+      // Lightweight monochrome fallback for browsers without CanvasRenderingContext2D.filter
+      ctx.globalCompositeOperation = "saturation";
+      ctx.fillStyle = "hsl(0, 0%, 50%)";
+      ctx.fillRect(x, y, w, h);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = "rgba(24, 20, 18, 0.06)";
+      ctx.fillRect(x, y, w, h);
+    } else if (filterCss.includes("hue-rotate(-10deg)")) {
+      // HK cinematic cool-amber tint
+      ctx.fillStyle = "rgba(42, 76, 84, 0.12)";
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = "rgba(218, 168, 108, 0.08)";
+      ctx.fillRect(x, y, w, h);
+    } else if (filterCss.includes("sepia(0.18)")) {
+      // Kodak warm golden tint
+      ctx.fillStyle = "rgba(216, 154, 84, 0.14)";
+      ctx.fillRect(x, y, w, h);
+    } else if (filterCss.includes("brightness(1.06)")) {
+      // Cream soft airy highlight
+      ctx.fillStyle = "rgba(255, 246, 232, 0.14)";
+      ctx.fillRect(x, y, w, h);
+    } else if (filterCss.includes("hue-rotate(-5deg)")) {
+      // Fuji crisp emerald-warm tint
+      ctx.fillStyle = "rgba(74, 138, 122, 0.08)";
+      ctx.fillRect(x, y, w, h);
+    }
+    ctx.restore();
+  }
+
   function drawCoverImage(ctx, img, x, y, w, h, filterCss) {
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, w, h);
     ctx.clip();
-    if (filterCss && filterCss !== "none") ctx.filter = filterCss;
+    const supportsFilter = typeof ctx.filter === "string";
+    if (supportsFilter && filterCss && filterCss !== "none") ctx.filter = filterCss;
     const ir = img.width / Math.max(1, img.height);
     const br = w / Math.max(1, h);
     let dw = w, dh = h, dx = x, dy = y;
@@ -543,6 +577,9 @@
       dy = y - (dh - h) / 2;
     }
     ctx.drawImage(img, dx, dy, dw, dh);
+    if (!supportsFilter && filterCss && filterCss !== "none") {
+      applyCanvasFilterFallback(ctx, x, y, w, h, filterCss);
+    }
     ctx.restore();
   }
 

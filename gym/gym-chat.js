@@ -109,6 +109,8 @@
     selectedStatus: { emoji: "", text: "", restDay: false },
 
     // Ultra-fast adaptive realtime sync state
+    sessionGen: 0,
+    readInFlight: false,
     pollTimer: 0,
     pollDelayMs: 1200,
     polling: false,
@@ -164,6 +166,16 @@
     return KR()?.escapeHtml ? KR().escapeHtml(s) : String(s ?? "");
   }
 
+  function safeMediaSrc(raw) {
+    if (typeof raw !== "string") return "";
+    const s = raw.trim();
+    if (!s) return "";
+    if (/^data:image\/(webp|jpeg|jpg|png|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+    if (/^\/api\/[^\s"'<>]+$/.test(s)) return s;
+    if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
+    return "";
+  }
+
   function formatMsgClock(iso) {
     if (!iso) return "";
     const ms = Date.parse(iso);
@@ -195,9 +207,9 @@
   }
 
   function renderAvatarInnerHtml(role, name) {
-    const src = getRoleAvatar(role);
+    const src = safeMediaSrc(getRoleAvatar(role));
     if (src) {
-      return `<img class="kr-av-img" src="${src}" alt="${escapeHtml(name)}">`;
+      return `<img class="kr-av-img" src="${escapeHtml(src)}" alt="${escapeHtml(name)}">`;
     }
     return `<span>${escapeHtml(getInitial(name))}</span>`;
   }
@@ -218,13 +230,17 @@
           const canvas = document.createElement("canvas");
           canvas.width = 256;
           canvas.height = 256;
-          canvas.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, 256, 256);
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#FFFDF9";
+          ctx.fillRect(0, 0, 256, 256);
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, 256, 256);
           let q = 0.82;
           let url = canvas.toDataURL("image/jpeg", q);
           while (url.length > 125000 && q > 0.4) {
             q -= 0.1;
             url = canvas.toDataURL("image/jpeg", q);
           }
+          canvas.width = canvas.height = 0;
           resolve(url);
         };
         img.src = reader.result;
@@ -267,7 +283,24 @@
     const rx = m.payload?.reactions ? JSON.stringify(m.payload.reactions) : "";
     const st = m.payload?.status || "";
     const rn = m.payload?.responseNote || "";
-    return `${m.updatedAt || ""}|${m.readAt || ""}|${m.recalled ? 1 : 0}|${m._status || ""}|${st}|${rn}|${rx}`;
+    const rr = Array.isArray(m.payload?.readyRoles) ? m.payload.readyRoles.join(",") : "";
+    const quoted = m.replyToId ? getState()?.messages?.find((x) => x.id === m.replyToId) : null;
+    const qRecalled = quoted ? (quoted.recalled ? 1 : 0) : "";
+    let wkJoined = "";
+    if (m.msgType === "workout_card" && m.payload?.workoutId) {
+      const p = m.payload;
+      const ownerOfWk = p.ownerRole || m.fromRole;
+      wkJoined = KR().hasJoinedPartnerWorkout?.({
+        id: p.workoutId,
+        ownerRole: ownerOfWk,
+        workoutDate: p.workoutDate,
+        type: p.type,
+        durationMin: p.durationMin
+      })
+        ? "1"
+        : "0";
+    }
+    return `${m.updatedAt || ""}|${m.readAt || ""}|${m.recalled ? 1 : 0}|${m._status || ""}|${st}|${rn}|${rr}|${rx}|q:${qRecalled}|j:${wkJoined}`;
   }
 
   function upsertMessages(incomingList, replaceTempId = "") {
@@ -285,6 +318,25 @@
     let newPartnerCount = 0;
     for (const m of incomingList) {
       if (!m || !m.id) continue;
+      // Reconcile matching in-flight optimistic message if a poll delivers the real row before POST resolves
+      if (!replaceTempId && !m._optimistic && !String(m.id).startsWith("tmp_") && !map.has(m.id)) {
+        const realTs = Date.parse(m.createdAt) || 0;
+        for (const [k, prevOpt] of map.entries()) {
+          if (
+            prevOpt &&
+            prevOpt._optimistic &&
+            prevOpt._status === "sending" &&
+            prevOpt.fromRole === m.fromRole &&
+            prevOpt.msgType === m.msgType &&
+            (prevOpt.textContent || "") === (m.textContent || "") &&
+            Math.abs(realTs - (Date.parse(prevOpt.createdAt) || 0)) < 60_000
+          ) {
+            map.delete(k);
+            changed = true;
+            break;
+          }
+        }
+      }
       const prev = map.get(m.id);
       if (!prev) {
         map.set(m.id, m);
@@ -357,18 +409,34 @@
 
   async function markPartnerMessagesRead() {
     const st = getState();
-    if (!st || !st.authenticated || st.activeTab !== "chat" || document.hidden) return;
+    if (!st || !st.authenticated || st.activeTab !== "chat" || document.hidden || chat.readInFlight) return;
     const partner = KR().partnerRole();
     const hasUnread = st.unreadChatCount > 0 || st.messages.some((m) => m.fromRole === partner && !m.readAt && !m.recalled);
     if (!hasUnread) return;
+    const gen = chat.sessionGen;
+    const prevUnread = st.unreadChatCount;
+    chat.readInFlight = true;
     st.unreadChatCount = 0;
     KR().renderNavBadges();
-    const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages/read`, { method: "POST" });
-    if (res.ok && res.data?.readAt) {
-      for (const m of st.messages) {
-        if (m.fromRole === partner && !m.readAt) m.readAt = res.data.readAt;
+    try {
+      const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages/read`, { method: "POST" });
+      if (gen !== chat.sessionGen || !getState()?.authenticated) return;
+      if (res.ok && res.data?.readAt) {
+        for (const m of st.messages) {
+          if (m.fromRole === partner && !m.readAt) m.readAt = res.data.readAt;
+        }
+        KR().markTabsDirty("today");
+      } else if (!res.ok) {
+        st.unreadChatCount = prevUnread;
+        KR().renderNavBadges();
       }
-      KR().markTabsDirty("today");
+    } catch {
+      if (gen === chat.sessionGen && getState()?.authenticated) {
+        st.unreadChatCount = prevUnread;
+        KR().renderNavBadges();
+      }
+    } finally {
+      chat.readInFlight = false;
     }
   }
 
@@ -401,6 +469,7 @@
   async function runIncrementalPoll(forceFull = false) {
     const st = getState();
     if (!st || !st.authenticated || document.hidden || chat.polling) return;
+    const gen = chat.sessionGen;
     chat.polling = true;
     chat.pollCount += 1;
     try {
@@ -414,6 +483,7 @@
       }
       const qs = params.toString() ? `?${params.toString()}` : "";
       const res = await KR().apiFetch(`${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages${qs}`);
+      if (gen !== chat.sessionGen || !getState()?.authenticated) return;
       if (res.ok && res.data) {
         const wasNearBottom = inChat ? isTimelineNearBottom() : true;
         if (res.data.serverTime) advanceSyncCursor(st, res.data.serverTime);
@@ -457,7 +527,9 @@
       chat.pollDelayMs = Math.min(5000, Math.max(2500, chat.pollDelayMs));
     } finally {
       chat.polling = false;
-      scheduleNextPoll();
+      if (gen === chat.sessionGen && getState()?.authenticated) {
+        scheduleNextPoll();
+      }
     }
   }
 
@@ -475,7 +547,7 @@
     if (avBtn) {
       avBtn.classList.toggle("is-him", other === "him");
       avBtn.classList.toggle("is-her", other === "her");
-      avBtn.classList.toggle("has-photo", Boolean(getRoleAvatar(other)));
+      avBtn.classList.toggle("has-photo", Boolean(safeMediaSrc(getRoleAvatar(other))));
       avBtn.innerHTML = renderAvatarInnerHtml(other, otherName);
     }
     const nameEl = $("kr-chat-partner-name");
@@ -643,9 +715,10 @@
     }
 
     if (msg.msgType === "photo") {
+      const safePhoto = safeMediaSrc(p.imageData);
       return `
         <div class="kr-chat-photo-card" data-photo-zoom="${escapeHtml(msg.id)}">
-          <img src="${p.imageData || ""}" alt="${escapeHtml(p.caption || "随手拍")}" loading="lazy" decoding="async">
+          ${safePhoto ? `<img src="${escapeHtml(safePhoto)}" alt="${escapeHtml(p.caption || "随手拍")}" loading="lazy" decoding="async">` : `<div class="kr-chat-photo-cap">图片暂不可用</div>`}
           ${p.caption ? `<div class="kr-chat-photo-cap">${escapeHtml(p.caption)}</div>` : ""}
         </div>`;
     }
@@ -842,7 +915,7 @@
             ? `<span class="kr-msg-read">${escapeHtml(otherName)} 已看见 ✦</span>`
             : "";
     const rowCls = `kr-msg-row${isMine ? " is-me" : ""} is-${msg.fromRole}${msg._status === "sending" ? " is-sending" : ""}`;
-    const hasAvPhoto = Boolean(getRoleAvatar(msg.fromRole));
+    const hasAvPhoto = Boolean(safeMediaSrc(getRoleAvatar(msg.fromRole)));
     return `
       <div class="${rowCls}" data-msg-id="${escapeHtml(msg.id)}">
         <button type="button" class="kr-msg-av is-${msg.fromRole}${hasAvPhoto ? " has-photo" : ""}" data-msg-avatar="${msg.fromRole}" title="${isMine ? "点击更换我的头像" : `双击拍一拍 ${escapeHtml(senderName)}`}">${renderAvatarInnerHtml(msg.fromRole, senderName)}</button>
@@ -1034,6 +1107,7 @@
   function swapOptimisticRowInDom(tempId, realMsg, me, otherName) {
     const tl = $("kr-chat-timeline");
     if (!tl) return false;
+    if (chat.renderedOrder.includes(realMsg.id)) return false;
     const row = tl.querySelector(`[data-msg-id="${CSS.escape(tempId)}"]`);
     if (!row) return false;
     const idx = chat.renderedOrder.indexOf(tempId);
@@ -1081,8 +1155,13 @@
   async function drainSendQueue() {
     if (chat.sendingQueue) return;
     chat.sendingQueue = true;
+    const gen = chat.sessionGen;
     try {
       while (chat.sendQueue.length) {
+        if (gen !== chat.sessionGen || !getState()?.authenticated) {
+          while (chat.sendQueue.length) chat.sendQueue.shift()?.resolve(null);
+          break;
+        }
         const job = chat.sendQueue.shift();
         const st = getState();
         if (!st) { job.resolve(null); continue; }
@@ -1096,6 +1175,10 @@
           });
         } catch {
           res = { ok: false, data: null };
+        }
+        if (gen !== chat.sessionGen || !getState()?.authenticated) {
+          job.resolve(null);
+          continue;
         }
         if (!res?.ok || !res.data?.message) {
           // Keep message visible with 1-tap retry instead of losing user's message!
@@ -1129,7 +1212,7 @@
         if (st.activeTab === "chat") {
           const swapped = deltas.length === 0 && swapOptimisticRowInDom(job.tempId, realMsg, me, otherName);
           if (!swapped) {
-            renderTimeline({ stickBottom: wasNearBottom, smooth: newPartnerCount > 0 });
+            renderTimeline({ forceFull: true, stickBottom: wasNearBottom, smooth: newPartnerCount > 0 });
           }
           if (newPartnerCount > 0) {
             KR().playKineticBeep?.(680, 50);
@@ -1148,6 +1231,8 @@
   async function interactMessage(msgId, payload) {
     if (!msgId || msgId.startsWith("tmp_")) return null;
     const st = getState();
+    if (!st?.authenticated) return null;
+    const gen = chat.sessionGen;
     const target = st?.messages?.find((m) => m.id === msgId);
     let rollbackSnapshot = null;
 
@@ -1171,6 +1256,7 @@
       `${KR().GYM_CLIENT_CONSTRAINTS.GYM_BASE}/messages/${encodeURIComponent(msgId)}/interact`,
       { method: "POST", body: JSON.stringify(payload) }
     );
+    if (gen !== chat.sessionGen || !getState()?.authenticated) return null;
     if (!res.ok || !res.data?.message) {
       if (target && rollbackSnapshot !== null) {
         try { target.payload.reactions = JSON.parse(rollbackSnapshot); } catch {}
@@ -1225,6 +1311,7 @@
 
   /* ==================== COMPOSER DRAWERS & REPLY ==================== */
   function setDrawer(name) {
+    const stick = isTimelineNearBottom();
     chat.activeDrawer = chat.activeDrawer === name ? "" : name;
     const stDr = $("kr-chat-sticker-drawer");
     const plDr = $("kr-chat-plus-drawer");
@@ -1232,6 +1319,9 @@
     if (plDr) plDr.hidden = chat.activeDrawer !== "plus";
     $("kr-chat-sticker-toggle")?.classList.toggle("is-active", chat.activeDrawer === "sticker");
     $("kr-chat-tray-toggle")?.classList.toggle("is-active", chat.activeDrawer === "plus");
+    if (stick) {
+      requestAnimationFrame(() => scrollToBottom(false));
+    }
   }
 
   function syncComposerButtons() {
@@ -1262,16 +1352,37 @@
   }
 
   /* ==================== MESSAGE CONTEXT ACTION POPOVER ==================== */
+  function positionMsgMenu() {
+    const menu = $("kr-chat-msg-menu");
+    if (!menu || menu.hidden) return;
+    const vv = window.visualViewport;
+    if (vv) {
+      const kbInset = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
+      if (kbInset > 32) {
+        const clamped = Math.min(Math.max(92, Math.round(kbInset + 18)), Math.max(92, window.innerHeight - 160));
+        menu.style.bottom = `${clamped}px`;
+      } else {
+        menu.style.bottom = "";
+      }
+    } else {
+      menu.style.bottom = "";
+    }
+  }
+
   function hideMsgMenu() {
     chat.menuMsgId = "";
     const m = $("kr-chat-msg-menu");
-    if (m) m.hidden = true;
+    if (m) {
+      m.hidden = true;
+      m.style.bottom = "";
+    }
   }
 
   function openMsgMenu(msgId) {
     const st = getState();
     const msg = st?.messages?.find((x) => x.id === msgId);
-    if (!msg || msg.recalled) return;
+    if (!msg || msg.recalled || msg._optimistic || String(msg.id || "").startsWith("tmp_")) return;
+    $("kr-chat-input")?.blur?.();
     chat.menuMsgId = msgId;
     const menu = $("kr-chat-msg-menu");
     const strip = $("kr-chat-react-strip");
@@ -1285,17 +1396,24 @@
     const recallBtn = $("kr-chat-menu-recall");
     const canRecall = msg.fromRole === KR().myRole() && Date.now() - (Date.parse(msg.createdAt) || 0) <= 120_000;
     if (recallBtn) recallBtn.hidden = !canRecall;
-    if (menu) menu.hidden = false;
+    if (menu) {
+      menu.hidden = false;
+      positionMsgMenu();
+    }
   }
 
   /* ==================== VOICE NOTE RECORDER & PLAYBACK ==================== */
   function stopAudioPlayback() {
     if (chat.audioEl) {
-      try {
-        chat.audioEl.pause();
-        chat.audioEl.currentTime = 0;
-      } catch {}
+      const prev = chat.audioEl;
       chat.audioEl = null;
+      try {
+        prev.onended = null;
+        prev.onerror = null;
+        prev.pause();
+        prev.currentTime = 0;
+        prev.src = "";
+      } catch {}
     }
     chat.playingMsgId = "";
     document.querySelectorAll(".kr-voice-bubble.is-playing").forEach((b) => {
@@ -1323,12 +1441,17 @@
       const ico = btn.querySelector(".kr-voice-play-ico");
       if (ico) ico.textContent = "❚❚";
     }
-    audio.onended = stopAudioPlayback;
+    audio.onended = () => {
+      if (chat.audioEl !== audio) return;
+      stopAudioPlayback();
+    };
     audio.onerror = () => {
+      if (chat.audioEl !== audio) return;
       stopAudioPlayback();
       KR().showToast("当前浏览器暂不支持播放该语音格式");
     };
     audio.play().catch(() => {
+      if (chat.audioEl !== audio) return;
       stopAudioPlayback();
       KR().showToast("点击允许播放语音");
     });
@@ -1392,7 +1515,7 @@
         cleanupRecorder();
         return;
       }
-      const mimeCandidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+      const mimeCandidates = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
       const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream);
 
@@ -1599,7 +1722,7 @@
     const myName = KR().roleName(me);
     const pv = $("kr-status-av-preview");
     const resetBtn = $("kr-status-av-reset");
-    const hasPhoto = Boolean(getRoleAvatar(me));
+    const hasPhoto = Boolean(safeMediaSrc(getRoleAvatar(me)));
     if (pv) {
       pv.classList.toggle("is-him", me === "him");
       pv.classList.toggle("is-her", me === "her");
@@ -1684,17 +1807,32 @@
     const inp = $("kr-chat-input");
     if (!inp || !inp.value) return;
     const val = inp.value;
-    if (typeof Intl !== "undefined" && Intl.Segmenter) {
-      const segs = [...new Intl.Segmenter("zh", { granularity: "grapheme" }).segment(val)].map((s) => s.segment);
-      segs.pop();
-      inp.value = segs.join("");
-    } else {
-      const arr = [...val];
-      arr.pop();
-      inp.value = arr.join("");
+    const start = typeof inp.selectionStart === "number" ? inp.selectionStart : val.length;
+    const end = typeof inp.selectionEnd === "number" ? inp.selectionEnd : val.length;
+    let nextCaret = start;
+    if (end > start) {
+      inp.value = val.slice(0, start) + val.slice(end);
+      nextCaret = start;
+    } else if (start > 0) {
+      const before = val.slice(0, start);
+      const after = val.slice(end);
+      let trimmedBefore;
+      if (typeof Intl !== "undefined" && Intl.Segmenter) {
+        const segs = [...new Intl.Segmenter("zh", { granularity: "grapheme" }).segment(before)].map((s) => s.segment);
+        segs.pop();
+        trimmedBefore = segs.join("");
+      } else {
+        const arr = [...before];
+        arr.pop();
+        trimmedBefore = arr.join("");
+      }
+      inp.value = trimmedBefore + after;
+      nextCaret = trimmedBefore.length;
     }
+    try { inp.setSelectionRange(nextCaret, nextCaret); } catch {}
     inp.style.height = "auto";
     inp.style.height = `${Math.min(112, inp.scrollHeight)}px`;
+    inp.style.overflowY = inp.scrollHeight > 112 ? "auto" : "hidden";
     syncComposerButtons();
   }
 
@@ -1824,6 +1962,13 @@
       }
     });
 
+    // Anchor scroll-to-bottom pill cleanly inside composer wrap so open drawers never overlap it
+    const scrollBtn = $("kr-chat-scroll-bottom");
+    const composerWrap = $("kr-chat-composer-wrap");
+    if (scrollBtn && composerWrap && scrollBtn.parentElement !== composerWrap) {
+      composerWrap.insertBefore(scrollBtn, composerWrap.firstChild);
+    }
+
     // Timeline Scroll & Delegated Interactions
     const tl = $("kr-chat-timeline");
     tl?.addEventListener("scroll", () => {
@@ -1934,7 +2079,7 @@
         KR()
           .joinPartnerWorkout?.(chatJoin.dataset.chatJoinWk)
           ?.finally(() => {
-            renderTimeline({ stickBottom: true, smooth: true });
+            renderTimeline({ stickBottom: isTimelineNearBottom() });
           });
         return;
       }
@@ -2094,8 +2239,9 @@
       if (photoCard) {
         ev.stopPropagation();
         const msg = getState()?.messages?.find((m) => m.id === photoCard.dataset.photoZoom);
-        if (msg?.payload?.imageData) {
-          $("kr-chat-lb-img").src = msg.payload.imageData;
+        const safeSrc = safeMediaSrc(msg?.payload?.imageData);
+        if (safeSrc) {
+          $("kr-chat-lb-img").src = safeSrc;
           $("kr-chat-lb-caption").textContent = msg.payload.caption || "随手拍";
           KR().openModal("kr-chat-lightbox");
         }
@@ -2144,6 +2290,16 @@
         hideMsgMenu();
       }
     });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && chat.menuMsgId) {
+        ev.preventDefault();
+        hideMsgMenu();
+      }
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", positionMsgMenu);
+      window.visualViewport.addEventListener("scroll", positionMsgMenu);
+    }
 
     // Composer Input, Enter-to-Send & Voice Mode Toggle
     const inp = $("kr-chat-input");
@@ -2411,6 +2567,8 @@
           renderHeader();
           renderTimeline({ forceFull: true });
           KR().showToast("已恢复默认文字头像", 1800);
+        } else {
+          KR().showToast(res?.data?.error || "恢复默认头像失败", 2200);
         }
       } finally {
         btn.disabled = false;
@@ -2446,6 +2604,8 @@
           renderHeader();
           KR().closeModal("kr-chat-status-modal");
           KR().showToast("已清除当前状态");
+        } else {
+          KR().showToast(res?.data?.error || "清除状态失败，请重试", 2200);
         }
       } finally {
         btn.disabled = false;
@@ -2478,6 +2638,8 @@
           renderHeader();
           KR().closeModal("kr-chat-status-modal");
           KR().showToast(body.restDay ? "已开启温柔休整日 · 连胜保护盾生效 🫖🛡️" : "状态与拍一拍已更新 ✦", 2200);
+        } else {
+          KR().showToast(res?.data?.error || "保存状态失败，请重试", 2200);
         }
       } finally {
         if (subBtn) subBtn.disabled = false;
@@ -2512,6 +2674,8 @@
   /* ==================== PUBLIC HOOKS CALLED BY gym.js ==================== */
   window.KineticChat = {
     onBoot() {
+      chat.sessionGen += 1;
+      chat.readInFlight = false;
       bindChatEvents();
       renderHeader();
       // Start lightweight background unread-badge sync even when starting on 「此刻」 tab!
@@ -2543,6 +2707,8 @@
       }
     },
     onLogout() {
+      chat.sessionGen += 1;
+      chat.readInFlight = false;
       stopPolling();
       stopAudioPlayback();
       cleanupRecorder();

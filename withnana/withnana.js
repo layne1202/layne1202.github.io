@@ -496,13 +496,38 @@
       }, waitMs);
     };
 
-    el.onmouseenter = () => {
+    el.onpointerenter = (ev) => {
+      if (ev.pointerType !== "mouse") return;
       if (toastTimer) { window.clearTimeout(toastTimer); toastTimer = 0; }
     };
-    el.onmouseleave = () => {
+    el.onpointerleave = (ev) => {
+      if (ev.pointerType !== "mouse") return;
       if (!el.hidden && el.classList.contains("is-visible")) scheduleHide(1600);
     };
+    el.onclick = (ev) => {
+      if (ev.target?.closest?.(".wn-toast-act")) return;
+      dismissToastNow();
+    };
     scheduleHide(duration);
+  }
+
+  function showSwUpdateToast() {
+    window.__WN_SW_UPDATE_READY = false;
+    showToast("✨ 小屋已更新至最新版，保存完当前内容后点击刷新", {
+      duration: 15000,
+      action: {
+        label: "立即刷新",
+        onClick: () => {
+          window.__WN_SW_RELOADING = true;
+          location.reload();
+        }
+      }
+    });
+  }
+  window.__WN_SHOW_SW_UPDATE_TOAST = showSwUpdateToast;
+  window.addEventListener("wn-sw-update-ready", showSwUpdateToast);
+  if (window.__WN_SW_UPDATE_READY) {
+    window.setTimeout(showSwUpdateToast, 600);
   }
 
   async function apiFetch(subPath, opts = {}) {
@@ -577,11 +602,27 @@
     return `lut-${filterStyle}`;
   }
 
+  function hasBlockingOverlay() {
+    if (document.documentElement.classList.contains("wn-portal-open")) return true;
+    if ([...document.querySelectorAll(".wn-modal, .kr-modal")].some((m) => !m.hidden)) return true;
+    const cinemaOpen = !($("wn-cinema-overlay")?.hidden ?? true);
+    const storyOpen = !($("wn-story-cinema")?.hidden ?? true);
+    const nyeOpen = !($("wn-nye-gala")?.hidden ?? true);
+    return cinemaOpen || storyOpen || nyeOpen;
+  }
+
+  function syncVisualOverlayPause() {
+    const paused = hasBlockingOverlay();
+    try { cottage?.setOverlayPaused?.(paused); } catch {}
+    try { realMap?.setOverlayPaused?.(paused); } catch {}
+  }
+
   function openModal(id) {
     const el = $(id);
     if (!el) return;
     el.hidden = false;
     document.body.style.overflow = "hidden";
+    syncVisualOverlayPause();
   }
 
   function closeModal(id) {
@@ -592,6 +633,11 @@
       realMap.selectMode = false;
       realMap.coverPickMode = false;
       realMap.selectedPhotoIds?.clear?.();
+    } else if (id === "wn-upload-modal") {
+      if (state.developRaf) {
+        cancelAnimationFrame(state.developRaf);
+        state.developRaf = 0;
+      }
     } else if (id === "wn-lightbox-modal") {
       // Release high-res decoded GPU image buffer immediately when lightbox closes
       const lbImg = $("wn-lb-img");
@@ -600,13 +646,17 @@
       const pc = $("wn-postcard-canvas");
       if (pc) { pc.width = 0; pc.height = 0; }
     } else if (id === "wn-footprint-report-modal") {
+      footprintReport?.releaseBuffer?.();
       const rc = $("wn-rep-canvas");
       if (rc) { rc.width = 0; rc.height = 0; }
     }
-    const anyOpen = [...document.querySelectorAll(".wn-modal")].some((m) => !m.hidden);
-    if (!anyOpen && $("wn-cinema-overlay")?.hidden) {
+    const anyOpen = [...document.querySelectorAll(".wn-modal, .kr-modal")].some((m) => !m.hidden);
+    const cinemaOpen = !($("wn-cinema-overlay")?.hidden ?? true);
+    const storyOpen = !($("wn-story-cinema")?.hidden ?? true);
+    if (!anyOpen && !cinemaOpen && !storyOpen) {
       document.body.style.overflow = "";
     }
+    syncVisualOverlayPause();
   }
 
   function setFmnDirty(flag) {
@@ -1232,14 +1282,17 @@
     renderAll();
     cottage?.setActive(state.activeTab === "now");
     cottage?.checkLiveSyncFromState?.();
+    const openOuterLightboxById = openLightboxById;
     window.WithNanaChatBridge?.onCottageBoot?.(state, {
       showToast,
       switchTab,
+      getPhotoThumbSrc,
+      warmPhotoThumbnails,
+      onOverlayToggle: syncVisualOverlayPause,
       openLightboxById: (pid, openBack = false) => {
         const list = state.photos.filter((p) => !p.isSealed);
-        const idx = list.findIndex((p) => p.id === pid);
-        if (idx === -1) return;
-        openLightbox(list, idx);
+        if (!list.some((p) => p.id === pid)) return;
+        openOuterLightboxById(pid, list);
         if (openBack) {
           state.lightboxFlipped = true;
           renderLightboxCurrent();
@@ -1386,6 +1439,9 @@
     ALL_TABS.forEach((t) => dirtyTabs.add(t));
     setFmnDirty(false);
     clearSwrBootSnapshot();
+    try { localStorage.removeItem("kinetic-swr-v2"); } catch {}
+    try { sessionStorage.removeItem("kinetic-swr-v1"); } catch {}
+    try { sessionStorage.removeItem("study-bootstrap-swr-v1"); } catch {}
     try { localStorage.removeItem(WEATHER_CACHE_KEY); } catch {}
     try { sessionStorage.removeItem(WEATHER_CACHE_KEY); } catch {}
 
@@ -1453,7 +1509,7 @@
     });
   }
 
-  function loadScriptOnce(src) {
+  function loadScriptOnce(src, opts = {}) {
     return new Promise((resolve, reject) => {
       const existing = document.querySelector(`script[data-lazy-src="${src}"]`);
       if (existing) {
@@ -1465,6 +1521,10 @@
       const s = document.createElement("script");
       s.src = src;
       s.async = false;
+      if (opts && opts.fetchPriority) {
+        s.fetchPriority = opts.fetchPriority;
+        s.setAttribute("fetchpriority", opts.fetchPriority);
+      }
       s.dataset.lazySrc = src;
       s.onload = () => { s.dataset.loaded = "1"; resolve(); };
       s.onerror = () => reject(new Error(`Failed to load ${src}`));
@@ -1478,10 +1538,10 @@
       mapEngineLoadPromise = (async () => {
         await loadStyleOnce("vendor/leaflet/leaflet.css?v=1.9.4");
         if (typeof window.L === "undefined") {
-          await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4");
+          await loadScriptOnce("vendor/leaflet/leaflet.js?v=1.9.4", { fetchPriority: "low" });
         }
         if (typeof window.WithNanaMapController === "undefined") {
-          await loadScriptOnce("withnana-map.js?v=20270101c");
+          await loadScriptOnce("withnana-map.js?v=20270101d", { fetchPriority: "low" });
         }
         if (!realMap && window.WithNanaMapController) {
           realMap = new window.WithNanaMapController({
@@ -1518,7 +1578,7 @@
     if (!reportLoadPromise) {
       reportLoadPromise = (async () => {
         if (typeof window.WithNanaFootprintReport === "undefined") {
-          await loadScriptOnce("withnana-report.js?v=20261208i");
+          await loadScriptOnce("withnana-report.js?v=20270101d", { fetchPriority: "low" });
         }
         if (!footprintReport && window.WithNanaFootprintReport) {
           footprintReport = new window.WithNanaFootprintReport({
@@ -4457,6 +4517,7 @@
     state.cinemaPlaying = true;
     $("wn-cinema-overlay").hidden = false;
     document.body.style.overflow = "hidden";
+    syncVisualOverlayPause();
     renderCinemaFrame();
     restartCinemaTimer();
   }
@@ -4514,9 +4575,13 @@
     state.cinemaTimer = 0;
     DATA.CinemaAudio.stop();
     $("wn-cinema-sound-btn").textContent = "♫ 声景：静音";
+    const cImg = $("wn-cinema-img");
+    if (cImg) cImg.removeAttribute("src");
     $("wn-cinema-overlay").hidden = true;
-    const anyModalOpen = [...document.querySelectorAll(".wn-modal")].some((m) => !m.hidden);
-    if (!anyModalOpen) document.body.style.overflow = "";
+    const anyModalOpen = [...document.querySelectorAll(".wn-modal, .kr-modal")].some((m) => !m.hidden);
+    const storyOpen = !($("wn-story-cinema")?.hidden ?? true);
+    if (!anyModalOpen && !storyOpen) document.body.style.overflow = "";
+    syncVisualOverlayPause();
   }
 
   /* ==================== POSTCARD & 4-STRIP FILM PRINTER ==================== */
@@ -5170,18 +5235,31 @@
     });
 
     // Lazy-Loaded Wedding Keepsake Suite (0 KB initial boot cost — loads strictly on demand!)
+    async function fetchFullPhoto(photoId) {
+      if (!photoId) return "";
+      const cached = state.fullPhotoCache.get(photoId);
+      if (cached) return cached;
+      const res = await apiFetch(`/photos/${encodeURIComponent(photoId)}`);
+      const imgData = res.ok ? res.data?.photo?.imageData || "" : "";
+      if (imgData) state.fullPhotoCache.set(photoId, imgData);
+      return imgData;
+    }
+
     let weddingSuite = null;
     async function ensureWeddingSuite() {
       if (weddingSuite) return weddingSuite;
       if (typeof window.WithNanaWeddingSuite !== "function") {
-        await loadScriptOnce("withnana-wedding.js?v=20261207i");
+        await loadScriptOnce("withnana-wedding.js?v=20270101d", { fetchPriority: "low" });
       }
       if (typeof window.WithNanaWeddingSuite === "function") {
         weddingSuite = new window.WithNanaWeddingSuite({
           getState: () => state,
           openModal,
           closeModal,
-          showToast
+          showToast,
+          getPhotoThumbSrc,
+          fetchFullPhoto,
+          onOverlayToggle: syncVisualOverlayPause
         });
       }
       return weddingSuite;
@@ -6498,11 +6576,17 @@
             today: data.today,
             weekStart: data.weekStart,
             workouts: (data.workouts || []).slice(0, 40),
-            photos: (data.photos || []).slice(0, 8),
+            photos: (data.photos || []).filter((p) => p && p.visibility !== "private").slice(0, 8).map(({ imageData: _img, ...rest }) => rest),
             metrics: (data.metrics || []).slice(0, 30),
             goals: data.goals,
             cheers: (data.cheers || []).slice(0, 20),
-            messages: (data.messages || []).slice(0, 20),
+            messages: (data.messages || []).slice(-20).map((m) => {
+              if (!m || !m.payload) return m;
+              const p = { ...m.payload };
+              if (typeof p.imageData === "string" && p.imageData.length > 2000) delete p.imageData;
+              if (typeof p.audioData === "string" && p.audioData.length > 2000) delete p.audioData;
+              return { ...m, payload: p };
+            }),
             coupons: data.coupons || [],
             activeInvites: data.activeInvites || [],
             restDays: data.restDays,
@@ -6512,7 +6596,9 @@
           }
         };
         const raw = JSON.stringify(snap);
-        if (raw.length <= 150000) sessionStorage.setItem("kinetic-swr-v1", raw);
+        if (raw.length <= 240000) {
+          try { localStorage.setItem("kinetic-swr-v2", raw); } catch {}
+        }
       })
       .catch(() => {});
   }
@@ -6688,7 +6774,7 @@
       nativeNote.textContent = volPct <= 0 ? "已静音 · 点左侧图标恢复" : "后台播放中 · 手机侧键调音量";
     }
     if (muteIco) {
-      muteIco.innerHTML = volPct <= 0 ? PV_SVG.volMute : volPct <= 40 ? PV_SVG.volLow : PV_SVG.volHigh;
+      muteIco.innerHTML = (volPct <= 0 || ms.localMuted) ? PV_SVG.volMute : volPct <= 40 ? PV_SVG.volLow : PV_SVG.volHigh;
     }
   }
 
@@ -6732,14 +6818,26 @@
       if (act === "toggle") {
         const ms = audio.getMusicState();
         if (ms.playing) {
-          audio.pauseCloudTrack();
-          cottage?.broadcastLiveSync?.({ playing: false, track: ms.track, positionSec: ms.currentTime });
+          if (cottage?.coListeningWith) {
+            audio.setLocalMute?.(true);
+            audio.pauseCloudTrack();
+            showToast(`🔇 已仅本机静音暂停，不打扰${cottage.coListeningWith}继续听歌`, 2400);
+          } else {
+            audio.pauseCloudTrack();
+            cottage?.broadcastLiveSync?.({ playing: false, track: ms.track, positionSec: ms.currentTime });
+          }
         } else if (ms.track) {
+          if (audio.localMuted) audio.setLocalMute?.(false);
+          if (cottage) {
+            cottage.coListeningWith = "";
+            cottage.remoteLiveSync = null;
+          }
           const ok = await audio.playCloudTrack(ms.track, { fadeIn: true });
           if (ok) cottage?.broadcastLiveSync?.({ playing: true, track: ms.track, positionSec: ms.currentTime });
         } else if (audio.hasActiveSound?.()) {
           audio.stopAll?.();
         } else if (cottage?.playTrackByOffset) {
+          if (audio.localMuted) audio.setLocalMute?.(false);
           const subEl = $("wn-pv-sub");
           if (subEl) subEl.textContent = "正在调取云端黑胶…";
           const started = await cottage.playTrackByOffset(0);
@@ -6755,9 +6853,11 @@
         if (ms.track?.id) cottage?.toggleTrackFavorite?.(ms.track.id);
         syncPortalVinylUi();
       } else if (act === "prev") {
+        if (audio.localMuted) audio.setLocalMute?.(false);
         await cottage?.playTrackByOffset?.(-1);
         syncPortalVinylUi();
       } else if (act === "next") {
+        if (audio.localMuted) audio.setLocalMute?.(false);
         await cottage?.playTrackByOffset?.(1);
         syncPortalVinylUi();
       } else if (act === "mute") {
@@ -6961,8 +7061,9 @@
     document.documentElement.classList.add("wn-portal-open");
     requestAnimationFrame(() => portalEl.classList.add("is-visible"));
 
-    // Pause Cottage visual loops (RAF/pet canvas) to save GPU while keeping CottageAudio playing!
+    // Pause Cottage & Map visual loops (RAF/pet canvas/glider) to save GPU while keeping CottageAudio playing!
     try { cottage?.setActive?.(false); } catch {}
+    syncVisualOverlayPause();
 
     const audio = ensurePortalAudioHooks();
     if (portalState.unsub) { try { portalState.unsub(); } catch {} portalState.unsub = null; }
@@ -7060,6 +7161,7 @@
     if (state.activeTab === "now") {
       try { cottage?.setActive?.(true); } catch {}
     }
+    syncVisualOverlayPause();
     if (state.authenticated) {
       try { cottage?.notifyPresenceEnter?.(); } catch {}
       refreshLivePulse(closingRoom === "gym").catch(() => {});

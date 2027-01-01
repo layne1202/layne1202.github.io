@@ -102,7 +102,10 @@
       (todayEntry?.wordCount || 0) + todayDiaries.reduce((sum, d) => sum + (d.wordCount || 0), 0);
 
     const habits = (st.habits || []).filter((h) => !h.archived);
-    const doneToday = (st.habitLogs || []).filter((l) => l.logDate === todayStr && l.completed).length;
+    const activeHabitIds = new Set(habits.map((h) => h.id));
+    const doneToday = (st.habitLogs || []).filter(
+      (l) => l.logDate === todayStr && l.completed && activeHabitIds.has(l.habitId)
+    ).length;
 
     const mitGrid = (todayEntry?.grids || []).find((g) => /明日|锚点|MIT/i.test(g.prompt || ""));
     const mitText = (mitGrid?.content || "").trim();
@@ -119,7 +122,7 @@
     if (statsRow) {
       statsRow.innerHTML = `
         <span class="goodnight-stat-pill">今日落墨 ${totalWords.toLocaleString()} 字</span>
-        <span class="goodnight-stat-pill">日课印章 ${doneToday}/${Math.max(habits.length, 5)}</span>
+        <span class="goodnight-stat-pill">日课印章 ${doneToday}/${habits.length}</span>
         <span class="goodnight-stat-pill">台灯已熄 · 沉香已收</span>
       `;
     }
@@ -639,7 +642,7 @@
       .map((it, idx) => {
         const snippet = it.excerpt.replace(/\n+/g, " ").slice(0, 150);
         return `
-          <article class="thread-node${it.kind === "diary" ? " is-diary" : ""}" data-thread-idx="${idx}" tabindex="0">
+          <article class="thread-node${it.kind === "diary" ? " is-diary" : ""}" data-thread-idx="${idx}" role="button" tabindex="0">
             <div class="thread-node-meta">
               <span>${escapeHtml(it.date)} · ${escapeHtml(it.typeLabel)}</span>
               <span>${it.wordCount} 字${it.tags.length ? ` · ${it.tags.slice(0, 3).map((t) => `#${escapeHtml(t)}`).join(" ")}` : ""}</span>
@@ -650,19 +653,29 @@
       })
       .join("");
 
+    const openThreadNode = (node) => {
+      const item = matched[Number(node.dataset.threadIdx)];
+      if (!item) return;
+      if (item.kind === "entry") {
+        const allEntries = bridge()?.state?.entries || [];
+        const eIdx = allEntries.findIndex((e) => e.id === item.id);
+        if (eIdx >= 0) bridge()?.openEntryModal?.(allEntries, eIdx);
+      } else {
+        bridge()?.switchView?.("diary");
+        diaryApi()?.loadDiaryIntoEditor?.(item.raw);
+      }
+    };
+
     listEl.querySelectorAll("[data-thread-idx]").forEach((node) => {
       node.addEventListener("click", (ev) => {
         if (ev.target.closest?.("[data-wikilink]")) return;
-        const item = matched[Number(node.dataset.threadIdx)];
-        if (!item) return;
-        if (item.kind === "entry") {
-          const allEntries = bridge()?.state?.entries || [];
-          const eIdx = allEntries.findIndex((e) => e.id === item.id);
-          if (eIdx >= 0) bridge()?.openEntryModal?.(allEntries, eIdx);
-        } else {
-          bridge()?.switchView?.("diary");
-          diaryApi()?.loadDiaryIntoEditor?.(item.raw);
-        }
+        openThreadNode(node);
+      });
+      node.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        if (ev.target.closest?.("[data-wikilink]")) return;
+        ev.preventDefault();
+        openThreadNode(node);
       });
     });
 
@@ -1101,8 +1114,10 @@
 
   let activeColorPopoverBookKey = null;
   let activeColorPreviewSnapshot = null;
+  let spinePopoverSeq = 0;
 
   function closeSpineColorPopover(revertPreview = true, instant = false) {
+    spinePopoverSeq += 1;
     if (revertPreview && activeColorPreviewSnapshot) {
       const { bookKey, prevBg, prevIsLight } = activeColorPreviewSnapshot;
       const el = document.querySelector(`.walnut-book-spine[data-spine-book-key="${CSS.escape(bookKey)}"]`);
@@ -1157,6 +1172,7 @@
     if (!book) return;
 
     activeColorPopoverBookKey = bookKey;
+    const myPopSeq = ++spinePopoverSeq;
     const liveSpineEl = document.querySelector(`.walnut-book-spine[data-spine-book-key="${CSS.escape(bookKey)}"]`);
     if (liveSpineEl) {
       activeColorPreviewSnapshot = {
@@ -1167,6 +1183,7 @@
     }
     const coverUrl = book.readerBook?.coverDataUrl || "";
     const extractedHex = coverUrl ? (getCachedCoverColor(coverUrl) || (await extractCoverDominantColor(coverUrl))) : "";
+    if (myPopSeq !== spinePopoverSeq || activeColorPopoverBookKey !== bookKey) return;
     const currentMode = book.spineColorMode || (book.spineColor ? "custom" : "auto");
     const currentHex = normalizeHexColor(book.spineColor) || extractedHex || "#2B4742";
 
@@ -1591,6 +1608,12 @@
     }
 
     stage.querySelectorAll("[data-spine-book-key]").forEach((btn) => {
+      const updateTipSide = () => {
+        const r = btn.getBoundingClientRect();
+        btn.classList.toggle("is-tip-left", r.right + 250 > window.innerWidth);
+      };
+      btn.addEventListener("mouseenter", updateTipSide, { passive: true });
+      btn.addEventListener("focus", updateTipSide, { passive: true });
       btn.addEventListener("click", () => {
         closeSpineColorPopover();
         const key = btn.dataset.spineBookKey;
@@ -2171,6 +2194,52 @@
     card.addEventListener("mouseleave", scheduleHide);
   }
 
+  function migrateDraftDiaryArtifactsToId(detail) {
+    const id = detail?.id;
+    const diaryDate = detail?.diaryDate;
+    if (!id || !diaryDate) return;
+    const oldKey = `date:${diaryDate}`;
+    const newKey = `id:${id}`;
+    const isLocked = Boolean(detail?.isLocked);
+
+    if (lockedBookmarksMem.has(oldKey)) {
+      if (!lockedBookmarksMem.has(newKey)) lockedBookmarksMem.set(newKey, lockedBookmarksMem.get(oldKey));
+      lockedBookmarksMem.delete(oldKey);
+    }
+    const bmMap = loadJson(BOOKMARKS_KEY, {});
+    if (bmMap[oldKey]) {
+      if (isLocked) {
+        if (!lockedBookmarksMem.has(newKey)) lockedBookmarksMem.set(newKey, bmMap[oldKey]);
+      } else if (!bmMap[newKey]) {
+        bmMap[newKey] = bmMap[oldKey];
+      }
+      delete bmMap[oldKey];
+      saveJson(BOOKMARKS_KEY, bmMap);
+    }
+
+    if (lockedMarginNotesMem.has(oldKey)) {
+      const prev = lockedMarginNotesMem.get(oldKey) || [];
+      const cur = lockedMarginNotesMem.get(newKey) || [];
+      lockedMarginNotesMem.set(newKey, [...prev, ...cur]);
+      lockedMarginNotesMem.delete(oldKey);
+    }
+    const mnMap = loadJson(MARGIN_NOTES_KEY, {});
+    if (Array.isArray(mnMap[oldKey]) && mnMap[oldKey].length) {
+      if (isLocked) {
+        const cur = lockedMarginNotesMem.get(newKey) || [];
+        lockedMarginNotesMem.set(newKey, [...mnMap[oldKey], ...cur]);
+      } else {
+        const cur = Array.isArray(mnMap[newKey]) ? mnMap[newKey] : [];
+        mnMap[newKey] = [...mnMap[oldKey], ...cur];
+      }
+      delete mnMap[oldKey];
+      saveJson(MARGIN_NOTES_KEY, mnMap);
+    }
+
+    syncSilkRibbonUi();
+    renderDiaryMarginNotes();
+  }
+
   /* ============================================================================
      ORCHESTRATION & EXPORTS
      ============================================================================ */
@@ -2183,6 +2252,7 @@
     initBookshelfSpines();
     initConstellationUpgrades();
     initWikiLinkHoverPreview();
+    window.addEventListener("study:diary-saved", (ev) => migrateDraftDiaryArtifactsToId(ev?.detail));
   }
 
   function resetSession() {
@@ -2204,8 +2274,12 @@
     currentThreadItems = [];
     const marginList = $("diary-margin-list");
     if (marginList) marginList.innerHTML = "";
-    const threadList = $("review-thread-list");
+    const threadList = $("thread-timeline-list");
     if (threadList) threadList.innerHTML = "";
+    const threadSummary = $("thread-summary-bar");
+    if (threadSummary) threadSummary.textContent = "";
+    const threadPills = $("thread-topic-pills");
+    if (threadPills) threadPills.innerHTML = "";
     const islandsList = $("constellation-islands-list");
     if (islandsList) islandsList.innerHTML = "";
     try {
