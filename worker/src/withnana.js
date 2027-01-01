@@ -1389,6 +1389,7 @@ function hydrateCottageV2(row, opts = {}) {
                 trackArtist: cleanStr(prefsRaw.music.liveSync.trackArtist || "", 60),
                 positionSec: Math.max(0, Math.min(7200, Number(prefsRaw.music.liveSync.positionSec) || 0)),
                 by: prefsRaw.music.liveSync.by === "her" ? "her" : "him",
+                source: prefsRaw.music.liveSync.source === "study" ? "study" : "cottage",
                 updatedAtMs: Math.max(0, Math.floor(Number(prefsRaw.music.liveSync.updatedAtMs) || 0))
               }
             : null
@@ -5774,6 +5775,7 @@ export async function handleWithNanaRequest(request, env, path, method, helpers)
                 trackArtist: cleanStr(d.music.liveSync.trackArtist || "", 60),
                 positionSec: Math.max(0, Math.min(7200, Number(d.music.liveSync.positionSec) || 0)),
                 by: viewerRole,
+                source: d.music.liveSync.source === "study" ? "study" : "cottage",
                 updatedAtMs: Date.now()
               }
             : (cur.music?.liveSync || null)

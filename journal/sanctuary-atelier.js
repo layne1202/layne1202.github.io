@@ -6089,21 +6089,34 @@
   }
 
   let activeVinylPreset = "";
+  let vinylCloudCtrl = null;
 
   function syncVinylMixerUi() {
     const soundscape = bridge()?.studySoundscape;
-    const active = Boolean(soundscape?.isActive?.());
+    const ambientActive = Boolean(soundscape?.isActive?.());
+    const musicActive = Boolean(vinylCloudCtrl?.isPlaying?.());
+    const active = ambientActive || musicActive;
+    const currentTrack = vinylCloudCtrl?.getCurrentTrack?.() || null;
     const platter = $("vinyl-mini-platter");
     const caption = $("vinyl-status-caption");
-    const vinylBtn = $("vinyl-mixer-btn");
+    const triggers = [$("vinyl-mixer-btn"), $("vinyl-mixer-btn-mob")].filter(Boolean);
     if (platter) platter.classList.toggle("is-spinning", active);
-    if (vinylBtn) {
-      vinylBtn.classList.toggle("is-spinning", active);
-      vinylBtn.classList.toggle("is-active", active);
-    }
+    triggers.forEach((btn) => {
+      btn.classList.toggle("is-spinning", active);
+      btn.classList.toggle("is-active", active);
+      if (musicActive && currentTrack) {
+        btn.title = `正在播放 · ${currentTrack.title}${currentTrack.artist ? ` — ${currentTrack.artist}` : ""}`;
+      } else {
+        btn.title = "案头黑胶：Google 云盘唱片 · 窗声围炉声景";
+      }
+    });
     if (caption) {
-      if (!active) {
-        caption.textContent = soundscape?.penSoundEnabled ? "静默背景 · 落笔沙沙已开" : "静默候听 · 点击预设轻启";
+      if (musicActive && currentTrack) {
+        caption.textContent = ambientActive
+          ? `黑胶轻播 · ${currentTrack.title}（配声景）`
+          : `正在播放 · ${currentTrack.title}`;
+      } else if (!ambientActive) {
+        caption.textContent = soundscape?.penSoundEnabled ? "静默候听 · 落笔沙沙已开" : "静默候听 · 云盘黑胶与自然声景";
       } else {
         const names = [];
         if (soundscape?.windowAudio?.enabled) {
@@ -6114,45 +6127,865 @@
           const sl = document.querySelector(`#vinyl-mixer-popover [data-sound-track="${k}"]`);
           if (sl && Number(sl.value) > 0) names.push(label);
         }
-        caption.textContent = names.length ? `正在轻播 · ${names.slice(0, 3).join(" / ")}` : "氛围轻声播放中";
+        caption.textContent = names.length ? `自然声景 · ${names.slice(0, 3).join(" / ")}` : "氛围轻声播放中";
       }
     }
-    if (!active) activeVinylPreset = "";
+    if (!ambientActive) activeVinylPreset = "";
     document.querySelectorAll("[data-vinyl-preset]").forEach((btn) => {
-      btn.classList.toggle("is-active", active && btn.dataset.vinylPreset === activeVinylPreset);
+      btn.classList.toggle("is-active", ambientActive && btn.dataset.vinylPreset === activeVinylPreset);
     });
   }
 
   function initVinylSoundscapeMixer() {
-    const btn = $("vinyl-mixer-btn");
+    const deskBtn = $("vinyl-mixer-btn");
+    const mobBtn = $("vinyl-mixer-btn-mob");
     const pop = $("vinyl-mixer-popover");
-    if (!btn || !pop) return;
+    if ((!deskBtn && !mobBtn) || !pop) return;
+
+    const triggerBtns = [deskBtn, mobBtn].filter(Boolean);
+    const VINYL_PREFS_KEY = "study-vinyl-prefs-v1";
+    const MAX_VINYL_GAIN = 0.85;
+    const MODE_ORDER = ["shuffle", "list", "single"];
+    const MODE_META = {
+      shuffle: {
+        label: "随机播放",
+        svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>'
+      },
+      list: {
+        label: "列表循环",
+        svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>'
+      },
+      single: {
+        label: "单曲循环",
+        svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11.6 10.2l1.1-.7v5"/></svg>'
+      }
+    };
+
+    const escapeVinylHtml = (s) =>
+      String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
+    const fmtSec = (sec) => {
+      if (!Number.isFinite(sec) || sec <= 0) return "0:00";
+      const total = Math.floor(sec);
+      const m = Math.floor(total / 60);
+      const s = total % 60;
+      return `${m}:${String(s).padStart(2, "0")}`;
+    };
+
+    const readPrefs = () => {
+      try {
+        const raw = localStorage.getItem(VINYL_PREFS_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch {
+        return {};
+      }
+    };
+
+    const saved = readPrefs();
+    const vState = {
+      activeTab: saved.activeTab === "ambient" ? "ambient" : "cloud",
+      connected: null,
+      loaded: false,
+      loading: false,
+      uploading: false,
+      loadSeq: 0,
+      tracks: [],
+      filterQuery: "",
+      currentId: typeof saved.trackId === "string" ? saved.trackId : "",
+      mode: MODE_ORDER.includes(saved.mode) ? saved.mode : "shuffle",
+      volumePct: Number.isFinite(Number(saved.volumePct)) ? Math.max(0, Math.min(100, Math.round(Number(saved.volumePct)))) : 42,
+      muted: false,
+      playing: false,
+      buffering: false,
+      seeking: false,
+      consecutiveErrors: 0
+    };
+
+    const savePrefs = () => {
+      try {
+        localStorage.setItem(
+          VINYL_PREFS_KEY,
+          JSON.stringify({
+            activeTab: vState.activeTab,
+            trackId: vState.currentId,
+            mode: vState.mode,
+            volumePct: vState.volumePct
+          })
+        );
+      } catch {}
+    };
+
+    const HANDOFF_KEY = "wn-vinyl-handoff-v1";
+    const tabId = `study_${Math.random().toString(36).slice(2, 9)}`;
+    let liveSyncHeartbeatTimer = 0;
+    let lastHandoffWriteMs = 0;
+    let portalUnsub = null;
+    let vinylBc = null;
+
+    const getPortalBridge = () => {
+      try {
+        if (window.parent && window.parent !== window && window.parent.location?.origin === window.location.origin) {
+          const pAudio = window.parent.WithNanaCottageData?.CottageAudio;
+          const pCottage = window.parent.__wnCottageCtrl;
+          if (pAudio && typeof pAudio.playCloudTrack === "function") {
+            return { audio: pAudio, cottage: pCottage || null };
+          }
+        }
+      } catch {}
+      return null;
+    };
+
+    const audio = new Audio();
+    audio.preload = "none";
+    audio.setAttribute("playsinline", "");
+
+    const getPlaybackMetrics = () => {
+      const portal = getPortalBridge();
+      if (portal) {
+        const ms = portal.audio.getMusicState?.() || {};
+        return {
+          dur: Number.isFinite(ms.duration) && ms.duration > 0 ? ms.duration : 0,
+          cur: Number.isFinite(ms.currentTime) && ms.currentTime > 0 ? ms.currentTime : 0
+        };
+      }
+      return {
+        dur: Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0,
+        cur: Number.isFinite(audio.currentTime) && audio.currentTime > 0 ? audio.currentTime : 0
+      };
+    };
+
+    const persistLocalHandoff = (force = false) => {
+      if (getPortalBridge()) return; // Portal shares parent audio directly (0ms zero-cut)
+      const now = Date.now();
+      if (!force && now - lastHandoffWriteMs < 1800) return;
+      lastHandoffWriteMs = now;
+      try {
+        const tr = getCurrentTrack();
+        if (vState.playing && tr?.id && !vState.muted && vState.volumePct > 0) {
+          localStorage.setItem(
+            HANDOFF_KEY,
+            JSON.stringify({
+              trackId: tr.id,
+              title: tr.title || "",
+              artist: tr.artist || "",
+              streamUrl: tr.streamUrl || `/api/journal/withnana/music/${encodeURIComponent(tr.id)}/stream`,
+              positionSec: Math.max(0, Number(audio.currentTime) || 0),
+              savedAtMs: now,
+              playing: true,
+              loopMode: vState.mode,
+              volumePct: vState.volumePct,
+              from: "study"
+            })
+          );
+        } else {
+          const cur = JSON.parse(localStorage.getItem(HANDOFF_KEY) || "null");
+          if (cur?.from === "study") localStorage.removeItem(HANDOFF_KEY);
+        }
+      } catch {}
+    };
+
+    const broadcastStudyLiveSync = (playingOverride = null, posOverride = null) => {
+      if (getPortalBridge()) return; // Portal delegates cloud sync to parent Cottage
+      const apiBase = bridge()?.getApiBase?.() || "/api/journal";
+      const tr = getCurrentTrack();
+      const isPlaying = typeof playingOverride === "boolean" ? playingOverride : vState.playing;
+      if (isPlaying && !tr?.id) return;
+      const pos = Number.isFinite(posOverride) ? Math.max(0, posOverride) : Math.max(0, Number(audio.currentTime) || 0);
+      const payload = {
+        trackId: tr?.id || vState.currentId || "",
+        trackTitle: tr?.title || "",
+        loopMode: vState.mode,
+        volume: Math.round(Math.max(0.05, Math.min(MAX_VINYL_GAIN, (vState.volumePct / 100) * MAX_VINYL_GAIN)) * 100) / 100,
+        liveSync: {
+          playing: isPlaying,
+          trackId: tr?.id || "",
+          trackTitle: tr?.title || "",
+          trackArtist: tr?.artist || "",
+          positionSec: Math.round(pos * 10) / 10,
+          by: "him",
+          source: "study",
+          updatedAtMs: Date.now()
+        }
+      };
+      if (isPlaying) {
+        try { vinylBc?.postMessage({ type: "playing", from: "study", tabId }); } catch {}
+      }
+      persistLocalHandoff(true);
+      fetch(`${apiBase}/withnana/home/prefs`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ music: payload }),
+        keepalive: !isPlaying
+      }).catch(() => {});
+    };
+
+    const stopLiveSyncHeartbeat = () => {
+      if (liveSyncHeartbeatTimer) {
+        window.clearInterval(liveSyncHeartbeatTimer);
+        liveSyncHeartbeatTimer = 0;
+      }
+    };
+
+    const ensureLiveSyncHeartbeat = () => {
+      if (liveSyncHeartbeatTimer || getPortalBridge()) return;
+      liveSyncHeartbeatTimer = window.setInterval(() => {
+        if (!vState.playing || getPortalBridge()) {
+          stopLiveSyncHeartbeat();
+          return;
+        }
+        broadcastStudyLiveSync(true);
+      }, 90 * 1000);
+    };
+
+    const applyAudioVolume = () => {
+      const target = vState.muted ? 0 : Math.max(0, Math.min(MAX_VINYL_GAIN, (vState.volumePct / 100) * MAX_VINYL_GAIN));
+      const portal = getPortalBridge();
+      if (portal) {
+        try {
+          if (portal.audio.localMuted !== vState.muted) portal.audio.setLocalMute?.(vState.muted);
+          if (!vState.muted) portal.audio.setMusicVolume?.(target);
+        } catch {}
+      } else {
+        audio.volume = target;
+      }
+      const volSlider = $("vinyl-vol-range");
+      if (volSlider && Number(volSlider.value) !== vState.volumePct) volSlider.value = String(vState.volumePct);
+      const muteBtn = $("vinyl-mute-btn");
+      if (muteBtn) muteBtn.classList.toggle("is-muted", vState.muted || vState.volumePct === 0);
+    };
+
+    const getCurrentTrack = () => {
+      const localFound = vState.tracks.find((t) => t.id === vState.currentId);
+      if (localFound) return localFound;
+      const portal = getPortalBridge();
+      const pTrack = portal?.audio?.getMusicState?.()?.track;
+      if (pTrack?.id) return pTrack;
+      return vState.fallbackTrack && vState.fallbackTrack.id === vState.currentId ? vState.fallbackTrack : null;
+    };
+
+    const getFilteredTracks = () => {
+      const q = vState.filterQuery.trim().toLowerCase();
+      if (!q) return vState.tracks;
+      return vState.tracks.filter(
+        (t) => (t.title || "").toLowerCase().includes(q) || (t.artist || "").toLowerCase().includes(q)
+      );
+    };
+
+    const syncMediaSession = () => {
+      if (!("mediaSession" in navigator)) return;
+      const tr = getCurrentTrack();
+      try {
+        if (tr) {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: tr.title || "未命名曲目",
+            artist: tr.artist || "午后书房 · 黑胶唱片",
+            album: "Google Drive · 暖居唱片库"
+          });
+        }
+        navigator.mediaSession.playbackState = vState.playing ? "playing" : "paused";
+      } catch {}
+    };
+
+    const syncDuckingAndIndicator = () => {
+      bridge()?.studySoundscape?.setDucking?.(vState.playing && !vState.muted && vState.volumePct > 0);
+      bridge()?.studySoundscape?.updateIndicator?.();
+      syncVinylMixerUi();
+      syncMediaSession();
+    };
+
+    const syncProgressUi = () => {
+      if (vState.seeking) return;
+      const { dur, cur } = getPlaybackMetrics();
+      const seekEl = $("vinyl-seek-range");
+      if (seekEl) {
+        seekEl.disabled = !dur;
+        seekEl.value = dur ? String(Math.min(1000, Math.round((cur / dur) * 1000))) : "0";
+        seekEl.style.setProperty("--seek-pct", dur ? `${Math.min(100, (cur / dur) * 100).toFixed(2)}%` : "0%");
+      }
+      const curEl = $("vinyl-time-cur");
+      const durEl = $("vinyl-time-dur");
+      if (curEl) curEl.textContent = fmtSec(cur);
+      if (durEl) durEl.textContent = fmtSec(dur);
+    };
+
+    const syncCloudStageUi = () => {
+      const tr = getCurrentTrack();
+      const stageCard = $("vinyl-stage-card");
+      const disc = $("vinyl-stage-disc");
+      const titleEl = $("vinyl-track-title");
+      const artistEl = $("vinyl-track-artist");
+      const playBtn = $("vinyl-play-btn");
+      const modeBtn = $("vinyl-mode-btn");
+      const prevBtn = $("vinyl-prev-btn");
+      const nextBtn = $("vinyl-next-btn");
+      const refreshBtn = $("vinyl-refresh-btn");
+      const uploadBtn = $("vinyl-upload-btn");
+
+      if (stageCard) stageCard.classList.toggle("is-playing", vState.playing);
+      if (disc) disc.classList.toggle("is-playing", vState.playing);
+      if (titleEl) {
+        if (tr) titleEl.textContent = tr.title || "未命名曲目";
+        else if (vState.loading) titleEl.textContent = "正在读取云盘黑胶…";
+        else if (vState.connected === false) titleEl.textContent = "未连接 Google 云盘";
+        else titleEl.textContent = vState.tracks.length ? "轻点曲目或播放键启唱" : "云盘唱片库暂空";
+      }
+      if (artistEl) {
+        if (tr) artistEl.textContent = tr.artist || "Google Drive · 暖居唱片库";
+        else if (vState.connected === false) artistEl.textContent = "绑定后与小屋共用 WithNanaMusic";
+        else artistEl.textContent = vState.tracks.length ? `共 ${vState.tracks.length} 首 · 与小屋共用曲库` : "支持 MP3 / M4A / FLAC / WAV";
+      }
+      if (playBtn) {
+        playBtn.classList.toggle("is-playing", vState.playing);
+        playBtn.classList.toggle("is-loading", vState.buffering);
+        playBtn.setAttribute("aria-label", vState.playing ? "暂停" : "播放");
+      }
+      if (modeBtn) {
+        const meta = MODE_META[vState.mode] || MODE_META.shuffle;
+        modeBtn.innerHTML = meta.svg;
+        modeBtn.title = `播放模式：${meta.label}`;
+      }
+      const noTracks = vState.tracks.length === 0;
+      if (prevBtn) prevBtn.disabled = noTracks;
+      if (nextBtn) nextBtn.disabled = noTracks;
+      if (refreshBtn) refreshBtn.classList.toggle("is-busy", vState.loading);
+      if (uploadBtn) {
+        uploadBtn.disabled = vState.uploading || vState.connected === false;
+        uploadBtn.classList.toggle("is-busy", vState.uploading);
+      }
+      const searchWrap = $("vinyl-search-wrap");
+      if (searchWrap) searchWrap.hidden = vState.tracks.length <= 6;
+      applyAudioVolume();
+    };
+
+    const renderTrackList = () => {
+      const listEl = $("vinyl-cloud-list");
+      if (!listEl) return;
+      if (vState.loading && !vState.loaded) {
+        listEl.innerHTML =
+          '<div class="vinyl-skeleton-list" aria-hidden="true"><span></span><span></span><span></span></div>';
+        return;
+      }
+      if (vState.connected === false) {
+        listEl.innerHTML = `
+          <div class="vinyl-empty-state">
+            <p>尚未绑定 Google 云盘，暂无法读取暖居黑胶曲库。</p>
+            <button type="button" class="vinyl-empty-cta" id="vinyl-go-bind-drive">前往绑定 Google 云盘</button>
+          </div>`;
+        $("vinyl-go-bind-drive")?.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          closeVinylPopover();
+          document.querySelector("[data-open-settings]")?.click();
+        });
+        return;
+      }
+      if (!vState.tracks.length) {
+        listEl.innerHTML = `
+          <div class="vinyl-empty-state">
+            <p>WithNanaMusic 云盘文件夹还没有音乐。</p>
+            <button type="button" class="vinyl-empty-cta" id="vinyl-empty-upload">上传第一首黑胶曲目</button>
+          </div>`;
+        $("vinyl-empty-upload")?.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          $("vinyl-upload-input")?.click();
+        });
+        return;
+      }
+      const visible = getFilteredTracks();
+      if (!visible.length) {
+        listEl.innerHTML = '<div class="vinyl-empty-state">未找到匹配的曲目</div>';
+        return;
+      }
+      listEl.innerHTML = visible
+        .map((t, i) => {
+          const isCur = t.id === vState.currentId;
+          const isPlayingRow = isCur && vState.playing;
+          const idxCell = isPlayingRow
+            ? '<span class="vinyl-eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>'
+            : `<span class="vinyl-row-idx">${String(i + 1).padStart(2, "0")}</span>`;
+          return `
+            <button type="button" class="vinyl-track-row${isCur ? " is-current" : ""}${isPlayingRow ? " is-playing" : ""}" role="option" aria-selected="${isCur}" data-vinyl-track-id="${escapeVinylHtml(t.id)}">
+              ${idxCell}
+              <span class="vinyl-row-info">
+                <strong>${escapeVinylHtml(t.title || "未命名曲目")}</strong>
+                ${t.artist ? `<small>${escapeVinylHtml(t.artist)}</small>` : ""}
+              </span>
+            </button>`;
+        })
+        .join("");
+    };
+
+    const pickNextTrack = (step = 1) => {
+      if (!vState.tracks.length) return null;
+      if (vState.tracks.length === 1) return vState.tracks[0];
+      const curIdx = vState.tracks.findIndex((t) => t.id === vState.currentId);
+      if (vState.mode === "shuffle") {
+        let nextIdx = Math.floor(Math.random() * vState.tracks.length);
+        if (nextIdx === curIdx) nextIdx = (curIdx + 1) % vState.tracks.length;
+        return vState.tracks[nextIdx];
+      }
+      const base = curIdx >= 0 ? curIdx : 0;
+      const nextIdx = (base + step + vState.tracks.length) % vState.tracks.length;
+      return vState.tracks[nextIdx];
+    };
+
+    const playTrackById = async (trackId, opts = {}) => {
+      const target =
+        vState.tracks.find((t) => t.id === trackId) ||
+        (opts.fallbackTrack && opts.fallbackTrack.id === trackId ? opts.fallbackTrack : null) ||
+        vState.tracks[0];
+      if (!target || !target.streamUrl) return false;
+      vState.currentId = target.id;
+      vState.fallbackTrack = target;
+      vState.consecutiveErrors = 0;
+      savePrefs();
+
+      const portal = getPortalBridge();
+      if (portal) {
+        vState.muted = false;
+        vState.buffering = true;
+        syncCloudStageUi();
+        renderTrackList();
+        try {
+          if (portal.audio.localMuted) portal.audio.setLocalMute?.(false);
+          portal.audio.setMusicLoopMode?.(vState.mode);
+          const ok = await portal.audio.playCloudTrack(target, {
+            fadeIn: false,
+            startTime: Number.isFinite(opts.startTime) && opts.startTime > 0 ? opts.startTime : 0
+          });
+          vState.buffering = false;
+          vState.playing = Boolean(ok);
+          if (ok) {
+            portal.cottage?.broadcastLiveSync?.({ playing: true, track: target, positionSec: opts.startTime || 0 });
+            portal.cottage?.syncTurntableVisual?.();
+          }
+          syncCloudStageUi();
+          renderTrackList();
+          syncDuckingAndIndicator();
+          syncProgressUi();
+          return Boolean(ok);
+        } catch {
+          vState.buffering = false;
+          syncCloudStageUi();
+          return false;
+        }
+      }
+
+      const isSame = audio.src && audio.src.includes(target.streamUrl);
+      if (!isSame || opts.forceReload) {
+        audio.src = target.streamUrl;
+        audio.load();
+      }
+      const desiredStart = Number.isFinite(opts.startTime) && opts.startTime > 0 ? opts.startTime : 0;
+      if (desiredStart > 0) {
+        const applyStart = () => {
+          try {
+            if (Number.isFinite(audio.duration) && audio.duration > 1) {
+              audio.currentTime = Math.min(desiredStart, Math.max(0, audio.duration - 1.5));
+            } else {
+              audio.currentTime = desiredStart;
+            }
+          } catch {}
+        };
+        if (audio.readyState >= 1) applyStart();
+        else audio.addEventListener("loadedmetadata", applyStart, { once: true });
+      }
+      applyAudioVolume();
+      vState.buffering = true;
+      syncCloudStageUi();
+      renderTrackList();
+      try {
+        await audio.play();
+        return true;
+      } catch (err) {
+        vState.buffering = false;
+        vState.playing = false;
+        syncCloudStageUi();
+        renderTrackList();
+        syncDuckingAndIndicator();
+        if (err && err.name !== "AbortError" && !opts.silentAuto) {
+          bridge()?.showToast?.("浏览器拦截了自动播放，请再轻点播放键", 1800);
+        }
+        return false;
+      }
+    };
+
+    const pausePlayback = () => {
+      const portal = getPortalBridge();
+      if (portal) {
+        const ms = portal.audio.getMusicState?.() || {};
+        portal.audio.pauseCloudTrack?.();
+        portal.cottage?.broadcastLiveSync?.({ playing: false, track: ms.track || getCurrentTrack(), positionSec: ms.currentTime || 0 });
+        portal.cottage?.syncTurntableVisual?.();
+        vState.playing = false;
+        vState.buffering = false;
+        syncCloudStageUi();
+        renderTrackList();
+        syncDuckingAndIndicator();
+        return;
+      }
+      audio.pause();
+    };
+
+    const togglePlayPause = async () => {
+      if (vState.playing) {
+        pausePlayback();
+        return;
+      }
+      if (!vState.loaded) {
+        await loadCloudMusic(false);
+      }
+      if (!vState.tracks.length) {
+        bridge()?.showToast?.(vState.connected === false ? "请先在设置中绑定 Google 云盘" : "云盘曲库为空，可点 + 上传曲目", 2000);
+        return;
+      }
+      const target = getCurrentTrack() || vState.tracks[0];
+      if (target) await playTrackById(target.id);
+    };
+
+    const loadCloudMusic = async (force = false) => {
+      const apiBase = bridge()?.getApiBase?.() || "/api/journal";
+      const seq = ++vState.loadSeq;
+      vState.loading = true;
+      syncCloudStageUi();
+      if (!vState.loaded) renderTrackList();
+      try {
+        const res = await fetch(`${apiBase}/withnana/music${force ? "?refresh=1" : ""}`, {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store"
+        });
+        if (seq !== vState.loadSeq) return;
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.error || `HTTP ${res.status}`);
+        }
+        vState.connected = data.connected !== false;
+        vState.tracks = Array.isArray(data.tracks)
+          ? data.tracks.filter((t) => t && t.id && t.streamUrl)
+          : [];
+        vState.loaded = true;
+        if (!vState.currentId || !vState.tracks.some((t) => t.id === vState.currentId)) {
+          const prefId = data.prefs?.trackId || "";
+          if (prefId && vState.tracks.some((t) => t.id === prefId)) {
+            vState.currentId = prefId;
+          } else if (vState.tracks.length) {
+            vState.currentId = vState.tracks[0].id;
+          } else {
+            vState.currentId = "";
+          }
+        }
+        if (force) {
+          bridge()?.showToast?.(`已同步云盘黑胶 · 共 ${vState.tracks.length} 首`, 1500);
+        }
+      } catch (err) {
+        if (seq !== vState.loadSeq) return;
+        if (!vState.loaded) vState.connected = true;
+        bridge()?.showToast?.(err?.message ? `曲库读取失败：${err.message}` : "云盘曲库读取失败，请稍后重试", 2200);
+      } finally {
+        if (seq === vState.loadSeq) {
+          vState.loading = false;
+          syncCloudStageUi();
+          renderTrackList();
+          syncDuckingAndIndicator();
+        }
+      }
+    };
+
+    const switchVinylTab = (tabName, { lazy = false } = {}) => {
+      const next = tabName === "ambient" ? "ambient" : "cloud";
+      vState.activeTab = next;
+      if (!lazy) savePrefs();
+      pop.querySelectorAll("[data-vinyl-tab]").forEach((tBtn) => {
+        const isOn = tBtn.dataset.vinylTab === next;
+        tBtn.classList.toggle("is-active", isOn);
+        tBtn.setAttribute("aria-selected", String(isOn));
+      });
+      const cloudPanel = $("vinyl-panel-cloud");
+      const ambientPanel = $("vinyl-panel-ambient");
+      if (cloudPanel) cloudPanel.hidden = next !== "cloud";
+      if (ambientPanel) ambientPanel.hidden = next !== "ambient";
+      if (!lazy && next === "cloud" && !vState.loaded && !vState.loading) {
+        loadCloudMusic(false);
+      }
+    };
+
+    // Audio lifecycle events (standalone mode)
+    audio.addEventListener("playing", () => {
+      vState.playing = true;
+      vState.buffering = false;
+      vState.consecutiveErrors = 0;
+      ensureLiveSyncHeartbeat();
+      broadcastStudyLiveSync(true);
+      syncCloudStageUi();
+      renderTrackList();
+      syncDuckingAndIndicator();
+      syncProgressUi();
+    });
+    audio.addEventListener("pause", () => {
+      const wasPlaying = vState.playing;
+      vState.playing = false;
+      vState.buffering = false;
+      stopLiveSyncHeartbeat();
+      if (wasPlaying && !vState.suppressNextPauseBroadcast) {
+        broadcastStudyLiveSync(false);
+      }
+      vState.suppressNextPauseBroadcast = false;
+      syncCloudStageUi();
+      renderTrackList();
+      syncDuckingAndIndicator();
+    });
+    audio.addEventListener("waiting", () => {
+      if (vState.playing) {
+        vState.buffering = true;
+        syncCloudStageUi();
+      }
+    });
+    audio.addEventListener("loadedmetadata", syncProgressUi);
+    audio.addEventListener("timeupdate", () => {
+      syncProgressUi();
+      if (vState.playing) persistLocalHandoff(false);
+    });
+    audio.addEventListener("ended", () => {
+      if (vState.mode === "single") {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+        return;
+      }
+      const next = pickNextTrack(1);
+      if (next) playTrackById(next.id, { forceReload: next.id === vState.currentId });
+    });
+    audio.addEventListener("error", () => {
+      if (!audio.src) return;
+      vState.playing = false;
+      vState.buffering = false;
+      syncCloudStageUi();
+      renderTrackList();
+      syncDuckingAndIndicator();
+      if (vState.tracks.length > 1 && vState.consecutiveErrors < 1) {
+        vState.consecutiveErrors += 1;
+        const next = pickNextTrack(1);
+        if (next && next.id !== vState.currentId) {
+          bridge()?.showToast?.("当前曲目缓冲失败，已为你切到下一首", 1800);
+          playTrackById(next.id);
+          return;
+        }
+      }
+      bridge()?.showToast?.("云盘音频加载失败，请检查网络或刷新歌单", 2200);
+    });
+
+    if ("mediaSession" in navigator && !getPortalBridge()) {
+      try {
+        navigator.mediaSession.setActionHandler("play", () => togglePlayPause());
+        navigator.mediaSession.setActionHandler("pause", () => pausePlayback());
+        navigator.mediaSession.setActionHandler("previoustrack", () => {
+          const prev = pickNextTrack(-1);
+          if (prev) playTrackById(prev.id);
+        });
+        navigator.mediaSession.setActionHandler("nexttrack", () => {
+          const next = pickNextTrack(1);
+          if (next) playTrackById(next.id);
+        });
+        navigator.mediaSession.setActionHandler("seekto", (details) => {
+          if (details && Number.isFinite(details.seekTime) && Number.isFinite(audio.duration)) {
+            audio.currentTime = Math.max(0, Math.min(audio.duration, details.seekTime));
+            syncProgressUi();
+            if (vState.playing) broadcastStudyLiveSync(true, audio.currentTime);
+          }
+        });
+      } catch {}
+    }
+
+    const setExpandedAll = (isOpen) => {
+      triggerBtns.forEach((b) => b.setAttribute("aria-expanded", String(isOpen)));
+    };
 
     const closeVinylPopover = () => {
       const isOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(pop) : !pop.hidden;
       if (isOpen) {
-        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(pop);
-        else pop.hidden = true;
-        btn.setAttribute("aria-expanded", "false");
+        if (window.StudyMotion?.hideWithExit) {
+          window.StudyMotion.hideWithExit(pop, () => bridge()?.syncAmbientDockPopoverClass?.());
+        } else {
+          pop.hidden = true;
+        }
+        setExpandedAll(false);
+        bridge()?.syncAmbientDockPopoverClass?.();
       }
     };
 
-    btn.addEventListener("click", (ev) => {
+    const toggleVinylPopover = (ev) => {
       ev.stopPropagation();
       const currentlyOpen = window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(pop) : !pop.hidden;
       const nextOpen = !currentlyOpen;
       if (nextOpen) {
+        bridge()?.closeAllPopovers?.("vinyl-mixer-popover");
         if (window.StudyMotion?.showWithEnter) window.StudyMotion.showWithEnter(pop);
         else pop.hidden = false;
-      } else {
-        if (window.StudyMotion?.hideWithExit) window.StudyMotion.hideWithExit(pop);
-        else pop.hidden = true;
-      }
-      btn.setAttribute("aria-expanded", String(nextOpen));
-      if (nextOpen) {
-        bridge()?.closeAllPopovers?.("vinyl-mixer-popover");
+        setExpandedAll(true);
+        bridge()?.syncAmbientDockPopoverClass?.();
         syncWindowAudioUi();
+        syncCloudStageUi();
         syncVinylMixerUi();
+        if (vState.activeTab === "cloud" && !vState.loaded && !vState.loading) {
+          loadCloudMusic(false);
+        }
+      } else {
+        closeVinylPopover();
+      }
+    };
+
+    triggerBtns.forEach((b) => b.addEventListener("click", toggleVinylPopover));
+
+    // Segmented tab clicks
+    pop.querySelectorAll("[data-vinyl-tab]").forEach((tBtn) => {
+      tBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        switchVinylTab(tBtn.dataset.vinylTab);
+      });
+    });
+
+    // Cloud vinyl transport & list handlers
+    $("vinyl-play-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      togglePlayPause();
+    });
+    $("vinyl-prev-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const prev = pickNextTrack(-1);
+      if (prev) playTrackById(prev.id);
+    });
+    $("vinyl-next-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const next = pickNextTrack(1);
+      if (next) playTrackById(next.id);
+    });
+    $("vinyl-mode-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const nextIdx = (MODE_ORDER.indexOf(vState.mode) + 1) % MODE_ORDER.length;
+      vState.mode = MODE_ORDER[nextIdx];
+      savePrefs();
+      const portal = getPortalBridge();
+      if (portal) portal.audio.setMusicLoopMode?.(vState.mode);
+      syncCloudStageUi();
+      bridge()?.showToast?.(`播放模式：${MODE_META[vState.mode].label}`, 1300);
+    });
+    $("vinyl-mute-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      vState.muted = !vState.muted;
+      applyAudioVolume();
+      syncDuckingAndIndicator();
+    });
+    $("vinyl-vol-range")?.addEventListener("input", (ev) => {
+      vState.volumePct = Math.max(0, Math.min(100, Math.round(Number(ev.target.value) || 0)));
+      if (vState.volumePct > 0 && vState.muted) vState.muted = false;
+      savePrefs();
+      applyAudioVolume();
+      syncDuckingAndIndicator();
+    });
+    const seekRange = $("vinyl-seek-range");
+    if (seekRange) {
+      seekRange.addEventListener("pointerdown", () => { vState.seeking = true; });
+      seekRange.addEventListener("input", () => {
+        const { dur } = getPlaybackMetrics();
+        const pct = Math.max(0, Math.min(1000, Number(seekRange.value) || 0)) / 1000;
+        seekRange.style.setProperty("--seek-pct", `${(pct * 100).toFixed(2)}%`);
+        const curEl = $("vinyl-time-cur");
+        if (curEl && dur) curEl.textContent = fmtSec(dur * pct);
+      });
+      const commitSeek = () => {
+        const { dur } = getPlaybackMetrics();
+        if (dur) {
+          const pct = Math.max(0, Math.min(1000, Number(seekRange.value) || 0)) / 1000;
+          const nextSec = dur * pct;
+          const portal = getPortalBridge();
+          if (portal) {
+            portal.audio.seekCloudTrack?.(nextSec);
+            if (vState.playing) portal.cottage?.broadcastLiveSync?.({ playing: true, positionSec: nextSec });
+          } else {
+            audio.currentTime = nextSec;
+            if (vState.playing) broadcastStudyLiveSync(true, nextSec);
+          }
+        }
+        vState.seeking = false;
+        syncProgressUi();
+      };
+      seekRange.addEventListener("change", commitSeek);
+      seekRange.addEventListener("pointerup", commitSeek);
+    }
+
+    $("vinyl-refresh-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (!vState.loading) loadCloudMusic(true);
+    });
+
+    const uploadInput = $("vinyl-upload-input");
+    $("vinyl-upload-btn")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (!vState.uploading) uploadInput?.click();
+    });
+    uploadInput?.addEventListener("change", async () => {
+      const file = uploadInput.files?.[0];
+      uploadInput.value = "";
+      if (!file) return;
+      if (file.size > 25 * 1024 * 1024) {
+        bridge()?.showToast?.("单个音频文件请控制在 25 MB 以内", 2200);
+        return;
+      }
+      const apiBase = bridge()?.getApiBase?.() || "/api/journal";
+      vState.uploading = true;
+      syncCloudStageUi();
+      bridge()?.showToast?.(`正在上传「${file.name}」至云盘…`, 2400);
+      try {
+        const res = await fetch(`${apiBase}/withnana/music/upload?fileName=${encodeURIComponent(file.name)}`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": file.type || "application/octet-stream",
+            "x-track-filename": encodeURIComponent(file.name)
+          },
+          body: file
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error || `上传失败 (${res.status})`);
+        await loadCloudMusic(true);
+        const portal = getPortalBridge();
+        if (portal?.cottage?.ensureCloudTracksLoaded) {
+          portal.cottage.ensureCloudTracksLoaded(true).catch(() => {});
+        }
+        if (data?.track?.id) {
+          await playTrackById(data.track.id);
+        }
+        bridge()?.showToast?.("新黑胶曲目已入库并同步至小屋 ✦", 2000);
+      } catch (err) {
+        bridge()?.showToast?.(err?.message || "上传失败，请稍后重试", 2400);
+      } finally {
+        vState.uploading = false;
+        syncCloudStageUi();
+      }
+    });
+
+    $("vinyl-search-input")?.addEventListener("input", (ev) => {
+      vState.filterQuery = String(ev.target.value || "");
+      renderTrackList();
+    });
+
+    $("vinyl-cloud-list")?.addEventListener("click", (ev) => {
+      const row = ev.target?.closest?.("[data-vinyl-track-id]");
+      if (!row) return;
+      ev.stopPropagation();
+      const tid = row.getAttribute("data-vinyl-track-id");
+      if (!tid) return;
+      if (tid === vState.currentId && vState.playing) {
+        pausePlayback();
+      } else {
+        playTrackById(tid);
       }
     });
 
@@ -6170,14 +7003,16 @@
       syncVinylMixerUi();
     });
 
-    // Mute All inside vinyl mixer
+    // Mute All inside vinyl mixer (pauses both Google Drive vinyl & procedural soundscape)
     $("vinyl-mute-all-btn")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
       markWindowSoundOverridden();
       activeVinylPreset = "";
+      if (vState.playing) pausePlayback();
+      bridge()?.studySoundscape?.setDucking?.(false);
       bridge()?.studySoundscape?.muteAll?.();
       syncVinylMixerUi();
-      bridge()?.showToast?.("案头声景已全部静默", 1400);
+      bridge()?.showToast?.("黑胶与案头声景已全部静默", 1400);
     });
 
     // Curated One-Click Atmosphere Presets (雨夜听雨 / 雪窗围炉 / 静夜独坐)
@@ -6273,12 +7108,161 @@
     });
 
     document.addEventListener("click", (ev) => {
-      if (!pop.hidden && !ev.target.closest?.("#vinyl-mixer-popover") && !ev.target.closest?.("#vinyl-mixer-btn")) {
+      if (
+        !pop.hidden &&
+        !ev.target.closest?.("#vinyl-mixer-popover") &&
+        !ev.target.closest?.("[data-vinyl-popover-trigger]")
+      ) {
         closeVinylPopover();
       }
     });
 
+    // 1) Portal 0ms Zero-Cut Direct Bridge (when Study was opened from Cottage)
+    const initPortalAudioLink = () => {
+      const portal = getPortalBridge();
+      if (!portal || typeof portal.audio.subscribeMusic !== "function") return;
+      const syncFromParent = (ms) => {
+        if (!ms) return;
+        const prevId = vState.currentId;
+        const prevPlaying = vState.playing;
+        if (ms.track?.id) {
+          vState.currentId = ms.track.id;
+          vState.fallbackTrack = ms.track;
+        }
+        vState.playing = Boolean(ms.playing);
+        vState.muted = Boolean(ms.localMuted);
+        if (MODE_ORDER.includes(ms.loopMode)) vState.mode = ms.loopMode;
+        if (Number.isFinite(Number(ms.volume))) {
+          vState.volumePct = Math.max(0, Math.min(100, Math.round((Number(ms.volume) / MAX_VINYL_GAIN) * 100)));
+        }
+        syncProgressUi();
+        if (prevId !== vState.currentId || prevPlaying !== vState.playing) {
+          syncCloudStageUi();
+          renderTrackList();
+          syncDuckingAndIndicator();
+        }
+      };
+      syncFromParent(portal.audio.getMusicState?.());
+      portalUnsub = portal.audio.subscribeMusic((_ev, ms) => syncFromParent(ms));
+    };
+
+    // 2) Cross-Tab Echo Prevention & Standalone Handoff (Study <-> Cottage)
+    try {
+      if ("BroadcastChannel" in window && !getPortalBridge()) {
+        vinylBc = new BroadcastChannel("wn-vinyl-sync-v1");
+        vinylBc.onmessage = (ev) => {
+          const msg = ev?.data;
+          if (!msg || msg.tabId === tabId) return;
+          if (msg.type === "playing" && msg.from === "cottage" && vState.playing) {
+            vState.suppressNextPauseBroadcast = true;
+            audio.pause();
+          }
+        };
+      }
+    } catch {}
+
+    const saveBeforeLeave = () => {
+      if (portalUnsub) {
+        try { portalUnsub(); } catch {}
+        portalUnsub = null;
+      }
+      if (vState.playing && !getPortalBridge()) {
+        vState.suppressNextPauseBroadcast = true;
+        persistLocalHandoff(true);
+        broadcastStudyLiveSync(true);
+      }
+    };
+    window.addEventListener("pagehide", saveBeforeLeave);
+    document.addEventListener(
+      "click",
+      (ev) => {
+        const a = ev.target?.closest?.("a[href]");
+        if (!a || !vState.playing || getPortalBridge()) return;
+        const href = a.getAttribute("href") || "";
+        if (/\/withnana(\/|$)|\.\.\/withnana(\/|$)/.test(href)) {
+          vState.suppressNextPauseBroadcast = true;
+          persistLocalHandoff(true);
+          broadcastStudyLiveSync(true);
+        }
+      },
+      true
+    );
+
+    // 3) Auto-Resume if user just navigated directly from Cottage -> Study while Cottage was playing
+    const maybeResumeFromCottageHandoff = () => {
+      if (getPortalBridge() || vState.playing) return;
+      try {
+        const raw = localStorage.getItem(HANDOFF_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        const ageMs = Date.now() - Number(parsed?.savedAtMs || 0);
+        if (parsed?.from === "cottage" || ageMs > 45000) {
+          localStorage.removeItem(HANDOFF_KEY);
+        }
+        if (parsed?.playing && parsed?.trackId && parsed?.from === "cottage" && ageMs >= 0 && ageMs <= 45000) {
+          const resumeSec = Math.max(0, (Number(parsed.positionSec) || 0) + ageMs / 1000);
+          const tr = {
+            id: parsed.trackId,
+            title: parsed.title || "暖居黑胶",
+            artist: parsed.artist || "",
+            streamUrl: parsed.streamUrl || `/api/journal/withnana/music/${encodeURIComponent(parsed.trackId)}/stream`
+          };
+          playTrackById(tr.id, { startTime: resumeSec, fallbackTrack: tr, silentAuto: true }).then((ok) => {
+            if (ok) bridge()?.showToast?.(`♫ 已无缝续播小屋《${tr.title}》`, 2000);
+          });
+        }
+      } catch {}
+    };
+
+    vinylCloudCtrl = {
+      isPlaying: () => vState.playing,
+      getCurrentTrack,
+      onLogout: () => {
+        vState.loadSeq += 1;
+        stopLiveSyncHeartbeat();
+        if (portalUnsub) { try { portalUnsub(); } catch {} portalUnsub = null; }
+        if (!getPortalBridge()) {
+          vState.suppressNextPauseBroadcast = true;
+          try {
+            audio.pause();
+            audio.removeAttribute("src");
+            audio.load();
+          } catch {}
+          try {
+            const cur = JSON.parse(localStorage.getItem(HANDOFF_KEY) || "null");
+            if (cur?.from === "study") localStorage.removeItem(HANDOFF_KEY);
+          } catch {}
+        }
+        vState.playing = false;
+        vState.buffering = false;
+        vState.loaded = false;
+        vState.loading = false;
+        vState.connected = null;
+        vState.tracks = [];
+        vState.fallbackTrack = null;
+        vState.filterQuery = "";
+        const searchIn = $("vinyl-search-input");
+        if (searchIn) searchIn.value = "";
+        bridge()?.studySoundscape?.setDucking?.(false);
+        setExpandedAll(false);
+        if ("mediaSession" in navigator && !getPortalBridge()) {
+          try {
+            navigator.mediaSession.metadata = null;
+            navigator.mediaSession.playbackState = "none";
+          } catch {}
+        }
+        syncCloudStageUi();
+        renderTrackList();
+        syncVinylMixerUi();
+      }
+    };
+
+    initPortalAudioLink();
+    switchVinylTab(vState.activeTab, { lazy: true });
+    applyAudioVolume();
+    syncCloudStageUi();
     syncVinylMixerUi();
+    window.setTimeout(maybeResumeFromCottageHandoff, 350);
   }
 
   /* ============================================================================
@@ -6357,6 +7341,7 @@
   function pauseForLogout() {
     closeWindowPopover();
     if (windowCasementOpen) setWindowOpen(false, { silent: true });
+    vinylCloudCtrl?.onLogout?.();
     studyBirdsCtrl?.pauseForLogout?.();
     stopTeaSteamFn?.();
     bokehWakeFn?.(false);
@@ -6380,6 +7365,9 @@
     if (vinylPop) vinylPop.hidden = true;
     const vinylBtn = $("vinyl-mixer-btn");
     if (vinylBtn) vinylBtn.setAttribute("aria-expanded", "false");
+    const vinylMobBtn = $("vinyl-mixer-btn-mob");
+    if (vinylMobBtn) vinylMobBtn.setAttribute("aria-expanded", "false");
+    vinylCloudCtrl?.onLogout?.();
     const preview = $("diary-book-preview");
     if (preview) preview.innerHTML = "";
     constellationCtrl?.clear?.();
@@ -6399,6 +7387,7 @@
     updateAdaptiveLayout,
     syncWindowAudioUi,
     syncVinylMixerUi,
+    isVinylMusicPlaying: () => Boolean(vinylCloudCtrl?.isPlaying?.()),
     openWindowPopover,
     closeWindowPopover,
     toggleWindowCasement,

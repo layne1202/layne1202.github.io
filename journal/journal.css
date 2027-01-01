@@ -908,7 +908,8 @@ body[data-time-phase="night"] .btn-primary {
 
 .ambient-light-dock.is-popover-open,
 .ambient-light-dock:has(.ambient-light-popover:not([hidden])),
-.ambient-light-dock:has(.study-desk-popover:not([hidden])) {
+.ambient-light-dock:has(.study-desk-popover:not([hidden])),
+.ambient-light-dock:has(.vinyl-mixer-popover:not([hidden])) {
   z-index: 95;
 }
 

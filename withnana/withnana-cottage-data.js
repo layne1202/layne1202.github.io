@@ -2628,7 +2628,8 @@
       if (!useNative) {
         this.ensureMusicGainChain();
         if (this.ctx && (this.ctx.state === "suspended" || this.ctx.state === "interrupted")) {
-          try { await this.ctx.resume(); } catch {}
+          // Never block-await ctx.resume() before a.play(): suspended AudioContexts hang indefinitely without user gesture!
+          this.ctx.resume().catch(() => {});
         }
       }
       const same = this.musicTrack && this.musicTrack.id === track.id && a.src && a.src.includes(track.streamUrl);

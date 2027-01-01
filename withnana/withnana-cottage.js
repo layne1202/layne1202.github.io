@@ -622,6 +622,9 @@
       if (this.autoPlayGestureCleanup) { try { this.autoPlayGestureCleanup(); } catch {} this.autoPlayGestureCleanup = null; }
       if (this.coListenGestureCleanup) { try { this.coListenGestureCleanup(); } catch {} this.coListenGestureCleanup = null; }
       if (this.liveSyncHeartbeatTimer) { clearInterval(this.liveSyncHeartbeatTimer); this.liveSyncHeartbeatTimer = 0; }
+      if (this._onVinylPageHide) { window.removeEventListener("pagehide", this._onVinylPageHide); this._onVinylPageHide = null; }
+      if (this._vinylBc) { try { this._vinylBc.close(); } catch {} this._vinylBc = null; }
+      this._vinylHandoffBound = false;
       this.hideSpotPeekChip();
       this.pendingCoListen = null;
       this.remoteLiveSync = null;
@@ -871,7 +874,13 @@
       };
       CD.CottageAudio.musicNavHandler = (delta) => { this.playTrackByOffset(delta); };
       this.startLiveSyncHeartbeat();
+      this.bindCrossSpaceVinylHandoff();
       this.syncTurntableVisual();
+
+      // Priority 0: Seamless cross-space handoff when returning from Study (/journal/) while music is playing!
+      if (this.checkStudyHandoffOnBoot()) {
+        return;
+      }
 
       // Priority 1: Immediate Co-Listening Sync if partner is currently playing in the Cottage!
       if (!this.checkLiveSyncFromState() && !this.autoPlayTried) {
@@ -880,6 +889,166 @@
           if (this.mounted && !this.pendingCoListen) this.maybeAutoPlayDailyMusic();
         }, 650);
       }
+    }
+
+    bindCrossSpaceVinylHandoff() {
+      if (this._vinylHandoffBound) return;
+      this._vinylHandoffBound = true;
+      const HANDOFF_KEY = "wn-vinyl-handoff-v1";
+      this._vinylTabId = `cottage_${Math.random().toString(36).slice(2, 9)}`;
+
+      const saveHandoffSnapshot = () => {
+        try {
+          const ms = CD.CottageAudio.getMusicState();
+          if (ms.playing && ms.track?.id && !CD.CottageAudio.localMuted) {
+            localStorage.setItem(
+              HANDOFF_KEY,
+              JSON.stringify({
+                trackId: ms.track.id,
+                title: ms.track.title || "",
+                artist: ms.track.artist || "",
+                streamUrl: ms.track.streamUrl || `/api/journal/withnana/music/${encodeURIComponent(ms.track.id)}/stream`,
+                positionSec: Math.max(0, Number(ms.currentTime) || 0),
+                savedAtMs: Date.now(),
+                playing: true,
+                loopMode: ms.loopMode || "shuffle",
+                volumePct: Math.round(Math.min(1, Math.max(0, Number(ms.volume ?? 0.28))) * 100),
+                from: "cottage"
+              })
+            );
+          }
+        } catch {}
+      };
+
+      this._onVinylPageHide = () => saveHandoffSnapshot();
+      window.addEventListener("pagehide", this._onVinylPageHide);
+
+      // Avoid double playback when Study & Cottage are open in two separate browser tabs
+      try {
+        if ("BroadcastChannel" in window) {
+          this._vinylBc = new BroadcastChannel("wn-vinyl-sync-v1");
+          this._vinylBc.onmessage = (ev) => {
+            const msg = ev?.data;
+            if (!msg || msg.tabId === this._vinylTabId) return;
+            if (msg.type === "playing" && msg.from === "study") {
+              const portalOpen = document.documentElement.classList.contains("wn-portal-open");
+              if (!portalOpen && CD.CottageAudio.getMusicState().playing) {
+                CD.CottageAudio.pauseCloudTrack();
+                this.syncTurntableVisual();
+              }
+            }
+          };
+        }
+      } catch {}
+    }
+
+    checkStudyHandoffOnBoot() {
+      const HANDOFF_KEY = "wn-vinyl-handoff-v1";
+      const st = this.host.getState?.() || {};
+      const myRole = st.viewer?.role || "him";
+      let handoff = null;
+      let isLocalHandoff = false;
+
+      // 1) Local same-device millisecond handoff (written right as Study navigated to Cottage)
+      try {
+        const raw = localStorage.getItem(HANDOFF_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const ageMs = Date.now() - Number(parsed?.savedAtMs || 0);
+          if (parsed?.playing && parsed?.trackId && parsed?.from === "study" && ageMs >= 0 && ageMs <= 45000) {
+            handoff = parsed;
+            isLocalHandoff = true;
+          }
+          if (parsed?.from === "study" || ageMs > 45000) {
+            localStorage.removeItem(HANDOFF_KEY);
+          }
+        }
+      } catch {}
+
+      // 2) Cross-device fallback: owner started music in Study on another device within last 3 minutes
+      if (!handoff && myRole === "him") {
+        const bootLive = st.cottageV2?.prefs?.music?.liveSync;
+        const nowRef = Number(st.serverNowMs) || Date.now();
+        const ageSec = Math.max(0, (nowRef - (Number(bootLive?.updatedAtMs) || 0)) / 1000);
+        if (bootLive?.playing && bootLive?.trackId && bootLive?.by === "him" && bootLive?.source === "study" && ageSec <= 180) {
+          handoff = {
+            trackId: bootLive.trackId,
+            title: bootLive.trackTitle || "书房黑胶",
+            artist: bootLive.trackArtist || "",
+            streamUrl: `/api/journal/withnana/music/${encodeURIComponent(bootLive.trackId)}/stream`,
+            positionSec: Number(bootLive.positionSec) || 0,
+            savedAtMs: Date.now() - ageSec * 1000,
+            playing: true,
+            from: "study"
+          };
+        }
+      }
+
+      if (!handoff || !handoff.trackId) return false;
+      if (CD.CottageAudio.getMusicState().playing) return true;
+
+      const track = this.cloudTracks.find((t) => t.id === handoff.trackId) || {
+        id: handoff.trackId,
+        title: handoff.title || "书房黑胶",
+        artist: handoff.artist || "",
+        streamUrl: handoff.streamUrl || `/api/journal/withnana/music/${encodeURIComponent(handoff.trackId)}/stream`
+      };
+      const elapsedSec = Math.max(0, (Date.now() - Number(handoff.savedAtMs || Date.now())) / 1000);
+      const targetPos = Math.max(0, (Number(handoff.positionSec) || 0) + elapsedSec);
+      this.autoPlayTried = true;
+      if (CD.CottageAudio.localMuted) CD.CottageAudio.setLocalMute(false);
+
+      CD.CottageAudio.playCloudTrack(track, { fadeIn: false, startTime: targetPos }).then((ok) => {
+        if (!this.mounted) return;
+        if (ok) {
+          this.clearPendingCoListen();
+          this.broadcastLiveSync({ playing: true, track, positionSec: targetPos });
+          this.syncTurntableVisual();
+          if (isLocalHandoff) {
+            this.host.showToast(`♫ 已无缝续播书房《${track.title}》`, 2000);
+          }
+          return;
+        }
+        // iOS Safari blocked autoplay on a fresh document navigation -> arm instant 1-tap seamless resume!
+        this.pendingCoListen = {
+          track,
+          by: myRole,
+          partnerName: "书房",
+          basePosSec: Number(handoff.positionSec) || 0,
+          syncedAtLocalMs: Number(handoff.savedAtMs) || Date.now()
+        };
+        this.syncTurntableVisual();
+        const cleanup = () => {
+          document.removeEventListener("pointerdown", unlockOnce, true);
+          document.removeEventListener("keydown", unlockOnce, true);
+          this.coListenGestureCleanup = null;
+        };
+        const unlockOnce = (ev) => {
+          if (ev?.target?.closest?.('[data-vmini-act="co-dismiss"]') || ev?.target?.closest?.('[data-vmini-act="co-mute"]')) {
+            cleanup();
+            return;
+          }
+          if (ev?.target?.closest?.('[data-vmini-act="co-unlock"]')) {
+            cleanup();
+            return;
+          }
+          cleanup();
+          const p = this.pendingCoListen;
+          if (!p) return;
+          this.clearPendingCoListen();
+          const resumeAt = Math.max(0, p.basePosSec + Math.max(0, (Date.now() - p.syncedAtLocalMs) / 1000));
+          CD.CottageAudio.playCloudTrack(p.track, { fadeIn: false, startTime: resumeAt }).then((started) => {
+            if (started) {
+              this.broadcastLiveSync({ playing: true, track: p.track, positionSec: resumeAt });
+              this.syncTurntableVisual();
+            }
+          });
+        };
+        document.addEventListener("pointerdown", unlockOnce, true);
+        document.addEventListener("keydown", unlockOnce, true);
+        this.coListenGestureCleanup = cleanup;
+      });
+      return true;
     }
 
     checkLiveSyncFromState() {
@@ -952,8 +1121,17 @@
         trackArtist: tr?.artist || "",
         positionSec: Math.round(pos * 10) / 10,
         by: st.viewer?.role || "him",
+        source: "cottage",
         updatedAtMs: nowMs
       };
+      if (isPlaying) {
+        try { this._vinylBc?.postMessage({ type: "playing", from: "cottage", tabId: this._vinylTabId }); } catch {}
+      } else {
+        try {
+          const curH = JSON.parse(localStorage.getItem("wn-vinyl-handoff-v1") || "null");
+          if (curH?.from === "cottage") localStorage.removeItem("wn-vinyl-handoff-v1");
+        } catch {}
+      }
       const payload = {
         trackId: tr?.id || st.cottageV2?.prefs?.music?.trackId || "",
         trackTitle: tr?.title || st.cottageV2?.prefs?.music?.trackTitle || "",

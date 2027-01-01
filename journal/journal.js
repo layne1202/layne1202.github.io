@@ -10,7 +10,7 @@
   const STUDY_SWR_MAX_AGE_MS = 30 * 60 * 1000;
 
   const STUDY_CONSTRAINTS = Object.freeze({
-    ASSET_VER: "20270101d",
+    ASSET_VER: "20270101e",
     API_TIMEOUT_MS: 15000,
     BOOT_SAFETY_TIMEOUT_MS: 12000,
     DRAFT_DEBOUNCE_MS: 400,
@@ -403,7 +403,10 @@
       const el = $(id);
       return window.StudyMotion?.isOpen ? window.StudyMotion.isOpen(el) : Boolean(el && !el.hidden);
     };
-    dock.classList.toggle("is-popover-open", isOpen("ambient-light-popover") || isOpen("study-desk-popover"));
+    dock.classList.toggle(
+      "is-popover-open",
+      isOpen("ambient-light-popover") || isOpen("study-desk-popover") || isOpen("vinyl-mixer-popover")
+    );
   }
 
   function saveBootstrapSwrCache(data) {
@@ -5664,6 +5667,8 @@
     _initialized: false,
     _idleSuspendTimer: null,
     masterFilter: null,
+    duckGain: null,
+    _ducked: false,
     tracks: {},
     penSoundEnabled: false,
     lastPenAt: 0,
@@ -5712,8 +5717,12 @@
       masterFilter.type = "lowpass";
       masterFilter.frequency.value = 14000;
       masterFilter.Q.value = 0.55;
-      masterFilter.connect(ctx.destination);
+      const duckGain = ctx.createGain();
+      duckGain.gain.value = this._ducked ? 0.42 : 1;
+      masterFilter.connect(duckGain);
+      duckGain.connect(ctx.destination);
       this.masterFilter = masterFilter;
+      this.duckGain = duckGain;
 
       const makeNoiseBuffer = (seconds, mode) => {
         const len = ctx.sampleRate * seconds;
@@ -6674,15 +6683,30 @@
       this.updateIndicator();
       this.scheduleIdleSuspend(900);
     },
+    setDucking(ducked) {
+      this._ducked = Boolean(ducked);
+      if (!this.ctx || !this.duckGain) return;
+      try {
+        const now = this.ctx.currentTime;
+        const target = this._ducked ? 0.42 : 1.0;
+        this.duckGain.gain.cancelScheduledValues(now);
+        this.duckGain.gain.setValueAtTime(this.duckGain.gain.value, now);
+        this.duckGain.gain.linearRampToValueAtTime(target, now + 0.35);
+      } catch {}
+    },
     updateIndicator() {
-      const active = this.isActive();
+      const ambientActive = this.isActive();
+      const vinylActive = Boolean(window.StudyAtelier?.isVinylMusicPlaying?.());
+      const anyActive = ambientActive || vinylActive;
       const btn = $("study-desk-btn");
-      if (btn) btn.classList.toggle("is-active", active || Boolean(state.incenseTimer));
-      const vinylBtn = $("vinyl-mixer-btn");
-      if (vinylBtn) {
-        vinylBtn.classList.toggle("is-spinning", active);
-        vinylBtn.classList.toggle("is-active", active);
-      }
+      if (btn) btn.classList.toggle("is-active", ambientActive || Boolean(state.incenseTimer));
+      ["vinyl-mixer-btn", "vinyl-mixer-btn-mob"].forEach((id) => {
+        const el = $(id);
+        if (el) {
+          el.classList.toggle("is-spinning", anyActive);
+          el.classList.toggle("is-active", anyActive);
+        }
+      });
       if (window.StudyAtelier && typeof window.StudyAtelier.syncVinylMixerUi === "function") {
         window.StudyAtelier.syncVinylMixerUi();
       }
@@ -9601,9 +9625,9 @@
     hidePair("study-space-menu", ["study-space-btn", "mobile-space-btn"]);
     hidePair("ambient-light-popover", ["ambient-lamp-btn"]);
     hidePair("study-desk-popover", ["study-desk-btn"]);
-    syncAmbientDockPopoverClass();
     hidePair("dock-more-menu", ["dock-more-btn"], "is-dock-menu-open");
-    hidePair("vinyl-mixer-popover", ["vinyl-mixer-btn"]);
+    hidePair("vinyl-mixer-popover", ["vinyl-mixer-btn", "vinyl-mixer-btn-mob"]);
+    syncAmbientDockPopoverClass();
     hidePair("brass-clip-popover");
 
     if (exceptId !== "window-scene-popover") {
@@ -9733,6 +9757,7 @@
     ensureStudyReaderLoaded,
     STUDY_CONSTRAINTS,
     closeAllPopovers,
+    syncAmbientDockPopoverClass,
     showAuthBanner
   };
 

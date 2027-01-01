@@ -84,8 +84,8 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="journal.css?v=20270101d">
-    <link rel="stylesheet" href="sanctuary-atelier.css?v=20270101d">
+    <link rel="stylesheet" href="journal.css?v=20270101e">
+    <link rel="stylesheet" href="sanctuary-atelier.css?v=20270101e">
     <link rel="stylesheet" href="sanctuary-craft.css?v=20270101d" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="sanctuary-craft.css?v=20270101d"></noscript>
     <link rel="stylesheet" href="sanctuary-motion.css?v=20270101d">
@@ -831,6 +831,23 @@
           <button class="icon-btn" type="button" data-open-settings aria-label="提醒与备份">
             <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           </button>
+          <button
+            class="icon-btn vinyl-mixer-trigger"
+            id="vinyl-mixer-btn-mob"
+            type="button"
+            data-vinyl-popover-trigger
+            aria-expanded="false"
+            aria-controls="vinyl-mixer-popover"
+            aria-label="案头黑胶与自然声景"
+            title="案头黑胶 · 云盘唱片与声景"
+          >
+            <svg class="vinyl-disc-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.35"/>
+              <circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="0.7" opacity="0.55" stroke-dasharray="9 4"/>
+              <circle cx="12" cy="12" r="3.4" fill="currentColor" opacity="0.24" stroke="currentColor" stroke-width="0.9"/>
+              <circle cx="12" cy="12" r="1.15" fill="currentColor"/>
+            </svg>
+          </button>
           <button class="icon-btn" type="button" data-desk-popover-trigger aria-label="书房音景与深潜计时" title="书房器物">
             <svg class="sf-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M9 7h6l-1 10H10L9 7z"/><path d="M7 20h10"/><path d="M12 17v3"/></svg>
           </button>
@@ -995,9 +1012,11 @@
             class="corner-tool-btn vinyl-mixer-trigger"
             id="vinyl-mixer-btn"
             type="button"
+            data-vinyl-popover-trigger
             aria-expanded="false"
             aria-controls="vinyl-mixer-popover"
-            title="案头黑胶声景匣：窗声 · 围炉 · 微风 · 老钟 · 落笔沙沙"
+            title="案头黑胶：Google 云盘唱片 · 窗声围炉声景"
+            aria-label="案头黑胶与声景"
           >
             <svg class="vinyl-disc-svg" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.35"/>
@@ -1033,57 +1052,130 @@
           </button>
         </div>
 
-        <!-- Vintage Vinyl Study Soundscape Mixer Popover (Presets + 4 Procedural Web Audio Tracks + Pen Stroke) -->
-        <div id="vinyl-mixer-popover" class="vinyl-mixer-popover" hidden>
+        <!-- Vintage Vinyl Turntable (Google Drive Cloud Music) + Study Soundscape Mixer Popover -->
+        <div id="vinyl-mixer-popover" class="vinyl-mixer-popover" role="dialog" aria-label="案头黑胶与声景" hidden>
           <div class="vinyl-pop-head">
             <div class="vinyl-pop-brand">
               <span class="vinyl-mini-platter" id="vinyl-mini-platter" aria-hidden="true"></span>
               <div>
-                <strong>案头声景匣</strong>
-                <small id="vinyl-status-caption">静默候听 · 点击预设轻启</small>
+                <strong>案头黑胶</strong>
+                <small id="vinyl-status-caption">静默候听 · 云盘黑胶与自然声景</small>
               </div>
             </div>
             <button class="text-btn" type="button" id="vinyl-mute-all-btn">全部静音</button>
           </div>
 
-          <div class="vinyl-presets-row" role="group" aria-label="声景一键氛围预设">
-            <button type="button" class="vinyl-preset-chip" data-vinyl-preset="rain-night">雨夜听雨</button>
-            <button type="button" class="vinyl-preset-chip" data-vinyl-preset="snow-hearth">雪窗围炉</button>
-            <button type="button" class="vinyl-preset-chip" data-vinyl-preset="quiet-study">静夜独坐</button>
+          <div class="vinyl-mode-tabs" role="tablist" aria-label="黑胶与声景切换">
+            <button type="button" class="vinyl-mode-tab is-active" role="tab" aria-selected="true" data-vinyl-tab="cloud">黑胶唱片</button>
+            <button type="button" class="vinyl-mode-tab" role="tab" aria-selected="false" data-vinyl-tab="ambient">自然声景</button>
           </div>
 
-          <div class="vinyl-window-row">
-            <span>隔窗天象轻声</span>
-            <button type="button" class="sill-sound-btn" id="vinyl-window-sound-btn" aria-pressed="false">
-              <span class="sill-sound-wave" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span id="vinyl-window-sound-label">随窗启声</span>
-            </button>
+          <!-- Panel 1: Google Drive Cloud Vinyl Player (Shares WithNanaMusic Folder with Cottage) -->
+          <div id="vinyl-panel-cloud" class="vinyl-panel-cloud" role="tabpanel">
+            <div class="vinyl-stage-card" id="vinyl-stage-card">
+              <div class="vinyl-stage-top">
+                <div class="vinyl-turntable-mini" id="vinyl-stage-disc" aria-hidden="true">
+                  <span class="vinyl-platter-grooves"></span>
+                  <span class="vinyl-platter-label"></span>
+                  <span class="vinyl-tonearm"></span>
+                </div>
+                <div class="vinyl-track-meta">
+                  <strong id="vinyl-track-title">尚未选曲</strong>
+                  <span id="vinyl-track-artist">Google Drive · 暖居唱片库</span>
+                </div>
+                <div class="vinyl-stage-utils">
+                  <button type="button" class="vinyl-util-btn" id="vinyl-refresh-btn" title="刷新云盘歌单" aria-label="刷新云盘歌单">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                  </button>
+                  <button type="button" class="vinyl-util-btn" id="vinyl-upload-btn" title="上传音乐到 Google 云盘" aria-label="上传音乐到云盘">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  </button>
+                  <input type="file" id="vinyl-upload-input" accept=".mp3,.m4a,.aac,.ogg,.wav,.flac,audio/*" hidden>
+                </div>
+              </div>
+
+              <div class="vinyl-progress-wrap">
+                <input type="range" id="vinyl-seek-range" class="vinyl-seek-range" min="0" max="1000" value="0" aria-label="播放进度" disabled>
+                <div class="vinyl-time-row">
+                  <span id="vinyl-time-cur">0:00</span>
+                  <span id="vinyl-time-dur">0:00</span>
+                </div>
+              </div>
+
+              <div class="vinyl-transport-row">
+                <button type="button" class="vinyl-ctrl-btn" id="vinyl-mode-btn" title="循环模式：随机播放" aria-label="切换播放模式">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                </button>
+                <button type="button" class="vinyl-ctrl-btn" id="vinyl-prev-btn" title="上一首" aria-label="上一首">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+                </button>
+                <button type="button" class="vinyl-play-btn" id="vinyl-play-btn" title="播放 / 暂停" aria-label="播放或暂停">
+                  <svg class="vinyl-ico-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4.5 20 12 7 19.5 7 4.5"/></svg>
+                  <svg class="vinyl-ico-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg>
+                </button>
+                <button type="button" class="vinyl-ctrl-btn" id="vinyl-next-btn" title="下一首" aria-label="下一首">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+                </button>
+                <div class="vinyl-vol-inline">
+                  <button type="button" class="vinyl-ctrl-btn is-vol-btn" id="vinyl-mute-btn" title="静音 / 恢复音量" aria-label="黑胶静音开关">
+                    <svg class="vinyl-ico-vol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                    <svg class="vinyl-ico-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
+                  </button>
+                  <input type="range" id="vinyl-vol-range" class="vinyl-vol-range" min="0" max="100" value="42" aria-label="黑胶音量">
+                </div>
+              </div>
+            </div>
+
+            <div class="vinyl-search-wrap" id="vinyl-search-wrap" hidden>
+              <input type="search" id="vinyl-search-input" class="vinyl-search-input" placeholder="筛选歌名或歌手…" autocomplete="off" aria-label="筛选云盘曲目">
+            </div>
+
+            <div class="vinyl-cloud-list" id="vinyl-cloud-list" role="listbox" aria-label="Google 云盘黑胶曲库">
+              <div class="vinyl-empty-state">轻点展开即同步云盘黑胶歌单</div>
+            </div>
           </div>
 
-          <div class="vinyl-tracks-list">
-            <label class="mixer-row">
-              <span>窗外细雨</span>
-              <input type="range" min="0" max="100" value="0" data-sound-track="rain" aria-label="窗外细雨音量">
-            </label>
-            <label class="mixer-row">
-              <span>围炉微炭</span>
-              <input type="range" min="0" max="100" value="0" data-sound-track="hearth" aria-label="围炉微炭音量">
-            </label>
-            <label class="mixer-row">
-              <span>深夜微风</span>
-              <input type="range" min="0" max="100" value="0" data-sound-track="breeze" aria-label="深夜微风音量">
-            </label>
-            <label class="mixer-row">
-              <span>老钟轻摆</span>
-              <input type="range" min="0" max="100" value="0" data-sound-track="clock" aria-label="老钟轻摆音量">
-            </label>
-          </div>
+          <!-- Panel 2: Procedural Study Soundscape Mixer (Mixable Seamlessly Underneath Vinyl) -->
+          <div id="vinyl-panel-ambient" class="vinyl-panel-ambient" role="tabpanel" hidden>
+            <div class="vinyl-presets-row" role="group" aria-label="声景一键氛围预设">
+              <button type="button" class="vinyl-preset-chip" data-vinyl-preset="rain-night">雨夜听雨</button>
+              <button type="button" class="vinyl-preset-chip" data-vinyl-preset="snow-hearth">雪窗围炉</button>
+              <button type="button" class="vinyl-preset-chip" data-vinyl-preset="quiet-study">静夜独坐</button>
+            </div>
 
-          <div class="vinyl-pen-row">
-            <label class="checkbox-label">
-              <input type="checkbox" id="vinyl-pen-sound-toggle">
-              <span>落笔沙沙（打字轻柔纸笔声）</span>
-            </label>
+            <div class="vinyl-window-row">
+              <span>隔窗天象轻声</span>
+              <button type="button" class="sill-sound-btn" id="vinyl-window-sound-btn" aria-pressed="false">
+                <span class="sill-sound-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span id="vinyl-window-sound-label">随窗启声</span>
+              </button>
+            </div>
+
+            <div class="vinyl-tracks-list">
+              <label class="mixer-row">
+                <span>窗外细雨</span>
+                <input type="range" min="0" max="100" value="0" data-sound-track="rain" aria-label="窗外细雨音量">
+              </label>
+              <label class="mixer-row">
+                <span>围炉微炭</span>
+                <input type="range" min="0" max="100" value="0" data-sound-track="hearth" aria-label="围炉微炭音量">
+              </label>
+              <label class="mixer-row">
+                <span>深夜微风</span>
+                <input type="range" min="0" max="100" value="0" data-sound-track="breeze" aria-label="深夜微风音量">
+              </label>
+              <label class="mixer-row">
+                <span>老钟轻摆</span>
+                <input type="range" min="0" max="100" value="0" data-sound-track="clock" aria-label="老钟轻摆音量">
+              </label>
+            </div>
+
+            <div class="vinyl-pen-row">
+              <label class="checkbox-label">
+                <input type="checkbox" id="vinyl-pen-sound-toggle">
+                <span>落笔沙沙（打字轻柔纸笔声）</span>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -4020,10 +4112,10 @@
     <script src="wisdom-bank.js?v=20261206p" defer></script>
     <script src="sanctuary-seal.js?v=20270101d" defer></script>
     <script src="sanctuary-motion.js?v=20261206p" defer></script>
-    <script src="journal.js?v=20270101d" defer></script>
+    <script src="journal.js?v=20270101e" defer></script>
     <script src="diary.js?v=20270101d" defer></script>
     <script src="sanctuary-window-scenes.js?v=20270101d" defer></script>
-    <script src="sanctuary-atelier.js?v=20270101d" defer></script>
+    <script src="sanctuary-atelier.js?v=20270101e" defer></script>
     <script src="sanctuary-craft.js?v=20270101d" defer fetchpriority="low"></script>
     <script src="sanctuary-google.js?v=20270101d" defer fetchpriority="low"></script>
     <script src="sanctuary-expression.js?v=20270101d" defer fetchpriority="low"></script>
