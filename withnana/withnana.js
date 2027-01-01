@@ -2609,8 +2609,15 @@
     const myW = state.viewer.role === "him" ? tw.him : tw.her;
     const otherName = state.viewer.role === "him" ? herName : himName;
     const otherCity = state.viewer.role === "him" ? herCity : himCity;
-    if (otherW.fx === "rain") return `☂️ ${otherCity}在下雨，提醒${otherName}带伞`;
-    if (otherW.fx === "snow") return `❄️ ${otherCity}在下雪，叮嘱${otherName}穿暖`;
+    const d = String(otherW.detail || "");
+    if (d === "thunder") return `⛈️ ${otherCity}正下${otherW.label || "雷阵雨"}，提醒${otherName}避雷少出门`;
+    if (d === "downpour" || d === "heavy-rain") return `🌧️ ${otherCity}正下${otherW.label || "大雨"}，叮嘱${otherName}带好伞防湿鞋`;
+    if (d === "sleet") return `🌨️ ${otherCity}下${otherW.label || "雨夹雪"}，路滑又冷提醒${otherName}慢行`;
+    if (d === "drizzle-light" || d === "drizzle-moderate") return `🌂 ${otherCity}飘着${otherW.label || "毛毛雨"}，提醒${otherName}备把轻伞`;
+    if (otherW.fx === "rain") return `☂️ ${otherCity}正在下${otherW.label || "雨"}，提醒${otherName}带伞`;
+    if (d === "blizzard" || d === "heavy-snow") return `❄️ ${otherCity}下${otherW.label || "大雪"}啦，叮嘱${otherName}注意保暖防滑`;
+    if (otherW.fx === "snow") return `❄️ ${otherCity}飘着${otherW.label || "小雪"}，叮嘱${otherName}多穿暖些`;
+    if (d === "fog-dense" || d === "rime-fog") return `🌫️ ${otherCity}有${otherW.label || "浓雾"}能见度低，提醒${otherName}出门慢行`;
     if (typeof myW.tempC === "number" && typeof otherW.tempC === "number") {
       const diff = myW.tempC - otherW.tempC;
       if (diff >= 6) return `🧥 ${otherCity}比你低 ${diff}°C，提醒${otherName}加件外套`;
@@ -2628,8 +2635,14 @@
     const otherW = state.viewer.role === "him" ? herW : himW;
     const otherName = state.viewer.role === "him" ? herName : himName;
     const otherCity = state.viewer.role === "him" ? herCity : himCity;
-    if (otherW.fx === "rain") return `${otherCity}正在下${otherW.label}，记得提醒${otherName}带伞 ☂`;
-    if (otherW.fx === "snow") return `${otherCity}飘雪啦，叮嘱${otherName}多穿一点 ❄`;
+    const d = String(otherW.detail || "");
+    if (d === "drizzle-light" || d === "drizzle-moderate") return `${otherCity}飘着细细的${otherW.label || "毛毛雨"}，空气湿润温柔 🌂`;
+    if (d === "thunder") return `${otherCity}正在下${otherW.label || "雷阵雨"}，记得提醒${otherName}躲雨注意安全 ⛈`;
+    if (otherW.fx === "rain") return `${otherCity}正在下${otherW.label || "雨"}，记得提醒${otherName}带伞 ☂`;
+    if (d === "blizzard" || d === "heavy-snow") return `${otherCity}正飘${otherW.label || "大雪"}，叮嘱${otherName}穿厚实些 ❄`;
+    if (otherW.fx === "snow") return `${otherCity}飘着${otherW.label || "雪"}，叮嘱${otherName}多穿一点 ❄`;
+    if (d === "fog-dense" || d === "rime-fog") return `${otherCity}笼在${otherW.label || "浓雾"}里，提醒${otherName}出行留心路况 🌫`;
+    if (d === "fog-light" || d === "fog-moderate") return `${otherCity}此刻有${otherW.label || "淡雾"}轻笼，天光柔柔的 🌫`;
     if (typeof himW.tempC === "number" && typeof herW.tempC === "number") {
       const diff = Math.abs(himW.tempC - herW.tempC);
       if (diff >= 8) return `两城温差 ${diff}°C，早晚记得照顾好自己`;

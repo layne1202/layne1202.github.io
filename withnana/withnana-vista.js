@@ -19,27 +19,125 @@
   function classifyWeather(w) {
     const fx = String(w?.fx || w?.icon || "").toLowerCase();
     const lbl = String(w?.label || "");
+    const rawDetail = String(w?.detail || "").toLowerCase();
     const code = Number(w?.weatherCode);
+    const numOrNull = (v) => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+    const precip = numOrNull(w?.precipitation);
+    const snowCm = numOrNull(w?.snowfallCm ?? w?.snowfall);
+    const visM = numOrNull(w?.visibilityM ?? w?.visibility);
+    const hum = numOrNull(w?.humidity);
+    const windKmh = Math.max(0, Math.min(72, numOrNull(w?.windKmh) ?? 10));
+    const tempC = numOrNull(w?.tempC);
+
+    // Derive fine-grained meteorological detail & intensity (honors Worker detail OR infers from WMO + physical metrics)
+    let detail = rawDetail;
+    if (!detail || detail === "fog" || detail === "drizzle") {
+      if (detail === "fog" || code === 45 || code === 48 || /[雾霾]/u.test(lbl)) {
+        if (code === 48 || /冻雾|雾凇/u.test(lbl) || (tempC !== null && tempC <= 0 && (visM === null || visM < 900))) detail = "rime-fog";
+        else if (/浓雾/u.test(lbl) || (visM !== null && visM < 500)) detail = "fog-dense";
+        else if (/淡雾|轻雾/u.test(lbl) || (visM !== null && visM >= 1500)) detail = "fog-light";
+        else detail = "fog-moderate";
+      } else if (detail === "drizzle" || [51, 53, 55].includes(code) || /毛毛雨|微雨/u.test(lbl)) {
+        if (code === 51 || /毛毛雨/u.test(lbl) || (precip !== null && precip > 0 && precip < 0.2)) detail = "drizzle-light";
+        else detail = "drizzle-moderate";
+      } else if ([95, 96, 99].includes(code) || /雷/u.test(lbl)) {
+        detail = "thunder";
+      } else if ([56, 57, 66, 67].includes(code) || /雨夹雪|冻雨/u.test(lbl)) {
+        detail = "sleet";
+      } else if ([75, 86].includes(code) || /暴雪|大雪/u.test(lbl)) {
+        detail = (/暴雪/u.test(lbl) || (snowCm !== null && snowCm >= 4.5)) ? "blizzard" : "heavy-snow";
+      } else if (code === 73 || /中雪/u.test(lbl)) {
+        detail = "snow";
+      } else if (code === 77 || /零星/u.test(lbl)) {
+        detail = "snow-flurry";
+      } else if ([71, 85].includes(code) || /小雪|雪/u.test(lbl) || fx.includes("snow")) {
+        detail = "light-snow";
+      } else if ([65, 82].includes(code) || /暴雨|大雨/u.test(lbl)) {
+        detail = (/暴雨/u.test(lbl) || (precip !== null && precip >= 16)) ? "downpour" : "heavy-rain";
+      } else if ([63, 81].includes(code) || /中雨/u.test(lbl)) {
+        detail = "rain";
+      } else if ([61, 80].includes(code) || /小雨|小阵雨/u.test(lbl)) {
+        detail = "light-rain";
+      } else if (fx.includes("rain") || fx.includes("storm") || lbl.includes("雨")) {
+        detail = "rain";
+      } else if (visM !== null && visM < 4500 && (hum === null || hum >= 76)) {
+        detail = visM < 500 ? "fog-dense" : visM < 1500 ? "fog-moderate" : "fog-light";
+      } else if (code === 3 || /阴/u.test(lbl)) {
+        detail = "overcast";
+      } else if (code === 2 || /多云/u.test(lbl)) {
+        detail = "partly-cloudy";
+      } else if (code === 1 || /少云/u.test(lbl)) {
+        detail = "few-clouds";
+      } else {
+        detail = "clear";
+      }
+    }
+
+    const isThunder = detail === "thunder";
+    const isSleet = detail === "sleet";
+    const isDrizzleLight = detail === "drizzle-light";
+    const isDrizzleMod = detail === "drizzle-moderate";
+    const isLightRain = detail === "light-rain";
+    const isDownpour = detail === "downpour" || isThunder;
+    const isHeavyRain = detail === "heavy-rain" || isDownpour;
     const isRain =
-      fx.includes("rain") ||
-      fx.includes("storm") ||
-      fx.includes("drizzle") ||
-      lbl.includes("雨") ||
+      isThunder || isSleet || isDrizzleLight || isDrizzleMod || isLightRain || isHeavyRain || detail === "rain" ||
+      fx.includes("rain") || fx.includes("storm") || fx.includes("drizzle") || lbl.includes("雨") ||
       (Number.isFinite(code) && ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95));
+
+    const isSnowFlurry = detail === "snow-flurry";
+    const isLightSnow = detail === "light-snow";
+    const isBlizzard = detail === "blizzard";
+    const isHeavySnow = detail === "heavy-snow" || isBlizzard;
     const isSnow =
-      fx.includes("snow") ||
-      lbl.includes("雪") ||
+      isSnowFlurry || isLightSnow || isHeavySnow || detail === "snow" ||
+      fx.includes("snow") || lbl.includes("雪") ||
       (Number.isFinite(code) && ((code >= 71 && code <= 77) || code === 85 || code === 86));
-    const isFog = fx.includes("fog") || /[雾霾]/u.test(lbl) || code === 45 || code === 48;
+
+    const isRimeFog = detail === "rime-fog";
+    const isFogLight = detail === "fog-light";
+    const isFogDense = detail === "fog-dense" || isRimeFog;
+    const isFog = isFogLight || isFogDense || detail === "fog-moderate" || fx.includes("fog") || /[雾霾]/u.test(lbl) || code === 45 || code === 48;
+    const isOvercast = detail === "overcast";
     const isCloudy =
-      isRain ||
-      isSnow ||
-      isFog ||
-      fx.includes("cloud") ||
-      fx.includes("overcast") ||
-      /[云阴]/u.test(lbl) ||
+      isRain || isSnow || isFog || isOvercast || detail === "partly-cloudy" ||
+      fx.includes("cloud") || fx.includes("overcast") || /[云阴]/u.test(lbl) ||
       (Number.isFinite(Number(w?.cloudCover)) && Number(w.cloudCover) >= 55);
-    return { isRain, isSnow, isFog, isCloudy };
+
+    const intensity = numOrNull(w?.intensity) ?? (
+      isThunder || isDownpour || isBlizzard ? 1.0 :
+      isHeavyRain || isHeavySnow || isFogDense ? 0.92 :
+      detail === "rain" || detail === "snow" || detail === "fog-moderate" || isSleet ? 0.72 :
+      isLightRain || isLightSnow ? 0.48 :
+      isDrizzleMod || isFogLight ? 0.34 :
+      isDrizzleLight || isSnowFlurry ? 0.20 : 0
+    );
+
+    return {
+      detail,
+      intensity: clamp(intensity, 0, 1),
+      isRain,
+      isDrizzleLight,
+      isDrizzleMod,
+      isLightRain,
+      isHeavyRain,
+      isDownpour,
+      isThunder,
+      isSleet,
+      isSnow,
+      isSnowFlurry,
+      isLightSnow,
+      isHeavySnow,
+      isBlizzard,
+      isFog,
+      isFogLight,
+      isFogDense,
+      isRimeFog,
+      isOvercast,
+      isCloudy,
+      windKmh,
+      visibilityM: visM
+    };
   }
 
   function resolveSolarContext(weatherObj = null) {
@@ -413,12 +511,25 @@
         warm: rand() > 0.22,
         phase: rand() * Math.PI * 2
       }));
-      this.precipSeeds = Array.from({ length: 40 }, (_, i) => ({
+      this.precipSeeds = Array.from({ length: 120 }, (_, i) => ({
         x: rand(),
         y: rand(),
         speed: 0.55 + rand() * 0.9,
         depth: i % 3,
         r: 1.0 + rand() * 1.8,
+        phase: rand() * Math.PI * 2
+      }));
+      this.fogBands = [
+        { y: 0.78, h: 0.24, speed: 0.00018, phase: 0.7, alpha: 0.28, tier: 1 },
+        { y: 0.62, h: 0.22, speed: -0.00015, phase: 2.3, alpha: 0.26, tier: 1 },
+        { y: 0.44, h: 0.22, speed: 0.00014, phase: 4.1, alpha: 0.28, tier: 2 },
+        { y: 0.26, h: 0.24, speed: -0.00011, phase: 1.4, alpha: 0.30, tier: 3 }
+      ];
+      this.glassBeads = Array.from({ length: 22 }, () => ({
+        x: 0.08 + rand() * 0.84,
+        y: 0.08 + rand() * 0.80,
+        r: 1.2 + rand() * 1.9,
+        speed: 0.014 + rand() * 0.026,
         phase: rand() * Math.PI * 2
       }));
 
@@ -788,39 +899,106 @@
     _drawPanePrecipitation(ctx, { x, y, w, h, wc, ts, isNight }) {
       if (!wc || (!wc.isRain && !wc.isSnow)) return;
       const t = ts * 0.001;
+      const windKmh = Number.isFinite(wc.windKmh) ? wc.windKmh : 10;
       ctx.save();
+
+      // 1. 7-Tier Rain / Drizzle / Storm Streaks + Refractive Windowpane Beads + Thunder Lightning!
       if (wc.isRain) {
-        const count = Math.min(34, this.precipSeeds.length);
-        for (let i = 0; i < count; i++) {
+        if (wc.isThunder) {
+          // Authentic organic periodic distant sheet-lightning flash per pane
+          const cycle = (t * 0.14 + (x > 10 ? 0.47 : 0)) % 1;
+          let flash = 0;
+          if (cycle > 0.91 && cycle < 0.935) flash = Math.sin(((cycle - 0.91) / 0.025) * Math.PI);
+          else if (cycle > 0.945 && cycle < 0.962) flash = 0.65 * Math.sin(((cycle - 0.945) / 0.017) * Math.PI);
+          if (flash > 0.04) {
+            const lg = ctx.createRadialGradient(x + w * 0.56, y + h * 0.20, 4, x + w * 0.52, y + h * 0.26, w * 0.9);
+            lg.addColorStop(0, `rgba(224, 238, 255, ${(flash * 0.48).toFixed(2)})`);
+            lg.addColorStop(0.55, `rgba(176, 200, 238, ${(flash * 0.18).toFixed(2)})`);
+            lg.addColorStop(1, "rgba(176, 200, 238, 0)");
+            ctx.fillStyle = lg;
+            ctx.fillRect(x, y, w, h * 0.72);
+          }
+        }
+
+        const count = wc.isDrizzleLight
+          ? 22
+          : wc.isDrizzleMod
+            ? 34
+            : wc.isLightRain
+              ? 48
+              : wc.isDownpour
+                ? 116
+                : wc.isHeavyRain
+                  ? 96
+                  : 68;
+        const speedMul = wc.isDrizzleLight ? 0.42 : wc.isDrizzleMod ? 0.64 : wc.isLightRain ? 0.84 : wc.isHeavyRain ? 1.32 : 1.0;
+        const lenMul = wc.isDrizzleLight ? 0.34 : wc.isDrizzleMod ? 0.58 : wc.isLightRain ? 0.80 : wc.isHeavyRain ? 1.28 : 1.0;
+        const lwMul = wc.isDrizzleLight ? 0.52 : wc.isDrizzleMod ? 0.70 : wc.isLightRain ? 0.88 : wc.isHeavyRain ? 1.20 : 1.0;
+        const alphaMul = wc.isDrizzleLight ? 0.56 : wc.isDrizzleMod ? 0.72 : wc.isLightRain ? 0.88 : wc.isHeavyRain ? 1.15 : 1.0;
+        const slant = clamp((wc.isDrizzleLight ? 0.08 : 0.16) + windKmh * 0.0058, 0.08, 0.46);
+
+        ctx.lineCap = "round";
+        for (let i = 0; i < Math.min(count, this.precipSeeds.length); i++) {
           const p = this.precipSeeds[i];
-          const fall = (p.y + t * (0.95 + p.speed * 0.65)) % 1.16 - 0.08;
-          const drift = ((p.x - t * 0.16 * p.speed + 10) % 1);
-          const px = x + drift * w;
+          const fall = (p.y + t * (0.95 + p.speed * 0.65) * speedMul) % 1.16 - 0.08;
+          const drift = ((p.x - t * slant * 0.75 * p.speed * speedMul + 20) % 1);
+          const px = x + drift * w + (wc.isDrizzleLight ? Math.sin(t * 2.4 + p.phase) * 2.2 : 0);
           const py = y + fall * h;
-          const len = (0.045 + p.depth * 0.018) * h;
-          const dx = -len * 0.22;
-          const alpha = (isNight ? 0.42 : 0.52) * (0.55 + p.depth * 0.22);
+          const len = (0.042 + p.depth * 0.017) * h * lenMul;
+          const dx = -len * slant;
+          const alpha = Math.min(0.86, (isNight ? 0.42 : 0.54) * (0.55 + p.depth * 0.22) * alphaMul);
           const grad = ctx.createLinearGradient(px, py, px + dx, py + len);
           grad.addColorStop(0, "rgba(218, 236, 252, 0)");
           grad.addColorStop(1, `rgba(226, 242, 255, ${alpha.toFixed(2)})`);
           ctx.strokeStyle = grad;
-          ctx.lineWidth = p.depth === 2 ? 1.35 : 0.95;
+          ctx.lineWidth = Math.max(0.55, (p.depth === 2 ? 1.35 : 0.92) * lwMul);
           ctx.beginPath();
           ctx.moveTo(px, py);
           ctx.lineTo(px + dx, py + len);
           ctx.stroke();
         }
-      } else if (wc.isSnow) {
-        const count = Math.min(36, this.precipSeeds.length);
-        for (let i = 0; i < count; i++) {
+
+        // Clinging refractive water droplets on the pane for 小雨 / 中雨 / 大雨 / 暴雨 (subtle mist beads only for 毛毛雨!)
+        const beadCount = wc.isDrizzleLight ? 4 : wc.isDrizzleMod ? 7 : wc.isLightRain ? 10 : wc.isHeavyRain ? 20 : 14;
+        const beadScale = wc.isDrizzleLight ? 0.55 : wc.isDrizzleMod ? 0.72 : wc.isHeavyRain ? 1.15 : 0.92;
+        for (let i = 0; i < Math.min(beadCount, this.glassBeads.length); i++) {
+          const b = this.glassBeads[i];
+          const slide = wc.isDrizzleLight ? 0 : ((t * b.speed * (wc.isHeavyRain ? 1.45 : 0.65) + b.phase) % 1);
+          const bx = x + b.x * w + Math.sin(slide * 14 + b.phase) * 1.4;
+          const by = y + ((b.y + slide) % 0.92 + 0.04) * h;
+          const br = b.r * beadScale * (w / 260);
+          ctx.fillStyle = isNight ? "rgba(202, 224, 248, 0.36)" : "rgba(255, 255, 255, 0.44)";
+          ctx.beginPath();
+          ctx.ellipse(bx, by, Math.max(0.8, br * 0.85), Math.max(1.0, br * 1.25), 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 2. 5-Tier Snowfall & Sleet Flakes (零星小雪 14 -> 小雪 30 -> 中雪 56 -> 大雪 92 -> 暴雪 118!)
+      if (wc.isSnow || wc.isSleet) {
+        const count = wc.isSleet
+          ? 24
+          : wc.isSnowFlurry
+            ? 14
+            : wc.isLightSnow
+              ? 30
+              : wc.isBlizzard
+                ? 118
+                : wc.isHeavySnow
+                  ? 92
+                  : 56;
+        const sizeMul = wc.isSnowFlurry ? 0.68 : wc.isLightSnow ? 0.84 : wc.isBlizzard ? 1.22 : wc.isHeavySnow ? 1.12 : 1.0;
+        const fallMul = wc.isSleet ? 1.65 : wc.isSnowFlurry ? 0.72 : wc.isLightSnow ? 0.86 : wc.isBlizzard ? 1.55 : wc.isHeavySnow ? 1.24 : 1.0;
+        const windDrift = windKmh * (wc.isBlizzard ? 0.0085 : wc.isHeavySnow ? 0.0045 : 0.0022);
+        for (let i = 0; i < Math.min(count, this.precipSeeds.length); i++) {
           const p = this.precipSeeds[i];
-          const speedMul = p.depth === 0 ? 0.14 : p.depth === 1 ? 0.22 : 0.30;
+          const speedMul = (p.depth === 0 ? 0.14 : p.depth === 1 ? 0.22 : 0.30) * fallMul;
           const fall = (p.y + t * speedMul * p.speed) % 1.12 - 0.06;
-          const sway = Math.sin(t * (0.85 + p.depth * 0.25) + p.phase) * (0.032 + p.depth * 0.015);
-          const px = x + ((p.x + sway + 1) % 1) * w;
+          const sway = Math.sin(t * (0.85 + p.depth * 0.25) + p.phase) * (0.032 + p.depth * 0.015) * (wc.isBlizzard ? 1.35 : 1);
+          const px = x + ((p.x - t * windDrift + sway + 40) % 1) * w;
           const py = y + fall * h;
-          const radius = (p.depth === 0 ? 1.1 : p.depth === 1 ? 1.85 : 2.75) * (w / 240);
-          const alpha = (isNight ? 0.72 : 0.85) * (0.55 + p.depth * 0.18);
+          const radius = (p.depth === 0 ? 1.05 : p.depth === 1 ? 1.85 : 2.75) * (w / 240) * sizeMul;
+          const alpha = (isNight ? 0.72 : 0.86) * (0.55 + p.depth * 0.18) * (wc.isSleet ? 0.72 : 1);
           if (p.depth === 2) {
             const rg = ctx.createRadialGradient(px, py, 0, px, py, radius * 1.45);
             rg.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(2)})`);
@@ -833,7 +1011,7 @@
           } else {
             ctx.fillStyle = `rgba(246, 251, 255, ${alpha.toFixed(2)})`;
             ctx.beginPath();
-            ctx.arc(px, py, Math.max(0.85, radius), 0, Math.PI * 2);
+            ctx.arc(px, py, Math.max(0.8, radius), 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -848,22 +1026,73 @@
       ctx.clip();
 
       if (wc.isRain) {
+        const rainDim = wc.isDrizzleLight ? 0.28 : wc.isDrizzleMod ? 0.48 : wc.isLightRain ? 0.68 : wc.isHeavyRain ? 1.24 : 0.94;
         const rg = ctx.createLinearGradient(x, y, x, y + h);
-        rg.addColorStop(0, solar.isNight ? "rgba(14, 22, 36, 0.42)" : "rgba(84, 106, 128, 0.44)");
-        rg.addColorStop(1, solar.isNight ? "rgba(22, 34, 52, 0.32)" : "rgba(148, 166, 184, 0.34)");
+        rg.addColorStop(0, solar.isNight ? `rgba(14, 22, 36, ${Math.min(0.62, 0.36 * rainDim).toFixed(2)})` : `rgba(84, 106, 128, ${Math.min(0.58, 0.36 * rainDim).toFixed(2)})`);
+        rg.addColorStop(1, solar.isNight ? `rgba(22, 34, 52, ${Math.min(0.48, 0.26 * rainDim).toFixed(2)})` : `rgba(148, 166, 184, ${Math.min(0.44, 0.28 * rainDim).toFixed(2)})`);
         ctx.fillStyle = rg;
         ctx.fillRect(x, y, w, h);
+        if (wc.isDrizzleLight || wc.isDrizzleMod) {
+          const dm = ctx.createLinearGradient(x, y + h * 0.45, x, y + h);
+          dm.addColorStop(0, "rgba(226, 236, 244, 0)");
+          dm.addColorStop(1, solar.isNight ? "rgba(156, 178, 206, 0.14)" : `rgba(232, 240, 246, ${wc.isDrizzleLight ? 0.18 : 0.14})`);
+          ctx.fillStyle = dm;
+          ctx.fillRect(x, y + h * 0.45, w, h * 0.55);
+        }
       } else if (wc.isSnow) {
+        const snowVeil = wc.isSnowFlurry ? 0.22 : wc.isLightSnow ? 0.48 : wc.isBlizzard ? 1.28 : wc.isHeavySnow ? 1.05 : 0.74;
         const sg = ctx.createLinearGradient(x, y, x, y + h);
-        sg.addColorStop(0, solar.isNight ? "rgba(32, 48, 76, 0.26)" : "rgba(218, 232, 244, 0.40)");
-        sg.addColorStop(1, solar.isNight ? "rgba(74, 96, 126, 0.28)" : "rgba(242, 248, 255, 0.44)");
+        sg.addColorStop(0, solar.isNight ? `rgba(32, 48, 76, ${Math.min(0.42, 0.24 * snowVeil).toFixed(2)})` : `rgba(218, 232, 244, ${Math.min(0.56, 0.34 * snowVeil).toFixed(2)})`);
+        sg.addColorStop(1, solar.isNight ? `rgba(74, 96, 126, ${Math.min(0.44, 0.26 * snowVeil).toFixed(2)})` : `rgba(242, 248, 255, ${Math.min(0.60, 0.38 * snowVeil).toFixed(2)})`);
         ctx.fillStyle = sg;
         ctx.fillRect(x, y, w, h);
+        // Subtle corner frost kiss for 中雪 / 大雪 / 暴雪
+        if (!wc.isSnowFlurry && !wc.isLightSnow) {
+          const fRgb = solar.isNight ? "186, 210, 240" : "244, 250, 255";
+          const fA = wc.isBlizzard ? 0.44 : wc.isHeavySnow ? 0.34 : 0.20;
+          const fg = ctx.createRadialGradient(x + w * 0.5, y + h, w * 0.18, x + w * 0.5, y + h, w * 0.78);
+          fg.addColorStop(0, `rgba(${fRgb}, ${fA.toFixed(2)})`);
+          fg.addColorStop(1, `rgba(${fRgb}, 0)`);
+          ctx.fillStyle = fg;
+          ctx.fillRect(x, y + h * 0.62, w, h * 0.38);
+        }
       } else if (wc.isFog) {
-        ctx.fillStyle = solar.isNight ? "rgba(34, 46, 66, 0.34)" : "rgba(226, 234, 240, 0.42)";
+        // 4-Tier Fog & Mist Overlays: 淡雾 (soft translucent horizon haze) -> 薄雾 (rolling mist) -> 浓雾 (thick milky whiteout) -> 冻雾 (icy mist + frost)
+        const fRgb = wc.isRimeFog
+          ? (solar.isNight ? "148, 174, 208" : "224, 238, 248")
+          : (solar.isNight ? "112, 134, 162" : "232, 239, 244");
+        const topA = wc.isFogDense ? (solar.isNight ? 0.38 : 0.58) : wc.isFogLight ? (solar.isNight ? 0.04 : 0.06) : (solar.isNight ? 0.14 : 0.22);
+        const midA = wc.isFogDense ? (solar.isNight ? 0.54 : 0.72) : wc.isFogLight ? (solar.isNight ? 0.10 : 0.15) : (solar.isNight ? 0.26 : 0.38);
+        const botA = wc.isFogDense ? (solar.isNight ? 0.62 : 0.80) : wc.isFogLight ? (solar.isNight ? 0.18 : 0.26) : (solar.isNight ? 0.36 : 0.50);
+        const fg = ctx.createLinearGradient(x, y, x, y + h);
+        fg.addColorStop(0, `rgba(${fRgb}, ${topA.toFixed(2)})`);
+        fg.addColorStop(0.54, `rgba(${fRgb}, ${midA.toFixed(2)})`);
+        fg.addColorStop(1, `rgba(${fRgb}, ${botA.toFixed(2)})`);
+        ctx.fillStyle = fg;
+        ctx.fillRect(x, y, w, h);
+
+        const maxTier = wc.isFogLight ? 1 : wc.isFogDense ? 3 : 2;
+        const bandGain = wc.isFogLight ? 0.45 : wc.isFogDense ? 1.35 : 0.85;
+        for (const fb of this.fogBands) {
+          if (fb.tier > maxTier) continue;
+          const drift = Math.sin(ts * fb.speed + fb.phase) * w * 0.22;
+          const by = y + fb.y * h;
+          const bh = fb.h * h;
+          const ba = Math.min(0.55, fb.alpha * bandGain * (solar.isNight ? 0.7 : 1.0));
+          const bg = ctx.createRadialGradient(x + w * 0.5 + drift, by, w * 0.06, x + w * 0.5 + drift, by, w * 0.72);
+          bg.addColorStop(0, `rgba(${fRgb}, ${ba.toFixed(2)})`);
+          bg.addColorStop(0.6, `rgba(${fRgb}, ${(ba * 0.48).toFixed(2)})`);
+          bg.addColorStop(1, `rgba(${fRgb}, 0)`);
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.ellipse(x + w * 0.5 + drift, by, w * 0.78, bh * 0.58, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (wc.isOvercast && !solar.isNight) {
+        ctx.fillStyle = "rgba(164, 184, 202, 0.24)";
         ctx.fillRect(x, y, w, h);
       } else if (wc.isCloudy && !solar.isNight) {
-        ctx.fillStyle = "rgba(174, 194, 212, 0.18)";
+        ctx.fillStyle = "rgba(178, 198, 216, 0.12)";
         ctx.fillRect(x, y, w, h);
       }
 

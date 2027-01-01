@@ -4019,41 +4019,125 @@ async function reverseGeocodeCity(lat, lon, env) {
   }
 }
 
-function mapLiveWmoCode(code) {
+function mapLiveWmoCode(code, metrics = {}) {
   const c = Number(code);
-  if ([95, 96, 99].includes(c)) return { fx: "rain", label: "雷阵雨", detail: "thunder", intensity: 1.0 };
-  if ([65, 82].includes(c)) return { fx: "rain", label: "大雨", detail: "heavy-rain", intensity: 1.0 };
-  if ([63, 81].includes(c)) return { fx: "rain", label: "中雨", detail: "rain", intensity: 0.78 };
-  if ([66, 67].includes(c)) return { fx: "rain", label: "冻雨", detail: "sleet", intensity: 0.72 };
-  if ([61, 80].includes(c)) return { fx: "rain", label: "小雨", detail: "light-rain", intensity: 0.58 };
-  if ([51, 53, 55, 56, 57].includes(c)) return { fx: "rain", label: "微雨", detail: "drizzle", intensity: 0.38 };
-  if ([75, 86].includes(c)) return { fx: "snow", label: "大雪", detail: "heavy-snow", intensity: 1.0 };
-  if (c === 73) return { fx: "snow", label: "中雪", detail: "snow", intensity: 0.78 };
-  if ([71, 77, 85].includes(c)) return { fx: "snow", label: "小雪", detail: "light-snow", intensity: 0.54 };
-  if ([45, 48].includes(c)) return { fx: "cloudy", label: c === 48 ? "雾凇" : "薄雾", detail: "fog", intensity: 0.95 };
-  if (c === 3) return { fx: "cloudy", label: "阴天", detail: "overcast", intensity: 0.72 };
-  if (c === 2) return { fx: "cloudy", label: "多云", detail: "partly-cloudy", intensity: 0.45 };
-  if (c === 1) return { fx: "clear", label: "少云", detail: "few-clouds", intensity: 0.22 };
+  const numOrNull = (v) => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+  const precip = numOrNull(metrics.precipitation);
+  const rainMm = numOrNull(metrics.rain);
+  const showersMm = numOrNull(metrics.showers);
+  const snowCm = numOrNull(metrics.snowfall);
+  const visM = numOrNull(metrics.visibilityM ?? metrics.visibility);
+  const hum = numOrNull(metrics.humidity);
+  const wind = numOrNull(metrics.windKmh);
+  const tempC = numOrNull(metrics.tempC);
+  const liquidMm = Math.max(0, (rainMm || 0) + (showersMm || 0), precip !== null && !(snowCm > 0) ? precip : 0);
+
+  // 1. Thunderstorm (WMO 95 / 96 / 99)
+  if ([95, 96, 99].includes(c)) {
+    const severe = c === 96 || c === 99 || liquidMm >= 12 || (wind !== null && wind >= 35);
+    return { fx: "rain", label: severe ? "强雷阵雨" : "雷阵雨", detail: "thunder", intensity: 1.0 };
+  }
+
+  // 2. Freezing rain / Sleet / Mixed Rain + Snow (WMO 56/57/66/67 or concurrent rain + snow)
+  if ([56, 57, 66, 67].includes(c) || (liquidMm >= 0.1 && snowCm !== null && snowCm >= 0.05)) {
+    const isLight = c === 56 || c === 57;
+    return {
+      fx: "rain",
+      label: c === 56 || c === 57 ? "冻毛毛雨" : (snowCm > 0 ? "雨夹雪" : "冻雨"),
+      detail: "sleet",
+      intensity: isLight ? 0.48 : 0.72
+    };
+  }
+
+  // 3. Snowfall tiers (零星小雪 / 小雪 / 中雪 / 大雪 / 暴雪) — WMO + real snowfall cm/h + wind
+  if ([71, 73, 75, 77, 85, 86].includes(c) || (snowCm !== null && snowCm > 0.02)) {
+    if (c === 75 || c === 86 || (snowCm !== null && snowCm >= 2.4)) {
+      const isBlizzard = (snowCm !== null && snowCm >= 4.5) || ((snowCm === null || snowCm >= 2.0) && wind !== null && wind >= 28);
+      return { fx: "snow", label: isBlizzard ? "暴雪" : "大雪", detail: isBlizzard ? "blizzard" : "heavy-snow", intensity: isBlizzard ? 1.0 : 0.92 };
+    }
+    if (c === 73 || (snowCm !== null && snowCm >= 0.8)) {
+      return { fx: "snow", label: "中雪", detail: "snow", intensity: 0.74 };
+    }
+    if (c === 77 || (snowCm !== null && snowCm > 0 && snowCm < 0.18)) {
+      return { fx: "snow", label: "零星小雪", detail: "snow-flurry", intensity: 0.22 };
+    }
+    return { fx: "snow", label: "小雪", detail: "light-snow", intensity: 0.46 };
+  }
+
+  // 4. Rain & Drizzle tiers (毛毛雨 / 微雨 / 小雨 / 中雨 / 大雨 / 暴雨) — WMO + real mm/h rate
+  if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(c) || liquidMm >= 0.08) {
+    if (c === 65 || c === 82 || liquidMm >= 8.0) {
+      const isDownpour = liquidMm >= 16.0 || (c === 82 && liquidMm >= 10.0);
+      return { fx: "rain", label: isDownpour ? "暴雨" : "大雨", detail: isDownpour ? "downpour" : "heavy-rain", intensity: isDownpour ? 1.0 : 0.90 };
+    }
+    if (c === 63 || c === 81 || liquidMm >= 2.5) {
+      return { fx: "rain", label: "中雨", detail: "rain", intensity: 0.74 };
+    }
+    if (c === 51) {
+      return { fx: "rain", label: "毛毛雨", detail: "drizzle-light", intensity: 0.18 };
+    }
+    if (c === 53 || c === 55) {
+      if (liquidMm >= 0.9) return { fx: "rain", label: "小雨", detail: "light-rain", intensity: 0.50 };
+      if (precip !== null && precip > 0 && precip < 0.2) return { fx: "rain", label: "毛毛雨", detail: "drizzle-light", intensity: 0.18 };
+      return { fx: "rain", label: "微雨", detail: "drizzle-moderate", intensity: 0.34 };
+    }
+    // WMO 61 / 80 (light rain / light shower) refined by real precipitation rate!
+    if (precip !== null && precip > 0 && precip < 0.2) {
+      return { fx: "rain", label: "毛毛雨", detail: "drizzle-light", intensity: 0.18 };
+    }
+    if (precip !== null && precip >= 0.2 && precip < 0.55) {
+      return { fx: "rain", label: "微雨", detail: "drizzle-moderate", intensity: 0.34 };
+    }
+    return { fx: "rain", label: c === 80 ? "小阵雨" : "小雨", detail: "light-rain", intensity: 0.52 };
+  }
+
+  // 5. Fog & Mist tiers (冻雾 / 浓雾 / 薄雾 / 淡雾) — WMO 45/48 + real visibility (meters) & humidity
+  if (c === 48) {
+    return { fx: "cloudy", label: "冻雾", detail: "rime-fog", intensity: 0.92 };
+  }
+  if (c === 45 || (visM !== null && visM < 1500)) {
+    if (tempC !== null && tempC <= 0 && (visM === null || visM < 900)) {
+      return { fx: "cloudy", label: "冻雾", detail: "rime-fog", intensity: 0.92 };
+    }
+    if (visM !== null && visM < 500) {
+      return { fx: "cloudy", label: "浓雾", detail: "fog-dense", intensity: 0.98 };
+    }
+    if (visM !== null && visM >= 1500) {
+      return { fx: "cloudy", label: "淡雾", detail: "fog-light", intensity: 0.36 };
+    }
+    return { fx: "cloudy", label: "薄雾", detail: "fog-moderate", intensity: 0.68 };
+  }
+  if (visM !== null && visM < 4500 && (hum === null || hum >= 76)) {
+    return { fx: "cloudy", label: "淡雾", detail: "fog-light", intensity: 0.36 };
+  }
+
+  // 6. Sky & Cloud cover tiers (晴朗 / 晴间少云 / 多云 / 阴天)
+  if (c === 3) return { fx: "cloudy", label: "阴天", detail: "overcast", intensity: 0.68 };
+  if (c === 2) return { fx: "cloudy", label: "多云", detail: "partly-cloudy", intensity: 0.42 };
+  if (c === 1) return { fx: "clear", label: "晴间少云", detail: "few-clouds", intensity: 0.18 };
   return { fx: "clear", label: "晴朗", detail: "clear", intensity: 0 };
 }
 
 function mapWttrWwoCode(wwoCode) {
   const c = Number(wwoCode);
   if ([200, 386, 389, 392, 395].includes(c)) return { fx: "rain", label: "雷阵雨", detail: "thunder", intensity: 1.0, wmo: 95 };
-  if ([308, 359].includes(c)) return { fx: "rain", label: "大雨", detail: "heavy-rain", intensity: 1.0, wmo: 65 };
-  if ([302, 305, 356].includes(c)) return { fx: "rain", label: "中雨", detail: "rain", intensity: 0.78, wmo: 63 };
+  if ([308, 359].includes(c)) return { fx: "rain", label: "大雨", detail: "heavy-rain", intensity: 0.9, wmo: 65 };
+  if ([302, 305, 356].includes(c)) return { fx: "rain", label: "中雨", detail: "rain", intensity: 0.74, wmo: 63 };
   if ([179, 182, 185, 281, 284, 311, 314, 317, 320, 362, 365, 374, 377].includes(c)) {
-    return { fx: "rain", label: "冻雨", detail: "sleet", intensity: 0.72, wmo: 66 };
+    return { fx: "rain", label: "雨夹雪", detail: "sleet", intensity: 0.7, wmo: 66 };
   }
-  if ([176, 293, 296, 299, 353].includes(c)) return { fx: "rain", label: "小雨", detail: "light-rain", intensity: 0.58, wmo: 61 };
-  if ([263, 266].includes(c)) return { fx: "rain", label: "微雨", detail: "drizzle", intensity: 0.38, wmo: 51 };
-  if ([230, 335, 338, 371].includes(c)) return { fx: "snow", label: "大雪", detail: "heavy-snow", intensity: 1.0, wmo: 75 };
-  if ([227, 329, 332].includes(c)) return { fx: "snow", label: "中雪", detail: "snow", intensity: 0.78, wmo: 73 };
-  if ([323, 326, 368].includes(c)) return { fx: "snow", label: "小雪", detail: "light-snow", intensity: 0.54, wmo: 71 };
-  if ([143, 248, 260].includes(c)) return { fx: "cloudy", label: "薄雾", detail: "fog", intensity: 0.95, wmo: 45 };
-  if (c === 122) return { fx: "cloudy", label: "阴天", detail: "overcast", intensity: 0.72, wmo: 3 };
-  if (c === 119) return { fx: "cloudy", label: "多云", detail: "partly-cloudy", intensity: 0.45, wmo: 2 };
-  if (c === 116) return { fx: "clear", label: "少云", detail: "few-clouds", intensity: 0.22, wmo: 1 };
+  if ([176, 293, 296, 299, 353].includes(c)) return { fx: "rain", label: "小雨", detail: "light-rain", intensity: 0.52, wmo: 61 };
+  if (c === 263) return { fx: "rain", label: "毛毛雨", detail: "drizzle-light", intensity: 0.18, wmo: 51 };
+  if (c === 266) return { fx: "rain", label: "微雨", detail: "drizzle-moderate", intensity: 0.34, wmo: 53 };
+  if ([230, 335, 338, 371].includes(c)) return { fx: "snow", label: "大雪", detail: "heavy-snow", intensity: 0.92, wmo: 75 };
+  if ([227, 329, 332].includes(c)) return { fx: "snow", label: "中雪", detail: "snow", intensity: 0.74, wmo: 73 };
+  if ([323, 326, 368].includes(c)) return { fx: "snow", label: "小雪", detail: "light-snow", intensity: 0.46, wmo: 71 };
+  if (c === 260) return { fx: "cloudy", label: "冻雾", detail: "rime-fog", intensity: 0.92, wmo: 48 };
+  if (c === 248) return { fx: "cloudy", label: "浓雾", detail: "fog-dense", intensity: 0.98, wmo: 45 };
+  if (c === 143) return { fx: "cloudy", label: "淡雾", detail: "fog-light", intensity: 0.36, wmo: 45 };
+  if (c === 122) return { fx: "cloudy", label: "阴天", detail: "overcast", intensity: 0.68, wmo: 3 };
+  if (c === 119) return { fx: "cloudy", label: "多云", detail: "partly-cloudy", intensity: 0.42, wmo: 2 };
+  if (c === 116) return { fx: "clear", label: "晴间少云", detail: "few-clouds", intensity: 0.18, wmo: 1 };
   return { fx: "clear", label: "晴朗", detail: "clear", intensity: 0, wmo: 0 };
 }
 
@@ -4068,20 +4152,31 @@ async function fetchSecondaryWttrWeather(lat, lon, basePayload) {
   const data = await resp.json();
   const cur = Array.isArray(data?.current_condition) ? data.current_condition[0] : null;
   if (!cur) throw new Error("wttr empty payload");
-  const mapped = mapWttrWwoCode(cur.weatherCode);
+  const baseWwo = mapWttrWwoCode(cur.weatherCode);
+  const tempC = Number.isFinite(Number(cur.temp_C)) ? Math.round(Number(cur.temp_C)) : null;
+  const humidity = Number.isFinite(Number(cur.humidity)) ? Math.round(Number(cur.humidity)) : null;
+  const windKmh = Number.isFinite(Number(cur.windspeedKmph)) ? Math.round(Number(cur.windspeedKmph)) : null;
+  const cloudCover = Number.isFinite(Number(cur.cloudcover)) ? Math.round(Number(cur.cloudcover)) : null;
+  const precipitation = Number.isFinite(Number(cur.precipMM)) ? Number(cur.precipMM) : null;
+  const visibilityM = Number.isFinite(Number(cur.visibility)) ? Math.round(Number(cur.visibility) * 1000) : null;
+  const mapped = mapLiveWmoCode(baseWwo.wmo, { precipitation, visibilityM, humidity, windKmh, tempC, cloudCover });
   return {
     ...basePayload,
     provider: "wttr",
-    weatherCode: mapped.wmo,
+    weatherCode: baseWwo.wmo,
     fx: mapped.fx,
     label: mapped.label,
     detail: mapped.detail,
     intensity: mapped.intensity,
-    tempC: Number.isFinite(Number(cur.temp_C)) ? Math.round(Number(cur.temp_C)) : null,
-    humidity: Number.isFinite(Number(cur.humidity)) ? Math.round(Number(cur.humidity)) : null,
-    windKmh: Number.isFinite(Number(cur.windspeedKmph)) ? Math.round(Number(cur.windspeedKmph)) : null,
-    cloudCover: Number.isFinite(Number(cur.cloudcover)) ? Math.round(Number(cur.cloudcover)) : null,
-    precipitation: Number.isFinite(Number(cur.precipMM)) ? Number(cur.precipMM) : null
+    tempC,
+    humidity,
+    windKmh,
+    windGustKmh: null,
+    cloudCover,
+    precipitation,
+    rainMm: mapped.fx === "rain" ? precipitation : 0,
+    snowfallCm: 0,
+    visibilityM
   };
 }
 
@@ -4153,7 +4248,7 @@ async function handleLiveWeather(request, env) {
     }
   }
 
-  const cacheKey = `${lat.toFixed(1)},${lon.toFixed(1)}`;
+  const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
   const nowMs = Date.now();
   const cached = !forceRefresh ? LIVE_WEATHER_CACHE.get(cacheKey) : null;
   if (cached && nowMs - cached.ts < LIVE_WEATHER_TTL_MS) {
@@ -4188,8 +4283,13 @@ async function handleLiveWeather(request, env) {
     tempC: null,
     humidity: null,
     windKmh: null,
+    windGustKmh: null,
     cloudCover: null,
     precipitation: null,
+    rainMm: null,
+    showersMm: null,
+    snowfallCm: null,
+    visibilityM: null,
     isDay: null,
     fetchedAt: new Date(nowMs).toISOString(),
     degraded: false
@@ -4203,14 +4303,19 @@ async function handleLiveWeather(request, env) {
       tempC: 18,
       humidity: 58,
       windKmh: 9,
+      windGustKmh: 16,
       cloudCover: 18,
       precipitation: 0,
+      rainMm: 0,
+      showersMm: 0,
+      snowfallCm: 0,
+      visibilityM: 18000,
       isDay: 1
     });
   }
 
   try {
-    const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,cloud_cover,precipitation,is_day&daily=sunrise,sunset&forecast_days=1&timezone=auto`;
+    const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,precipitation,rain,showers,snowfall,visibility,is_day&daily=sunrise,sunset&forecast_days=1&timezone=auto`;
     const resp = await fetch(meteoUrl, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(5500),
@@ -4221,7 +4326,27 @@ async function handleLiveWeather(request, env) {
     const cur = data?.current || {};
     const daily = data?.daily || {};
     const code = Number(cur.weather_code ?? 0);
-    const mapped = mapLiveWmoCode(code);
+    const tempC = typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null;
+    const humidity = typeof cur.relative_humidity_2m === "number" ? Math.round(cur.relative_humidity_2m) : null;
+    const windKmh = typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : null;
+    const windGustKmh = typeof cur.wind_gusts_10m === "number" ? Math.round(cur.wind_gusts_10m) : null;
+    const cloudCover = typeof cur.cloud_cover === "number" ? Math.round(cur.cloud_cover) : null;
+    const precipitation = typeof cur.precipitation === "number" ? Math.round(cur.precipitation * 100) / 100 : null;
+    const rainMm = typeof cur.rain === "number" ? Math.round(cur.rain * 100) / 100 : null;
+    const showersMm = typeof cur.showers === "number" ? Math.round(cur.showers * 100) / 100 : null;
+    const snowfallCm = typeof cur.snowfall === "number" ? Math.round(cur.snowfall * 100) / 100 : null;
+    const visibilityM = typeof cur.visibility === "number" ? Math.round(cur.visibility) : null;
+    const mapped = mapLiveWmoCode(code, {
+      precipitation,
+      rain: rainMm,
+      showers: showersMm,
+      snowfall: snowfallCm,
+      visibilityM,
+      humidity,
+      windKmh,
+      tempC,
+      cloudCover
+    });
     const payload = {
       ...basePayload,
       timezone: typeof data?.timezone === "string" ? data.timezone : "",
@@ -4235,11 +4360,16 @@ async function handleLiveWeather(request, env) {
       label: mapped.label,
       detail: mapped.detail,
       intensity: mapped.intensity,
-      tempC: typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null,
-      humidity: typeof cur.relative_humidity_2m === "number" ? Math.round(cur.relative_humidity_2m) : null,
-      windKmh: typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : null,
-      cloudCover: typeof cur.cloud_cover === "number" ? Math.round(cur.cloud_cover) : null,
-      precipitation: typeof cur.precipitation === "number" ? Math.round(cur.precipitation * 10) / 10 : null,
+      tempC,
+      humidity,
+      windKmh,
+      windGustKmh,
+      cloudCover,
+      precipitation,
+      rainMm,
+      showersMm,
+      snowfallCm,
+      visibilityM,
       isDay: typeof cur.is_day === "number" ? cur.is_day : null
     };
     LIVE_WEATHER_CACHE.set(cacheKey, { ts: nowMs, payload });
@@ -4267,7 +4397,7 @@ async function fetchWeatherAtCoords(lat, lon, city, env) {
   const safeLat = Number.isFinite(Number(lat)) ? Math.round(Number(lat) * 10000) / 10000 : 31.2304;
   const safeLon = Number.isFinite(Number(lon)) ? Math.round(Number(lon) * 10000) / 10000 : 121.4737;
   const safeCity = sanitizeString(city || "", 32) || guessNearestCityLabel(safeLat, safeLon, 0.85) || "上海";
-  const cacheKey = `${safeLat.toFixed(1)},${safeLon.toFixed(1)}`;
+  const cacheKey = `${safeLat.toFixed(2)},${safeLon.toFixed(2)}`;
   const nowMs = Date.now();
   const cached = LIVE_WEATHER_CACHE.get(cacheKey);
   if (cached && nowMs - cached.ts < LIVE_WEATHER_TTL_MS) {
@@ -4290,17 +4420,22 @@ async function fetchWeatherAtCoords(lat, lon, city, env) {
     tempC: null,
     humidity: null,
     windKmh: null,
+    windGustKmh: null,
     cloudCover: null,
     precipitation: null,
+    rainMm: null,
+    showersMm: null,
+    snowfallCm: null,
+    visibilityM: null,
     isDay: 1,
     fetchedAt: new Date(nowMs).toISOString(),
     degraded: false
   };
   if (env?.RUNTIME_MODE === "test") {
-    return { ...basePayload, tempC: safeLat > 35 ? 11 : 18, humidity: 54, windKmh: 10, cloudCover: 20, precipitation: 0 };
+    return { ...basePayload, tempC: safeLat > 35 ? 11 : 18, humidity: 54, windKmh: 10, windGustKmh: 16, cloudCover: 20, precipitation: 0, rainMm: 0, showersMm: 0, snowfallCm: 0, visibilityM: 18000 };
   }
   try {
-    const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(safeLat)}&longitude=${encodeURIComponent(safeLon)}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,cloud_cover,precipitation,is_day&daily=sunrise,sunset&forecast_days=1&timezone=auto`;
+    const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(safeLat)}&longitude=${encodeURIComponent(safeLon)}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,precipitation,rain,showers,snowfall,visibility,is_day&daily=sunrise,sunset&forecast_days=1&timezone=auto`;
     const resp = await fetch(meteoUrl, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(4800),
@@ -4311,7 +4446,27 @@ async function fetchWeatherAtCoords(lat, lon, city, env) {
     const cur = data?.current || {};
     const daily = data?.daily || {};
     const code = Number(cur.weather_code ?? 0);
-    const mapped = mapLiveWmoCode(code);
+    const tempC = typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null;
+    const humidity = typeof cur.relative_humidity_2m === "number" ? Math.round(cur.relative_humidity_2m) : null;
+    const windKmh = typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : null;
+    const windGustKmh = typeof cur.wind_gusts_10m === "number" ? Math.round(cur.wind_gusts_10m) : null;
+    const cloudCover = typeof cur.cloud_cover === "number" ? Math.round(cur.cloud_cover) : null;
+    const precipitation = typeof cur.precipitation === "number" ? Math.round(cur.precipitation * 100) / 100 : null;
+    const rainMm = typeof cur.rain === "number" ? Math.round(cur.rain * 100) / 100 : null;
+    const showersMm = typeof cur.showers === "number" ? Math.round(cur.showers * 100) / 100 : null;
+    const snowfallCm = typeof cur.snowfall === "number" ? Math.round(cur.snowfall * 100) / 100 : null;
+    const visibilityM = typeof cur.visibility === "number" ? Math.round(cur.visibility) : null;
+    const mapped = mapLiveWmoCode(code, {
+      precipitation,
+      rain: rainMm,
+      showers: showersMm,
+      snowfall: snowfallCm,
+      visibilityM,
+      humidity,
+      windKmh,
+      tempC,
+      cloudCover
+    });
     const payload = {
       ...basePayload,
       timezone: typeof data?.timezone === "string" ? data.timezone : "Asia/Shanghai",
@@ -4323,11 +4478,16 @@ async function fetchWeatherAtCoords(lat, lon, city, env) {
       label: mapped.label,
       detail: mapped.detail,
       intensity: mapped.intensity,
-      tempC: typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null,
-      humidity: typeof cur.relative_humidity_2m === "number" ? Math.round(cur.relative_humidity_2m) : null,
-      windKmh: typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : null,
-      cloudCover: typeof cur.cloud_cover === "number" ? Math.round(cur.cloud_cover) : null,
-      precipitation: typeof cur.precipitation === "number" ? Math.round(cur.precipitation * 10) / 10 : null,
+      tempC,
+      humidity,
+      windKmh,
+      windGustKmh,
+      cloudCover,
+      precipitation,
+      rainMm,
+      showersMm,
+      snowfallCm,
+      visibilityM,
       isDay: typeof cur.is_day === "number" ? cur.is_day : 1
     };
     LIVE_WEATHER_CACHE.set(cacheKey, { ts: nowMs, payload });

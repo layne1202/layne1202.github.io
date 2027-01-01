@@ -6746,7 +6746,8 @@
             const isNightVista = lp === "night" || rp === "night";
             const hasStars = this.shootingStars.length > 0;
             const hasPrecip = leftRain || rightRain || leftSnow || rightSnow;
-            const vistaCadence = (hasStars || hasWinFw || hasWinLanterns) ? 0 : hasPrecip ? 33 : isNightVista ? 90 : 2800;
+            const hasFog = leftC.isFog || rightC.isFog;
+            const vistaCadence = (hasStars || hasWinFw || hasWinLanterns) ? 0 : hasPrecip ? 33 : hasFog ? 120 : isNightVista ? 90 : 2800;
             const tog = st.togetherMode?.active ? st.togetherMode : null;
             const togCity = tog ? (tog.city || st.profile?.him?.city || st.profile?.her?.city || "上海") : "";
             const togReu = tog?.reunion || null;
@@ -6778,7 +6779,7 @@
             const herLat = tog ? togLat : (st.profile?.her?.lat ?? null);
             const herLon = tog ? togLon : (st.profile?.her?.lon ?? null);
             const artLoadedSig = this.vistaPainter.getCacheSig ? this.vistaPainter.getCacheSig() : "";
-            const curVistaSig = `${vcv.width}x${vcv.height}|${wMode}|${curtainsOpen}|${lp}|${rp}|${leftW?.fx}|${rightW?.fx}|${himCityName}|${herCityName}|${artLoadedSig}`;
+            const curVistaSig = `${vcv.width}x${vcv.height}|${wMode}|${curtainsOpen}|${lp}|${rp}|${leftW?.fx}|${leftW?.detail}|${leftW?.intensity}|${leftW?.windKmh}|${leftW?.visibilityM}|${rightW?.fx}|${rightW?.detail}|${rightW?.intensity}|${rightW?.windKmh}|${rightW?.visibilityM}|${himCityName}|${herCityName}|${artLoadedSig}`;
             if (hasStars || hasWinFw || hasWinLanterns || hasPrecip || curVistaSig !== lastVistaSig || ts - lastVistaTs >= vistaCadence) {
               lastVistaSig = curVistaSig;
               lastVistaTs = ts;

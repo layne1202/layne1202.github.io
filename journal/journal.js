@@ -10,7 +10,7 @@
   const STUDY_SWR_MAX_AGE_MS = 30 * 60 * 1000;
 
   const STUDY_CONSTRAINTS = Object.freeze({
-    ASSET_VER: "20270101f",
+    ASSET_VER: "20270101i",
     API_TIMEOUT_MS: 15000,
     BOOT_SAFETY_TIMEOUT_MS: 12000,
     DRAFT_DEBOUNCE_MS: 400,
@@ -5680,6 +5680,8 @@
     windowAudio: {
       enabled: false,
       weather: "clear",
+      intensity: 0.65,
+      detail: "clear",
       mutedByUser: false,
       bedGain: null,
       bedFilter: null,
@@ -6149,14 +6151,17 @@
       const w = wa.weather || "clear";
       if (wa.enabled && wa.rainBedFilter && wa.bedFilter && wa.rainBedGain && wa.bedGain) {
         const openBoost = this.windowOpenAcoustics ? 1.55 : 1.0;
+        const inten = Number.isFinite(Number(wa.intensity)) ? Math.max(0.15, Math.min(1, Number(wa.intensity))) : 0.68;
         if (w === "rain") {
-          wa.rainBedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 1520 : 860, t, 0.42);
-          wa.rainBedGain.gain.setTargetAtTime(0.082 * (this.windowOpenAcoustics ? 1.28 : 1), t, 0.42);
+          const rainScale = 0.34 + inten * 0.82;
+          wa.rainBedFilter.frequency.setTargetAtTime((this.windowOpenAcoustics ? 1120 : 620) + inten * (this.windowOpenAcoustics ? 520 : 340), t, 0.42);
+          wa.rainBedGain.gain.setTargetAtTime(0.082 * rainScale * (this.windowOpenAcoustics ? 1.28 : 1), t, 0.42);
           wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 460 : 280, t, 0.42);
-          wa.bedGain.gain.setTargetAtTime(0.024 * openBoost, t, 0.42);
+          wa.bedGain.gain.setTargetAtTime(0.024 * (0.55 + inten * 0.65) * openBoost, t, 0.42);
         } else if (w === "snow") {
-          wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 360 : 210, t, 0.42);
-          wa.bedGain.gain.setTargetAtTime(0.036 * (this.windowOpenAcoustics ? 1.32 : 1), t, 0.42);
+          const snowScale = 0.55 + inten * 0.65;
+          wa.bedFilter.frequency.setTargetAtTime((this.windowOpenAcoustics ? 320 : 190) + inten * 110, t, 0.42);
+          wa.bedGain.gain.setTargetAtTime(0.036 * snowScale * (this.windowOpenAcoustics ? 1.32 : 1), t, 0.42);
         } else if (w === "cloudy") {
           wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 520 : 320, t, 0.42);
           wa.bedGain.gain.setTargetAtTime(0.044 * (this.windowOpenAcoustics ? 1.32 : 1), t, 0.42);
@@ -6524,9 +6529,11 @@
         });
       } catch {}
     },
-    setWindowAtmosphere(enabled, weather) {
+    setWindowAtmosphere(enabled, weather, intensity = null, detail = null) {
       const wa = this.windowAudio;
       if (typeof weather === "string" && weather) wa.weather = weather;
+      if (Number.isFinite(Number(intensity))) wa.intensity = Math.max(0.12, Math.min(1, Number(intensity)));
+      if (typeof detail === "string" && detail) wa.detail = detail;
       if (typeof enabled === "boolean") wa.enabled = enabled;
 
       if (!wa.enabled) {
@@ -6551,20 +6558,24 @@
 
       const t = ctx.currentTime;
       const w = wa.weather || "clear";
-      // Whisper-gentle, non-intrusive acoustic levels with smooth 1.1s fade (brighter & fuller when window is open!)
+      const inten = Number.isFinite(Number(wa.intensity)) ? Math.max(0.15, Math.min(1, Number(wa.intensity))) : 0.68;
+      // Whisper-gentle, intensity-calibrated acoustic levels (毛毛雨 soft whisper -> 大雨/暴雨 full cadence!)
       if (w === "rain") {
-        wa.rainBedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 1520 : 860, t, 0.6);
-        wa.rainBedGain.gain.setTargetAtTime(this.windowOpenAcoustics ? 0.105 : 0.082, t, 0.55);
+        const rainScale = 0.34 + inten * 0.82;
+        wa.rainBedFilter.frequency.setTargetAtTime((this.windowOpenAcoustics ? 1120 : 620) + inten * (this.windowOpenAcoustics ? 520 : 340), t, 0.6);
+        wa.rainBedGain.gain.setTargetAtTime((this.windowOpenAcoustics ? 0.105 : 0.082) * rainScale, t, 0.55);
         wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 460 : 280, t, 0.6);
-        wa.bedGain.gain.setTargetAtTime(this.windowOpenAcoustics ? 0.036 : 0.024, t, 0.55);
+        wa.bedGain.gain.setTargetAtTime((this.windowOpenAcoustics ? 0.036 : 0.024) * (0.55 + inten * 0.65), t, 0.55);
       } else if (w === "snow") {
-        wa.rainBedGain.gain.setTargetAtTime(0.004, t, 0.55);
-        wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 360 : 210, t, 0.6);
-        wa.bedGain.gain.setTargetAtTime(this.windowOpenAcoustics ? 0.048 : 0.036, t, 0.55);
+        const snowScale = 0.55 + inten * 0.65;
+        wa.rainBedGain.gain.setTargetAtTime(0.004 * snowScale, t, 0.55);
+        wa.bedFilter.frequency.setTargetAtTime((this.windowOpenAcoustics ? 320 : 190) + inten * 110, t, 0.6);
+        wa.bedGain.gain.setTargetAtTime((this.windowOpenAcoustics ? 0.048 : 0.036) * snowScale, t, 0.55);
       } else if (w === "cloudy") {
-        wa.rainBedGain.gain.setTargetAtTime(0.006, t, 0.55);
-        wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 520 : 320, t, 0.6);
-        wa.bedGain.gain.setTargetAtTime(this.windowOpenAcoustics ? 0.058 : 0.044, t, 0.55);
+        const fogHush = String(wa.detail || "").startsWith("fog") || wa.detail === "rime-fog" ? 0.72 : 1.0;
+        wa.rainBedGain.gain.setTargetAtTime(0.005 * fogHush, t, 0.55);
+        wa.bedFilter.frequency.setTargetAtTime((this.windowOpenAcoustics ? 520 : 320) * fogHush, t, 0.6);
+        wa.bedGain.gain.setTargetAtTime((this.windowOpenAcoustics ? 0.058 : 0.044) * fogHush, t, 0.55);
       } else {
         wa.rainBedGain.gain.setTargetAtTime(0, t, 0.55);
         wa.bedFilter.frequency.setTargetAtTime(this.windowOpenAcoustics ? 680 : 410, t, 0.6);
@@ -6575,7 +6586,8 @@
       wa.ambientTimer = window.setInterval(() => {
         if (document.hidden || !wa.enabled) return;
         const curW = wa.weather || "clear";
-        const prob = curW === "rain" ? 0.68 : curW === "snow" ? 0.16 : curW === "clear" ? 0.2 : 0.1;
+        const curInten = Number.isFinite(Number(wa.intensity)) ? Number(wa.intensity) : 0.65;
+        const prob = curW === "rain" ? (0.24 + curInten * 0.56) : curW === "snow" ? (0.1 + curInten * 0.14) : curW === "clear" ? 0.2 : 0.1;
         if (Math.random() < prob) this.playWindowAccent(curW);
       }, 2400);
 
@@ -6847,21 +6859,63 @@
   let liveWeatherFetchSeq = 0;
   let lastResolvedWeather = null;
 
-  function mapWmoWeather(code) {
+  function mapWmoWeather(code, metrics = {}) {
     const c = Number(code);
-    if ([95, 96, 99].includes(c)) return { fx: "rain", label: "雷阵雨", detail: "thunder", intensity: 1.0 };
-    if ([65, 82].includes(c)) return { fx: "rain", label: "大雨", detail: "heavy-rain", intensity: 1.0 };
-    if ([63, 81].includes(c)) return { fx: "rain", label: "中雨", detail: "rain", intensity: 0.78 };
-    if ([66, 67].includes(c)) return { fx: "rain", label: "冻雨", detail: "sleet", intensity: 0.72 };
-    if ([61, 80].includes(c)) return { fx: "rain", label: "小雨", detail: "light-rain", intensity: 0.58 };
-    if ([51, 53, 55, 56, 57].includes(c)) return { fx: "rain", label: "微雨", detail: "drizzle", intensity: 0.38 };
-    if ([75, 86].includes(c)) return { fx: "snow", label: "大雪", detail: "heavy-snow", intensity: 1.0 };
-    if (c === 73) return { fx: "snow", label: "中雪", detail: "snow", intensity: 0.78 };
-    if ([71, 77, 85].includes(c)) return { fx: "snow", label: "小雪", detail: "light-snow", intensity: 0.54 };
-    if ([45, 48].includes(c)) return { fx: "cloudy", label: c === 48 ? "雾凇" : "薄雾", detail: "fog", intensity: 0.95 };
-    if (c === 3) return { fx: "cloudy", label: "阴天", detail: "overcast", intensity: 0.72 };
-    if (c === 2) return { fx: "cloudy", label: "多云", detail: "partly-cloudy", intensity: 0.45 };
-    if (c === 1) return { fx: "clear", label: "少云", detail: "few-clouds", intensity: 0.22 };
+    const numOrNull = (v) => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+    const precip = numOrNull(metrics.precipitation);
+    const rainMm = numOrNull(metrics.rain ?? metrics.rainMm);
+    const showersMm = numOrNull(metrics.showers ?? metrics.showersMm);
+    const snowCm = numOrNull(metrics.snowfall ?? metrics.snowfallCm);
+    const visM = numOrNull(metrics.visibilityM ?? metrics.visibility);
+    const hum = numOrNull(metrics.humidity);
+    const wind = numOrNull(metrics.windKmh);
+    const tempC = numOrNull(metrics.tempC);
+    const liquidMm = Math.max(0, (rainMm || 0) + (showersMm || 0), precip !== null && !(snowCm > 0) ? precip : 0);
+
+    if ([95, 96, 99].includes(c)) {
+      const severe = c === 96 || c === 99 || liquidMm >= 12 || (wind !== null && wind >= 35);
+      return { fx: "rain", label: severe ? "强雷阵雨" : "雷阵雨", detail: "thunder", intensity: 1.0 };
+    }
+    if ([56, 57, 66, 67].includes(c) || (liquidMm >= 0.1 && snowCm !== null && snowCm >= 0.05)) {
+      const isLight = c === 56 || c === 57;
+      return { fx: "rain", label: isLight ? "冻毛毛雨" : (snowCm > 0 ? "雨夹雪" : "冻雨"), detail: "sleet", intensity: isLight ? 0.48 : 0.72 };
+    }
+    if ([71, 73, 75, 77, 85, 86].includes(c) || (snowCm !== null && snowCm > 0.02)) {
+      if (c === 75 || c === 86 || (snowCm !== null && snowCm >= 2.4)) {
+        const isBlizzard = (snowCm !== null && snowCm >= 4.5) || ((snowCm === null || snowCm >= 2.0) && wind !== null && wind >= 28);
+        return { fx: "snow", label: isBlizzard ? "暴雪" : "大雪", detail: isBlizzard ? "blizzard" : "heavy-snow", intensity: isBlizzard ? 1.0 : 0.92 };
+      }
+      if (c === 73 || (snowCm !== null && snowCm >= 0.8)) return { fx: "snow", label: "中雪", detail: "snow", intensity: 0.74 };
+      if (c === 77 || (snowCm !== null && snowCm > 0 && snowCm < 0.18)) return { fx: "snow", label: "零星小雪", detail: "snow-flurry", intensity: 0.22 };
+      return { fx: "snow", label: "小雪", detail: "light-snow", intensity: 0.46 };
+    }
+    if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(c) || liquidMm >= 0.08) {
+      if (c === 65 || c === 82 || liquidMm >= 8.0) {
+        const isDownpour = liquidMm >= 16.0 || (c === 82 && liquidMm >= 10.0);
+        return { fx: "rain", label: isDownpour ? "暴雨" : "大雨", detail: isDownpour ? "downpour" : "heavy-rain", intensity: isDownpour ? 1.0 : 0.90 };
+      }
+      if (c === 63 || c === 81 || liquidMm >= 2.5) return { fx: "rain", label: "中雨", detail: "rain", intensity: 0.74 };
+      if (c === 51) return { fx: "rain", label: "毛毛雨", detail: "drizzle-light", intensity: 0.18 };
+      if (c === 53 || c === 55) {
+        if (liquidMm >= 0.9) return { fx: "rain", label: "小雨", detail: "light-rain", intensity: 0.50 };
+        if (precip !== null && precip > 0 && precip < 0.2) return { fx: "rain", label: "毛毛雨", detail: "drizzle-light", intensity: 0.18 };
+        return { fx: "rain", label: "微雨", detail: "drizzle-moderate", intensity: 0.34 };
+      }
+      if (precip !== null && precip > 0 && precip < 0.2) return { fx: "rain", label: "毛毛雨", detail: "drizzle-light", intensity: 0.18 };
+      if (precip !== null && precip >= 0.2 && precip < 0.55) return { fx: "rain", label: "微雨", detail: "drizzle-moderate", intensity: 0.34 };
+      return { fx: "rain", label: c === 80 ? "小阵雨" : "小雨", detail: "light-rain", intensity: 0.52 };
+    }
+    if (c === 48) return { fx: "cloudy", label: "冻雾", detail: "rime-fog", intensity: 0.92 };
+    if (c === 45 || (visM !== null && visM < 1500)) {
+      if (tempC !== null && tempC <= 0 && (visM === null || visM < 900)) return { fx: "cloudy", label: "冻雾", detail: "rime-fog", intensity: 0.92 };
+      if (visM !== null && visM < 500) return { fx: "cloudy", label: "浓雾", detail: "fog-dense", intensity: 0.98 };
+      if (visM !== null && visM >= 1500) return { fx: "cloudy", label: "淡雾", detail: "fog-light", intensity: 0.36 };
+      return { fx: "cloudy", label: "薄雾", detail: "fog-moderate", intensity: 0.68 };
+    }
+    if (visM !== null && visM < 4500 && (hum === null || hum >= 76)) return { fx: "cloudy", label: "淡雾", detail: "fog-light", intensity: 0.36 };
+    if (c === 3) return { fx: "cloudy", label: "阴天", detail: "overcast", intensity: 0.68 };
+    if (c === 2) return { fx: "cloudy", label: "多云", detail: "partly-cloudy", intensity: 0.42 };
+    if (c === 1) return { fx: "clear", label: "晴间少云", detail: "few-clouds", intensity: 0.18 };
     return { fx: "clear", label: "晴朗", detail: "clear", intensity: 0 };
   }
 
@@ -7081,10 +7135,22 @@
         } else if (vpnSuspected) {
           metaEl.textContent = `检测到网络出口（${displayCity}）与本机时区不符 · 点「精准定位」校正`;
         } else {
-          const windNote = typeof resolved.windKmh === "number" && resolved.windKmh >= 20 ? ` · 风 ${resolved.windKmh}km/h` : "";
+          const extras = [];
+          if (typeof resolved.precipitation === "number" && resolved.precipitation >= 0.1) {
+            extras.push(`降水 ${resolved.precipitation}mm/h`);
+          } else if (typeof resolved.snowfallCm === "number" && resolved.snowfallCm >= 0.05) {
+            extras.push(`降雪 ${resolved.snowfallCm}cm/h`);
+          }
+          if (typeof resolved.visibilityM === "number" && resolved.visibilityM < 4500) {
+            extras.push(`能见度 ${resolved.visibilityM >= 1000 ? `${(resolved.visibilityM / 1000).toFixed(1)}km` : `${resolved.visibilityM}m`}`);
+          }
+          if (typeof resolved.windKmh === "number" && resolved.windKmh >= 18) {
+            extras.push(`风 ${resolved.windKmh}km/h`);
+          }
+          const extraNote = extras.length ? ` · ${extras.join(" · ")}` : "";
           metaEl.textContent = fromWarmCache
             ? `${srcNote} · 正在静默校对实景…`
-            : `${srcNote} · ${clk.hhmm} 同步${windNote} · 20 分刷新`;
+            : `${srcNote} · ${clk.hhmm} 同步${extraNote} · 20 分刷新`;
         }
       }
 
@@ -7114,7 +7180,7 @@
         }
       }
 
-      const detailFallback = mapWmoWeather(resolved.weatherCode ?? 0);
+      const detailFallback = mapWmoWeather(resolved.weatherCode ?? 0, resolved);
       const telemetry = {
         fx,
         label: labelTxt,
@@ -7127,8 +7193,12 @@
         tempC: typeof resolved.tempC === "number" ? resolved.tempC : null,
         humidity: typeof resolved.humidity === "number" ? resolved.humidity : null,
         windKmh: typeof resolved.windKmh === "number" ? resolved.windKmh : null,
+        windGustKmh: typeof resolved.windGustKmh === "number" ? resolved.windGustKmh : null,
         cloudCover: typeof resolved.cloudCover === "number" ? resolved.cloudCover : null,
         precipitation: typeof resolved.precipitation === "number" ? resolved.precipitation : null,
+        rainMm: typeof resolved.rainMm === "number" ? resolved.rainMm : null,
+        snowfallCm: typeof resolved.snowfallCm === "number" ? resolved.snowfallCm : null,
+        visibilityM: typeof resolved.visibilityM === "number" ? resolved.visibilityM : null,
         weatherCode: isValidNum(resolved.weatherCode) ? Number(resolved.weatherCode) : 0,
         detail: typeof resolved.detail === "string" && resolved.detail ? resolved.detail : detailFallback.detail,
         intensity: isValidNum(resolved.intensity) ? Number(resolved.intensity) : detailFallback.intensity,
@@ -7271,14 +7341,34 @@
     }
 
     try {
-      const directUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,cloud_cover,precipitation,is_day&timezone=auto`;
+      const directUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,precipitation,rain,showers,snowfall,visibility,is_day&timezone=auto`;
       const resp = await fetch(directUrl, { signal: AbortSignal.timeout(6000) });
       if (!resp.ok) throw new Error("weather fetch failed");
       const json = await resp.json();
       if (reqSeq !== liveWeatherFetchSeq) return;
       const cur = json?.current || {};
       const code = Number(cur.weather_code ?? 0);
-      const mapped = mapWmoWeather(code);
+      const tempC = typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null;
+      const humidity = typeof cur.relative_humidity_2m === "number" ? Math.round(cur.relative_humidity_2m) : null;
+      const windKmh = typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : null;
+      const windGustKmh = typeof cur.wind_gusts_10m === "number" ? Math.round(cur.wind_gusts_10m) : null;
+      const cloudCover = typeof cur.cloud_cover === "number" ? Math.round(cur.cloud_cover) : null;
+      const precipitation = typeof cur.precipitation === "number" ? Math.round(cur.precipitation * 100) / 100 : null;
+      const rainMm = typeof cur.rain === "number" ? Math.round(cur.rain * 100) / 100 : null;
+      const showersMm = typeof cur.showers === "number" ? Math.round(cur.showers * 100) / 100 : null;
+      const snowfallCm = typeof cur.snowfall === "number" ? Math.round(cur.snowfall * 100) / 100 : null;
+      const visibilityM = typeof cur.visibility === "number" ? Math.round(cur.visibility) : null;
+      const mapped = mapWmoWeather(code, {
+        precipitation,
+        rain: rainMm,
+        showers: showersMm,
+        snowfall: snowfallCm,
+        visibilityM,
+        humidity,
+        windKmh,
+        tempC,
+        cloudCover
+      });
       applyResolved({
         fx: mapped.fx,
         label: mapped.label,
@@ -7290,11 +7380,16 @@
         longitude: lon,
         timezone: typeof json?.timezone === "string" ? json.timezone : "",
         utcOffsetSeconds: isValidGeoNum(json?.utc_offset_seconds) ? Number(json.utc_offset_seconds) : null,
-        tempC: typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null,
-        humidity: typeof cur.relative_humidity_2m === "number" ? Math.round(cur.relative_humidity_2m) : null,
-        windKmh: typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : null,
-        cloudCover: typeof cur.cloud_cover === "number" ? Math.round(cur.cloud_cover) : null,
-        precipitation: typeof cur.precipitation === "number" ? Math.round(cur.precipitation * 10) / 10 : null,
+        tempC,
+        humidity,
+        windKmh,
+        windGustKmh,
+        cloudCover,
+        precipitation,
+        rainMm,
+        showersMm,
+        snowfallCm,
+        visibilityM,
         isDay: typeof cur.is_day === "number" ? cur.is_day : null,
         source: usedSilentAutoGps || mode === "gps" ? "gps" : mode === "scene" ? "scene" : edgeRes.data?.source || "manual",
         degraded: false
